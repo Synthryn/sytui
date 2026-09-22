@@ -6,6 +6,8 @@ use sytui_terminal::{
     TerminalTextGeometryCapabilities, TransferMedia,
 };
 
+#[cfg(test)]
+use super::NativeGraphicsRoute;
 use super::{NativeTerminal, NativeTerminalBackend};
 use crate::{BindingError, BindingResult};
 
@@ -33,6 +35,12 @@ impl NativeTerminal {
         let evidence = self.trusted_graphics.as_ref()?;
         let generation = self.probe_generation();
         if generation.session() == 0 {
+            return None;
+        }
+        let route = self.graphics_route.evidence(generation.session());
+        if evidence.graphics.transfer.route != route.route
+            || evidence.graphics.transfer.route_evidence != route.evidence
+        {
             return None;
         }
         let size = self.session_size();
@@ -123,6 +131,7 @@ impl NativeTerminal {
         window_width: u32,
         window_height: u32,
     ) -> BindingResult<()> {
+        self.graphics_route = NativeGraphicsRoute::Direct;
         let generation =
             sytui_terminal::ProbeGeneration::new(session_generation, route_generation.to_owned())
                 .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
@@ -151,13 +160,8 @@ impl NativeTerminal {
             session_generation,
             1,
         );
-        let graphics = KittyGraphicsCapabilities::supported(
-            generation.clone(),
-            sytui_terminal::TransferRouteEvidence::new(
-                sytui_terminal::TransferRoute::Local,
-                evidence,
-            ),
-        );
+        let route = self.graphics_route.evidence(session_generation);
+        let graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
         let static_evidence = evidence;
         let mut graphics = graphics;
         graphics.encoding =
@@ -206,6 +210,7 @@ impl NativeTerminal {
             u32::from(size.rows).saturating_mul(16),
         ));
         let _ = geometry.reconcile_with_size(size);
+        self.graphics_route = NativeGraphicsRoute::Direct;
         let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
             sytui_terminal::CapabilityEvidence::Supported,
             sytui_terminal::CapabilityEvidenceSource::ProbeReply,
@@ -213,13 +218,8 @@ impl NativeTerminal {
             generation.session(),
             1,
         );
-        let graphics = KittyGraphicsCapabilities::supported(
-            generation.clone(),
-            sytui_terminal::TransferRouteEvidence::new(
-                sytui_terminal::TransferRoute::Local,
-                evidence,
-            ),
-        );
+        let route = self.graphics_route.evidence(generation.session());
+        let graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
         let static_evidence = evidence;
         let mut graphics = graphics;
         graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(

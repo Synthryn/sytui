@@ -25,7 +25,7 @@ use std::sync::atomic::AtomicBool;
 
 #[cfg(test)]
 use sytui_terminal::TerminalSize;
-use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe};
+use sytui_terminal::{GeometryProbe, KittyFrameBridge, KittyGraphicsProbe, TransferRoute};
 
 use crate::BindingError;
 
@@ -53,6 +53,88 @@ pub(super) enum NativeTerminalMode {
     Headless,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum NativeGraphicsRoute {
+    Direct,
+    Ssh,
+    Multiplexer,
+    Mosh,
+    Unknown,
+}
+
+impl NativeGraphicsRoute {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The native terminal owner snapshots route markers; a positive graphics probe is still required."
+    )]
+    pub(super) fn from_process_environment() -> Self {
+        Self::from_environment(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
+    }
+
+    pub(super) fn from_environment(mut present: impl FnMut(&str) -> bool) -> Self {
+        if ["MOSH_CONNECTION", "MOSH_IP", "MOSH_PORT"].into_iter().any(&mut present) {
+            Self::Mosh
+        } else if ["TMUX", "ZELLIJ"].into_iter().any(&mut present) {
+            Self::Multiplexer
+        } else if ["SSH_CONNECTION", "SSH_CLIENT", "SSH_TTY"].into_iter().any(present) {
+            Self::Ssh
+        } else {
+            Self::Direct
+        }
+    }
+
+    pub(super) const fn generation_name(self) -> &'static str {
+        match self {
+            Self::Direct => "direct",
+            Self::Ssh => "ssh",
+            Self::Multiplexer => "multiplexer",
+            Self::Mosh => "mosh",
+            Self::Unknown => "unknown",
+        }
+    }
+
+    pub(super) const fn transfer_route(self) -> TransferRoute {
+        match self {
+            Self::Direct => TransferRoute::Local,
+            Self::Ssh => TransferRoute::Ssh,
+            Self::Multiplexer => TransferRoute::Multiplexer,
+            Self::Mosh => TransferRoute::Unsupported,
+            Self::Unknown => TransferRoute::Unknown,
+        }
+    }
+
+    pub(super) const fn allows_graphics_probe(self) -> bool {
+        matches!(self, Self::Direct | Self::Ssh | Self::Multiplexer)
+    }
+
+    pub(super) fn evidence(self, session_generation: u64) -> sytui_terminal::TransferRouteEvidence {
+        use sytui_terminal::{
+            CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord,
+            CapabilityEvidenceSource,
+        };
+
+        let route = self.transfer_route();
+        let evidence = match self {
+            Self::Unknown => CapabilityEvidenceRecord::unknown(session_generation),
+            Self::Mosh => CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                session_generation,
+                1,
+            ),
+            Self::Direct | Self::Ssh | Self::Multiplexer => CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Supported,
+                CapabilityEvidenceSource::RouteObservation,
+                CapabilityConfidence::Confirmed,
+                session_generation,
+                1,
+            ),
+        };
+        sytui_terminal::TransferRouteEvidence::new(route, evidence)
+    }
+}
+
 #[cfg(test)]
 pub(super) use io::{OutputDelayHook, RestorationHook};
 pub(super) use restoration::NativeTerminalRestorationOwner;
@@ -60,6 +142,7 @@ pub(super) use restoration::NativeTerminalRestorationOwner;
 /// Concrete terminal owner used by one native session.
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
+    graphics_route: NativeGraphicsRoute,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,

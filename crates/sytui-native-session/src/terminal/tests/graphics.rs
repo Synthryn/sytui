@@ -14,7 +14,8 @@ use sytui_terminal::TerminalIoError;
 
 use super::super::runtime_protocol::runtime_kitty_reply_expectations;
 use super::super::{
-    CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, RUNTIME_KITTY_REPLY_DEADLINE_MS,
+    CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeGraphicsRoute, NativeTerminal,
+    RUNTIME_KITTY_REPLY_DEADLINE_MS,
 };
 use super::support::*;
 use crate::pixel_surface::PixelSurfaceLedger;
@@ -94,6 +95,73 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
     let output = terminal.take_output(usize::MAX).expect("output");
     assert!(output.windows(4).any(|window| window == b"a=t,"));
+}
+
+#[test]
+fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
+    use sytui_terminal::{KittyGraphicsCapabilities, ProbeGeneration, TransferRoute};
+
+    let routes = [
+        (NativeGraphicsRoute::from_environment(|_| false), TransferRoute::Local, true),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION"),
+            TransferRoute::Ssh,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| {
+                name == "TMUX" || name == "SSH_CONNECTION"
+            }),
+            TransferRoute::Multiplexer,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| {
+                name == "MOSH_CONNECTION" || name == "SSH_CONNECTION" || name == "TMUX"
+            }),
+            TransferRoute::Unsupported,
+            false,
+        ),
+    ];
+
+    for (route, expected_transfer, probes_allowed) in routes {
+        assert_eq!(route.transfer_route(), expected_transfer);
+        assert_eq!(route.allows_graphics_probe(), probes_allowed);
+        let route_evidence = route.evidence(9);
+        assert_eq!(route_evidence.evidence.session_generation, 9);
+        let generation = ProbeGeneration::new(9, route.generation_name()).expect("generation");
+        assert!(
+            !KittyGraphicsCapabilities::disabled(generation.clone(), route_evidence)
+                .supports_media(),
+            "route evidence alone must not infer Kitty graphics"
+        );
+        assert_eq!(
+            KittyGraphicsCapabilities::supported(generation, route_evidence).supports_media(),
+            probes_allowed,
+            "only an allowed, successful route probe may enable Kitty graphics"
+        );
+    }
+}
+
+#[test]
+fn route_mismatch_rejects_native_graphics_and_keeps_cell_output() {
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("direct test evidence");
+    terminal.graphics_route = NativeGraphicsRoute::Ssh;
+
+    terminal
+        .write_committed_graphics_frame(
+            b"cells",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("route mismatch falls back to cells");
+
+    let output = terminal.take_output(usize::MAX).expect("cell output");
+    assert_eq!(output, b"cells");
 }
 
 #[test]

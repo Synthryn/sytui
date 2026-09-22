@@ -2,11 +2,10 @@ use std::collections::VecDeque;
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge, KittyFrameEnvelope,
     KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration, ProbeStart,
     ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession, TerminalSize,
-    TransferRoute, TransferRouteEvidence,
+    TransferRouteEvidence,
 };
 
 use super::io::{
@@ -15,8 +14,8 @@ use super::io::{
 #[cfg(test)]
 use super::io::{OutputDelayHook, RestorationHook};
 use super::{
-    NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner, RuntimeKittyClock,
-    TrustedGraphicsEvidence,
+    NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
+    RuntimeKittyClock, TrustedGraphicsEvidence,
 };
 use crate::{BindingError, BindingResult, NativeTerminalObservation};
 
@@ -42,8 +41,9 @@ impl NativeTerminal {
     /// pipes and test consumers use the explicitly mode-free injected route.
     pub(crate) fn new(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
+        let graphics_route = NativeGraphicsRoute::from_process_environment();
         match PhysicalTerminal::open() {
-            Ok(physical) => Self::from_physical(&physical, maximum_output),
+            Ok(physical) => Self::from_physical(&physical, maximum_output, graphics_route),
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {
                 Self::new_injected(columns, rows, maximum_output)
             }
@@ -67,6 +67,7 @@ impl NativeTerminal {
     pub(crate) fn from_physical(
         physical: &PhysicalTerminal,
         maximum_output: usize,
+        graphics_route: NativeGraphicsRoute,
     ) -> BindingResult<Self> {
         let (_, platform) = physical.split();
         let session_platform = PhysicalSessionPlatform::new(platform.clone());
@@ -82,13 +83,17 @@ impl NativeTerminal {
         })?;
         // PhysicalTerminal owns the process-monotonic epoch. Share it with
         // the probe coordinator before any reply can be trusted.
-        let generation = ProbeGeneration::new(physical.ownership_epoch(), "direct")
-            .map_err(|_| BindingError::invalid_state("native physical probe generation invalid"))?;
+        let generation =
+            ProbeGeneration::new(physical.ownership_epoch(), graphics_route.generation_name())
+                .map_err(|_| {
+                    BindingError::invalid_state("native physical probe generation invalid")
+                })?;
         session.reconnect_probes(generation, 0).map_err(|error| {
             BindingError::invalid_state(format!("native physical probe generation failed: {error}"))
         })?;
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
+            graphics_route,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
@@ -124,6 +129,7 @@ impl NativeTerminal {
             })?;
         Ok(Self {
             backend: NativeTerminalBackend::Injected { session, io, platform },
+            graphics_route: NativeGraphicsRoute::Unknown,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
@@ -145,21 +151,15 @@ impl NativeTerminal {
         if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             return Ok(());
         }
+        if !self.graphics_route.allows_graphics_probe() {
+            return Ok(());
+        }
         let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
             })?;
-        let route = TransferRouteEvidence::new(
-            TransferRoute::Local,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::Observation,
-                CapabilityConfidence::Confirmed,
-                generation.session(),
-                1,
-            ),
-        );
+        let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.start_next_graphics_probe(0)
@@ -311,21 +311,17 @@ impl NativeTerminal {
 
     pub(crate) fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
         self.trusted_graphics = None;
+        if !self.graphics_route.allows_graphics_probe() {
+            self.geometry_probe = None;
+            self.kitty_probe = None;
+            return Ok(());
+        }
         let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe reset failed: {error}"))
             })?;
-        let route = TransferRouteEvidence::new(
-            TransferRoute::Local,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::Observation,
-                CapabilityConfidence::Confirmed,
-                generation.session(),
-                1,
-            ),
-        );
+        let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.start_next_graphics_probe(0)
