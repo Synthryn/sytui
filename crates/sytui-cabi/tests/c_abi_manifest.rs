@@ -319,6 +319,33 @@ fn manifest_ownership_and_exports_match_header_and_rust_surface() {
 }
 
 #[test]
+fn header_documents_pointer_and_concurrent_session_requirements() {
+    let header = HEADER
+        .split_whitespace()
+        .filter(|word| !matches!(*word, "/*" | "*" | "*/"))
+        .collect::<Vec<_>>()
+        .join(" ");
+    assert!(header.contains("Do not modify input-buffer bytes while a call uses them."));
+    assert!(
+        header.contains("Each input byte range must be disjoint from every writable argument.")
+    );
+    assert!(header.contains(
+        "Writable pointer arguments, including optional error storage, output storage, and caller-owned handle pointer slots, must not overlap one another or the storage of any runtime or session handle passed to or consumed by the call."
+    ));
+    assert!(header.contains("While a call is active, do not modify its input bytes or access its writable storage through another reference."));
+    assert!(header.contains("A runtime or session handle used by an operation must remain allocated until that operation returns."));
+    assert!(header.contains("Do not release a handle while another call is using it"));
+    assert!(
+        header.contains(
+            "Concurrent operations on the same live session are synchronized and supported"
+        )
+    );
+    assert!(
+        header.contains("Releasing a handle concurrently with a call using it is not supported.")
+    );
+}
+
+#[test]
 fn minimum_range_is_enforced_by_negotiate_and_create_contract() {
     let mut output = SytuiVersion::default();
     let mut error = SytuiError::default();

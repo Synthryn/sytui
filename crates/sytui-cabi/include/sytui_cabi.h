@@ -94,10 +94,27 @@ typedef struct SytuiSnapshot {
 typedef struct SytuiRuntime SytuiRuntime;
 typedef struct SytuiSession SytuiSession;
 
-/* Non-null pointers passed to the API must reference storage of the declared
- * type and remain valid for the duration of the call. The Rust declarations
- * are unsafe for Rust callers for this reason; C callers must uphold the same
- * preconditions. */
+/* Pointer and concurrency requirements apply to every API call:
+ * - Each non-null pointer argument must reference properly aligned, valid
+ *   storage of its declared type for the duration of the call; input-buffer
+ *   pointers must reference readable bytes for their declared length.
+ * - Do not modify input-buffer bytes while a call uses them. Each input byte
+ *   range must be disjoint from every writable argument.
+ * - Writable pointer arguments, including optional error storage, output
+ *   storage, and caller-owned handle pointer slots, must not overlap one
+ *   another or the storage of any runtime or session handle passed to or
+ *   consumed by the call. While a call is active, do not modify its input bytes
+ *   or access its writable storage through another reference.
+ * - A runtime or session handle used by an operation must remain allocated
+ *   until that operation returns. Its matching release call consumes the
+ *   handle. Do not release a handle while another call is using it, or
+ *   concurrently modify a caller-owned handle pointer slot.
+ *
+ * Concurrent operations on the same live session are synchronized and
+ * supported when each call follows these storage requirements. Releasing a
+ * handle concurrently with a call using it is not supported. The Rust
+ * declarations are unsafe for Rust callers for these reasons; C callers must
+ * uphold the same preconditions. */
 
 /* The error pointer is optional. A non-null pointer is overwritten on every
  * call and contains only fixed-width fields. */

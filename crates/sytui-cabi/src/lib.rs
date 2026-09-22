@@ -7,10 +7,17 @@
 //!
 //! # Pointer requirements
 //!
-//! Each unsafe export documents its pointer-specific requirements. Callers
-//! must keep handles alive and avoid conflicting aliasing or concurrent access;
-//! in particular, input buffers must not be modified during a call or overlap
-//! output or error storage, and distinct writable arguments must not overlap.
+//! Each unsafe export documents its pointer-specific requirements. In
+//! addition, handles used by an operation must remain allocated until it
+//! returns; the matching release call consumes the handle and must not race
+//! another call using it. Input buffers must remain unchanged during a call and
+//! must not overlap writable storage. Distinct writable arguments, including
+//! output, error, and handle-slot storage, must not overlap each other or the
+//! storage of any runtime/session handle passed to or consumed by the call.
+//! While a call is active, callers must not modify its input bytes or access
+//! its writable storage through another reference. Operations on the same live
+//! session are internally synchronized and may run concurrently under these
+//! storage rules.
 
 #![allow(unsafe_code, reason = "Raw pointers are the required C ABI boundary.")]
 
