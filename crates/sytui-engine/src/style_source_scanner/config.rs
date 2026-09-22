@@ -170,6 +170,4 @@ impl SourceScannerOptions {
 }
 
 /// Compatibility spelling for callers that use a configuration name.
-
-/// Compatibility spelling for callers that use a configuration name.
 pub type SourceScannerConfig = SourceScannerOptions;
