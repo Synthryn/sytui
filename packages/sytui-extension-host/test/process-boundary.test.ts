@@ -915,7 +915,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const result = await runConcurrentWorkerProbe(source, probeEnvironment);
       expect(result.status).toBe(0);
       expect(result.stderr).toBe("");
-      expect(result.stdout).toBe(JSON.stringify({ failed: true, retried: false, source: false }));
+      expect(result.stdout).toBe(JSON.stringify({ failed: true, retried: true, source: false }));
     },
   );
 
