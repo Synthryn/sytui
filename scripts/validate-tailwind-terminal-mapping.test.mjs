@@ -125,20 +125,20 @@ void test("reconciles the committed mapping from the current inventory without d
 
 void test("keeps generated classification totals exact", () => {
   assert.deepEqual(classificationCounts(manifest.entries), {
-    "exact-cell": 534,
+    "exact-cell": 536,
     "exact-rich": 0,
     "approximated-cell-fallback": 13,
     "semantic-only": 0,
     "conditional-native": 18,
-    unsupported: 1002,
+    unsupported: 1000,
   });
   assert.deepEqual(classificationCounts(manifest.utilityNamespaces), {
-    "exact-cell": 30,
+    "exact-cell": 32,
     "exact-rich": 0,
     "approximated-cell-fallback": 1,
     "semantic-only": 0,
     "conditional-native": 4,
-    unsupported: 562,
+    unsupported: 560,
   });
   assert.deepEqual(classificationCounts(manifest.styleProperties), {
     "exact-cell": 24,
@@ -512,6 +512,40 @@ void test("maps retained terminal aliases without stealing text colors", () => {
   assert.ok(textColor, ".text-red-500");
   assert.equal(textColor.property, "color");
   assert.equal(textColor.classification, "exact-cell");
+});
+
+void test("generates only the supported terminal flex direction aliases", () => {
+  const generated = reconcileMapping(manifest, inventory, catalog, inventoryDigest);
+  const generatedEntries = new Map(generated.entries.map((entry) => [entry.label, entry]));
+  const generatedNamespaces = new Map(
+    generated.utilityNamespaces.map((entry) => [entry.namespace, entry]),
+  );
+
+  for (const [label, utility] of [
+    [".flex-row", "flex-row"],
+    [".flex-col", "flex-col"],
+  ]) {
+    for (const mapping of [generatedEntries.get(label), generatedNamespaces.get(utility)]) {
+      assert.ok(mapping, label);
+      assert.equal(mapping.property, "flex-direction");
+      assert.equal(mapping.classification, "exact-cell");
+      assert.equal(mapping.route.cell, "cell");
+      assert.equal(mapping.route.rich, "cell");
+    }
+  }
+
+  for (const [label, utility] of [
+    [".flex-row-reverse", "flex-row-reverse"],
+    [".flex-col-reverse", "flex-col-reverse"],
+  ]) {
+    for (const mapping of [generatedEntries.get(label), generatedNamespaces.get(utility)]) {
+      assert.ok(mapping, label);
+      assert.equal(mapping.property, "flex-direction");
+      assert.equal(mapping.classification, "unsupported");
+      assert.equal(mapping.route.cell, "diagnostic");
+      assert.equal(mapping.route.rich, "diagnostic");
+    }
+  }
 });
 
 void test("keeps grouped whitespace inventory entries on the diagnostic route", () => {

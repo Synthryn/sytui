@@ -104,11 +104,11 @@ const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
 ]);
 const CANONICAL_UNSUPPORTED_BORDER_ENTRIES = new Set([".border-*-# / .border-t-2"]);
 
-// These aliases are terminal utilities, not a claim that the complete CSS
-// properties are executable. The shared compiler lowers them to retained
-// overflow/emphasis fields, so classify only these concrete tokens as exact
-// cell routes while their broader property namespaces remain unsupported.
+// These aliases are terminal utilities, not a claim that their full CSS
+// property namespaces are executable. Classify only concrete supported tokens.
 const TERMINAL_UTILITY_PROPERTIES = Object.freeze({
+  "flex-col": "flex-direction",
+  "flex-row": "flex-direction",
   "font-bold": "font-weight",
   truncate: "text-overflow",
   underline: "text-decoration",
@@ -958,7 +958,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.13") errors.push("revision must be 0.13");
+  if (manifest.revision !== "0.14") errors.push("revision must be 0.14");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

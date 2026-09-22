@@ -133,10 +133,12 @@ describe("SyTUI StyleIR and utility compiler", () => {
 
     expect(inactive).toMatchObject({ ok: true, value: { ir: { layout: { direction: "row" } } } });
     expect(active).toMatchObject({ ok: true, value: { ir: { layout: { direction: "column" } } } });
-    expect(compileStyle({ className: "flex-row-reverse" })).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
-    });
+    for (const utility of ["flex-row-reverse", "flex-col-reverse"]) {
+      expect(compileStyle({ className: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
   });
 
   it("keeps typed alignment overrides above class utilities", () => {
