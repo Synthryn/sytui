@@ -2,8 +2,8 @@
 
 SyTUI has a TypeScript authoring and control plane and a Rust native execution
 plane. The public facade keeps those planes separate: applications describe a
-component tree and handle actions in TypeScript, while a native session owns
-the retained terminal scene and produces terminal output.
+component tree and handle actions in TypeScript, while `sytui-native-session`
+owns the native session and prepares frames for the Node host to write.
 
 This page records the ownership boundaries that contributors should preserve.
 The [package map](../README.md#package-map) is the short application-facing
@@ -20,27 +20,41 @@ TypeScript authoring and control plane
     |
     | bounded, revisioned mutations and semantic input records
     v
-Native session boundary
-  sytui-napi + @sytui/host-node (private Node-API/session ABI and TypeScript adaptation)
+@sytui/host-node (TypeScript adaptation, Node loader, process streams, output writer)
     |
-    +--> sytui-protocol  (encoded mutation/event values and spec revisions)
-    +--> sytui-engine    (retained tree -> layout -> text/cells -> render)
-    +--> sytui-terminal  (terminal lifecycle, input parsing, capabilities, IO)
+    | private Node-API/session ABI
+    v
+sytui-napi (thin Rust Node-API binding)
     |
     v
-Physical terminal output
+sytui-native-session (Rust native session implementation core)
+    |
+    +--> sytui-engine    (retained tree -> layout -> text/cells -> render)
+    +--> sytui-frontend  (owner-thread frontend dispatch)
+    +--> sytui-protocol  (encoded mutation/event values and spec revisions)
+    +--> sytui-terminal  (terminal lifecycle, input parsing, capabilities, IO)
+    |
+    | framed output returns through sytui-napi and @sytui/host-node
+    v
+Physical terminal output (single writer in @sytui/host-node)
 ```
 
 The TypeScript side does not become a second native renderer. It owns the
 application-facing representation and interaction policy, and it adapts those
 values to the native protocol. `sytui-protocol` owns encoded mutation and event
-values and spec revisions. The private Node-API/session ABI and its TypeScript
-adaptation are jointly owned by `sytui-napi` and `@sytui/host-node`; this
-boundary carries commit witnesses, input provenance, framed output, queue
-counts, and wake/drain coordination. The Rust side does not evaluate
-components or invoke application callbacks. `@sytui/host-node` supplies the
-Node process adapter and the single physical output writer; native terminal
-behavior and native frame production remain Rust responsibilities.
+values and spec revisions. `sytui-native-session` is the Rust implementation
+core: it owns session state, retained-engine coordination, scheduling, and
+terminal lifecycle, and depends on `sytui-engine`, `sytui-frontend`,
+`sytui-protocol`, and `sytui-terminal`. `sytui-napi` is a thin Node-API binding
+that registers JavaScript classes, converts boundary arguments, and delegates
+to `sytui-native-session`; the Rust dependency points from the adapter to the
+core, never the reverse. `@sytui/host-node` supplies the TypeScript adaptation,
+loads the packaged `sytui-napi` addon, and owns the Node process adapter and the
+single physical output writer. The private Node-API/session ABI is the
+shared contract between those adapters; it carries commit witnesses, input
+provenance, framed output, queue counts, and wake/drain coordination, but it is
+not the native session implementation. The Rust side does not evaluate
+components or invoke application callbacks.
 
 Semantic role, name, state, and disclosure policy follows the same boundary:
 `sytui-protocol` is the Rust authority for the closed `accessibility:0.4`
@@ -56,23 +70,24 @@ The path in each row is the first place to inspect when changing that
 responsibility. Keep a change in the owning layer unless a contract explicitly
 requires a boundary change.
 
-| Responsibility                                                                                                                                    | Owner                             | Source and focused validation                                                                                                                                                         |
-| ------------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Public facade, source state, lifecycle, native bridge, input/action routing                                                                       | `sytui`                           | [`packages/sytui/src/`](../packages/sytui/src/); `npm --workspace=sytui run test`                                                                                                     |
-| Application components and widgets                                                                                                                | `@sytui/ui`                       | [`packages/sytui-ui/src/`](../packages/sytui-ui/src/); `npm --workspace=@sytui/ui run test`                                                                                           |
-| TSX element evaluation, reconciliation, and action registry                                                                                       | `@sytui/jsx`                      | [`packages/sytui-jsx/src/`](../packages/sytui-jsx/src/); `npm --workspace=@sytui/jsx run test`                                                                                        |
-| Stateful keyboard, pointer, focus, and domain controllers                                                                                         | `@sytui/controllers`              | [`packages/sytui-controllers/src/`](../packages/sytui-controllers/src/); `npm --workspace=@sytui/controllers run test`                                                                |
-| Responsive layout primitives                                                                                                                      | `@sytui/primitives`               | [`packages/sytui-primitives/src/`](../packages/sytui-primitives/src/); `npm --workspace=@sytui/primitives run test`                                                                   |
-| Framework-neutral semantic and lifecycle primitives                                                                                               | `@sytui/core`                     | [`packages/sytui-core/src/`](../packages/sytui-core/src/); `npm --workspace=@sytui/core run test`                                                                                     |
-| Versioned semantic contract and generated contract artifacts                                                                                      | `@sytui/spec`                     | [`packages/sytui-spec/src/`](../packages/sytui-spec/src/); `npm --workspace=@sytui/spec run test`                                                                                     |
-| Deterministic headless conformance and diagnostics                                                                                                | `@sytui/testing`                  | [`packages/sytui-testing/src/`](../packages/sytui-testing/src/); `npm --workspace=@sytui/testing run test`                                                                            |
-| Node loader, process-stream adapter, and physical output boundary                                                                                 | `@sytui/host-node`                | [`packages/sytui-host-node/src/`](../packages/sytui-host-node/src/); `npm --workspace=@sytui/host-node run test`                                                                      |
-| Encoded mutation and event values, plus spec revisions                                                                                            | `sytui-protocol`                  | [`crates/sytui-protocol/`](../crates/sytui-protocol/); `npm run check:rust`                                                                                                           |
-| Native retained tree, layout geometry, Unicode/text cells, composition, frame rendering, frame diff, and render encoding                          | `sytui-engine`                    | [`crates/sytui-engine/`](../crates/sytui-engine/); `npm run check:rust`                                                                                                               |
-| Native terminal lifecycle, platform operations, input parsing, capabilities, and terminal IO                                                      | `sytui-terminal`                  | [`crates/sytui-terminal/`](../crates/sytui-terminal/); `npm run check:rust`                                                                                                           |
-| Private Node-API/session ABI and TypeScript adaptation (commit witnesses, input provenance, framed output, queue counts, wake/drain coordination) | `sytui-napi` + `@sytui/host-node` | [`crates/sytui-napi/`](../crates/sytui-napi/); [`packages/sytui-host-node/src/`](../packages/sytui-host-node/src/); `npm run check:rust`; `npm --workspace=@sytui/host-node run test` |
-| Extension contract and versioned admission types                                                                                                  | `@sytui/extension-sdk`            | [`packages/sytui-extension-sdk/src/`](../packages/sytui-extension-sdk/src/); `npm --workspace=@sytui/extension-sdk run test`                                                          |
-| Extension supervision and controlled integration policy                                                                                           | `@sytui/extension-host`           | [`packages/sytui-extension-host/src/`](../packages/sytui-extension-host/src/); `npm --workspace=@sytui/extension-host run test`                                                       |
+| Responsibility                                                                                                           | Owner                   | Source and focused validation                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------ | ----------------------- | ------------------------------------------------------------------------------------------------------------------------------- |
+| Public facade, source state, lifecycle, native bridge, input/action routing                                              | `sytui`                 | [`packages/sytui/src/`](../packages/sytui/src/); `npm --workspace=sytui run test`                                               |
+| Application components and widgets                                                                                       | `@sytui/ui`             | [`packages/sytui-ui/src/`](../packages/sytui-ui/src/); `npm --workspace=@sytui/ui run test`                                     |
+| TSX element evaluation, reconciliation, and action registry                                                              | `@sytui/jsx`            | [`packages/sytui-jsx/src/`](../packages/sytui-jsx/src/); `npm --workspace=@sytui/jsx run test`                                  |
+| Stateful keyboard, pointer, focus, and domain controllers                                                                | `@sytui/controllers`    | [`packages/sytui-controllers/src/`](../packages/sytui-controllers/src/); `npm --workspace=@sytui/controllers run test`          |
+| Responsive layout primitives                                                                                             | `@sytui/primitives`     | [`packages/sytui-primitives/src/`](../packages/sytui-primitives/src/); `npm --workspace=@sytui/primitives run test`             |
+| Framework-neutral semantic and lifecycle primitives                                                                      | `@sytui/core`           | [`packages/sytui-core/src/`](../packages/sytui-core/src/); `npm --workspace=@sytui/core run test`                               |
+| Versioned semantic contract and generated contract artifacts                                                             | `@sytui/spec`           | [`packages/sytui-spec/src/`](../packages/sytui-spec/src/); `npm --workspace=@sytui/spec run test`                               |
+| Deterministic headless conformance and diagnostics                                                                       | `@sytui/testing`        | [`packages/sytui-testing/src/`](../packages/sytui-testing/src/); `npm --workspace=@sytui/testing run test`                      |
+| TypeScript host adaptation, Node loader, process-stream adapter, and physical output boundary                            | `@sytui/host-node`      | [`packages/sytui-host-node/src/`](../packages/sytui-host-node/src/); `npm --workspace=@sytui/host-node run test`                |
+| Rust native session implementation core (session state, orchestration, engine and terminal coordination)                 | `sytui-native-session`  | [`crates/sytui-native-session/src/`](../crates/sytui-native-session/src/); `npm run check:rust`                                 |
+| Thin Node-API binding (JavaScript registration and argument conversion)                                                  | `sytui-napi`            | [`crates/sytui-napi/`](../crates/sytui-napi/); `npm run check:rust`                                                             |
+| Encoded mutation and event values, plus spec revisions                                                                   | `sytui-protocol`        | [`crates/sytui-protocol/`](../crates/sytui-protocol/); `npm run check:rust`                                                     |
+| Native retained tree, layout geometry, Unicode/text cells, composition, frame rendering, frame diff, and render encoding | `sytui-engine`          | [`crates/sytui-engine/`](../crates/sytui-engine/); `npm run check:rust`                                                         |
+| Native terminal lifecycle, platform operations, input parsing, capabilities, and terminal IO                             | `sytui-terminal`        | [`crates/sytui-terminal/`](../crates/sytui-terminal/); `npm run check:rust`                                                     |
+| Extension contract and versioned admission types                                                                         | `@sytui/extension-sdk`  | [`packages/sytui-extension-sdk/src/`](../packages/sytui-extension-sdk/src/); `npm --workspace=@sytui/extension-sdk run test`    |
+| Extension supervision and controlled integration policy                                                                  | `@sytui/extension-host` | [`packages/sytui-extension-host/src/`](../packages/sytui-extension-host/src/); `npm --workspace=@sytui/extension-host run test` |
 
 The extension packages (`@sytui/extension-sdk` and
 `@sytui/extension-host`) own extension contracts and supervision policy. They

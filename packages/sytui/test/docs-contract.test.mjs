@@ -17,6 +17,10 @@ const NATIVE_ARTIFACT_MANIFEST = join(
   "packages/sytui-host-node/native-artifacts.json",
 );
 const ARCHITECTURE_DOCUMENT = join(REPOSITORY_ROOT, "docs/architecture.md");
+const NATIVE_SESSION_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-native-session/Cargo.toml");
+const NATIVE_SESSION_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-native-session/src/lib.rs");
+const NAPI_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-napi/Cargo.toml");
+const NAPI_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-napi/src/lib.rs");
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
@@ -307,6 +311,10 @@ test("keeps public documentation aligned with the facade contracts", () => {
 
 test("keeps architecture ownership links and validation commands executable", () => {
   const architecture = readFileSync(ARCHITECTURE_DOCUMENT, "utf8");
+  const nativeSessionManifest = readFileSync(NATIVE_SESSION_MANIFEST, "utf8");
+  const nativeSessionSource = readFileSync(NATIVE_SESSION_SOURCE, "utf8");
+  const napiManifest = readFileSync(NAPI_MANIFEST, "utf8");
+  const napiSource = readFileSync(NAPI_SOURCE, "utf8");
   const repositoryReadme = readFileSync(join(REPOSITORY_ROOT, "README.md"), "utf8");
   const contributing = readFileSync(join(REPOSITORY_ROOT, "CONTRIBUTING.md"), "utf8");
 
@@ -322,22 +330,59 @@ test("keeps architecture ownership links and validation commands executable", ()
     /private Node-API\/session ABI and its TypeScript adaptation,[\s\S]*are jointly owned by `sytui-napi` and `@sytui\/host-node`/u,
   );
   assert.doesNotMatch(contributing, /protocol crate is the only wire-value contract/u);
-  assert.match(architecture, /Physical terminal output/u);
+  assert.match(architecture, /Physical terminal output \(single writer in @sytui\/host-node\)/u);
   assert.match(
     architecture,
     /`sytui-protocol` owns encoded mutation and event\s+values and spec revisions\./u,
   );
   assert.match(
     architecture,
-    /private Node-API\/session ABI and its TypeScript\s+adaptation are jointly owned by `sytui-napi` and `@sytui\/host-node`/u,
+    /`sytui-native-session` is the Rust implementation\s+core:[\s\S]*depends on `sytui-engine`,\s+`sytui-frontend`,\s+`sytui-protocol`,\s+and `sytui-terminal`/u,
   );
+  assert.match(
+    architecture,
+    /`sytui-napi` is a thin Node-API binding[\s\S]*delegates\s+to `sytui-native-session`/u,
+  );
+  assert.match(
+    architecture,
+    /`@sytui\/host-node` supplies the TypeScript adaptation,[\s\S]*loads the packaged `sytui-napi` addon/u,
+  );
+  assert.match(
+    architecture,
+    /private Node-API\/session ABI is the\s+shared contract between those adapters/u,
+  );
+  assert.match(
+    architecture,
+    /^\| Rust native session implementation core \([^\n]+\)\s+\|\s+`sytui-native-session`\s+\|/mu,
+  );
+  assert.match(architecture, /^\| Thin Node-API binding \([^\n]+\)\s+\|\s+`sytui-napi`\s+\|/mu);
+  assert.match(
+    architecture,
+    /^\| TypeScript host adaptation, Node loader, process-stream adapter, and physical output boundary\s+\|\s+`@sytui\/host-node`\s+\|/mu,
+  );
+  assert.match(nativeSessionSource, /Private Rust-owned native session core/u);
+  assert.match(napiSource, /Thin Node-API adapter for the private Rust-owned native session core/u);
+  for (const dependency of ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"]) {
+    assert.match(
+      nativeSessionManifest,
+      new RegExp(`^${dependency} = \\{ workspace = true \\}$`, "mu"),
+      `missing native-session dependency: ${dependency}`,
+    );
+    assert.equal(
+      architecture.includes(`\`${dependency}\``),
+      true,
+      `missing native-session dependency in architecture map: ${dependency}`,
+    );
+  }
+  assert.match(
+    napiManifest,
+    /^sytui-native-session = \{ path = "\.\.\/sytui-native-session", version = "0\.0\.0", features = \["napi"\] \}$/mu,
+  );
+  assert.doesNotMatch(nativeSessionManifest, /^sytui-napi\s*=/mu);
+  assert.equal(hostManifest.native?.crate, "sytui-napi");
   assert.match(
     architecture,
     /^\| Encoded mutation and event values, plus spec revisions\s+\|\s+`sytui-protocol`\s+\|/mu,
-  );
-  assert.match(
-    architecture,
-    /^\| Private Node-API\/session ABI and TypeScript adaptation \([^\n]+\)\s+\|\s+`sytui-napi` \+ `@sytui\/host-node`\s+\|/mu,
   );
   for (const boundaryTerm of [
     "commit witnesses",
@@ -346,9 +391,9 @@ test("keeps architecture ownership links and validation commands executable", ()
     "queue counts",
     "wake/drain coordination",
   ]) {
-    assert.equal(
-      architecture.includes(boundaryTerm),
-      true,
+    assert.match(
+      architecture,
+      new RegExp(boundaryTerm.split(" ").join("\\s+"), "u"),
       `missing native boundary term: ${boundaryTerm}`,
     );
   }
