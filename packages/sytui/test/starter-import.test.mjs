@@ -68,6 +68,25 @@ await runPackedPhase(setupDiagnostics, "package build setup", () =>
   buildLocalRuntimePackagesOnce(setupDiagnostics),
 );
 
+function assertStarterRenderAtColumns(facade, app, columns) {
+  const viewport = { columns, rows: 24 };
+  const rootElement = app.source.render(app.source.getSnapshot(), { viewport });
+  assert.equal(rootElement.kind, "view");
+  const output = facade.createSytuiRenderRoot({ theme: app.STARTER_THEME })(rootElement, {
+    events: [],
+    interaction: { focusedNodeId: null, terminalFocused: true, viewport },
+    previousFrame: null,
+    reason: "initial",
+  });
+  assert.equal(output.nativeOnly, true);
+  assert.ok(output.scene);
+  const foregrounds = output.scene.nodes.map((node) => node.style.paint.foreground);
+  assert.ok(
+    foregrounds.includes("truecolor:56d6c9"),
+    `generated theme did not apply its brand color: ${foregrounds.join(", ")}`,
+  );
+}
+
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
     ...options,
@@ -271,11 +290,10 @@ test("generated app builds and imports in a clean temporary directory", async ()
       },
     );
     const app = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
+    const facade = await import("sytui");
     assert.equal(typeof app.source.render, "function");
-    const rootElement = app.source.render(app.source.getSnapshot(), {
-      viewport: { columns: 20, rows: 8 },
-    });
-    assert.equal(rootElement.kind, "view");
+    assertStarterRenderAtColumns(facade, app, 20);
+    assertStarterRenderAtColumns(facade, app, 120);
   } finally {
     await rm(root, { force: true, recursive: true });
   }

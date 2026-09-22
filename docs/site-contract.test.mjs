@@ -252,6 +252,14 @@ void test("documents semantic truecolor tokens and negotiated Tailwind overrides
 
 void test("documents selectable built-in terminal theme presets", () => {
   const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
+  assert.match(
+    source,
+    /public app themes keep every\s+required semantic role, including `focus` and `selection`/u,
+  );
+  assert.match(source, /UI presets alias `accent` to `brand`/u);
+  assert.match(source, /import \{ Panel, Text, UI_THEME_PRESETS \} from "sytui\/ui"/u);
+  assert.match(source, /const preset = UI_THEME_PRESETS\.dark;/u);
+  assert.match(source, /brand: "#22d3ee"/u);
   assert.match(source, /four terminal-native presets/u);
   assert.match(source, /`dark`, `light`,\s+`high-contrast`, and `distinctive`/u);
   assert.match(source, /import \{ UI_THEME_PRESET_NAMES, UI_THEME_PRESETS \} from "sytui\/ui"/u);

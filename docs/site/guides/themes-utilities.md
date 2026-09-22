@@ -31,7 +31,10 @@ coupling a component to one terminal palette.
 ## Name terminal styling semantically
 
 Use `defineTheme` for semantic tokens and `cx` for conditional utility
-composition. A token can be a terminal name or a truecolor `#RRGGBB` value;
+composition. Start from a built-in preset so public app themes keep every
+required semantic role, including `focus` and `selection`, when you override
+palette values. UI presets alias `accent` to `brand`, so override `brand` to
+change the accent color. A token can be a terminal name or a truecolor `#RRGGBB` value;
 keep the token name semantic so the host can lower it for the active terminal.
 The compiler lowers this bounded vocabulary to terminal layout and paint. It is
 not a DOM or browser CSS runtime, but the separate Tailwind/CSS compatibility
@@ -42,25 +45,28 @@ explicit diagnostics.
 /** @jsxImportSource sytui */
 
 import { cx, defineTheme } from "sytui";
-import { Panel, Text } from "sytui/ui";
+import { Panel, Text, UI_THEME_PRESETS } from "sytui/ui";
 
+const preset = UI_THEME_PRESETS.dark;
 const theme = defineTheme({
+  ...preset,
   id: "console",
-  mode: "dark",
-  colorDepth: "truecolor",
   tokens: {
+    ...preset.tokens,
     surface: "#101827",
     text: "#f8fafc",
     muted: "#94a3b8",
-    accent: "#22d3ee",
+    brand: "#22d3ee",
   },
-  utilityAliases: { card: "col gap-1 p-2 bg-surface border-accent" },
-  glyphs: {},
 });
 
 const card = (
   <Panel
-    className={cx("card", "focus-within:border-accent", "@compact:p-1")}
+    className={cx(
+      "col gap-1 p-2 bg-surface border-accent",
+      "focus-within:border-accent",
+      "@compact:p-1",
+    )}
     style={{ conditions: ["compact"] }}
     label="status"
   >
@@ -89,7 +95,6 @@ const theme = defineTheme({
   id: "console",
   tokens: {
     ...UI_THEME_PRESETS.dark.tokens,
-    accent: "#22d3ee",
     brand: "#ff4f8b",
   },
 });
