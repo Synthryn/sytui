@@ -12,7 +12,7 @@ type LifecycleComponent = {
   statusExamples: readonly string[];
 };
 
-const LIFECYCLE_COMPONENTS = [
+const LIFECYCLE_COMPONENTS: readonly LifecycleComponent[] = [
   {
     name: "StatusState",
     states: ["default", "empty", "loading", "failure"],
@@ -81,7 +81,7 @@ const LIFECYCLE_COMPONENTS = [
     role: "grid",
     statusExamples: ["loading", "failure"],
   },
-] as const satisfies readonly LifecycleComponent[];
+];
 
 function requireCatalogueComponent(
   name: string,
