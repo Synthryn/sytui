@@ -146,7 +146,7 @@ function renderSmokeView(
           Text({
             text: state.keyboard === "enter" ? "keyboard enter" : `keyboard ${state.keyboard}`,
           }),
-          Text({ text: `activation ${state.activation}` }),
+          Text({ text: `input ${state.activation}` }),
           Text({ text: `resize ${state.resize}` }),
           Text({ text: `viewport ${viewport.columns}x${viewport.rows}`, tone: "muted" }),
           Button({

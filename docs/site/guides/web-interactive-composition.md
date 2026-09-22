@@ -273,7 +273,7 @@ mise exec node@22.23.2 -- npm --prefix examples/sytui-pty-smoke run test:node
 ```
 
 The PTY smoke test sends Enter and an SGR primary click to the same public
-button, asserts `activation keyboard` then `activation pointer`, and verifies
+button, asserts `input keyboard` then `input pointer`, and verifies
 terminal-mode restoration. Capture the three widths with VHS. VHS `Set Width`
 and `Set Height` are pixels; `stty` below sets and checks the actual PTY grid
 before the app starts. `env -u NO_COLOR` clears an inherited no-color override
@@ -316,14 +316,14 @@ EOF
 done
 ```
 
-The captured frame should show `activation keyboard` and its matching
+The captured frame should show `input keyboard` and its matching
 `viewport 20x24`, `viewport 80x24`, or `viewport 120x24` marker. Open all three
 PNGs and inspect their edges and state before using them as evidence. Keep
 captures under `/tmp`, not in the repository. Record the command, Git revision,
 Node/VHS versions, `TERM`, `COLORTERM`, whether `NO_COLOR` was unset, the
 `stty size` value, and the capture source. The separate PTY test sends a raw
-SGR primary click at the sample button (column 5, row 8; coordinates are
-1-based) and asserts `activation pointer`. This proves a VHS-rendered real-PTY
+SGR primary click at the sample button (column 5, row 7; coordinates are
+1-based) and asserts `input pointer`. This proves a VHS-rendered real-PTY
 cell view plus an independently asserted pointer route, not native
 terminal-emulator pixels, font rasterization, or window chrome. Use the
 application's normal `q` exit; do not interrupt it with Ctrl-C. The shell

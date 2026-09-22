@@ -269,9 +269,9 @@ void test(
     assert.equal(result.status, 0, result.stdout);
     const visible = terminalVisible(result.stdout);
     assert.match(visible, /keyboard enter/u);
-    assert.match(visible, /activation keyboard/u);
-    assert.match(visible, /activation pointer/u);
-    assert.match(visible, /viewport 80x24/u);
+    assert.match(visible, /input keyboard/u);
+    assert.match(visible, /input pointer/u);
+    assert.match(visible, /viewport 20x24/u);
     assert.ok(result.stdout.includes(MOUSE_EXTENDED_SETUP), "SGR mouse reporting was not enabled");
     assertBalancedTerminalModes(result.stdout);
     assert.match(result.stdout, /SYTUI_PTY_MODES_RESTORED:yes(?:\r?\n|$)/u);
@@ -569,7 +569,7 @@ function runInitialDimensionSmoke(module) {
 function runPointerInteractionSmoke(module) {
   return new Promise((resolve) => {
     const command = [
-      "stty cols 80 rows 24",
+      "stty cols 20 rows 24",
       "before=$(stty -g)",
       `${shellWord(process.execPath)} ${shellWord(DEMO)}`,
       "status=$?",
@@ -578,7 +578,7 @@ function runPointerInteractionSmoke(module) {
       'exit "$status"',
     ].join("; ");
     const terminal = module.spawn("sh", ["-c", command], {
-      cols: 80,
+      cols: 20,
       cwd: EXAMPLE_ROOT,
       env: {
         ...process.env,
@@ -609,13 +609,13 @@ function runPointerInteractionSmoke(module) {
     terminal.onData((chunk) => {
       output += chunk;
       const visible = completedFrameVisible(output, FRAME_END, terminalVisible);
-      if (phase === "initial" && visible.includes("viewport 80x24")) {
+      if (phase === "initial" && visible.includes("viewport 20x24")) {
         phase = "keyboard";
         terminal.write("\r");
-      } else if (phase === "keyboard" && visible.includes("activation keyboard")) {
+      } else if (phase === "keyboard" && visible.includes("input keyboard")) {
         phase = "pointer";
-        terminal.write("\u001b[<0;5;8M\u001b[<0;5;8m");
-      } else if (phase === "pointer" && visible.includes("activation pointer")) {
+        terminal.write("\u001b[<0;5;7M\u001b[<0;5;7m");
+      } else if (phase === "pointer" && visible.includes("input pointer")) {
         phase = "closing";
         terminal.write("q");
       }
