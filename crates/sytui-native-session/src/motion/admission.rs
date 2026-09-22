@@ -12,7 +12,13 @@ use crate::{BindingError, BindingResult};
 
 use super::NativeMotionTimeline;
 use super::lowering::project_timeline;
-use super::validation::*;
+use super::validation::{
+    array_object, bounded_count, ensure_record, motion_binding_error, motion_error, motion_invalid,
+    motion_limit, number_i16, number_u16, number_u32_from_object, number_u32_from_unknown,
+    optional_array, optional_number, optional_object, optional_raw, optional_string,
+    parse_direction, parse_fill, parse_play_state, required_array, required_bool, required_object,
+    required_raw_property, string_value, value_string,
+};
 
 /// A clock-free, canonical motion authoring handle.
 pub struct NativeMotionAuthoring;
