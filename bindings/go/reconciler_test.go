@@ -158,6 +158,25 @@ func TestEncodeMutationBatchGatesStyleClassesByProtocolRevision(t *testing.T) {
 	}
 }
 
+func TestEncodeMutationBatchGatesCustomPaintByProtocolRevision(t *testing.T) {
+	operation := Mutation{Kind: MutationTagSetCustomPaint, Handle: Handle{Session: 1, Node: 2, Generation: 1}, CustomPaint: ptrCustomPaint(customPaintValue())}
+	_, err := EncodeMutationBatch(MutationBatch{
+		Revision:   Version{Major: ProtocolMajor, Minor: 3},
+		Operations: []Mutation{operation, {Kind: MutationTagCommit, Transaction: 1}},
+	})
+	const wantError = "sytui: invalid node: set-custom-paint requires mutation protocol revision 0.4 or newer"
+	if !errors.Is(err, ErrInvalidNode) || err == nil || err.Error() != wantError {
+		t.Fatalf("custom paint on protocol 0.3 error = %v, want %q", err, wantError)
+	}
+
+	if _, err := EncodeMutationBatch(MutationBatch{
+		Revision:   Version{Major: ProtocolMajor, Minor: 4},
+		Operations: []Mutation{operation, {Kind: MutationTagCommit, Transaction: 1}},
+	}); err != nil {
+		t.Fatalf("custom paint on protocol 0.4: %v", err)
+	}
+}
+
 func TestEncodeMutationOperationsElevenThroughSeventeen(t *testing.T) {
 	got, err := EncodeMutationBatch(MutationBatch{
 		Revision: Version{Major: ProtocolMajor, Minor: ProtocolMinor},
