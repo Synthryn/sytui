@@ -64,6 +64,7 @@ fn cancel_closes_a_running_child_and_all_tasks() {
 
 #[test]
 fn first_task_spawn_failure_keeps_ineffectively_killed_process_owned() {
+    let _serial = hold_test_construction_serial();
     let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
     let process =
         FakeProcess::waiting_without_release(ChildPtyExit { code: None, signal: Some(9) }, true);
@@ -85,6 +86,7 @@ fn first_task_spawn_failure_keeps_ineffectively_killed_process_owned() {
 
 #[test]
 fn second_task_spawn_failure_bounds_cleanup_without_dropping_the_waiter() {
+    let _serial = hold_test_construction_serial();
     let options = ChildPtyOptions::new("fake", TerminalSize::new(12, 3));
     let process =
         FakeProcess::waiting_without_release(ChildPtyExit { code: None, signal: Some(9) }, true);
