@@ -224,6 +224,15 @@ impl Engine {
         self.commit_frame_with_options(FramePipelineOptions::new(columns))
     }
 
+    /// Assemble a frame using explicit Unicode, capability and output options.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when layout, diff, or ANSI output cannot be built.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "A frame build consumes one immutable option snapshot at its boundary."
+    )]
     pub fn commit_frame_with_options(
         &mut self,
         options: FramePipelineOptions,
@@ -293,6 +302,21 @@ impl Engine {
         )
     }
 
+    /// Assemble a frame and derive graphics using an explicit promotion
+    /// profile and graphics budget.
+    ///
+    /// A graphics budget rejection publishes the cell frame with a diagnostic
+    /// carrying cell-only graphics fallback. Malformed graphics semantics and
+    /// stale identities remain errors.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the geometry, cell frame, or malformed graphics
+    /// semantics cannot be admitted.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "The public frame boundary consumes one immutable geometry snapshot."
+    )]
     pub fn commit_frame_with_pixel_geometry_profile_and_budget(
         &mut self,
         options: FramePipelineOptions,
