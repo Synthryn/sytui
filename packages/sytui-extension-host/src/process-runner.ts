@@ -46,6 +46,7 @@ import {
   processPidExitError,
 } from "./process-observation.ts";
 import { toError } from "./process-runner-errors.ts";
+import { processRunnerFailure, type ProcessRunnerOperation } from "./process-runner-diagnostic.ts";
 import {
   bindCapturedProcessRunner,
   captureProcessRunnerOperations,
@@ -67,7 +68,7 @@ export interface ProcessRunnerOptions {
   readonly outputBytes: number;
 }
 
-type ProcessOperation = "start" | "turn" | "stop";
+type ProcessOperation = ProcessRunnerOperation;
 
 interface ProcessRequest {
   readonly operation: ProcessOperation;
@@ -481,20 +482,9 @@ export class ProcessComponentRunner implements ComponentRunner {
       }
       return;
     }
-    if (
-      !hasExactKeys(value, ["id", "ok", "reason"]) ||
-      (value.reason !== "output-limit" && value.reason !== "protocol" && value.reason !== "runner")
-    ) {
-      pending.reject(new Error("Component artifact process protocol violation"));
-      this.#protocolFailure();
-      return;
-    }
-    pending.reject(
-      value.reason === "output-limit"
-        ? new ComponentRunnerBoundaryError("output-limit", pending.operation, pending.outputLimit)
-        : new Error("Component artifact runner failed"),
-    );
-    if (value.reason === "protocol") this.#protocolFailure();
+    const failure = processRunnerFailure(value, pending.operation, pending.outputLimit);
+    pending.reject(failure.error);
+    if (failure.terminate) this.#protocolFailure();
   }
 
   #fail(cause: unknown): void {

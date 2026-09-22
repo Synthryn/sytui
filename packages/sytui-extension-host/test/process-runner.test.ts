@@ -74,6 +74,17 @@ function frame(bytes: readonly number[]): Uint8Array {
   return packet;
 }
 
+function messageFrame(value: unknown): Uint8Array {
+  return frame([...new TextEncoder().encode(JSON.stringify(value))]);
+}
+
+function errorStack(value: unknown): string {
+  if (typeof value !== "object" || value === null) return "";
+  const descriptor = Object.getOwnPropertyDescriptor(value, "stack");
+  if (typeof descriptor?.value === "string") return descriptor.value;
+  return "";
+}
+
 function truncatedFrame(): Uint8Array {
   return Uint8Array.of(0, 0, 0, 2, 0xc3);
 }
@@ -179,10 +190,69 @@ describe("Component process runner protocol boundary", () => {
     return child;
   }
 
+  async function runFailureResponse(
+    response: Readonly<Record<string, unknown>>,
+  ): Promise<{ readonly child: FakeChildProcess; readonly failure: unknown }> {
+    const child = new FakeChildProcess();
+    const runner = createRunner(child);
+    const pendingStart = runner.start(startRequest());
+    child.stdout.emit("data", messageFrame({ kind: "ready" }));
+    await flush();
+    child.stdout.emit("data", messageFrame(response));
+    const failure = await pendingStart.then(
+      () => null,
+      (cause: unknown) => cause,
+    );
+    await runner.forceDispose({
+      instanceId: "instance.test",
+      generation: "1",
+      reason: "failure",
+    });
+    return { child, failure };
+  }
+
   it("terminates a child after invalid UTF-8 stdout", async () => {
     const child = await runMalformedFrame(frame([0xff]));
 
     expect(child.killed).toBe(true);
+  });
+
+  it("preserves only allowlisted component error codes and operation context", async () => {
+    const { failure } = await runFailureResponse({
+      id: 1,
+      ok: false,
+      reason: "runner",
+      diagnostic: { code: "TypeError", operation: "start" },
+    });
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("code", "TypeError");
+    expect(failure).toHaveProperty("operation", "start");
+    expect(failure).toHaveProperty(
+      "message",
+      "Component artifact runner failed during start (TypeError)",
+    );
+    expect(errorStack(failure)).not.toContain("API_KEY=");
+  });
+
+  it("rejects oversized component error codes without exposing them", async () => {
+    const secretCode = `API_KEY=${"x".repeat(2_048)}`;
+    const { child, failure } = await runFailureResponse({
+      id: 1,
+      ok: false,
+      reason: "runner",
+      diagnostic: { code: secretCode, operation: "start" },
+    });
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", "Component artifact process protocol violation");
+    expect(errorStack(failure)).not.toContain(secretCode);
+    expect(errorStack(failure).length).toBeLessThan(4_096);
+    expect(child.killed).toBe(true);
+  });
+
+  it("keeps undiagnosed runner failures generic", async () => {
+    const { failure } = await runFailureResponse({ id: 1, ok: false, reason: "runner" });
+    expect(failure).toBeInstanceOf(Error);
+    expect(failure).toHaveProperty("message", "Component artifact runner failed");
   });
 
   it("terminates a child after truncated stdout", async () => {

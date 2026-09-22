@@ -136,6 +136,16 @@ if (
 }
 
 const PROCESS_FRAME_OVERHEAD_BYTES = 4 * 1024;
+const COMPONENT_PROCESS_ERROR_CODES = new Set([
+  "AggregateError",
+  "EvalError",
+  "Error",
+  "RangeError",
+  "ReferenceError",
+  "SyntaxError",
+  "TypeError",
+  "URIError",
+]);
 const processFrameLimit = Math.max(config.messageBytes, config.outputBytes) * 2 + PROCESS_FRAME_OVERHEAD_BYTES;
 function writeProcessFrame(value) {
   const frame = JSON.stringify(value);
@@ -203,6 +213,7 @@ const invokeAndSerialize = new Script(
     "  const arrayJoin = Array.prototype.join;" +
     "  const objectKeys = Object.keys;" +
     "  const objectGetOwnPropertyDescriptor = Object.getOwnPropertyDescriptor;" +
+    "  const objectGetPrototypeOf = Object.getPrototypeOf;" +
     "  const objectHasOwn = Object.hasOwn;" +
     "  const objectIs = Object.is;" +
     "  const numberIsFinite = Number.isFinite;" +
@@ -215,6 +226,22 @@ const invokeAndSerialize = new Script(
     "  const setHas = Set.prototype.has;" +
     "  const setAdd = Set.prototype.add;" +
     "  const setDelete = Set.prototype.delete;" +
+    "  const componentErrorCodes = new setConstructor(['AggregateError', 'EvalError', 'Error', 'RangeError', 'ReferenceError', 'SyntaxError', 'TypeError', 'URIError']);" +
+    "  const componentErrorCode = (cause) => {" +
+    "    if (cause === null || (typeof cause !== 'object' && typeof cause !== 'function')) return 'Error';" +
+    "    try {" +
+    "      let current = cause;" +
+    "      for (let depth = 0; current !== null && depth < 8; depth += 1) {" +
+    "        const descriptor = objectGetOwnPropertyDescriptor(current, 'name');" +
+    "        if (descriptor !== undefined && objectHasOwn(descriptor, 'value')) {" +
+    "          const name = descriptor.value;" +
+    "          return typeof name === 'string' && reflectApply(setHas, componentErrorCodes, [name]) ? name : 'Error';" +
+    "        }" +
+    "        current = objectGetPrototypeOf(current);" +
+    "      }" +
+    "    } catch {}" +
+    "    return 'Error';" +
+    "  };" +
     "  const quote = String.fromCharCode(34);" +
     "  const backslash = String.fromCharCode(92);" +
     "  const utf8ByteLength = (value) => {" +
@@ -313,15 +340,15 @@ const invokeAndSerialize = new Script(
     "  };" +
     "  return (runner, operation, request, outputLimit) => {" +
     "    let settled = false;" +
-    "    const finish = (status, frame) => { if (settled) return; settled = true; globalThis.__sytuiCompletion = { status, frame }; };" +
+    "    const finish = (status, frame, errorCode) => { if (settled) return; settled = true; globalThis.__sytuiCompletion = errorCode === undefined ? { status, frame } : { status, frame, errorCode }; };" +
     "    let value;" +
     "    try {" +
     "      const method = runner[operation];" +
     "      if (typeof method !== 'function') { finish(0, ''); return; }" +
     "      value = reflectApply(method, runner, [request]);" +
-    "    } catch { finish(0, ''); return; }" +
+    "    } catch (cause) { finish(0, '', componentErrorCode(cause)); return; }" +
     "    let promise;" +
-    "    try { promise = reflectApply(promiseResolve, promiseConstructor, [value]); } catch { finish(0, ''); return; }" +
+    "    try { promise = reflectApply(promiseResolve, promiseConstructor, [value]); } catch (cause) { finish(0, '', componentErrorCode(cause)); return; }" +
     "    const onFulfilled = (result) => {" +
     "      try {" +
     "        if (operation === 'stop') { finish(1, 'null'); return; }" +
@@ -329,7 +356,7 @@ const invokeAndSerialize = new Script(
     "        finish(frame === null ? 2 : 1, frame === null ? '' : frame);" +
     "      } catch { finish(0, ''); }" +
     "    };" +
-    "    const onRejected = () => finish(0, '');" +
+    "    const onRejected = (cause) => finish(0, '', componentErrorCode(cause));" +
     "    try { reflectApply(promiseThen, promise, [onFulfilled, onRejected]); } catch { finish(0, ''); }" +
     "  };" +
   "})()",
@@ -438,20 +465,38 @@ function executeInVm(operation, requestFrame) {
     }
     const poll = () => {
       const completion = context.__sytuiCompletion;
-      if (isRecord(completion) && Object.keys(completion).length === 2) {
-        const status = completion.status;
-        const frame = completion.frame;
-        delete context.__sytuiOperation;
-        delete context.__sytuiRequestFrame;
-        delete context.__sytuiOutputBytes;
-        if (status === 1 && typeof frame === 'string') {
-          resolve({ kind: 'ok', frame });
-        } else if (status === 2) {
-          resolve({ kind: 'output-limit' });
-        } else {
-          resolve({ kind: 'runner' });
+      if (isRecord(completion)) {
+        const hasDiagnostic = Object.hasOwn(completion, "errorCode");
+        const expectedKeys = hasDiagnostic
+          ? ["errorCode", "frame", "status"]
+          : ["frame", "status"];
+        if (
+          Object.keys(completion).length === expectedKeys.length &&
+          expectedKeys.every((key) => Object.hasOwn(completion, key))
+        ) {
+          const status = completion.status;
+          const frame = completion.frame;
+          delete context.__sytuiOperation;
+          delete context.__sytuiRequestFrame;
+          delete context.__sytuiOutputBytes;
+          if (status === 1 && !hasDiagnostic && typeof frame === 'string') {
+            resolve({ kind: 'ok', frame });
+          } else if (status === 2 && !hasDiagnostic) {
+            resolve({ kind: 'output-limit' });
+          } else if (status === 0) {
+            const code = completion.errorCode;
+            resolve(
+              hasDiagnostic &&
+                typeof code === "string" &&
+                COMPONENT_PROCESS_ERROR_CODES.has(code)
+                ? { kind: "runner", diagnostic: { code, operation } }
+                : { kind: "runner" },
+            );
+          } else {
+            resolve({ kind: 'runner' });
+          }
+          return;
         }
-        return;
       }
       setImmediate(poll);
     };
@@ -498,7 +543,12 @@ async function handle(message) {
     if (loadedRunner === undefined) throw new Error('Component artifact runner missing');
     const result = await executeInVm(message.operation, message.requestFrame);
     if (result.kind === 'runner') {
-      respond(message.id, { ok: false, reason: "runner" });
+      respond(
+        message.id,
+        result.diagnostic === undefined
+          ? { ok: false, reason: "runner" }
+          : { ok: false, reason: "runner", diagnostic: result.diagnostic },
+      );
       return;
     }
     if (result.kind === 'output-limit') {
