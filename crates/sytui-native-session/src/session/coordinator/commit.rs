@@ -203,7 +203,7 @@ pub(in crate::session) fn apply_pending_commit(
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
     #[cfg(feature = "standalone")]
-    if let Some(trace) = completion.as_deref_mut() {
+    if let Some(trace) = completion {
         trace.finish(NativeWorkerCompletionPhase::StyleLayout);
         trace.start(NativeWorkerCompletionPhase::CompositionDamageOutput);
     }
