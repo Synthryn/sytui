@@ -15,9 +15,9 @@ const renderContext: SytuiRenderContext = {
   reason: "initial",
 };
 
-function publicRenderFailure(theme: StyleTheme): unknown {
+function publicRenderFailure(theme: StyleTheme, root = Text({ text: "ready" })): unknown {
   try {
-    createSytuiRenderRoot({ theme })(Text({ text: "ready" }), renderContext);
+    createSytuiRenderRoot({ theme })(root, renderContext);
   } catch (cause: unknown) {
     return cause;
   }
@@ -25,10 +25,24 @@ function publicRenderFailure(theme: StyleTheme): unknown {
 }
 
 describe("public theme render errors", () => {
-  it("reports missing semantic tokens without exposing custom values", () => {
+  it("accepts themes that use the terminal default color without declaring it", () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "public-facade-default-color-theme",
+      mode: "dark",
+      tokens: Object.fromEntries(
+        Object.entries(DEFAULT_THEME.tokens).filter(([name]) => name !== "default"),
+      ),
+      branches: {},
+    };
+
+    expect(publicRenderFailure(theme)).toBeNull();
+  });
+
+  it("reports missing semantic token names without exposing custom values", () => {
     const failure = publicRenderFailure({
       ...DEFAULT_THEME,
-      id: "public-facade-incomplete-theme",
+      id: "public-facade-invalid-theme",
       mode: "dark",
       tokens: {
         surface: "black",
@@ -42,7 +56,7 @@ describe("public theme render errors", () => {
     expect(failure).toMatchObject({
       code: "SYTUI_APP_RENDER_FAILURE",
       message:
-        "theme is missing required semantic tokens: default, canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
+        "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
       remedy: "start from a built-in UI theme preset and override its token values",
       redacted: true,
     });
@@ -52,8 +66,14 @@ describe("public theme render errors", () => {
   it("does not expose invalid theme paths in render errors", () => {
     const path = "/private/custom-theme.json";
     const failure = publicRenderFailure({ ...DEFAULT_THEME, id: path });
+    const styledFailure = publicRenderFailure(
+      DEFAULT_THEME,
+      Text({ text: "ready", style: { paint: { foreground: path } } }),
+    );
 
     expect(failure).toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE", redacted: true });
     expect(JSON.stringify(failure)).not.toContain(path);
+    expect(styledFailure).toMatchObject({ code: "SYTUI_APP_RENDER_FAILURE", redacted: true });
+    expect(JSON.stringify(styledFailure)).not.toContain(path);
   });
 });

@@ -612,7 +612,7 @@ assert.throws(
     assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
     assert.equal(
       error.message,
-      "theme is missing required semantic tokens: default, canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
+      "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
     );
     assert.equal(error.remedy, "start from a built-in UI theme preset and override its token values");
     assert.equal(error.redacted, true);
