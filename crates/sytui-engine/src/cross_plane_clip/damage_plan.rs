@@ -133,7 +133,7 @@ impl CrossPlaneDamagePlan {
 
     /// Construct an explicit full-viewport invalidation.
     ///
-    /// A viewport repaint is never inferred by [`CrossPlaneDamagePlanner`].
+    /// A viewport repaint is never inferred by [`crate::CrossPlaneDamagePlanner`].
     /// Callers use this constructor only when a protocol, renderer, or
     /// terminal rule explicitly invalidates the current viewport.
     ///

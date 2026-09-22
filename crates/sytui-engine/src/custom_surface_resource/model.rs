@@ -385,7 +385,7 @@ pub struct CustomRasterSurfaceInput {
     /// Unpremultiplied row-major RGBA bytes.
     pub rgba: Vec<u8>,
     /// Logical destination bounds in cell coordinates. Admission projects
-    /// these edges to device pixels using the scoped [`PixelGeometry`].
+    /// these edges to device pixels using the scoped [`crate::PixelGeometry`].
     pub bounds: PaintRect,
     /// Logical damage that contains every visible cell in this update.
     pub damage: PaintRect,

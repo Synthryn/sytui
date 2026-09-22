@@ -482,7 +482,7 @@ pub struct LayoutCondition {
     pub max_rows: Option<u32>,
 }
 
-/// A request passed to [`LayoutAdapter::solve`].
+/// A request passed to [`crate::LayoutAdapter::solve`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LayoutRequest {
     /// Available viewport.

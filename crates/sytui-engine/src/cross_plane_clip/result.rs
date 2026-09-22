@@ -150,7 +150,7 @@ impl CrossPlaneClipResult {
 
     /// Return the visible bounds used for rectangular raster allocation.
     ///
-    /// Rounded results return `None`; use [`CrossPlaneClipChain::resolve_with_mask`]
+    /// Rounded results return `None`; use [`crate::CrossPlaneClipChain::resolve_with_mask`]
     /// for an exact raster token.
     #[must_use]
     pub const fn raster_bounds(self) -> Option<PaintRect> {
