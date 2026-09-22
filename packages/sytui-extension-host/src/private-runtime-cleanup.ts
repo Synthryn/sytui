@@ -6,7 +6,6 @@ import {
   lstatSync,
   openSync,
   readSync,
-  unlinkSync,
   type Stats,
 } from "node:fs";
 import { basename, join } from "node:path";
@@ -56,8 +55,10 @@ import {
   matchesPrivateRuntimeSourceDirectory,
   matchesPrivateRuntimeSourceIdentity,
   openPrivateRuntimeQuarantine,
+  quarantineOwnerBackupPath,
   retainPrivateRuntimePayloadDescriptor,
   restoreQuarantineOwner,
+  unlinkQuarantineOwnerBackup,
 } from "./private-runtime-quarantine.ts";
 import { writePrivateRuntimeSourceReceipt } from "./private-runtime-source.ts";
 export type {
@@ -228,15 +229,6 @@ export function reclaimPrivateRuntimeQuarantine(
 export interface CleanupResult {
   readonly removed: boolean;
   readonly quarantine: PrivateRuntimeQuarantine | null;
-}
-
-function quarantineOwnerBackupPath(quarantine: PrivateRuntimeQuarantine): string | null {
-  if (process.platform === "linux") {
-    return quarantine.parentDirectoryDescriptor === null
-      ? null
-      : `/proc/self/fd/${String(quarantine.parentDirectoryDescriptor)}/${PRIVATE_RUNTIME_OWNER_BACKUP}`;
-  }
-  return quarantine.ownerBackup;
 }
 
 function quarantineOwnerPath(quarantine: PrivateRuntimeQuarantine): string | null {
@@ -784,43 +776,4 @@ function matchesPrivateRuntimeOwnerBytes(descriptor: number, expected: Uint8Arra
     if (actual[index] !== expected[index]) return false;
   }
   return true;
-}
-
-function unlinkQuarantineOwnerBackup(
-  quarantine: PrivateRuntimeQuarantine,
-  budget: CleanupBudget,
-): boolean {
-  let descriptor: number | null = null;
-  try {
-    const backupPath = quarantineOwnerBackupPath(quarantine);
-    if (backupPath === null) return false;
-    if (!pathExists(backupPath, budget)) return true;
-    consumeCleanupBudget(budget);
-    descriptor = openSync(backupPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
-    const stats = fstatSync(descriptor, { bigint: false });
-    const sourceIdentity = quarantine.sourceIdentity;
-    if (
-      (!isPrivateRuntimeLockStats(stats) && !isPrivateRuntimeLockLinkStats(stats, 2)) ||
-      sourceIdentity === undefined ||
-      sourceIdentity.lockDevice === null ||
-      sourceIdentity.lockInode === null ||
-      stats.dev !== sourceIdentity.lockDevice ||
-      stats.ino !== sourceIdentity.lockInode
-    )
-      return false;
-    consumeCleanupBudget(budget);
-    unlinkSync(backupPath);
-    const removedStats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(removedStats, true) || removedStats.nlink !== 0) return false;
-    if (quarantine.parentDirectoryDescriptor !== null) {
-      consumeCleanupBudget(budget);
-      fsyncSync(quarantine.parentDirectoryDescriptor);
-    }
-    return !pathExists(backupPath, budget);
-  } catch {
-    // A removed payload is safe to retain until the quarantine is retried.
-    return false;
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-  }
 }

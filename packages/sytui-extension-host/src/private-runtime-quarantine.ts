@@ -570,7 +570,7 @@ function quarantineParentPath(quarantine: PrivateRuntimeQuarantine): string | nu
   return dirname(quarantine.payload);
 }
 
-function quarantineOwnerBackupPath(quarantine: PrivateRuntimeQuarantine): string | null {
+export function quarantineOwnerBackupPath(quarantine: PrivateRuntimeQuarantine): string | null {
   if (process.platform === "linux") {
     return quarantine.parentDirectoryDescriptor === null
       ? null
@@ -579,7 +579,7 @@ function quarantineOwnerBackupPath(quarantine: PrivateRuntimeQuarantine): string
   return quarantine.ownerBackup;
 }
 
-function unlinkQuarantineOwnerBackup(
+export function unlinkQuarantineOwnerBackup(
   quarantine: PrivateRuntimeQuarantine,
   budget: CleanupBudget,
 ): boolean {
