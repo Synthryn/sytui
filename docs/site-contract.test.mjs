@@ -70,6 +70,20 @@ void test("navigates the OpenTUI migration guide and keeps React status explicit
   assert.match(guide, /do not publish\s+or recommend the private adapter/u);
 });
 
+void test("maps current OpenTUI media and notification features without parity claims", () => {
+  const guide = readFileSync(resolve(SITE, "guides/opentui-migration.md"), "utf8");
+  assert.match(guide, /`ImageRenderable`/u);
+  assert.match(guide, /React\/Solid `<image>`/u);
+  assert.match(guide, /host-provided `MediaCapabilities` and a matching active `MediaLease`/u);
+  assert.match(guide, /sanitized `alt` text/u);
+  assert.match(guide, /`EmbeddedTerminalRenderable`/u);
+  assert.match(guide, /deferred under `SYTUI-1535`/u);
+  assert.match(guide, /SyTUI has no public embedded-terminal equivalent/u);
+  assert.match(guide, /`renderer\.triggerNotification\(message, title\?\)`/u);
+  assert.match(guide, /has no terminal desktop-notification API/u);
+  assert.match(guide, /`Toast`[\s\S]*?`ToastStack`[\s\S]*?not desktop notifications/u);
+});
+
 void test("keeps site-relative Markdown links resolvable", () => {
   const markdownLink = /\[[^\]]+\]\(([^)]+)\)/gu;
   const broken = markdownFiles(SITE).flatMap((documentPath) => {

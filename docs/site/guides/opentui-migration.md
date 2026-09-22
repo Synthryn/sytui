@@ -7,10 +7,12 @@ facade owns terminal interaction and lifecycle, and the catalogue defines
 component behavior.
 
 Use this matrix to choose the new boundary before translating individual
-components. OpenTUI details below follow its current [OpenTUI quickstart],
+components. Existing OpenTUI mappings follow its current [OpenTUI quickstart],
 [renderables], [layout], [React bindings], [OpenTUI lifecycle], [keyboard input],
-and [colors] documentation. Recheck those references when upgrading OpenTUI;
-its component inventory and package support can change.
+and [colors] documentation. The media and terminal-feature mappings also follow
+the official [OpenTUI image], [OpenTUI embedded terminal], and [OpenTUI
+notifications] docs. Recheck those references when upgrading OpenTUI; its
+component inventory and package support can change.
 
 ## Migration matrix
 
@@ -39,6 +41,27 @@ SyTUI details.
 | `SelectRenderable` / `TabSelectRenderable`                 | `List`, `Combobox`, `RadioGroup`, or `Tabs`                | Choose by whether the user is choosing, filtering, or switching a view. These are not interchangeable aliases.                     |
 | `ScrollBoxRenderable`                                      | `ScrollArea` or a component with its own scroll controller | Preserve scroll ownership, keyboard behavior, and viewport bounds. `overflow: scroll` alone is not a scroll model.                 |
 | `MarkdownRenderable` / `CodeRenderable` / `DiffRenderable` | `Markdown`, `CodeBlock`, or `Diff`                         | Confirm syntax, wrapping, selection, and output fallback against the local catalogue before porting options.                       |
+
+### Rich media and terminal features
+
+- **Images:** OpenTUI's Core `ImageRenderable` and React/Solid `<image>` render image
+  data using Kitty, Sixel, or Unicode blocks. In SyTUI, use [`Image`](../reference/components/image.md)
+  (also exported as [`Media`](../reference/components/media.md)) with a
+  host-provided `MediaCapabilities` and a matching active `MediaLease`.
+  Preserve meaningful `alt` text and explicit cell `bounds`; without the
+  admitted capability and lease, SyTUI renders sanitized `alt` text. This does
+  not claim OpenTUI protocol or transport parity.
+- **Embedded terminal:** OpenTUI's [`EmbeddedTerminalRenderable`][OpenTUI embedded terminal] parses child VT output into a terminal screen in the render
+  tree; it is not a process or PTY and is unavailable in OpenTUI React/Solid.
+  SyTUI has no public embedded-terminal equivalent; keep this feature
+  intentionally deferred under `SYTUI-1535` rather than claiming terminal-session
+  parity.
+- **Desktop notifications:** OpenTUI's [`notification API`][OpenTUI notifications] uses `renderer.triggerNotification(message, title?)` to send a
+  terminal-mediated OSC request; the terminal decides whether a desktop
+  notification appears. SyTUI has no terminal desktop-notification API.
+  [`Toast`](../reference/components/toast.md) and
+  [`ToastStack`](../reference/components/toast-stack.md) are in-terminal UI
+  surfaces, not desktop notifications.
 
 These are candidate concepts, not drop-in replacements. The generated
 [`sytui/ui` catalogue] is authoritative for the current names and contracts;
@@ -176,6 +199,9 @@ flow documented in [lifecycle].
 [OpenTUI lifecycle]: https://opentui.com/docs/core-concepts/lifecycle/
 [keyboard input]: https://opentui.com/docs/core-concepts/keyboard/
 [colors]: https://opentui.com/docs/core-concepts/colors/
+[OpenTUI image]: https://opentui.com/docs/components/image/
+[OpenTUI embedded terminal]: https://opentui.com/docs/components/embedded-terminal/
+[OpenTUI notifications]: https://opentui.com/docs/core-concepts/notifications/
 [`sytui/ui` catalogue]: ../reference/ui.md
 [terminal model]: ../concepts/terminal-model.md
 [common workflows]: common-workflows.md
