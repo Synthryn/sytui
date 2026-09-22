@@ -4,6 +4,7 @@ use crate::{ChildVtMode, ChildVtStyle};
 
 use super::validation::checked_dimensions;
 
+/// Default width of a nested child surface.
 pub const DEFAULT_CHILD_VT_COLUMNS: usize = 80;
 /// Default height of a nested child surface.
 pub const DEFAULT_CHILD_VT_ROWS: usize = 24;
