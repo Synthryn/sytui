@@ -474,7 +474,7 @@ impl ChildPtyInputBridge {
     /// # Errors
     ///
     /// Returns the same backpressure, poison, lifecycle, and write errors as
-    /// [`ChildPty::drain_input`].
+    /// `ChildPty::drain_input`.
     pub fn drain_input(&mut self, child: &mut ChildPty) -> Result<usize, ChildPtyInputError> {
         self.ensure_child(child)?;
         self.child_result(child.drain_input())

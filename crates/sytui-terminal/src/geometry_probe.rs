@@ -204,7 +204,7 @@ struct GeometryProbeState {
 
 /// Passive adapter that reconciles bounded cell/window pixel query replies.
 ///
-/// A [`ProbeDispatcher`] owns coordination and calls this adapter with starts
+/// A [`crate::ProbeDispatcher`] owns coordination and calls this adapter with starts
 /// and events. The adapter never drains shared input or owns a coordinator.
 #[derive(Debug)]
 pub struct GeometryProbe {
