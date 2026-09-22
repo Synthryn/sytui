@@ -1,0 +1,451 @@
+use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
+
+use crate::{
+    LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
+    MAX_GRADIENT_POSITION, PaintColor, StackingMetadata, StyleCatalog, StyleLength,
+    StylePropertyId, StyleValue,
+};
+
+use super::{
+    model::{
+        MAX_STYLE_DIMENSION, MAX_STYLE_FLEX_WEIGHT, MAX_STYLE_GRADIENT_STOPS,
+        MAX_STYLE_PERCENT_BASIS_POINTS, MAX_STYLE_SHADOW_BLUR_RADIUS, MAX_STYLE_SHADOW_SPREAD,
+        MAX_STYLE_Z_INDEX, StyleError, StyleIR, TextAlign,
+    },
+    values::{OpacityIntent, StyleBorder, StyleGradient, StyleShadow},
+};
+
+pub(super) fn validate_length(value: LayoutLength, label: &str) -> Result<(), StyleError> {
+    match value {
+        LayoutLength::Fixed(value) if value > MAX_STYLE_DIMENSION => {
+            Err(StyleError::limit(format!("{label} {value} exceeds maximum {MAX_STYLE_DIMENSION}")))
+        }
+        LayoutLength::Percent(value) if value > MAX_STYLE_PERCENT_BASIS_POINTS => {
+            Err(StyleError::limit(format!(
+                "{label} percentage {value} exceeds maximum {MAX_STYLE_PERCENT_BASIS_POINTS}"
+            )))
+        }
+        LayoutLength::Flex { grow, shrink }
+            if grow > MAX_STYLE_FLEX_WEIGHT || shrink > MAX_STYLE_FLEX_WEIGHT =>
+        {
+            Err(StyleError::limit(format!(
+                "{label} flex weight exceeds maximum {MAX_STYLE_FLEX_WEIGHT}"
+            )))
+        }
+        LayoutLength::Fixed(_)
+        | LayoutLength::Percent(_)
+        | LayoutLength::Auto
+        | LayoutLength::Flex { .. } => Ok(()),
+    }
+}
+
+#[expect(
+    clippy::too_many_lines,
+    reason = "The canonical StyleIR lowering keeps accepted property mappings together."
+)]
+pub(super) fn apply_style_value(
+    style: &mut StyleIR,
+    catalog: &StyleCatalog,
+    property: StylePropertyId,
+    value: &StyleValue,
+) -> Result<(), StyleError> {
+    let entry = catalog.get(property).ok_or_else(|| {
+        StyleError::invalid(format!("style property {property} is not registered"))
+    })?;
+    entry.validate_value(value).map_err(|error| StyleError::invalid(error.to_string()))?;
+    if !entry.is_supported() {
+        return Ok(());
+    }
+
+    match entry.name() {
+        "direction" => {
+            style.layout.direction = match enum_value(value, entry.name())? {
+                "row" => LayoutAxis::Row,
+                "column" => LayoutAxis::Column,
+                _ => return Err(StyleError::invalid("direction must be row or column")),
+            };
+        }
+        "width" => {
+            let length = style_length_value(value, entry.name())?;
+            style.layout.width = length.layout_length().unwrap_or(LayoutLength::Auto);
+            style.typed_width = Some(length);
+        }
+        "height" => {
+            let length = style_length_value(value, entry.name())?;
+            style.layout.height = length.layout_length().unwrap_or(LayoutLength::Auto);
+            style.typed_height = Some(length);
+        }
+        "gap" => {
+            style.layout.gap = fixed_length_value(value, entry.name())?;
+        }
+        "padding" => {
+            let padding = fixed_length_value(value, entry.name())?;
+            style.layout.padding =
+                LayoutInsets { top: padding, right: padding, bottom: padding, left: padding };
+        }
+        "padding-top" => {
+            style.layout.padding.top = fixed_length_value(value, entry.name())?;
+        }
+        "padding-right" => {
+            style.layout.padding.right = fixed_length_value(value, entry.name())?;
+        }
+        "padding-bottom" => {
+            style.layout.padding.bottom = fixed_length_value(value, entry.name())?;
+        }
+        "padding-left" => {
+            style.layout.padding.left = fixed_length_value(value, entry.name())?;
+        }
+        "padding-inline" => {
+            let padding = fixed_length_value(value, entry.name())?;
+            style.layout.padding.left = padding;
+            style.layout.padding.right = padding;
+        }
+        "padding-block" => {
+            let padding = fixed_length_value(value, entry.name())?;
+            style.layout.padding.top = padding;
+            style.layout.padding.bottom = padding;
+        }
+        "justify-content" => {
+            style.layout.justify = parse_justify_value(value, entry.name())?;
+        }
+        "align-items" => {
+            style.layout.align = parse_align_value(value, entry.name())?;
+        }
+        "text-align" => {
+            style.text_align = parse_text_align_value(value, entry.name())?;
+        }
+        "overflow" => {
+            style.overflow = match enum_value(value, entry.name())? {
+                "clip" => LayoutOverflow::Clip,
+                "hidden" => LayoutOverflow::Hidden,
+                "scroll" => LayoutOverflow::Scroll,
+                "visible" => LayoutOverflow::Visible,
+                _ => return Err(StyleError::invalid("overflow has an unknown value")),
+            };
+        }
+        "color" => {
+            if let StyleValue::Color(color) = value {
+                style.paint.foreground = *color;
+            }
+        }
+        "background-color" => {
+            if let StyleValue::Color(color) = value {
+                style.paint.background = *color;
+            }
+        }
+        "border-color" => {
+            if let StyleValue::Color(color) = value {
+                style.paint.border = StyleBorder::try_new(style.paint.border.widths, *color)?;
+            }
+        }
+        "border-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            style.paint.border = StyleBorder::try_new(
+                LayoutInsets { top: width, right: width, bottom: width, left: width },
+                style.paint.border.color,
+            )?;
+        }
+        "border-top-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.top = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-right-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.right = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-bottom-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.bottom = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-left-width" => {
+            let width = fixed_length_value(value, entry.name())?;
+            let mut widths = style.paint.border.widths;
+            widths.left = width;
+            style.paint.border = StyleBorder::try_new(widths, style.paint.border.color)?;
+        }
+        "border-radius" => {
+            style.paint.radius = integer_u32_value(value, entry.name())?;
+        }
+        "opacity" => {
+            style.paint.opacity = opacity_value(value, entry.name())?;
+        }
+        "z-index" => {
+            let z_index = integer_i32_value(value, entry.name())?;
+            style.stacking.z_index = z_index;
+        }
+        _ => {
+            return Err(StyleError::invalid(format!(
+                "style property {} has no executable StyleIR lowering",
+                entry.name()
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn style_length_value(
+    value: &StyleValue,
+    name: &str,
+) -> Result<StyleLength, StyleError> {
+    match value {
+        StyleValue::Length(length) => Ok(StyleLength::from_layout(*length)),
+        _ => Err(StyleError::invalid(format!("style {name} expects a length value"))),
+    }
+}
+
+pub(super) fn retained_border_width(
+    value: Option<&StyleValue>,
+    name: &str,
+) -> Result<PropertyValue, StyleError> {
+    match value {
+        Some(StyleValue::Length(LayoutLength::Fixed(value))) => {
+            Ok(PropertyValue::Integer(i64::from(*value)))
+        }
+        _ => Err(StyleError::invalid(format!("style property {name} expects a fixed length"))),
+    }
+}
+
+pub(crate) fn is_retained_property(name: &str) -> bool {
+    crate::style_catalog::style_ir_lowers_property(name)
+        || matches!(
+            name,
+            "flex-grow"
+                | "overflow-x"
+                | "overflow-y"
+                | "scrollbar-width"
+                | "min-width"
+                | "min-height"
+                | "pointer-events"
+                | "glyph-profile"
+                | "font-weight"
+                | "font-style"
+                | "text-decoration"
+                | "text-overflow"
+        )
+}
+
+pub(super) fn retained_extra_value(
+    name: &str,
+    value: &StyleValue,
+) -> Result<PropertyValue, StyleError> {
+    match name {
+        "flex-grow" | "scrollbar-width" => match value {
+            StyleValue::Integer(value) => Ok(PropertyValue::Integer(*value)),
+            _ => Err(StyleError::invalid(format!("style property {name} expects an integer"))),
+        },
+        "min-width" | "min-height" => match value {
+            StyleValue::Length(value) => Ok(PropertyValue::Text(retained_length(*value)?)),
+            _ => Err(StyleError::invalid(format!("style property {name} expects a length"))),
+        },
+        "overflow-x" | "overflow-y" | "pointer-events" | "glyph-profile" => match value {
+            StyleValue::Enum(value) | StyleValue::Text(value) => {
+                Ok(PropertyValue::Text(retained_text(value)?))
+            }
+            _ => Err(StyleError::invalid(format!("style property {name} expects text"))),
+        },
+        "text-overflow" => match value {
+            StyleValue::Enum(value) if value == "ellipsis" => Ok(PropertyValue::Bool(true)),
+            StyleValue::Enum(value) if value == "clip" => Ok(PropertyValue::Bool(false)),
+            _ => Err(StyleError::invalid("text-overflow expects clip or ellipsis")),
+        },
+        _ => Err(StyleError::invalid(format!("style property {name} is not an extra property"))),
+    }
+}
+
+pub(super) fn retained_text(value: &str) -> Result<BoundedText, StyleError> {
+    BoundedText::try_from_str(value, MAX_TEXT_BYTES)
+        .map_err(|error| StyleError::invalid(error.to_string()))
+}
+
+pub(super) fn retained_length(value: LayoutLength) -> Result<BoundedText, StyleError> {
+    let value = match value {
+        LayoutLength::Auto => "auto".to_owned(),
+        LayoutLength::Fixed(value) => format!("cells:{value}"),
+        LayoutLength::Percent(value) => format!("percent:{value}"),
+        LayoutLength::Flex { grow, .. } => format!("fraction:{grow}"),
+    };
+    retained_text(&value)
+}
+
+pub(super) fn retained_color(value: PaintColor) -> Result<BoundedText, StyleError> {
+    retained_text(&format!("truecolor:{:02x}{:02x}{:02x}", value.red, value.green, value.blue))
+}
+
+pub(super) fn fixed_length_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {
+    match value {
+        StyleValue::Length(LayoutLength::Fixed(value)) => Ok(*value),
+        _ => Err(StyleError::invalid(format!("style {name} expects a fixed cell length"))),
+    }
+}
+
+fn enum_value<'a>(value: &'a StyleValue, name: &str) -> Result<&'a str, StyleError> {
+    match value {
+        StyleValue::Enum(value) => Ok(value),
+        _ => Err(StyleError::invalid(format!("style {name} expects an enum value"))),
+    }
+}
+
+pub(super) fn parse_justify_value(
+    value: &StyleValue,
+    name: &str,
+) -> Result<LayoutJustify, StyleError> {
+    match enum_value(value, name)? {
+        "start" => Ok(LayoutJustify::Start),
+        "center" => Ok(LayoutJustify::Center),
+        "end" => Ok(LayoutJustify::End),
+        "space-between" => Ok(LayoutJustify::SpaceBetween),
+        "space-around" => Ok(LayoutJustify::SpaceAround),
+        "space-evenly" => Ok(LayoutJustify::SpaceEvenly),
+        _ => Err(StyleError::invalid("justify-content has an unknown value")),
+    }
+}
+
+pub(super) fn parse_align_value(value: &StyleValue, name: &str) -> Result<LayoutAlign, StyleError> {
+    match enum_value(value, name)? {
+        "start" => Ok(LayoutAlign::Start),
+        "center" => Ok(LayoutAlign::Center),
+        "end" => Ok(LayoutAlign::End),
+        "stretch" => Ok(LayoutAlign::Stretch),
+        "baseline" => Ok(LayoutAlign::Baseline),
+        _ => Err(StyleError::invalid("align-items has an unknown value")),
+    }
+}
+
+pub(super) fn parse_text_align_value(
+    value: &StyleValue,
+    name: &str,
+) -> Result<TextAlign, StyleError> {
+    match enum_value(value, name)? {
+        "start" => Ok(TextAlign::Start),
+        "center" => Ok(TextAlign::Center),
+        "end" => Ok(TextAlign::End),
+        _ => Err(StyleError::invalid("text-align has an unknown value")),
+    }
+}
+
+pub(super) fn justify_text(value: LayoutJustify) -> &'static str {
+    match value {
+        LayoutJustify::Start => "start",
+        LayoutJustify::Center => "center",
+        LayoutJustify::End => "end",
+        LayoutJustify::SpaceBetween => "space-between",
+        LayoutJustify::SpaceAround => "space-around",
+        LayoutJustify::SpaceEvenly => "space-evenly",
+    }
+}
+
+pub(super) fn align_text(value: LayoutAlign) -> &'static str {
+    match value {
+        LayoutAlign::Start => "start",
+        LayoutAlign::Center => "center",
+        LayoutAlign::End => "end",
+        LayoutAlign::Stretch => "stretch",
+        LayoutAlign::Baseline => "baseline",
+        LayoutAlign::SpaceBetween => "space-between",
+        LayoutAlign::SpaceAround => "space-around",
+        LayoutAlign::SpaceEvenly => "space-evenly",
+    }
+}
+
+pub(super) fn integer_u32_value(value: &StyleValue, name: &str) -> Result<u32, StyleError> {
+    match value {
+        StyleValue::Integer(value) => u32::try_from(*value).map_err(|_| {
+            StyleError::invalid(format!("style {name} expects a non-negative integer"))
+        }),
+        _ => Err(StyleError::invalid(format!("style {name} expects an integer value"))),
+    }
+}
+
+pub(super) fn integer_i32_value(value: &StyleValue, name: &str) -> Result<i32, StyleError> {
+    match value {
+        StyleValue::Integer(value) => i32::try_from(*value).map_err(|_| {
+            StyleError::invalid(format!("style {name} exceeds the signed integer bound"))
+        }),
+        _ => Err(StyleError::invalid(format!("style {name} expects an integer value"))),
+    }
+}
+
+pub(super) fn opacity_value(value: &StyleValue, name: &str) -> Result<OpacityIntent, StyleError> {
+    let StyleValue::FixedPoint { raw, scale: 3 } = value else {
+        return Err(StyleError::invalid(format!("style {name} expects a scale-three opacity")));
+    };
+    if !(0..=1_000).contains(raw) {
+        return Err(StyleError::invalid(format!("style {name} is outside 0..=1000")));
+    }
+    let alpha = u8::try_from((raw.saturating_mul(255) + 500) / 1_000)
+        .map_err(|_| StyleError::invalid(format!("style {name} exceeds the alpha bound")))?;
+    Ok(OpacityIntent::alpha(alpha))
+}
+
+pub(super) fn validate_insets(value: LayoutInsets, label: &str) -> Result<(), StyleError> {
+    for (side, amount) in
+        [("top", value.top), ("right", value.right), ("bottom", value.bottom), ("left", value.left)]
+    {
+        if amount > MAX_STYLE_DIMENSION {
+            return Err(StyleError::limit(format!(
+                "{label} {side} {amount} exceeds maximum {MAX_STYLE_DIMENSION}"
+            )));
+        }
+    }
+    Ok(())
+}
+
+pub(super) fn validate_gradient(value: &StyleGradient) -> Result<(), StyleError> {
+    value.start.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+    value.end.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+    if value.stops.is_empty() {
+        return Err(StyleError::invalid("style gradient must contain at least one stop"));
+    }
+    if value.stops.len() > MAX_STYLE_GRADIENT_STOPS {
+        return Err(StyleError::limit(format!(
+            "style gradient stops exceed maximum {MAX_STYLE_GRADIENT_STOPS}"
+        )));
+    }
+    let mut previous = 0;
+    for (index, stop) in value.stops.iter().enumerate() {
+        if stop.position > MAX_GRADIENT_POSITION {
+            return Err(StyleError::invalid(format!(
+                "style gradient stop {index} has position {} outside 0..={MAX_GRADIENT_POSITION}",
+                stop.position
+            )));
+        }
+        if index > 0 && stop.position < previous {
+            return Err(StyleError::invalid("style gradient stops must be ordered"));
+        }
+        previous = stop.position;
+    }
+    Ok(())
+}
+
+pub(super) fn validate_shadow(value: StyleShadow) -> Result<(), StyleError> {
+    value.offset.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
+    if value.blur_radius > MAX_STYLE_SHADOW_BLUR_RADIUS {
+        return Err(StyleError::limit(format!(
+            "style shadow blur radius {} exceeds maximum {MAX_STYLE_SHADOW_BLUR_RADIUS}",
+            value.blur_radius
+        )));
+    }
+    if value.spread > MAX_STYLE_SHADOW_SPREAD {
+        return Err(StyleError::limit(format!(
+            "style shadow spread {} exceeds maximum {MAX_STYLE_SHADOW_SPREAD}",
+            value.spread
+        )));
+    }
+    Ok(())
+}
+
+pub(super) fn validate_stacking(value: StackingMetadata) -> Result<(), StyleError> {
+    if value.z_index.unsigned_abs() > MAX_STYLE_Z_INDEX as u32 {
+        return Err(StyleError::limit(format!(
+            "style z-index {} exceeds maximum {MAX_STYLE_Z_INDEX}",
+            value.z_index
+        )));
+    }
+    Ok(())
+}
