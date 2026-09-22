@@ -7,6 +7,7 @@ when the workflow needs more detail. These examples use the public `sytui` and
 | If you need to...                                           | Start here                                                     | Read next                                                                                       |
 | ----------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
 | collect input, validate it, and show a useful no-data state | [Form and empty-state recipe](#form-validation-and-empty-data) | [Forms and editor](forms-editor.md), [`sytui/ui` catalogue](../reference/ui.md)                 |
+| render controls from action data                            | [Mapped button recipe](#mapped-button-controls)                | [`Button` reference](../reference/components/button.md)                                         |
 | send one command from a key, a control, or code             | [Command routing recipe](#one-command-from-keymap-to-action)   | [Lifecycle and actions](../concepts/lifecycle.md), [facade reference](../reference/facade.md)   |
 | diagnose a startup or native-runtime failure                | [Node 22 startup recipe](#node-22-startup-and-runtime-checks)  | [stability matrix](../reference/stability.md), [troubleshooting](../support/troubleshooting.md) |
 
@@ -89,6 +90,37 @@ validation, loading, persistence, and error state. For retained caret, undo,
 and selection behavior, keep the controller caller-owned and dispose it when
 the workflow closes. See [Forms and editor](forms-editor.md) for the longer
 controller recipe.
+
+## Mapped button controls
+
+Give each mapped `Button` a stable `id` and render its changing text with a
+`Text` child. Use `id` for retained SyTUI identity rather than adding a
+React-style `key` to the catalogue component; `key` can trigger a confusing
+`children: never` type error at this generic JSX boundary. Keep the command ID
+on the button so its normal keyboard and pointer routes remain paired.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import type { UIElement } from "sytui";
+import { Button, Panel, Text } from "sytui/ui";
+
+type Action = Readonly<{ id: string; label: string; commandId: string }>;
+const actions: readonly Action[] = [
+  { id: "build", label: "Run build", commandId: "build.run" },
+  { id: "test", label: "Run tests", commandId: "test.run" },
+];
+
+const ActionList = (): UIElement => (
+  <Panel label="actions">
+    {actions.map(({ id, label, commandId }) => (
+      <Button id={id} commandId={commandId} label={label}>
+        <Text text={label} />
+      </Button>
+    ))}
+  </Panel>
+);
+```
 
 ## One command from keymap to action
 
