@@ -115,13 +115,14 @@ describe("@sytui/ui split pane", () => {
 
     expect(affordances).toHaveLength(affordanceCommands.length);
     for (const [, label] of affordanceCommands) {
-      expect(
-        affordances.find((button) => button.props.label === label)?.props.semantics,
-      ).toMatchObject({
+      const button = affordances.find((candidate) => candidate.props.label === label);
+      expect(button?.props.semantics).toMatchObject({
         role: "button",
         name: label,
       });
+      expect(button?.props.style).toMatchObject({ interaction: { focusable: false } });
     }
+    expect(divider.props.style).toMatchObject({ interaction: { focusable: true } });
     for (const [commandId, title, key] of commands) {
       const button = affordances.find((candidate) => candidate.props.label === title);
       expect(button?.props.bindings).toEqual([
