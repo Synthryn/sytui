@@ -1,0 +1,240 @@
+use super::*;
+use crate::ChildVtModel;
+
+fn operations(bytes: &[u8]) -> Vec<ChildVtOperation> {
+    ChildVtParser::new().feed(bytes).operations
+}
+
+#[test]
+fn text_and_utf8_are_emitted_without_escape_bytes() {
+    assert_eq!(
+        operations("hello é".as_bytes()),
+        vec![ChildVtOperation::Text(String::from("hello é"))]
+    );
+    assert_eq!(
+        operations(b"red\x1b[31m text"),
+        vec![
+            ChildVtOperation::Text(String::from("red")),
+            ChildVtOperation::Style(ChildVtStyle { params: vec![31] }),
+            ChildVtOperation::Text(String::from(" text")),
+        ]
+    );
+}
+
+#[test]
+fn split_utf8_and_controls_recover_across_feeds() {
+    let mut parser = ChildVtParser::new();
+    assert!(parser.feed(&[0xC3]).operations.is_empty());
+    assert_eq!(
+        parser.feed(&[0xA9, b'\n']).operations,
+        vec![
+            ChildVtOperation::Text(String::from("é")),
+            ChildVtOperation::Control(ChildVtControl::LineFeed),
+        ]
+    );
+    assert_eq!(parser.state(), ChildVtParserState::Ground);
+}
+
+#[test]
+fn cursor_erase_style_mode_and_alternate_screen_are_typed() {
+    let feed = ChildVtParser::new()
+        .feed(b"\x1b[2A\x1b[4;8H\x1b[2J\x1b[K\x1b[3X\x1b[1;38;5;196m\x1b[?25l\x1b[?1049h");
+    assert_eq!(
+        feed.operations,
+        vec![
+            ChildVtOperation::Cursor(ChildVtCursor::Up(2)),
+            ChildVtOperation::Cursor(ChildVtCursor::Position { row: 4, column: 8 }),
+            ChildVtOperation::Erase(ChildVtErase::Display(2)),
+            ChildVtOperation::Erase(ChildVtErase::Line(0)),
+            ChildVtOperation::Erase(ChildVtErase::Characters(3)),
+            ChildVtOperation::Style(ChildVtStyle { params: vec![1, 38, 5, 196] }),
+            ChildVtOperation::Mode(ChildVtMode { private: true, mode: 25, enabled: false }),
+            ChildVtOperation::AlternateScreen { enabled: true },
+        ]
+    );
+    assert!(feed.diagnostics.is_empty());
+}
+
+#[test]
+fn cell_and_pixel_mouse_modes_are_retained_as_child_state() {
+    let feed = ChildVtParser::new().feed(b"\x1b[?1000h\x1b[?1016h");
+    assert_eq!(
+        feed.operations,
+        vec![
+            ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1000, enabled: true }),
+            ChildVtOperation::Mode(ChildVtMode { private: true, mode: 1016, enabled: true }),
+        ]
+    );
+    let mut model = ChildVtModel::new(20, 4).expect("child model");
+    model.apply_feed(&feed).expect("mouse modes");
+    assert!(model.mode(true, 1000));
+    assert!(model.mode(true, 1016));
+}
+
+#[test]
+fn unsupported_strings_and_private_controls_are_consumed() {
+    let feed = ChildVtParser::new().feed(b"a\x1b]0;title\x07b\x1b_GiVBORw==\x1b\\c\x1b[?9999h d");
+    assert_eq!(
+        feed.operations,
+        vec![
+            ChildVtOperation::Text(String::from("a")),
+            ChildVtOperation::Text(String::from("b")),
+            ChildVtOperation::Text(String::from("c")),
+            ChildVtOperation::Text(String::from(" d")),
+        ]
+    );
+    assert_eq!(
+        feed.diagnostics.iter().map(|diagnostic| diagnostic.kind).collect::<Vec<_>>(),
+        vec![
+            ChildVtDiagnosticKind::Unsupported,
+            ChildVtDiagnosticKind::Unsupported,
+            ChildVtDiagnosticKind::UnsupportedPrivate,
+        ]
+    );
+}
+
+#[test]
+fn eight_bit_string_controls_are_consumed_to_st_and_recover() {
+    let feed = ChildVtParser::new().feed(b"a\x9d0;title\x9cb\x90qpayload\x9cc\x9f_Gimage\x9cd");
+    assert_eq!(
+        feed.operations,
+        vec![
+            ChildVtOperation::Text(String::from("a")),
+            ChildVtOperation::Text(String::from("b")),
+            ChildVtOperation::Text(String::from("c")),
+            ChildVtOperation::Text(String::from("d")),
+        ]
+    );
+    assert_eq!(feed.diagnostics.len(), 3);
+    assert_eq!(
+        feed.diagnostics.iter().map(|diagnostic| diagnostic.family).collect::<Vec<_>>(),
+        vec![ChildVtControlFamily::Osc, ChildVtControlFamily::Dcs, ChildVtControlFamily::Apc,]
+    );
+}
+
+#[test]
+fn eight_bit_csi_is_supported_without_becoming_text() {
+    let feed = ChildVtParser::new().feed(b"left\x9b2Aright");
+    assert_eq!(
+        feed.operations,
+        vec![
+            ChildVtOperation::Text(String::from("left")),
+            ChildVtOperation::Cursor(ChildVtCursor::Up(2)),
+            ChildVtOperation::Text(String::from("right")),
+        ]
+    );
+    assert!(feed.diagnostics.is_empty());
+}
+
+#[test]
+fn sequence_limits_recover_at_final_and_string_terminators() {
+    let limits = ChildVtLimits { max_escape_bytes: 6, ..ChildVtLimits::DEFAULT };
+    let mut parser = ChildVtParser::with_limits(limits).expect("valid limits");
+    let feed = parser.feed(b"\x1b[123456789mA\x1b]0;123456789\x07B");
+    assert_eq!(
+        feed.operations,
+        vec![ChildVtOperation::Text(String::from("A")), ChildVtOperation::Text(String::from("B")),]
+    );
+    assert!(
+        feed.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind == ChildVtDiagnosticKind::SequenceLimit)
+    );
+    assert_eq!(parser.state(), ChildVtParserState::Ground);
+}
+
+#[test]
+fn malformed_and_eof_input_do_not_poison_the_next_feed() {
+    let mut parser = ChildVtParser::new();
+    let malformed = parser.feed(b"\x1b[31:");
+    assert!(malformed.diagnostics.is_empty());
+    let eof = parser.end_of_stream();
+    assert_eq!(eof.diagnostics[0].kind, ChildVtDiagnosticKind::Malformed);
+    assert_eq!(parser.feed(b"ok").operations, vec![ChildVtOperation::Text(String::from("ok"))]);
+
+    let mut parser = ChildVtParser::new();
+    parser.feed(b"\x1b[");
+    let eof = parser.finish();
+    assert_eq!(eof.diagnostics[0].kind, ChildVtDiagnosticKind::Truncated);
+    assert_eq!(
+        parser.feed(b"after").operations,
+        vec![ChildVtOperation::Text(String::from("after"))]
+    );
+
+    let feed = ChildVtParser::new().feed(b"x\x1b\xffok");
+    assert_eq!(
+        feed.operations,
+        vec![ChildVtOperation::Text(String::from("x")), ChildVtOperation::Text(String::from("ok")),]
+    );
+}
+
+#[test]
+fn input_text_parameter_and_operation_bounds_are_visible() {
+    let limits = ChildVtLimits {
+        max_input_bytes: 3,
+        max_operations: 1,
+        max_escape_bytes: 8,
+        max_text_bytes: 2,
+        max_params: 2,
+        max_param_value: 9,
+    };
+    let mut parser = ChildVtParser::with_limits(limits).expect("valid limits");
+    let feed = parser.feed(b"abcd\x1b[10;1;2m");
+    assert_eq!(feed.accepted_bytes, 3);
+    assert_eq!(feed.dropped_bytes, 10);
+    assert!(
+        feed.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind == ChildVtDiagnosticKind::InputLimit)
+    );
+
+    let limits = ChildVtLimits { max_text_bytes: 2, ..ChildVtLimits::DEFAULT };
+    let feed = ChildVtParser::with_limits(limits).expect("valid limits").feed(b"abcd");
+    assert_eq!(feed.operations, vec![ChildVtOperation::Text(String::from("ab"))]);
+    assert!(
+        feed.diagnostics
+            .iter()
+            .any(|diagnostic| diagnostic.kind == ChildVtDiagnosticKind::TextLimit)
+    );
+}
+
+#[test]
+fn reset_discards_partial_state_and_never_emits_raw_bytes() {
+    let mut parser = ChildVtParser::new();
+    parser.feed(b"\x1b[31");
+    parser.reset();
+    let feed = parser.feed(b"ok\x1b_Gimage\x1b\\done");
+    assert_eq!(
+        feed.operations,
+        vec![
+            ChildVtOperation::Text(String::from("ok")),
+            ChildVtOperation::Text(String::from("done")),
+        ]
+    );
+    assert!(feed.operations.iter().all(
+        |operation| !matches!(operation, ChildVtOperation::Text(text) if text.contains('\x1b'))
+    ));
+}
+
+#[test]
+fn one_shot_parse_reports_truncated_controls() {
+    let result = parse_child_vt(b"ok\x1b[");
+    assert_eq!(result.operations, vec![ChildVtOperation::Text(String::from("ok"))]);
+    assert_eq!(
+        result.diagnostics,
+        vec![ChildVtDiagnostic {
+            kind: ChildVtDiagnosticKind::Truncated,
+            family: ChildVtControlFamily::Csi,
+            byte: None,
+        }]
+    );
+}
+
+#[test]
+fn parser_is_deterministic_for_bounded_arbitrary_bytes() {
+    let input: Vec<u8> = (0..=255).cycle().take(8_192).collect();
+    let mut left = ChildVtParser::new();
+    let mut right = ChildVtParser::new();
+    assert_eq!(left.feed(&input), right.feed(&input));
+    assert_eq!(left.end_of_stream(), right.end_of_stream());
+}
