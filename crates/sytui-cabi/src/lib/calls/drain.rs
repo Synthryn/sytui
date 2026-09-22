@@ -39,10 +39,15 @@ pub unsafe extern "C" fn sytui_session_drain_events(
     out: *mut SytuiEventDrain,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        *out = SytuiEventDrain::default();
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        out.write(SytuiEventDrain::default());
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let values = runtime
@@ -68,7 +73,7 @@ pub unsafe extern "C" fn sytui_session_drain_events(
         let mut values = values.into_boxed_slice();
         let pointer = values.as_mut_ptr();
         std::mem::forget(values);
-        *out = SytuiEventDrain { events: pointer, len: length };
+        out.write(SytuiEventDrain { events: pointer, len: length });
         Ok(())
     })
 }
@@ -85,8 +90,12 @@ pub unsafe extern "C" fn sytui_event_drain_release(
     drain: *mut SytuiEventDrain,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let drain = output_slot(drain)?;
+        // SAFETY: The contract requires this initialized descriptor to remain writable.
+        let drain = unsafe { output_slot(drain)?.assume_init_mut() };
         let pointer = drain.events;
         let length = checked_usize(u64::from(drain.len))?;
         if pointer.is_null() != (length == 0) {
@@ -120,10 +129,15 @@ pub unsafe extern "C" fn sytui_session_drain_output(
     out: *mut SytuiOutput,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        *out = SytuiOutput::default();
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        out.write(SytuiOutput::default());
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
         let maximum = checked_usize(maximum)?;
         let mut runtime = lock_runtime(&session.runtime)?;
@@ -143,7 +157,7 @@ pub unsafe extern "C" fn sytui_session_drain_output(
             u64::try_from(bytes.len()).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         let pointer = if length == 0 { ptr::null_mut() } else { bytes.as_mut_ptr() };
         std::mem::forget(bytes);
-        *out = SytuiOutput { bytes: pointer, len: length, transaction, offset, total };
+        out.write(SytuiOutput { bytes: pointer, len: length, transaction, offset, total });
         Ok(())
     })
 }
@@ -160,8 +174,12 @@ pub unsafe extern "C" fn sytui_output_release(
     output: *mut SytuiOutput,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let output = output_slot(output)?;
+        // SAFETY: The contract requires this initialized descriptor to remain writable.
+        let output = unsafe { output_slot(output)?.assume_init_mut() };
         let pointer = output.bytes;
         let length = checked_usize(output.len)?;
         output.bytes = ptr::null_mut();
@@ -193,8 +211,12 @@ pub unsafe extern "C" fn sytui_snapshot_release(
     snapshot: *mut SytuiSnapshot,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let snapshot = output_slot(snapshot)?;
+        // SAFETY: The contract requires this initialized descriptor to remain writable.
+        let snapshot = unsafe { output_slot(snapshot)?.assume_init_mut() };
         let pointer = snapshot.bytes;
         let length = checked_usize(snapshot.len)?;
         snapshot.bytes = ptr::null_mut();
@@ -220,9 +242,11 @@ pub unsafe extern "C" fn sytui_snapshot_release(
 /// valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sytui_error_clear(error: *mut SytuiError) -> SytuiStatus {
-    if error.is_null() {
+    // SAFETY: The function contract requires writable storage for one error.
+    let Some(error) = (unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() })
+    else {
         return SYTUI_STATUS_INVALID_ARGUMENT;
-    }
+    };
     clear_error(error);
     SYTUI_STATUS_OK
 }
@@ -240,8 +264,9 @@ pub unsafe extern "C" fn sytui_status_message_bytes(
     if length.is_null() {
         return ptr::null();
     }
-    let Ok(length) = output_slot(length) else { return ptr::null() };
+    // SAFETY: The contract requires writable storage for one u32.
+    let Ok(length) = (unsafe { output_slot(length) }) else { return ptr::null() };
     let message = status_text(status);
-    *length = u32::try_from(message.len().saturating_sub(1)).unwrap_or(u32::MAX);
+    length.write(u32::try_from(message.len().saturating_sub(1)).unwrap_or(u32::MAX));
     message.as_ptr()
 }

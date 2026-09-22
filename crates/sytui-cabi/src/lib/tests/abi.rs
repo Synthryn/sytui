@@ -95,9 +95,24 @@ fn invalid_buffer_and_handle_are_structured() {
     }
 }
 #[test]
+fn output_slot_initializes_uninitialized_c_storage() {
+    let mut storage = std::mem::MaybeUninit::<u32>::uninit();
+    // SAFETY: `storage` provides aligned, exclusive writable memory for the
+    // full lifetime of the returned output slot.
+    let slot = unsafe { output_slot(storage.as_mut_ptr()) };
+    assert!(slot.is_ok());
+    if let Ok(slot) = slot {
+        slot.write(42);
+    }
+    // SAFETY: The output slot above initialized the value before it is read.
+    assert_eq!(unsafe { storage.assume_init() }, 42);
+}
+
+#[test]
 fn oversized_slice_lengths_are_rejected_before_pointer_use() {
     let byte = [0xa5_u8];
-    let result = input_bytes(byte.as_ptr(), SYTUI_MAX_BATCH_BYTES + 1);
+    // SAFETY: The oversized length is rejected before the pointer is read.
+    let result = unsafe { input_bytes(byte.as_ptr(), SYTUI_MAX_BATCH_BYTES + 1) };
     assert_eq!(
         result,
         Err(Failure::with_values(
@@ -109,7 +124,8 @@ fn oversized_slice_lengths_are_rejected_before_pointer_use() {
     #[cfg(any(target_pointer_width = "32", target_pointer_width = "64"))]
     {
         let too_large = (isize::MAX as u64).saturating_add(1);
-        let result = input_bytes(byte.as_ptr(), too_large);
+        // SAFETY: The oversized length is rejected before the pointer is read.
+        let result = unsafe { input_bytes(byte.as_ptr(), too_large) };
         assert_eq!(
             result,
             Err(Failure::with_values(

@@ -17,7 +17,8 @@ use sytui_protocol::TransactionId;
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `frame` must be
 /// null only when `frame_len` is zero, otherwise it must point to at least
-/// `frame_len` readable bytes that remain valid for this synchronous call.
+/// `frame_len` readable bytes that remain unchanged and do not overlap `out`
+/// during this synchronous call.
 /// `out`, when non-null, must point to writable storage for one
 /// [`SytuiCommitReceipt`], and `error`, when non-null, must point to writable
 /// storage for one [`SytuiError`]. All non-null pointers must remain valid for
@@ -30,11 +31,17 @@ pub unsafe extern "C" fn sytui_session_submit_cell_frame(
     out: *mut SytuiCommitReceipt,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
-        let frame = input_bytes(frame, frame_len)?;
+        // SAFETY: The contract requires the frame bytes to remain readable and unchanged.
+        let frame = unsafe { input_bytes(frame, frame_len)? };
         let header = validate_cell_frame(frame)?;
         let transaction = TransactionId::new(header.transaction)
             .map_err(|_| Failure::new(SYTUI_STATUS_PROTOCOL_ERROR))?;
@@ -59,14 +66,14 @@ pub unsafe extern "C" fn sytui_session_submit_cell_frame(
         if cell_frame_profile.is_none() {
             *cell_frame_profile = Some(header.profile);
         }
-        *out = SytuiCommitReceipt {
+        out.write(SytuiCommitReceipt {
             accepted: u8::from(receipt.accepted),
             woke: u8::from(receipt.woke),
             reserved: 0,
             queued: u32::try_from(receipt.queued)
                 .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?,
             transaction: receipt.transaction.get(),
-        };
+        });
         Ok(())
     })
 }
@@ -89,10 +96,15 @@ pub unsafe extern "C" fn sytui_session_drain_cell_frame(
     out: *mut SytuiOutput,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        *out = SytuiOutput::default();
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        out.write(SytuiOutput::default());
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
         let mut runtime = lock_runtime(&session.runtime)?;
         let Some(frame) =
@@ -106,7 +118,13 @@ pub unsafe extern "C" fn sytui_session_drain_cell_frame(
         let length =
             u64::try_from(bytes.len()).map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         std::mem::forget(bytes);
-        *out = SytuiOutput { bytes: pointer, len: length, transaction, offset: 0, total: length };
+        out.write(SytuiOutput {
+            bytes: pointer,
+            len: length,
+            transaction,
+            offset: 0,
+            total: length,
+        });
         Ok(())
     })
 }

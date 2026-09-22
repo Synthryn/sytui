@@ -24,8 +24,12 @@ pub unsafe extern "C" fn sytui_abi_version(
     out: *mut SytuiVersion,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        *output_slot(out)? = SYTUI_C_ABI_VERSION;
+        // SAFETY: The function contract requires writable output storage.
+        unsafe { output_slot(out)? }.write(SYTUI_C_ABI_VERSION);
         Ok(())
     })
 }
@@ -42,9 +46,13 @@ pub unsafe extern "C" fn sytui_abi_negotiate(
     out: *mut SytuiVersion,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
         check_version(requested)?;
-        *output_slot(out)? = SYTUI_C_ABI_VERSION;
+        // SAFETY: The function contract requires writable output storage.
+        unsafe { output_slot(out)? }.write(SYTUI_C_ABI_VERSION);
         Ok(())
     })
 }
@@ -76,9 +84,13 @@ pub unsafe extern "C" fn sytui_runtime_create(
     out: *mut *mut SytuiRuntime,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
         check_version(requested)?;
-        let out = output_slot(out)?;
+        // SAFETY: The contract requires `out` to contain a null or released owner slot.
+        let out = unsafe { output_slot(out)?.assume_init_mut() };
         if !(*out).is_null() {
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
         }
@@ -100,8 +112,12 @@ pub unsafe extern "C" fn sytui_runtime_release(
     runtime: *mut *mut SytuiRuntime,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let slot = output_slot(runtime)?;
+        // SAFETY: The contract requires a valid, initialized owner pointer slot.
+        let slot = unsafe { output_slot(runtime)?.assume_init_mut() };
         let pointer = *slot;
         if pointer.is_null() {
             return Ok(());
@@ -147,12 +163,17 @@ pub unsafe extern "C" fn sytui_runtime_open_session_with_size(
     out: *mut *mut SytuiSession,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
         if columns == 0 || rows == 0 {
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
         }
-        let runtime = runtime_ref(runtime)?;
-        let out = output_slot(out)?;
+        // SAFETY: The contract requires a live runtime owner for this call.
+        let runtime = unsafe { runtime_ref(runtime)? };
+        // SAFETY: The contract requires `out` to contain a null or released owner slot.
+        let out = unsafe { output_slot(out)?.assume_init_mut() };
         if !(*out).is_null() {
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
         }
@@ -198,13 +219,18 @@ pub unsafe extern "C" fn sytui_session_id(
     out: *mut u64,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
         let runtime = lock_runtime(&session.runtime)?;
         let id = runtime.session_id(session.handle).map_err(|error| map_runtime_error(&error))?;
-        *out = id.get();
+        out.write(id.get());
         Ok(())
     })
 }
@@ -220,7 +246,13 @@ pub unsafe extern "C" fn sytui_session_close(
     session: *mut SytuiSession,
     error: *mut SytuiError,
 ) -> SytuiStatus {
-    ffi(error, || close_session(session_ref(session)?))
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
+    ffi(error, || {
+        // SAFETY: The contract requires a live session handle for this call.
+        close_session(unsafe { session_ref(session)? })
+    })
 }
 
 /// Release a session owner and set the caller's slot to null.
@@ -236,8 +268,12 @@ pub unsafe extern "C" fn sytui_session_release(
     session: *mut *mut SytuiSession,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let slot = output_slot(session)?;
+        // SAFETY: The contract requires a valid, initialized owner pointer slot.
+        let slot = unsafe { output_slot(session)?.assume_init_mut() };
         let pointer = *slot;
         if pointer.is_null() {
             return Ok(());

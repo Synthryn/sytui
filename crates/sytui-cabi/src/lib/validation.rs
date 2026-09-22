@@ -1,4 +1,4 @@
-use std::slice;
+use std::{mem::MaybeUninit, slice};
 
 use sytui_engine::{
     CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, Engine, UnicodeClusterKind, UnicodeProfile,
@@ -14,12 +14,20 @@ use crate::{
     SytuiVersion,
 };
 
-pub(crate) fn output_slot<T>(pointer: *mut T) -> Result<&'static mut T, Failure> {
+/// Return writable output storage without requiring its bytes to be initialized.
+///
+/// # Safety
+/// If non-null, `pointer` must be aligned and valid for exclusive writes to a
+/// `T` for the lifetime of the returned reference.
+pub(crate) unsafe fn output_slot<'a, T>(
+    pointer: *mut T,
+) -> Result<&'a mut MaybeUninit<T>, Failure> {
     if pointer.is_null() {
         return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
     }
-    // SAFETY: The caller owns a valid writable out slot for this operation.
-    Ok(unsafe { &mut *pointer })
+    // SAFETY: MaybeUninit<T> accepts uninitialized bytes, and the caller
+    // guarantees aligned, exclusive writable storage for the returned lifetime.
+    Ok(unsafe { &mut *pointer.cast::<MaybeUninit<T>>() })
 }
 
 pub(crate) fn checked_usize(value: u64) -> Result<usize, Failure> {
@@ -27,7 +35,14 @@ pub(crate) fn checked_usize(value: u64) -> Result<usize, Failure> {
         .map_err(|_| Failure::with_values(SYTUI_STATUS_INVALID_ARGUMENT, usize::MAX as u64, value))
 }
 
-pub(crate) fn input_bytes(pointer: *const u8, length: u64) -> Result<&'static [u8], Failure> {
+/// Borrow one bounded C input buffer for the duration chosen by the caller.
+///
+/// # Safety
+/// If `length` is nonzero and within the accepted limit, `pointer` must address
+/// that many readable bytes for the returned reference's lifetime. The bytes
+/// must not be mutated while the reference is live. A null pointer is accepted
+/// when the effective length is zero.
+pub(crate) unsafe fn input_bytes<'a>(pointer: *const u8, length: u64) -> Result<&'a [u8], Failure> {
     if length > SYTUI_MAX_BATCH_BYTES {
         return Err(Failure::with_values(
             SYTUI_STATUS_INVALID_BUFFER,
@@ -45,8 +60,8 @@ pub(crate) fn input_bytes(pointer: *const u8, length: u64) -> Result<&'static [u
     if pointer.is_null() {
         return Err(Failure::with_values(SYTUI_STATUS_INVALID_BUFFER, 1, 0));
     }
-    // SAFETY: The caller provides a readable byte slice of `length` bytes and
-    // keeps it alive for the duration of the synchronous call.
+    // SAFETY: The caller guarantees the buffer is readable and remains
+    // immutable for the returned lifetime.
     Ok(unsafe { slice::from_raw_parts(pointer, length) })
 }
 

@@ -4,6 +4,13 @@
 //! buffers. Scene semantics remain in [`sytui_engine`], and callers submit the
 //! revisioned protocol bytes already used by the other native boundaries or a
 //! complete bounded external cell-frame snapshot.
+//!
+//! # Pointer requirements
+//!
+//! Each unsafe export documents its pointer-specific requirements. Callers
+//! must keep handles alive and avoid conflicting aliasing or concurrent access;
+//! in particular, input buffers must not be modified during a call or overlap
+//! output or error storage, and distinct writable arguments must not overlap.
 
 #![allow(unsafe_code, reason = "Raw pointers are the required C ABI boundary.")]
 

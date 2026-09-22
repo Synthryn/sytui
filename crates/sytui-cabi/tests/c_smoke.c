@@ -21,14 +21,14 @@ static void put_handle(uint8_t *bytes, uint64_t session_id, uint64_t node_id) {
 }
 
 int main(void) {
-    SytuiError error = {};
-    SytuiVersion version = {};
+    SytuiError error;
+    SytuiVersion version;
     SytuiRuntime *runtime = 0;
     SytuiSession *session = 0;
-    SytuiCommitReceipt receipt = {};
-    SytuiEventDrain events = {};
-    SytuiOutput output = {};
-    uint64_t session_id = 0;
+    SytuiCommitReceipt receipt;
+    SytuiEventDrain events;
+    SytuiOutput output;
+    uint64_t session_id;
     uint8_t batch[256] = {};
     uint8_t frame[135] = {};
     uint32_t length = 0;

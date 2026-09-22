@@ -166,21 +166,37 @@ impl Default for CloseGate {
     }
 }
 
-pub(crate) fn runtime_ref(pointer: *mut SytuiRuntime) -> Result<&'static SytuiRuntime, Failure> {
+/// Borrow a runtime handle through one synchronous ABI operation.
+///
+/// # Safety
+/// If non-null, `pointer` must be a live runtime returned by this crate and
+/// must not be released or mutably accessed for the returned reference's
+/// lifetime.
+pub(crate) unsafe fn runtime_ref<'a>(
+    pointer: *mut SytuiRuntime,
+) -> Result<&'a SytuiRuntime, Failure> {
     if pointer.is_null() {
         return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
     }
-    // SAFETY: A live runtime pointer is returned only by this crate and must
-    // remain live until sytui_runtime_release is called.
+    // SAFETY: The caller guarantees that the runtime allocation remains live
+    // and is not mutably accessed for the returned lifetime.
     Ok(unsafe { &*pointer })
 }
 
-pub(crate) fn session_ref(pointer: *mut SytuiSession) -> Result<&'static SytuiSession, Failure> {
+/// Borrow a session handle through one synchronous ABI operation.
+///
+/// # Safety
+/// If non-null, `pointer` must be a live session returned by this crate and
+/// must not be released or mutably accessed for the returned reference's
+/// lifetime.
+pub(crate) unsafe fn session_ref<'a>(
+    pointer: *mut SytuiSession,
+) -> Result<&'a SytuiSession, Failure> {
     if pointer.is_null() {
         return Err(Failure::new(SYTUI_STATUS_INVALID_HANDLE));
     }
-    // SAFETY: A live session pointer is returned only by this crate and must
-    // remain live until sytui_session_release is called.
+    // SAFETY: The caller guarantees that the session allocation remains live
+    // and is not mutably accessed for the returned lifetime.
     Ok(unsafe { &*pointer })
 }
 

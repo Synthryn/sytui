@@ -1,4 +1,7 @@
-use std::panic::{AssertUnwindSafe, catch_unwind};
+use std::{
+    mem::MaybeUninit,
+    panic::{AssertUnwindSafe, catch_unwind},
+};
 
 use sytui_engine::RuntimeError;
 
@@ -27,49 +30,46 @@ impl Failure {
     }
 }
 
-pub(crate) fn ffi<F>(error: *mut SytuiError, operation: F) -> SytuiStatus
+/// Run one ABI operation, clearing and populating its optional error slot.
+pub(crate) fn ffi<F>(mut error: Option<&mut MaybeUninit<SytuiError>>, operation: F) -> SytuiStatus
 where
     F: FnOnce() -> Result<(), Failure>,
 {
-    clear_error(error);
+    if let Some(error) = error.as_deref_mut() {
+        clear_error(error);
+    }
     match catch_unwind(AssertUnwindSafe(operation)) {
         Ok(Ok(())) => SYTUI_STATUS_OK,
         Ok(Err(failure)) => {
-            write_error(error, failure);
+            if let Some(error) = error {
+                write_error(error, failure);
+            }
             failure.status
         }
         Err(_) => {
             let failure = Failure::new(SYTUI_STATUS_PANIC);
-            write_error(error, failure);
+            if let Some(error) = error {
+                write_error(error, failure);
+            }
             failure.status
         }
     }
 }
 
-pub(crate) fn clear_error(error: *mut SytuiError) {
-    if error.is_null() {
-        return;
-    }
-    // SAFETY: A non-null error pointer is required to point to writable
-    // storage for one SytuiError by every ABI caller.
-    unsafe { *error = SytuiError::default() };
+/// Clear a C error slot.
+pub(crate) fn clear_error(error: &mut MaybeUninit<SytuiError>) {
+    error.write(SytuiError::default());
 }
 
-pub(crate) fn write_error(error: *mut SytuiError, failure: Failure) {
-    if error.is_null() {
-        return;
-    }
-    // SAFETY: A non-null error pointer is required to point to writable
-    // storage for one SytuiError by every ABI caller.
-    unsafe {
-        *error = SytuiError {
-            code: failure.status,
-            reserved: 0,
-            detail: failure.detail,
-            expected: failure.expected,
-            actual: failure.actual,
-        };
-    }
+/// Write a failure to a C error slot.
+pub(crate) fn write_error(error: &mut MaybeUninit<SytuiError>, failure: Failure) {
+    error.write(SytuiError {
+        code: failure.status,
+        reserved: 0,
+        detail: failure.detail,
+        expected: failure.expected,
+        actual: failure.actual,
+    });
 }
 
 pub(crate) fn map_runtime_error(error: &RuntimeError) -> Failure {

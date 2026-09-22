@@ -68,10 +68,11 @@ fn submit_and_release_drains_have_one_owner() {
 }
 #[test]
 fn ffi_contains_panics() {
-    let mut error = SytuiError::default();
-    let status = ffi(&mut error, || std::panic::panic_any("test panic"));
+    let mut error = std::mem::MaybeUninit::<SytuiError>::uninit();
+    let status = ffi(Some(&mut error), || std::panic::panic_any("test panic"));
     assert_eq!(status, SYTUI_STATUS_PANIC);
-    assert_eq!(error.code, SYTUI_STATUS_PANIC);
+    // SAFETY: `ffi` writes a complete SytuiError to its error slot.
+    assert_eq!(unsafe { error.assume_init() }.code, SYTUI_STATUS_PANIC);
 }
 #[test]
 fn close_failure_and_panic_are_shared_and_retryable() {

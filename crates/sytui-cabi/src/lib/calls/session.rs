@@ -9,7 +9,8 @@ use crate::{
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `batch` must be
 /// null only when `batch_len` is zero, otherwise it must point to at least
-/// `batch_len` readable bytes that remain valid for this synchronous call.
+/// `batch_len` readable bytes that remain unchanged and do not overlap `out`
+/// during this synchronous call.
 /// `out`, when non-null, must point to writable storage for one
 /// [`SytuiCommitReceipt`], and `error`, when non-null, must point to writable
 /// storage for one [`SytuiError`]. All non-null pointers must remain valid for
@@ -22,11 +23,17 @@ pub unsafe extern "C" fn sytui_session_submit(
     out: *mut SytuiCommitReceipt,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
-        let batch = input_bytes(batch, batch_len)?;
+        // SAFETY: The contract requires the batch bytes to remain readable and unchanged.
+        let batch = unsafe { input_bytes(batch, batch_len)? };
         let mut focused =
             session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
         let mut runtime = lock_runtime(&session.runtime)?;
@@ -45,14 +52,14 @@ pub unsafe extern "C" fn sytui_session_submit(
                 .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
                 .prune_targets(engine);
         }
-        *out = SytuiCommitReceipt {
+        out.write(SytuiCommitReceipt {
             accepted: u8::from(receipt.accepted),
             woke: u8::from(receipt.woke),
             reserved: 0,
             queued: u32::try_from(receipt.queued)
                 .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?,
             transaction: receipt.transaction.get(),
-        };
+        });
         Ok(())
     })
 }
@@ -71,10 +78,15 @@ pub unsafe extern "C" fn sytui_session_snapshot(
     out: *mut SytuiSnapshot,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        *out = SytuiSnapshot::default();
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        out.write(SytuiSnapshot::default());
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
         let focused =
             session.focus.lock().map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?;
@@ -84,12 +96,12 @@ pub unsafe extern "C" fn sytui_session_snapshot(
             .lock()
             .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
             .clone();
-        *out = snapshot_bytes(&authority_snapshot(
+        out.write(snapshot_bytes(&authority_snapshot(
             &runtime,
             session.handle,
             *focused,
             &observations,
-        )?)?;
+        )?)?);
         Ok(())
     })
 }
@@ -100,7 +112,8 @@ pub unsafe extern "C" fn sytui_session_snapshot(
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `key` must be null
 /// only when `key_len` is zero, otherwise it must point to at least `key_len`
-/// readable bytes that remain valid for this synchronous call. `out` must
+/// readable bytes that remain unchanged and do not overlap `out` during this
+/// synchronous call. `out` must
 /// point to writable storage for one [`SytuiSnapshot`] descriptor. `error`,
 /// when non-null, must point to writable storage for one [`SytuiError`]. All
 /// non-null pointers must remain valid for this call.
@@ -113,12 +126,18 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
     out: *mut SytuiSnapshot,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        *out = SytuiSnapshot::default();
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        out.write(SytuiSnapshot::default());
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
-        let key = input_bytes(key, key_len)?;
+        // SAFETY: The contract requires the key bytes to remain readable and unchanged.
+        let key = unsafe { input_bytes(key, key_len)? };
         let key =
             std::str::from_utf8(key).map_err(|_| Failure::new(SYTUI_STATUS_INVALID_ARGUMENT))?;
         if key.is_empty() || key.len() > sytui_protocol::MAX_TEXT_BYTES as usize {
@@ -147,12 +166,12 @@ pub unsafe extern "C" fn sytui_session_dispatch_key(
             state.events = events;
             state.clone()
         };
-        *out = snapshot_bytes(&authority_snapshot(
+        out.write(snapshot_bytes(&authority_snapshot(
             &runtime,
             session.handle,
             *focused_guard,
             &observations,
-        )?)?;
+        )?)?);
         Ok(())
     })
 }
@@ -176,10 +195,15 @@ pub unsafe extern "C" fn sytui_session_dispatch_focus(
     out: *mut SytuiSnapshot,
     error: *mut SytuiError,
 ) -> SytuiStatus {
+    // SAFETY: This function's contract requires every non-null error pointer to
+    // be writable for the duration of the call.
+    let error = unsafe { error.cast::<std::mem::MaybeUninit<SytuiError>>().as_mut() };
     ffi(error, || {
-        let out = output_slot(out)?;
-        *out = SytuiSnapshot::default();
-        let session = session_ref(session)?;
+        // SAFETY: The contract requires writable output storage.
+        let out = unsafe { output_slot(out)? };
+        out.write(SytuiSnapshot::default());
+        // SAFETY: The contract requires a live session owner for this call.
+        let session = unsafe { session_ref(session)? };
         session_is_open(session)?;
         if focused > 1 {
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
@@ -204,12 +228,12 @@ pub unsafe extern "C" fn sytui_session_dispatch_focus(
             .lock()
             .map_err(|_| Failure::new(SYTUI_STATUS_INTERNAL_ERROR))?
             .clone();
-        *out = snapshot_bytes(&authority_snapshot(
+        out.write(snapshot_bytes(&authority_snapshot(
             &runtime,
             session.handle,
             *current,
             &observations,
-        )?)?;
+        )?)?);
         Ok(())
     })
 }
