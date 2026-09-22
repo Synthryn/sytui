@@ -27,6 +27,17 @@ On a fresh checkout, run `npm run ci:local -- --action-offline-mode=false`
 once to prime act's action cache; subsequent runs use the offline default.
 The pinned runner image runs as uid/gid 1000 without the host Docker socket.
 It uses Linux ARM64, so Apple Silicon runs natively; x86_64 hosts need emulation.
+Act sets `RUNNER_TEMP` to `/tmp` inside its job container, and the check job pins
+`TMP`, `TEMP`, and `TMPDIR` there so tool-created temporary files stay in the
+container too. Act's
+`--rm` removes job containers and volumes after workflow failure; the local
+wrapper's exit trap removes its staging container, per-run Git volume, and only
+the isolated Git store created for that invocation. The runner image and Act
+action cache intentionally remain for reuse.
+
+This container lifecycle is separate from host-local SyTUI cleanup. Do not sweep
+host temporary directories or delete paths marked `Preserved`; same-UID host
+cleanup remains fail-closed and unchanged.
 
 ## Ownership before implementation
 

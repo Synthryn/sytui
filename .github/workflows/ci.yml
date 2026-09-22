@@ -40,6 +40,9 @@ jobs:
     timeout-minutes: 20
     env:
       CARGO_NET_OFFLINE: "false"
+      TMP: /tmp
+      TEMP: /tmp
+      TMPDIR: /tmp
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -96,6 +99,15 @@ jobs:
           printf 'gitdir: %s\n' "$SYTUI_GIT_DIR" > .git
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
           test "$(git rev-parse 'HEAD^{tree}')" = "$(git rev-parse "$GITHUB_SHA^{tree}")"
+      - name: Verify local job temporary roots
+        if: ${{ env.ACT == 'true' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$RUNNER_TEMP" = /tmp
+          test "$TMP" = /tmp
+          test "$TEMP" = /tmp
+          test "$TMPDIR" = /tmp
       - name: Verify local GNU producer closure
         shell: bash
         run: |

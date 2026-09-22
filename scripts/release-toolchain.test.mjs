@@ -53,6 +53,7 @@ import {
 import { createIsolatedGitStore } from "./local-ci-git-store.mjs";
 import { verifyLocalActCheckout } from "./local-act-checkout.mjs";
 import { runTrustedGit } from "../packages/sytui/scripts/native-provenance-format.mjs";
+await import("./local-ci-contract.test.mjs");
 
 const ROOT = resolve(import.meta.dirname, "..");
 const NATIVE_PROVENANCE_SCHEMA = JSON.parse(
