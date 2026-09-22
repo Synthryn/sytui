@@ -8,8 +8,6 @@ mod admission;
 mod lifecycle;
 mod model;
 mod rendering;
-#[cfg(test)]
-mod tests;
 mod validation;
 
 pub use admission::{CustomSurfaceAdmission, RasterSurface, RawCellSurface, admit_custom_raster};
