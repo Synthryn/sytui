@@ -23,6 +23,7 @@ use crate::{BindingError, BindingResult};
 use sytui_terminal::InputParser;
 
 const WORKER_PANIC_MESSAGE: &str = "native session worker panicked";
+const WORKER_SPAWN_FAILURE_MESSAGE: &str = "native session worker could not start";
 
 pub(crate) struct WorkerHandle {
     pub(crate) state: Arc<Mutex<SessionState>>,
@@ -55,6 +56,7 @@ impl WorkerHandle {
         #[cfg(test)] restoration_hook: Option<Arc<crate::terminal::RestorationHook>>,
         #[cfg(test)] startup_error: Option<BindingError>,
         #[cfg(test)] trusted_graphics: bool,
+        #[cfg(test)] fail_spawn: bool,
     ) -> Self {
         let signal = Arc::new(Condvar::new());
         let cancel = Arc::new(AtomicBool::new(false));
@@ -65,7 +67,7 @@ impl WorkerHandle {
         let worker_finished = Arc::new((Mutex::new(false), Condvar::new()));
         let worker_finished_signal = Arc::clone(&worker_finished);
         let (startup_sender, startup_receiver) = sync_channel(1);
-        let join = std::thread::spawn(move || {
+        let worker = move || {
             let runtime = WorkerRuntime::new(
                 terminal_mode,
                 pixel_surfaces,
@@ -126,18 +128,22 @@ impl WorkerHandle {
                     mark_worker_finished(&worker_finished_signal);
                 }
             }
-        });
-        let restoration_owner = match startup_receiver.recv_timeout(WORKER_STARTUP_TIMEOUT) {
-            Ok(Ok(restoration_owner)) => restoration_owner,
-            Ok(Err(_)) => NativeTerminalRestorationOwner::noop(),
-            Err(_) => {
-                cancel.store(true, Ordering::Release);
-                signal.notify_all();
-                let error =
-                    BindingError::internal("native session worker startup handshake failed");
-                publish_worker_outcome(&state, &signal, notifier, WorkerOutcome::Startup { error });
-                NativeTerminalRestorationOwner::noop()
-            }
+        };
+        let spawn_result = spawn_worker(
+            worker,
+            #[cfg(test)]
+            fail_spawn,
+        );
+        let (join, restoration_owner) = if let Ok(join) = spawn_result {
+            (
+                Some(join),
+                receive_worker_startup(&startup_receiver, &state, &signal, notifier, &cancel),
+            )
+        } else {
+            let error = BindingError::internal(WORKER_SPAWN_FAILURE_MESSAGE);
+            publish_worker_outcome(&state, &signal, notifier, WorkerOutcome::Startup { error });
+            mark_worker_finished(&worker_finished);
+            (None, NativeTerminalRestorationOwner::noop())
         };
         Self {
             state,
@@ -145,7 +151,7 @@ impl WorkerHandle {
             cancel,
             restoration_owner,
             finished: worker_finished,
-            join: Mutex::new(Some(join)),
+            join: Mutex::new(join),
         }
     }
 
@@ -242,6 +248,39 @@ impl WorkerHandle {
     }
 }
 
+fn spawn_worker(
+    worker: impl FnOnce() + Send + 'static,
+    #[cfg(test)] fail_spawn: bool,
+) -> std::io::Result<JoinHandle<()>> {
+    #[cfg(test)]
+    if fail_spawn {
+        return Err(std::io::Error::other("injected native worker thread spawn failure"));
+    }
+    std::thread::Builder::new().spawn(worker)
+}
+
+fn receive_worker_startup(
+    startup_receiver: &std::sync::mpsc::Receiver<
+        BindingResult<Arc<NativeTerminalRestorationOwner>>,
+    >,
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    cancel: &Arc<AtomicBool>,
+) -> Arc<NativeTerminalRestorationOwner> {
+    match startup_receiver.recv_timeout(WORKER_STARTUP_TIMEOUT) {
+        Ok(Ok(restoration_owner)) => restoration_owner,
+        Ok(Err(_)) => NativeTerminalRestorationOwner::noop(),
+        Err(_) => {
+            cancel.store(true, Ordering::Release);
+            signal.notify_all();
+            let error = BindingError::internal("native session worker startup handshake failed");
+            publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });
+            NativeTerminalRestorationOwner::noop()
+        }
+    }
+}
+
 fn supervise_worker_loop(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
@@ -334,4 +373,40 @@ impl RenderDelayHook {
 #[cfg(test)]
 pub(crate) struct OutputFailureHook {
     pub(crate) armed: AtomicBool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn worker_spawn_failure_is_published_as_a_binding_error() {
+        let state = Arc::new(Mutex::new(SessionState::with_event_limit(2)));
+        let notifier = WakeNotifier {
+            handler: Arc::new(Mutex::new(None)),
+            dispatch: Arc::new(Mutex::new(())),
+            hook: None,
+        };
+        let handle = WorkerHandle::start(
+            Arc::clone(&state),
+            &notifier,
+            NativeTerminalMode::Headless,
+            PixelSurfaceLedger::new(PixelSurfaceLedger::next_session_id()),
+            #[cfg(feature = "standalone")]
+            Arc::new(Mutex::new(None)),
+            None,
+            None,
+            None,
+            None,
+            None,
+            false,
+            true,
+        );
+
+        assert_eq!(
+            state.lock().expect("session state lock").ensure_worker_available(),
+            Err(BindingError::internal(WORKER_SPAWN_FAILURE_MESSAGE)),
+        );
+        assert!(handle.try_join_finished().expect("failed spawn has no worker"));
+    }
 }
