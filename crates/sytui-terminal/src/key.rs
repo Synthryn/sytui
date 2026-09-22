@@ -546,6 +546,34 @@ mod tests {
     }
 
     #[test]
+    fn partial_paste_parser_clones_share_chunks_and_diverge_safely() {
+        let mut parser = InputParser::new();
+        parser.feed(b"\x1b[200~", 1);
+        let prefix = "a".repeat(80);
+        parser.feed(prefix.as_bytes(), 2);
+        let mut fork = parser.clone();
+        let parser_tail = parser.paste_bytes.tail.as_ref().expect("paste chunk");
+        let fork_tail = fork.paste_bytes.tail.as_ref().expect("shared paste chunk");
+        assert!(std::sync::Arc::ptr_eq(parser_tail, fork_tail));
+
+        parser.feed(b"-original", 3);
+        fork.feed(b"-fork", 3);
+        let original = parser.feed(b"\x1b[201~", 4);
+        let forked = fork.feed(b"\x1b[201~", 4);
+        let original_text = format!("{prefix}-original");
+        let forked_text = format!("{prefix}-fork");
+
+        assert!(matches!(
+            original.events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == &original_text
+        ));
+        assert!(matches!(
+            forked.events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == &forked_text
+        ));
+    }
+
+    #[test]
     fn malformed_and_oversized_paste_are_bounded_and_recover() {
         let mut malformed = InputParser::new();
         let malformed_bytes =

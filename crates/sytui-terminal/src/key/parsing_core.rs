@@ -441,7 +441,7 @@ impl InputParser {
     ) -> bool {
         self.paste_candidate.push(byte);
         if self.paste_candidate == PASTE_END_BYTES {
-            let bytes = self.paste_bytes.clone();
+            let bytes = self.paste_bytes.take_bytes();
             self.abort_pending();
             match String::from_utf8(bytes) {
                 Ok(text) => self.emit(events, InputEvent::Paste(text)),

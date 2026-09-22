@@ -268,6 +268,28 @@ fn pending_work_byte_budget_rejects_stalled_large_input_before_count_limit() {
 }
 
 #[test]
+fn rejected_paste_completion_keeps_the_parser_snapshot_unmodified() {
+    let render_hook = crate::RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(1, Arc::clone(&render_hook));
+    session.commit_handle(&batch(1)).expect("queue capacity occupied");
+    render_hook.entered.wait();
+
+    assert_eq!(session.feed_input_handle(b"\x1b[200~draft").expect("partial paste"), 0);
+    let error =
+        session.feed_input_handle(b"\x1b[201~").expect_err("full queue rejects complete paste");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+
+    render_hook.release.wait();
+    wait_for_ready_events_count(&session, 1);
+    session.drain_events_handle(1).expect("release queue capacity");
+    assert_eq!(session.feed_input_handle(b"\x1b[201~").expect("retry paste completion"), 1);
+
+    let drain = drain_ready_input(&session, 1);
+    assert_eq!(drain.events[0].kind, "paste");
+    assert_eq!(drain.events[0].text.as_deref(), Some("draft"));
+}
+
+#[test]
 fn pending_work_byte_budget_rejects_oversized_commit_context_without_admission() {
     let session = NativeSession::new_headless_handle();
     let context = crate::NativeCommitContext {

@@ -1,3 +1,5 @@
+use std::sync::Arc;
+
 use crate::{MouseEncoding, TerminalSignal, TerminalSize};
 
 use super::model::{
@@ -6,6 +8,8 @@ use super::model::{
     MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
 };
 use super::valid_utf16_offset;
+
+const PASTE_CHUNK_COALESCE_BYTES: usize = 64;
 
 /// Incremental bounded parser for terminal input records.
 #[derive(Clone, Debug)]
@@ -22,7 +26,7 @@ pub struct InputParser {
     pub(super) csi_intermediates: Vec<u8>,
     pub(super) x10_bytes: Vec<u8>,
     pub(super) mouse_encoding: MouseEncoding,
-    pub(super) paste_bytes: Vec<u8>,
+    pub(super) paste_bytes: PasteBuffer,
     pub(super) paste_candidate: Vec<u8>,
     pub(super) utf8_bytes: Vec<u8>,
     pub(super) utf8_expected: usize,
@@ -33,6 +37,79 @@ pub struct InputParser {
     pub(super) quarantined_bytes: usize,
     pub(super) timeout_recovery: Option<TimeoutRecovery>,
     pub(super) paste_recovery: Option<PasteRecovery>,
+}
+
+#[derive(Clone, Debug, Default)]
+pub(super) struct PasteBuffer {
+    pub(super) tail: Option<Arc<PasteChunk>>,
+    // `feed` seals this before returning, so parser snapshots share immutable chunks.
+    pending: Vec<u8>,
+    len: usize,
+}
+
+#[derive(Clone, Debug)]
+pub(super) struct PasteChunk {
+    previous: Option<Arc<PasteChunk>>,
+    bytes: Vec<u8>,
+}
+
+impl PasteBuffer {
+    pub(super) fn len(&self) -> usize {
+        self.len
+    }
+
+    pub(super) fn push(&mut self, byte: u8) {
+        self.pending.push(byte);
+        self.len += 1;
+    }
+
+    pub(super) fn finish_feed(&mut self) {
+        if self.pending.is_empty() {
+            return;
+        }
+        let Some(tail) = self.tail.take() else {
+            self.tail = Some(Arc::new(PasteChunk {
+                previous: None,
+                bytes: std::mem::take(&mut self.pending),
+            }));
+            return;
+        };
+        if tail.bytes.len() + self.pending.len() <= PASTE_CHUNK_COALESCE_BYTES {
+            // Bound node count for tiny feeds by copying at most one small suffix.
+            let mut bytes = Vec::with_capacity(tail.bytes.len() + self.pending.len());
+            bytes.extend_from_slice(&tail.bytes);
+            bytes.append(&mut self.pending);
+            self.tail = Some(Arc::new(PasteChunk { previous: tail.previous.clone(), bytes }));
+        } else {
+            self.tail = Some(Arc::new(PasteChunk {
+                previous: Some(tail),
+                bytes: std::mem::take(&mut self.pending),
+            }));
+        }
+    }
+
+    pub(super) fn take_bytes(&mut self) -> Vec<u8> {
+        let mut chunks = Vec::new();
+        let mut chunk = self.tail.as_deref();
+        while let Some(current) = chunk {
+            chunks.push(current.bytes.as_slice());
+            chunk = current.previous.as_deref();
+        }
+
+        let mut bytes = Vec::with_capacity(self.len);
+        for chunk in chunks.into_iter().rev() {
+            bytes.extend_from_slice(chunk);
+        }
+        bytes.extend_from_slice(&self.pending);
+        self.clear();
+        bytes
+    }
+
+    pub(super) fn clear(&mut self) {
+        self.tail = None;
+        self.pending.clear();
+        self.len = 0;
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -72,7 +149,7 @@ impl InputParser {
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
             mouse_encoding: MouseEncoding::Sgr,
-            paste_bytes: Vec::new(),
+            paste_bytes: PasteBuffer::default(),
             paste_candidate: Vec::new(),
             utf8_bytes: Vec::new(),
             utf8_expected: 0,
@@ -130,7 +207,7 @@ impl InputParser {
             csi_intermediates: Vec::new(),
             x10_bytes: Vec::new(),
             mouse_encoding: MouseEncoding::Sgr,
-            paste_bytes: Vec::new(),
+            paste_bytes: PasteBuffer::default(),
             paste_candidate: Vec::new(),
             utf8_bytes: Vec::new(),
             utf8_expected: 0,
@@ -261,6 +338,7 @@ impl InputParser {
                 break;
             }
         }
+        self.paste_bytes.finish_feed();
         self.flush_text(&mut events);
         if bytes.len() > admitted || offset < admitted {
             self.emit_error(
