@@ -120,7 +120,7 @@ impl CommittedFrame {
 
     /// Return the composed screen.
     #[must_use]
-    pub const fn screen(&self) -> &ScreenBuffer {
+    pub fn screen(&self) -> &ScreenBuffer {
         self.composite.screen()
     }
 
@@ -946,20 +946,25 @@ fn collect_text_runs(
 }
 
 pub(crate) fn finish_frame(
-    previous: Option<&ScreenBuffer>,
+    previous: Option<&crate::CompositeFrame>,
     revision: u64,
-    composite: CompositeFrame,
+    mut composite: CompositeFrame,
     options: &FramePipelineOptions,
 ) -> Result<CommittedFrame, FramePipelineError> {
-    let mut composite = composite;
-    composite.apply_selection(options.selection);
+    if options.selection.is_some() {
+        composite.apply_selection(options.selection);
+    }
+    let previous_screen = previous.map(crate::CompositeFrame::screen);
+    let screen = composite.screen();
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
     let diff = if options.ansi.plain_output || !options.ansi.capabilities.cursor {
-        diff_frames(None, composite.screen())?
+        diff_frames(None, screen)?
+    } else if previous.is_some_and(|frame| frame.shares_screen_with(&composite)) {
+        crate::FrameDiff::no_op(screen.columns(), screen.rows())
     } else {
-        diff_frames(previous, composite.screen())?
+        diff_frames(previous_screen, screen)?
     };
     let mut ansi_options = options.ansi.clone();
     if previous.is_none() && !diff.is_noop() {

@@ -27,9 +27,9 @@ use crate::{
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
     NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
-    RenderCacheKey, RenderCacheStats, ScreenBuffer, StyleCacheContext, StyleCacheNodeIdentity,
-    StyleCatalog, StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext,
-    StyleProgram, StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
+    RenderCacheKey, RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
+    StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext, StyleProgram,
+    StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
 };
 
 /// Opaque retained engine state.
@@ -51,7 +51,7 @@ pub(crate) struct EngineState {
     layout_cache: LayoutCache,
     layout_revision: InvalidationRevision,
     render_cache: RenderCache,
-    last_screen: Option<ScreenBuffer>,
+    last_composite: Option<crate::CompositeFrame>,
     last_graphics: Option<GraphicsFramePlan>,
     last_transaction: Option<sytui_protocol::TransactionId>,
     revision: InvalidationRevision,

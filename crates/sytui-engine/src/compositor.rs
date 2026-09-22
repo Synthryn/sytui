@@ -4,7 +4,7 @@
 //! materialized [`TextFrame`] values, so transparent cells do not erase lower
 //! surfaces and a clipped wide grapheme is either painted whole or omitted.
 
-use std::fmt;
+use std::{fmt, sync::Arc};
 
 use crate::{
     CursorLocation, LayoutRect, ScreenBuffer, ScreenBufferError, TextFrame, TextStyle, VisualLayer,
@@ -263,14 +263,18 @@ impl PaintSurface {
 /// The composed screen and the top-most visible cursor.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CompositeFrame {
-    screen: ScreenBuffer,
+    screen: Arc<ScreenBuffer>,
     cursor: Option<CursorLocation>,
 }
 
 impl CompositeFrame {
     /// Return the composed screen.
-    pub const fn screen(&self) -> &ScreenBuffer {
+    pub fn screen(&self) -> &ScreenBuffer {
         &self.screen
+    }
+
+    pub(crate) fn shares_screen_with(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.screen, &other.screen)
     }
 
     /// Return the composed cursor, if one is visible.
@@ -280,7 +284,7 @@ impl CompositeFrame {
 
     /// Replace the renderer-wide selection while preserving source selections.
     pub fn apply_selection(&mut self, selection: Option<crate::ScreenSelection>) {
-        self.screen.apply_selection(selection);
+        Arc::make_mut(&mut self.screen).apply_selection(selection);
     }
 
     /// Extract visible text for one renderer-wide cell selection.
@@ -443,7 +447,7 @@ pub fn compose(
             }
         }
     }
-    Ok(CompositeFrame { screen, cursor })
+    Ok(CompositeFrame { screen: Arc::new(screen), cursor })
 }
 
 fn paint_background(

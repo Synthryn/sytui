@@ -246,12 +246,12 @@ impl Engine {
             composite
         };
         let frame = crate::frame_pipeline::finish_frame(
-            self.state.last_screen.as_ref(),
+            self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
             &options,
         )?;
-        self.state.last_screen = Some(frame.screen().clone());
+        self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
         Ok(frame)
     }
@@ -363,13 +363,13 @@ impl Engine {
             Err(error) => return Err(error),
         };
         let frame = crate::frame_pipeline::finish_frame(
-            self.state.last_screen.as_ref(),
+            self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
             &options,
         )?
         .with_graphics(graphics);
-        self.state.last_screen = Some(frame.screen().clone());
+        self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = Some(frame.graphics().clone());
         Ok(frame)
     }
@@ -469,7 +469,7 @@ impl Engine {
     /// Forget the previously emitted screen so the next frame is encoded as a
     /// complete repaint.
     pub fn reset_frame_baseline(&mut self) {
-        self.state.last_screen = None;
+        self.state.last_composite = None;
     }
 
     /// Atomically replaces the retained pointer hit map.

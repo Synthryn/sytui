@@ -70,6 +70,10 @@ pub struct FrameDiff {
 }
 
 impl FrameDiff {
+    pub(crate) fn no_op(columns: usize, rows: usize) -> Self {
+        Self { columns, rows, operations: Vec::new() }
+    }
+
     /// Return the target screen dimensions.
     pub const fn dimensions(&self) -> (usize, usize) {
         (self.columns, self.rows)

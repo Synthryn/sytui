@@ -106,7 +106,7 @@ impl EngineState {
             layout_cache: LayoutCache::new(),
             layout_revision: 0,
             render_cache: RenderCache::default(),
-            last_screen: None,
+            last_composite: None,
             last_graphics: None,
             last_transaction: None,
             revision: 0,

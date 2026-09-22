@@ -4,12 +4,12 @@
 )]
 
 use sytui_engine::{
-    AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind, FramePipelineError,
-    FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutErrorKind, LayoutOverlay,
-    LayoutRect, LayoutViewport, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS,
-    MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
-    RasterPromotionProfile,
+    AnsiCapabilities, AnsiEncodeOptions, CellRole, DiffOperation, Engine, EngineErrorKind,
+    FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutErrorKind,
+    LayoutOverlay, LayoutRect, LayoutViewport, MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS,
+    MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
+    PaintNode, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    PixelGeometryWitness, RasterPromotionProfile, ScreenPoint, ScreenSelection,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -147,6 +147,54 @@ fn repeated_commit_without_new_revision_is_a_noop() {
 }
 
 #[test]
+fn renderer_selection_does_not_mutate_the_cached_composite() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch");
+    let selectable = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            property(handle(3), "selectable", PropertyValue::Bool(true)),
+            Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+        ],
+    )
+    .expect("selectable batch");
+    engine.apply_batch(&selectable).expect("selectable applies");
+    let selection = ScreenSelection::new(ScreenPoint::new(0, 1), ScreenPoint::new(0, 1));
+
+    let selected = engine
+        .commit_frame_with_options(FramePipelineOptions::new(8).with_selection(Some(selection)))
+        .expect("selected frame");
+    assert!(selected.screen().cell(0, 1).expect("selected cell").selected());
+
+    let unselected = engine.commit_frame(8).expect("unselected frame");
+    assert!(!unselected.screen().cell(0, 1).expect("unselected cell").selected());
+    assert!(!unselected.is_noop());
+    assert!(engine.commit_frame(8).expect("cached frame").is_noop());
+}
+
+#[test]
+fn control_free_commits_keep_rebuilding_complete_diffs() {
+    for ansi in [
+        AnsiEncodeOptions { plain_output: true, ..AnsiEncodeOptions::default() },
+        AnsiEncodeOptions {
+            capabilities: AnsiCapabilities::monochrome(),
+            ..AnsiEncodeOptions::default()
+        },
+    ] {
+        let mut engine = Engine::new();
+        engine.apply_batch(&first_frame("ready")).expect("batch");
+        let options = FramePipelineOptions { ansi, ..FramePipelineOptions::new(8) };
+        let first =
+            engine.commit_frame_with_options(options.clone()).expect("first control-free frame");
+        let second =
+            engine.commit_frame_with_options(options).expect("repeated control-free frame");
+
+        assert!(!second.is_noop());
+        assert_eq!(second.diff(), first.diff());
+    }
+}
+
+#[test]
 fn resetting_the_frame_baseline_forces_a_complete_repaint() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("batch");
@@ -168,6 +216,22 @@ fn complete_repaint_clears_an_empty_screen() {
     options.ansi.full_frame = true;
 
     let repaint = engine.commit_frame_with_options(options).expect("empty repaint");
+
+    assert!(repaint.is_noop());
+    assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+}
+
+#[test]
+fn full_frame_option_still_clears_an_unchanged_cached_screen() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch");
+    engine.commit_frame(8).expect("initial frame");
+    let options = FramePipelineOptions {
+        ansi: AnsiEncodeOptions { full_frame: true, ..AnsiEncodeOptions::default() },
+        ..FramePipelineOptions::new(8)
+    };
+
+    let repaint = engine.commit_frame_with_options(options).expect("full frame");
 
     assert!(repaint.is_noop());
     assert!(repaint.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
@@ -318,6 +382,10 @@ fn layout_viewport_resize_invalidates_the_composed_frame_cache() {
     engine.layout(LayoutViewport { columns: 8, rows: 3 }).expect("resized layout");
     let resized = engine.commit_frame(8).expect("resized frame");
     assert_eq!(resized.screen().rows(), 3);
+    assert!(matches!(
+        resized.diff().operations().first(),
+        Some(DiffOperation::Resize { columns: 8, rows: 3 })
+    ));
 }
 
 #[test]
