@@ -1,0 +1,208 @@
+use super::{
+    BTreeMap, BTreeSet, Engine, EngineError, EngineResult, EngineState, HandleArena, HitTestIndex,
+    HostHandle, IntrinsicMeasurementCache, IntrinsicMeasurementLimits, InvalidationRevision,
+    LayoutCache, Limits, MAX_HIT_REGIONS, NodeId, RenderCache, SessionId, StyleCacheContext,
+    StyleCatalog, StyleDynamicClassCompiler, StyleProgram, StyleProgramId, StyleTheme,
+};
+
+impl Default for EngineState {
+    fn default() -> Self {
+        Self::new(Limits::default(), IntrinsicMeasurementLimits::default())
+    }
+}
+
+impl Engine {
+    /// Creates an empty engine with the protocol's default bounds.
+    pub fn new() -> Self {
+        Self::with_limits(Limits::default())
+    }
+
+    /// Creates an empty engine with explicit retained-tree bounds.
+    pub fn with_limits(limits: Limits) -> Self {
+        Self { state: EngineState::new(limits, IntrinsicMeasurementLimits::default()) }
+    }
+
+    /// Creates an empty engine with explicit intrinsic measurement bounds.
+    pub fn with_measurement_limits(measurement_limits: IntrinsicMeasurementLimits) -> Self {
+        Self { state: EngineState::new(Limits::default(), measurement_limits) }
+    }
+
+    /// Creates an empty engine with explicit retained and measurement bounds.
+    pub fn with_limits_and_measurement_limits(
+        limits: Limits,
+        measurement_limits: IntrinsicMeasurementLimits,
+    ) -> Self {
+        Self { state: EngineState::new(limits, measurement_limits) }
+    }
+
+    /// Register one already-compiled style program for parameter mutations.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the program was compiled against another catalog,
+    /// is already registered, or the program registry is full.
+    pub fn register_style_program(
+        &mut self,
+        catalog: &StyleCatalog,
+        program: StyleProgram,
+    ) -> EngineResult<StyleProgramId> {
+        self.state.register_style_program(catalog, program)
+    }
+
+    /// Return one registered style program for read-only inspection.
+    pub fn style_program(&self, program: StyleProgramId) -> Option<&StyleProgram> {
+        self.state.style_programs.get(&program)
+    }
+
+    /// Remove one registered style program.
+    pub fn unregister_style_program(&mut self, program: StyleProgramId) -> Option<StyleProgram> {
+        self.state.style_programs.remove(&program)
+    }
+
+    /// Returns whether the engine has no retained nodes.
+    pub fn is_empty(&self) -> bool {
+        self.state.nodes.is_empty()
+    }
+
+    /// Returns the number of retained nodes.
+    pub fn node_count(&self) -> usize {
+        self.state.nodes.len()
+    }
+
+    /// Returns the session currently owning this tree.
+    pub const fn session(&self) -> Option<SessionId> {
+        self.state.session
+    }
+
+    /// Returns the most recently accepted transaction, if any.
+    pub const fn last_transaction(&self) -> Option<sytui_protocol::TransactionId> {
+        self.state.last_transaction
+    }
+
+    /// Returns the bounded committed revision of retained invalidation state.
+    pub const fn revision(&self) -> InvalidationRevision {
+        self.state.revision
+    }
+
+    #[cfg(test)]
+    pub(crate) fn set_revision_for_test(&mut self, revision: InvalidationRevision) {
+        self.state.revision = revision;
+    }
+}
+
+impl EngineState {
+    pub(super) fn new(limits: Limits, measurement_limits: IntrinsicMeasurementLimits) -> Self {
+        let max_hit_regions =
+            usize::try_from(limits.max_records()).unwrap_or(MAX_HIT_REGIONS).min(MAX_HIT_REGIONS);
+        Self {
+            limits,
+            session: None,
+            handles: None,
+            nodes: BTreeMap::new(),
+            roots: Vec::new(),
+            detached: BTreeSet::new(),
+            hit_test: HitTestIndex::with_max_regions(max_hit_regions),
+            intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
+            layout_cache: LayoutCache::new(),
+            layout_revision: 0,
+            render_cache: RenderCache::default(),
+            last_screen: None,
+            last_graphics: None,
+            last_transaction: None,
+            revision: 0,
+            style_programs: BTreeMap::new(),
+            style_compiler: crate::canonical_style_catalog()
+                .ok()
+                .map(StyleDynamicClassCompiler::new),
+            style_cache_context: StyleCacheContext::new(),
+            style_state_evidence: BTreeMap::new(),
+            style_context_changed: false,
+            style_state_changed: false,
+            style_theme: StyleTheme::new(),
+            custom_paint_registry: crate::CustomPaintRegistry::new(),
+        }
+    }
+
+    pub(super) fn ensure_capacity(&self) -> EngineResult<()> {
+        if self.nodes.len() >= usize::try_from(self.limits.max_records()).unwrap_or(usize::MAX) {
+            return Err(EngineError::invalid_state("retained tree node limit exceeded"));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_or_set_session(&mut self, session: SessionId) -> EngineResult<()> {
+        if let Some(current) = self.session {
+            if current != session {
+                return Err(EngineError::invalid_state("mutation belongs to another session"));
+            }
+        } else {
+            self.session = Some(session);
+            self.handles = Some(HandleArena::new(session));
+        }
+        Ok(())
+    }
+
+    pub(super) fn check_session(&self, handle: HostHandle) -> EngineResult<()> {
+        match self.session {
+            Some(session) if session != handle.session() => {
+                Err(EngineError::invalid_state("mutation belongs to another session"))
+            }
+            None => Err(EngineError::invalid_state("retained tree has no session")),
+            Some(_) => Ok(()),
+        }
+    }
+
+    pub(super) fn require_handle(&self, handle: HostHandle) -> EngineResult<NodeId> {
+        self.check_session(handle)?;
+        let node = self
+            .nodes
+            .get(&handle.node())
+            .ok_or_else(|| EngineError::invalid_state("retained node does not exist"))?;
+        if node.handle.generation() != handle.generation() {
+            return Err(EngineError::invalid_state("retained node generation is stale"));
+        }
+        self.handles
+            .as_ref()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+            .validate(handle)?;
+        Ok(handle.node())
+    }
+
+    pub(super) fn admit_new_handle(&mut self, handle: HostHandle) -> EngineResult<()> {
+        self.handles
+            .as_mut()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+            .register(handle)
+    }
+
+    pub(super) fn reserve_host_handle(&mut self, session: SessionId) -> EngineResult<HostHandle> {
+        self.check_or_set_session(session)?;
+        self.handles
+            .as_mut()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+            .reserve()
+    }
+
+    pub(super) fn abandon_host_handles(
+        &mut self,
+        session: SessionId,
+        handles: &[HostHandle],
+    ) -> EngineResult<()> {
+        if self.session != Some(session) {
+            return Err(EngineError::invalid_state("mutation belongs to another session"));
+        }
+        let arena = self
+            .handles
+            .as_mut()
+            .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?;
+        let mut first_error = None;
+        for handle in handles {
+            if let Err(error) = arena.abandon_reservation(*handle) {
+                if first_error.is_none() {
+                    first_error = Some(error);
+                }
+            }
+        }
+        first_error.map_or(Ok(()), Err)
+    }
+}

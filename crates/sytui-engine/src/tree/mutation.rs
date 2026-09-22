@@ -1,0 +1,693 @@
+use super::validation::{protocol_error, style_program_values};
+use super::{
+    BTreeMap, CURRENT_PROTOCOL_REVISION, CallbackToken, DirtyFlags, Engine, EngineError,
+    EngineResult, EngineState, HostHandle, InvalidationRevision, Mutation, MutationBatch,
+    NodeGeneration, NodeId, NodeKind, PropertyValue, ProtocolCustomPaintNodeValue, RetainedNode,
+    StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog, StyleLocalVariantContext,
+    StyleProgram, StyleProgramId,
+};
+
+impl Engine {
+    /// Applies a validated mutation batch atomically.
+    ///
+    /// A failed operation is applied only to a cloned candidate state. The
+    /// current tree, session, and committed transaction therefore remain
+    /// unchanged when validation fails.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch is invalid for the current retained tree.
+    pub fn apply_batch(&mut self, batch: &MutationBatch) -> EngineResult<()> {
+        let mut candidate = self.state.clone();
+        candidate.apply_batch(batch)?;
+        self.state = candidate;
+        Ok(())
+    }
+
+    /// Alias for [`Self::apply_batch`].
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the batch is invalid for the current retained tree.
+    pub fn apply(&mut self, batch: &MutationBatch) -> EngineResult<()> {
+        self.apply_batch(batch)
+    }
+
+    /// Configure runtime evidence used by subsequent dynamic class mutations.
+    ///
+    /// Context-dependent class prefixes without an owning runtime boundary
+    /// remain rejected or inactive; responsive and container variants belong
+    /// to [`crate::ResponsiveVariantProgram`].
+    pub fn set_style_cache_context(&mut self, context: StyleCacheContext) {
+        self.state.style_context_changed |= self.state.style_cache_context != context;
+        self.state.style_cache_context = context;
+    }
+
+    /// Replace committed node-local style evidence for the next mutation
+    /// transaction.
+    ///
+    /// Evidence is keyed by retained node identity and generation. The
+    /// candidate tree validates those identities after the batch has applied,
+    /// so evidence for nodes created in the same transaction is admitted
+    /// without a second mutation path.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the bounded evidence collection contains duplicate
+    /// node identities.
+    pub fn set_style_state_evidence(
+        &mut self,
+        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+    ) -> EngineResult<()> {
+        let mut candidate = self.state.clone();
+        candidate.replace_style_state_evidence(evidence)?;
+        self.state = candidate;
+        Ok(())
+    }
+
+    /// Configure runtime style evidence while constructing an engine.
+    #[must_use]
+    pub fn with_style_cache_context(mut self, context: StyleCacheContext) -> Self {
+        self.set_style_cache_context(context);
+        self
+    }
+
+    /// Clears selected dirty categories for one retained handle.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when `handle` is stale, foreign, or absent.
+    pub fn clear_dirty(&mut self, handle: HostHandle, flags: DirtyFlags) -> EngineResult<()> {
+        let id = self.state.require_handle(handle)?;
+        self.state
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?
+            .dirty
+            .clear(flags);
+        Ok(())
+    }
+
+    /// Clears selected dirty categories for every retained node.
+    pub fn clear_dirty_all(&mut self, flags: DirtyFlags) {
+        for node in self.state.nodes.values_mut() {
+            node.dirty.clear(flags);
+        }
+    }
+
+    /// Clears every dirty category for every retained node.
+    pub fn clear_all_dirty(&mut self) {
+        self.clear_dirty_all(DirtyFlags::ALL);
+    }
+}
+
+impl EngineState {
+    pub(super) fn apply_batch(&mut self, batch: &MutationBatch) -> EngineResult<()> {
+        CURRENT_PROTOCOL_REVISION.require_compatible(batch.revision()).map_err(protocol_error)?;
+        let operations = batch.operations();
+        if operations.is_empty() {
+            return Err(EngineError::invalid_input("mutation batch must not be empty"));
+        }
+
+        let mut pending_dirty = BTreeMap::new();
+        let mut style_parameter_changed = false;
+        let mut commit = None;
+        for (index, operation) in operations.iter().enumerate() {
+            if matches!(operation, Mutation::Commit { .. }) {
+                if index + 1 != operations.len() || commit.is_some() {
+                    return Err(EngineError::invalid_input(
+                        "mutation commit must occur exactly once and be last",
+                    ));
+                }
+                if let Mutation::Commit { transaction } = operation {
+                    commit = Some(*transaction);
+                }
+                continue;
+            }
+            if commit.is_some() {
+                return Err(EngineError::invalid_input("mutation occurs after commit"));
+            }
+            self.style_context_changed |= matches!(
+                operation,
+                Mutation::CreateRoot { .. }
+                    | Mutation::CreateView { .. }
+                    | Mutation::CreateText { .. }
+                    | Mutation::Append { .. }
+                    | Mutation::Remove { .. }
+                    | Mutation::Delete { .. }
+                    | Mutation::InsertBefore { .. }
+            );
+            let targets = self.operation_targets(operation);
+            self.invalidate_intrinsic_before(operation);
+            if self.apply_operation(operation)? {
+                style_parameter_changed |= matches!(operation, Mutation::SetStyleParameter { .. });
+                self.invalidate_intrinsic_measurements(operation, &targets);
+                let flags = dirty_flags(operation);
+                for target in targets {
+                    self.collect_dirty(target, flags, &mut pending_dirty);
+                }
+            }
+        }
+
+        let Some(transaction) = commit else {
+            return Err(EngineError::invalid_input("mutation batch is missing commit"));
+        };
+        if self.style_context_changed || self.style_state_changed {
+            self.refresh_style_classes(&mut pending_dirty)?;
+        }
+        if !pending_dirty.is_empty() || style_parameter_changed {
+            self.render_cache.clear();
+            let revision = self.next_revision()?;
+            for ((node_id, generation), flags) in pending_dirty {
+                if let Some(node) = self.nodes.get_mut(&node_id) {
+                    if node.handle.generation() == generation {
+                        node.dirty.mark(flags, revision);
+                    }
+                }
+            }
+            self.revision = revision;
+        }
+        self.last_transaction = Some(transaction);
+        self.validate_invariants()
+    }
+
+    pub(super) fn register_style_program(
+        &mut self,
+        catalog: &StyleCatalog,
+        program: StyleProgram,
+    ) -> EngineResult<StyleProgramId> {
+        if program.catalog_identity() != crate::StyleCatalogIdentity::from_catalog(catalog) {
+            return Err(EngineError::invalid_input(
+                "style program was compiled against a different catalog revision",
+            ));
+        }
+        if self.style_programs.len() >= crate::style_program::MAX_STYLE_PROGRAMS {
+            return Err(EngineError::invalid_state("style program registry limit exceeded"));
+        }
+        let id = program.id();
+        if self.style_programs.contains_key(&id) {
+            return Err(EngineError::invalid_state("style program identity is already registered"));
+        }
+        self.style_programs.insert(id, program);
+        Ok(id)
+    }
+
+    pub(super) fn invalidate_intrinsic_before(&mut self, operation: &Mutation) {
+        if let Mutation::Delete { handle } = operation {
+            let mut subtree = Vec::new();
+            if self.collect_subtree(handle.node(), &mut subtree).is_ok() {
+                for id in subtree.drain(..) {
+                    self.intrinsic_measurements.invalidate_identity(id.get());
+                }
+            } else {
+                self.intrinsic_measurements.invalidate_identity(handle.node().get());
+            }
+        }
+    }
+
+    pub(super) fn invalidate_intrinsic_measurements(
+        &mut self,
+        operation: &Mutation,
+        targets: &[HostHandle],
+    ) {
+        if matches!(operation, Mutation::CallbackToken { .. }) {
+            return;
+        }
+        self.intrinsic_measurements
+            .invalidate_identity(crate::layout_mapping::SYNTHETIC_LAYOUT_ROOT_ID);
+        for target in targets {
+            self.invalidate_intrinsic_node_and_ancestors(target.node());
+        }
+        match operation {
+            Mutation::CreateView { parent, .. } | Mutation::CreateText { parent, .. } => {
+                self.invalidate_intrinsic_node_and_ancestors(parent.node());
+            }
+            Mutation::CreateRoot { handle } | Mutation::Delete { handle } => {
+                self.intrinsic_measurements.invalidate_identity(handle.node().get());
+            }
+            Mutation::SetText { .. }
+            | Mutation::InsertText { .. }
+            | Mutation::DeleteText { .. }
+            | Mutation::Append { .. }
+            | Mutation::Remove { .. }
+            | Mutation::InsertBefore { .. }
+            | Mutation::SetProperty { .. }
+            | Mutation::RemoveProperty { .. }
+            | Mutation::SetStyle { .. }
+            | Mutation::RemoveStyle { .. }
+            | Mutation::SetStyleParameter { .. }
+            | Mutation::SetStyleClasses { .. }
+            | Mutation::SetCustomPaint { .. }
+            | Mutation::CallbackToken { .. }
+            | Mutation::Commit { .. } => {}
+        }
+    }
+
+    pub(super) fn invalidate_intrinsic_node_and_ancestors(&mut self, id: NodeId) {
+        let mut current = Some(id);
+        while let Some(current_id) = current {
+            let parent = self.nodes.get(&current_id).and_then(|node| node.parent);
+            self.intrinsic_measurements.invalidate_identity(current_id.get());
+            current = parent;
+        }
+    }
+
+    pub(super) fn apply_operation(&mut self, operation: &Mutation) -> EngineResult<bool> {
+        match operation {
+            Mutation::CreateRoot { handle } => self.create_root(*handle),
+            Mutation::CreateView { handle, parent } => {
+                self.create_child(*handle, *parent, NodeKind::View, None)
+            }
+            Mutation::CreateText { handle, parent, text } => {
+                self.create_child(*handle, *parent, NodeKind::Text, Some(text.as_str()))
+            }
+            Mutation::SetText { handle, text } => self.set_text(*handle, text.as_str()),
+            Mutation::Append { parent, child } => self.append(*parent, *child),
+            Mutation::CallbackToken { handle, token } => self.set_callback(*handle, *token),
+            Mutation::Remove { parent, child } => self.remove(*parent, *child),
+            Mutation::Delete { handle } => self.delete(*handle),
+            Mutation::InsertBefore { parent, child, before } => {
+                self.insert_before(*parent, *child, *before)
+            }
+            Mutation::SetProperty { handle, name, value } => {
+                self.set_property(*handle, name.as_str(), value)
+            }
+            Mutation::RemoveProperty { handle, name } => {
+                self.remove_property(*handle, name.as_str())
+            }
+            Mutation::SetStyle { handle, name, value } => {
+                self.set_style(*handle, name.as_str(), value)
+            }
+            Mutation::RemoveStyle { handle, name } => self.remove_style(*handle, name.as_str()),
+            Mutation::SetStyleClasses { handle, source } => {
+                self.set_style_classes(*handle, source.as_str())
+            }
+            Mutation::SetCustomPaint { handle, value } => {
+                self.set_custom_paint(*handle, value.as_ref())
+            }
+            Mutation::InsertText { handle, offset, text } => {
+                self.insert_text(*handle, *offset, text.as_str())
+            }
+            Mutation::DeleteText { handle, offset, length } => {
+                self.delete_text(*handle, *offset, *length)
+            }
+            Mutation::SetStyleParameter { parameter, value } => {
+                self.set_style_parameter(*parameter, value)
+            }
+            Mutation::Commit { .. } => {
+                Err(EngineError::invalid_input("commit is not an apply operation"))
+            }
+        }
+    }
+
+    pub(super) fn operation_targets(&self, operation: &Mutation) -> Vec<HostHandle> {
+        let mut targets = Vec::new();
+        let add_parent = |targets: &mut Vec<HostHandle>, id: NodeId| {
+            if let Some(node) = self.nodes.get(&id) {
+                if let Some(parent) = node.parent.and_then(|parent| self.nodes.get(&parent)) {
+                    push_target(targets, parent.handle);
+                }
+            }
+        };
+        match operation {
+            Mutation::CreateRoot { handle }
+            | Mutation::SetText { handle, .. }
+            | Mutation::CallbackToken { handle, .. }
+            | Mutation::SetProperty { handle, .. }
+            | Mutation::RemoveProperty { handle, .. }
+            | Mutation::SetStyle { handle, .. }
+            | Mutation::RemoveStyle { handle, .. }
+            | Mutation::InsertText { handle, .. }
+            | Mutation::DeleteText { handle, .. }
+            | Mutation::CreateView { handle, .. }
+            | Mutation::CreateText { handle, .. }
+            | Mutation::SetStyleClasses { handle, .. }
+            | Mutation::SetCustomPaint { handle, .. } => {
+                push_target(&mut targets, *handle);
+            }
+            Mutation::Delete { handle } => {
+                push_target(&mut targets, *handle);
+                add_parent(&mut targets, handle.node());
+            }
+            Mutation::Append { parent, child } | Mutation::Remove { parent, child } => {
+                push_target(&mut targets, *parent);
+                push_target(&mut targets, *child);
+                add_parent(&mut targets, parent.node());
+                add_parent(&mut targets, child.node());
+                if let Some(node) = self.nodes.get(&child.node()) {
+                    if let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id)) {
+                        push_target(&mut targets, old_parent.handle);
+                    }
+                }
+            }
+            Mutation::InsertBefore { parent, child, before } => {
+                push_target(&mut targets, *parent);
+                push_target(&mut targets, *child);
+                push_target(&mut targets, *before);
+                add_parent(&mut targets, parent.node());
+                add_parent(&mut targets, child.node());
+                if let Some(node) = self.nodes.get(&child.node()) {
+                    if let Some(old_parent) = node.parent.and_then(|id| self.nodes.get(&id)) {
+                        push_target(&mut targets, old_parent.handle);
+                    }
+                }
+            }
+            Mutation::SetStyleParameter { .. } | Mutation::Commit { .. } => {}
+        }
+        targets
+    }
+
+    pub(super) fn collect_dirty(
+        &self,
+        target: HostHandle,
+        flags: DirtyFlags,
+        pending: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+    ) {
+        let Some(node) = self.nodes.get(&target.node()) else {
+            return;
+        };
+        if node.handle != target {
+            return;
+        }
+        let mut current = Some(target.node());
+        let mut current_flags = flags;
+        while let Some(id) = current {
+            let Some(node) = self.nodes.get(&id) else {
+                break;
+            };
+            let key = (node.handle.node(), node.handle.generation());
+            pending
+                .entry(key)
+                .and_modify(|existing| *existing |= current_flags)
+                .or_insert(current_flags);
+            current_flags = current_flags.difference(DirtyFlags::TEXT);
+            current = node.parent;
+        }
+    }
+
+    pub(super) fn next_revision(&self) -> EngineResult<InvalidationRevision> {
+        self.revision
+            .checked_add(1)
+            .ok_or_else(|| EngineError::invalid_state("invalidation revision exhausted"))
+    }
+
+    pub(super) fn set_text(&mut self, handle: HostHandle, text: &str) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(text)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.text.as_deref() == Some(text) {
+            return Ok(false);
+        }
+        node.text = Some(text.to_owned());
+        Ok(true)
+    }
+
+    pub(super) fn set_callback(
+        &mut self,
+        handle: HostHandle,
+        callback: CallbackToken,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.callback == Some(callback) {
+            return Ok(false);
+        }
+        node.callback = Some(callback);
+        Ok(true)
+    }
+
+    pub(super) fn set_property(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+        value: &PropertyValue,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        self.ensure_property_limit(name, value)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.properties.get(name) == Some(value) {
+            return Ok(false);
+        }
+        node.properties.insert(name.to_owned(), value.clone());
+        Ok(true)
+    }
+
+    pub(super) fn remove_property(&mut self, handle: HostHandle, name: &str) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        Ok(node.properties.remove(name).is_some())
+    }
+
+    pub(super) fn set_style(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+        value: &PropertyValue,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        self.ensure_property_limit(name, value)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.inline_styles.get(name) == Some(value) {
+            return Ok(false);
+        }
+        node.inline_styles.insert(name.to_owned(), value.clone());
+        rebuild_styles(node);
+        Ok(true)
+    }
+
+    pub(super) fn remove_style(&mut self, handle: HostHandle, name: &str) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(name)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let removed = node.inline_styles.remove(name).is_some();
+        if removed {
+            rebuild_styles(node);
+        }
+        Ok(removed)
+    }
+
+    pub(super) fn set_style_classes(
+        &mut self,
+        handle: HostHandle,
+        source: &str,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(source)?;
+        let context = self.style_context_for_node(id)?;
+        let compiled_source =
+            if source.is_empty() { String::new() } else { self.style_source_for_node(id, source)? };
+        let styles = if compiled_source.is_empty() {
+            BTreeMap::new()
+        } else {
+            let compiler = self.style_compiler.as_mut().ok_or_else(|| {
+                EngineError::invalid_state("canonical style catalog is unavailable")
+            })?;
+            let program = compiler.compile(&compiled_source, &self.style_theme, context).map_err(
+                |error| {
+                    EngineError::invalid_input(format!("style class compilation failed: {error}"))
+                },
+            )?;
+            style_program_values(compiler.catalog(), &program)?
+        };
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let source_changed = node.class_source != source;
+        if node.class_styles == styles && !source_changed {
+            return Ok(false);
+        }
+        node.class_source = String::from(source);
+        node.class_styles = styles;
+        rebuild_styles(node);
+        Ok(true)
+    }
+
+    pub(super) fn set_custom_paint(
+        &mut self,
+        handle: HostHandle,
+        value: Option<&ProtocolCustomPaintNodeValue>,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        let custom = value.map(|value| self.admit_custom_paint(value)).transpose()?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.custom_paint == custom {
+            return Ok(false);
+        }
+        node.custom_paint = custom;
+        Ok(true)
+    }
+
+    pub(super) fn set_style_parameter(
+        &mut self,
+        parameter: sytui_protocol::StyleParameterId,
+        value: &sytui_protocol::StyleParameterValue,
+    ) -> EngineResult<bool> {
+        let program_id = crate::StyleProgramId::new(parameter.program()).ok_or_else(|| {
+            EngineError::invalid_input("style parameter program identity is zero")
+        })?;
+        let program = self.style_programs.get_mut(&program_id).ok_or_else(|| {
+            EngineError::invalid_state("style parameter program is not registered")
+        })?;
+        let invalidation =
+            program.update_protocol_parameter(parameter, value).map_err(|error| {
+                EngineError::invalid_input(format!("style parameter update rejected: {error}"))
+            })?;
+        Ok(!invalidation.parameters().is_empty())
+    }
+
+    pub(super) fn insert_text(
+        &mut self,
+        handle: HostHandle,
+        offset: u32,
+        text: &str,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        self.ensure_text_limit(text)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let current = node
+            .text
+            .as_mut()
+            .ok_or_else(|| EngineError::invalid_state("text mutation requires a text value"))?;
+        let offset = usize::try_from(offset).unwrap_or(usize::MAX);
+        if offset > current.len() || !current.is_char_boundary(offset) {
+            return Err(EngineError::invalid_input(
+                "text insertion offset is not a UTF-8 boundary",
+            ));
+        }
+        if current.len().saturating_add(text.len())
+            > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX)
+        {
+            return Err(EngineError::invalid_input("retained text limit exceeded"));
+        }
+        current.insert_str(offset, text);
+        Ok(true)
+    }
+
+    pub(super) fn delete_text(
+        &mut self,
+        handle: HostHandle,
+        offset: u32,
+        length: u32,
+    ) -> EngineResult<bool> {
+        let id = self.require_handle(handle)?;
+        let node = self
+            .nodes
+            .get_mut(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let current = node
+            .text
+            .as_mut()
+            .ok_or_else(|| EngineError::invalid_state("text mutation requires a text value"))?;
+        let start = usize::try_from(offset).unwrap_or(usize::MAX);
+        let end = start.saturating_add(usize::try_from(length).unwrap_or(usize::MAX));
+        if start >= end
+            || end > current.len()
+            || !current.is_char_boundary(start)
+            || !current.is_char_boundary(end)
+        {
+            return Err(EngineError::invalid_input("text deletion range is not a UTF-8 boundary"));
+        }
+        current.replace_range(start..end, "");
+        Ok(true)
+    }
+}
+
+pub(super) fn push_target(targets: &mut Vec<HostHandle>, target: HostHandle) {
+    if !targets.contains(&target) {
+        targets.push(target);
+    }
+}
+
+pub(super) fn dirty_flags(operation: &Mutation) -> DirtyFlags {
+    const STRUCTURAL_IMPACT: DirtyFlags = DirtyFlags::STRUCTURAL
+        .union(DirtyFlags::LAYOUT)
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const TEXT_IMPACT: DirtyFlags = DirtyFlags::TEXT
+        .union(DirtyFlags::LAYOUT)
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const PROPERTY_IMPACT: DirtyFlags = DirtyFlags::LAYOUT
+        .union(DirtyFlags::PAINT)
+        .union(DirtyFlags::SEMANTICS)
+        .union(DirtyFlags::HIT_TEST);
+    const STYLE_IMPACT: DirtyFlags =
+        DirtyFlags::LAYOUT.union(DirtyFlags::PAINT).union(DirtyFlags::HIT_TEST);
+    const STYLE_TEXT_IMPACT: DirtyFlags =
+        DirtyFlags::TEXT.union(DirtyFlags::LAYOUT).union(DirtyFlags::PAINT);
+    match operation {
+        Mutation::CreateRoot { .. }
+        | Mutation::CreateView { .. }
+        | Mutation::Append { .. }
+        | Mutation::Remove { .. }
+        | Mutation::Delete { .. }
+        | Mutation::InsertBefore { .. } => STRUCTURAL_IMPACT,
+        Mutation::CreateText { .. } => TEXT_IMPACT | DirtyFlags::STRUCTURAL,
+        Mutation::SetText { .. } | Mutation::InsertText { .. } | Mutation::DeleteText { .. } => {
+            TEXT_IMPACT
+        }
+        Mutation::CallbackToken { .. } => DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST,
+        Mutation::SetProperty { name, .. } | Mutation::RemoveProperty { name, .. } => {
+            property_dirty_flags(name.as_str(), PROPERTY_IMPACT, TEXT_IMPACT)
+        }
+        Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
+            property_dirty_flags(name.as_str(), STYLE_IMPACT, STYLE_TEXT_IMPACT)
+        }
+        Mutation::SetStyleParameter { .. } | Mutation::SetStyleClasses { .. } => STYLE_IMPACT,
+        Mutation::SetCustomPaint { .. } => {
+            DirtyFlags::PAINT.union(DirtyFlags::SEMANTICS).union(DirtyFlags::HIT_TEST)
+        }
+        Mutation::Commit { .. } => DirtyFlags::NONE,
+    }
+}
+
+pub(super) fn property_dirty_flags(
+    name: &str,
+    default: DirtyFlags,
+    text_impact: DirtyFlags,
+) -> DirtyFlags {
+    if name == "text" || name.starts_with("text-") {
+        return text_impact;
+    }
+    if name == "role" || name == "label" || name == "description" || name.starts_with("aria-") {
+        return DirtyFlags::SEMANTICS | DirtyFlags::HIT_TEST;
+    }
+    default
+}
+
+pub(super) fn rebuild_styles(node: &mut RetainedNode) {
+    node.styles.clear();
+    node.styles.extend(node.class_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+    node.styles
+        .extend(node.inline_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+}
