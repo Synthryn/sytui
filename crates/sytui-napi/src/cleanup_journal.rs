@@ -122,13 +122,16 @@ impl NativeCleanupJournalTransaction {
         }
     }
 
-    /// Check the durable manual-recovery marker for one exact stage identity.
+    /// Re-attest a stage before accepting its durable manual-recovery marker.
     #[napi]
-    pub fn is_preserved(&self, device: String, inode: String) -> bool {
+    pub fn attest_preserved(&self, device: String, inode: String) -> NativeCleanupJournalResult {
         let (Ok(device), Ok(inode)) = (device.parse::<u64>(), inode.parse::<u64>()) else {
-            return false;
+            return inactive_result(CleanupJournalOutcome::Unknown);
         };
-        self.inner.as_ref().is_some_and(|transaction| transaction.is_preserved(device, inode))
+        match self.inner.as_ref() {
+            Some(transaction) => native_result(transaction.attest_preserved(device, inode)),
+            None => inactive_result(self.initial),
+        }
     }
 
     /// Release the held process and filesystem locks.

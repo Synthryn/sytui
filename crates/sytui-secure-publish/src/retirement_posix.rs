@@ -531,7 +531,7 @@ where
     // POSIX has no unlink-by-inode operation. Same-EUID writers can replace
     // this mutable name after the final check, so retain the journaled entry.
     after_final_check();
-    RetirementOutcome::Retryable
+    RetirementOutcome::Preserved
 }
 
 #[cfg(test)]
@@ -678,7 +678,7 @@ mod tests {
             },
         );
 
-        assert_eq!(outcome, RetirementOutcome::Retryable);
+        assert_eq!(outcome, RetirementOutcome::Preserved);
         assert_eq!(fs::read(&entry).expect("replacement survives"), b"foreign replacement");
         assert_eq!(fs::read(&saved).expect("attested entry survives"), b"attested");
     }

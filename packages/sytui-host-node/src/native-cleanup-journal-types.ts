@@ -29,6 +29,6 @@ export interface NativeCleanupJournalHandle {
   ) => NativeCleanupJournalResult;
   readonly finalize: (device: bigint, inode: bigint) => NativeCleanupJournalResult;
   readonly preserve: (device: bigint, inode: bigint) => NativeCleanupJournalResult;
-  readonly isPreserved: (device: bigint, inode: bigint) => boolean;
+  readonly attestPreserved: (device: bigint, inode: bigint) => NativeCleanupJournalResult;
   readonly close: () => void;
 }

@@ -89,7 +89,7 @@ export function loadedNativeCleanupJournal(
     const commit = method(value, "commit");
     const finalize = method(value, "finalize");
     const preserve = method(value, "preserve");
-    const isPreserved = method(value, "isPreserved");
+    const attestPreserved = method(value, "attestPreserved");
     const close = method(value, "close");
     if (
       !isOutcome(outcome) ||
@@ -99,7 +99,7 @@ export function loadedNativeCleanupJournal(
       commit === null ||
       finalize === null ||
       preserve === null ||
-      isPreserved === null ||
+      attestPreserved === null ||
       close === null
     ) {
       throw invalidArtifact(artifactPath, "the artifact returned an invalid cleanup journal");
@@ -154,18 +154,15 @@ export function loadedNativeCleanupJournal(
           artifactPath,
         );
       },
-      isPreserved: (device: bigint, inode: bigint): boolean => {
+      attestPreserved: (device: bigint, inode: bigint): NativeCleanupJournalResult => {
         requireOpen();
-        const answer = Reflect.apply(isPreserved, value, [
-          identity(device, artifactPath),
-          identity(inode, artifactPath),
-        ]);
-        if (typeof answer !== "boolean")
-          throw invalidArtifact(
-            artifactPath,
-            "the artifact returned an invalid preservation marker",
-          );
-        return answer;
+        return result(
+          Reflect.apply(attestPreserved, value, [
+            identity(device, artifactPath),
+            identity(inode, artifactPath),
+          ]),
+          artifactPath,
+        );
       },
       close: (): void => {
         if (closed) return;

@@ -80,6 +80,9 @@ fn result(outcome: RetirementOutcome) -> NativeRetirementResult {
         RetirementOutcome::Retryable => {
             NativeRetirementResult { outcome: String::from("retryable"), device: None, inode: None }
         }
+        RetirementOutcome::Preserved => {
+            NativeRetirementResult { outcome: String::from("preserved"), device: None, inode: None }
+        }
         RetirementOutcome::Conflict { device, inode } => NativeRetirementResult {
             outcome: String::from("conflict"),
             device: device.map(|value| value.to_string()),

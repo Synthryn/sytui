@@ -10,6 +10,7 @@ const RETIREMENT_OUTCOMES = new Set<string>([
   "removed",
   "missing",
   "retryable",
+  "preserved",
   "conflict",
   "unsupported",
 ]);

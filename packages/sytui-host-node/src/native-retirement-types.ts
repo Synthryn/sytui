@@ -3,6 +3,7 @@ export type NativeRetirementOutcome =
   | "removed"
   | "missing"
   | "retryable"
+  | "preserved"
   | "conflict"
   | "unsupported";
 

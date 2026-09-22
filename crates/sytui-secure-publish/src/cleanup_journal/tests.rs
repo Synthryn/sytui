@@ -210,13 +210,19 @@ fn preserved_stage_is_durable_nonblocking_and_clears_after_manual_removal() {
         transaction.preserve(identity.dev(), identity.ino()).outcome,
         CleanupJournalOutcome::Preserved
     );
-    assert!(transaction.is_preserved(identity.dev(), identity.ino()));
+    assert_eq!(
+        transaction.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
     drop(transaction);
 
     let mut resumed = begin_cleanup_journal(&case.root).expect("reopen preserved transaction");
     assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Preserved);
     assert_eq!(resumed.journal.live.len(), 1);
-    assert!(resumed.is_preserved(identity.dev(), identity.ino()));
+    assert_eq!(
+        resumed.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
     assert_eq!(
         resumed.reserve(CleanupStageKind::OwnerBackup).outcome,
         CleanupJournalOutcome::Retained
@@ -225,6 +231,56 @@ fn preserved_stage_is_durable_nonblocking_and_clears_after_manual_removal() {
     assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Disposed);
     assert!(resumed.journal.live.is_empty());
     assert!(resumed.journal.reserved.is_empty());
+}
+
+#[test]
+fn preserved_stage_path_replacement_is_conflict_and_is_not_skipped() {
+    let case = Case::new("preserved-replacement");
+    let stage = case.remove_stage("preserved");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+
+    let saved = case.root.join("attested-stage");
+    fs::rename(&stage, &saved).expect("retain attested stage");
+    fs::create_dir(&stage).expect("replace preserved path");
+    fs::write(stage.join("foreign"), b"foreign stage").expect("write foreign marker");
+
+    assert_eq!(
+        transaction.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Conflict
+    );
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Conflict);
+    assert_eq!(fs::read(stage.join("foreign")).expect("foreign stage survives"), b"foreign stage");
+    assert!(saved.join("entry").exists());
+    assert_eq!(transaction.journal.live.len(), 1);
+}
+
+#[test]
+fn cannot_publish_preserved_marker_for_a_replaced_stage_path() {
+    let case = Case::new("preserve-replacement");
+    let stage = case.remove_stage("preserved");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    let saved = case.root.join("attested-stage");
+    fs::rename(&stage, &saved).expect("retain attested stage");
+    fs::create_dir(&stage).expect("replace stage path");
+
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Conflict
+    );
+    assert_eq!(
+        transaction.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    assert!(saved.join("entry").exists());
+    assert!(stage.exists());
 }
 
 #[test]

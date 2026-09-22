@@ -29,7 +29,7 @@ import {
   closePrivateRuntimeCleanupStage,
   commitPrivateRuntimeCleanupStage,
   finalizeHeldPrivateRuntimeCleanupStage,
-  isPrivateRuntimeCleanupStagePreserved,
+  attestPrivateRuntimeCleanupStagePreserved,
   preservePrivateRuntimeCleanupStage,
   reservePrivateRuntimeCleanupStage,
   rollbackPrivateRuntimeCleanupStage,
@@ -286,8 +286,13 @@ function removeRetiredOwnerBackupStage(
       !samePrivateRuntimeIdentity(retainedStage, stageStats.dev, stageStats.ino)
     )
       return false;
-    if (isPrivateRuntimeCleanupStagePreserved(journal, retainedStage.dev, retainedStage.ino))
-      return true;
+    const preservation = attestPrivateRuntimeCleanupStagePreserved(
+      journal,
+      retainedStage.dev,
+      retainedStage.ino,
+    );
+    if (preservation === "preserved") return true;
+    if (preservation !== "retained") return false;
     consumeCleanupBudget(budget);
     descriptor = openSync(stageEntry, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
     const stats = fstatSync(descriptor, { bigint: false });
@@ -367,15 +372,20 @@ function removeRetiredOwnerBackupStageEntry(
     );
     if (removal.outcome !== "removed") {
       if (
-        removal.outcome === "retryable" ||
+        removal.outcome === "preserved" ||
         removal.outcome === "conflict" ||
         removal.outcome === "unsupported"
       )
-        return preservePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino);
+        return (
+          preservePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino) ===
+          "preserved"
+        );
       return false;
     }
     if (removal.device !== BigInt(retained.dev) || removal.inode !== BigInt(retained.ino))
-      return preservePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino);
+      return (
+        preservePrivateRuntimeCleanupStage(journal, stageStats.dev, stageStats.ino) === "preserved"
+      );
     const removed = fstatSync(descriptor, { bigint: false });
     if (!isPrivateRuntimeLockStats(removed, true) || pathExists(stageEntry, budget)) return false;
     syncOwnerBackupDirectory(stageDirectory, stageDirectoryDescriptor, budget);

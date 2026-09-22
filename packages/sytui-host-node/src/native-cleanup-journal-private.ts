@@ -21,7 +21,7 @@ const unavailable = (outcome: "unknown" | "unsupported"): NativeCleanupJournalHa
     commit: (): NativeCleanupJournalResult => result,
     finalize: (): NativeCleanupJournalResult => result,
     preserve: (): NativeCleanupJournalResult => result,
-    isPreserved: (): boolean => false,
+    attestPreserved: (): NativeCleanupJournalResult => result,
     close: (): void => {},
   });
 };

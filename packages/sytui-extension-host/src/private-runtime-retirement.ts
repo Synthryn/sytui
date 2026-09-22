@@ -102,7 +102,7 @@ export function retirePrivateRuntimeEntry(
   }
 }
 
-/** Check one retired identity; POSIX leaves mutable-path removal retryable. */
+/** Remove one retired identity; POSIX preserves a mutable name after final attestation. */
 export function removePrivateRuntimeEntry(
   entry: string,
   entryDevice: number,

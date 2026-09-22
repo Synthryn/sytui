@@ -31,17 +31,19 @@ pub enum RetirementOutcome {
     Missing,
     /// The filesystem condition may be retried without changing authority.
     Retryable,
+    /// The final name matched, but POSIX cannot unlink it by identity safely.
+    Preserved,
     /// An attested path or destination was occupied by a different entry.
     Conflict { device: Option<u64>, inode: Option<u64> },
     /// The host does not provide the required no-replace primitive.
     Unsupported,
 }
 
-/// Check one attested regular entry through its retained parent descriptor.
-/// POSIX has no unlink-by-inode primitive, so a mutable name is retained as
-/// retryable even after it matches the expected identity. The parent and root
-/// must be descriptor authorities (`/proc/self/fd/N` on Linux or a canonical
-/// path re-attested on macOS).
+/// Remove one attested regular entry through its retained parent descriptor.
+/// POSIX has no unlink-by-inode primitive, so a final-check name is reported as
+/// preserved for durable manual recovery; authority and transient failures remain
+/// retryable. The parent and root must be descriptor authorities
+/// (`/proc/self/fd/N` on Linux or a canonical path re-attested on macOS).
 pub fn remove_attested_entry(
     parent: &std::path::Path,
     name: &str,

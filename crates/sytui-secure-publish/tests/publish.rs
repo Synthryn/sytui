@@ -297,7 +297,7 @@ fn retains_a_matching_entry_when_posix_cannot_unlink_by_identity() {
         },
     );
 
-    assert_eq!(outcome, sytui_secure_publish::RetirementOutcome::Retryable);
+    assert_eq!(outcome, sytui_secure_publish::RetirementOutcome::Preserved);
     assert_eq!(fs::read(&entry).expect("attested entry remains"), b"attested");
     assert_eq!(fs::symlink_metadata(&entry).expect("entry remains").ino(), entry_metadata.ino());
     fs::remove_dir_all(root).expect("remove test directory");
