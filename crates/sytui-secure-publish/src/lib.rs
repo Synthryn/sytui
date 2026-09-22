@@ -37,9 +37,11 @@ pub enum RetirementOutcome {
     Unsupported,
 }
 
-/// Remove one attested regular entry through its retained parent descriptor.
-/// The parent and root must be descriptor authorities (`/proc/self/fd/N` on
-/// Linux or a canonical path re-attested on macOS).
+/// Check one attested regular entry through its retained parent descriptor.
+/// POSIX has no unlink-by-inode primitive, so a mutable name is retained as
+/// retryable even after it matches the expected identity. The parent and root
+/// must be descriptor authorities (`/proc/self/fd/N` on Linux or a canonical
+/// path re-attested on macOS).
 pub fn remove_attested_entry(
     parent: &std::path::Path,
     name: &str,
@@ -71,6 +73,10 @@ pub fn remove_attested_entry(
 /// Move one attested entry into an attested stage without replacing a raced
 /// destination. The source and stage paths must identify retained directory
 /// descriptors (`/proc/self/fd/N` on Linux or `/dev/fd/N` on macOS).
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The private descriptor seam carries both directory authorities and entry identities."
+)]
 pub fn retire(
     source_parent: &std::path::Path,
     source_name: &str,

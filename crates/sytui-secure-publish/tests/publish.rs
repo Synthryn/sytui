@@ -216,7 +216,7 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
 }
 
 #[test]
-fn removes_only_the_attested_regular_entry_from_its_parent() {
+fn preserves_a_replacement_when_the_attested_name_changed() {
     use std::os::unix::fs::MetadataExt;
 
     let root = case_directory();
@@ -245,7 +245,7 @@ fn removes_only_the_attested_regular_entry_from_its_parent() {
         &parent_authority,
         "entry",
         expected_identity,
-        u64::from(entry_metadata.nlink()),
+        entry_metadata.nlink(),
         sytui_secure_publish::ExpectedIdentity {
             device: parent_metadata.dev(),
             inode: parent_metadata.ino(),
@@ -261,6 +261,45 @@ fn removes_only_the_attested_regular_entry_from_its_parent() {
     assert_eq!(fs::read(&entry).expect("replacement survives"), b"replacement");
     assert_eq!(fs::read(&saved).expect("attested entry survives"), b"attested");
     assert_eq!(held_entry.metadata().expect("read held entry").nlink(), 1);
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn retains_a_matching_entry_when_posix_cannot_unlink_by_identity() {
+    use std::os::unix::fs::MetadataExt;
+
+    let root = case_directory();
+    let parent = root.join("stage");
+    fs::create_dir(&parent).expect("create parent");
+    let entry = parent.join("entry");
+    fs::write(&entry, b"attested").expect("write attested entry");
+    let parent_descriptor = File::open(&parent).expect("open parent");
+    let entry_metadata = fs::symlink_metadata(&entry).expect("read entry identity");
+    let parent_metadata = fs::metadata(&parent).expect("read parent identity");
+    let root_metadata = fs::metadata(&root).expect("read root identity");
+
+    let outcome = sytui_secure_publish::remove_attested_entry(
+        &authority_path(&parent, parent_descriptor.as_raw_fd()),
+        "entry",
+        sytui_secure_publish::ExpectedIdentity {
+            device: entry_metadata.dev(),
+            inode: entry_metadata.ino(),
+        },
+        entry_metadata.nlink(),
+        sytui_secure_publish::ExpectedIdentity {
+            device: parent_metadata.dev(),
+            inode: parent_metadata.ino(),
+        },
+        &root,
+        sytui_secure_publish::ExpectedIdentity {
+            device: root_metadata.dev(),
+            inode: root_metadata.ino(),
+        },
+    );
+
+    assert_eq!(outcome, sytui_secure_publish::RetirementOutcome::Retryable);
+    assert_eq!(fs::read(&entry).expect("attested entry remains"), b"attested");
+    assert_eq!(fs::symlink_metadata(&entry).expect("entry remains").ino(), entry_metadata.ino());
     fs::remove_dir_all(root).expect("remove test directory");
 }
 

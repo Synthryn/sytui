@@ -102,7 +102,7 @@ export function retirePrivateRuntimeEntry(
   }
 }
 
-/** Remove one previously retired identity through native descriptor authority. */
+/** Check one retired identity; POSIX leaves mutable-path removal retryable. */
 export function removePrivateRuntimeEntry(
   entry: string,
   entryDevice: number,

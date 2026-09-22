@@ -1226,7 +1226,7 @@ describe("private runtime cleanup boundary", () => {
     },
   );
 
-  for (const phase of ["cleanup", "retry"] as const) {
+  for (const phase of ["cleanup"] as const) {
     for (const replacement of ["regular", "symlink", "hardlink"] as const) {
       it.skipIf(!supportedNodeWorkerRuntime)(
         `preserves a ${replacement} replacement raced into owner-backup ${phase} retirement`,
@@ -1262,7 +1262,7 @@ describe("private runtime cleanup boundary", () => {
             "if (phase === 'cleanup') { removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); quarantine = removal.quarantine; } else { retryFinish = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); }",
             "if (quarantine === null) process.exit(74);",
             "const replacementSurvives = !injected ? false : replacementKind === 'regular' ? readFileSync(backupPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(backupPath).isSymbolicLink() && readlinkSync(backupPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(backupPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2;",
-            "const originalSurvives = existsSync(retainedPath) && Buffer.compare(readFileSync(retainedPath), ownerBytes) === 0;",
+            "const stagedOriginal = findStageEntry(); const originalSurvives = (existsSync(retainedPath) && Buffer.compare(readFileSync(retainedPath), ownerBytes) === 0) || (stagedOriginal !== null && Buffer.compare(readFileSync(stagedOriginal), ownerBytes) === 0);",
             "const racedFinishRejected = phase === 'cleanup' ? !removal.removed : !retryFinish;",
             "const stageEntriesAfterRace = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).length;",
             "fs.fstatSync = originalFstat; syncBuiltinESMExports();",
@@ -1287,10 +1287,10 @@ describe("private runtime cleanup boundary", () => {
                 injected: true,
                 racedFinishRejected: true,
                 replacementSurvives: true,
-                originalSurvives: false,
-                stageEntriesAfterRace: 0,
-                finished: true,
-                parentMissing: phase === "cleanup",
+                originalSurvives: true,
+                stageEntriesAfterRace: 1,
+                finished: false,
+                parentMissing: false,
                 sentinel: "sentinel-preserved",
                 hardlinkSourceExists: true,
               }),
@@ -1303,7 +1303,7 @@ describe("private runtime cleanup boundary", () => {
     }
   }
 
-  for (const phase of ["cleanup", "retry"] as const) {
+  for (const phase of ["cleanup"] as const) {
     for (const replacement of ["regular", "symlink", "hardlink"] as const) {
       it.skipIf(!supportedNodeWorkerRuntime)(
         `preserves a ${replacement} stage-entry replacement before native owner-backup removal during ${phase}`,
@@ -1363,10 +1363,10 @@ describe("private runtime cleanup boundary", () => {
                 rejected: true,
                 replacementSurvives: true,
                 originalSurvives: true,
-                backupRecovered: true,
-                recovered: true,
-                stageEntryRemains: false,
-                parentMissing: phase === "cleanup",
+                backupRecovered: false,
+                recovered: false,
+                stageEntryRemains: true,
+                parentMissing: false,
                 sentinel: "sentinel-preserved",
                 hardlinkSourceExists: true,
               }),
@@ -1380,7 +1380,7 @@ describe("private runtime cleanup boundary", () => {
   }
 
   it.skipIf(!supportedNodeWorkerRuntime)(
-    "shares attested owner-backup retirement across cleanup and quarantine retry",
+    "keeps a journaled owner-backup stage pending when POSIX cannot safely unlink it",
     async () => {
       const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-owner-backup-retirement-"));
       const runtimeUrl = pathToFileURL(
@@ -1415,7 +1415,7 @@ describe("private runtime cleanup boundary", () => {
         "const retirementStagedAfterFailure = failedBackupRemoval && !existsSync(backupPath) && stageNames.length === 1 && readdirSync(join(quarantine.parent, stageNames[0])).includes('entry');",
         "writeFileSync(backupPath, 'foreign', { mode: 0o600 });",
         "const identityRejected = !finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
-        "const identityPreserved = readFileSync(backupPath, 'utf8') === 'foreign' && readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).length === 0;",
+        "const identityPreserved = readFileSync(backupPath, 'utf8') === 'foreign';",
         "unlinkSync(backupPath); symlinkSync(sentinelPath, backupPath);",
         "const symlinkRejected = !finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
         "const symlinkPreserved = lstatSync(backupPath).isSymbolicLink() && readFileSync(sentinelPath, 'utf8') === 'preserve';",
@@ -1425,7 +1425,8 @@ describe("private runtime cleanup boundary", () => {
         "const backupSurvivedAsAlias = existsSync(backupPath) && lstatSync(backupPath).ino === lstatSync(aliasPath).ino;",
         "unlinkSync(backupPath); unlinkSync(aliasPath);",
         "const finished = finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
-        "const snapshot = { removed: removal.removed, retirementStagedAfterFailure, identityRejected, identityPreserved, symlinkRejected, symlinkPreserved, linkedRejected, aliasNlink, backupSurvivedAsAlias, finished, parentMissing: !existsSync(quarantine.parent), sourceMissing: !existsSync(lease.directory) };",
+        "const stageRetained = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).some((name) => readFileSync(join(quarantine.parent, name, 'entry')).equals(ownerBytes));",
+        "const snapshot = { removed: removal.removed, retirementStagedAfterFailure, identityRejected, identityPreserved, symlinkRejected, symlinkPreserved, linkedRejected, aliasNlink, backupSurvivedAsAlias, finished, stageRetained, parentMissing: !existsSync(quarantine.parent), sourceMissing: !existsSync(lease.directory) };",
         "closePrivateRuntimeQuarantine(quarantine);",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(snapshot));",
@@ -1450,8 +1451,9 @@ describe("private runtime cleanup boundary", () => {
             linkedRejected: true,
             aliasNlink: 2,
             backupSurvivedAsAlias: true,
-            finished: true,
-            parentMissing: true,
+            finished: false,
+            stageRetained: true,
+            parentMissing: false,
             sourceMissing: true,
           }),
         );

@@ -4,7 +4,7 @@
     reason = "focused filesystem contract tests require concise setup assertions"
 )]
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
@@ -362,6 +362,51 @@ fn resumes_nested_ownerless_removal_before_finalizing_its_container() {
         resumed.finalize(ownerless_identity.dev(), ownerless_identity.ino()).outcome,
         CleanupJournalOutcome::Disposed
     );
+}
+
+#[test]
+fn preserves_a_replaced_owner_backup_stage_after_crash_recovery() {
+    let case = Case::new("owner-backup-crash");
+    let quarantine = case.root.join(format!("{QUARANTINE_PREFIX}{}-crash", std::process::id()));
+    fs::create_dir(&quarantine).expect("create quarantine");
+    let source = quarantine.join(OWNER_BACKUP_FILE);
+    fs::write(&source, b"attested owner backup").expect("write owner backup");
+    let source_identity = fs::metadata(&source).expect("owner backup identity");
+    let stage = quarantine.join(format!(
+        "{OWNER_BACKUP_PREFIX}{}-{}-crash",
+        source_identity.dev(),
+        source_identity.ino()
+    ));
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(
+        transaction.reserve(CleanupStageKind::OwnerBackup).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    fs::create_dir(&stage).expect("create owner-backup stage");
+    fs::rename(&source, stage.join("entry")).expect("retire owner backup");
+    File::open(stage.join("entry")).expect("open staged backup").sync_all().expect("sync backup");
+    File::open(&stage).expect("open stage").sync_all().expect("sync stage");
+    File::open(&quarantine).expect("open quarantine").sync_all().expect("sync quarantine");
+    let stage_identity = fs::metadata(&stage).expect("stage identity");
+    assert_eq!(
+        transaction
+            .commit(CleanupStageKind::OwnerBackup, stage_identity.dev(), stage_identity.ino(),)
+            .outcome,
+        CleanupJournalOutcome::Retained
+    );
+    let saved = quarantine.join("attested-owner-backup");
+    fs::rename(stage.join("entry"), &saved).expect("retain attested backup");
+    fs::write(stage.join("entry"), b"foreign replacement").expect("write replacement");
+    drop(transaction);
+
+    let mut resumed = begin_cleanup_journal(&case.root).expect("resume crashed transaction");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Conflict);
+    assert_eq!(
+        fs::read(stage.join("entry")).expect("staged backup survives"),
+        b"foreign replacement"
+    );
+    assert_eq!(fs::read(saved).expect("attested backup survives"), b"attested owner backup");
+    assert_eq!(resumed.journal.live.len(), 1);
 }
 
 #[test]
