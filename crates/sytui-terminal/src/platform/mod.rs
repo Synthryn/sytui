@@ -204,10 +204,10 @@ impl TerminalObservation {
 
 /// Resolve capabilities from observations that do not require a probe reply.
 ///
-/// The terminal type and color environment are explicit host declarations, so
-/// they are treated as evidence only when the corresponding stream is a TTY.
-/// Features that cannot be proven remain `Unknown` and therefore resolve to
-/// unsupported in [`TerminalCapabilities::from_probe`].
+/// Terminal identity can inform color declarations but cannot establish
+/// optional control-sequence support. Features that cannot be proven remain
+/// `Unknown` and therefore resolve to unsupported in
+/// [`TerminalCapabilities::from_probe`].
 #[expect(
     clippy::disallowed_methods,
     reason = "The terminal capability boundary is the sole owner of ambient process environment evidence."
@@ -218,12 +218,50 @@ pub(crate) fn capabilities_from_environment(
     raw_mode: CapabilityEvidence,
 ) -> TerminalCapabilities {
     let terminal_type = std::env::var("TERM").ok();
-    let vt_output = output_is_terminal
-        && terminal_type.as_deref().is_some_and(|term| !term.is_empty() && term != "dumb");
+    let color_terminal = std::env::var("COLORTERM").ok();
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
-    let color_depth = if !vt_output || no_color {
+    let locale_available = std::env::var_os("LC_ALL")
+        .or_else(|| std::env::var_os("LC_CTYPE"))
+        .or_else(|| std::env::var_os("LANG"))
+        .is_some_and(|locale| !locale.is_empty());
+
+    capabilities_from_environment_values(
+        input_is_terminal,
+        output_is_terminal,
+        raw_mode,
+        TerminalEnvironment {
+            terminal_type: terminal_type.as_deref(),
+            color_terminal: color_terminal.as_deref(),
+            no_color,
+            locale_available,
+        },
+    )
+}
+
+#[derive(Clone, Copy)]
+struct TerminalEnvironment<'a> {
+    terminal_type: Option<&'a str>,
+    color_terminal: Option<&'a str>,
+    no_color: bool,
+    locale_available: bool,
+}
+
+fn capabilities_from_environment_values(
+    input_is_terminal: bool,
+    output_is_terminal: bool,
+    raw_mode: CapabilityEvidence,
+    environment: TerminalEnvironment<'_>,
+) -> TerminalCapabilities {
+    let terminal_type = environment
+        .terminal_type
+        .map(str::trim)
+        .filter(|term| !term.is_empty())
+        .map(str::to_ascii_lowercase);
+    let vt_output =
+        output_is_terminal && terminal_type.as_deref().is_some_and(|term| term != "dumb");
+    let color_depth = if !vt_output || environment.no_color {
         None
-    } else if std::env::var("COLORTERM").ok().is_some_and(|term| {
+    } else if environment.color_terminal.is_some_and(|term| {
         term.eq_ignore_ascii_case("truecolor") || term.eq_ignore_ascii_case("24bit")
     }) {
         Some(TerminalColorDepth::TrueColor)
@@ -232,13 +270,7 @@ pub(crate) fn capabilities_from_environment(
     } else {
         Some(TerminalColorDepth::Ansi16)
     };
-    let unicode = output_is_terminal
-        && std::env::var_os("LC_ALL")
-            .or_else(|| std::env::var_os("LC_CTYPE"))
-            .or_else(|| std::env::var_os("LANG"))
-            .is_some_and(|locale| !locale.is_empty());
-    let vt_evidence =
-        if vt_output { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown };
+    let unicode = output_is_terminal && environment.locale_available;
     TerminalCapabilities::from_probe(crate::TerminalCapabilityProbe {
         color_depth,
         unicode: if unicode { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown },
@@ -247,11 +279,11 @@ pub(crate) fn capabilities_from_environment(
         } else {
             CapabilityEvidence::Unknown
         },
-        cursor: vt_evidence,
-        mouse: vt_evidence,
-        bracketed_paste: vt_evidence,
-        synchronized_output: vt_evidence,
-        alternate_screen: vt_evidence,
+        cursor: CapabilityEvidence::Unknown,
+        mouse: CapabilityEvidence::Unknown,
+        bracketed_paste: CapabilityEvidence::Unknown,
+        synchronized_output: CapabilityEvidence::Unknown,
+        alternate_screen: CapabilityEvidence::Unknown,
         raw_mode: if input_is_terminal { raw_mode } else { CapabilityEvidence::Unknown },
     })
 }
@@ -267,10 +299,10 @@ mod tests {
     use std::thread;
 
     use super::{
-        TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
-        capabilities_from_environment,
+        TerminalAdapterError, TerminalEnvironment, TerminalObservation, TerminalOwnershipLease,
+        TerminalRoute, capabilities_from_environment, capabilities_from_environment_values,
     };
-    use crate::{CapabilityEvidence, TerminalCapabilities, TerminalSize};
+    use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
     static OWNERSHIP_TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -355,6 +387,49 @@ mod tests {
             capabilities_from_environment(false, false, CapabilityEvidence::Supported);
 
         assert_eq!(capabilities, TerminalCapabilities::unavailable());
+    }
+
+    #[test]
+    fn terminal_name_normalization_does_not_enable_optional_modes() {
+        let capabilities = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("  VT100  "),
+                color_terminal: None,
+                no_color: false,
+                locale_available: true,
+            },
+        );
+
+        assert_eq!(capabilities.color_depth, TerminalColorDepth::Ansi16);
+        assert!(capabilities.raw_mode);
+        assert!(capabilities.keyboard);
+        assert!(capabilities.unicode);
+        assert!(!capabilities.cursor);
+        assert!(!capabilities.mouse);
+        assert!(!capabilities.bracketed_paste);
+        assert!(!capabilities.synchronized_output);
+        assert!(!capabilities.alternate_screen);
+    }
+
+    #[test]
+    fn term_256_color_matching_uses_normalized_name() {
+        let capabilities = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some(" XTERM-256COLOR "),
+                color_terminal: None,
+                no_color: false,
+                locale_available: false,
+            },
+        );
+
+        assert_eq!(capabilities.color_depth, TerminalColorDepth::Ansi256);
+        assert!(!capabilities.alternate_screen);
     }
 
     #[test]

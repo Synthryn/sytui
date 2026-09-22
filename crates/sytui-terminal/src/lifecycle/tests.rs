@@ -146,6 +146,34 @@ fn explicit_probe_evidence_preserves_color_depth_and_features() {
 }
 
 #[test]
+fn unverified_optional_modes_are_not_acquired_or_emitted() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut platform = RecordingPlatform::new(Arc::clone(&calls));
+    let mut probe = TerminalCapabilityProbe::unknown();
+    probe.raw_mode = CapabilityEvidence::Supported;
+    platform.inner.set_capabilities(TerminalCapabilities::from_probe(probe));
+
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), platform).expect("raw-only session opens");
+
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![FakePlatformOperation::EnableRawMode]
+    );
+    assert!(session.io().output().is_empty());
+    assert!(matches!(
+        session.set_cursor_visible(false),
+        Err(SessionError::Platform(PlatformError::Unsupported))
+    ));
+    assert!(matches!(
+        session.set_synchronized_output(true),
+        Err(SessionError::Platform(PlatformError::Unsupported))
+    ));
+    assert!(session.io().output().is_empty());
+    session.restore().expect("raw-only session restores");
+}
+
+#[test]
 fn zero_terminal_dimensions_fail_before_mode_acquisition() {
     let io = FakeTerminalIo::default();
     let mut platform = FakeTerminalPlatform::default();
