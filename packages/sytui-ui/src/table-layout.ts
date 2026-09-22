@@ -2,7 +2,6 @@ import {
   ScrollArea as NativeScrollArea,
   View as NativeView,
   type UIChild,
-  type UICommonProps,
   type UIElement,
   type UIActionBinding,
   type UIKey,
@@ -33,12 +32,13 @@ import type { TableColumn, TablePartStyles, TableProps } from "./component-types
 import { boundedTableOffset, elementId } from "./table-structure.ts";
 import type { TableSelectionSnapshot } from "./table-selection-types.ts";
 import { tableCellText, tableColumnStyle } from "./table-cell-layout.ts";
-
 import type {
   TableColumnEntry,
   TableColumnLayout,
   TableColumnSizing,
 } from "./table-layout-types.ts";
+export { normalizeTableProps } from "./table-model.ts";
+export type { NormalizedTableProps } from "./table-model.ts";
 
 export {
   isRichTableCell,
@@ -54,91 +54,6 @@ export type {
   TableColumnLayout,
   TableColumnSizing,
 } from "./table-layout-types.ts";
-
-export interface NormalizedTableProps {
-  readonly children: TableProps["children"];
-  readonly sourceClassName: TableProps["className"];
-  readonly columns: TableProps["columns"];
-  readonly rows: TableProps["rows"];
-  readonly viewportColumns: TableProps["viewportColumns"];
-  readonly viewportRows: TableProps["viewportRows"];
-  readonly offsetColumn: number;
-  readonly offsetRow: TableProps["offsetRow"];
-  readonly stickyHeader: boolean;
-  readonly requestedStickyColumns: TableProps["stickyColumns"];
-  readonly fixedColumns: TableProps["fixedColumns"];
-  readonly resizeCommandId: string;
-  readonly resizeStep: number;
-  readonly selectedId: TableProps["selectedId"];
-  readonly maxVisibleItems: TableProps["maxVisibleItems"];
-  readonly rowCommandId: string;
-  readonly emptyLabel: string;
-  readonly loading: boolean;
-  readonly loadingLabel: string;
-  readonly label: string;
-  readonly navigation: boolean;
-  readonly controller: TableProps["controller"];
-  readonly partStyles: TablePartStyles | undefined;
-  readonly bindings: TableProps["bindings"];
-  readonly rest: UICommonProps;
-}
-
-export function normalizeTableProps(props: TableProps): NormalizedTableProps {
-  const {
-    children,
-    className: sourceClassName,
-    columns,
-    rows,
-    viewportColumns,
-    viewportRows,
-    offsetColumn = 0,
-    offsetRow,
-    stickyHeader = false,
-    stickyColumns: requestedStickyColumns,
-    fixedColumns,
-    resizeCommandId = "table.resize",
-    resizeStep = 1,
-    selectedId,
-    maxVisibleItems,
-    rowCommandId = "table.select",
-    emptyLabel = "no rows",
-    loading = false,
-    loadingLabel = "loading rows...",
-    label = "table",
-    navigation = true,
-    controller,
-    partStyles,
-    bindings,
-    ...rest
-  } = props;
-  return {
-    children,
-    sourceClassName,
-    columns,
-    rows,
-    viewportColumns,
-    viewportRows,
-    offsetColumn,
-    offsetRow,
-    stickyHeader,
-    requestedStickyColumns,
-    fixedColumns,
-    resizeCommandId,
-    resizeStep,
-    selectedId,
-    maxVisibleItems,
-    rowCommandId,
-    emptyLabel,
-    loading,
-    loadingLabel,
-    label,
-    navigation,
-    controller,
-    partStyles,
-    bindings,
-    rest,
-  };
-}
 
 export interface TableStickyRegions {
   readonly left: readonly number[];
