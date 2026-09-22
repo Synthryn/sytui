@@ -20,7 +20,10 @@ import { pathToFileURL } from "node:url";
 import { addBunWorkerProvenance, assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
-import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
+import {
+  PACKED_EXTENSION_HOST_CONTRACT,
+  PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+} from "./pack-extension-host-check.mjs";
 import {
   assertPackedRemoval,
   assertRepositoryRemoval,
@@ -488,5 +491,24 @@ test("packed primordial admission does not serialize a successful supervisor", (
   assert.match(
     PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
     /assert\.equal\(legitimateHost\.snapshot\.phase, "failed"\)/u,
+  );
+});
+
+test("packed lifecycle contract serializes trapped and restarted turns", () => {
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /assert\.equal\(lifecycleTurn\.error\.code, "SYTUI_COMPONENT_TRAP"/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /assert\.equal\(lifecycleHost\.snapshot\.phase, "failed"\)/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{[\s\S]*generation: "2"/u,
   );
 });

@@ -742,24 +742,29 @@ try {
     assert.equal(leakedFacadeComponent, undefined, "facade call leaked its Component");
     assert.notEqual(lifecycleHost.snapshot, forgedFacadeSnapshot, "facade call returned a forged snapshot");
 
-    const lifecycleTurn = await lifecycleHost.dispatch({
-      instanceId: "packed.instance",
-      generation: "1",
-      expectedRevision: null,
-      payload: { command: "turn" },
-    });
+    const lifecycleTurn = await lifecycleHost.dispatch(
+      serializeCanonicalJson({
+        instanceId: "packed.instance",
+        generation: "1",
+        expectedRevision: null,
+        payload: { command: "turn" },
+      }),
+    );
     assert.equal(lifecycleTurn.ok, false, "packed extension host turn did not complete");
     assert.equal(lifecycleTurn.error.code, "SYTUI_COMPONENT_TRAP", "packed turn did not trap");
+    assert.equal(lifecycleHost.snapshot.phase, "failed");
     mutateTrustedBoundaryAccessors();
     const lifecycleRestart = await lifecycleHost.restart();
     assert.equal(lifecycleRestart.ok, true, "packed extension host restart failed");
     assert.equal(lifecycleRestart.value.generation, "2", "packed extension host restart used the wrong generation");
-    const lifecycleSecondTurn = await lifecycleHost.dispatch({
-      instanceId: "packed.instance",
-      generation: "2",
-      expectedRevision: null,
-      payload: { command: "second-turn" },
-    });
+    const lifecycleSecondTurn = await lifecycleHost.dispatch(
+      serializeCanonicalJson({
+        instanceId: "packed.instance",
+        generation: "2",
+        expectedRevision: null,
+        payload: { command: "second-turn" },
+      }),
+    );
     assert.equal(lifecycleSecondTurn.ok, true, "packed extension host second turn failed");
     assert.equal(lifecycleSecondTurn.value.generation, "2", "packed second turn used the wrong generation");
     const lifecycleClose = await lifecycleHost.close();
