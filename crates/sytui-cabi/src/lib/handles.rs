@@ -20,13 +20,14 @@ use crate::{
     SYTUI_STATUS_RUNTIME_ERROR, map_runtime_error, validate_focus_target,
 };
 
-/// Opaque runtime owner. Allocate with [`sytui_runtime_create`].
+/// Opaque runtime owner. Allocate with [`sytui_runtime_create`](crate::sytui_runtime_create).
 #[repr(C)]
 pub struct SytuiRuntime {
     pub(crate) inner: Arc<Mutex<Runtime>>,
 }
 
-/// Opaque session owner. Allocate with [`sytui_runtime_open_session`].
+/// Opaque session owner. Allocate with
+/// [`sytui_runtime_open_session`](crate::sytui_runtime_open_session).
 #[repr(C)]
 pub struct SytuiSession {
     pub(crate) runtime: Arc<Mutex<Runtime>>,

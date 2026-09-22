@@ -74,9 +74,9 @@ pub unsafe extern "C" fn sytui_session_submit_cell_frame(
 /// Drain one queued external cell frame.
 ///
 /// The returned bytes use the `SYTC` batch format and are Rust-owned until
-/// [`sytui_output_release`] is called. Draining does not reset the monotonic
-/// frame transaction guard, so an old frame cannot be replayed after it has
-/// been consumed.
+/// [`sytui_output_release`](crate::sytui_output_release) is called. Draining
+/// does not reset the monotonic frame transaction guard, so an old frame cannot
+/// be replayed after it has been consumed.
 ///
 /// # Safety
 /// `session` must be a live pointer returned by this crate. `out` must point to
