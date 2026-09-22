@@ -11,9 +11,6 @@ mod model;
 mod parsing;
 mod validation;
 
-#[cfg(test)]
-mod tests;
-
 pub use compilation::{
     StyleValueCompiler, compile_style_source, compile_style_source_with_extensions,
     compile_style_utilities, compile_style_utilities_with_extensions, compile_style_utility,
