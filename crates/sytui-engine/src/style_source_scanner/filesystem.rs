@@ -63,10 +63,11 @@ pub(super) fn scan_file_path(
     validate_opened_path(root, path, root_is_file, &expected, &opened, &file)
         .map_err(|source| SourceScannerError::Io { path: path.to_owned(), source })?;
     let file_size = usize::try_from(opened.len()).unwrap_or(usize::MAX);
+    // Rejected files have no retained source range.
     if file_size > options.max_file_bytes {
         state.diagnostic(SourceDiagnostic::new(
             Some(identity.to_owned()),
-            ByteSpan::new(0, file_size),
+            None,
             SourceDiagnosticKind::FileTooLarge,
         ));
         return Ok(());
@@ -80,7 +81,7 @@ pub(super) fn scan_file_path(
     if bytes.len() > options.max_file_bytes {
         state.diagnostic(SourceDiagnostic::new(
             Some(identity.to_owned()),
-            ByteSpan::new(0, bytes.len()),
+            None,
             SourceDiagnosticKind::FileTooLarge,
         ));
         return Ok(());
