@@ -5,6 +5,8 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+
 import { createCleanupBudget } from "../src/private-runtime-cleanup.ts";
 import { privateRuntimeProcessStartToken } from "../src/private-runtime-process.ts";
 import { ownerlessProcessStatus } from "../src/private-runtime.ts";
@@ -15,12 +17,10 @@ interface ChildResult {
   readonly stderr: string;
 }
 
-const nodeMajorVersion = Number.parseInt(process.versions.node, 10);
 const supportedNodeWorkerRuntime =
   typeof process.versions.bun !== "string" &&
   (process.platform === "darwin" || process.platform === "linux") &&
-  nodeMajorVersion >= 22 &&
-  nodeMajorVersion < 25;
+  supportsCanonicalNodeVersion(process.versions.node);
 const supportedLinuxNodeWorkerRuntime = process.platform === "linux" && supportedNodeWorkerRuntime;
 
 function runProbe(source: string, environment: NodeJS.ProcessEnv): Promise<ChildResult> {

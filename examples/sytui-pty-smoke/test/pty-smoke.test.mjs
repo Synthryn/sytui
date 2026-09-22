@@ -6,6 +6,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
 
 const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
@@ -145,7 +146,6 @@ void test("frame model records cursor and write extents separately from viewport
   assert.equal(frame.screen[2].slice(4, 6), "ok");
 });
 
-const runtime = runtimeName();
 const supportedRuntime = runtimeSupported();
 const nodePty = supportedRuntime ? await loadNodePty() : null;
 const primitive = supportedRuntime ? (nodePty === null ? detectPtyPrimitive() : "node-pty") : null;
@@ -153,7 +153,7 @@ const skipReason = supportedRuntime
   ? primitive === null
     ? unsupportedReason()
     : undefined
-  : `skipped: ${runtime} ${process.versions.node} is outside the supported 22-24 range`;
+  : `skipped: Node ${process.versions.node} is outside the supported range (>=22.22.1 <23)`;
 const physicalPtyGuardSkipReason =
   supportedRuntime && POSIX_PLATFORMS.has(process.platform) ? undefined : skipReason;
 const nodePtySkipReason =
@@ -808,13 +808,10 @@ function unsupportedReason() {
   return "skipped: neither node-pty, expect, nor script is installed for the POSIX PTY smoke";
 }
 
-function runtimeName() {
-  return typeof process.versions.bun === "string" ? "Bun" : "Node";
-}
-
 function runtimeSupported() {
-  const major = Number.parseInt(process.versions.node.split(".")[0] ?? "0", 10);
-  return Number.isSafeInteger(major) && major >= 22 && major < 25;
+  return (
+    typeof process.versions.bun === "string" || supportsCanonicalNodeVersion(process.versions.node)
+  );
 }
 
 function runWithNodePty(module, scenario) {

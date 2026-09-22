@@ -149,7 +149,7 @@ function createRunner(child: FakeChildProcess): InstanceType<typeof ProcessCompo
     process: child,
     nodeIdentity: {
       executable: "/usr/bin/node",
-      version: "22.0.0",
+      version: "22.22.1",
       permissionFlag: "--permission",
     },
     cgroupPath: null,
@@ -313,7 +313,7 @@ describe("Component process runner protocol boundary", () => {
       process: child,
       nodeIdentity: {
         executable: "/usr/bin/node",
-        version: "22.0.0",
+        version: "22.22.1",
         permissionFlag: "--permission",
       },
       cgroupPath: null,
@@ -353,7 +353,7 @@ describe("Component process runner protocol boundary", () => {
       process: child,
       nodeIdentity: {
         executable: "/usr/bin/node",
-        version: "22.0.0",
+        version: "22.22.1",
         permissionFlag: "--permission",
       },
       cgroupPath: null,
@@ -392,7 +392,7 @@ describe("Component process runner protocol boundary", () => {
       process: child,
       nodeIdentity: {
         executable: "/usr/bin/node",
-        version: "22.0.0",
+        version: "22.22.1",
         permissionFlag: "--permission",
       },
       cgroupPath: null,

@@ -20,6 +20,8 @@ import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+
 import {
   cleanupLinuxComponentRoot,
   createLinuxComponentRoot,
@@ -74,14 +76,13 @@ const linuxBoundaryAvailable =
 const darwinAvailability = process.platform === "darwin" ? processBoundaryAvailability() : null;
 const darwinBoundaryAvailable =
   darwinAvailability?.ok === true && darwinAvailability.boundary.kind === "darwin-sandbox";
-const nodeMajorVersion = Number.parseInt(process.versions.node, 10);
 const supportedDarwinRuntime =
-  process.platform === "darwin" && nodeMajorVersion >= 22 && nodeMajorVersion < 25;
+  process.platform === "darwin" &&
+  (typeof process.versions.bun === "string" || supportsCanonicalNodeVersion(process.versions.node));
 const supportedNodeWorkerRuntime =
   typeof process.versions.bun !== "string" &&
   (process.platform === "darwin" || process.platform === "linux") &&
-  nodeMajorVersion >= 22 &&
-  nodeMajorVersion < 25;
+  supportsCanonicalNodeVersion(process.versions.node);
 const OVERSIZED_RUNTIME_ENTRY_COUNT = Math.floor((PRIVATE_RUNTIME_SCAVENGE_MAX_WORK * 3) / 4);
 const OVERSIZED_RUNTIME_SCAVENGER_ATTEMPTS = 32;
 const processBoundaryAvailable =

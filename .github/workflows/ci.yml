@@ -189,8 +189,11 @@ jobs:
           cache: npm
       - name: Install JavaScript dependencies
         run: npm ci
-      - name: Build TypeScript packages
-        run: npm run build:typescript
+      - name: Build Unicode package closure
+        run: |
+          npm run build --workspace=@sytui/spec
+          npm run build --workspace=@sytui/core
+          npm run build --workspace=@sytui/controllers
       - name: Check Unicode 17 grapheme corpus
         run: npm run test:fast --workspace=@sytui/controllers -- test/unicode-grapheme-contract.test.ts
 

@@ -3,8 +3,8 @@ FROM --platform=linux/arm64 quay.io/pypa/manylinux_2_28_aarch64@sha256:ad74e53b7
 
 FROM --platform=linux/arm64 ghcr.io/catthehacker/ubuntu:act-24.04@sha256:f05db75c09fd27e3a7c36a48e3b91c6fe2633d386d37bfb099d1aedd23c9c86d
 
-RUN mkdir -p /opt/hostedtoolcache/node/22.23.2 \
-    && chown ubuntu:1000 /opt/hostedtoolcache/node/22.23.2
+RUN mkdir -p /opt/hostedtoolcache/node/22.22.1 \
+    && chown ubuntu:1000 /opt/hostedtoolcache/node/22.22.1
 
 # Keep this closure in lockstep with the aarch64 GNU producer in the native
 # provenance schema. Symlinks are recreated explicitly because Docker COPY

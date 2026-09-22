@@ -5,6 +5,8 @@ import { join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
 
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+
 import { PRIVATE_RUNTIME_SCAVENGE_MAX_WORK } from "../src/private-runtime-cleanup.ts";
 import {
   PRIVATE_RUNTIME_CURSOR_PARTITIONS,
@@ -17,12 +19,10 @@ interface ChildResult {
   readonly stderr: string;
 }
 
-const nodeMajorVersion = Number.parseInt(process.versions.node, 10);
 const supportedRuntime =
   typeof process.versions.bun !== "string" &&
   (process.platform === "darwin" || process.platform === "linux") &&
-  nodeMajorVersion >= 22 &&
-  nodeMajorVersion < 25;
+  supportsCanonicalNodeVersion(process.versions.node);
 
 function runProbe(source: string, environment: NodeJS.ProcessEnv): Promise<ChildResult> {
   return new Promise((resolve, reject) => {
