@@ -195,6 +195,9 @@ impl CustomPaintPoint {
 }
 
 impl CustomPaintPayloadKind {
+    /// All payload schemas in deterministic order.
+    pub const ALL: [Self; 3] = [Self::Solid, Self::Text, Self::Path];
+
     /// Return the stable wire discriminator.
     pub const fn tag(self) -> u8 {
         match self {
