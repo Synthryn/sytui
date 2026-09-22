@@ -54,12 +54,14 @@ const LOADING_DATA_GRID_PROPS = {
   columns: [{ id: "job", label: "Job" }],
   label: "jobs",
   loadingLabel: "Loading jobs...",
+  queryResource: "created above",
   viewportColumns: 20,
 };
 const FAILURE_DATA_GRID_PROPS = {
   columns: [{ id: "job", label: "Job" }],
   label: "jobs",
   errorLabel: "Jobs unavailable",
+  queryResource: "created above",
   viewportColumns: 20,
 };
 

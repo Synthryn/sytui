@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.37",
+  "revision": "0.38",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "2d247c62c5cf4cf09d6f92e86ceb34601f1bf6a47fee9d17fd1fd4c85531b8ed",
+  "hash": "ea90a700a9776eae38484a95a1eda7537e546c3b0f0cec160d8d2132a2e65a35",
   "components": [
     {
       "name": "Accordion",
@@ -905,6 +905,7 @@
             ],
             "label": "jobs",
             "loadingLabel": "Loading jobs...",
+            "queryResource": "created above",
             "viewportColumns": 20
           },
           "source": "import { createDataGridQueryResource } from \"sytui/ui\";\nconst queryResource = createDataGridQueryResource({\n  reader: async () => ({ rows: [], totalCount: 0, start: 0 }),\n});\nvoid queryResource.request();\n<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} label=\"jobs\" loadingLabel=\"Loading jobs...\" queryResource={queryResource} viewportColumns={20} />",
@@ -921,6 +922,7 @@
             ],
             "label": "jobs",
             "errorLabel": "Jobs unavailable",
+            "queryResource": "created above",
             "viewportColumns": 20
           },
           "source": "import { createDataGridQueryResource } from \"sytui/ui\";\nconst queryResource = createDataGridQueryResource({\n  reader: () => { throw new Error(\"query unavailable\"); },\n});\nvoid queryResource.request();\n<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} errorLabel=\"Jobs unavailable\" label=\"jobs\" queryResource={queryResource} viewportColumns={20} />",

@@ -6,7 +6,7 @@
 
 DataGrid component.
 
-- **Catalogue revision:** `0.37`
+- **Catalogue revision:** `0.38`
 - **Group:** `data`
 
 ## Aliases
@@ -163,6 +163,7 @@ Props:
   ],
   "label": "jobs",
   "loadingLabel": "Loading jobs...",
+  "queryResource": "created above",
   "viewportColumns": 20
 }
 ```
@@ -198,6 +199,7 @@ Props:
   ],
   "label": "jobs",
   "errorLabel": "Jobs unavailable",
+  "queryResource": "created above",
   "viewportColumns": 20
 }
 ```

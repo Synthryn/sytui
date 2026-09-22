@@ -6,7 +6,7 @@
 
 Menu component.
 
-- **Catalogue revision:** `0.37`
+- **Catalogue revision:** `0.38`
 - **Group:** `navigation`
 
 ## Aliases
