@@ -183,26 +183,32 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
     let root_metadata = fs::metadata(&root).expect("stat authority root");
     let source_parent_path = authority_path(&source, source_parent.as_raw_fd());
     let stage_parent_path = authority_path(&stage, stage_parent.as_raw_fd());
-    let outcome = sytui_secure_publish::retire(
-        &source_parent_path,
-        "entry",
+    let outcome = sytui_secure_publish::retire(sytui_secure_publish::RetirementRequest {
+        source_parent: sytui_secure_publish::RetirementAuthority {
+            path: &source_parent_path,
+            identity: sytui_secure_publish::ExpectedIdentity {
+                device: source_parent_metadata.dev(),
+                inode: source_parent_metadata.ino(),
+            },
+        },
+        source_name: "entry",
         source_identity,
-        &stage_parent_path,
-        "retired",
-        sytui_secure_publish::ExpectedIdentity {
-            device: source_parent_metadata.dev(),
-            inode: source_parent_metadata.ino(),
+        stage_parent: sytui_secure_publish::RetirementAuthority {
+            path: &stage_parent_path,
+            identity: sytui_secure_publish::ExpectedIdentity {
+                device: stage_parent_metadata.dev(),
+                inode: stage_parent_metadata.ino(),
+            },
         },
-        sytui_secure_publish::ExpectedIdentity {
-            device: stage_parent_metadata.dev(),
-            inode: stage_parent_metadata.ino(),
+        stage_name: "retired",
+        authority_root: sytui_secure_publish::RetirementAuthority {
+            path: &root,
+            identity: sytui_secure_publish::ExpectedIdentity {
+                device: root_metadata.dev(),
+                inode: root_metadata.ino(),
+            },
         },
-        &root,
-        sytui_secure_publish::ExpectedIdentity {
-            device: root_metadata.dev(),
-            inode: root_metadata.ino(),
-        },
-    );
+    });
     assert_eq!(
         outcome,
         sytui_secure_publish::RetirementOutcome::Retired {

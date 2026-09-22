@@ -20,6 +20,24 @@ pub struct ExpectedIdentity {
     pub inode: u64,
 }
 
+/// A descriptor-authority path paired with its attested directory identity.
+#[derive(Clone, Copy, Debug)]
+pub struct RetirementAuthority<'a> {
+    pub path: &'a std::path::Path,
+    pub identity: ExpectedIdentity,
+}
+
+/// Authorities and entry identity for one no-replace retirement attempt.
+#[derive(Clone, Copy, Debug)]
+pub struct RetirementRequest<'a> {
+    pub source_parent: RetirementAuthority<'a>,
+    pub source_name: &'a str,
+    pub source_identity: ExpectedIdentity,
+    pub stage_parent: RetirementAuthority<'a>,
+    pub stage_name: &'a str,
+    pub authority_root: RetirementAuthority<'a>,
+}
+
 /// The result of one identity-bound, no-replace retirement attempt.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RetirementOutcome {
@@ -75,48 +93,14 @@ pub fn remove_attested_entry(
 /// Move one attested entry into an attested stage without replacing a raced
 /// destination. The source and stage paths must identify retained directory
 /// descriptors (`/proc/self/fd/N` on Linux or `/dev/fd/N` on macOS).
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The private descriptor seam carries both directory authorities and entry identities."
-)]
-pub fn retire(
-    source_parent: &std::path::Path,
-    source_name: &str,
-    source_identity: ExpectedIdentity,
-    stage_parent: &std::path::Path,
-    stage_name: &str,
-    parent_identity: ExpectedIdentity,
-    stage_identity: ExpectedIdentity,
-    authority_root: &std::path::Path,
-    root_identity: ExpectedIdentity,
-) -> RetirementOutcome {
+pub fn retire(request: RetirementRequest<'_>) -> RetirementOutcome {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     {
-        retirement_posix::retire(
-            source_parent,
-            source_name,
-            source_identity,
-            stage_parent,
-            stage_name,
-            parent_identity,
-            stage_identity,
-            authority_root,
-            root_identity,
-        )
+        retirement_posix::retire(request)
     }
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     {
-        let _ = (
-            source_parent,
-            source_name,
-            source_identity,
-            stage_parent,
-            stage_name,
-            parent_identity,
-            stage_identity,
-            authority_root,
-            root_identity,
-        );
+        let _ = request;
         RetirementOutcome::Unsupported
     }
 }

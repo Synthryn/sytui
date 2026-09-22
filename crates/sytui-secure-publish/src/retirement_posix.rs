@@ -11,7 +11,7 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
-use crate::{ExpectedIdentity, RetirementOutcome};
+use crate::{ExpectedIdentity, RetirementAuthority, RetirementOutcome, RetirementRequest};
 
 fn directory_flags() -> OFlags {
     OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW
@@ -35,18 +35,6 @@ struct Identity {
     device: u64,
     inode: u64,
     kind: FileType,
-}
-
-struct RetireRequest<'a> {
-    source_parent: &'a Path,
-    source_name: &'a str,
-    source_identity: ExpectedIdentity,
-    stage_parent: &'a Path,
-    stage_name: &'a str,
-    parent_identity: ExpectedIdentity,
-    stage_identity: ExpectedIdentity,
-    authority_root: &'a Path,
-    root_identity: ExpectedIdentity,
 }
 
 struct RemoveRequest<'a> {
@@ -268,59 +256,23 @@ fn classify_retirement_error(error: Errno, identity: Option<Identity>) -> Retire
     RetirementOutcome::Retryable
 }
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "The private descriptor seam carries both directory authorities and entry identities."
-)]
-pub(crate) fn retire(
-    source_parent: &Path,
-    source_name: &str,
-    source_identity: ExpectedIdentity,
-    stage_parent: &Path,
-    stage_name: &str,
-    parent_identity: ExpectedIdentity,
-    stage_identity: ExpectedIdentity,
-    authority_root: &Path,
-    root_identity: ExpectedIdentity,
-) -> RetirementOutcome {
-    retire_with_rename(
-        &RetireRequest {
-            source_parent,
-            source_name,
-            source_identity,
-            stage_parent,
-            stage_name,
-            parent_identity,
-            stage_identity,
-            authority_root,
-            root_identity,
-        },
-        |source_parent, source_name, stage_parent, stage_name| {
-            renameat_with(
-                source_parent,
-                source_name,
-                stage_parent,
-                stage_name,
-                RenameFlags::NOREPLACE,
-            )
-        },
-    )
+pub(crate) fn retire(request: RetirementRequest<'_>) -> RetirementOutcome {
+    retire_with_rename(&request, |source_parent, source_name, stage_parent, stage_name| {
+        renameat_with(source_parent, source_name, stage_parent, stage_name, RenameFlags::NOREPLACE)
+    })
 }
 
-fn retire_with_rename<F>(request: &RetireRequest<'_>, rename: F) -> RetirementOutcome
+fn retire_with_rename<F>(request: &RetirementRequest<'_>, rename: F) -> RetirementOutcome
 where
     F: FnOnce(&OwnedFd, &CStr, &OwnedFd, &CStr) -> Result<(), Errno>,
 {
-    let RetireRequest {
-        source_parent,
+    let RetirementRequest {
+        source_parent: RetirementAuthority { path: source_parent, identity: parent_identity },
         source_name,
         source_identity,
-        stage_parent,
+        stage_parent: RetirementAuthority { path: stage_parent, identity: stage_identity },
         stage_name,
-        parent_identity,
-        stage_identity,
-        authority_root,
-        root_identity,
+        authority_root: RetirementAuthority { path: authority_root, identity: root_identity },
     } = *request;
     let source_name = match CString::new(source_name) {
         Ok(name) if !name.as_bytes().is_empty() && !name.as_bytes().contains(&b'/') => name,
@@ -607,20 +559,29 @@ mod tests {
             root_identity: ExpectedIdentity,
             rename: impl FnOnce(&OwnedFd, &CStr, &OwnedFd, &CStr) -> Result<(), Errno>,
         ) -> RetirementOutcome {
+            let source_parent = self.source_authority();
+            let stage_parent = self.stage_authority();
+            let stage_metadata = fs::metadata(&self.stage).expect("stage parent identity");
             retire_with_rename(
-                &RetireRequest {
-                    source_parent: &self.source_authority(),
+                &RetirementRequest {
+                    source_parent: RetirementAuthority {
+                        path: &source_parent,
+                        identity: self.identities(&self.source.join("entry")).1,
+                    },
                     source_name: "entry",
                     source_identity: identity,
-                    stage_parent: &self.stage_authority(),
-                    stage_name: "retired",
-                    parent_identity: self.identities(&self.source.join("entry")).1,
-                    stage_identity: {
-                        let metadata = fs::metadata(&self.stage).expect("stage parent identity");
-                        ExpectedIdentity { device: metadata.dev(), inode: metadata.ino() }
+                    stage_parent: RetirementAuthority {
+                        path: &stage_parent,
+                        identity: ExpectedIdentity {
+                            device: stage_metadata.dev(),
+                            inode: stage_metadata.ino(),
+                        },
                     },
-                    authority_root: &self.root,
-                    root_identity,
+                    stage_name: "retired",
+                    authority_root: RetirementAuthority {
+                        path: &self.root,
+                        identity: root_identity,
+                    },
                 },
                 rename,
             )

@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use napi_derive::napi;
-use sytui_secure_publish::{ExpectedIdentity, RetirementOutcome, remove_attested_entry, retire};
+use sytui_secure_publish::{
+    ExpectedIdentity, RetirementAuthority, RetirementOutcome, RetirementRequest,
+    remove_attested_entry, retire,
+};
 
 use crate::BindingError;
 
@@ -123,15 +126,21 @@ pub fn retire_entry(request: NativeRetirementRequest) -> napi::Result<NativeReti
     let parent_identity = identity(&request.parent_device, &request.parent_inode, "parent")?;
     let stage_identity = identity(&request.stage_device, &request.stage_inode, "stage")?;
     let root_identity = identity(&request.root_device, &request.root_inode, "root")?;
-    Ok(result(retire(
-        Path::new(&request.source_parent),
-        &request.source_name,
+    Ok(result(retire(RetirementRequest {
+        source_parent: RetirementAuthority {
+            path: Path::new(&request.source_parent),
+            identity: parent_identity,
+        },
+        source_name: &request.source_name,
         source_identity,
-        Path::new(&request.stage_parent),
-        &request.stage_name,
-        parent_identity,
-        stage_identity,
-        Path::new(&request.authority_root),
-        root_identity,
-    )))
+        stage_parent: RetirementAuthority {
+            path: Path::new(&request.stage_parent),
+            identity: stage_identity,
+        },
+        stage_name: &request.stage_name,
+        authority_root: RetirementAuthority {
+            path: Path::new(&request.authority_root),
+            identity: root_identity,
+        },
+    })))
 }
