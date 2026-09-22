@@ -20,6 +20,7 @@ const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const PACKAGES = [
   ["@sytui/spec", resolve(REPOSITORY_ROOT, "packages/sytui-spec")],
   ["@sytui/core", resolve(REPOSITORY_ROOT, "packages/sytui-core")],
+  ["@sytui/jsx", resolve(REPOSITORY_ROOT, "packages/sytui-jsx")],
   ["@sytui/host-node", PACKAGE_ROOT],
 ];
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";

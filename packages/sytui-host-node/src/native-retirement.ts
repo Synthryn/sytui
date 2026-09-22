@@ -1,4 +1,4 @@
-import { NativeLoaderError } from "./native.ts";
+import { NativeLoaderError } from "./native-loader-error.ts";
 import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
 
 const RETIREMENT_OUTCOMES = new Set<string>([

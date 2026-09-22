@@ -1,4 +1,11 @@
-import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
+import {
+  freezeNativeArtifactValue,
+  type NativeArtifactIdentity,
+} from "./native-artifact-identity.ts";
+import { bindingCandidate } from "./native-session-adapter.ts";
+import { sealedExecutableFactory } from "./native-sealed-executable.ts";
+import { styleBundleValidator } from "./native-style-bundle.ts";
+import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
 import {
   bindNativeCustomSurfaceSession,
   nativeCustomSurfaceSession,
@@ -19,12 +26,12 @@ import {
   nativePixelSurfaceAdapter,
   recoverNativePixelSurfaceSession,
 } from "./native-pixel-surface-private.ts";
+import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {
   nativeSessionHandle,
-  NativeLoaderError,
   registerLoadedNativeSession,
-  type NativeSessionHandle,
-} from "./native.ts";
+} from "./native-session-runtime-private.ts";
+import type { NativeSessionHandle } from "./native-public-types.ts";
 import type {
   NativeStyleRegistryHandle,
   NativeStyleRegistryRegistrationInput,
@@ -449,4 +456,78 @@ function nativeCustomPaintMethod(value: object, key: string): unknown {
     current = Reflect.getPrototypeOf(current);
   }
   return undefined;
+}
+
+export function asNativeBinding(
+  value: unknown,
+  artifactPath: string,
+  artifactIdentity?: NativeArtifactIdentity,
+): NativeBinding {
+  const candidate = bindingCandidate(value);
+  if (candidate === null) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact did not expose create and NativeSession Node-API exports",
+      artifactPath,
+    );
+  }
+  const create = candidate.create;
+  const nativeSessionConstructor = candidate.NativeSession;
+  const nativeCustomPaintRegistryConstructor =
+    candidate.NativeCustomPaintRegistry ?? candidate.CustomPaintRegistry;
+  const nativeMotionAuthoringConstructor =
+    candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
+  const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
+  let binding: NativeBinding | undefined;
+  const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+    if (receiver !== binding) {
+      throw new TypeError("native binding method called with an invalid receiver");
+    }
+  };
+  const createdBinding: NativeBinding = {
+    NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
+    ...(typeof nativeCustomPaintRegistryConstructor === "function"
+      ? {
+          NativeCustomPaintRegistry: loadedNativeCustomPaintRegistry(
+            nativeCustomPaintRegistryConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
+    ...loadedNativeStyleRegistryBinding(
+      candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
+      artifactPath,
+    ),
+    ...(typeof nativeMotionAuthoringConstructor === "function"
+      ? {
+          NativeMotionAuthoring: loadedNativeMotionAuthoring(
+            nativeMotionAuthoringConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
+    ...loadedNativeRetirementBinding(
+      typeof nativeRetireEntry === "function" ? nativeRetireEntry : undefined,
+      artifactPath,
+    ),
+    ...loadedNativeCleanupJournalBinding(
+      typeof candidate.NativeCleanupJournalTransaction === "function"
+        ? candidate.NativeCleanupJournalTransaction
+        : undefined,
+      artifactPath,
+    ),
+    create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
+      receiverGuard(this);
+      return nativeSessionHandle(
+        create.call(null, options),
+        artifactPath,
+        artifactIdentity,
+        options?.headless,
+      );
+    },
+    ...styleBundleValidator(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
+    ...sealedExecutableFactory(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
+  };
+  binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);
+  return binding;
 }
