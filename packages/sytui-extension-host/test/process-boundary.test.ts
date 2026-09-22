@@ -48,6 +48,7 @@ import {
   closePrivateRuntimeQuarantine,
   PRIVATE_RUNTIME_CLEANUP_MAX_WORK,
   PRIVATE_RUNTIME_SCAVENGE_MAX_ENTRIES as SCAVENGE_MAX_ENTRIES,
+  PRIVATE_RUNTIME_SCAVENGE_MAX_WORK,
   type PrivateRuntimeQuarantine,
 } from "../src/private-runtime-cleanup.ts";
 import {
