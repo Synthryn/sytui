@@ -37,6 +37,190 @@ source.dispose();
 void jobs;
 ```
 
+## Select and edit individual cells
+
+`DataGrid`'s `activeId`, `selectedId`, and `rowCommandId` address rows. They do
+not represent a cell coordinate. For
+cell-level editing, keep `{ rowId, columnId }` in application state, render each
+cell as a `Button` with a stable command ID, and route both pointer activation
+and your application keymap through the same cell-selection action. Set
+`navigation: false` when your keymap owns cell movement. A `DataGridRow` has an
+`id` and `cells`; `cells` may be a map keyed by column ID or an array in
+declaration order. `renderCell(value, context)` receives a `DataGridCell` and a
+context with `row`, `column`, `rowIndex`, `columnIndex`, and `value`. A
+column-level `renderCell` overrides the grid-level renderer. Use stable row and
+column IDs for persisted selection rather than position indexes. The sample
+uses string cells; format numeric and rich values explicitly for your data.
+
+```ts
+import { compileKeymap, createApp, createAppSource, createInputRef } from "sytui";
+import {
+  Button,
+  DataGrid,
+  Input,
+  Stack,
+  TextInputController,
+  type DataGridCellRenderer,
+  type DataGridColumnDefinition,
+  type DataGridColumnStateInput,
+  type DataGridRow,
+  type DataGridStateInput,
+} from "sytui/ui";
+
+type ColumnId = "company" | "stage";
+type Deal = Readonly<{ id: string; company: string; stage: string }>;
+type CellAddress = Readonly<{ rowId: string; columnId: ColumnId }>;
+type SheetState = Readonly<{
+  records: readonly Deal[];
+  active: CellAddress;
+  columnState: DataGridColumnStateInput;
+}>;
+
+const columns = [
+  { id: "company", label: "Company", width: 18 },
+  { id: "stage", label: "Stage", width: 13 },
+] as const satisfies readonly DataGridColumnDefinition[];
+const editor = new TextInputController({ value: "Northstar Labs", maxLength: 120 });
+const editorRef = createInputRef(editor);
+const source = createAppSource<SheetState>({
+  initialState: {
+    records: [
+      { id: "d-104", company: "Northstar Labs", stage: "Negotiation" },
+      { id: "d-105", company: "Pine & Peak", stage: "Qualified" },
+    ],
+    active: { rowId: "d-104", columnId: "company" },
+    columnState: { order: ["company", "stage"] },
+  },
+  render: (state, context) => {
+    const rows: readonly DataGridRow[] = state.records.map((record) => ({
+      id: record.id,
+      cells: { company: record.company, stage: record.stage },
+    }));
+    const rowState: DataGridStateInput = {
+      activeId: state.active.rowId,
+      selectedId: state.active.rowId,
+    };
+    const renderCell: DataGridCellRenderer = (value, cell) => {
+      const rowId = String(cell.row.id);
+      const active = rowId === state.active.rowId && cell.column.id === state.active.columnId;
+      return Button({
+        commandId: `cell.select.${rowId}.${cell.column.id}`,
+        label: `${active ? "Selected" : "Select"} ${cell.column.label} for ${rowId}`,
+        children: typeof value === "string" ? value : "",
+      });
+    };
+    return Stack({
+      direction: "column",
+      children: [
+        DataGrid({
+          label: "Revenue pipeline",
+          columns,
+          rows,
+          activeId: rowState.activeId ?? state.active.rowId,
+          selectedId: rowState.selectedId ?? state.active.rowId,
+          columnState: state.columnState,
+          viewportColumns: context?.viewport.columns ?? 80,
+          navigation: false,
+          maxMaterializedRows: 16,
+          renderCell,
+        }),
+        editorRef.attach(Input({ controller: editor, label: "Edit active cell" })),
+        Button({ commandId: "cell.apply", label: "Apply cell edit", children: "Save" }),
+      ],
+    });
+  },
+});
+
+const selectCell = (rowId: string, columnId: ColumnId): void => {
+  const record = source.getSnapshot().records.find((candidate) => candidate.id === rowId);
+  if (record === undefined) return;
+  editor.setValue(record[columnId]);
+  source.updateState((state) => ({ ...state, active: { rowId, columnId } }));
+};
+const moveCell = (rowDelta: number, columnDelta: number): void => {
+  const state = source.getSnapshot();
+  const rowIndex = state.records.findIndex((record) => record.id === state.active.rowId);
+  const columnIndex = columns.findIndex((column) => column.id === state.active.columnId);
+  if (rowIndex < 0 || columnIndex < 0) return;
+  const nextRow =
+    state.records[Math.max(0, Math.min(state.records.length - 1, rowIndex + rowDelta))];
+  const nextColumn = columns[Math.max(0, Math.min(columns.length - 1, columnIndex + columnDelta))];
+  if (nextRow !== undefined && nextColumn !== undefined) selectCell(nextRow.id, nextColumn.id);
+};
+const actions: Record<string, () => void> = {
+  "cell.move.left": () => moveCell(0, -1),
+  "cell.move.right": () => moveCell(0, 1),
+  "cell.move.up": () => moveCell(-1, 0),
+  "cell.move.down": () => moveCell(1, 0),
+  "cell.apply": () => {
+    const { active } = source.getSnapshot();
+    const value = editor.snapshot.value;
+    source.updateState((state) => ({
+      ...state,
+      records: state.records.map((record) =>
+        record.id === active.rowId ? { ...record, [active.columnId]: value } : record,
+      ),
+    }));
+  },
+};
+for (const record of source.getSnapshot().records) {
+  for (const column of columns) {
+    actions[`cell.select.${record.id}.${column.id}`] = () => selectCell(record.id, column.id);
+  }
+}
+const keymapResult = compileKeymap([
+  {
+    id: "cell.move.left",
+    title: "Move one cell left",
+    source: "application",
+    keys: "ArrowLeft",
+  },
+  {
+    id: "cell.move.right",
+    title: "Move one cell right",
+    source: "application",
+    keys: "ArrowRight",
+  },
+  { id: "cell.move.up", title: "Move one cell up", source: "application", keys: "ArrowUp" },
+  {
+    id: "cell.move.down",
+    title: "Move one cell down",
+    source: "application",
+    keys: "ArrowDown",
+  },
+]);
+if (!keymapResult.ok) throw new Error(keymapResult.error.code);
+
+const app = createApp({ source, actions, keymap: keymapResult.value });
+try {
+  await app.run();
+} finally {
+  await app.close();
+  editor.dispose();
+}
+```
+
+The cell buttons give pointer activation an unambiguous cell target; the arrow
+keymap uses the same `selectCell` transition. The separate input edits the
+active value and the apply action writes it back to the caller-owned rows.
+`DataGridStateInput` remains row-scoped (`activeId`, `focusedId`, `selectedId`,
+and `selectedIds` contain row IDs), while `DataGridColumnStateInput` keys order,
+visibility, pinning, and widths by column ID. Renderers run only for
+materialized cells.
+
+Column widths are terminal-cell counts, not pixels. A numeric `width` is fixed;
+`"content"`/`"auto"` measures the label and at most 512 supplied rows, while
+omitted/`"flex"` widths share the remaining viewport by `flex` weight. Numeric
+`minWidth`, `maxWidth`, and `columnState.widths` use the same cell units. SyTUI
+stacks cells into labeled records below 40 viewport columns, and also stacks a
+wide viewport when there are more than `floor(viewportColumns / 10)` visible
+columns. Thus fixed widths are not browser pixels or a promise that every
+column stays side by side: choose widths for the tested viewport and verify
+the stacked and wide forms.
+
+See the [generated DataGrid reference](../reference/components/data-grid.md)
+for the complete prop and event inventory.
+
 Validate with a headless render at narrow and wide widths, and use the
 application's package check when the table crosses a packed boundary:
 

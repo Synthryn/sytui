@@ -98,6 +98,11 @@ import {
   UI_THEME_PRESETS,
   verifyCatalogueHash,
   withUIThemeGlyphs,
+  type DataGridCellRenderer,
+  type DataGridColumnDefinition,
+  type DataGridColumnStateInput,
+  type DataGridRow,
+  type DataGridStateInput,
 } from "@sytui/ui";
 
 const theme = defineTheme({ ...DEFAULT_THEME, id: "product-recipes" });
@@ -252,6 +257,28 @@ const weeklyBuilds = Chart({
 });
 const launchWeeklyBuilds = () => runApp({ source: staticSource(weeklyBuilds), theme: chartTheme });
 
+const editableGridColumns = [
+  { id: "name", label: "Name", width: 18 },
+  { id: "state", label: "State", width: 13 },
+] as const satisfies readonly DataGridColumnDefinition[];
+const editableGridRows: readonly DataGridRow[] = [
+  { id: "build", cells: { name: "build", state: "ready" } },
+  { id: "test", cells: { name: "tests", state: "running" } },
+];
+const editableGridState: DataGridStateInput = { activeId: "build", selectedId: "build" };
+const editableGridColumnState: DataGridColumnStateInput = {
+  order: ["name", "state"],
+  widths: { name: 18, state: 13 },
+};
+const editableGridCellRenderer: DataGridCellRenderer = (value, cell) => {
+  const rowId = String(cell.row.id);
+  return Button({
+    commandId: `jobs.cell.select.${rowId}.${cell.column.id}`,
+    label: `Select ${cell.column.label} for ${rowId}`,
+    children: typeof value === "string" ? value : "",
+  });
+};
+
 const componentRecipes: readonly UIElement[] = [
   AppShell({
     id: "product-app",
@@ -291,8 +318,14 @@ const componentRecipes: readonly UIElement[] = [
         Diff({ before: ["old"], after: ["new"], columns: 20 }),
         weeklyBuilds,
         DataGrid({
-          columns: [{ id: "name", label: "Name" }],
-          rows: [{ id: "build", cells: ["ready"] }],
+          label: "Editable jobs",
+          columns: editableGridColumns,
+          rows: editableGridRows,
+          activeId: editableGridState.activeId ?? "build",
+          selectedId: editableGridState.selectedId ?? "build",
+          columnState: editableGridColumnState,
+          navigation: false,
+          renderCell: editableGridCellRenderer,
           viewportColumns: 20,
         }),
         Progress({ label: "Progress", value: 1, columns: 20 }),
