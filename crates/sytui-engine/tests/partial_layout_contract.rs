@@ -5,7 +5,8 @@
 
 use sytui_engine::{
     Engine, LayoutAdapter, LayoutAxis, LayoutCache, LayoutErrorKind, LayoutLength, LayoutLimits,
-    LayoutNode, LayoutOverlay, LayoutRequest, LayoutScroll, LayoutSize, LayoutViewport,
+    LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest, LayoutScroll, LayoutSize,
+    LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
@@ -77,6 +78,26 @@ fn chain_request(nodes: usize) -> LayoutRequest {
         root = parent;
     }
     LayoutRequest::new(LayoutViewport { columns: 20, rows: 2 }, root)
+}
+
+fn measured_scroll_request(width: u32, scroll: u32, heights: &[u32]) -> LayoutRequest {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(width);
+    root.height = LayoutLength::fixed(4);
+    root.direction = LayoutAxis::Column;
+    root.overflow_y = Some(LayoutOverflow::Scroll);
+    root.scroll.rows = scroll;
+    root.children = heights
+        .iter()
+        .enumerate()
+        .map(|(index, height)| {
+            let mut child = LayoutNode::new(u64::try_from(index + 2).expect("scroll child ID"));
+            child.width = LayoutLength::fixed(width);
+            child.intrinsic = Some(LayoutSize { width, height: *height });
+            child
+        })
+        .collect();
+    LayoutRequest::new(LayoutViewport { columns: width, rows: 4 }, root)
 }
 
 fn handle(node: u64) -> HostHandle {
@@ -294,6 +315,72 @@ fn viewport_resize_forces_fresh_geometry() {
     let stats = cache.stats();
     assert_eq!(stats.reused_nodes, 0);
     assert!(stats.full_solves >= 2);
+}
+
+#[test]
+fn measured_scroll_anchor_survives_20_80_120_reflow() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let narrow = measured_scroll_request(20, 10, &[4, 4, 4, 4, 4, 4]);
+    let narrow = adapter
+        .solve_incremental(&narrow, &mut cache, &[1, 2, 3, 4, 5, 6, 7])
+        .expect("20-column measured layout");
+    assert_eq!(narrow.placements.iter().find(|item| item.id == 4).expect("anchor").rect.y, -2);
+
+    let medium = measured_scroll_request(80, 10, &[2, 1, 5, 2, 4, 3]);
+    let medium =
+        adapter.solve_incremental(&medium, &mut cache, &[]).expect("80-column measured reflow");
+    let anchor = medium.placements.iter().find(|item| item.id == 4).expect("anchor");
+    assert_eq!(anchor.rect.y, -2);
+    assert_eq!(medium.placements[0].scroll_offset.rows, 5);
+
+    let wide = measured_scroll_request(120, 10, &[2, 1, 1, 2, 2, 2]);
+    let wide =
+        adapter.solve_incremental(&wide, &mut cache, &[]).expect("120-column measured reflow");
+    let anchor = wide.placements.iter().find(|item| item.id == 4).expect("shrunken anchor");
+    assert_eq!(anchor.rect.y, 0);
+    assert_eq!(wide.placements[0].scroll_offset.rows, 3);
+}
+
+#[test]
+fn measured_scroll_follows_appends_only_from_the_previous_end() {
+    let adapter = LayoutAdapter::new();
+    for (old_scroll, new_scroll, expected) in [(4, 4, 7), (1, 1, 1), (1, 2, 2), (4, 3, 3)] {
+        let mut cache = LayoutCache::new();
+        let initial = measured_scroll_request(20, old_scroll, &[2, 2, 2, 2]);
+        let initial = adapter
+            .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5])
+            .expect("initial measured layout");
+        let old_child_y =
+            initial.placements.iter().find(|item| item.id == 2).expect("child").rect.y;
+
+        let appended = measured_scroll_request(20, new_scroll, &[2, 2, 2, 2, 3]);
+        let appended = adapter
+            .solve_incremental(&appended, &mut cache, &[1, 6])
+            .expect("appended measured layout");
+        assert_eq!(appended.placements[0].scroll_offset.rows, expected);
+        if old_scroll == new_scroll && old_scroll != 4 {
+            assert_eq!(
+                appended.placements.iter().find(|item| item.id == 2).expect("child").rect.y,
+                old_child_y
+            );
+        }
+    }
+}
+
+#[test]
+fn measured_scroll_clamps_when_its_anchor_is_removed() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = measured_scroll_request(20, 5, &[2, 2, 2, 2, 2, 2]);
+    adapter
+        .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5, 6, 7])
+        .expect("initial measured layout");
+
+    let removed = measured_scroll_request(20, 5, &[2, 2]);
+    let removed =
+        adapter.solve_incremental(&removed, &mut cache, &[1]).expect("removed measured anchor");
+    assert_eq!(removed.placements[0].scroll_offset.rows, 0);
 }
 
 #[test]
