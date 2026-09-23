@@ -7,6 +7,7 @@ import {
   type NativeLoaderErrorCode,
   type TerminalAppError,
 } from "@sytui/host-node";
+import { isOwnedNativeCellOpacityError } from "@sytui/host-node/_private/native-cell-opacity-error";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import {
   adaptAppSnapshot,
@@ -35,11 +36,6 @@ export type {
 const PUBLIC_FAILURE_CODE = "SYTUI_APP_FAILURE";
 const PUBLIC_FAILURE_REMEDY = "review the application error and try again";
 const CELL_OPACITY_UNSUPPORTED_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
-const CELL_OPACITY_UNSUPPORTED_NATIVE_MARKER =
-  "SYTUI_STYLE_UNSUPPORTED_PROPERTY: opacity below 100% cannot be represented by ANSI cells";
-const CELL_OPACITY_UNSUPPORTED_MESSAGE = "opacity below 100% cannot be represented by ANSI cells";
-const CELL_OPACITY_UNSUPPORTED_REMEDY =
-  "use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
 const PUBLIC_AGGREGATE_MESSAGE = "SyTUI operation failed";
 const MAX_PUBLIC_AGGREGATE_ERRORS = 16;
 const MAX_PUBLIC_ERROR_DEPTH = 8;
@@ -328,14 +324,12 @@ function adaptFailure(
 }
 
 function readCellOpacityError(value: unknown): SytuiAppError | null {
-  if (!isRecord(value)) return null;
-  const message = readOwnString(value, "message");
-  if (message === null || !message.includes(CELL_OPACITY_UNSUPPORTED_NATIVE_MARKER)) return null;
+  if (!isOwnedNativeCellOpacityError(value)) return null;
   return new SytuiAppError({
-    code: CELL_OPACITY_UNSUPPORTED_CODE,
-    message: CELL_OPACITY_UNSUPPORTED_MESSAGE,
-    remedy: CELL_OPACITY_UNSUPPORTED_REMEDY,
-    cause: message,
+    code: value.code,
+    message: value.message,
+    remedy: value.remedy,
+    cause: value,
   });
 }
 

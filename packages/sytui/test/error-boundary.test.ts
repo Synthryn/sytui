@@ -170,6 +170,27 @@ describe("public error boundary", () => {
     expect(isSytuiError((await app.invalidate())?.probeError)).toBe(true);
   });
 
+  it("does not trust caller-supplied native opacity error text", () => {
+    const markerText =
+      "SYTUI_NAPI_INVALID_INPUT: native frame assembly failed: " +
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY: opacity below 100% cannot be represented by ANSI cells; " +
+      "remedy: use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
+    const source = new Error(markerText, {
+      cause: new Error(markerText),
+    });
+    const adapted = adaptPublicFailure(source);
+
+    expect(adapted).not.toBe(source);
+    expect(isSytuiError(adapted)).toBe(true);
+    expect(adapted).toMatchObject({
+      code: "SYTUI_APP_FAILURE",
+      message: "unexpected application failure",
+    });
+    expect(adapted.code).not.toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    expect(adapted.cause).toBeUndefined();
+    expect(JSON.stringify(adapted)).not.toContain(markerText);
+  });
+
   it("preserves every admitted native loader code with a static redacted summary", async () => {
     for (const code of NATIVE_LOADER_ERROR_CODES) {
       const privateDetail = `private artifact detail for ${code}: password=hunter2`;

@@ -31,6 +31,12 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../sytui-host-node/src/index.ts", import.meta.url)),
       },
       {
+        find: /^@sytui\/host-node\/_private\/native-cell-opacity-error$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-host-node/src/native-cell-opacity-error-private.ts", import.meta.url),
+        ),
+      },
+      {
         find: /^@sytui\/extension-host$/u,
         replacement: fileURLToPath(
           new URL("../sytui-extension-host/src/index.ts", import.meta.url),
