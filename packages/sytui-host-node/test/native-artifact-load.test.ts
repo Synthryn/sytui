@@ -17,6 +17,7 @@ import {
   renameSync,
   rmSync,
   statSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -307,6 +308,41 @@ describe("native artifact snapshot loading", () => {
       rmSync(root, { force: true, recursive: true });
     }
   });
+
+  it.runIf(process.platform !== "win32")(
+    "does not cache a dangling compatibility symlink whose target appears later",
+    () => {
+      const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-dangling-"));
+      const nativeDirectory = join(root, "dist/native");
+      const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);
+      const externalTarget = join(root, "external/provenance-attestation.json");
+      const artifactRelativePath = "dist/native/sytui-napi-linux-arm64-gnu.node";
+      const artifactPath = join(root, artifactRelativePath);
+      const descriptor = { path: artifactRelativePath, napiVersion: 4 };
+
+      try {
+        mkdirSync(nativeDirectory, { recursive: true });
+        const absentPaths = nativeBindingFingerprintPaths(root, artifactPath, descriptor);
+        for (const inputPath of absentPaths.filter(
+          (candidatePath) => candidatePath !== nativeDirectory,
+        )) {
+          mkdirSync(dirname(inputPath), { recursive: true });
+          writeFileSync(inputPath, "verified");
+        }
+        symlinkSync(externalTarget, compatibilityPath);
+
+        const paths = nativeBindingFingerprintPaths(root, artifactPath, descriptor);
+        const cache = createNativeBindingCache<{ readonly id: number }>(1);
+        cache.admit("linux-cell", { id: 1 }, nativeBindingFileFingerprints(paths), paths);
+
+        mkdirSync(dirname(externalTarget), { recursive: true });
+        writeFileSync(externalTarget, "appeared");
+        expect(cache.get("linux-cell")).toBeUndefined();
+      } finally {
+        rmSync(root, { force: true, recursive: true });
+      }
+    },
+  );
 
   it("evicts the oldest entry while refreshing a warm cache hit", () => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-lru-"));

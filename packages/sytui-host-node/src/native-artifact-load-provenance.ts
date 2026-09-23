@@ -1,4 +1,4 @@
-import { existsSync } from "node:fs";
+import { lstatSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 
 import {
@@ -130,10 +130,12 @@ export function nativeBindingFingerprintPaths(
     packageRoot,
     `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
   );
-  // Track the directory while optional compatibility provenance is absent.
-  const compatibilityPaths = existsSync(compatibilityPath)
-    ? [compatibilityPath, compatibilityMetadataPath]
-    : [dirname(compatibilityPath)];
+  const compatibilityPathStats = lstatSync(compatibilityPath, { throwIfNoEntry: false });
+  // Track absence through the directory; lstat keeps dangling symlinks visible.
+  const compatibilityPaths =
+    compatibilityPathStats === undefined
+      ? [dirname(compatibilityPath)]
+      : [compatibilityPath, compatibilityMetadataPath];
   return [
     ...nativeBindingManifestPaths(packageRoot),
     artifactPath,
