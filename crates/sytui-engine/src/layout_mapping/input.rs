@@ -73,7 +73,7 @@ pub(super) const STYLE_ALIGN_SELF: &str = "align-self";
 pub(super) const STYLE_REVERSE: &str = "reverse";
 
 const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
-const PROPERTY_OFFSET_ROW: &str = "offsetRow";
+pub(crate) const PROPERTY_OFFSET_ROW: &str = "offsetRow";
 const PROPERTY_OVERLAY: &str = "overlay";
 const PROPERTY_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
 

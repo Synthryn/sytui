@@ -4,9 +4,10 @@ use super::{
     GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
     IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
-    NodeId, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
-    render,
+    NodeId, NodeSnapshot, PixelGeometry, PropertyValue, RasterPromotionProfile, RenderCacheKey,
+    RenderCacheStats, render,
 };
+use crate::layout_mapping::PROPERTY_OFFSET_ROW;
 
 impl Engine {
     /// Returns invalidation state for a current-generation retained handle.
@@ -103,6 +104,7 @@ impl Engine {
             &dirty_ids,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.reconcile_scroll_rows(&result);
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -142,6 +144,7 @@ impl Engine {
             &dirty_ids,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.reconcile_scroll_rows(&result);
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -191,6 +194,25 @@ impl Engine {
     /// Clear retained intrinsic measurement results.
     pub fn clear_intrinsic_measurements(&mut self) {
         self.state.intrinsic_measurements.clear();
+    }
+
+    // Persist the visible row so a later focus request can override it explicitly.
+    fn reconcile_scroll_rows(&mut self, result: &LayoutResult) {
+        self.state.layout_cache.reconcile_scroll_rows(&result.placements);
+        for placement in &result.placements {
+            if placement.is_overlay || !placement.scroll_axes.rows {
+                continue;
+            }
+            let Ok(id) = NodeId::new(placement.id) else { continue };
+            let Some(node) = self.state.nodes.get_mut(&id) else { continue };
+            let offset = PropertyValue::Integer(i64::from(placement.scroll_offset.rows));
+            if node.properties.get(PROPERTY_OFFSET_ROW) != Some(&offset)
+                && (placement.scroll_offset.rows != 0
+                    || node.properties.contains_key(PROPERTY_OFFSET_ROW))
+            {
+                node.properties.insert(String::from(PROPERTY_OFFSET_ROW), offset);
+            }
+        }
     }
 
     /// Render retained text nodes into a bounded fixed-column ANSI frame.

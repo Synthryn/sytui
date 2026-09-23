@@ -4,13 +4,13 @@
 )]
 
 use sytui_engine::{
-    Engine, LayoutAdapter, LayoutAxis, LayoutCache, LayoutErrorKind, LayoutLength, LayoutLimits,
-    LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest, LayoutScroll, LayoutSize,
-    LayoutViewport,
+    Engine, FocusGeometry, LayoutAdapter, LayoutAxis, LayoutCache, LayoutErrorKind, LayoutLength,
+    LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest, LayoutScroll,
+    LayoutSize, LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
-    NodeId, SessionId, TransactionId,
+    NodeId, PropertyValue, SessionId, TransactionId,
 };
 
 fn request(first_revision: u64, scroll: u32) -> LayoutRequest {
@@ -381,6 +381,111 @@ fn measured_scroll_clamps_when_its_anchor_is_removed() {
     let removed =
         adapter.solve_incremental(&removed, &mut cache, &[1]).expect("removed measured anchor");
     assert_eq!(removed.placements[0].scroll_offset.rows, 0);
+}
+
+#[test]
+fn engine_reconciles_applied_scroll_before_reusing_focus_intent() {
+    let root = handle(1);
+    let children = (2..8).map(handle).collect::<Vec<_>>();
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("direction"),
+            value: PropertyValue::Text(text("column")),
+        },
+        Mutation::SetStyle { handle: root, name: text("width"), value: PropertyValue::Integer(20) },
+        Mutation::SetStyle { handle: root, name: text("height"), value: PropertyValue::Integer(4) },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("overflow-y"),
+            value: PropertyValue::Text(text("scroll")),
+        },
+        Mutation::SetProperty {
+            handle: root,
+            name: text("offsetRow"),
+            value: PropertyValue::Integer(10),
+        },
+    ];
+    for child in &children {
+        operations.push(Mutation::CreateView { handle: *child, parent: root });
+        operations.push(Mutation::SetStyle {
+            handle: *child,
+            name: text("height"),
+            value: PropertyValue::Integer(4),
+        });
+    }
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch(1, operations)).expect("initial scroll tree");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("initial measured layout");
+
+    let heights = [2, 1, 5, 2, 4, 3];
+    let mut reflow = vec![Mutation::SetStyle {
+        handle: root,
+        name: text("width"),
+        value: PropertyValue::Integer(80),
+    }];
+    for (child, height) in children.iter().zip(heights) {
+        reflow.push(Mutation::SetStyle {
+            handle: *child,
+            name: text("height"),
+            value: PropertyValue::Integer(height),
+        });
+    }
+    engine.apply_batch(&batch(2, reflow)).expect("measured content reflow");
+    let resized = engine.layout(LayoutViewport { columns: 80, rows: 4 }).expect("reflowed layout");
+    let scroll_owner = resized.placements.iter().find(|item| item.id == 1).expect("scroll owner");
+    assert_eq!(scroll_owner.scroll_offset.rows, 5);
+    assert_eq!(
+        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
+        Some(&PropertyValue::Integer(5))
+    );
+
+    let wide_heights = [2, 1, 1, 2, 4, 4];
+    let mut wide_reflow = vec![Mutation::SetStyle {
+        handle: root,
+        name: text("width"),
+        value: PropertyValue::Integer(120),
+    }];
+    for (child, height) in children.iter().zip(wide_heights) {
+        wide_reflow.push(Mutation::SetStyle {
+            handle: *child,
+            name: text("height"),
+            value: PropertyValue::Integer(height),
+        });
+    }
+    engine.apply_batch(&batch(3, wide_reflow)).expect("wide measured reflow");
+    let wide = engine.layout(LayoutViewport { columns: 120, rows: 4 }).expect("wide layout");
+    let scroll_owner = wide.placements.iter().find(|item| item.id == 1).expect("scroll owner");
+    assert_eq!(scroll_owner.scroll_offset.rows, 3);
+    assert_eq!(
+        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
+        Some(&PropertyValue::Integer(3))
+    );
+
+    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7)
+        .expect("focus scroll geometry")
+        .into_iter()
+        .find(|adjustment| adjustment.container_id == 1)
+        .expect("focus adjustment for scroll owner");
+    assert_eq!(focus.requested_offset.rows, 10);
+    engine
+        .apply_batch(&batch(
+            4,
+            vec![Mutation::SetProperty {
+                handle: root,
+                name: text("offsetRow"),
+                value: PropertyValue::Integer(i64::from(focus.requested_offset.rows)),
+            }],
+        ))
+        .expect("explicit focus scroll update");
+    let focused = engine
+        .layout(LayoutViewport { columns: 80, rows: 4 })
+        .expect("explicit focus scroll layout");
+    assert_eq!(
+        focused.placements.iter().find(|item| item.id == 1).expect("owner").scroll_offset.rows,
+        10
+    );
 }
 
 #[test]
