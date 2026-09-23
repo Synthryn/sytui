@@ -28,6 +28,7 @@ const PACKED_HOST_SEGMENT = JSON.stringify(`${sep}node_modules${sep}@sytui${sep}
 
 const VERIFY_SOURCE = String.raw`
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
@@ -129,8 +130,10 @@ for (const session of sessions) {
   assert.equal(session.isDisposed(), false);
   session.dispose();
   assert.equal(session.isDisposed(), true);
+  session.dispose();
+  assert.equal(session.isDisposed(), true);
   assert.throws(
-    () => session.dispose(),
+    () => session.commit(Buffer.from(firstBatch())),
     (error) =>
       error?.message.includes("SYTUI_NAPI_INVALID_STATE") &&
       error?.message.includes("native session is already disposed"),
