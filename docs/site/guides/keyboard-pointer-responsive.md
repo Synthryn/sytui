@@ -5,32 +5,42 @@ routes in the application keymap, then give the control that same ID. Keep
 visual customization on the component: bounded `className` utilities cover
 the surface, typed `partStyles` cover named parts, and a theme supplies
 semantic token values.
+Start from `UI_THEME_PRESETS.dark` and override its tokens so native components
+keep their semantic roles.
 
 ```tsx
 /** @jsxImportSource sytui */
 
 import { compileKeymap, createApp, createAppSource, defineTheme } from "sytui";
 import type { UIElement, UIViewport } from "sytui";
-import { Button, Panel, Stack, Text, type ButtonPartStyles, withResponsiveStyle } from "sytui/ui";
+import {
+  Button,
+  Panel,
+  Stack,
+  Text,
+  UI_THEME_PRESETS,
+  type ButtonPartStyles,
+  withResponsiveStyle,
+} from "sytui/ui";
 
 type BuildState = Readonly<{ runs: number }>;
 
 const fallbackViewport = { columns: 80, rows: 24 } as const;
 
+const preset = UI_THEME_PRESETS.dark;
 const theme = defineTheme({
+  ...preset,
   id: "build-console",
-  mode: "dark",
-  colorDepth: "truecolor",
   tokens: {
+    ...preset.tokens,
     surface: "#101827",
     text: "#f8fafc",
     muted: "#94a3b8",
-    accent: "#22d3ee",
+    brand: "#22d3ee",
     focus: "#fbbf24",
     selection: "#164e63",
     border: "#334155",
   },
-  glyphs: {},
 });
 
 const buttonParts = (viewport: UIViewport): ButtonPartStyles => ({
