@@ -136,6 +136,8 @@ export interface NativeOrchestratorOptions {
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason,
     applied: NativeAppliedCommit,
+    kind?: NativeCommitAdmissionKind,
+    submission?: NativeCommitSubmission | Uint8Array,
   ) => void | Promise<void>;
   /** Observes control-plane resize acknowledgements before their event drains. */
   readonly onResizeAcknowledged?: (

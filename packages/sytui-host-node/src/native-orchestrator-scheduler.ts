@@ -49,9 +49,15 @@ export function createNativeOrchestratorSchedulers(
     onCommitAcknowledged:
       options.onCommitAcknowledged === undefined
         ? undefined
-        : async (acknowledgement, reason, applied) => {
+        : async (acknowledgement, reason, applied, kind, submission) => {
             factory.motion.settleCommit(acknowledgement.transaction);
-            await options.onCommitAcknowledged?.(acknowledgement, reason, applied);
+            await options.onCommitAcknowledged?.(
+              acknowledgement,
+              reason,
+              applied,
+              kind,
+              submission,
+            );
           },
     scheduleFatalDisposal: factory.scheduleFatalDisposal,
     recordError: factory.recordError,

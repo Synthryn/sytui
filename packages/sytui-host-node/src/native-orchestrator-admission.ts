@@ -85,6 +85,8 @@ export interface NativeOrchestratorAdmissionOptions<TReason> {
         acknowledgement: NativeCommitAcknowledgement,
         reason: TReason,
         applied: NativeAppliedCommit,
+        kind?: NativeCommitAdmissionKind,
+        submission?: NativeCommitSubmission | Uint8Array,
       ) => void | Promise<void>)
     | undefined;
   readonly scheduleFatalDisposal: (error?: unknown) => void;
@@ -265,8 +267,18 @@ export class NativeOrchestratorAdmission<TReason> {
         }
         if (applied !== undefined && this.#onCommitAcknowledged !== undefined) {
           const reason = cloneNativeSnapshotWithSize(admitted.reason).value;
+          const submission =
+            admitted.submission === undefined
+              ? undefined
+              : cloneNativeCommitSubmission(admitted.submission);
           try {
-            await this.#onCommitAcknowledged(admitted.acknowledgement, reason, applied);
+            await this.#onCommitAcknowledged(
+              admitted.acknowledgement,
+              reason,
+              applied,
+              admitted.kind,
+              submission,
+            );
           } catch (error: unknown) {
             this.#quarantineCommit(event.transaction, [admitted.acknowledgement]);
             const failure = new NativeCommitAdmissionObserverError(error);
