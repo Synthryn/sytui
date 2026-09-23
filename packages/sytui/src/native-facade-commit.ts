@@ -2,8 +2,10 @@ import type {
   InputInteractionArtifactSnapshot,
   InputInteractionHost,
   NativeAppliedCommit,
+  NativeCommitAdmissionKind,
   NativeCommitContext,
   NativeCommitEvidence,
+  NativeCommitSubmission,
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
   NativeOutputWatermark,
@@ -26,7 +28,9 @@ import {
 import {
   discardPendingNativePublicationsForRoot,
   publishAcknowledgedNativeCommit,
+  publishAcknowledgedNativeMotionCommit,
 } from "./native-facade-publication.ts";
+import { isNativeUint8Array } from "./native-safe.ts";
 export {
   isNativeFacadeCommitCurrent,
   type NativeFacadeCommitAuthority,
@@ -76,6 +80,8 @@ interface NativeFacadeOutputQueue {
 export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly acknowledgement: NativeFacadeCommitAcknowledgement;
   readonly applied: NativeAppliedCommit;
+  readonly kind?: NativeCommitAdmissionKind;
+  readonly submission?: NativeCommitSubmission | Uint8Array;
   readonly abortedRootEpochs: ReadonlySet<string>;
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingCommitQueue?: NativeFacadePendingCommit[];
@@ -572,6 +578,12 @@ function publishNativeCommitEvidence(
   authority: NativeFacadeCommitAuthority,
   cleanup: NativeCommitCleanup,
 ): void {
+  if (options.kind === "motion") {
+    publishNativeMotionEvidence(options, authority);
+    cleanup();
+    clearRecoverableNativeOutputFailure(options);
+    return;
+  }
   publishAcknowledgedNativeCommit({
     acknowledgement: options.acknowledgement,
     applied,
@@ -588,6 +600,84 @@ function publishNativeCommitEvidence(
   });
   cleanup();
   clearRecoverableNativeOutputFailure(options);
+}
+
+function publishNativeMotionEvidence(
+  options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  authority: NativeFacadeCommitAuthority,
+): void {
+  const submission = options.submission;
+  if (submission === undefined || isNativeUint8Array(submission)) return;
+  const context = submission.context;
+  if (context === undefined || context.targetBindings === undefined) return;
+  const matchingPending = findPendingMotionScene(options, context);
+  const artifacts =
+    matchingPending?.artifacts ??
+    (sameMotionArtifactScene(authority.artifacts, context) ? authority.artifacts : undefined);
+  if (artifacts === undefined || artifacts === null) return;
+  publishAcknowledgedNativeMotionCommit({
+    acknowledgement: options.acknowledgement,
+    applied: options.applied,
+    context,
+    artifacts,
+    currentArtifacts: authority.artifacts,
+    semanticCommitPending: matchingPending !== undefined,
+    deferPublicationUntilCommit: options.deferPublicationUntilCommit,
+    currentAuthority: options.currentAuthority,
+    interaction: options.interaction,
+    onPublished: options.onPublished,
+    pendingPublications: options.pendingPublications,
+    routeBridge: options.routeBridge,
+  });
+}
+
+function findPendingMotionScene(
+  options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
+  context: NativeCommitContext,
+): NativeFacadePendingCommit | undefined {
+  const matches = (pending: NativeFacadePendingCommit): boolean =>
+    pending.context.sessionGeneration === context.sessionGeneration &&
+    pending.context.sceneRevision === context.sceneRevision &&
+    pending.context.rootEpoch === context.rootEpoch &&
+    pending.context.columns === context.columns &&
+    pending.context.rows === context.rows &&
+    pending.context.frame === context.frame &&
+    sameNativeTargetBindings(pending.context.targetBindings, context.targetBindings);
+  return (
+    Array.from(options.pendingCommits.values()).find(matches) ??
+    options.pendingCommitQueue?.find(matches)
+  );
+}
+
+function sameMotionArtifactScene(
+  artifacts: InputInteractionArtifactSnapshot | null | undefined,
+  context: NativeCommitContext,
+): artifacts is InputInteractionArtifactSnapshot {
+  return (
+    artifacts !== undefined &&
+    artifacts !== null &&
+    artifacts.sessionGeneration === context.sessionGeneration &&
+    artifacts.sceneRevision === context.sceneRevision
+  );
+}
+
+function sameNativeTargetBindings(
+  first: NativeCommitContext["targetBindings"],
+  second: NativeCommitContext["targetBindings"],
+): boolean {
+  if (first === undefined || second === undefined) return first === second;
+  return (
+    first.length === second.length &&
+    first.every((binding, index) => {
+      const candidate = second[index];
+      return (
+        candidate !== undefined &&
+        binding.publicNode === candidate.publicNode &&
+        binding.nativeNode === candidate.nativeNode &&
+        binding.generation === candidate.generation
+      );
+    })
+  );
 }
 
 function clearRecoverableNativeOutputFailure(

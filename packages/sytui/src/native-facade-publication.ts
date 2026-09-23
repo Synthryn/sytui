@@ -2,6 +2,8 @@ import type {
   InputInteractionArtifactSnapshot,
   InputInteractionHost,
   NativeAppliedCommit,
+  NativeCommitContext,
+  NativeInteractionGeometry,
   NativeInteractionEvidence,
   NativeInteractionRouteBridge,
   NativeCommitEvidence,
@@ -126,6 +128,144 @@ export function publishAcknowledgedNativeCommit(options: {
   });
   if (publication !== "busy" && publication !== "deferred") return;
   queuePendingNativePublication(options, evidence, witness.rootEpoch);
+}
+
+export function publishAcknowledgedNativeMotionCommit(options: {
+  readonly acknowledgement: NativeFacadeCommitAcknowledgement;
+  readonly applied: NativeAppliedCommit;
+  readonly context: NativeCommitContext;
+  readonly artifacts: InputInteractionArtifactSnapshot;
+  readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
+  readonly currentAuthority?: () => NativeFacadeCommitAuthority;
+  readonly semanticCommitPending: boolean;
+  readonly deferPublicationUntilCommit: boolean;
+  readonly interaction: InputInteractionHost | undefined;
+  readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly pendingPublications: NativeFacadePendingPublication[];
+  readonly routeBridge: NativeInteractionRouteBridge | null;
+}): void {
+  if (options.routeBridge === null || options.context.targetBindings === undefined) return;
+  const { acknowledgement, applied, context } = options;
+  const geometry = validateNativeMotionWitness(options);
+  const nativeFrame = applied.nativeFrame;
+  const commit: NativeCommitEvidence = Object.freeze({
+    acknowledged: true,
+    transaction: acknowledgement.transaction,
+    sessionGeneration: applied.sessionGeneration,
+    sceneRevision: applied.sceneRevision,
+    rootEpoch: applied.rootEpoch,
+    viewport: Object.freeze({ columns: applied.columns, rows: applied.rows }),
+    geometry,
+    ...(nativeFrame === undefined ? {} : { nativeFrame }),
+  });
+  const evidence = nativeEvidence(commit, options.artifacts, geometry, context.targetBindings);
+  const authority = options.currentAuthority?.();
+  const publicationState = motionPublicationState(options, authority);
+  if (publicationState === "stale") return;
+  if (publicationState === "deferred") {
+    queuePendingNativePublication(
+      { pendingPublications: options.pendingPublications },
+      evidence,
+      applied.rootEpoch,
+    );
+    return;
+  }
+  const publication = publishNativeEvidence({
+    evidence,
+    interaction: options.interaction,
+    onPublished: options.onPublished,
+    pendingPublications: options.pendingPublications,
+    routeBridge: options.routeBridge,
+    currentAuthority: options.currentAuthority,
+  });
+  if (publication === "busy" || publication === "deferred") {
+    queuePendingNativePublication(
+      { pendingPublications: options.pendingPublications },
+      evidence,
+      applied.rootEpoch,
+    );
+  }
+}
+
+function validateNativeMotionWitness(options: {
+  readonly acknowledgement: NativeFacadeCommitAcknowledgement;
+  readonly applied: NativeAppliedCommit;
+  readonly context: NativeCommitContext;
+  readonly artifacts: InputInteractionArtifactSnapshot;
+}): NativeInteractionGeometry {
+  if (!options.acknowledgement.accepted) {
+    throw new Error("native session rejected an admitted motion commit");
+  }
+  const { acknowledgement, applied, context, artifacts } = options;
+  if (
+    applied.transaction !== acknowledgement.transaction ||
+    applied.sessionGeneration !== context.sessionGeneration ||
+    applied.sceneRevision !== context.sceneRevision ||
+    applied.rootEpoch !== context.rootEpoch ||
+    applied.columns !== context.columns ||
+    applied.rows !== context.rows ||
+    (context.frame !== undefined && context.frame !== applied.frame)
+  ) {
+    throw new Error("native motion applied witness does not match its semantic context");
+  }
+  const geometry = applied.geometry;
+  if (geometry === undefined || geometry.witness === undefined) {
+    throw new Error("native motion applied commit is missing its geometry witness");
+  }
+  if (
+    applied.nativeFrame !== undefined &&
+    applied.nativeFrame.unicodeProfile !== (context.unicodeProfile ?? DEFAULT_UNICODE_PROFILE)
+  ) {
+    throw new Error("native motion applied frame Unicode profile does not match its context");
+  }
+  if (
+    artifacts.sessionGeneration !== context.sessionGeneration ||
+    artifacts.sceneRevision !== context.sceneRevision
+  ) {
+    throw new Error("native motion artifacts do not match its applied scene");
+  }
+  return geometry;
+}
+
+function motionPublicationState(
+  options: Parameters<typeof publishAcknowledgedNativeMotionCommit>[0],
+  authority: NativeFacadeCommitAuthority | undefined,
+): "stale" | "deferred" | "publish" {
+  const { applied } = options;
+  if (
+    authority !== undefined &&
+    (authority.rootEpoch !== applied.rootEpoch ||
+      authority.columns !== applied.columns ||
+      authority.rows !== applied.rows ||
+      (authority.artifacts !== undefined &&
+        authority.artifacts !== null &&
+        authority.artifacts.sessionGeneration !== applied.sessionGeneration))
+  ) {
+    return "stale";
+  }
+  const currentArtifacts = authority?.artifacts ?? options.currentArtifacts;
+  const currentSceneRevision =
+    currentArtifacts === undefined || currentArtifacts === null
+      ? null
+      : BigInt(currentArtifacts.sceneRevision);
+  const appliedSceneRevision = BigInt(applied.sceneRevision);
+  if (currentSceneRevision !== null && currentSceneRevision > appliedSceneRevision) return "stale";
+  if (
+    options.semanticCommitPending ||
+    currentSceneRevision === null ||
+    currentSceneRevision < appliedSceneRevision ||
+    shouldDeferNativePublication(
+      {
+        deferPublicationUntilCommit: options.deferPublicationUntilCommit,
+        routeBridge: options.routeBridge,
+      },
+      currentArtifacts,
+      options.artifacts,
+    )
+  ) {
+    return "deferred";
+  }
+  return "publish";
 }
 
 function shouldDeferNativePublication(

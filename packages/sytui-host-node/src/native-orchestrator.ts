@@ -12,6 +12,7 @@ import {
 } from "./native-orchestrator-admission.ts";
 import type {
   NativeCommitAcknowledgement,
+  NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
@@ -42,6 +43,7 @@ import {
 import { NativeMutationTransactionAllocator } from "./native-motion-transaction.ts";
 import {
   normalizeNativeOrchestratorReconcileResult,
+  type NativeCommitAdmissionKind,
   type NativeOrchestratorReconcileContext,
   type NativeOrchestratorOptions,
   type NativeOrchestratorReconcileReason,
@@ -121,6 +123,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #disposeOperation: Promise<void> | null = null;
   #runOperation: Promise<void> | null = null;
   #terminalFailure: unknown = null;
+  #commitContext: NativeCommitContext | undefined;
   #sourceDisposed = false;
   #reconcilerDisposed = false;
   #callbackRegistryClosed = false;
@@ -147,8 +150,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       scheduleWake: options.scheduleMotionWake,
       isClosed: () => this.#closed,
       commit: (submission) => this.#commit(submission),
-      recordAdmission: (acknowledgement, reason, submission) =>
-        this.#recordCommitAdmission(acknowledgement, reason, submission),
+      getCommitContext: () => this.#commitContext,
+      recordAdmission: (acknowledgement, reason, submission, kind) =>
+        this.#recordCommitAdmission(acknowledgement, reason, submission, undefined, kind),
       assertCapacity: () => this.#admission.assertCapacity(),
       onError: (error) => this.#recordError(error),
       onFatal: (error) => this.#scheduleFatalDisposal(error),
@@ -574,6 +578,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     // Retain a private pre-call snapshot. Native bindings may mutate or
     // detach the bytes/context they receive while publishing a transaction.
     this.#recordCommitAdmission(acknowledgement, reason, privateSnapshot.submission);
+    this.#commitContext = isNativeUint8Array(privateSnapshot.submission)
+      ? undefined
+      : privateSnapshot.submission.context;
     this.#motion.settleIntents(acknowledgement.transaction, motionIntents);
   }
   #queueRejectedRecoverySubmission(
@@ -749,9 +756,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     reason: NativeOrchestratorReconcileReason = this.#latestReason,
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
+    kind: NativeCommitAdmissionKind = "reconciliation",
   ): void {
     try {
-      this.#admission.recordCommitAdmission(acknowledgement, reason, submission, recoveryFor);
+      this.#admission.recordCommitAdmission(acknowledgement, reason, submission, recoveryFor, kind);
     } catch (error: unknown) {
       this.#scheduleFatalDisposal(error);
       throw error;

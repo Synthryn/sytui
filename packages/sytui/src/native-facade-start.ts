@@ -279,10 +279,12 @@ function createNativeFacadeStartOrchestrator<State>(
       context.getNativeCommitAuthority,
       () => context.getNativeReconciler()?.forceNativeFullFrame(),
     ),
-    onCommitAcknowledged: (acknowledgement, _reason, applied) =>
+    onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) =>
       handleNativeFacadeCommitAcknowledged({
         acknowledgement,
         applied,
+        kind,
+        submission,
         abortedRootEpochs: context.abortedRootEpochs,
         pendingCommits: context.pendingCommits,
         output: context.output,

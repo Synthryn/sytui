@@ -1,16 +1,223 @@
 import { describe, expect, it } from "vitest";
 
-import type {
-  NativeCommitContext,
-  NativeMotionCommitAcknowledgement,
-  NativeMotionFrame,
-  NativeMotionStart,
-  NativeMotionStartRequest,
+import {
+  InputInteractionHost,
+  createNativeInteractionRouteBridge,
+  type InputInteractionArtifactSnapshot,
+  type NativeAppliedCommit,
+  type NativeCommitContext,
+  type NativeInteractionGeometry,
+  type NativeInteractionRouteBridge,
+  type NativeMotionCommitAcknowledgement,
+  type NativeMotionFrame,
+  type NativeMotionStart,
+  type NativeMotionStartRequest,
+  type SemanticEventBatch,
 } from "@sytui/host-node";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
 import { Text, View, createElement, decodeSliceMutationBatch } from "@sytui/jsx";
 
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
-import { FakeNativeSession } from "./native-facade-fixtures.ts";
+import {
+  handleNativeFacadeCommitAcknowledged,
+  flushPendingNativePublications,
+  type NativeFacadePendingCommit,
+  type NativeFacadePendingPublication,
+} from "../src/native-facade-commit.ts";
+import {
+  FakeNativeSession,
+  nativeInputEvidence,
+  nativeInteractionArtifacts,
+} from "./native-facade-fixtures.ts";
+
+function appliedMotionCommit(
+  transaction: string,
+  context: NativeCommitContext,
+  column: number,
+  row: number,
+): NativeAppliedCommit {
+  const rect = { column, row, width: 4, height: 2 };
+  const geometry: NativeInteractionGeometry = {
+    geometryHash: transaction,
+    witness: {
+      transaction,
+      sessionGeneration: context.sessionGeneration,
+      sceneRevision: context.sceneRevision,
+      rootEpoch: context.rootEpoch,
+      columns: context.columns,
+      rows: context.rows,
+    },
+    placements: [
+      {
+        node: "native-1",
+        generation: "1",
+        owner: null,
+        nativeNode: "native-1",
+        nativeOwner: null,
+        rect,
+        contentRect: rect,
+        clippedRect: rect,
+        scrollExtent: { width: 4, height: 2 },
+        scrollOffset: { columns: 0, rows: 0 },
+        visible: true,
+        isOverlay: false,
+        zIndex: 0,
+        sourceOrder: 0,
+      },
+    ],
+  };
+  return {
+    transaction,
+    sessionGeneration: context.sessionGeneration,
+    sceneRevision: context.sceneRevision,
+    rootEpoch: context.rootEpoch,
+    columns: context.columns,
+    rows: context.rows,
+    frame: context.frame,
+    geometry,
+  };
+}
+
+function motionContext(): NativeCommitContext {
+  return {
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    columns: 80,
+    rows: 24,
+    frame: "semantic-frame",
+    targetBindings: [{ publicNode: "1", nativeNode: "native-1", generation: "1" }],
+  };
+}
+
+function interactionFixture() {
+  const artifacts = nativeInteractionArtifacts();
+  const commands: string[] = [];
+  const mouseEvents: Array<Readonly<{ column: number; row: number }>> = [];
+  const interaction = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+    onCommand: (invocation) => {
+      commands.push(invocation.commandId);
+    },
+    onMouse: (event) => {
+      mouseEvents.push({ column: event.column, row: event.row });
+    },
+  });
+  const replaced = interaction.replaceArtifacts(artifacts);
+  if (!replaced.ok) throw new Error(replaced.error.code);
+  const routeBridge = createNativeInteractionRouteBridge({
+    interaction,
+    sessionGeneration: "1",
+    routeGeneration: "native-motion-test",
+  });
+  return { artifacts, commands, interaction, mouseEvents, routeBridge };
+}
+
+async function acknowledgeFacadeCommit(options: {
+  readonly acknowledgement: { readonly accepted: boolean; readonly transaction: string };
+  readonly applied: NativeAppliedCommit;
+  readonly context: NativeCommitContext;
+  readonly interaction: InputInteractionHost;
+  readonly routeBridge: NativeInteractionRouteBridge;
+  readonly artifacts: InputInteractionArtifactSnapshot;
+  readonly currentArtifacts?: InputInteractionArtifactSnapshot | null;
+  readonly pendingCommits?: Map<string, NativeFacadePendingCommit>;
+  readonly pendingPublications?: NativeFacadePendingPublication[];
+  readonly kind: "motion" | "reconciliation";
+  readonly disposed?: boolean;
+}): Promise<void> {
+  const pendingPublications = options.pendingPublications ?? [];
+  const currentArtifacts =
+    options.currentArtifacts === undefined ? options.artifacts : options.currentArtifacts;
+  const currentAuthority = () => ({
+    artifacts: currentArtifacts,
+    rootEpoch: options.context.rootEpoch,
+    columns: options.context.columns,
+    rows: options.context.rows,
+  });
+  await handleNativeFacadeCommitAcknowledged({
+    acknowledgement: options.acknowledgement,
+    applied: options.applied,
+    kind: options.kind,
+    submission: { bytes: Uint8Array.of(1), context: options.context },
+    abortedRootEpochs: new Set(),
+    pendingCommits: options.pendingCommits ?? new Map<string, NativeFacadePendingCommit>(),
+    output: {
+      removeRootEpoch: () => undefined,
+      queue: () => Promise.resolve({ watermarkSettled: true }),
+      settle: () => undefined,
+      remember: () => undefined,
+    },
+    onNativeOutputCorrelation: undefined,
+    disposed: () => options.disposed === true,
+    failure: () => null,
+    currentArtifacts,
+    currentAuthority,
+    deferPublicationUntilCommit: false,
+    interaction: options.interaction,
+    onPublished: () => undefined,
+    pendingPublications,
+    routeBridge: options.routeBridge,
+    nativeRecoveryTransactions: new Set(),
+    recoverableOutputFailure: () => null,
+    clearRecoverableOutputFailure: () => undefined,
+  });
+}
+
+function eventBatch(...events: SemanticEventBatch["events"]): SemanticEventBatch {
+  return { revision: { major: 0, minor: 1 }, events };
+}
+
+function keyEvent(
+  sequence: bigint,
+): Extract<SemanticEventBatch["events"][number], { kind: "key" }> {
+  return {
+    kind: "key",
+    sequence,
+    target: null,
+    token: null,
+    key: "Enter",
+    text: null,
+    modifiers: [],
+    modifierBits: 0,
+    phase: "press",
+  };
+}
+
+function pointerEvent(
+  sequence: bigint,
+  phase: "press" | "release",
+  column: number,
+  row: number,
+): Extract<SemanticEventBatch["events"][number], { kind: "pointer" }> {
+  return {
+    kind: "pointer",
+    sequence,
+    target: null,
+    pointer: 1n,
+    phase,
+    button: "primary",
+    column,
+    row,
+    deltaColumn: 0,
+    deltaRow: 0,
+    modifiers: [],
+    modifierBits: 0,
+  };
+}
+
+function admission(sequence: string, transaction: string, sceneRevision = "1", rootEpoch = "1") {
+  return {
+    sequence,
+    admissionId: `motion-${sequence}`,
+    transaction,
+    sceneRevision,
+    rootEpoch,
+  };
+}
 
 class MotionNativeSession extends FakeNativeSession {
   readonly starts: NativeMotionStartRequest[] = [];
@@ -18,6 +225,7 @@ class MotionNativeSession extends FakeNativeSession {
   readonly cancellations: string[] = [];
   readonly sampledOpacity: string[] = [];
   readonly committedOpacity: string[] = [];
+  readonly motionContexts: NativeCommitContext[] = [];
   holdMotion = false;
   pollLimit = Number.POSITIVE_INFINITY;
   pauseAfterIntermediate = false;
@@ -25,6 +233,7 @@ class MotionNativeSession extends FakeNativeSession {
   failMotionCommit = false;
   readonly #frames = new Map<string, NativeMotionFrame>();
   readonly #polled = new Set<string>();
+  #currentCommitContext: NativeCommitContext | undefined;
   #generation = 0;
 
   override commit(bytes: Uint8Array) {
@@ -38,6 +247,7 @@ class MotionNativeSession extends FakeNativeSession {
 
   override commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
     this.recordStyles(bytes);
+    this.#currentCommitContext = context;
     return super.commitWithContext(bytes, context);
   }
 
@@ -117,6 +327,8 @@ class MotionNativeSession extends FakeNativeSession {
   ): NativeMotionCommitAcknowledgement {
     if (accepted) {
       this.frameTransactions.push(transaction);
+      if (this.#currentCommitContext !== undefined)
+        this.motionContexts.push(this.#currentCommitContext);
       const frame = this.#frames.get(sequence);
       const value = frame?.values[0];
       if (value?.raw !== null && value?.raw !== undefined) this.sampledOpacity.push(value.raw);
@@ -284,7 +496,150 @@ function lifecycleReplacementFixture() {
 }
 
 describe("native facade motion integration", () => {
-  it("uses the default native authoring adapter and carries intermediate/final frames", async () => {
+  it("publishes the applied motion witness for current keyboard and hit geometry", async () => {
+    const fixture = interactionFixture();
+    expect(fixture.routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
+    const beforeMotion = await fixture.routeBridge.dispatchBatchAsync(
+      eventBatch(pointerEvent(1n, "press", 0, 0), pointerEvent(2n, "release", 0, 0)),
+      [admission("1", "1"), admission("2", "1")],
+    );
+    expect(beforeMotion[0]).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(beforeMotion[1]).toMatchObject({ ok: true, value: { targetId: 1n } });
+
+    const context = motionContext();
+    await acknowledgeFacadeCommit({
+      acknowledgement: { accepted: true, transaction: "2" },
+      applied: appliedMotionCommit("2", context, 5, 6),
+      context,
+      interaction: fixture.interaction,
+      routeBridge: fixture.routeBridge,
+      artifacts: fixture.artifacts,
+      kind: "motion",
+    });
+
+    const afterMotion = await fixture.routeBridge.dispatchBatchAsync(
+      eventBatch(keyEvent(3n), pointerEvent(4n, "press", 6, 7), pointerEvent(5n, "release", 6, 7)),
+      [admission("3", "2"), admission("4", "2"), admission("5", "2")],
+    );
+    expect(afterMotion).toHaveLength(3);
+    expect(afterMotion[0]).toMatchObject({ ok: true });
+    expect(afterMotion[1]).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(fixture.commands).toEqual(["activate"]);
+
+    const oldGeometryClick = await fixture.routeBridge.dispatchBatchAsync(
+      eventBatch(pointerEvent(6n, "press", 0, 0)),
+      [admission("6", "2")],
+    );
+    expect(oldGeometryClick[0]).toMatchObject({ ok: true, value: { targetId: null } });
+
+    const stale = await fixture.routeBridge.dispatchBatchAsync(eventBatch(keyEvent(7n)), [
+      admission("7", "1"),
+    ]);
+    const foreign = await fixture.routeBridge.dispatchBatchAsync(eventBatch(keyEvent(7n)), [
+      admission("7", "2", "9"),
+    ]);
+    expect(stale[0]).toMatchObject({ ok: false });
+    expect(foreign[0]).toMatchObject({ ok: false });
+    expect(fixture.commands).toEqual(["activate"]);
+
+    fixture.routeBridge.close();
+    await fixture.routeBridge.whenClosed();
+    await fixture.interaction.close();
+  });
+
+  it("defers applied motion evidence until its matching semantic commit", async () => {
+    const fixture = interactionFixture();
+    const context = motionContext();
+    const pendingCommits = new Map<string, NativeFacadePendingCommit>([
+      ["1", { bytes: Uint8Array.of(9), context, artifacts: fixture.artifacts }],
+    ]);
+    const pendingPublications: NativeFacadePendingPublication[] = [];
+    await acknowledgeFacadeCommit({
+      acknowledgement: { accepted: true, transaction: "2" },
+      applied: appliedMotionCommit("2", context, 5, 6),
+      context,
+      interaction: fixture.interaction,
+      routeBridge: fixture.routeBridge,
+      artifacts: fixture.artifacts,
+      currentArtifacts: null,
+      pendingCommits,
+      pendingPublications,
+      kind: "motion",
+    });
+    expect(pendingPublications).toHaveLength(1);
+    expect(fixture.routeBridge.evidenceRevision).toBeNull();
+
+    await acknowledgeFacadeCommit({
+      acknowledgement: { accepted: true, transaction: "1" },
+      applied: appliedMotionCommit("1", context, 0, 0),
+      context,
+      interaction: fixture.interaction,
+      routeBridge: fixture.routeBridge,
+      artifacts: fixture.artifacts,
+      currentArtifacts: fixture.artifacts,
+      pendingCommits,
+      pendingPublications,
+      kind: "reconciliation",
+    });
+    expect(fixture.routeBridge.evidenceRevision).toBe("1");
+
+    flushPendingNativePublications(
+      {
+        interaction: fixture.interaction,
+        onPublished: () => undefined,
+        pendingPublications,
+        routeBridge: fixture.routeBridge,
+        currentAuthority: () => ({
+          artifacts: fixture.artifacts,
+          rootEpoch: context.rootEpoch,
+          columns: context.columns,
+          rows: context.rows,
+        }),
+      },
+      context.rootEpoch,
+    );
+    expect(pendingPublications).toHaveLength(0);
+    const routed = await fixture.routeBridge.dispatchBatchAsync(
+      eventBatch(pointerEvent(1n, "press", 6, 7)),
+      [admission("1", "2")],
+    );
+    expect(routed[0]).toMatchObject({ ok: true, value: { targetId: 1n } });
+
+    fixture.routeBridge.close();
+    await fixture.routeBridge.whenClosed();
+    await fixture.interaction.close();
+  });
+
+  it("does not publish an applied motion witness after facade disposal", async () => {
+    const fixture = interactionFixture();
+    expect(fixture.routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });
+    const context = motionContext();
+    const pendingPublications: NativeFacadePendingPublication[] = [];
+    await acknowledgeFacadeCommit({
+      acknowledgement: { accepted: true, transaction: "2" },
+      applied: appliedMotionCommit("2", context, 5, 6),
+      context,
+      interaction: fixture.interaction,
+      routeBridge: fixture.routeBridge,
+      artifacts: fixture.artifacts,
+      pendingPublications,
+      kind: "motion",
+      disposed: true,
+    });
+    expect(pendingPublications).toHaveLength(0);
+    const staleMotionAdmission = fixture.routeBridge.dispatchConsumed(
+      keyEvent(1n),
+      admission("1", "2"),
+    );
+    expect(staleMotionAdmission).toMatchObject({ ok: false });
+    expect(fixture.commands).toEqual([]);
+
+    fixture.routeBridge.close();
+    await fixture.routeBridge.whenClosed();
+    await fixture.interaction.close();
+  });
+
+  it("admits contextual motion frames and carries intermediate/final values", async () => {
     const fixture = motionFixture();
     await fixture.bridge.start();
     fixture.update();
@@ -303,6 +658,12 @@ describe("native facade motion integration", () => {
     });
     expect(fixture.session.sampledOpacity).toEqual(["0", "500", "1000"]);
     expect(fixture.session.frameTransactions).toEqual(["3", "4", "5"]);
+    const motionContexts = fixture.session.motionContexts;
+    expect(motionContexts).toHaveLength(3);
+    expect(motionContexts[0]).not.toHaveProperty("fullFrame");
+    expect(motionContexts[0]).not.toHaveProperty("recoveryOfTransaction");
+    expect(motionContexts.at(-1)).not.toHaveProperty("fullFrame");
+    expect(motionContexts.at(-1)).not.toHaveProperty("recoveryOfTransaction");
     expect(fixture.session.commits).toHaveLength(5);
     await fixture.bridge.dispose();
   });
