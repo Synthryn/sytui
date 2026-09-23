@@ -18,6 +18,7 @@ class MotionNativeSession extends FakeNativeSession {
   readonly cancellations: string[] = [];
   readonly sampledOpacity: string[] = [];
   readonly committedOpacity: string[] = [];
+  readonly motionContexts: NativeCommitContext[] = [];
   holdMotion = false;
   pollLimit = Number.POSITIVE_INFINITY;
   pauseAfterIntermediate = false;
@@ -25,6 +26,7 @@ class MotionNativeSession extends FakeNativeSession {
   failMotionCommit = false;
   readonly #frames = new Map<string, NativeMotionFrame>();
   readonly #polled = new Set<string>();
+  #currentCommitContext: NativeCommitContext | undefined;
   #generation = 0;
 
   override commit(bytes: Uint8Array) {
@@ -38,6 +40,7 @@ class MotionNativeSession extends FakeNativeSession {
 
   override commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
     this.recordStyles(bytes);
+    this.#currentCommitContext = context;
     return super.commitWithContext(bytes, context);
   }
 
@@ -117,6 +120,8 @@ class MotionNativeSession extends FakeNativeSession {
   ): NativeMotionCommitAcknowledgement {
     if (accepted) {
       this.frameTransactions.push(transaction);
+      if (this.#currentCommitContext !== undefined)
+        this.motionContexts.push(this.#currentCommitContext);
       const frame = this.#frames.get(sequence);
       const value = frame?.values[0];
       if (value?.raw !== null && value?.raw !== undefined) this.sampledOpacity.push(value.raw);
@@ -284,7 +289,7 @@ function lifecycleReplacementFixture() {
 }
 
 describe("native facade motion integration", () => {
-  it("uses the default native authoring adapter and carries intermediate/final frames", async () => {
+  it("admits contextual motion frames and carries intermediate/final values", async () => {
     const fixture = motionFixture();
     await fixture.bridge.start();
     fixture.update();
@@ -303,6 +308,12 @@ describe("native facade motion integration", () => {
     });
     expect(fixture.session.sampledOpacity).toEqual(["0", "500", "1000"]);
     expect(fixture.session.frameTransactions).toEqual(["3", "4", "5"]);
+    const motionContexts = fixture.session.motionContexts;
+    expect(motionContexts).toHaveLength(3);
+    expect(motionContexts[0]).not.toHaveProperty("fullFrame");
+    expect(motionContexts[0]).not.toHaveProperty("recoveryOfTransaction");
+    expect(motionContexts.at(-1)).not.toHaveProperty("fullFrame");
+    expect(motionContexts.at(-1)).not.toHaveProperty("recoveryOfTransaction");
     expect(fixture.session.commits).toHaveLength(5);
     await fixture.bridge.dispose();
   });

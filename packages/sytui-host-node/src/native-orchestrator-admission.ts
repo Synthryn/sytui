@@ -4,6 +4,7 @@ import type {
   NativeCommitSubmission,
   NativeSemanticEvent,
 } from "./native.ts";
+import type { NativeCommitAdmissionKind } from "./native-orchestrator-contract.ts";
 import type { NativeRecoveryFence, NativeRecoveryFenceToken } from "./native-recovery-fence.ts";
 import type { NativeSliceCommitRecovery, NativeSliceCommitSubmission } from "./native-scheduler.ts";
 import {
@@ -69,6 +70,7 @@ export interface NativeOrchestratorAdmissionOptions<TReason> {
         acknowledgement: NativeCommitAcknowledgement,
         submission?: NativeSliceCommitSubmission,
         recoveryFor?: string,
+        kind?: NativeCommitAdmissionKind,
       ) => void)
     | undefined;
   readonly onCommitFailure:
@@ -92,6 +94,7 @@ export interface NativeOrchestratorAdmissionOptions<TReason> {
 interface NativeAdmission<TReason> {
   readonly acknowledgement: NativeCommitAcknowledgement;
   readonly reason: TReason;
+  readonly kind: NativeCommitAdmissionKind;
   readonly submission?: NativeCommitSubmission | Uint8Array;
   readonly retainedGraphBytes: number;
 }
@@ -144,6 +147,7 @@ export class NativeOrchestratorAdmission<TReason> {
     reason: TReason,
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
+    kind: NativeCommitAdmissionKind = "reconciliation",
   ): void {
     if (!acknowledgement.accepted) {
       const error = new NativeCommitAdmissionError(
@@ -160,7 +164,7 @@ export class NativeOrchestratorAdmission<TReason> {
       this.#recordRecoveryAdmission(acknowledgement, submission, recoveryFor);
       return;
     }
-    this.#recordStandardAdmission(acknowledgement, reason, submission);
+    this.#recordStandardAdmission(acknowledgement, reason, submission, kind);
   }
 
   handleCommitFailure(
@@ -338,17 +342,19 @@ export class NativeOrchestratorAdmission<TReason> {
       Object.freeze({
         acknowledgement,
         reason: existing.reason,
+        kind: existing.kind,
         ...(recoveredSubmission === undefined ? {} : { submission: recoveredSubmission }),
         retainedGraphBytes: entryGraphBytes,
       }),
     );
-    this.#notifyAdmission(acknowledgement, recoveredSubmission, recoveryFor);
+    this.#notifyAdmission(acknowledgement, recoveredSubmission, recoveryFor, existing.kind);
   }
 
   #recordStandardAdmission(
     acknowledgement: NativeCommitAcknowledgement,
     reason: TReason,
     submission: NativeSliceCommitSubmission | undefined,
+    kind: NativeCommitAdmissionKind,
   ): void {
     const transaction = acknowledgement.transaction;
     const existing = this.#admittedCommits.get(transaction);
@@ -372,6 +378,7 @@ export class NativeOrchestratorAdmission<TReason> {
         Object.freeze({
           acknowledgement,
           reason: existing.reason,
+          kind: existing.kind,
           ...(retainedSubmission === undefined ? {} : { submission: retainedSubmission }),
           retainedGraphBytes: this.#replaceAdmissionGraph(existing, retainedSubmission),
         }),
@@ -405,22 +412,24 @@ export class NativeOrchestratorAdmission<TReason> {
       Object.freeze({
         acknowledgement,
         reason: reasonSnapshot.value,
+        kind,
         ...(retainedSubmission === undefined ? {} : { submission: retainedSubmission }),
         retainedGraphBytes,
       }),
     );
-    this.#notifyAdmission(acknowledgement, retainedSubmission);
+    this.#notifyAdmission(acknowledgement, retainedSubmission, undefined, kind);
   }
 
   #notifyAdmission(
     acknowledgement: NativeCommitAcknowledgement,
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
+    kind: NativeCommitAdmissionKind = "reconciliation",
   ): void {
     try {
       const exposedSubmission =
         submission === undefined ? undefined : cloneNativeCommitSubmission(submission);
-      this.#onCommitAdmitted?.(acknowledgement, exposedSubmission, recoveryFor);
+      this.#onCommitAdmitted?.(acknowledgement, exposedSubmission, recoveryFor, kind);
     } catch (error: unknown) {
       const failure = new NativeCommitAdmissionObserverError(error);
       this.#scheduleFatalDisposal(failure);

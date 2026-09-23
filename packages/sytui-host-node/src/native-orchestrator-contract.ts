@@ -67,6 +67,8 @@ export type NativeOrchestratorReconcileReason =
   | Readonly<{ readonly kind: "source"; readonly commit: NativeOrchestratorSourceCommit }>
   | Readonly<{ readonly kind: "native"; readonly events: readonly unknown[] }>;
 
+export type NativeCommitAdmissionKind = "reconciliation" | "motion";
+
 export interface NativeOrchestratorReconciler {
   reconcile(
     reason: NativeOrchestratorReconcileReason,
@@ -115,6 +117,7 @@ export interface NativeOrchestratorOptions {
     acknowledgement: NativeCommitAcknowledgement,
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
+    kind?: NativeCommitAdmissionKind,
   ) => void;
   /**
    * Settles an admitted mutation when native output fails before its event.

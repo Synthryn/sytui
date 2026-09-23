@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import type { NativeMotionValue, NativeSessionHandle } from "../src/index.ts";
+import type {
+  NativeCommitAdmissionKind,
+  NativeCommitContext,
+  NativeCommitSubmission,
+  NativeMotionValue,
+  NativeSessionHandle,
+} from "../src/index.ts";
 import type { NativeMotionCancelIntent, NativeMotionStartIntent, SliceHandle } from "@sytui/jsx";
 import { NativeMotionOrchestrator } from "../src/native-motion-orchestrator.ts";
 
@@ -123,6 +129,78 @@ function motionSession(cancellations: string[]): NativeSessionHandle {
 }
 
 describe("native lifecycle motion ownership", () => {
+  it("refreshes the scene context and excludes one-shot recovery flags", () => {
+    const initialContext: NativeCommitContext = {
+      sessionGeneration: "1",
+      sceneRevision: "3",
+      rootEpoch: "3",
+      columns: 80,
+      rows: 40,
+      frame: "root-frame-3",
+      targetBindings: [{ publicNode: "11", nativeNode: "22", generation: "1" }],
+      fullFrame: true,
+      recoveryOfTransaction: "9",
+    };
+    const updatedContext: NativeCommitContext = {
+      sessionGeneration: "1",
+      sceneRevision: "4",
+      rootEpoch: "4",
+      columns: 80,
+      rows: 40,
+      frame: "root-frame-4",
+      targetBindings: [{ publicNode: "11", nativeNode: "23", generation: "2" }],
+    };
+    let currentContext = initialContext;
+    const submissions: Array<NativeCommitSubmission | Uint8Array> = [];
+    const admissions: NativeCommitAdmissionKind[] = [];
+    let transaction = 0n;
+    const orchestrator = new NativeMotionOrchestrator({
+      session: motionSession([]),
+      allocator: { allocate: () => ++transaction },
+      scheduleWake: () => () => undefined,
+      isClosed: () => false,
+      commit: (current) => {
+        submissions.push(current);
+        return {
+          accepted: true,
+          transaction: String(submissions.length),
+          queued: 1,
+          woke: true,
+        };
+      },
+      getCommitContext: () => currentContext,
+      recordAdmission: (_acknowledgement, _reason, current, kind) => {
+        admissions.push(kind);
+        expect(current).toEqual(submissions.at(-1));
+      },
+      assertCapacity: () => undefined,
+      onError: () => undefined,
+      onFatal: () => undefined,
+    });
+
+    orchestrator.settleIntents("1", [lifecycleStart(oldHandle)]);
+    currentContext = updatedContext;
+    orchestrator.settleIntents("2", [lifecycleStart(newHandle)]);
+
+    expect(submissions).toHaveLength(2);
+    expect(submissions[0]).toHaveProperty("bytes");
+    expect(submissions[0]).toMatchObject({
+      context: {
+        sessionGeneration: "1",
+        sceneRevision: "3",
+        rootEpoch: "3",
+        columns: 80,
+        rows: 40,
+        frame: "root-frame-3",
+        targetBindings: [{ publicNode: "11", nativeNode: "22", generation: "1" }],
+      },
+    });
+    expect(submissions[0]).not.toHaveProperty("context.fullFrame");
+    expect(submissions[0]).not.toHaveProperty("context.recoveryOfTransaction");
+    expect(submissions[1]).toMatchObject({ context: updatedContext });
+    expect(admissions).toEqual(["motion", "motion"]);
+  });
+
   it("does not let an obsolete generation cancel a replacement owner", () => {
     const cancellations: string[] = [];
     const session = motionSession(cancellations);

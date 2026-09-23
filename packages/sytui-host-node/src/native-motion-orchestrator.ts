@@ -20,6 +20,7 @@ import {
 } from "./native-motion-transaction.ts";
 import type {
   NativeMotionSettlement,
+  NativeCommitAdmissionKind,
   NativeOrchestratorReconcileReason,
 } from "./native-orchestrator-contract.ts";
 
@@ -56,6 +57,7 @@ export interface NativeMotionOrchestratorOptions {
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason,
     submission: NativeCommitSubmission | Uint8Array,
+    kind: NativeCommitAdmissionKind,
   ) => void;
   readonly assertCapacity: () => void;
   readonly onError: (error: unknown) => void;
@@ -235,13 +237,16 @@ export class NativeMotionOrchestrator {
       const submission =
         context === undefined
           ? transaction.encoded
-          : snapshotNativeCommitSubmission({ bytes: transaction.encoded, context }).submission;
+          : snapshotNativeCommitSubmission({
+              bytes: transaction.encoded,
+              context: motionCommitContext(context),
+            }).submission;
       const acknowledgement = this.#commit(submission);
       if (!acknowledgement.accepted || acknowledgement.transaction !== transaction.transaction) {
         transaction.rejected();
         throw new Error("native motion frame admission was rejected");
       }
-      this.#recordAdmission(acknowledgement, MOTION_REASON, submission);
+      this.#recordAdmission(acknowledgement, MOTION_REASON, submission, "motion");
       if (this.#isClosed()) {
         this.#frames.delete(transaction.transaction);
         transaction.cancel();
@@ -381,4 +386,11 @@ function sameHandle(first: SliceHandle, second: SliceHandle): boolean {
     first.node === second.node &&
     first.generation === second.generation
   );
+}
+
+function motionCommitContext(context: NativeCommitContext): NativeCommitContext {
+  const { fullFrame, recoveryOfTransaction, ...sceneContext } = context;
+  void fullFrame;
+  void recoveryOfTransaction;
+  return sceneContext;
 }

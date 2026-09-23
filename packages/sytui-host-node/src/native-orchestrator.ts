@@ -43,6 +43,7 @@ import {
 import { NativeMutationTransactionAllocator } from "./native-motion-transaction.ts";
 import {
   normalizeNativeOrchestratorReconcileResult,
+  type NativeCommitAdmissionKind,
   type NativeOrchestratorReconcileContext,
   type NativeOrchestratorOptions,
   type NativeOrchestratorReconcileReason,
@@ -150,8 +151,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       isClosed: () => this.#closed,
       commit: (submission) => this.#commit(submission),
       getCommitContext: () => this.#commitContext,
-      recordAdmission: (acknowledgement, reason, submission) =>
-        this.#recordCommitAdmission(acknowledgement, reason, submission),
+      recordAdmission: (acknowledgement, reason, submission, kind) =>
+        this.#recordCommitAdmission(acknowledgement, reason, submission, undefined, kind),
       assertCapacity: () => this.#admission.assertCapacity(),
       onError: (error) => this.#recordError(error),
       onFatal: (error) => this.#scheduleFatalDisposal(error),
@@ -755,9 +756,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     reason: NativeOrchestratorReconcileReason = this.#latestReason,
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
+    kind: NativeCommitAdmissionKind = "reconciliation",
   ): void {
     try {
-      this.#admission.recordCommitAdmission(acknowledgement, reason, submission, recoveryFor);
+      this.#admission.recordCommitAdmission(acknowledgement, reason, submission, recoveryFor, kind);
     } catch (error: unknown) {
       this.#scheduleFatalDisposal(error);
       throw error;

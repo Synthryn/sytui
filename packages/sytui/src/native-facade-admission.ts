@@ -14,10 +14,9 @@ interface NativeFacadeCommitAdmissionState {
 export function createNativeFacadeCommitAdmissionHandler(
   state: NativeFacadeCommitAdmissionState,
 ): NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]> {
-  return (acknowledgement, submission, recoveryFor): void => {
-    // Native motion frames are intentionally submitted as detached bytes. They
-    // have no facade scene context and must not consume an ordinary pending
-    // commit when the host reports their admission.
+  return (acknowledgement, submission, recoveryFor, kind): void => {
+    // Motion frames can carry semantic context but are not facade root commits.
+    if (kind === "motion") return;
     if (isNativeUint8Array(submission)) return;
     const registered = registerNativeFacadeCommit(
       acknowledgement.transaction,
