@@ -12,6 +12,7 @@ import {
 } from "./native-orchestrator-admission.ts";
 import type {
   NativeCommitAcknowledgement,
+  NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
@@ -121,6 +122,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #disposeOperation: Promise<void> | null = null;
   #runOperation: Promise<void> | null = null;
   #terminalFailure: unknown = null;
+  #commitContext: NativeCommitContext | undefined;
   #sourceDisposed = false;
   #reconcilerDisposed = false;
   #callbackRegistryClosed = false;
@@ -147,6 +149,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       scheduleWake: options.scheduleMotionWake,
       isClosed: () => this.#closed,
       commit: (submission) => this.#commit(submission),
+      getCommitContext: () => this.#commitContext,
       recordAdmission: (acknowledgement, reason, submission) =>
         this.#recordCommitAdmission(acknowledgement, reason, submission),
       assertCapacity: () => this.#admission.assertCapacity(),
@@ -574,6 +577,9 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     // Retain a private pre-call snapshot. Native bindings may mutate or
     // detach the bytes/context they receive while publishing a transaction.
     this.#recordCommitAdmission(acknowledgement, reason, privateSnapshot.submission);
+    this.#commitContext = isNativeUint8Array(privateSnapshot.submission)
+      ? undefined
+      : privateSnapshot.submission.context;
     this.#motion.settleIntents(acknowledgement.transaction, motionIntents);
   }
   #queueRejectedRecoverySubmission(

@@ -21,6 +21,7 @@ import {
   type SemanticEventTarget,
 } from "../src/index.ts";
 import type { NativeCommitSubmission } from "../src/native.ts";
+import type { NativeMotionFrame } from "../src/native-motion-session.ts";
 import { MAX_NATIVE_MUTATION_BATCH_BYTES } from "../src/native-recovery-snapshot.ts";
 
 const target: SemanticEventTarget = { session: 7n, node: 11n, generation: 1n };
@@ -478,6 +479,72 @@ function fakeSession(
   };
 }
 
+function requiredTestValue<Value>(value: Value | undefined, name: string): Value {
+  if (value === undefined) throw new Error(`expected ${name}`);
+  return value;
+}
+
+function motionTransactionForCommit(number: number): string {
+  return (["10", "1", "11", "2"] as const)[number - 1] ?? "invalid";
+}
+
+function motionContextSession(
+  session: NativeSessionHandle,
+  admittedContexts: NativeCommitContext[],
+): NativeSessionHandle {
+  let frame: NativeMotionFrame | undefined;
+  let active = false;
+  return {
+    ...session,
+    commitWithContext: (bytes, context) => {
+      admittedContexts.push(context);
+      return session.commit(bytes);
+    },
+    startMotion: (request) => {
+      const track = requiredTestValue(request.tracks[0], "motion track");
+      const initialFrame: NativeMotionFrame = {
+        identity: request.identity,
+        generation: "1",
+        sequence: "1",
+        timeMicros: "0",
+        phase: "active",
+        progress: 0,
+        easedProgress: 0,
+        finalFrame: false,
+        values: [{ ...track.from, property: track.property }],
+      };
+      frame = { ...initialFrame, sequence: "2", timeMicros: "1000" };
+      active = true;
+      return {
+        identity: request.identity,
+        generation: "1",
+        frame: initialFrame,
+        active: true,
+        nextWakeMicros: "1000",
+      };
+    },
+    pollMotion: () => {
+      const next = frame;
+      frame = undefined;
+      return next === undefined ? [] : [next];
+    },
+    nextMotionWake: () => null,
+    motionWakeDelayMicros: () => (active ? "1000" : null),
+    pendingMotion: () => (active ? 1 : 0),
+    commitMotionFrame: (_identity, _generation, sequence, transaction, accepted) => {
+      active = accepted && sequence === "1";
+      return {
+        accepted,
+        active,
+        cancelled: !accepted,
+        transaction,
+        nextWakeMicros: active ? "1000" : null,
+      };
+    },
+    cancelMotion: () => true,
+  };
+}
+
 describe("native orchestrator", () => {
   it("retains immutable motion intents while normalizing legacy results", () => {
     const producerSubmission = Uint8Array.of(7);
@@ -690,6 +757,72 @@ describe("native orchestrator", () => {
     expect(requiredBytesProperty(intent.from, "payload")).toEqual(Uint8Array.of(1, 2, 3));
     expect(orchestrator.lastError).toBeNull();
     expect(fixture.commits).toEqual([Uint8Array.of(7)]);
+    orchestrator.dispose();
+  });
+
+  it("preserves the current semantic context on motion-frame commits", async () => {
+    const source = new FakeSource();
+    const fixture = fakeSession({ transactionForCommit: motionTransactionForCommit });
+    const initialContext: NativeCommitContext = {
+      sessionGeneration: "1",
+      sceneRevision: "3",
+      rootEpoch: "3",
+      columns: 80,
+      rows: 40,
+      targetBindings: [{ publicNode: "11", nativeNode: "22", generation: "1" }],
+    };
+    const updatedContext: NativeCommitContext = {
+      sessionGeneration: "1",
+      sceneRevision: "4",
+      rootEpoch: "4",
+      columns: 80,
+      rows: 40,
+      targetBindings: [{ publicNode: "11", nativeNode: "23", generation: "2" }],
+    };
+    const reconciledContexts = [initialContext, updatedContext];
+    const reconciledBytes = [Uint8Array.of(7), Uint8Array.of(8)];
+    const motionStart = mutableMotionStartFixture().intent;
+    const motionIntent: NativeMotionStartIntent = {
+      ...motionStart,
+      from: new Map([["opacity", { kind: "integer", value: 0n }]]),
+      to: new Map([["opacity", { kind: "integer", value: 255n }]]),
+    };
+    const admittedContexts: NativeCommitContext[] = [];
+    const session = motionContextSession(fixture.session, admittedContexts);
+    const reconciledIntents = [[motionIntent], [] as NativeMotionStartIntent[]];
+    let motionWake: (() => void) | undefined;
+    const orchestrator = createNativeOrchestrator({
+      source,
+      session,
+      scheduleMotionWake: (_delay, task) => {
+        motionWake = task;
+        return () => (motionWake = undefined);
+      },
+      reconciler: {
+        reconcile: () => ({
+          submission: {
+            bytes: requiredTestValue(reconciledBytes.shift(), "reconciliation bytes"),
+            context: requiredTestValue(reconciledContexts.shift(), "reconciliation context"),
+          },
+          motionIntents: requiredTestValue(reconciledIntents.shift(), "motion intents"),
+        }),
+        dispose: () => undefined,
+      },
+    });
+
+    await orchestrator.flush();
+    source.emit(1n);
+    await orchestrator.flush();
+    requiredTestValue(motionWake, "motion wake")();
+
+    expect(admittedContexts).toEqual([
+      initialContext,
+      initialContext,
+      updatedContext,
+      updatedContext,
+    ]);
+    expect(admittedContexts[1]).not.toBe(admittedContexts[0]);
+    expect(admittedContexts[3]).not.toBe(admittedContexts[2]);
     orchestrator.dispose();
   });
 
