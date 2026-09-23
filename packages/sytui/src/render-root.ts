@@ -51,7 +51,7 @@ function retainNativeHitRegions(
   if (previous.hitRegions.length === 0) return artifacts;
   // A responsive render can introduce controls that are absent from the last
   // native frame; retaining that frame would make those controls unreachable.
-  if (!sameTargetIds(artifacts, previous)) return artifacts;
+  if (!sameTargets(artifacts, previous)) return artifacts;
   const targetIds = new Set(artifacts.targets.map((target) => target.nodeId.toString(10)));
   const hitRegions = previous.hitRegions.filter(
     (region) =>
@@ -61,13 +61,13 @@ function retainNativeHitRegions(
   return Object.freeze({ ...artifacts, hitRegions: Object.freeze(hitRegions) });
 }
 
-function sameTargetIds(
+function sameTargets(
   left: InputInteractionArtifactSnapshot,
   right: InputInteractionArtifactSnapshot,
 ): boolean {
   if (left.targets.length !== right.targets.length) return false;
-  const rightIds = new Set(right.targets.map((target) => target.nodeId.toString(10)));
-  return left.targets.every((target) => rightIds.has(target.nodeId.toString(10)));
+  const rightParents = new Map(right.targets.map((target) => [target.nodeId, target.parentId]));
+  return left.targets.every((target) => rightParents.get(target.nodeId) === target.parentId);
 }
 
 function mergeApplicationKeymap(
