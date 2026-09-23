@@ -147,9 +147,10 @@ export function adaptPublicFailure(value: unknown): SytuiAppError | AggregateErr
   };
   try {
     const adapted = adaptFailure(value, state, 0);
-    return state.omitted && isAggregateError(adapted)
-      ? appendAggregateOmission(adapted, state.omittedMembers)
-      : adapted;
+    if (state.omitted && isAggregateError(adapted)) {
+      return appendAggregateOmission(adapted, state.omittedMembers);
+    }
+    return onlyRepeatedCellOpacityError(adapted) ?? adapted;
   } catch {
     // A hostile error object can throw while exposing a getter or proxy trap.
     // Redaction must fail closed even when inspection itself fails.
@@ -336,6 +337,32 @@ function readCellOpacityError(value: unknown): SytuiAppError | null {
     remedy: CELL_OPACITY_UNSUPPORTED_REMEDY,
     cause: message,
   });
+}
+
+function onlyRepeatedCellOpacityError(
+  value: unknown,
+  first: SytuiAppError | null = null,
+  depth = 0,
+): SytuiAppError | null {
+  if (depth > MAX_PUBLIC_ERROR_DEPTH) return null;
+  if (isOwnedSytuiAppError(value)) {
+    if (value.code !== CELL_OPACITY_UNSUPPORTED_CODE) return null;
+    if (first !== null && (first.message !== value.message || first.remedy !== value.remedy)) {
+      return null;
+    }
+    return first ?? value;
+  }
+  if (!isAggregateError(value)) return null;
+  const members = readAggregateMembers(value, MAX_PUBLIC_AGGREGATE_ERRORS);
+  if (!members.valid || members.total !== members.values.length || members.values.length === 0) {
+    return null;
+  }
+  let result = first;
+  for (const member of members.values) {
+    result = onlyRepeatedCellOpacityError(member, result, depth + 1);
+    if (result === null) return null;
+  }
+  return result;
 }
 
 function adaptAggregateError(
