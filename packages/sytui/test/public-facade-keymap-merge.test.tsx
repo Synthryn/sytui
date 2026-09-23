@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { UIActionContext } from "@sytui/jsx";
 import { createApp, staticSource, type SytuiKeymapCommandSpec } from "../src/index.ts";
+import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import {
   appOptions,
   responsiveSessionAction,
@@ -11,6 +12,7 @@ import {
   TestInput,
   TestOutput,
 } from "./public-facade-fixtures.tsx";
+import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 
 const restrictedKeymapCases: readonly (readonly [string, Partial<SytuiKeymapCommandSpec>])[] = [
   ["focus scope", { focusScopeId: "editor" }],
@@ -23,6 +25,40 @@ const restrictedKeymapCases: readonly (readonly [string, Partial<SytuiKeymapComm
 ];
 
 describe("public facade keymap and scene command merging", () => {
+  it("routes a global keyboard action with focused-node context", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const input = new TestInput();
+    const contexts: UIActionContext[] = [];
+    const app = createApp({
+      ...appOptions(input, new TestOutput(), { nativeSession: session }),
+      actions: {
+        "app.quit": (context): void => {
+          contexts.push(context);
+        },
+      },
+      keymap: [{ id: "app.quit", title: "quit app", source: "application", keys: "q" }],
+      source: staticSource(responsiveSessionAction()),
+    });
+
+    await app.start();
+    const focusedNodeId = String(app.interaction.snapshot.focusedNodeId);
+    const key = { key: "q", modifiers: [], routeGeneration: "1", type: "key" as const };
+    await expect(app.interaction.dispatchAsync(key)).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(contexts).toEqual([
+      expect.objectContaining({
+        commandId: "app.quit",
+        inputRoute: "keyboard",
+        nodeId: focusedNodeId,
+      }),
+    ]);
+    await app.close();
+    session.dispose();
+  });
+
   it("merges a responsive action text with an authored keymap command", async () => {
     const input = new TestInput();
     const output = new TestOutput();
