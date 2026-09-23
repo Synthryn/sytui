@@ -683,6 +683,8 @@ function assertPtyResult(scenario, result) {
   assert.equal(result.status, 0, output);
 
   assert.match(visible, /sytui pty smoke/u);
+  assert.match(visible, /keyboard enter/u);
+  assert.match(visible, /input keyboard/u);
   assert.match(visible, /viewport 80x24/u);
   assert.match(visible, /resize 40x8/u);
   assert.match(visible, /resize 20x30/u);
@@ -1282,7 +1284,6 @@ function expectScript(scenario, resizePipe) {
     `expect -re {${expectAnsiVisibleText("viewport 40x8")}}`,
     `expect -exact ${tclWord(FRAME_END)}`,
     'send -- "\\r"',
-    `expect -re {${expectAnsiVisibleText("keyboard enter")}}`,
     `expect -exact ${tclWord(FRAME_END)}`,
     ...resizeCommand(20, 30),
     `expect -re {${expectAnsiVisibleText("viewport 20x30")}}`,
