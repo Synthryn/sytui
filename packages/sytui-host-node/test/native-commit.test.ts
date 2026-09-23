@@ -30,7 +30,7 @@ describe("native applied commit validation", () => {
       rootEpoch: "1",
       columns: 1,
       rows: 1,
-      get sceneRevision() {
+      get sceneRevision(): string {
         getterCalls += 1;
         throw marker;
       },

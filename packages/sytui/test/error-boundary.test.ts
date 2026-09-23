@@ -181,14 +181,14 @@ describe("public error boundary", () => {
     const adapted = adaptPublicFailure(source);
 
     expect(adapted).not.toBe(source);
-    expect(isSytuiError(adapted)).toBe(true);
-    expect(adapted).toMatchObject({
+    const publicError = requirePublicError(adapted);
+    expect(publicError).toMatchObject({
       code: "SYTUI_APP_FAILURE",
       message: "unexpected application failure",
     });
-    expect(adapted.code).not.toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
-    expect(adapted.cause).toBeUndefined();
-    expect(JSON.stringify(adapted)).not.toContain(markerText);
+    expect(publicError.code).not.toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    expect(publicError.cause).toBeUndefined();
+    expect(JSON.stringify(publicError)).not.toContain(markerText);
   });
 
   it("preserves opacity aggregates whose matching errors have distinct causes", () => {
