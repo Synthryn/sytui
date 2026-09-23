@@ -897,7 +897,7 @@ export function runPackCheck(
   let extensionHostRuntimeRoot;
   let extensionHostRuntimeRootSetupStarted = false;
   try {
-    if (target.manifest.name === "@sytui/extension-host") {
+    if (target.manifest.name === "@sytui/extension-host" || target.manifest.name === "sytui") {
       extensionHostRuntimeRootSetupStarted = true;
       extensionHostRuntimeRoot = createExtensionHostRuntimeRoot(temporaryDirectory);
     }
