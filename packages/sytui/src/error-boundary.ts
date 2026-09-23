@@ -7,7 +7,10 @@ import {
   type NativeLoaderErrorCode,
   type TerminalAppError,
 } from "@sytui/host-node";
-import { isOwnedNativeCellOpacityError } from "@sytui/host-node/_private/native-cell-opacity-error";
+import {
+  isOwnedNativeCellOpacityError,
+  nativeCellOpacityOrigin,
+} from "@sytui/host-node/_private/native-cell-opacity-error";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
 import {
   adaptAppSnapshot,
@@ -36,6 +39,7 @@ export type {
 const PUBLIC_FAILURE_CODE = "SYTUI_APP_FAILURE";
 const PUBLIC_FAILURE_REMEDY = "review the application error and try again";
 const CELL_OPACITY_UNSUPPORTED_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
+const CELL_OPACITY_NATIVE_ORIGINS = new WeakMap<SytuiAppError, symbol>();
 const PUBLIC_AGGREGATE_MESSAGE = "SyTUI operation failed";
 const MAX_PUBLIC_AGGREGATE_ERRORS = 16;
 const MAX_PUBLIC_ERROR_DEPTH = 8;
@@ -325,12 +329,16 @@ function adaptFailure(
 
 function readCellOpacityError(value: unknown): SytuiAppError | null {
   if (!isOwnedNativeCellOpacityError(value)) return null;
-  return new SytuiAppError({
+  const origin = nativeCellOpacityOrigin(value);
+  if (origin === null) return null;
+  const error = new SytuiAppError({
     code: value.code,
     message: value.message,
     remedy: value.remedy,
     cause: value,
   });
+  CELL_OPACITY_NATIVE_ORIGINS.set(error, origin);
+  return error;
 }
 
 function onlyRepeatedCellOpacityError(
@@ -341,7 +349,11 @@ function onlyRepeatedCellOpacityError(
   if (depth > MAX_PUBLIC_ERROR_DEPTH) return null;
   if (isOwnedSytuiAppError(value)) {
     if (value.code !== CELL_OPACITY_UNSUPPORTED_CODE) return null;
-    if (first !== null && (first.message !== value.message || first.remedy !== value.remedy)) {
+    const origin = CELL_OPACITY_NATIVE_ORIGINS.get(value);
+    if (
+      origin === undefined ||
+      (first !== null && CELL_OPACITY_NATIVE_ORIGINS.get(first) !== origin)
+    ) {
       return null;
     }
     return first ?? value;
@@ -466,12 +478,15 @@ function adaptSerializedPublicError(value: unknown): SytuiAppError | null {
     const message = value.message;
     const remedy = value.remedy;
     const cause = value.cause;
-    return new SytuiAppError({
+    const adapted = new SytuiAppError({
       code,
       message,
       remedy,
       ...(cause === undefined ? {} : { cause }),
     });
+    const origin = CELL_OPACITY_NATIVE_ORIGINS.get(value);
+    if (origin !== undefined) CELL_OPACITY_NATIVE_ORIGINS.set(adapted, origin);
+    return adapted;
   } catch {
     return null;
   }

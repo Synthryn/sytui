@@ -51,6 +51,7 @@ import type {
 } from "./native-session-types.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
 import { nativeCellOpacityCall } from "./native-cell-opacity-error.ts";
+import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -178,37 +179,38 @@ function nativeOptionalContextCommit(
     commitWithContext: guardedNativeMethod<
       [Uint8Array, NativeCommitContext],
       NativeCommitAcknowledgement
-    >(receiverGuard, (bytes, context) =>
-      nativeCommitAcknowledgement(
+    >(receiverGuard, (bytes, context) => {
+      const snapshot = cloneNativeCommitContext(context);
+      return nativeCommitAcknowledgement(
         nativeCellOpacityCall(() =>
           commitWithContext.call(
             value,
             bytes,
-            context.sessionGeneration,
-            context.sceneRevision,
-            context.rootEpoch,
-            context.columns,
-            context.rows,
-            context.targetBindings,
-            context.frame,
-            context.overlays,
-            context.colorDepth,
-            context.noColor,
-            context.profile,
-            context.unicodeProfile,
-            context.capabilitySnapshot,
-            context.styleStates,
-            context.selection,
-            context.reducedMotion,
-            context.modes,
-            context.fullFrame,
-            context.recoveryOfTransaction,
+            snapshot.sessionGeneration,
+            snapshot.sceneRevision,
+            snapshot.rootEpoch,
+            snapshot.columns,
+            snapshot.rows,
+            snapshot.targetBindings,
+            snapshot.frame,
+            snapshot.overlays,
+            snapshot.colorDepth,
+            snapshot.noColor,
+            snapshot.profile,
+            snapshot.unicodeProfile,
+            snapshot.capabilitySnapshot,
+            snapshot.styleStates,
+            snapshot.selection,
+            snapshot.reducedMotion,
+            snapshot.modes,
+            snapshot.fullFrame,
+            snapshot.recoveryOfTransaction,
           ),
         ),
         artifactPath,
         invalidArtifact,
-      ),
-    ),
+      );
+    }),
   };
 }
 

@@ -135,6 +135,15 @@ impl GraphicsFramePlan {
         for placement in &self.placements {
             self.validate_placement(placement)?;
         }
+        if self
+            .opacity_raster_coverage
+            .keys()
+            .any(|order| !self.has_opacity_raster_coverage(*order))
+        {
+            return Err(GraphicsFramePlanError::stale(
+                "graphics frame opacity coverage has no visible raster placement",
+            ));
+        }
         for damage in &self.damage {
             validate_rect(*damage, "graphics frame damage")?;
         }

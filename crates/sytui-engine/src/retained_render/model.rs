@@ -17,6 +17,7 @@ pub(super) struct RasterizedContext {
     pub(super) source_order: usize,
     pub(super) z_index: i32,
     pub(super) visible: Option<PaintRect>,
+    pub(super) opacity_orders: Vec<u64>,
     pub(super) surface: RgbaSurface,
 }
 

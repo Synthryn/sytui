@@ -212,6 +212,8 @@ impl Engine {
         columns: u16,
         profile: crate::UnicodeProfile,
     ) -> EngineResult<AnsiFrame> {
+        crate::frame_pipeline::validate_cell_opacity(&self.state, None, None, true)
+            .map_err(|error| EngineError::invalid_input(error.to_string()))?;
         render::render(&self.state, columns, profile)
     }
 
@@ -237,17 +239,21 @@ impl Engine {
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        self.commit_frame_with_options_mode(&options, true)
+        self.commit_frame_with_options_mode(&options, None)
     }
 
     fn commit_frame_with_options_mode(
         &mut self,
         options: &FramePipelineOptions,
-        cell_only: bool,
+        graphics: Option<&GraphicsFramePlan>,
     ) -> Result<CommittedFrame, FramePipelineError> {
-        if cell_only {
-            crate::frame_pipeline::validate_cell_opacity(&self.state)?;
-        }
+        let layout = self.state.current_layout_for_columns(options.columns);
+        crate::frame_pipeline::validate_cell_opacity(
+            &self.state,
+            layout.as_ref(),
+            graphics,
+            false,
+        )?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
@@ -373,9 +379,12 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
-        if graphics.is_cell_only_fallback() || graphics.resources().is_empty() {
-            crate::frame_pipeline::validate_cell_opacity(&self.state)?;
-        }
+        crate::frame_pipeline::validate_cell_opacity(
+            &self.state,
+            Some(&layout),
+            Some(&graphics),
+            false,
+        )?;
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
@@ -455,9 +464,8 @@ impl Engine {
                 "manual graphics frame requires the current retained layout",
             )));
         }
-        let cell_only = graphics.is_cell_only_fallback() || graphics.resources().is_empty();
         let frame =
-            self.commit_frame_with_options_mode(&options, cell_only)?.with_graphics(graphics);
+            self.commit_frame_with_options_mode(&options, Some(&graphics))?.with_graphics(graphics);
         self.state.last_graphics = Some(frame.graphics().clone());
         Ok(frame)
     }
