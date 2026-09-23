@@ -80,9 +80,6 @@ const DIAGNOSTIC_TEXT = Object.freeze({
   },
 });
 export const UNMATCHED_VARIANT_REASON = "No matching StyleIR variant contract exists.";
-export const OPACITY_MIXED_ROUTE_REASON =
-  "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback.";
-
 const CANONICAL_OPACITY_TOKEN = /^\.opacity-(\d+)$/u;
 const CANONICAL_GAP_ENTRY = /^\.gap-0(?: \/ \.gap-\*)?$/u;
 const CANONICAL_BG_OPACITY_ENTRY = /^\.bg-opacity-\d+$/u;
@@ -286,17 +283,6 @@ function routeForClassification(classification) {
   }
 }
 
-function routeForMapping(classification, property) {
-  if (classification === "approximated-cell-fallback" && property === "opacity") {
-    return {
-      cell: "cell-fallback",
-      rich: "paintir",
-      reason: OPACITY_MIXED_ROUTE_REASON,
-    };
-  }
-  return routeForClassification(classification);
-}
-
 function canonicalOpacityPercent(source) {
   const match =
     typeof source?.label === "string" ? CANONICAL_OPACITY_TOKEN.exec(source.label) : null;
@@ -462,10 +448,17 @@ export function expectedCatalogMapping(entry) {
   if (entry.cellOutcome === "direct" && entry.richOutcome === "cell") {
     return { classification: "exact-cell", route: routeForClassification("exact-cell") };
   }
+  if (
+    entry.cellOutcome === "unsupported" &&
+    entry.richOutcome === "composited-media" &&
+    entry.capability === "composited-media"
+  ) {
+    return { classification: "exact-rich", route: routeForClassification("exact-rich") };
+  }
   if (entry.cellOutcome === "approximation") {
     return {
       classification: "approximated-cell-fallback",
-      route: routeForMapping("approximated-cell-fallback", entry.name),
+      route: routeForClassification("approximated-cell-fallback"),
     };
   }
   if (entry.cellOutcome === "unsupported" && entry.richOutcome === "paintir") {
@@ -619,7 +612,7 @@ function validateRouteForClassification(errors, classification, route, path, pro
   const expected =
     propertyOrRoute !== null && typeof propertyOrRoute === "object"
       ? propertyOrRoute
-      : routeForMapping(classification, propertyOrRoute);
+      : routeForClassification(classification);
   if (route?.cell !== expected.cell || route?.rich !== expected.rich) {
     if (classification === "unsupported") {
       errors.push(`${path} unsupported mappings must diagnose both routes`);
@@ -958,7 +951,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.14") errors.push("revision must be 0.14");
+  if (manifest.revision !== "0.15") errors.push("revision must be 0.15");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

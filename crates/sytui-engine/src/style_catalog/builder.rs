@@ -291,6 +291,7 @@ pub(super) fn capability_for(name: &str) -> StyleCapabilityRequirement {
         "color" | "background-color" | "border-color" | "outline-color" | "caret-color"
         | "cursor-color" => StyleCapabilityRequirement::TrueColor,
         "hover" => StyleCapabilityRequirement::Mouse,
+        "opacity" => StyleCapabilityRequirement::CompositedMedia,
         _ => StyleCapabilityRequirement::None,
     }
 }
@@ -338,6 +339,9 @@ pub(super) fn supported_reason_code(
         ("opacity", StyleFallbackCategory::EnhancedCell) => {
             StylePaintReasonCode::OpacityCellApproximation
         }
+        ("opacity", StyleFallbackCategory::CompositedMedia) => {
+            StylePaintReasonCode::OpacityCellUnsupported
+        }
         ("font-style" | "text-decoration", StyleFallbackCategory::EnhancedCell) => {
             StylePaintReasonCode::TextCellApproximation
         }
@@ -364,7 +368,9 @@ pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory
     let specific = match name {
         "background-gradient" => Some("samples or quantizes the gradient to cell colors"),
         "box-shadow" => Some("uses a hard or stepped shadow and omits unsupported blur"),
-        "opacity" => Some("preblends or quantizes alpha against the owned cell backdrop"),
+        "opacity" => Some(
+            "requires a PaintIR compositor; ANSI cells reject opacity below 100% because the terminal-owned default backdrop may be unknown",
+        ),
         "transform" => Some("preserves the layout box and omits non-cell geometric transforms"),
         name if name == "outline-width" || name == "outline-color" => {
             Some("uses the terminal border and focus-ring glyph approximation")

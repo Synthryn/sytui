@@ -8,9 +8,9 @@ import {
   MANIFEST_PATH,
   NATIVE_MOTION_AUTHORING_CAPABILITY,
   STYLE_CATALOG_PATH,
+  expectedCatalogMapping,
   expectedVariantMapping,
   matchVariantCatalogVariant,
-  OPACITY_MIXED_ROUTE_REASON,
   sha256,
   validateMapping,
 } from "./validate-tailwind-terminal-mapping.mjs";
@@ -126,24 +126,24 @@ void test("reconciles the committed mapping from the current inventory without d
 void test("keeps generated classification totals exact", () => {
   assert.deepEqual(classificationCounts(manifest.entries), {
     "exact-cell": 536,
-    "exact-rich": 0,
-    "approximated-cell-fallback": 13,
+    "exact-rich": 5,
+    "approximated-cell-fallback": 8,
     "semantic-only": 0,
     "conditional-native": 18,
     unsupported: 1000,
   });
   assert.deepEqual(classificationCounts(manifest.utilityNamespaces), {
     "exact-cell": 32,
-    "exact-rich": 0,
-    "approximated-cell-fallback": 1,
+    "exact-rich": 1,
+    "approximated-cell-fallback": 0,
     "semantic-only": 0,
     "conditional-native": 4,
     unsupported: 560,
   });
   assert.deepEqual(classificationCounts(manifest.styleProperties), {
     "exact-cell": 24,
-    "exact-rich": 0,
-    "approximated-cell-fallback": 2,
+    "exact-rich": 1,
+    "approximated-cell-fallback": 1,
     "semantic-only": 33,
     "conditional-native": 4,
     unsupported: 364,
@@ -451,18 +451,34 @@ void test("maps canonical gap-zero entries to the retained gap route", () => {
   }
 });
 
-void test("maps non-identity opacity tokens to retained rich paint plus explicit fallback", () => {
+void test("maps non-identity opacity tokens only to the composited PaintIR route", () => {
   for (const label of [".opacity-0", ".opacity-10", ".opacity-25", ".opacity-50", ".opacity-75"]) {
     const entry = manifest.entries.find((candidate) => candidate.label === label);
     assert.ok(entry, label);
     assert.equal(entry.property, "opacity", label);
-    assert.equal(entry.classification, "approximated-cell-fallback", label);
+    assert.equal(entry.classification, "exact-rich", label);
     assert.deepEqual(entry.route, {
-      cell: "cell-fallback",
+      cell: "diagnostic",
       rich: "paintir",
-      reason: OPACITY_MIXED_ROUTE_REASON,
+      reason: "StyleIR retains this namespace as a typed PaintIR intent.",
     });
   }
+});
+
+void test("classifies the canonical opacity entry as composited-media only", () => {
+  const entry = catalog.entries.find((candidate) => candidate.name === "opacity");
+  assert.ok(entry);
+  assert.equal(entry.capability, "composited-media");
+  assert.equal(entry.cellOutcome, "unsupported");
+  assert.equal(entry.richOutcome, "composited-media");
+  assert.deepEqual(expectedCatalogMapping(entry), {
+    classification: "exact-rich",
+    route: {
+      cell: "diagnostic",
+      rich: "paintir",
+      reason: "StyleIR retains this namespace as a typed PaintIR intent.",
+    },
+  });
 });
 
 void test("maps opacity-100 to an exact no-op route", () => {

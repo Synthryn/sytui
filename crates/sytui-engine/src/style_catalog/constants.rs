@@ -2,14 +2,14 @@ use super::Revision;
 
 /// The catalog contract revision. This is independent from the registry wire
 /// revision so catalog metadata can evolve without changing value encoding.
-pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 10);
+pub const CURRENT_STYLE_CATALOG_REVISION: Revision = Revision::new(0, 11);
 
 /// Number of rows in the checked-in `StyleIR` catalog.
 pub const STYLE_CATALOG_ENTRY_COUNT: usize = 194;
 
 /// SHA-256 digest of the checked-in `StyleIR` catalog manifest.
 pub const STYLE_CATALOG_MANIFEST_DIGEST: &str =
-    "2fa31814e5da620441811bb2cd33f88f11cc94da5531abf45d3ea59c63310942";
+    "6705dfd5ee3f1dcc6611fea49cc5327bcab1a23503266ddaedf5db2659df1d6d";
 
 /// Immutable compatibility lock for canonical catalog IDs and names.
 pub const STYLE_CATALOG_ID_NAME_LOCK: &[(u32, &str)] = &[

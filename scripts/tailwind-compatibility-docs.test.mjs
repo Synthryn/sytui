@@ -32,15 +32,22 @@ void test("renders the compatibility page from the current contract and mapping"
   assert.match(document, /`SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u);
   assert.match(
     document,
+    /ANSI cell output rejects active non-opaque opacity before publication with/u,
+  );
+  assert.match(document, /terminal owns its default background\s+and may not reveal it/u);
+  assert.match(document, /Use `opacity-100` for ANSI/u);
+  assert.match(document, /choose a PaintIR compositor/u);
+  assert.match(
+    document,
     /\| Index\s+\| Exact-cell\s+\| Exact-rich\s+\| Approximated\/fallback\s+\| Semantic-only\s+\| Conditional-native\s+\| Unsupported\s+\| Total\s+\|/u,
   );
   assert.match(
     document,
-    /\| CSS properties\s+\|\s+24 \|\s+0 \|\s+2 \|\s+33 \|\s+4 \|\s+364 \|\s+427 \|/u,
+    /\| CSS properties\s+\|\s+24 \|\s+1 \|\s+1 \|\s+33 \|\s+4 \|\s+364 \|\s+427 \|/u,
   );
   assert.match(
     document,
-    /\| Total\s+\|\s+592 \|\s+0 \|\s+16 \|\s+81 \|\s+26 \|\s+2013 \|\s+2728 \|/u,
+    /\| Total\s+\|\s+592 \|\s+7 \|\s+9 \|\s+81 \|\s+26 \|\s+2013 \|\s+2728 \|/u,
   );
 });
 

@@ -78,9 +78,9 @@
   },
   "tailwindContract": {
     "id": "sytui.tailwind.compatibility",
-    "revision": "0.17",
+    "revision": "0.18",
     "manifest": "spec/tailwind-compatibility-contract.json",
-    "manifestDigest": "0acbe3dc3465c5e33458b42499ccac706979131cd2f4ca118351f6e70bbdf2ab",
+    "manifestDigest": "ab6de811d74f4a5509f9f8429d5581275f3a05608f5b8c07cab5110d39b05e1b",
     "migrationKey": "contract-major-minor"
   }
 }

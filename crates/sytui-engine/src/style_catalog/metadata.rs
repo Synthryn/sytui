@@ -325,10 +325,8 @@ impl StyleCatalogValuePolicy {
 
 /// Highest rendering tier currently executable for one style property.
 ///
-/// The graphics variants are part of the closed vocabulary so a future
-/// lowering can extend the manifest without changing its shape. The
-/// canonical catalog intentionally uses only `Cell`, `EnhancedCell`, and
-/// `Unsupported` until a style-to-`PaintIR` lowering exists.
+/// Opacity uses `CompositedMedia` because non-opaque values require a
+/// `PaintIR` compositor and have no ANSI cell outcome.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StylePaintRichOutcome {
     /// The property is represented by the portable cell path.
@@ -423,6 +421,8 @@ pub enum StylePaintReasonCode {
     RoundedCellApproximation,
     /// Opacity is preblended against the cell backdrop.
     OpacityCellApproximation,
+    /// Opacity requires a compositor and is rejected by ANSI-only cells.
+    OpacityCellUnsupported,
     /// Text decoration/style is represented by terminal attributes.
     TextCellApproximation,
     /// Focus rings use the enhanced cell border/glyph approximation.
@@ -441,10 +441,11 @@ pub enum StylePaintReasonCode {
 
 impl StylePaintReasonCode {
     /// Every reason code in stable declaration order.
-    pub const ALL: [Self; 10] = [
+    pub const ALL: [Self; 11] = [
         Self::DirectCell,
         Self::RoundedCellApproximation,
         Self::OpacityCellApproximation,
+        Self::OpacityCellUnsupported,
         Self::TextCellApproximation,
         Self::FocusRingCellApproximation,
         Self::GradientUnavailable,
@@ -460,6 +461,7 @@ impl StylePaintReasonCode {
             Self::DirectCell => "direct-cell",
             Self::RoundedCellApproximation => "rounded-cell-approximation",
             Self::OpacityCellApproximation => "opacity-cell-approximation",
+            Self::OpacityCellUnsupported => "opacity-cell-unsupported",
             Self::TextCellApproximation => "text-cell-approximation",
             Self::FocusRingCellApproximation => "focus-ring-cell-approximation",
             Self::GradientUnavailable => "gradient-unavailable",
@@ -479,6 +481,9 @@ impl StylePaintReasonCode {
             }
             Self::OpacityCellApproximation => {
                 "opacity is preblended or quantized against the owned cell backdrop"
+            }
+            Self::OpacityCellUnsupported => {
+                "opacity requires a PaintIR compositor; ANSI cells reject values below 100%"
             }
             Self::TextCellApproximation => {
                 "text styling uses the terminal attribute or glyph approximation"

@@ -269,12 +269,17 @@
                 assert_eq!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
             } else {
                 assert_ne!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
-                assert_ne!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
+                if entry.name() != "opacity" {
+                    assert_ne!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
+                }
             }
         }
         assert_eq!(ids.len(), STYLE_CATALOG_ENTRY_COUNT);
         assert!(
-            catalog.entries().iter().all(|entry| !entry.paint_degradation().rich().is_graphics())
+            catalog
+                .entries()
+                .iter()
+                .all(|entry| entry.name() == "opacity" || !entry.paint_degradation().rich().is_graphics())
         );
 
         let radius = catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-radius").expect("radius");
@@ -283,9 +288,13 @@
         assert_eq!(radius.degradation_code(), "rounded-cell-approximation");
 
         let opacity = catalog.get_by_name(STYLE_CORE_NAMESPACE, "opacity").expect("opacity");
-        assert_eq!(opacity.capability(), StyleCapabilityRequirement::None);
-        assert_eq!(opacity.cell_outcome(), StylePaintCellOutcome::Approximation);
-        assert_eq!(opacity.degradation_code(), "opacity-cell-approximation");
+        assert_eq!(opacity.capability(), StyleCapabilityRequirement::CompositedMedia);
+        assert_eq!(opacity.rich_outcome(), StylePaintRichOutcome::CompositedMedia);
+        assert_eq!(opacity.cell_outcome(), StylePaintCellOutcome::Unsupported);
+        assert_eq!(opacity.degradation_code(), "opacity-cell-unsupported");
+        assert!(opacity
+            .degradation_reason()
+            .contains("ANSI cells reject opacity below 100%"));
 
         for (name, code) in [
             ("background-gradient", "gradient-unavailable"),
