@@ -178,6 +178,22 @@ describe("Tailwind compatibility corpus", () => {
         .map((group) => group.key)
         .toSorted((left, right) => left.localeCompare(right)),
     );
+    expect(
+      report.mismatchGroups
+        .filter((group) => group.property === "opacity")
+        .map((group) => ({ kind: group.kind, followUp: group.followUp })),
+    ).toEqual([
+      {
+        kind: "entry",
+        followUp:
+          "tailwind-compatibility/product-mismatch/entry/opacity/diagnostic/unexpected-success",
+      },
+      {
+        kind: "namespace",
+        followUp:
+          "tailwind-compatibility/product-mismatch/namespace/opacity/diagnostic/unexpected-success",
+      },
+    ]);
     expect(isTopRootCauseOrder(report.topRootCauses)).toBe(true);
     expect(isTopRootCauseOrder(report.topInvalidMaterializationCauses)).toBe(true);
     expect(isTopRootCauseOrder(report.topUnresolvedMaterializationCauses)).toBe(true);
@@ -257,31 +273,52 @@ describe("Tailwind compatibility corpus", () => {
     ]);
     expect(exactObservations.every((observation) => observation.oracle.observed)).toBe(true);
 
-    const fallback = findProbe(report.corpus, "opacity-10");
-    const fallbackObservations = observationsFor(report, fallback);
-    expect(fallbackObservations).toEqual([
-      expect.objectContaining({
+    const opacity = findProbe(report.corpus, "opacity-10");
+    const opacityObservations = observationsFor(report, opacity);
+    // The compiler retains alpha; ANSI rejection happens at frame publication.
+    expect(
+      opacityObservations.map((observation) => ({
+        profile: observation.profile,
+        expected: observation.expected,
+        observed: observation.observed,
+        failureKind: observation.failureKind,
+        passed: observation.passed,
+        oracleKind: observation.oracle.kind,
+        oracleObserved: observation.oracle.observed,
+        oracleWitness: observation.oracle.witness,
+      })),
+    ).toEqual([
+      {
         profile: "cell",
-        expected: "cell-fallback",
-        observed: "fallback",
-        fallbackEvidence: true,
-        passed: true,
-      }),
-      expect.objectContaining({
+        expected: "diagnostic",
+        observed: "mismatch",
+        failureKind: "product-mismatch",
+        passed: false,
+        oracleKind: "diagnostic",
+        oracleObserved: false,
+        oracleWitness: "unexpected-success",
+      },
+      {
         profile: "rich",
         expected: "paintir",
         observed: "success",
-        fallbackEvidence: true,
+        failureKind: null,
         passed: true,
-      }),
+        oracleKind: "paintir",
+        oracleObserved: true,
+        oracleWitness: "paintir:opacity",
+      },
     ]);
-    expect(fallbackObservations.map((observation) => observation.oracle.kind)).toEqual([
-      "cell-fallback",
+    expect(opacityObservations.map((observation) => observation.oracle.kind)).toEqual([
+      "diagnostic",
       "paintir",
     ]);
-    expect(fallbackObservations.every((observation) => observation.oracle.observed)).toBe(true);
-    expect(fallbackObservations[1]?.oracle.expectedValue).toBe("0.1");
-    expect(fallbackObservations[1]?.oracle.observedValue).toBe("0.1");
+    expect(opacityObservations.map((observation) => observation.oracle.observed)).toEqual([
+      false,
+      true,
+    ]);
+    expect(opacityObservations[1]?.oracle.expectedValue).toBe("0.1");
+    expect(opacityObservations[1]?.oracle.observedValue).toBe("0.1");
 
     const layoutFallback = findProbe(report.corpus, "w-px");
     const layoutFallbackObservations = observationsFor(report, layoutFallback);
