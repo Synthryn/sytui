@@ -172,6 +172,7 @@ function renderDataGrid(props: DataGridProps, ownerId: UIKey | undefined): UIEle
     renderFilter,
     filterContent,
     transformRows: _transformRows,
+    state: _state,
     renderCell,
     offsetColumn = 0,
     queryOffset,
