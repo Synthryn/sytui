@@ -243,6 +243,37 @@ describe("@sytui/ui responsive shell", () => {
     },
   );
 
+  it("preserves an explicit AppShell root width", () => {
+    const rendered = requireRender(
+      renderNative(
+        AppShell({
+          id: "fixed-width-app",
+          columns: "auto",
+          rows: "auto",
+          style: { layout: { width: { kind: "cells", value: 48 } } },
+          children: Text({ text: "content" }),
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 80, rows: 12 },
+        },
+      ),
+    );
+    const root = required(
+      rendered.scene.nodes.find((node) => node.semantics?.name === "application"),
+      "missing application landmark",
+    );
+    const placement = required(
+      rendered.result.layout.placements.find((candidate) => candidate.id === root.id),
+      "missing application placement",
+    );
+
+    expect(root.style.layout.width).toEqual({ kind: "cells", value: 48 });
+    expect(placement.rect.width).toBe(48);
+  });
+
   it("keeps the open narrow sidebar inside a 20-column viewport", () => {
     const rendered = requireRender(
       renderNative(

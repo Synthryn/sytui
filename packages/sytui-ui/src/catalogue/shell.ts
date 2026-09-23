@@ -182,7 +182,10 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
     label,
     direction: "column",
     children: rootChildren,
-    style: mergeLayout(rest.style, { width: { kind: "percent", basisPoints: 10_000 } }),
+    style:
+      rest.style?.layout?.width === undefined
+        ? mergeLayout(rest.style, { width: { kind: "percent", basisPoints: 10_000 } })
+        : rest.style,
     semantics: {
       ...shellSemantics(sourceSemantics, label),
       ...withRelationships(
