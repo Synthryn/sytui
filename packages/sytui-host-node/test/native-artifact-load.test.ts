@@ -27,6 +27,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createNativeBindingCache,
+  nativeBindingAdmissionSnapshot,
   loadVerifiedNativeArtifact,
   nativeBindingFileFingerprints,
   nativeBindingFingerprintPaths,
@@ -170,8 +171,11 @@ function snapshotToken(owner: Record<string, unknown>): string {
   return token;
 }
 
-function requiredNativeBindingFingerprints(paths: readonly string[]): ReadonlyMap<string, string> {
-  const fingerprints = nativeBindingFileFingerprints(paths);
+function requiredNativeBindingFingerprints(
+  paths: readonly string[],
+  optionalPaths: readonly string[] = [],
+): ReadonlyMap<string, string> {
+  const fingerprints = nativeBindingFileFingerprints(paths, optionalPaths);
   if (fingerprints === null) throw new Error("cache input fingerprint is missing");
   return fingerprints;
 }
@@ -271,7 +275,7 @@ describe("native artifact snapshot loading", () => {
     }
   });
 
-  it("tracks the native directory while optional compatibility provenance is absent", () => {
+  it("caches absent compatibility provenance and invalidates when it appears", () => {
     const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-optional-"));
     const nativeDirectory = join(root, "dist/native");
     const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);
@@ -284,21 +288,27 @@ describe("native artifact snapshot loading", () => {
 
     try {
       mkdirSync(nativeDirectory, { recursive: true });
-      const paths = nativeBindingFingerprintPaths(root, artifactPath, {
+      const fingerprintPaths = nativeBindingFingerprintPaths(root, artifactPath, {
         path: artifactRelativePath,
         napiVersion: 4,
       });
-      expect(paths).toContain(nativeDirectory);
-      expect(paths).not.toContain(compatibilityPath);
-      expect(paths).not.toContain(compatibilityMetadataPath);
-      for (const inputPath of paths.filter((candidatePath) => candidatePath !== nativeDirectory)) {
+      expect(fingerprintPaths.optionalPaths).toContain(compatibilityPath);
+      expect(fingerprintPaths.optionalPaths).toContain(compatibilityMetadataPath);
+      for (const inputPath of fingerprintPaths.paths.filter(
+        (candidatePath) => !fingerprintPaths.optionalPaths.includes(candidatePath),
+      )) {
         mkdirSync(dirname(inputPath), { recursive: true });
         writeFileSync(inputPath, "verified");
       }
 
       const cache = createNativeBindingCache<{ readonly id: number }>(1);
       const binding = { id: 1 } as const;
-      cache.set("linux-cell", binding, requiredNativeBindingFingerprints(paths));
+      cache.set(
+        "linux-cell",
+        binding,
+        requiredNativeBindingFingerprints(fingerprintPaths.paths, fingerprintPaths.optionalPaths),
+        fingerprintPaths.optionalPaths,
+      );
       expect(cache.get("linux-cell")).toBe(binding);
 
       writeFileSync(compatibilityPath, "verified");
@@ -323,8 +333,8 @@ describe("native artifact snapshot loading", () => {
       try {
         mkdirSync(nativeDirectory, { recursive: true });
         const absentPaths = nativeBindingFingerprintPaths(root, artifactPath, descriptor);
-        for (const inputPath of absentPaths.filter(
-          (candidatePath) => candidatePath !== nativeDirectory,
+        for (const inputPath of absentPaths.paths.filter(
+          (candidatePath) => !absentPaths.optionalPaths.includes(candidatePath),
         )) {
           mkdirSync(dirname(inputPath), { recursive: true });
           writeFileSync(inputPath, "verified");
@@ -332,8 +342,22 @@ describe("native artifact snapshot loading", () => {
         symlinkSync(externalTarget, compatibilityPath);
 
         const paths = nativeBindingFingerprintPaths(root, artifactPath, descriptor);
+        expect(() =>
+          nativeBindingAdmissionSnapshot(
+            root,
+            artifactPath,
+            descriptor,
+            (_code, message) => new Error(message),
+          ),
+        ).toThrow(/symbolic link/u);
         const cache = createNativeBindingCache<{ readonly id: number }>(1);
-        cache.admit("linux-cell", { id: 1 }, nativeBindingFileFingerprints(paths), paths);
+        cache.admit(
+          "linux-cell",
+          { id: 1 },
+          nativeBindingFileFingerprints(paths.paths, paths.optionalPaths),
+          paths.paths,
+          paths.optionalPaths,
+        );
 
         mkdirSync(dirname(externalTarget), { recursive: true });
         writeFileSync(externalTarget, "appeared");
@@ -343,6 +367,50 @@ describe("native artifact snapshot loading", () => {
       }
     },
   );
+
+  it("invalidates when compatibility provenance appears after path selection and is tampered", () => {
+    const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-race-"));
+    const nativeDirectory = join(root, "dist/native");
+    const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);
+    const compatibilityMetadataPath = join(
+      root,
+      `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
+    );
+    const artifactRelativePath = "dist/native/sytui-napi-linux-arm64-gnu.node";
+    const artifactPath = join(root, artifactRelativePath);
+
+    try {
+      mkdirSync(nativeDirectory, { recursive: true });
+      const fingerprintPaths = nativeBindingFingerprintPaths(root, artifactPath, {
+        path: artifactRelativePath,
+        napiVersion: 4,
+      });
+      for (const inputPath of fingerprintPaths.paths.filter(
+        (candidatePath) => !fingerprintPaths.optionalPaths.includes(candidatePath),
+      )) {
+        mkdirSync(dirname(inputPath), { recursive: true });
+        writeFileSync(inputPath, "verified");
+      }
+
+      writeFileSync(compatibilityPath, "original");
+      writeFileSync(compatibilityMetadataPath, "original");
+      const cache = createNativeBindingCache<{ readonly id: number }>(1);
+      const binding = { id: 1 } as const;
+      cache.admit(
+        "linux-cell",
+        binding,
+        nativeBindingFileFingerprints(fingerprintPaths.paths, fingerprintPaths.optionalPaths),
+        fingerprintPaths.paths,
+        fingerprintPaths.optionalPaths,
+      );
+      expect(cache.get("linux-cell")).toBe(binding);
+
+      writeFileSync(compatibilityPath, "tampered content");
+      expect(cache.get("linux-cell")).toBeUndefined();
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
 
   it("evicts the oldest entry while refreshing a warm cache hit", () => {
     const directory = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-lru-"));

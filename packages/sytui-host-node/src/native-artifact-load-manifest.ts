@@ -6,13 +6,17 @@ import { mapSet, mapValuesMatch, nativeMap } from "./native-map.ts";
 
 export interface NativeBindingAdmissionSnapshot {
   readonly paths: readonly string[];
+  readonly optionalPaths: readonly string[];
   readonly fingerprints: ReadonlyMap<string, string> | null;
   readonly symlinkPath: string | null;
 }
 
-export function nativeFileFingerprint(path: string): string | null {
+const OPTIONAL_FILE_MISSING = "missing";
+
+export function nativeFileFingerprint(path: string, optional = false): string | null {
   try {
-    const stats = lstatSync(path, { bigint: true });
+    const stats = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+    if (stats === undefined) return optional ? OPTIONAL_FILE_MISSING : null;
     if (stats.isSymbolicLink()) return null;
     return [stats.dev, stats.ino, stats.mode, stats.size, stats.mtimeNs, stats.ctimeNs]
       .map(String)
@@ -22,14 +26,22 @@ export function nativeFileFingerprint(path: string): string | null {
   }
 }
 
-function nativeBindingAdmissionFingerprints(paths: readonly string[]): {
+function nativeBindingAdmissionFingerprints(
+  paths: readonly string[],
+  optionalPaths: readonly string[],
+): {
   readonly fingerprints: ReadonlyMap<string, string> | null;
   readonly symlinkPath: string | null;
 } {
   const fingerprints = nativeMap<string, string>();
   for (const path of paths) {
     try {
-      const stats = lstatSync(path, { bigint: true });
+      const stats = lstatSync(path, { bigint: true, throwIfNoEntry: false });
+      if (stats === undefined) {
+        if (!optionalPaths.includes(path)) return { fingerprints: null, symlinkPath: null };
+        mapSet(fingerprints, path, OPTIONAL_FILE_MISSING);
+        continue;
+      }
       if (stats.isSymbolicLink()) return { fingerprints: null, symlinkPath: path };
       mapSet(
         fingerprints,
@@ -57,8 +69,9 @@ export function nativeBindingAdmissionSnapshotForPaths(
   paths: readonly string[],
   failure?: (code: NativeArtifactErrorCode, message: string, path?: string) => Error,
   expected?: ReadonlyMap<string, string> | null,
+  optionalPaths: readonly string[] = [],
 ): NativeBindingAdmissionSnapshot {
-  const admission = nativeBindingAdmissionFingerprints(paths);
+  const admission = nativeBindingAdmissionFingerprints(paths, optionalPaths);
   if (failure !== undefined && admission.symlinkPath !== null) {
     throw failure(
       "SYTUI_NATIVE_ARTIFACT_INVALID",
@@ -79,7 +92,7 @@ export function nativeBindingAdmissionSnapshotForPaths(
       paths[0],
     );
   }
-  return { paths, ...admission };
+  return { paths, optionalPaths, ...admission };
 }
 
 export function nativeBindingManifestAdmissionSnapshot(

@@ -819,7 +819,13 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
     (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
   );
   const binding = asNativeBinding(loaded, artifactPath, artifactIdentity);
-  nativeBindingCache.admit(cacheKey, binding, admission.fingerprints, admission.paths);
+  nativeBindingCache.admit(
+    cacheKey,
+    binding,
+    admission.fingerprints,
+    admission.paths,
+    admission.optionalPaths,
+  );
   return binding;
 }
 

@@ -1,5 +1,4 @@
-import { lstatSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { resolve } from "node:path";
 
 import {
   NATIVE_BUILD_CONFIGURATION,
@@ -27,6 +26,12 @@ import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance.ts";
 interface NativeBindingCacheEntry<Value> {
   readonly value: Value;
   readonly fingerprints: ReadonlyMap<string, string>;
+  readonly optionalPaths: readonly string[];
+}
+
+export interface NativeBindingFingerprintPaths {
+  readonly paths: readonly string[];
+  readonly optionalPaths: readonly string[];
 }
 
 function isNativeBindingCacheEntry<Value>(value: unknown): value is NativeBindingCacheEntry<Value> {
@@ -35,10 +40,11 @@ function isNativeBindingCacheEntry<Value>(value: unknown): value is NativeBindin
 
 export function nativeBindingFileFingerprints(
   paths: readonly string[],
+  optionalPaths: readonly string[] = [],
 ): ReadonlyMap<string, string> | null {
   const fingerprints = nativeMap<string, string>();
   for (const path of paths) {
-    const fingerprint = nativeFileFingerprint(path);
+    const fingerprint = nativeFileFingerprint(path, optionalPaths.includes(path));
     if (fingerprint === null) return null;
     mapSet(fingerprints, path, fingerprint);
   }
@@ -52,16 +58,23 @@ export function createNativeBindingCache<Value>(limit: number): {
     key: string | null,
     value: Value,
     fingerprints: ReadonlyMap<string, string>,
+    optionalPaths?: readonly string[],
   ) => void;
   readonly admit: (
     key: string | null,
     value: Value,
     fingerprints: ReadonlyMap<string, string> | null,
     paths: readonly string[],
+    optionalPaths?: readonly string[],
   ) => void;
 } {
   const entries = nativeMap<string, NativeBindingCacheEntry<Value>>();
-  const set = (key: string | null, value: Value, fingerprints: ReadonlyMap<string, string>) => {
+  const set = (
+    key: string | null,
+    value: Value,
+    fingerprints: ReadonlyMap<string, string>,
+    optionalPaths: readonly string[] = [],
+  ) => {
     if (key === null) return;
     mapDelete(entries, key);
     const copiedFingerprints = nativeMap<string, string>();
@@ -73,7 +86,11 @@ export function createNativeBindingCache<Value>(limit: number): {
       if (typeof fingerprint !== "string") continue;
       mapSet(copiedFingerprints, path, fingerprint);
     }
-    mapSet(entries, key, { value, fingerprints: copiedFingerprints });
+    mapSet(entries, key, {
+      value,
+      fingerprints: copiedFingerprints,
+      optionalPaths: [...optionalPaths],
+    });
     while (mapSize(entries) > limit) {
       const oldestKey: unknown = mapKeys(entries)[0];
       if (typeof oldestKey !== "string") break;
@@ -88,7 +105,10 @@ export function createNativeBindingCache<Value>(limit: number): {
       if (
         !nativeBindingFingerprintsMatch(
           entry.fingerprints,
-          nativeBindingFileFingerprints(stringKeys(mapKeys(entry.fingerprints))),
+          nativeBindingFileFingerprints(
+            stringKeys(mapKeys(entry.fingerprints)),
+            entry.optionalPaths,
+          ),
         )
       ) {
         mapDelete(entries, key);
@@ -99,14 +119,17 @@ export function createNativeBindingCache<Value>(limit: number): {
       return entry.value;
     },
     set,
-    admit(key, value, fingerprints, paths): void {
+    admit(key, value, fingerprints, paths, optionalPaths = []): void {
       if (
         key === null ||
         fingerprints === null ||
-        !nativeBindingFingerprintsMatch(fingerprints, nativeBindingFileFingerprints(paths))
+        !nativeBindingFingerprintsMatch(
+          fingerprints,
+          nativeBindingFileFingerprints(paths, optionalPaths),
+        )
       )
         return;
-      set(key, value, fingerprints);
+      set(key, value, fingerprints, optionalPaths);
     },
   };
 }
@@ -115,7 +138,7 @@ export function nativeBindingFingerprintPaths(
   packageRoot: string,
   artifactPath: string,
   descriptor: NativeArtifactDescriptor,
-): readonly string[] {
+): NativeBindingFingerprintPaths {
   const attestationPath =
     descriptor.attestation === undefined ? null : resolve(packageRoot, descriptor.attestation);
   const checksumPath = resolve(
@@ -130,18 +153,13 @@ export function nativeBindingFingerprintPaths(
     packageRoot,
     `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
   );
-  const compatibilityPathStats = lstatSync(compatibilityPath, { throwIfNoEntry: false });
-  // Track absence through the directory; lstat keeps dangling symlinks visible.
-  const compatibilityPaths =
-    compatibilityPathStats === undefined
-      ? [dirname(compatibilityPath)]
-      : [compatibilityPath, compatibilityMetadataPath];
-  return [
+  const paths = [
     ...nativeBindingManifestPaths(packageRoot),
     artifactPath,
     checksumPath,
     ...(attestationPath === null ? [] : [attestationPath]),
-    ...compatibilityPaths,
+    compatibilityPath,
+    compatibilityMetadataPath,
     ...Object.values(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords).map((path) =>
       resolve(packageRoot, path),
     ),
@@ -151,7 +169,8 @@ export function nativeBindingFingerprintPaths(
     ...NATIVE_PROVENANCE_SCHEMA.paths.attestationNoticeFiles.map((path) =>
       resolve(packageRoot, path),
     ),
-  ].filter((path, index, paths) => paths.indexOf(path) === index);
+  ].filter((path, index, allPaths) => allPaths.indexOf(path) === index);
+  return { paths, optionalPaths: [compatibilityPath, compatibilityMetadataPath] };
 }
 
 export function nativeBindingAdmissionSnapshot(
@@ -160,6 +179,11 @@ export function nativeBindingAdmissionSnapshot(
   descriptor: NativeArtifactDescriptor,
   failure?: (code: NativeArtifactErrorCode, message: string, path?: string) => Error,
 ): NativeBindingAdmissionSnapshot {
-  const paths = nativeBindingFingerprintPaths(packageRoot, artifactPath, descriptor);
-  return nativeBindingAdmissionSnapshotForPaths(paths, failure);
+  const fingerprintPaths = nativeBindingFingerprintPaths(packageRoot, artifactPath, descriptor);
+  return nativeBindingAdmissionSnapshotForPaths(
+    fingerprintPaths.paths,
+    failure,
+    undefined,
+    fingerprintPaths.optionalPaths,
+  );
 }
