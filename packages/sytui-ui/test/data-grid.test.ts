@@ -489,6 +489,25 @@ describe("@sytui/ui DataGrid", () => {
     expect(model.state.widths).toEqual({ name: 11, score: 9 });
   });
 
+  it("consumes controlled row state without affecting row props", () => {
+    const grids = [
+      grid({ state: { activeId: "build", selectedId: "build" } }),
+      grid({ activeId: "build", selectedId: "build" }),
+    ];
+
+    for (const element of grids) {
+      expect(() => renderNative(element)).not.toThrow();
+      expect(childAt(element, 1).props).toMatchObject({
+        style: { interaction: { focusable: true } },
+        semantics: { state: { selected: true } },
+      });
+      expect(childAt(element, 2).props).toMatchObject({
+        style: { interaction: { focusable: false } },
+        semantics: { state: { selected: false } },
+      });
+    }
+  });
+
   it("keeps resizable columns usable in the forced-cell projection", () => {
     const element = grid({
       viewportColumns: 20,
