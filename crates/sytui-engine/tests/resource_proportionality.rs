@@ -68,7 +68,6 @@ fn scene_batch(session: SessionId, logical_rows: u32, transaction: u64) -> Mutat
         style(root, "height", PropertyValue::Integer(i64::from(VIEWPORT_ROWS))),
         style(root, "background", PropertyValue::Text(text("blue"))),
         style(root, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
-        style(root, "opacity", PropertyValue::Integer(128)),
         style(list, "direction", PropertyValue::Text(text("column"))),
         style(list, "width", PropertyValue::Integer(i64::from(VIEWPORT_COLUMNS))),
         style(list, "height", PropertyValue::Integer(i64::from(logical_rows))),

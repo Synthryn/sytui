@@ -16,6 +16,9 @@ use crate::{
 const NATIVE_SOURCE_TEXT: &str = "nativeSourceText";
 const NATIVE_SOURCE_MAP: &str = "nativeSourceMap";
 const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
+const STYLE_UNSUPPORTED_PROPERTY_CODE: &str = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
+const CELL_OPACITY_UNSUPPORTED_REMEDY: &str =
+    "use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
 
 /// Inputs selected for one coherent retained frame build.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -212,6 +215,26 @@ pub(crate) fn build_composite(
         return build_layout_composite(state, options, &layout);
     }
     build_flattened_composite(state, options)
+}
+
+pub(crate) fn validate_cell_opacity(state: &EngineState) -> Result<(), FramePipelineError> {
+    for node in state.nodes.values() {
+        let Some(opacity) = node.styles.get("opacity") else { continue };
+        match opacity {
+            PropertyValue::Integer(255) => {}
+            PropertyValue::Integer(value) if (0..=254).contains(value) => {
+                return Err(FramePipelineError::Engine(EngineError::invalid_input(format!(
+                    "{STYLE_UNSUPPORTED_PROPERTY_CODE}: opacity below 100% cannot be represented by ANSI cells; remedy: {CELL_OPACITY_UNSUPPORTED_REMEDY}"
+                ))));
+            }
+            _ => {
+                return Err(FramePipelineError::Engine(EngineError::invalid_input(
+                    "style opacity must be an integer from 0 through 255",
+                )));
+            }
+        }
+    }
+    Ok(())
 }
 
 fn build_flattened_composite(

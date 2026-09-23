@@ -10,7 +10,8 @@ use sytui_engine::{
     MAX_GRAPHICS_HEIGHT, MAX_GRAPHICS_PIXELS, MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES,
     MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
-    ScreenBuffer, ScreenPoint, ScreenSelection,
+    ScreenBuffer, ScreenPoint, ScreenSelection, StyleCacheContext, StyleCacheNodeIdentity,
+    StyleLocalVariantContext,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -113,6 +114,76 @@ fn one_revision_publishes_cells_diff_and_ansi_together() {
     ));
     assert_eq!(frame.ansi().spans().len(), 5);
     assert!(frame.ansi().as_str().starts_with("\x1b[2J\x1b[H"));
+}
+
+#[test]
+fn ansi_frame_rejects_only_active_nonopaque_style_opacity() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let mut engine =
+        Engine::new().with_style_cache_context(StyleCacheContext::new().with_local_mouse(true));
+    engine
+        .set_style_state_evidence(&[(
+            StyleCacheNodeIdentity::new(2, 1),
+            StyleLocalVariantContext::new().with_hover(false).with_mouse(true),
+        )])
+        .expect("inactive hover state");
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("opacity") },
+            Mutation::SetStyleClasses { handle: text_node, source: text("hover:opacity-40") },
+            Mutation::Append { parent: root, child: text_node },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("inactive opacity batch");
+    engine.apply_batch(&batch).expect("inactive opacity class applies");
+
+    let frame = engine.commit_frame(20).expect("inactive opacity leaves cells valid");
+    assert_eq!(frame.screen().text_at(0, 0), Some("o"));
+
+    engine
+        .set_style_state_evidence(&[(
+            StyleCacheNodeIdentity::new(2, 1),
+            StyleLocalVariantContext::new().with_hover(true).with_mouse(true),
+        )])
+        .expect("active hover state");
+    let transition = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") }],
+    )
+    .expect("hover transition");
+    engine.apply_batch(&transition).expect("hover transition commits");
+
+    let error = engine.commit_frame(20).expect_err("cell output cannot claim grouped alpha");
+    let message = error.to_string();
+    assert!(message.contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+    assert!(message.contains("ANSI cells"));
+    assert!(message.contains("opacity-100"));
+}
+
+#[test]
+fn opaque_style_opacity_remains_valid_for_ansi_frames() {
+    let root = handle(1);
+    let text_node = handle(2);
+    let mut engine = Engine::new();
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateText { handle: text_node, parent: root, text: text("opaque") },
+            Mutation::SetStyleClasses { handle: text_node, source: text("opacity-100") },
+            Mutation::Append { parent: root, child: text_node },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("opaque opacity batch");
+    engine.apply_batch(&batch).expect("opaque opacity class applies");
+
+    let frame = engine.commit_frame(20).expect("opaque opacity is represented exactly");
+    assert_eq!(frame.screen().text_at(0, 0), Some("o"));
 }
 
 #[test]
@@ -566,7 +637,7 @@ fn native_pipeline_fills_styled_container_padding_without_losing_text_color() {
 }
 
 #[test]
-fn native_pipeline_leaves_nonopaque_backgrounds_on_the_graphics_path() {
+fn native_pipeline_rejects_opacity_on_the_cell_path_even_with_a_known_backdrop() {
     let root = handle(1);
     let child = handle(2);
     let batch = MutationBatch::new(
@@ -590,10 +661,10 @@ fn native_pipeline_leaves_nonopaque_backgrounds_on_the_graphics_path() {
     engine.apply_batch(&batch).expect("batch applies");
     engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
 
-    let frame = engine.commit_frame(4).expect("frame");
-    for cell in frame.screen().cells() {
-        assert_eq!(cell.style().id() & (0x1ff << 33), 5 << 33);
-    }
+    let error = engine
+        .commit_frame(4)
+        .expect_err("cell output cannot preblend against the authored root backdrop");
+    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
 }
 
 #[test]
@@ -1468,14 +1539,11 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     );
     assert!(!frame.graphics().damage().is_empty());
 
-    let mut first_cells = Engine::new();
-    first_cells.apply_batch(&batch).expect("first cell batch applies");
-    let first = first_cells.commit_frame(4).expect("first cell frame");
-    let mut second_cells = Engine::new();
-    second_cells.apply_batch(&batch).expect("second cell batch applies");
-    let second = second_cells.commit_frame(4).expect("second cell frame");
-    assert_eq!(first.screen().cells(), second.screen().cells());
-    assert_eq!(first.ansi().bytes(), second.ansi().bytes());
+    let mut cell_engine = Engine::new();
+    cell_engine.apply_batch(&batch).expect("cell batch applies");
+    let error =
+        cell_engine.commit_frame(4).expect_err("cell output cannot claim the rich opacity group");
+    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
 }
 
 #[test]
@@ -1603,7 +1671,7 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
 }
 
 #[test]
-fn graphics_budget_rejection_publishes_cells_with_a_diagnostic_fallback() {
+fn graphics_budget_rejection_does_not_publish_cell_fallback_for_opacity() {
     let root = handle(1);
     let text_node = handle(2);
     let batch = MutationBatch::new(
@@ -1649,26 +1717,13 @@ fn graphics_budget_rejection_publishes_cells_with_a_diagnostic_fallback() {
     )
     .expect("budget");
 
-    let frame = engine
+    let error = engine
         .commit_frame_with_pixel_geometry_profile_and_budget(
             FramePipelineOptions::new(4),
             geometry,
             RasterPromotionProfile::conservative(),
             budget,
         )
-        .expect("cell-safe graphics fallback");
-    assert_eq!(frame.screen().text_at(0, 0), Some("p"));
-    assert!(frame.graphics().is_cell_only_fallback());
-    assert!(frame.graphics().resources().is_empty());
-    let error = frame.graphics().fallback_error().expect("fallback diagnostic");
-    assert_eq!(error.budget_limit(), Some(GraphicsBudgetLimit::DecodedBytes));
-    assert!(matches!(
-        error.budget_error(),
-        Some(sytui_engine::GraphicsBudgetError::DecodedBytesLimitExceeded {
-            actual: _,
-            maximum: 4
-        })
-    ));
-    assert!(error.message().contains("decoded bytes"));
-    assert_eq!(engine.revision(), frame.revision());
+        .expect_err("opacity cannot publish a cell fallback after raster budget rejection");
+    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
 }

@@ -237,11 +237,22 @@ impl Engine {
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_options_mode(&options, true)
+    }
+
+    fn commit_frame_with_options_mode(
+        &mut self,
+        options: &FramePipelineOptions,
+        cell_only: bool,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        if cell_only {
+            crate::frame_pipeline::validate_cell_opacity(&self.state)?;
+        }
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, &options)?;
+            let composite = crate::frame_pipeline::build_composite(&self.state, options)?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
@@ -249,7 +260,7 @@ impl Engine {
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
-            &options,
+            options,
         )?;
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
@@ -362,6 +373,9 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
+        if graphics.is_cell_only_fallback() || graphics.resources().is_empty() {
+            crate::frame_pipeline::validate_cell_opacity(&self.state)?;
+        }
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
@@ -437,7 +451,9 @@ impl Engine {
                 "manual graphics frame requires the current retained layout",
             )));
         }
-        let frame = self.commit_frame_with_options(options)?.with_graphics(graphics);
+        let cell_only = graphics.is_cell_only_fallback() || graphics.resources().is_empty();
+        let frame =
+            self.commit_frame_with_options_mode(&options, cell_only)?.with_graphics(graphics);
         self.state.last_graphics = Some(frame.graphics().clone());
         Ok(frame)
     }
