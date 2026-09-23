@@ -143,7 +143,7 @@ function assertCookbookLinks() {
       const recipe = snippets(document).find(({ source }) => source.includes("ReviewScreen"));
       assert.match(
         recipe?.source ?? "",
-        /defaultAction="cancel"[\s\S]*"review\.post\.open"[\s\S]*confirmationOpen: true[\s\S]*"review\.post\.cancel"[\s\S]*confirmationOpen: false[\s\S]*"review\.post\.confirm"[\s\S]*draft\.snapshot\.value\.trim\(\)[\s\S]*postedComment: comment/u,
+        /(?=[\s\S]*"review\.file\.parser":[\s\S]*?selectedFile: "src\/parser\.ts"[\s\S]*?threadOpen: false)defaultAction="cancel"[\s\S]*"review\.post\.open"[\s\S]*confirmationOpen: true[\s\S]*"review\.post\.cancel"[\s\S]*confirmationOpen: false[\s\S]*"review\.post\.confirm"[\s\S]*draft\.snapshot\.value\.trim\(\)[\s\S]*postedComment: comment/u,
       );
     }
   }

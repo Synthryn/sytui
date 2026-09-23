@@ -334,9 +334,9 @@ const source = createAppSource<ReviewState>({
 
 const actions = {
   "review.file.review": (): void =>
-    source.updateState((state) => ({ ...state, selectedFile: "src/review.ts" })),
+    source.updateState((state) => ({ ...state, selectedFile: "src/review.ts", threadOpen: false })),
   "review.file.parser": (): void =>
-    source.updateState((state) => ({ ...state, selectedFile: "src/parser.ts" })),
+    source.updateState((state) => ({ ...state, selectedFile: "src/parser.ts", threadOpen: false })),
   "review.thread.open": (): void => source.updateState((state) => ({ ...state, threadOpen: true })),
   "review.thread.close": (): void =>
     source.updateState((state) => ({ ...state, threadOpen: false })),
