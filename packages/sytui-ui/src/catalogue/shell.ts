@@ -13,7 +13,7 @@ import { Button, Text } from "../controls.ts";
 import { Navbar, Panel, Sidebar, Stack } from "../layout.ts";
 import { Popover } from "../overlays.ts";
 import { cleanProps } from "../component-utils.ts";
-import { withRelationships } from "../component-helpers.ts";
+import { mergeLayout, withRelationships } from "../component-helpers.ts";
 import { StatusBar } from "./status.ts";
 import {
   boundedColumns,
@@ -182,6 +182,7 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
     label,
     direction: "column",
     children: rootChildren,
+    style: mergeLayout(rest.style, { width: { kind: "percent", basisPoints: 10_000 } }),
     semantics: {
       ...shellSemantics(sourceSemantics, label),
       ...withRelationships(

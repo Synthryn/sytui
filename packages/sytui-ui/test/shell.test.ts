@@ -191,6 +191,90 @@ describe("@sytui/ui responsive shell", () => {
     expect(runBinding.pointerRoutes).toEqual([{ gesture: "activate", button: "primary" }]);
   });
 
+  it.each([80, 120])(
+    "fills the live %i-column viewport with visible shell landmarks",
+    (columns) => {
+      const rendered = requireRender(
+        renderNative(
+          AppShell({
+            id: `wide-app-${columns}`,
+            columns: "auto",
+            rows: "auto",
+            softCommandBar: Text({ text: "run" }),
+            navbar: Text({ text: "workspace" }),
+            sidebar: Text({ text: "files" }),
+            children: Text({ text: "content" }),
+          }),
+          {
+            sessionGeneration: 1n,
+            revision: 1n,
+            baseRevision: null,
+            viewport: { columns, rows: 12 },
+          },
+        ),
+      );
+      const root = required(
+        rendered.scene.nodes.find((node) => node.semantics?.name === "application"),
+        "missing application landmark",
+      );
+      expect(root.semantics?.role).toBe("application");
+      const rootPlacement = required(
+        rendered.result.layout.placements.find((placement) => placement.id === root.id),
+        "missing application placement",
+      );
+
+      expect(rootPlacement.rect.width).toBe(columns);
+      for (const [role, name] of [
+        ["application", "navigation"],
+        ["list", "sidebar"],
+        ["toolbar", "commands"],
+        ["region", "main content"],
+      ] as const) {
+        const landmark = required(
+          rendered.scene.nodes.find((node) => node.semantics?.name === name),
+          `missing ${name} landmark`,
+        );
+        expect(landmark.semantics?.role).toBe(role);
+        expect(
+          rendered.result.layout.placements.find((placement) => placement.id === landmark.id)
+            ?.visible,
+        ).toBe(true);
+      }
+    },
+  );
+
+  it("keeps the open narrow sidebar inside a 20-column viewport", () => {
+    const rendered = requireRender(
+      renderNative(
+        AppShell({
+          id: "narrow-app",
+          columns: "auto",
+          rows: "auto",
+          sidebarOpen: true,
+          sidebar: Text({ text: "files" }),
+          children: Text({ text: "content" }),
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 20, rows: 8 },
+        },
+      ),
+    );
+    const sidebar = required(
+      rendered.scene.nodes.find((node) => node.semantics?.role === "list"),
+      "missing narrow sidebar",
+    );
+    expect(sidebar.semantics?.name).toBe("sidebar");
+    const placement = required(
+      rendered.result.layout.placements.find((candidate) => candidate.id === sidebar.id),
+      "missing narrow sidebar placement",
+    );
+
+    expect(placement).toMatchObject({ visible: true, rect: { x: 0, width: 15 } });
+  });
+
   it("admits only budgeted chrome at compact heights", () => {
     const noActionAtOneRow = AppShell({
       id: "one-row-shell",
