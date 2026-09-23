@@ -181,6 +181,12 @@ void test("keeps the first styling sample runnable and advanced guidance linked"
     /matching route witness|color evidence `Unknown`|`NO_COLOR` is absolute/u,
   );
   assert.match(responsive, /20, 40, and 80 columns/u);
+  assert.match(responsive, /UI_THEME_PRESETS/u);
+  assert.match(responsive, /const preset = UI_THEME_PRESETS\.dark;/u);
+  assert.match(
+    responsive,
+    /const theme = defineTheme\(\{\s*\.\.\.preset,\s*id: "build-console",\s*tokens: \{\s*\.\.\.preset\.tokens,[\s\S]*?brand: "#22d3ee"/u,
+  );
   assert.match(responsive, /mouse:hover:inverse/u);
   assert.match(responsive, /focus:underline/u);
   assert.match(responsive, /disabled:dim\s+disabled:fg-muted/u);
