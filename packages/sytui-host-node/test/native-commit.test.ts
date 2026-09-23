@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { nativeAppliedCommit } from "../src/native-commit.ts";
+import { isOwnedNativeCellOpacityError } from "../src/native-cell-opacity-error.ts";
+import { nativeSessionHandle, type NativeCommitContext } from "../src/native.ts";
 import { nativeAppliedCommit as nativeSessionAppliedCommit } from "../src/native-session-witness.ts";
 
 const fail = (message: string, artifactPath: string): Error =>
@@ -17,6 +19,61 @@ const witness = {
 const maxNativeAnsiBytes = 4 * 1024 * 1024;
 
 describe("native applied commit validation", () => {
+  it("does not brand a caller context accessor failure as a native opacity error", () => {
+    const marker = new Error(
+      "SYTUI_NAPI_INVALID_INPUT: SYTUI_STYLE_UNSUPPORTED_PROPERTY: opacity below 100% cannot be represented by ANSI cells",
+    );
+    let getterCalls = 0;
+    let nativeCalls = 0;
+    const context: NativeCommitContext = {
+      sessionGeneration: "1",
+      rootEpoch: "1",
+      columns: 1,
+      rows: 1,
+      get sceneRevision() {
+        getterCalls += 1;
+        throw marker;
+      },
+    };
+    const session = nativeSessionHandle(
+      {
+        commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+        commit_with_context: () => {
+          nativeCalls += 1;
+          return { accepted: true, queued: 0, transaction: "1", woke: false };
+        },
+        dispose: () => undefined,
+        drainEvents: () => [],
+        drainInputEvents: () => new Uint8Array(),
+        drainOutput: () => new Uint8Array(),
+        feedInput: () => 0,
+        isDisposed: () => false,
+        lastFrameRevision: () => null,
+        pendingEvents: () => 0,
+        pendingInputEvents: () => 0,
+        pendingOutput: () => 0,
+        resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
+        setWakeHandler: () => undefined,
+        wakeCount: () => 0,
+      },
+      "native-context-test",
+    );
+
+    let failure: unknown;
+    try {
+      session.commitWithContext?.(Uint8Array.of(1), context);
+    } catch (cause: unknown) {
+      failure = cause;
+    }
+
+    expect(failure).toBeInstanceOf(TypeError);
+    expect(failure).toMatchObject({ message: "native recovery snapshot contains an accessor" });
+    expect(isOwnedNativeCellOpacityError(failure)).toBe(false);
+    expect(getterCalls).toBe(0);
+    expect(nativeCalls).toBe(0);
+    session.dispose();
+  });
+
   it("keeps commit and session-witness aliases in parity", () => {
     const aliases = [
       {

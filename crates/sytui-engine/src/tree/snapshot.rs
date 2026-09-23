@@ -212,6 +212,8 @@ impl Engine {
         columns: u16,
         profile: crate::UnicodeProfile,
     ) -> EngineResult<AnsiFrame> {
+        crate::frame_pipeline::validate_cell_opacity(&self.state, None, None, true)
+            .map_err(|error| EngineError::invalid_input(error.to_string()))?;
         render::render(&self.state, columns, profile)
     }
 
@@ -237,11 +239,26 @@ impl Engine {
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_options_mode(&options, None)
+    }
+
+    fn commit_frame_with_options_mode(
+        &mut self,
+        options: &FramePipelineOptions,
+        graphics: Option<&GraphicsFramePlan>,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        let layout = self.state.current_layout_for_columns(options.columns);
+        crate::frame_pipeline::validate_cell_opacity(
+            &self.state,
+            layout.as_ref(),
+            graphics,
+            false,
+        )?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, &options)?;
+            let composite = crate::frame_pipeline::build_composite(&self.state, options)?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
@@ -249,7 +266,7 @@ impl Engine {
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
-            &options,
+            options,
         )?;
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
@@ -362,6 +379,12 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
+        crate::frame_pipeline::validate_cell_opacity(
+            &self.state,
+            Some(&layout),
+            Some(&graphics),
+            false,
+        )?;
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
@@ -397,6 +420,10 @@ impl Engine {
     /// # Errors
     ///
     /// Returns an error when cell or graphics frame admission fails.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "A graphics-frame build consumes one immutable option snapshot at its boundary."
+    )]
     pub fn commit_frame_with_graphics_plan(
         &mut self,
         options: FramePipelineOptions,
@@ -437,7 +464,8 @@ impl Engine {
                 "manual graphics frame requires the current retained layout",
             )));
         }
-        let frame = self.commit_frame_with_options(options)?.with_graphics(graphics);
+        let frame =
+            self.commit_frame_with_options_mode(&options, Some(&graphics))?.with_graphics(graphics);
         self.state.last_graphics = Some(frame.graphics().clone());
         Ok(frame)
     }

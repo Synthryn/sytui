@@ -11,7 +11,7 @@ import type {
   SytuiInteractionReceipt,
   SytuiCapabilityInspection,
 } from "../src/index.ts";
-import { isSytuiError, type SytuiError } from "../src/errors.ts";
+import { isSytuiError, SytuiAppError, type SytuiError } from "../src/errors.ts";
 
 const closeReport: SytuiCloseReport = {
   finishedAtMs: null,
@@ -168,6 +168,49 @@ describe("public error boundary", () => {
     expect(isSytuiError(step.input.error)).toBe(true);
     expect(isSytuiError(step.output?.probeError)).toBe(true);
     expect(isSytuiError((await app.invalidate())?.probeError)).toBe(true);
+  });
+
+  it("does not trust caller-supplied native opacity error text", () => {
+    const markerText =
+      "SYTUI_NAPI_INVALID_INPUT: native frame assembly failed: " +
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY: opacity below 100% cannot be represented by ANSI cells; " +
+      "remedy: use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
+    const source = new Error(markerText, {
+      cause: new Error(markerText),
+    });
+    const adapted = adaptPublicFailure(source);
+
+    expect(adapted).not.toBe(source);
+    expect(isSytuiError(adapted)).toBe(true);
+    expect(adapted).toMatchObject({
+      code: "SYTUI_APP_FAILURE",
+      message: "unexpected application failure",
+    });
+    expect(adapted.code).not.toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    expect(adapted.cause).toBeUndefined();
+    expect(JSON.stringify(adapted)).not.toContain(markerText);
+  });
+
+  it("preserves opacity aggregates whose matching errors have distinct causes", () => {
+    const first = new SytuiAppError({
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      message: "opacity below 100% cannot be represented by ANSI cells",
+      remedy: "use opacity-100",
+      cause: "first native invocation",
+    });
+    const second = new SytuiAppError({
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      message: "opacity below 100% cannot be represented by ANSI cells",
+      remedy: "use opacity-100",
+      cause: "second native invocation",
+    });
+    const adapted = adaptPublicFailure(new AggregateError([first, second], "caller aggregate"));
+
+    expect(adapted).toBeInstanceOf(AggregateError);
+    const members = Array.from<unknown>(requireAggregateFailure(adapted).errors);
+    expect(members).toHaveLength(2);
+    expect(requirePublicError(members[0]).cause).toBe("first native invocation");
+    expect(requirePublicError(members[1]).cause).toBe("second native invocation");
   });
 
   it("preserves every admitted native loader code with a static redacted summary", async () => {

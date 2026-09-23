@@ -50,6 +50,8 @@ import type {
   NativeSessionValue,
 } from "./native-session-types.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
+import { nativeCellOpacityCall } from "./native-cell-opacity-error.ts";
+import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -165,54 +167,65 @@ function nativeRevision(
   return value;
 }
 
+function nativeOptionalContextCommit(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "commitWithContext"> {
+  const commitWithContext = value.commit_with_context ?? value.commitWithContext;
+  if (!isFunction(commitWithContext)) return {};
+  return {
+    commitWithContext: guardedNativeMethod<
+      [Uint8Array, NativeCommitContext],
+      NativeCommitAcknowledgement
+    >(receiverGuard, (bytes, context) => {
+      const snapshot = cloneNativeCommitContext(context);
+      return nativeCommitAcknowledgement(
+        nativeCellOpacityCall(() =>
+          commitWithContext.call(
+            value,
+            bytes,
+            snapshot.sessionGeneration,
+            snapshot.sceneRevision,
+            snapshot.rootEpoch,
+            snapshot.columns,
+            snapshot.rows,
+            snapshot.targetBindings,
+            snapshot.frame,
+            snapshot.overlays,
+            snapshot.colorDepth,
+            snapshot.noColor,
+            snapshot.profile,
+            snapshot.unicodeProfile,
+            snapshot.capabilitySnapshot,
+            snapshot.styleStates,
+            snapshot.selection,
+            snapshot.reducedMotion,
+            snapshot.modes,
+            snapshot.fullFrame,
+            snapshot.recoveryOfTransaction,
+          ),
+        ),
+        artifactPath,
+        invalidArtifact,
+      );
+    }),
+  };
+}
+
 function nativeOptionalInputMethods(
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): NativeOptionalSessionMethods {
-  const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
   const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
   const { eof, signal, composition } = value;
   return {
-    ...(isFunction(commitWithContext)
-      ? {
-          commitWithContext: guardedNativeMethod<
-            [Uint8Array, NativeCommitContext],
-            NativeCommitAcknowledgement
-          >(receiverGuard, (bytes, context) =>
-            nativeCommitAcknowledgement(
-              commitWithContext.call(
-                value,
-                bytes,
-                context.sessionGeneration,
-                context.sceneRevision,
-                context.rootEpoch,
-                context.columns,
-                context.rows,
-                context.targetBindings,
-                context.frame,
-                context.overlays,
-                context.colorDepth,
-                context.noColor,
-                context.profile,
-                context.unicodeProfile,
-                context.capabilitySnapshot,
-                context.styleStates,
-                context.selection,
-                context.reducedMotion,
-                context.modes,
-                context.fullFrame,
-                context.recoveryOfTransaction,
-              ),
-              artifactPath,
-              invalidArtifact,
-            ),
-          ),
-        }
-      : {}),
+    ...nativeOptionalContextCommit(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(drainInputEventsWithProvenance)
       ? {
           drainInputEventsWithProvenance: guardedNativeMethod<[number], NativeInputDrain>(
@@ -615,7 +628,8 @@ function nativeOptionalAppliedCommit(
   return {
     lastAppliedCommit(this: unknown): NativeAppliedCommit | null {
       receiverGuard(this);
-      return nativeAppliedCommit(value.call(session), artifactPath, invalidArtifact);
+      const result = nativeCellOpacityCall(() => value.call(session));
+      return nativeAppliedCommit(result, artifactPath, invalidArtifact);
     },
   };
 }
@@ -677,12 +691,20 @@ export function nativeRequiredSessionMethods(
       return result;
     }),
     commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>
-      nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath, invalidArtifact),
+      nativeCommitAcknowledgement(
+        nativeCellOpacityCall(() => commit.call(value, bytes)),
+        artifactPath,
+        invalidArtifact,
+      ),
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,
       (maximum) =>
-        nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath, invalidArtifact),
+        nativeSemanticEvents(
+          nativeCellOpacityCall(() => drainEvents.call(value, maximum)),
+          artifactPath,
+          invalidArtifact,
+        ),
     ),
     pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
       nativeCount(pendingEvents.call(value), "pending event count", artifactPath, invalidArtifact),
