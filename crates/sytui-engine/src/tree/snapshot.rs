@@ -411,6 +411,10 @@ impl Engine {
     /// # Errors
     ///
     /// Returns an error when cell or graphics frame admission fails.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "A graphics-frame build consumes one immutable option snapshot at its boundary."
+    )]
     pub fn commit_frame_with_graphics_plan(
         &mut self,
         options: FramePipelineOptions,
