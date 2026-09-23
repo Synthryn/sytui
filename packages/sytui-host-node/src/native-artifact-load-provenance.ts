@@ -1,4 +1,5 @@
-import { resolve } from "node:path";
+import { existsSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 import {
   NATIVE_BUILD_CONFIGURATION,
@@ -129,13 +130,16 @@ export function nativeBindingFingerprintPaths(
     packageRoot,
     `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
   );
+  // Track the directory while optional compatibility provenance is absent.
+  const compatibilityPaths = existsSync(compatibilityPath)
+    ? [compatibilityPath, compatibilityMetadataPath]
+    : [dirname(compatibilityPath)];
   return [
     ...nativeBindingManifestPaths(packageRoot),
     artifactPath,
     checksumPath,
     ...(attestationPath === null ? [] : [attestationPath]),
-    compatibilityPath,
-    compatibilityMetadataPath,
+    ...compatibilityPaths,
     ...Object.values(NATIVE_PROVENANCE_SCHEMA.paths.buildRecords).map((path) =>
       resolve(packageRoot, path),
     ),

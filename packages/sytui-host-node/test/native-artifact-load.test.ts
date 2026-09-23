@@ -28,8 +28,11 @@ import {
   createNativeBindingCache,
   loadVerifiedNativeArtifact,
   nativeBindingFileFingerprints,
+  nativeBindingFingerprintPaths,
   reclaimStaleWindowsSnapshots,
 } from "../src/native-artifact-load.ts";
+import { NATIVE_BUILD_CONFIGURATION } from "../src/native-artifact.ts";
+import { NATIVE_PROVENANCE_SCHEMA } from "../src/native-provenance.ts";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();
@@ -264,6 +267,44 @@ describe("native artifact snapshot loading", () => {
       expect(cache.get("selection")).toBeUndefined();
     } finally {
       rmSync(directory, { force: true, recursive: true });
+    }
+  });
+
+  it("tracks the native directory while optional compatibility provenance is absent", () => {
+    const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-optional-"));
+    const nativeDirectory = join(root, "dist/native");
+    const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);
+    const compatibilityMetadataPath = join(
+      root,
+      `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`,
+    );
+    const artifactRelativePath = "dist/native/sytui-napi-linux-arm64-gnu.node";
+    const artifactPath = join(root, artifactRelativePath);
+
+    try {
+      mkdirSync(nativeDirectory, { recursive: true });
+      const paths = nativeBindingFingerprintPaths(root, artifactPath, {
+        path: artifactRelativePath,
+        napiVersion: 4,
+      });
+      expect(paths).toContain(nativeDirectory);
+      expect(paths).not.toContain(compatibilityPath);
+      expect(paths).not.toContain(compatibilityMetadataPath);
+      for (const inputPath of paths.filter((candidatePath) => candidatePath !== nativeDirectory)) {
+        mkdirSync(dirname(inputPath), { recursive: true });
+        writeFileSync(inputPath, "verified");
+      }
+
+      const cache = createNativeBindingCache<{ readonly id: number }>(1);
+      const binding = { id: 1 } as const;
+      cache.set("linux-cell", binding, requiredNativeBindingFingerprints(paths));
+      expect(cache.get("linux-cell")).toBe(binding);
+
+      writeFileSync(compatibilityPath, "verified");
+      writeFileSync(compatibilityMetadataPath, "verified");
+      expect(cache.get("linux-cell")).toBeUndefined();
+    } finally {
+      rmSync(root, { force: true, recursive: true });
     }
   });
 
