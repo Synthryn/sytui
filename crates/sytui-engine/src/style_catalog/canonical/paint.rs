@@ -43,7 +43,7 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         1_000,
         StyleValue::fixed_point(1_000, 3),
         StyleInheritance::NotInherited,
-        StyleFallbackCategory::EnhancedCell,
+        StyleFallbackCategory::CompositedMedia,
     );
     unsupported_text(
         builder,

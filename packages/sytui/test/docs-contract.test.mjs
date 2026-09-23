@@ -10,6 +10,7 @@ const TYPESCRIPT_CLI = join(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const PRODUCT_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/product-guide.ts");
 const MIGRATION_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/migration-guide.tsx");
 const GETTING_STARTED_FIXTURE = join(import.meta.dirname, "fixtures/getting-started.tsx");
+const OPACITY_BOUNDARY_FIXTURE = join(import.meta.dirname, "fixtures/opacity-boundary.tsx");
 const FACADE_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui/package.json");
 const HOST_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui-host-node/package.json");
 const NATIVE_ARTIFACT_MANIFEST = join(
@@ -312,6 +313,11 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(api, /className=\{cx\("card"\)\}/u);
   assert.match(api, /`N` is a non-negative terminal-cell count for layout and radius utilities\./u);
   assert.match(api, /`opacity-N` uses an integer percentage from 0 through 100\./u);
+  assert.ok(api.includes("ANSI cell output fails closed before publication with"));
+  assert.ok(api.includes("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+  assert.ok(api.includes("terminal owns its default background"));
+  assert.ok(api.includes('className="opacity-50"'));
+  assert.ok(api.includes("style={{ paint: { opacity: 1 } }}"));
   for (const name of ["defineTheme", "createThemeProvider", "token", "glyph"]) {
     assert.equal(readme.includes(`\x60${name}\x60`), true, `missing theme helper: ${name}`);
   }
@@ -570,6 +576,41 @@ test("compiles the public migration guide before and after recipes", () => {
       "--verbatimModuleSyntax",
       "--isolatedModules",
       MIGRATION_GUIDE_FIXTURE,
+    ],
+    { cwd: PACKAGE_ROOT, encoding: "utf8" },
+  );
+  assert.equal(
+    result.status,
+    0,
+    [result.stdout, result.stderr].filter((output) => output.length > 0).join("\n"),
+  );
+});
+
+test("compiles the public opacity routes and typed override", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      TYPESCRIPT_CLI,
+      "--ignoreConfig",
+      "--noEmit",
+      "--strict",
+      "--target",
+      "ES2022",
+      "--module",
+      "ESNext",
+      "--moduleResolution",
+      "Bundler",
+      "--jsx",
+      "react-jsx",
+      "--jsxImportSource",
+      "sytui",
+      "--skipLibCheck",
+      "--allowImportingTsExtensions",
+      "--exactOptionalPropertyTypes",
+      "--noUncheckedIndexedAccess",
+      "--verbatimModuleSyntax",
+      "--isolatedModules",
+      OPACITY_BOUNDARY_FIXTURE,
     ],
     { cwd: PACKAGE_ROOT, encoding: "utf8" },
   );

@@ -5,8 +5,10 @@ import { readFileSync, writeFileSync } from "node:fs";
 import {
   createMappingDigest,
   canonicalEntryProperty,
+  DIAGNOSTIC_TEXT,
   expectedCatalogMapping,
   expectedEntryMapping,
+  expectedRequiredCapabilities,
   expectedVariantMapping,
   INVENTORY_PATH,
   MANIFEST_PATH,
@@ -65,6 +67,10 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
   );
   const classifications = {
     ...template.classifications,
+    "exact-rich": {
+      ...template.classifications["exact-rich"],
+      ...DIAGNOSTIC_TEXT["exact-rich"],
+    },
     "conditional-native": CONDITIONAL_NATIVE_CLASSIFICATION,
   };
 
@@ -74,7 +80,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     capabilities: [
       ...new Set([...(template.capabilities ?? []), NATIVE_MOTION_AUTHORING_CAPABILITY]),
     ],
-    revision: "0.14",
+    revision: "0.16",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",
@@ -119,17 +125,17 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
       };
     }),
     styleProperties: template.styleProperties.map((entry) => {
-      const expected = expectedCatalogMapping(catalogEntries.get(entry.property) ?? null);
+      const catalogEntry = catalogEntries.get(entry.property);
+      const expected = expectedCatalogMapping(catalogEntry ?? null);
       return {
         ...entry,
-        requiredCapabilities:
-          expected.classification === "conditional-native"
-            ? [NATIVE_MOTION_AUTHORING_CAPABILITY]
-            : entry.requiredCapabilities,
+        requiredCapabilities: catalogEntry
+          ? expectedRequiredCapabilities(catalogEntry)
+          : entry.requiredCapabilities,
         classification: expected.classification,
         route: expected.route,
         diagnostic: diagnostic(classifications, expected.classification),
-        catalogFallback: catalogEntries.get(entry.property)?.fallback ?? "unsupported",
+        catalogFallback: catalogEntry?.fallback ?? "unsupported",
       };
     }),
   };

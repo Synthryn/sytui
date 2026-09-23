@@ -621,6 +621,33 @@ declared theme token or token alias. Supported variant prefixes are `focus:`,
 style condition. Prefixes can be composed, for example
 `focus-within:ansi256:border-brand`.
 
+Active opacity below 100% requires an output route that composites PaintIR.
+ANSI cell output fails closed before publication with
+`SYTUI_STYLE_UNSUPPORTED_PROPERTY`: the terminal owns its default background
+and may not reveal it, so alpha cannot be preblended safely. Use
+`opacity-100` for ANSI output or choose a PaintIR compositor; this is not a
+promise of browser CSS compositing. A typed `style.paint.opacity` override
+applies after `className`.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { Panel } from "sytui/ui";
+
+export function OpacityExamples() {
+  return (
+    <>
+      <Panel className="opacity-50" label="PaintIR alpha" />
+      <Panel
+        className="opacity-50"
+        style={{ paint: { opacity: 1 } }}
+        label="ANSI-safe typed override"
+      />
+    </>
+  );
+}
+```
+
 Direct literal class names intentionally cover one or two utility bodies and a
 small set of three-body forms. Use `cx` for longer or dynamically assembled
 lists; it keeps those values on the runtime compiler boundary.
