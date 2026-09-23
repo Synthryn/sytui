@@ -139,6 +139,13 @@ function assertCookbookLinks() {
     for (const [, target] of document.matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)) {
       assertCookbookLink(guideFile, target);
     }
+    if (guideFile === "common-workflows.md") {
+      const recipe = snippets(document).find(({ source }) => source.includes("ReviewScreen"));
+      assert.match(
+        recipe?.source ?? "",
+        /defaultAction="cancel"[\s\S]*"review\.post\.open"[\s\S]*confirmationOpen: true[\s\S]*"review\.post\.cancel"[\s\S]*confirmationOpen: false[\s\S]*"review\.post\.confirm"[\s\S]*draft\.snapshot\.value\.trim\(\)[\s\S]*postedComment: comment/u,
+      );
+    }
   }
 }
 
@@ -169,7 +176,7 @@ void test("keeps the animation recipe on public application roots", () => {
   assert.doesNotMatch(document, /from\s+["']@sytui\/(?:host-node|jsx|ui)["']/u);
 });
 
-void test("keeps cookbook links inside the rendered guide", assertCookbookLinks);
+void test("keeps cookbook links and review drafts safe", assertCookbookLinks);
 
 void test("executes the featured testing recipe", () =>
   withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));
