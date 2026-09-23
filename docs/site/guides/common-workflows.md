@@ -4,12 +4,13 @@ Start with the task, copy the smallest recipe, then follow the linked guide
 when the workflow needs more detail. These examples use the public `sytui` and
 `sytui/ui` entry points; they do not replace the API reference.
 
-| If you need to...                                           | Start here                                                     | Read next                                                                                       |
-| ----------------------------------------------------------- | -------------------------------------------------------------- | ----------------------------------------------------------------------------------------------- |
-| collect input, validate it, and show a useful no-data state | [Form and empty-state recipe](#form-validation-and-empty-data) | [Forms and editor](forms-editor.md), [`sytui/ui` catalogue](../reference/ui.md)                 |
-| render controls from action data                            | [Mapped button recipe](#mapped-button-controls)                | [`Button` reference](../reference/components/button.md)                                         |
-| send one command from a key, a control, or code             | [Command routing recipe](#one-command-from-keymap-to-action)   | [Lifecycle and actions](../concepts/lifecycle.md), [facade reference](../reference/facade.md)   |
-| diagnose a startup or native-runtime failure                | [Node 22 startup recipe](#node-22-startup-and-runtime-checks)  | [stability matrix](../reference/stability.md), [troubleshooting](../support/troubleshooting.md) |
+| If you need to...                                           | Start here                                                     | Read next                                                                                                                                                  |
+| ----------------------------------------------------------- | -------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| collect input, validate it, and show a useful no-data state | [Form and empty-state recipe](#form-validation-and-empty-data) | [Forms and editor](forms-editor.md), [`sytui/ui` catalogue](../reference/ui.md)                                                                            |
+| render controls from action data                            | [Mapped button recipe](#mapped-button-controls)                | [`Button` reference](../reference/components/button.md)                                                                                                    |
+| send one command from a key, a control, or code             | [Command routing recipe](#one-command-from-keymap-to-action)   | [Lifecycle and actions](../concepts/lifecycle.md), [facade reference](../reference/facade.md)                                                              |
+| review a pull request and post a comment safely             | [Pull-request review recipe](#review-a-pull-request)           | [`Diff`](../reference/components/diff.md), [`Markdown`](../reference/components/markdown.md), [`ConfirmDialog`](../reference/components/confirm-dialog.md) |
+| diagnose a startup or native-runtime failure                | [Node 22 startup recipe](#node-22-startup-and-runtime-checks)  | [stability matrix](../reference/stability.md), [troubleshooting](../support/troubleshooting.md)                                                            |
 
 ## Form validation and empty data
 
@@ -182,6 +183,194 @@ Do not add a component-local callback or a second keyboard route. The
 [lifecycle guide](../concepts/lifecycle.md) explains the shared command
 registry, and the [facade reference](../reference/facade.md) lists the
 caller-owned lifecycle choices.
+
+## Review a pull request
+
+Use `List` item IDs for changed-file navigation, a populated unified `Diff` for
+the selected file, and `Markdown` for the review summary. Keep the full thread
+in one detail view; `RichTextBlocks` wraps it by terminal cells, including at
+20 columns. Opening the confirmation does not post: Cancel leaves the editor
+draft intact, and only Confirm copies that draft into submitted state.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { createApp, createAppSource, createInputRef } from "sytui";
+import type { UIElement } from "sytui";
+import {
+  Button,
+  ConfirmDialog,
+  Diff,
+  Input,
+  List,
+  Markdown,
+  Panel,
+  RichTextBlocks,
+  Stack,
+  Text,
+  TextInputController,
+} from "sytui/ui";
+
+type ReviewState = Readonly<{
+  readonly selectedFile: "src/review.ts" | "src/parser.ts";
+  readonly threadOpen: boolean;
+  readonly confirmationOpen: boolean;
+  readonly postedComment: string | undefined;
+}>;
+
+const reviewComment = [
+  "Keep null",
+  "guard before",
+  "reading.",
+  "Old servers",
+  "may omit it;",
+  "add regression",
+  "test.",
+].join("\n");
+const draft = new TextInputController({
+  value: "Could we add a missing-field test?",
+  multiline: true,
+  maxLength: 280,
+});
+const draftRef = createInputRef(draft);
+
+function ReviewScreen(state: ReviewState, columns: number): UIElement {
+  const narrow = columns < 40;
+  const patch =
+    state.selectedFile === "src/review.ts"
+      ? "diff --git a/src/review.ts b/src/review.ts\n--- a/src/review.ts\n+++ b/src/review.ts\n@@ -4,2 +4,3 @@\n-  return result.value;\n+  if (result.value === undefined) return undefined;\n+  return result.value;"
+      : "diff --git a/src/parser.ts b/src/parser.ts\n--- a/src/parser.ts\n+++ b/src/parser.ts\n@@ -8,1 +8,2 @@\n   const value = parse(input);\n+  if (value === null) return undefined;";
+
+  return (
+    <Panel label="pull request review">
+      <Stack direction={narrow ? "column" : "row"} gap={1}>
+        {!(narrow && state.threadOpen) && (
+          <Panel
+            label="changed files"
+            {...(narrow ? {} : { style: { layout: { width: { kind: "cells", value: 22 } } } })}
+          >
+            <List
+              label="changed files"
+              selectedId={state.selectedFile}
+              items={[
+                { id: "src/review.ts", label: "src/review.ts", commandId: "review.file.review" },
+                { id: "src/parser.ts", label: "src/parser.ts", commandId: "review.file.parser" },
+              ]}
+            />
+          </Panel>
+        )}
+        <Panel label={state.threadOpen ? "review thread" : "selected change"}>
+          {state.threadOpen ? (
+            <Stack direction="column" gap={1}>
+              <Text
+                text={narrow ? "review.ts · L12" : `${state.selectedFile} · L12`}
+                tone="muted"
+              />
+              <RichTextBlocks
+                label="review thread"
+                columns={columns}
+                blocks={[{ kind: "paragraph", text: reviewComment }]}
+              />
+              <Button commandId="review.thread.close" label="back to review">
+                Back
+              </Button>
+            </Stack>
+          ) : (
+            <Stack direction="column" gap={1}>
+              <Diff
+                label={`${state.selectedFile} diff`}
+                source={patch}
+                mode="unified"
+                columns={columns}
+                maxLines={5}
+              />
+              <Markdown
+                label="review summary"
+                source="## Review note\nKeep parsing failures visible before accepting the value."
+              />
+              {state.selectedFile === "src/review.ts" && (
+                <Button commandId="review.thread.open" label="open review thread">
+                  Thread
+                </Button>
+              )}
+              {draftRef.attach(<Input controller={draft} label="Reply draft" multiline />)}
+              <Button id="review-post" commandId="review.post.open" label="post comment">
+                Post comment
+              </Button>
+              {state.postedComment !== undefined && (
+                <Text text={`Posted: ${state.postedComment}`} tone="success" />
+              )}
+              <ConfirmDialog
+                open={state.confirmationOpen}
+                label="post review comment"
+                title="Post this comment?"
+                message="The draft will be added to this review."
+                severity="reversible"
+                columns={columns}
+                invokerId="review-post"
+                confirmCommandId="review.post.confirm"
+                cancelCommandId="review.post.cancel"
+                defaultAction="cancel"
+                confirmLabel="Post"
+                cancelLabel="Keep editing"
+              />
+            </Stack>
+          )}
+        </Panel>
+      </Stack>
+    </Panel>
+  );
+}
+
+const source = createAppSource<ReviewState>({
+  initialState: {
+    selectedFile: "src/review.ts",
+    threadOpen: false,
+    confirmationOpen: false,
+    postedComment: undefined,
+  },
+  render: (state, context) => ReviewScreen(state, context?.viewport?.columns ?? 80),
+});
+
+const actions = {
+  "review.file.review": (): void =>
+    source.updateState((state) => ({ ...state, selectedFile: "src/review.ts", threadOpen: false })),
+  "review.file.parser": (): void =>
+    source.updateState((state) => ({ ...state, selectedFile: "src/parser.ts", threadOpen: false })),
+  "review.thread.open": (): void => source.updateState((state) => ({ ...state, threadOpen: true })),
+  "review.thread.close": (): void =>
+    source.updateState((state) => ({ ...state, threadOpen: false })),
+  "review.post.open": (): void =>
+    source.updateState((state) => ({ ...state, confirmationOpen: true })),
+  "review.post.cancel": (): void =>
+    source.updateState((state) => ({ ...state, confirmationOpen: false })),
+  "review.post.confirm": (): void => {
+    const comment = draft.snapshot.value.trim();
+    if (comment.length > 0) {
+      source.updateState((state) => ({
+        ...state,
+        confirmationOpen: false,
+        postedComment: comment,
+      }));
+    }
+  },
+};
+
+const app = createApp({ source, actions });
+
+export async function runReview(): Promise<void> {
+  try {
+    await app.run();
+  } finally {
+    source.dispose();
+    draft.dispose();
+  }
+}
+```
+
+`List` uses flat `ListItem` records with `id`, `label`, and `commandId`; no
+tree-only data shape is required. `defaultAction="cancel"` selects the safe
+action. Run `await runReview()` at the application boundary.
 
 ## Node 22 startup and runtime checks
 
