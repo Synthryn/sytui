@@ -1,7 +1,11 @@
 import { isSafeHyperlinkUri } from "@sytui/core";
 import { isSafeLinkDisplay } from "@sytui/jsx";
 
-import type { SytuiCommandInvocation, UIActionContext } from "./public-types.ts";
+import type {
+  SytuiCommandDefinition,
+  SytuiCommandInvocation,
+  UIActionContext,
+} from "./public-types.ts";
 import type { SytuiInputHitRegion } from "./input-pointer.ts";
 
 export interface SytuiInputAccessibilityNode {
@@ -22,6 +26,10 @@ export interface SytuiInputInteractionArtifactSnapshot {
   readonly accessibility: Readonly<{
     readonly nodes: readonly SytuiInputAccessibilityNode[];
   }>;
+  readonly bindings?: readonly Pick<
+    SytuiCommandDefinition,
+    "actionId" | "id" | "keyboardRoutes" | "source" | "targetId"
+  >[];
   readonly hitRegions?: readonly SytuiInputHitRegion[];
   readonly commandTargets?: readonly SytuiInputCommandTarget[];
 }
@@ -54,8 +62,40 @@ export function isStaleInputTarget(
   invocation: SytuiCommandInvocation,
   target: SytuiInputCommandTarget | undefined,
   artifacts: SytuiInputInteractionArtifactSnapshot | null,
+  focusedNodeId: bigint | null = null,
 ): boolean {
   return (
-    artifacts?.commandTargets !== undefined && invocation.targetId !== null && target === undefined
+    artifacts?.commandTargets !== undefined &&
+    invocation.targetId !== null &&
+    target === undefined &&
+    !isContextualGlobalKeyboardAction(invocation, artifacts, focusedNodeId)
+  );
+}
+
+function isContextualGlobalKeyboardAction(
+  invocation: SytuiCommandInvocation,
+  artifacts: SytuiInputInteractionArtifactSnapshot,
+  focusedNodeId: bigint | null,
+): boolean {
+  // KeyboardRouter tags global keymap actions with the currently focused target.
+  if (
+    invocation.inputRoute !== "keyboard" ||
+    focusedNodeId === null ||
+    invocation.targetId !== focusedNodeId
+  ) {
+    return false;
+  }
+
+  return (
+    artifacts.bindings?.some(
+      (binding) =>
+        binding.id === invocation.commandId &&
+        binding.source === "application" &&
+        binding.targetId === undefined &&
+        (binding.keyboardRoutes?.length ?? 0) > 0 &&
+        (binding.actionId === undefined
+          ? invocation.actionId === null
+          : binding.actionId.toString(10) === invocation.actionId),
+    ) ?? false
   );
 }

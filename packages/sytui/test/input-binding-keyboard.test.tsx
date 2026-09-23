@@ -1313,6 +1313,47 @@ describe("public input keyboard bridge", () => {
     expect(contexts).toHaveLength(0);
   });
 
+  it("rejects a mismatched focused-component command target on keyboard routes", async () => {
+    const artifacts = {
+      ...emptyArtifacts([
+        { actionId: 7n, commandId: "probe", nodeId: 1n, semanticCommandId: "probe" },
+      ]),
+      bindings: [
+        {
+          actionId: 7n,
+          id: "probe",
+          keyboardRoutes: [{ keys: [{ key: "k" }] }],
+          source: "focused-component" as const,
+          targetId: 1n,
+          title: "probe",
+        },
+      ],
+    };
+    const contexts: UIActionContext[] = [];
+    const options = createActionInteractionOptions(
+      undefined,
+      {
+        probe: (context) => {
+          contexts.push(context);
+        },
+      },
+      undefined,
+      [],
+      () => artifacts,
+      () => 1n,
+    );
+
+    await requireActionCommandHandler(options)({
+      actionId: "8",
+      arguments: {},
+      commandId: "probe",
+      inputRoute: "keyboard",
+      targetId: 1n,
+    });
+
+    expect(contexts).toHaveLength(0);
+  });
+
   it("fails missing action handlers unless unmanaged commands are opted in", async () => {
     const invocation = {
       actionId: "9",
