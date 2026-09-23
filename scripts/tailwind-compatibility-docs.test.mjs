@@ -39,6 +39,10 @@ void test("renders the compatibility page from the current contract and mapping"
   assert.match(document, /choose a PaintIR compositor/u);
   assert.match(
     document,
+    /Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative/u,
+  );
+  assert.match(
+    document,
     /\| Index\s+\| Exact-cell\s+\| Exact-rich\s+\| Approximated\/fallback\s+\| Semantic-only\s+\| Conditional-native\s+\| Unsupported\s+\| Total\s+\|/u,
   );
   assert.match(

@@ -1,5 +1,5 @@
 {
-  "ledgerRevision": "0.18",
+  "ledgerRevision": "0.19",
   "hashAlgorithm": "sha256",
   "entries": [
     {
@@ -265,7 +265,7 @@
     {
       "contractId": "sytui.tailwind.compatibility",
       "revision": "0.18",
-      "manifest": "spec/tailwind-compatibility-contract.json",
+      "manifest": "spec/tailwind-compatibility-contract-0.18.json",
       "manifestDigest": "ab6de811d74f4a5509f9f8429d5581275f3a05608f5b8c07cab5110d39b05e1b",
       "artifacts": {
         "manifestSha256": "07837e5265cb339e8b887544c4c9c8ec826d4567403bd52d48b60dc79ebaccb0",
@@ -274,9 +274,27 @@
           "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f"
         },
         "mapping": {
-          "path": "spec/tailwind-terminal-mapping.json",
+          "path": "spec/tailwind-terminal-mapping-0.18.json",
           "sha256": "dd6de098cac925ec6da2c0b452cb8be4b6fa1580f1b029f4b097a0115d5e1a79",
           "mappingDigest": "bff4dd8702a59590cc14a027161aa042b9e6eea8619f6d9b55f3b78c3dad7559"
+        }
+      }
+    },
+    {
+      "contractId": "sytui.tailwind.compatibility",
+      "revision": "0.19",
+      "manifest": "spec/tailwind-compatibility-contract.json",
+      "manifestDigest": "c10ff86fa28d642a906abb5e4104b5179725b0316cf80aa45ac21a953a26b0d9",
+      "artifacts": {
+        "manifestSha256": "51391cb8c6d448d188eae0d83bea2c2cb6952a6974d129d1f2a8224c6811cc60",
+        "inventory": {
+          "path": "spec/tailwind-compat.json",
+          "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f"
+        },
+        "mapping": {
+          "path": "spec/tailwind-terminal-mapping.json",
+          "sha256": "4327785f58b8a52ef6cef7cdc426330a652240e6d3312fb9bae88471048bd59b",
+          "mappingDigest": "42a8f16604e79f649e89f2265d509c8c5d68636ebce0cc06a713a7efdd4d2923"
         }
       }
     }

@@ -9,6 +9,7 @@ import {
   NATIVE_MOTION_AUTHORING_CAPABILITY,
   STYLE_CATALOG_PATH,
   expectedCatalogMapping,
+  expectedRequiredCapabilities,
   expectedVariantMapping,
   matchVariantCatalogVariant,
   sha256,
@@ -108,6 +109,41 @@ void test("publishes the native motion authoring requirement for conditional pro
     errorsFor(missing).some((error) =>
       /conditional-native requires native-motion-authoring/u.test(error),
     ),
+  );
+});
+
+void test("derives and validates opacity compositor capability from the catalog", () => {
+  const catalogOpacity = catalog.entries.find((entry) => entry.name === "opacity");
+  const mappedOpacity = manifest.styleProperties.find((entry) => entry.property === "opacity");
+  assert.ok(catalogOpacity);
+  assert.ok(mappedOpacity);
+  assert.deepEqual(expectedRequiredCapabilities(catalogOpacity), ["composited-media"]);
+  assert.deepEqual(mappedOpacity.requiredCapabilities, ["composited-media"]);
+
+  const stale = clone(manifest);
+  stale.styleProperties.find((entry) => entry.property === "opacity").requiredCapabilities = [
+    "none",
+  ];
+  assert.ok(
+    errorsFor(stale).some((error) =>
+      /styleProperties\[\d+\]\.requiredCapabilities disagrees with StyleIR catalog/u.test(error),
+    ),
+  );
+  const incapable = clone(manifest);
+  incapable.capabilities = incapable.capabilities.filter(
+    (capability) => capability !== "composited-media",
+  );
+  assert.ok(
+    errorsFor(incapable).some((error) =>
+      /styleProperties\[\d+\]\.requiredCapabilities references an undeclared capability/u.test(
+        error,
+      ),
+    ),
+  );
+  const regenerated = reconcileMapping(stale, inventory, catalog, inventoryDigest);
+  assert.deepEqual(
+    regenerated.styleProperties.find((entry) => entry.property === "opacity").requiredCapabilities,
+    ["composited-media"],
   );
 });
 
@@ -462,6 +498,10 @@ void test("maps non-identity opacity tokens only to the composited PaintIR route
       rich: "paintir",
       reason: "StyleIR retains this namespace as a typed PaintIR intent.",
     });
+    assert.equal(
+      entry.diagnostic.remedy,
+      "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative.",
+    );
   }
 });
 

@@ -51,7 +51,7 @@ const ROUTE_REASONS = Object.freeze({
     "The typed motion artifact is available when a native motion authoring adapter is supplied.",
   unsupported: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
 });
-const DIAGNOSTIC_TEXT = Object.freeze({
+export const DIAGNOSTIC_TEXT = Object.freeze({
   "exact-cell": {
     reason: "The namespace has a deterministic cell representation.",
     remedy: "Use the mapped StyleIR value; no capability upgrade is required.",
@@ -59,7 +59,7 @@ const DIAGNOSTIC_TEXT = Object.freeze({
   "exact-rich": {
     reason: "The namespace is retained as a typed PaintIR rich intent.",
     remedy:
-      "Use a pixel-geometry or interactive-graphics route; provide a cell alternative when needed.",
+      "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative.",
   },
   "approximated-cell-fallback": {
     reason: "Rich detail is retained where available and the cell fallback is explicit.",
@@ -465,6 +465,14 @@ export function expectedCatalogMapping(entry) {
     return { classification: "exact-rich", route: routeForClassification("exact-rich") };
   }
   return { classification: "unsupported", route: routeForClassification("unsupported") };
+}
+
+export function expectedRequiredCapabilities(entry) {
+  if (!entry) return ["none"];
+  if (expectedCatalogMapping(entry).classification === "conditional-native") {
+    return [NATIVE_MOTION_AUTHORING_CAPABILITY];
+  }
+  return entry.capability === "none" ? ["none"] : [entry.capability];
 }
 
 /**
@@ -922,6 +930,12 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
         errors.push(`${path}.catalogFallback disagrees with StyleIR catalog`);
       }
       const expected = expectedCatalogMapping(catalogEntry);
+      if (
+        JSON.stringify(entry.requiredCapabilities) !==
+        JSON.stringify(expectedRequiredCapabilities(catalogEntry))
+      ) {
+        errors.push(`${path}.requiredCapabilities disagrees with StyleIR catalog`);
+      }
       if (entry.classification !== expected.classification)
         errors.push(`${path} claims unsupported StyleIR semantics`);
       if (entry.route?.cell !== expected.route.cell || entry.route?.rich !== expected.route.rich) {
@@ -951,7 +965,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.15") errors.push("revision must be 0.15");
+  if (manifest.revision !== "0.16") errors.push("revision must be 0.16");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");
