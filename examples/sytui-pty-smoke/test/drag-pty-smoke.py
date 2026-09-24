@@ -525,9 +525,140 @@ def test_width(node, program, columns, consumer=None):
         print(f"PTY drag/drop, keyboard, public resize cancel, and restoration at {columns} columns: PASS")
 
 
+def test_physical_resize(node, program, consumer=None):
+    with tempfile.TemporaryDirectory(prefix="sytui-physical-resize-pty-", dir=consumer) as directory:
+        trace_path = os.path.join(directory, "events.jsonl")
+        app_path = program
+        if consumer is not None:
+            app_path = os.path.join(directory, "physical-resize-app.mjs")
+            shutil.copyfile(program, app_path)
+        Path(trace_path).touch()
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "COLUMNS": "20",
+                "LINES": "24",
+                "TERM": "xterm-256color",
+                "COLORTERM": "truecolor",
+                "NO_COLOR": "1",
+                "SYTUI_PTY_RESIZE_TRACE": trace_path,
+            }
+        )
+        child, master = pty.fork()
+        if child == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
+            os.execve(node, [node, app_path], environment)
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
+        os.set_blocking(master, False)
+        initial_termios = termios.tcgetattr(master)
+        screen = TerminalScreen(20, 24)
+        output = bytearray()
+        finished = False
+        try:
+            ready = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                0,
+                lambda event: event.get("kind") == "ready",
+                "ready app",
+            )
+            rect = ready["rect"]
+            column = rect["column"] + rect["width"] // 2 + 1
+            row = rect["row"] + rect["height"] // 2 + 1
+            send(master, f"\x1b[<0;{column};{row}M".encode())
+            wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                0,
+                lambda event: event.get("kind") == "action" and event.get("phase") == "press",
+                "drag press",
+            )
+            send(master, f"\x1b[<32;{column + 3};{row}M".encode())
+            wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                0,
+                lambda event: event.get("kind") == "action" and event.get("phase") == "move",
+                "drag move",
+            )
+
+            resize_start = len(read_json_lines(trace_path))
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 19, 0, 0))
+            os.kill(child, signal.SIGWINCH)
+            screen.resize(19, 24)
+            cancel = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                resize_start,
+                lambda event: event.get("kind") == "action" and event.get("phase") == "cancel",
+                "drag cancellation",
+            )
+            resize = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                resize_start,
+                lambda event: event.get("kind") == "resize",
+                "19x24 viewport publication",
+            )
+            assert cancel["phase"] == "cancel"
+            assert resize["viewport"] == {"columns": 19, "rows": 24}, resize
+            wait_screen(master, child, screen, output, "viewport 19x24")
+            after_resize = read_json_lines(trace_path)[resize_start:]
+            assert sum(event.get("kind") == "action" and event.get("phase") == "cancel" for event in after_resize) == 1
+            assert sum(event.get("kind") == "resize" for event in after_resize) == 1
+
+            send(master, b"q")
+            status = wait_for_process_exit(master, child, screen, output, trace_path)
+            finished = True
+            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+            assert termios.tcgetattr(master) == initial_termios
+            run = next(event for event in read_json_lines(trace_path) if event.get("kind") == "run")
+            assert run["outcome"] == "closed", run
+            for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
+                if mode not in output:
+                    raise AssertionError(f"PTY mode was not restored: {mode!r}")
+        except Exception:
+            print(f"Action trace: {read_json_lines(trace_path)}", file=sys.stderr)
+            print(f"PTY output tail: {bytes(output[-2500:])!r}", file=sys.stderr)
+            raise
+        finally:
+            if not finished:
+                try:
+                    os.killpg(child, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    os.waitpid(child, 0)
+                except ChildProcessError:
+                    pass
+            os.close(master)
+
+
 def main():
-    if len(sys.argv) not in (4, 5):
-        raise SystemExit("usage: drag-pty-smoke.py NODE APP COLUMNS [PUBLIC_CONSUMER]")
+    if len(sys.argv) not in (4, 5, 6):
+        raise SystemExit("usage: drag-pty-smoke.py NODE APP COLUMNS [PUBLIC_CONSUMER] [physical]")
+    if len(sys.argv) == 6:
+        if sys.argv[5] != "physical":
+            raise SystemExit("the only supported optional mode is physical")
+        consumer = sys.argv[4] or None
+        test_physical_resize(sys.argv[1], sys.argv[2], consumer)
+        print("physical 20x24 to 19x24: PASS")
+        return
     node, program, columns = sys.argv[1], sys.argv[2], int(sys.argv[3])
     consumer = sys.argv[4] if len(sys.argv) == 5 and sys.argv[4] else None
     test_width(node, program, columns, consumer)

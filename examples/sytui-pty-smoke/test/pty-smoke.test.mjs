@@ -26,6 +26,7 @@ const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
 const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
 const DRAG_APP = join(EXAMPLE_ROOT, "test", "drag-app.mjs");
 const DRAG_PTY_SCRIPT = join(EXAMPLE_ROOT, "test", "drag-pty-smoke.py");
+const PHYSICAL_RESIZE_APP = join(EXAMPLE_ROOT, "test", "physical-resize-app.mjs");
 const DRAG_PUBLIC_CONSUMER = process.env.SYTUI_PTY_PUBLIC_CONSUMER ?? "";
 const DRAG_PYTHON = process.env.PYTHON ?? "python3";
 const DRAG_PYTHON_AVAILABLE = spawnSync(DRAG_PYTHON, ["--version"], { encoding: "utf8" });
@@ -306,6 +307,28 @@ void test(
       assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
       assert.match(result.stdout, new RegExp(`at ${columns} columns: PASS`, "u"));
     }
+  },
+);
+
+void test(
+  "physical PTY resize cancels async drag, publishes the viewport, and remains usable",
+  { skip: dragPtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  () => {
+    const result = spawnSync(
+      DRAG_PYTHON,
+      [
+        DRAG_PTY_SCRIPT,
+        process.execPath,
+        PHYSICAL_RESIZE_APP,
+        "20",
+        DRAG_PUBLIC_CONSUMER,
+        "physical",
+      ],
+      { cwd: EXAMPLE_ROOT, encoding: "utf8", timeout: 20_000 },
+    );
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /physical 20x24 to 19x24: PASS/u);
   },
 );
 
