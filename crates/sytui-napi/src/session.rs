@@ -16,6 +16,28 @@ use super::{
     Object, core, native_input_deadline, native_output_chunk, native_pixel_surface_admission,
 };
 
+/// Host-selected route identity bound to one native graphics probe.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[napi(object)]
+pub struct NativeHostRouteWitness {
+    /// Host-selected route name.
+    pub route: String,
+    /// Host-owned generation for the selected route.
+    pub route_generation: String,
+    /// Host-owned epoch for the selected route binding.
+    pub epoch: String,
+}
+
+impl From<NativeHostRouteWitness> for core::NativeHostRouteWitness {
+    fn from(witness: NativeHostRouteWitness) -> Self {
+        Self {
+            route: witness.route,
+            route_generation: witness.route_generation,
+            epoch: witness.epoch,
+        }
+    }
+}
+
 /// Positive native graphics evidence for the exact bound host route.
 ///
 /// `None` from [`NativeSession::native_vector_graphics_evidence`] means
@@ -374,6 +396,23 @@ impl NativeSession {
     #[napi]
     pub fn pixel_surface_capability(&self) -> napi::Result<NativePixelSurfaceCapability> {
         self.inner.pixel_surface_capability_handle().map_err(Into::into)
+    }
+
+    /// Binds or clears the host-selected route identity for native graphics probes.
+    ///
+    /// Passing `None` clears the binding. Route fields are validated by the
+    /// native session before its probe generation changes.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the witness is malformed or the native
+    /// session cannot accept the binding.
+    #[napi]
+    pub fn bind_host_route_witness(
+        &self,
+        witness: Option<NativeHostRouteWitness>,
+    ) -> napi::Result<bool> {
+        self.inner.bind_host_route_witness_handle(witness.map(Into::into)).map_err(Into::into)
     }
 
     /// Returns current positive native graphics evidence for the bound route.
@@ -937,7 +976,7 @@ impl NativeSession {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeSession, NativeVectorGraphicsEvidence, core};
+    use super::{NativeHostRouteWitness, NativeSession, NativeVectorGraphicsEvidence, core};
 
     #[test]
     fn graphics_evidence_projection_preserves_route_and_native_generations() {
@@ -964,11 +1003,60 @@ mod tests {
     }
 
     #[test]
+    fn host_route_witness_projection_preserves_exact_host_fields() {
+        let witness = core::NativeHostRouteWitness::from(NativeHostRouteWitness {
+            route: String::from("kitty"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        });
+
+        assert_eq!(
+            witness,
+            core::NativeHostRouteWitness {
+                route: String::from("kitty"),
+                route_generation: String::from("host-generation-a"),
+                epoch: String::from("host-epoch-a"),
+            }
+        );
+    }
+
+    #[test]
     fn headless_graphics_evidence_remains_unknown_before_and_after_close() {
         let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
 
         assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
         session.dispose().expect("dispose headless session");
         assert_eq!(session.native_vector_graphics_evidence().expect("closed evidence"), None);
+    }
+
+    #[test]
+    fn host_route_witness_binding_rebinds_unbinds_and_rejects_malformed_values() {
+        let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
+        let route_a = NativeHostRouteWitness {
+            route: String::from("kitty"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        };
+        let route_b = NativeHostRouteWitness {
+            route: String::from("kitty"),
+            route_generation: String::from("host-generation-b"),
+            epoch: String::from("host-epoch-b"),
+        };
+
+        assert!(session.bind_host_route_witness(Some(route_a.clone())).expect("bind route A"));
+        assert!(
+            !session.bind_host_route_witness(Some(route_a)).expect("repeated route A is unchanged")
+        );
+        assert!(session.bind_host_route_witness(Some(route_b)).expect("rebind route B"));
+        assert!(session.bind_host_route_witness(None).expect("unbind route"));
+
+        let malformed = NativeHostRouteWitness {
+            route: String::new(),
+            route_generation: String::from("host-generation-c"),
+            epoch: String::from("host-epoch-c"),
+        };
+        assert!(session.bind_host_route_witness(Some(malformed)).is_err());
+        assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
+        session.dispose().expect("dispose headless session");
     }
 }
