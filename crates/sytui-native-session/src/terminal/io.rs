@@ -276,6 +276,62 @@ fn same_tty_device(left: &rustix::fs::Stat, right: &rustix::fs::Stat) -> bool {
         && left.st_rdev == right.st_rdev
 }
 
+#[cfg(target_os = "linux")]
+fn verify_linux_pty_slave(
+    tty_name: &std::ffi::CStr,
+    identity: &rustix::fs::Stat,
+    filesystem: &rustix::fs::StatFs,
+) -> io::Result<()> {
+    use rustix::fs::{FileType, makedev};
+
+    const DEVPTS_SUPER_MAGIC: rustix::fs::FsWord = 0x1cd1;
+    const UNIX98_PTY_SLAVE_MAJOR: u32 = 136;
+    const UNIX98_PTY_INDEX_LIMIT: u32 = 1 << 20;
+
+    let Some(index) = tty_name.to_bytes().strip_prefix(b"/dev/pts/") else {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "physical stdout is not a numbered devpts slave",
+        ));
+    };
+    if index.is_empty()
+        || (index.len() > 1 && index[0] == b'0')
+        || index.iter().any(|byte| !byte.is_ascii_digit())
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "physical stdout is not a numbered devpts slave",
+        ));
+    }
+    let index = std::str::from_utf8(index)
+        .ok()
+        .and_then(|index| index.parse::<u32>().ok())
+        .ok_or_else(|| {
+            io::Error::new(
+                io::ErrorKind::Unsupported,
+                "physical stdout is not a numbered devpts slave",
+            )
+        })?;
+    if index >= UNIX98_PTY_INDEX_LIMIT {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "physical stdout is not a numbered devpts slave",
+        ));
+    }
+
+    if filesystem.f_type != DEVPTS_SUPER_MAGIC
+        || !FileType::from_raw_mode(identity.st_mode).is_char_device()
+        || identity.st_rdev != makedev(UNIX98_PTY_SLAVE_MAJOR, index)
+    {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "physical stdout device is not the matching devpts slave",
+        ));
+    }
+
+    Ok(())
+}
+
 #[cfg(unix)]
 fn open_physical_tty_output() -> io::Result<std::fs::File> {
     open_nonblocking_tty_output(&rustix::stdio::stdout())
@@ -302,6 +358,8 @@ fn open_nonblocking_tty_output(stdout: &impl rustix::fd::AsFd) -> io::Result<std
             "physical stdout resolved to the controlling-terminal proxy",
         ));
     }
+    #[cfg(target_os = "linux")]
+    verify_linux_pty_slave(&tty_name, &stdout_identity, &rustix::fs::fstatfs(stdout_fd)?)?;
     let path_before = statat(rustix::fs::CWD, tty_name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)?;
     if !same_tty_device(&stdout_identity, &path_before) {
         return Err(io::Error::new(
@@ -327,6 +385,8 @@ fn open_nonblocking_tty_output(stdout: &impl rustix::fd::AsFd) -> io::Result<std
             "physical stdout terminal identity or nonblocking mode could not be verified",
         ));
     }
+    #[cfg(target_os = "linux")]
+    verify_linux_pty_slave(&tty_name, &output_identity, &rustix::fs::fstatfs(&output)?)?;
 
     Ok(std::fs::File::from(output))
 }
@@ -616,7 +676,8 @@ mod direct_physical_tests {
         output.flush().map_err(|error| format!("flush frame: {error:?}"))?;
 
         #[cfg(target_os = "linux")]
-        verify_linux_ttyname_proxy().map_err(|error| format!("ttyname proxy: {error}"))?;
+        verify_linux_tty_proxies(&tty_name)
+            .map_err(|error| format!("ttyname proxy validation: {error}"))?;
 
         let start = Instant::now();
         let mut total = 0;
@@ -641,8 +702,8 @@ mod direct_physical_tests {
     }
 
     #[cfg(target_os = "linux")]
-    fn verify_linux_ttyname_proxy() -> Result<(), String> {
-        use rustix::fs::{Mode, OFlags, open};
+    fn verify_linux_tty_proxies(tty_name: &std::ffi::CStr) -> Result<(), String> {
+        use rustix::fs::{AtFlags, Mode, OFlags, open, statat, statfs};
         use rustix::process::{ioctl_tiocsctty, setsid};
         use rustix::stdio::stdout;
         use rustix::termios::ttyname;
@@ -663,6 +724,25 @@ mod direct_physical_tests {
             || error.to_string() != "physical stdout resolved to the controlling-terminal proxy"
         {
             return Err(format!("unexpected proxy rejection: {error}"));
+        }
+
+        let ptmx_path = c"/dev/pts/ptmx";
+        if super::verify_linux_pty_slave(
+            ptmx_path,
+            &statat(rustix::fs::CWD, ptmx_path, AtFlags::empty())
+                .map_err(|error| error.to_string())?,
+            &statfs(ptmx_path).map_err(|error| error.to_string())?,
+        )
+        .is_ok()
+        {
+            return Err("devpts ptmx clone path was accepted".to_owned());
+        }
+
+        let ptmx_metadata = statat(rustix::fs::CWD, c"/dev/pts/ptmx", AtFlags::empty())
+            .map_err(|error| error.to_string())?;
+        let ptmx_filesystem = statfs(c"/dev/pts/ptmx").map_err(|error| error.to_string())?;
+        if super::verify_linux_pty_slave(tty_name, &ptmx_metadata, &ptmx_filesystem).is_ok() {
+            return Err("devpts ptmx clone metadata passed under the numeric slave path".to_owned());
         }
         Ok(())
     }
