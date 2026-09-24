@@ -24,6 +24,11 @@ const BUILD_CONFIG = join(EXAMPLE_ROOT, "tsconfig.build.json");
 const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
 const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
 const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
+const DRAG_APP = join(EXAMPLE_ROOT, "test", "drag-app.mjs");
+const DRAG_PTY_SCRIPT = join(EXAMPLE_ROOT, "test", "drag-pty-smoke.py");
+const DRAG_PUBLIC_CONSUMER = process.env.SYTUI_PTY_PUBLIC_CONSUMER ?? "";
+const DRAG_PYTHON = process.env.PYTHON ?? "python3";
+const DRAG_PYTHON_AVAILABLE = spawnSync(DRAG_PYTHON, ["--version"], { encoding: "utf8" });
 const PACKED_SMOKE = join(EXAMPLE_ROOT, "test", "packed-install-smoke.mjs");
 const PACKED_CONPTY_SMOKE = join(EXAMPLE_ROOT, "test", "packed-conpty-smoke.mjs");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
@@ -176,6 +181,11 @@ const fallbackPtySkipReason =
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
+const dragPtySkipReason =
+  physicalPtyGuardSkipReason ??
+  (DRAG_PYTHON_AVAILABLE.error !== undefined || DRAG_PYTHON_AVAILABLE.status !== 0
+    ? `skipped: ${DRAG_PYTHON} cannot allocate a stdlib PTY`
+    : undefined);
 const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
 const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
@@ -275,6 +285,27 @@ void test(
     assert.ok(result.stdout.includes(MOUSE_EXTENDED_SETUP), "SGR mouse reporting was not enabled");
     assertBalancedTerminalModes(result.stdout);
     assert.match(result.stdout, /SYTUI_PTY_MODES_RESTORED:yes(?:\r?\n|$)/u);
+  },
+);
+
+void test(
+  "public drag/drop reports invalid and valid targets, keyboard parity, public resize-route cancel, and restoration",
+  { skip: dragPtySkipReason, timeout: 30_000 },
+  () => {
+    for (const columns of [20, 80]) {
+      const result = spawnSync(
+        DRAG_PYTHON,
+        [DRAG_PTY_SCRIPT, process.execPath, DRAG_APP, String(columns), DRAG_PUBLIC_CONSUMER],
+        { cwd: EXAMPLE_ROOT, encoding: "utf8", timeout: 20_000 },
+      );
+      assert.equal(
+        result.error,
+        undefined,
+        `${columns}-column drag PTY could not run: ${result.error?.message ?? "unknown error"}`,
+      );
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+      assert.match(result.stdout, new RegExp(`at ${columns} columns: PASS`, "u"));
+    }
   },
 );
 

@@ -140,5 +140,224 @@ compiles this snippet against the public packages and renders the narrow form;
 run it with `node --test scripts/docs-cookbook.test.mjs`, then use
 `npm run docs:check` for the strict site build and link check.
 
-Next: add an app-owned interaction assertion for the action before connecting a
-remote build service.
+## Drag a public app item with a keyboard equivalent
+
+Bind each row to one semantic command with `drag` and arrow-key routes. The
+command's `nodeId` identifies the source row on press, motion, release, and
+cancel; pointer coordinates change while the captured source stays the same.
+Resolve a drop target from the app's public `hitRegions`, then pass explicit
+domain IDs to `OutlineController`. `cancel` clears the pending drag without
+reordering; SyTUI emits it when resize or a change to the captured target's
+eligibility invalidates capture, including clipping, overlays, disabling, and
+unmounting. A drop outside an enabled row is rejected without changing items.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { createApp, createAppSource, type SytuiActionHandlers, type SytuiApp } from "sytui";
+import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
+import type { SytuiHitRegion, UIElement } from "sytui";
+
+type BoardState = Readonly<{
+  items: readonly Readonly<{ id: string; label: string }>[];
+  status: string;
+}>;
+
+const outline = new OutlineController({
+  items: [
+    { id: "alpha", label: "alpha" },
+    { id: "beta", label: "beta" },
+  ],
+});
+const nodeIds = new Map<string, bigint>([
+  ["alpha", 21n],
+  ["beta", 22n],
+]);
+const itemIds = new Map<string, string>([
+  ["21", "alpha"],
+  ["22", "beta"],
+]);
+let app: SytuiApp<BoardState> | undefined;
+let drag: Readonly<{ itemId: string; pointerId: number }> | null = null;
+
+const source = createAppSource<BoardState>({
+  initialState: { items: outline.snapshot.items, status: "Ready" },
+  render: (state, context): UIElement => {
+    const narrow = (context?.viewport ?? { columns: 80, rows: 24 }).columns < 40;
+    const status = narrow
+      ? state.status === "Ready" ||
+        state.status === "Drop rejected" ||
+        state.status === "Drag cancelled"
+        ? state.status
+        : state.status === "Moved alpha up" || state.status === "Moved beta up"
+          ? "Moved up"
+          : state.status === "Moved alpha down" || state.status === "Moved beta down"
+            ? "Moved down"
+            : state.status.startsWith("Dropped ")
+              ? "Drop accepted"
+              : state.status
+      : state.status;
+    const instruction = narrow ? "Tab, Up/Down" : "Tab to focus; use Up/Down or drag";
+    return (
+      <Panel id={20n} label="task list" className="col gap-1">
+        <Text text={instruction} />
+        <Text text={`Order ${state.items.map((item) => item.id).join("/")}`} />
+        <Text text={status} />
+        {state.items.map((item) => {
+          const nodeId = nodeIds.get(item.id);
+          if (nodeId === undefined) return null;
+          return (
+            <Button
+              id={nodeId}
+              label={`move ${item.label}`}
+              bindings={[
+                createActionBinding({
+                  actionId: nodeId + 100n,
+                  commandId: "task.move",
+                  title: `move ${item.label}`,
+                  keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["ArrowDown"] }],
+                  pointerRoutes: [{ gesture: "drag", button: "primary" }],
+                }),
+              ]}
+            >
+              {item.label}
+            </Button>
+          );
+        })}
+      </Panel>
+    );
+  },
+});
+
+function publish(result: ReturnType<typeof outline.dispatch>, status: string): void {
+  if (!result.ok) {
+    source.updateState((state) => ({ ...state, status: "Drop rejected" }));
+    return;
+  }
+  source.updateState((state) => ({
+    ...state,
+    items: result.value.snapshot.items,
+    status,
+  }));
+}
+
+function contains(rect: SytuiHitRegion["rect"], x: number, y: number): boolean {
+  return (
+    x >= rect.column && x < rect.column + rect.width && y >= rect.row && y < rect.row + rect.height
+  );
+}
+
+function itemAt(x: number, y: number): string | undefined {
+  const regions = app?.interaction.artifacts?.hitRegions;
+  if (regions === undefined) return undefined;
+  let top: SytuiHitRegion | undefined;
+  for (const region of regions) {
+    if (
+      !region.visible ||
+      region.pointerEvents === "none" ||
+      !contains(region.rect, x, y) ||
+      (region.clipRect != null && !contains(region.clipRect, x, y))
+    )
+      continue;
+    if (top === undefined || region.paintOrder >= top.paintOrder) top = region;
+  }
+  if (top === undefined || top.disabled === true) return undefined;
+  return itemIds.get(top.targetId.toString()) ?? itemIds.get(top.ownerId.toString());
+}
+
+function moveByKeyboard(itemId: string, key: string): void {
+  const items = outline.snapshot.items;
+  const index = items.findIndex((item) => item.id === itemId);
+  const direction =
+    key === "ArrowUp" || key === "up" ? -1 : key === "ArrowDown" || key === "down" ? 1 : 0;
+  const target = direction === 0 ? undefined : items[index + direction];
+  if (index < 0 || target === undefined) return;
+  const position = direction < 0 ? "before" : "after";
+  const result = outline.dispatch({
+    kind: "command",
+    commandId: "outline.reorder",
+    sourceId: itemId,
+    targetId: target.id,
+    dropPosition: position,
+  });
+  publish(result, `Moved ${itemId} ${direction < 0 ? "up" : "down"}`);
+}
+
+const actions: SytuiActionHandlers = {
+  "task.move": (context): void => {
+    const pointer = context.pointer;
+    const pointerId = pointer?.pointerId ?? 0;
+    if (pointer?.phase === "cancel") {
+      if (drag?.pointerId !== pointerId) return;
+      drag = null;
+      publish(
+        outline.dispatch({ kind: "pointer", gesture: "drag", phase: "cancel", pointerId }),
+        "Drag cancelled",
+      );
+      return;
+    }
+    const itemId = itemIds.get(context.nodeId);
+    if (itemId === undefined) return;
+    if (context.inputRoute === "keyboard") {
+      if (context.key !== undefined) moveByKeyboard(itemId, context.key);
+      return;
+    }
+    if (pointer === undefined) return;
+    if (pointer.phase === "press") {
+      const result = outline.dispatch({
+        kind: "pointer",
+        gesture: "drag",
+        phase: "press",
+        pointerId,
+        itemId,
+      });
+      if (result.ok) drag = { itemId, pointerId };
+      publish(result, `Dragging ${itemId}`);
+      return;
+    }
+    if (drag?.itemId !== itemId || drag.pointerId !== pointerId) return;
+    if (pointer.phase !== "move" && pointer.phase !== "release") return;
+    const targetId = itemAt(pointer.x, pointer.y);
+    const result = outline.dispatch({
+      kind: "pointer",
+      gesture: "drag",
+      phase: pointer.phase,
+      pointerId,
+      ...(targetId === undefined || targetId === itemId ? {} : { dropTargetId: targetId }),
+      ...(pointer.phase === "release" ? { dropPosition: "before" as const } : {}),
+    });
+    if (pointer.phase === "move") return;
+    drag = null;
+    publish(
+      result,
+      targetId !== undefined && targetId !== itemId
+        ? `Dropped ${itemId} before ${targetId}`
+        : "Drop rejected",
+    );
+  },
+};
+
+app = createApp({ source, actions });
+
+const runningApp = app;
+if (runningApp === undefined) throw new Error("task list app was not created");
+try {
+  await runningApp.run();
+} finally {
+  await runningApp.dispose();
+  outline.dispose();
+}
+```
+
+The app's row IDs (`21n`, `22n`) map to domain IDs (`alpha`, `beta`); the
+pointer route therefore keeps source identity distinct from the row under the
+pointer. This flat-list recipe uses each row's committed hit region; for a
+virtualized or transformed surface, use its own visible-row mapping rather
+than guessing from raw coordinates. At 20 columns it shortens only the visible
+status labels; the state retains the full result. Keep `app` alive through the
+drag and dispose it in `finally`. `interactionOptions.onMouse` is only a
+fallback when no semantic pointer route matched, so it is not the drag handler
+here.
+
+The cookbook compiles this recipe under strict TypeScript. Start it at the
+process boundary, then dispose both the app and controller in `finally`.
