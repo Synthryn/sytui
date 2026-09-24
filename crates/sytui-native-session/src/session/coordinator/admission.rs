@@ -1,4 +1,6 @@
-use super::super::types::{MAX_CAPABILITY_FIELD_BYTES, PendingWork};
+use super::super::types::{
+    MAX_CAPABILITY_FIELD_BYTES, PendingWork, ensure_native_mouse_mode_platform_supported,
+};
 use super::super::{
     AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
     NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativePixelSurfaceAdmission,
@@ -63,6 +65,7 @@ impl NativeSession {
                     "native mouse mode command generation is stale",
                 ));
             }
+            ensure_native_mouse_mode_platform_supported()?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }

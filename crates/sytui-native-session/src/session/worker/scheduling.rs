@@ -13,7 +13,7 @@ use super::commit::execute_commit;
 use super::dispatch::WakeNotifier;
 use super::input::{execute_input, execute_resize, refresh_native_graphics_evidence};
 use super::outcome::{
-    WorkerOutcome, finish_host_route_binding, finish_mouse_mode_lease,
+    WorkerOutcome, fail_mouse_mode_lease_held, finish_host_route_binding, finish_mouse_mode_lease,
     publish_input_worker_failure, publish_worker_outcome,
 };
 use super::runtime::WorkerRuntime;
@@ -316,13 +316,20 @@ fn execute_mouse_mode_lease(
     if result.is_ok() {
         notifier.pause_worker_before_execution(WorkerOperationKind::MouseModeLease);
     }
+    let mut terminal_write_error = None;
     if result.is_ok() {
         result = if cancel.load(Ordering::Acquire) {
             Err(BindingError::invalid_state(
                 "native mouse mode command was cancelled during disposal",
             ))
         } else {
-            runtime.terminal.set_mouse_mode_lease(command.enabled())
+            match runtime.terminal.set_mouse_mode_lease(command.enabled()) {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    terminal_write_error = Some(error.clone());
+                    Err(error)
+                }
+            }
         };
     }
     if result.is_ok() && cancel.load(Ordering::Acquire) {
@@ -334,18 +341,23 @@ fn execute_mouse_mode_lease(
     notifier
         .panic_worker_at(WorkerOperationKind::MouseModeLease, WorkerPanicPoint::BeforePublication);
 
-    let result = match state.lock() {
-        Ok(mut guard) => {
-            if guard.disposed {
-                result = Err(BindingError::invalid_state("native session is already disposed"));
-            } else if let Some(error) = guard.worker_failure.clone() {
-                result = Err(error);
+    let result = if let Some(error) = terminal_write_error {
+        fail_mouse_mode_lease_held(state, notifier, &error, resident_bytes);
+        Err(error)
+    } else {
+        match state.lock() {
+            Ok(mut guard) => {
+                if guard.disposed {
+                    result = Err(BindingError::invalid_state("native session is already disposed"));
+                } else if let Some(error) = guard.worker_failure.clone() {
+                    result = Err(error);
+                }
+                finish_mouse_mode_lease(&mut guard, resident_bytes);
+                guard.in_flight_work = None;
+                result
             }
-            finish_mouse_mode_lease(&mut guard, resident_bytes);
-            guard.in_flight_work = None;
-            result
+            Err(_) => Err(BindingError::internal("native session state lock is poisoned")),
         }
-        Err(_) => Err(BindingError::internal("native session state lock is poisoned")),
     };
     signal.notify_all();
     let _ = completion.send(result);
@@ -368,5 +380,6 @@ fn validate_mouse_mode_generation(
     {
         return Err(BindingError::invalid_state("native mouse mode command generation is stale"));
     }
+    super::super::types::ensure_native_mouse_mode_platform_supported()?;
     Ok(())
 }

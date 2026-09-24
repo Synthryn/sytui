@@ -85,6 +85,20 @@ pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 pub(crate) const MAX_CAPABILITY_EVIDENCE: usize = 256;
 pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
 pub(crate) const MAX_PROFILE_NAME_BYTES: usize = 128;
+
+pub(crate) fn ensure_native_mouse_mode_platform_supported() -> BindingResult<()> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        Err(BindingError::unsupported(
+            "native mouse mode leases require a supported physical macOS or Linux terminal",
+        ))
+    }
+}
+
 #[cfg(test)]
 pub(crate) static PHYSICAL_TERMINAL_TEST_LOCK: Mutex<()> = Mutex::new(());
 

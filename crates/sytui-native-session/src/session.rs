@@ -616,12 +616,15 @@ mod viewport_tests {
         atomic::{AtomicBool, Ordering},
     };
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use super::OutputDelayHook;
     use super::{
         CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
         NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile,
-        PendingWork, RenderDelayHook, WakeDispatchHook, WorkerOperationKind, WorkerPanicHook,
-        WorkerPanicPoint, ansi_color_depth, effective_color_depth,
+        PendingWork, RenderDelayHook, ansi_color_depth, effective_color_depth,
     };
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
     use crate::terminal::NativeTerminalMode;
     use crate::{
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
@@ -666,6 +669,7 @@ mod viewport_tests {
         .expect("current terminal generation")
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     fn session_with_worker_panic(
         operation: WorkerOperationKind,
         point: WorkerPanicPoint,
@@ -2637,6 +2641,7 @@ mod viewport_tests {
         );
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn mouse_mode_completion_waits_behind_prior_frame_work() {
         let hook = RenderDelayHook::new();
@@ -2700,6 +2705,7 @@ mod viewport_tests {
         );
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn mouse_mode_write_serializes_route_change_after_generation_check() {
         let (session, hook) = session_with_worker_panic(
@@ -2751,6 +2757,7 @@ mod viewport_tests {
         route_update.join().expect("route update thread joins");
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
         let (session, hook) = session_with_worker_panic(
@@ -2789,6 +2796,7 @@ mod viewport_tests {
         assert!(session.state.lock().expect("session state").disposed);
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
         let render = RenderDelayHook::new();
@@ -2831,6 +2839,7 @@ mod viewport_tests {
         assert_eq!(error.message(), "native session is already disposed");
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn mouse_mode_command_rechecks_generation_when_worker_reaches_it() {
         let hook = RenderDelayHook::new();
@@ -2851,6 +2860,7 @@ mod viewport_tests {
         assert_eq!(error.message(), "native mouse mode command generation is stale");
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn mouse_mode_terminal_errors_reach_the_completion() {
         let session = NativeSession::with_event_limit(4);
@@ -2868,6 +2878,595 @@ mod viewport_tests {
         assert_eq!(state.in_flight, 0);
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
+    )]
+    fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use rustix::fs::{Mode, OFlags, fcntl_getfl, fcntl_setfl, open};
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        use rustix::termios::{Winsize, tcsetwinsize};
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
+        const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
+        const CONTROL_SOCKET_ENV: &str = "SYTUI_1715_MOUSE_CONTROL_SOCKET";
+        const READY_MARKER: &str = "SYTUI_1715_MOUSE_PTY_READY";
+        const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+        const CHILD_TEST: &str = "session::viewport_tests::physical_mouse_mode_write_failure_child";
+
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        grantpt(&master)?;
+        unlockpt(&master)?;
+        let slave_name = ptsname(&master, Vec::new())?;
+        let slave =
+            std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+        tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
+        let child_stdout = slave.try_clone()?;
+
+        let (control_listener, control_path) = bind_test_control_socket()?;
+        let _control_path = TestSocketPath(control_path.clone());
+        let mut master_file = std::fs::File::from(master);
+        let flags = fcntl_getfl(&master_file)?;
+        fcntl_setfl(&master_file, flags | OFlags::NONBLOCK)?;
+        let drain_master = master_file.try_clone()?;
+        let (drain_stop_sender, drain_stop_receiver) = std::sync::mpsc::sync_channel(1);
+        let drain_thread =
+            std::thread::spawn(move || drain_pty_until_stopped(drain_master, drain_stop_receiver));
+
+        let mut child = match Command::new(std::env::current_exe()?)
+            .args(["--exact", CHILD_TEST, "--quiet"])
+            .env(CHILD_MARKER, "1")
+            .env(CONTROL_SOCKET_ENV, &control_path)
+            .env("MOSH_CONNECTION", "test")
+            .stdin(Stdio::from(slave))
+            .stdout(Stdio::from(child_stdout))
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => {
+                let _ = drain_stop_sender.send(());
+                let _ = drain_thread.join();
+                return Err(error.into());
+            }
+        };
+        let child_stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| std::io::Error::other("PTY child stderr was not captured"))?;
+        let (stderr_sender, stderr_receiver) = std::sync::mpsc::sync_channel(8);
+        let stderr_reader = std::thread::spawn(move || {
+            use std::io::BufRead;
+
+            let mut reader = std::io::BufReader::new(child_stderr);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if stderr_sender.send(line).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        let _ = stderr_sender.send(format!("PTY stderr read failed: {error}"));
+                        break;
+                    }
+                }
+            }
+        });
+
+        let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut stderr_text = String::new();
+        let ready = loop {
+            let remaining = startup_deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
+                break false;
+            }
+            match stderr_receiver.recv_timeout(remaining) {
+                Ok(line) => {
+                    stderr_text.push_str(&line);
+                    if line.trim() == READY_MARKER {
+                        break true;
+                    }
+                    if line.starts_with("SYTUI_1715_MOUSE_PTY_ERROR:") {
+                        break false;
+                    }
+                }
+                Err(_) => break false,
+            }
+        };
+        if !ready {
+            for line in stderr_receiver.try_iter() {
+                stderr_text.push_str(&line);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = drain_stop_sender.send(());
+            let _ = drain_thread.join();
+            for line in stderr_receiver.try_iter() {
+                stderr_text.push_str(&line);
+            }
+            let _ = stderr_reader.join();
+            return Err(format!("PTY child did not reach its fill gate: {stderr_text}").into());
+        }
+
+        let _ = drain_stop_sender.send(());
+        let mut output = match drain_thread.join() {
+            Ok(Ok(output)) => output,
+            Ok(Err(error)) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err(error.into());
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err("PTY drain thread panicked".into());
+            }
+        };
+        let mut control_stream = match accept_test_control_socket(&control_listener) {
+            Ok(stream) => stream,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err(error.into());
+            }
+        };
+        control_stream.write_all(b"\n")?;
+        control_stream.flush()?;
+
+        let child_status = match wait_for_pty_child(&mut child, &stderr_receiver, &mut stderr_text)
+        {
+            Ok(status) => status,
+            Err(error) => {
+                let _ = stderr_reader.join();
+                for line in stderr_receiver.try_iter() {
+                    stderr_text.push_str(&line);
+                }
+                return Err(format!("{error}; child stderr: {stderr_text}").into());
+            }
+        };
+        stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
+        for line in stderr_receiver.try_iter() {
+            stderr_text.push_str(&line);
+        }
+        assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
+
+        output.extend(read_available_pty_output(&mut master_file)?);
+
+        let track_enable = b"\x1b[?1002h";
+        let sgr_enable = b"\x1b[?1006h";
+        let track_enable_at = output
+            .windows(track_enable.len())
+            .position(|window| window == track_enable)
+            .ok_or("PTY did not receive DEC button-tracking enable")?;
+        let sgr_enable_at = output
+            .windows(sgr_enable.len())
+            .position(|window| window == sgr_enable)
+            .ok_or("PTY did not receive DEC SGR enable")?;
+        let ack_at = output
+            .windows(ACK_MARKER.len())
+            .position(|window| window == ACK_MARKER)
+            .ok_or("PTY did not receive the post-flush acknowledgement marker")?;
+        assert!(track_enable_at < sgr_enable_at && sgr_enable_at < ack_at);
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    #[expect(
+        clippy::exit,
+        reason = "The child exits before libtest writes into its intentionally full PTY."
+    )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The child exits before libtest writes into its intentionally full PTY."
+    )]
+    fn physical_mouse_mode_write_failure_child() {
+        const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
+
+        if std::env::var_os(CHILD_MARKER).is_none() {
+            return;
+        }
+
+        match run_physical_mouse_mode_write_failure_child() {
+            Ok(()) => std::process::exit(0),
+            Err(error) => {
+                let message = format!("SYTUI_1715_MOUSE_PTY_ERROR: {error}\n");
+                let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
+                std::process::exit(1);
+            }
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The PTY child observes its real stdio and bounds cross-process test waits."
+    )]
+    fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
+        use rustix::fs::{Mode, OFlags, open};
+        use rustix::stdio::stdout;
+        use rustix::termios::ttyname;
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+        use std::sync::mpsc::sync_channel;
+        use std::time::{Duration, Instant};
+
+        const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+
+        let output_hook = OutputDelayHook::new();
+        output_hook.armed.store(false, Ordering::Release);
+        let restoration_hook = crate::terminal::RestorationHook::new();
+        restoration_hook.armed.store(false, Ordering::Release);
+        let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
+            8,
+            Arc::clone(&output_hook),
+            Arc::clone(&restoration_hook),
+        ));
+        let generation = {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .map_err(|error| format!("physical terminal generation unavailable: {error}"))?
+        };
+        {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            let observation = state
+                .terminal_observation
+                .as_ref()
+                .ok_or_else(|| String::from("physical terminal observation unavailable"))?;
+            if observation.headless
+                || !observation.input_is_terminal
+                || !observation.output_is_terminal
+            {
+                return Err(String::from("PTY child did not bind a physical terminal"));
+            }
+        }
+
+        session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Acquire(
+                generation.clone(),
+            ))
+            .map_err(|error| error.message().to_owned())?
+            .wait_handle()
+            .map_err(|error| error.message().to_owned())?;
+        let mut stdout_lock = std::io::stdout().lock();
+        stdout_lock.write_all(ACK_MARKER).map_err(|error| error.to_string())?;
+        stdout_lock.flush().map_err(|error| error.to_string())?;
+        drop(stdout_lock);
+
+        if session.feed_input_handle(b"x").map_err(|error| error.message().to_owned())? != 1 {
+            return Err(String::from("PTY input did not admit one event"));
+        }
+        let input_deadline = Instant::now() + Duration::from_secs(5);
+        while session
+            .pending_ready_input_events_handle()
+            .map_err(|error| error.message().to_owned())?
+            == 0
+        {
+            if Instant::now() >= input_deadline {
+                return Err(String::from("PTY input event did not complete before the deadline"));
+            }
+            std::thread::yield_now();
+        }
+
+        output_hook.armed.store(true, Ordering::Release);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation.clone(),
+            ))
+            .map_err(|error| error.message().to_owned())?;
+        output_hook.entered.wait();
+        let ready_message = b"SYTUI_1715_MOUSE_PTY_READY\n";
+        rustix::io::write(rustix::stdio::stderr(), ready_message)
+            .map_err(|error| format!("signal PTY parent drain: {error}"))?;
+        let control_path = std::env::var_os("SYTUI_1715_MOUSE_CONTROL_SOCKET")
+            .ok_or_else(|| String::from("PTY parent control socket path was not supplied"))?;
+        let mut control_stream = UnixStream::connect(control_path)
+            .map_err(|error| format!("connect PTY parent control socket: {error}"))?;
+        let mut parent_signal = [0; 1];
+        control_stream
+            .read_exact(&mut parent_signal)
+            .map_err(|error| format!("wait for PTY parent signal: {error}"))?;
+
+        let stdout_fd = stdout();
+        let tty_name = ttyname(stdout_fd, Vec::new()).map_err(|error| error.to_string())?;
+        let mut filler = std::fs::File::from(
+            open(
+                tty_name.as_c_str(),
+                OFlags::WRONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|error| format!("open PTY filler: {error}"))?,
+        );
+        let chunk = [b'x'; 16 * 1024];
+        let mut filled = 0usize;
+        loop {
+            match filler.write(&chunk) {
+                Ok(0) => return Err(String::from("PTY filler made no progress")),
+                Ok(count) => {
+                    filled = filled.saturating_add(count);
+                    if filled > 8 * 1024 * 1024 {
+                        return Err(String::from(
+                            "unread PTY output did not fill within the bound",
+                        ));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => return Err(format!("fill PTY output: {error}")),
+            }
+        }
+        if filled == 0 {
+            return Err(String::from("unread PTY output was unexpectedly full before the test"));
+        }
+
+        let route_session = Arc::clone(&session);
+        let (started, started_rx) = sync_channel(1);
+        let route_update = std::thread::spawn(move || {
+            let _ = started.send(());
+            route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+                route: String::from("ssh"),
+                route_generation: String::from("pty-host-2"),
+                epoch: String::from("2"),
+            }))
+        });
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| String::from("route update did not start"))?;
+        if !matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
+            return Err(String::from("mouse write did not hold dispatch through output"));
+        }
+        {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            if !output_hook.transcript().iter().any(|bytes| bytes == b"\x1b[?1006l") {
+                return Err(String::from("release command did not reach the physical writer"));
+            }
+            if state.input_parser.route_generation() != generation.route() {
+                return Err(String::from("route advanced while mouse write held dispatch"));
+            }
+        }
+
+        output_hook.release.wait();
+        let write_error = match completion.wait_handle() {
+            Ok(()) => return Err(String::from("mouse command acknowledged a failed PTY write")),
+            Err(error) => error,
+        };
+        let route_error = route_update
+            .join()
+            .map_err(|_| String::from("route update thread panicked"))?
+            .err()
+            .ok_or_else(|| String::from("route update succeeded after terminal write failure"))?;
+        if route_error.message() != write_error.message() {
+            return Err(format!(
+                "route error {:?} did not preserve worker failure {:?}",
+                route_error.message(),
+                write_error.message()
+            ));
+        }
+        let unavailable_input = session
+            .drain_input_events_with_provenance_handle(1)
+            .map_err(|error| error.message().to_owned())?;
+        if unavailable_input.events.len() != 1
+            || unavailable_input.events[0].terminal_outcome.as_deref() != Some("unavailable")
+        {
+            return Err(String::from("terminal write failure did not settle completed input"));
+        }
+        {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            if state.worker_failure.as_ref().map(crate::BindingError::message)
+                != Some(write_error.message())
+                || state.pending_work_bytes != 0
+                || state.in_flight != 0
+                || !state.work.is_empty()
+                || state.input_parser.route_generation() != generation.route()
+            {
+                return Err(String::from("terminal failure state was not published atomically"));
+            }
+        }
+
+        let close_started = Instant::now();
+        if session.dispose_handle().is_ok() {
+            return Err(String::from("dispose silently succeeded with a full PTY output queue"));
+        }
+        if close_started.elapsed() > Duration::from_secs(3) {
+            return Err(String::from("dispose exceeded the bounded PTY close deadline"));
+        }
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn drain_pty_until_stopped(
+        mut master: std::fs::File,
+        stop: std::sync::mpsc::Receiver<()>,
+    ) -> Result<Vec<u8>, std::io::Error> {
+        use std::io::Read;
+        use std::time::Duration;
+
+        let mut output = Vec::new();
+        let mut chunk = [0; 16 * 1024];
+        let mut stopping = false;
+        loop {
+            if !stopping {
+                stopping = match stop.try_recv() {
+                    Ok(()) | Err(std::sync::mpsc::TryRecvError::Disconnected) => true,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => false,
+                };
+            }
+            match master.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => {
+                    output.extend_from_slice(&chunk[..count]);
+                    if output.len() > 16 * 1024 * 1024 {
+                        return Err(std::io::Error::other("PTY output exceeded the test bound"));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if stopping {
+                        break;
+                    }
+                    match stop.recv_timeout(Duration::from_millis(10)) {
+                        Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            stopping = true;
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+                Err(error) if error.raw_os_error() == Some(5) => break,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(output)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    struct TestSocketPath(std::path::PathBuf);
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    impl Drop for TestSocketPath {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The test uses its process ID to isolate a local Unix-domain control socket."
+    )]
+    fn bind_test_control_socket()
+    -> Result<(std::os::unix::net::UnixListener, std::path::PathBuf), std::io::Error> {
+        use std::os::unix::net::UnixListener;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT_SOCKET: AtomicU64 = AtomicU64::new(1);
+        for _ in 0..16 {
+            let serial = NEXT_SOCKET.fetch_add(1, Ordering::Relaxed);
+            let path = std::path::PathBuf::from(format!(
+                "/tmp/sytui-native-mouse-{}-{serial}.sock",
+                std::process::id()
+            ));
+            match UnixListener::bind(&path) {
+                Ok(listener) => {
+                    listener.set_nonblocking(true)?;
+                    return Ok((listener, path));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            "could not allocate a unique test control socket",
+        ))
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The bounded socket handshake uses a real deadline for child liveness."
+    )]
+    fn accept_test_control_socket(
+        listener: &std::os::unix::net::UnixListener,
+    ) -> Result<std::os::unix::net::UnixStream, std::io::Error> {
+        use std::time::{Duration, Instant};
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => return Ok(stream),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::TimedOut,
+                            "PTY child did not connect to parent control socket",
+                        ));
+                    }
+                    std::thread::yield_now();
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn read_available_pty_output(master: &mut std::fs::File) -> Result<Vec<u8>, std::io::Error> {
+        use std::io::Read;
+
+        let mut output = Vec::new();
+        let mut chunk = [0; 16 * 1024];
+        loop {
+            match master.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => {
+                    output.extend_from_slice(&chunk[..count]);
+                    if output.len() > 16 * 1024 * 1024 {
+                        return Err(std::io::Error::other("PTY output exceeded the test bound"));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) if error.raw_os_error() == Some(5) => break,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(output)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The parent test kills a hung child after a bounded timeout."
+    )]
+    fn wait_for_pty_child(
+        child: &mut std::process::Child,
+        stderr: &std::sync::mpsc::Receiver<String>,
+        stderr_text: &mut String,
+    ) -> Result<std::process::ExitStatus, std::io::Error> {
+        use std::time::{Duration, Instant};
+
+        let started = Instant::now();
+        loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok(status);
+            }
+            if started.elapsed() >= Duration::from_secs(10) {
+                for line in stderr.try_iter() {
+                    stderr_text.push_str(&line);
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("PTY child did not close with bounded physical output: {stderr_text}"),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn output_desynchronization_cancels_queued_mouse_mode_command() {
         let render = RenderDelayHook::new();
@@ -2898,6 +3497,7 @@ mod viewport_tests {
         assert_eq!(state.pending_work_bytes, 0);
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn queued_mouse_mode_command_gets_worker_failure_when_prior_work_panics() {
         let (session, hook) = session_with_worker_panic(
@@ -2922,6 +3522,7 @@ mod viewport_tests {
         assert_eq!(state.pending_work_bytes, 0);
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn in_flight_mouse_mode_panic_releases_queue_accounting_and_fails_ack() {
         let (session, hook) = session_with_worker_panic(

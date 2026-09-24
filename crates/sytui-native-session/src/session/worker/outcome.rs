@@ -64,6 +64,37 @@ pub(crate) fn finish_mouse_mode_lease(state: &mut SessionState, resident_bytes: 
     }
 }
 
+pub(crate) fn fail_mouse_mode_lease_held(
+    state: &Arc<Mutex<SessionState>>,
+    notifier: &WakeNotifier,
+    error: &BindingError,
+    resident_bytes: usize,
+) {
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_mouse_mode_lease(&mut guard, resident_bytes);
+            guard.in_flight_work = None;
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        finish_mouse_mode_lease(&mut guard, resident_bytes);
+        guard.in_flight_work = None;
+        guard.worker_failure.get_or_insert_with(|| error.clone());
+        match take_terminal_failure_outcomes(&mut guard, error) {
+            Ok((canceled_commits, canceled_input)) => {
+                guard.completed.extend(canceled_commits);
+                guard.completed_input.extend(canceled_input);
+            }
+            Err(accounting_error) => guard.worker_failure = Some(accounting_error),
+        }
+        ready_edge
+    };
+    if ready_edge {
+        let _ = notifier.dispatch_worker_held(WorkerOperationKind::MouseModeLease);
+    }
+}
+
 pub(crate) fn mark_in_flight_published(state: &mut SessionState, retain_pending: bool) {
     match state.in_flight_work.as_mut() {
         Some(InFlightWork::Commit { published, .. }) => *published = true,
