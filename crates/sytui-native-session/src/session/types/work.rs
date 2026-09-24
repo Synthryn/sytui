@@ -32,6 +32,7 @@ pub(crate) enum InFlightWork {
     // completion is queued, so panic recovery never duplicates a settled item.
     Commit { transaction: u64, resident_bytes: usize, published: bool },
     Input { identity: InFlightInputIdentity, published: bool, retain_pending: bool },
+    HostRouteBinding { resident_bytes: usize },
 }
 
 #[derive(Debug)]

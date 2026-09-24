@@ -19,6 +19,7 @@ use super::clocks::{
     NativeReadyPublicationClock, NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder,
 };
 use super::dispatch::WakeNotifier;
+use super::input::refresh_native_graphics_evidence;
 use super::outcome::{
     WorkerOutcome, commit_is_stale, finish_in_flight, mark_in_flight_published,
     publish_output_failure, publish_worker_outcome, release_reserved_completed_event,
@@ -536,6 +537,7 @@ pub(crate) fn write_commit_output(
             None,
         )
     };
+    refresh_native_graphics_evidence(state, runtime);
     let receipt = match write_result {
         Ok(receipt) => receipt,
         Err(CommittedFrameError::Preparation(error)) => {

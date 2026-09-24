@@ -22,6 +22,19 @@ pub(crate) fn refresh_pending_input_witness(
     for work in work {
         match work {
             PendingWork::Commit(commit) => retained.push_back(PendingWork::Commit(commit)),
+            PendingWork::HostRouteBinding {
+                witness,
+                generation,
+                pixel_authority_epoch,
+                resident_bytes,
+            } => {
+                retained.push_back(PendingWork::HostRouteBinding {
+                    witness,
+                    generation,
+                    pixel_authority_epoch,
+                    resident_bytes,
+                });
+            }
             PendingWork::Input(mut pending) => {
                 if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
                     state.release_pending_work(pending.resident_bytes)?;

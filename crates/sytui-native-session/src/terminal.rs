@@ -143,6 +143,7 @@ pub(super) use restoration::NativeTerminalRestorationOwner;
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     graphics_route: NativeGraphicsRoute,
+    host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
@@ -154,7 +155,9 @@ pub(super) struct NativeTerminal {
     kitty_probe: Option<KittyGraphicsProbe>,
     // Probe ids have their own monotonic namespace; runtime image ids remain
     // owned by the retained Kitty bridge and are never allocated here.
+    last_probe_timestamp: u64,
     resize_generation: u64,
+    graphics_evidence_closed: bool,
     #[cfg(test)]
     test_graphics: bool,
     #[cfg(test)]

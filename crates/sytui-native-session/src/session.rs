@@ -22,7 +22,8 @@ pub(super) use types::{
     WakeHandler, WakeHandlerInner, capability_value,
 };
 pub use types::{
-    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,
+    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
+    NativeOutputChunkData, NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
@@ -1741,6 +1742,129 @@ mod viewport_tests {
     }
 
     #[test]
+    fn host_route_binding_is_validated_separate_from_native_probe_generation() {
+        let session = NativeSession::new_headless_handle();
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("unknown evidence").is_none()
+        );
+        let malformed = crate::NativeHostRouteWitness {
+            route: String::new(),
+            route_generation: String::from("4"),
+            epoch: String::from("9"),
+        };
+        assert!(session.bind_host_route_witness_handle(Some(malformed)).is_err());
+        {
+            let state = session.state.lock().expect("session state");
+            assert!(state.host_route_witness.is_none());
+            assert!(state.native_graphics_evidence.is_none());
+        }
+
+        let witness = crate::NativeHostRouteWitness {
+            route: String::from("host-route"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        };
+        assert!(session.bind_host_route_witness_handle(Some(witness.clone())).expect("bind route"));
+        assert!(
+            !session
+                .bind_host_route_witness_handle(Some(witness.clone()))
+                .expect("same binding is a no-op")
+        );
+        {
+            let state = session.state.lock().expect("session state");
+            assert_eq!(state.host_route_witness, Some(witness));
+            assert_eq!(state.input_parser.session_generation(), 0);
+            assert_eq!(state.input_parser.route_generation(), "native-graphics-1");
+            assert!(state.native_graphics_evidence.is_none());
+        }
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("headless unknown").is_none()
+        );
+
+        session.resize_handle(40, 10).expect("resize admission");
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("resized unknown").is_none()
+        );
+        session.dispose_handle().expect("dispose");
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("closed unknown").is_none()
+        );
+    }
+
+    #[test]
+    fn repeated_host_witness_rebind_does_not_republish_the_first_native_generation() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(
+            4,
+            Arc::clone(&hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("blocking commit accepted");
+        hook.entered.wait();
+
+        let route_a = crate::NativeHostRouteWitness {
+            route: String::from("route-a"),
+            route_generation: String::from("generation-a"),
+            epoch: String::from("epoch-a"),
+        };
+        let route_b = crate::NativeHostRouteWitness {
+            route: String::from("route-b"),
+            route_generation: String::from("generation-b"),
+            epoch: String::from("epoch-b"),
+        };
+        {
+            let mut state = session.state.lock().expect("session state");
+            state.input_parser =
+                sytui_terminal::InputParser::with_generation(7, "kitty").expect("parser");
+            state.terminal_observation.as_mut().expect("observation").headless = false;
+        }
+        assert!(
+            session.bind_host_route_witness_handle(Some(route_a.clone())).expect("bind route A")
+        );
+        assert!(session.bind_host_route_witness_handle(Some(route_b)).expect("bind route B"));
+        assert!(
+            session
+                .bind_host_route_witness_handle(Some(route_a.clone()))
+                .expect("bind route A again")
+        );
+        {
+            let mut state = session.state.lock().expect("session state");
+            state.native_graphics_evidence = Some(crate::NativeVectorGraphicsEvidence {
+                route: route_a.route.clone(),
+                route_generation: route_a.route_generation.clone(),
+                epoch: route_a.epoch.clone(),
+                native_session_generation: String::from("7"),
+                native_route_generation: String::from("native-graphics-1"),
+                resize_generation: String::from("0"),
+            });
+        }
+        assert!(session.native_vector_graphics_evidence_handle().expect("stale proof").is_none());
+
+        hook.release.wait();
+        let _ = drain_ready_events(&session, 1);
+        let mut bindings_settled = false;
+        for _ in 0..100_000 {
+            let state = session.state.lock().expect("session state");
+            if state.work.is_empty() && state.in_flight == 0 {
+                bindings_settled = true;
+                break;
+            }
+            drop(state);
+            std::thread::yield_now();
+        }
+        assert!(bindings_settled, "host route bindings did not settle");
+
+        let evidence = session
+            .native_vector_graphics_evidence_handle()
+            .expect("current proof")
+            .expect("final route A proof");
+        assert_eq!(evidence.route, route_a.route);
+        assert_eq!(evidence.route_generation, route_a.route_generation);
+        assert_eq!(evidence.epoch, route_a.epoch);
+        assert_eq!(evidence.native_route_generation, "native-graphics-3");
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
     fn contextual_color_profile_is_applied_by_the_native_encoder() {
         let ansi16 = String::from_utf8(styled_output(Some("ansi16"), Some(false)))
             .expect("native ANSI16 output");
@@ -2505,6 +2629,9 @@ mod viewport_tests {
                 PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                     pending.pixel_authority_epoch
                 }
+                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
+                    *pixel_authority_epoch
+                }
             })
             .collect::<Vec<_>>();
         assert_eq!(epochs, vec![3, 4, 5, 6]);
@@ -2592,6 +2719,9 @@ mod viewport_tests {
                 PendingWork::Commit(pending) => pending.pixel_authority_epoch,
                 PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                     pending.pixel_authority_epoch
+                }
+                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
+                    *pixel_authority_epoch
                 }
             })
             .collect::<Vec<_>>();

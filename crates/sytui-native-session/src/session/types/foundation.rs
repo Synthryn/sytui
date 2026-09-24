@@ -1,5 +1,35 @@
 use super::super::*;
 
+/// Host-selected route identity bound to one native graphics proof.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeHostRouteWitness {
+    /// Host-selected route name.
+    pub route: String,
+    /// Host-owned generation for the selected route.
+    pub route_generation: String,
+    /// Host-owned epoch for the selected route binding.
+    pub epoch: String,
+}
+
+/// Positive Kitty media and compositing proof tied to an exact host witness.
+/// Absence means unknown; native code currently has no correlated negative
+/// proof to publish through this surface.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeVectorGraphicsEvidence {
+    /// Exact route name supplied by the host witness.
+    pub route: String,
+    /// Exact host route generation supplied by the host witness.
+    pub route_generation: String,
+    /// Exact host epoch supplied by the host witness.
+    pub epoch: String,
+    /// Rust probe session generation that produced the positive proof.
+    pub native_session_generation: String,
+    /// Rust probe route generation that produced the positive proof.
+    pub native_route_generation: String,
+    /// Native terminal resize generation that produced the positive proof.
+    pub resize_generation: String,
+}
+
 pub(crate) const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
 pub(crate) const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -70,6 +100,7 @@ pub(crate) enum WorkerOperationKind {
     Commit,
     Input,
     Resize,
+    HostRouteBinding,
 }
 
 #[cfg(test)]
