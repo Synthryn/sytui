@@ -13,17 +13,25 @@ type NativeVectorGraphicsEvidence = NonNullable<
 const MAX_FIELD_BYTES = 128;
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const UTF8 = new TextEncoder();
+type NativeMethod = (...args: readonly unknown[]) => unknown;
+type NativeMethodLookup =
+  | Readonly<{ readonly kind: "absent" }>
+  | Readonly<{ readonly kind: "invalid" }>
+  | Readonly<{ readonly kind: "found"; readonly method: NativeMethod }>;
 
 export function nativeVectorGraphicsEvidenceMethods(
   value: NativeSessionValue,
-  bindHostRouteWitness: unknown,
-  nativeVectorGraphicsEvidence: unknown,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): Pick<NativeSessionHandle, "bindHostRouteWitness" | "nativeVectorGraphicsEvidence"> {
-  if (!isFunction(bindHostRouteWitness) && !isFunction(nativeVectorGraphicsEvidence)) return {};
-  if (!isFunction(bindHostRouteWitness) || !isFunction(nativeVectorGraphicsEvidence)) {
+  const bind = nativeMethod(value, ["bind_host_route_witness", "bindHostRouteWitness"]);
+  const read = nativeMethod(value, [
+    "native_vector_graphics_evidence",
+    "nativeVectorGraphicsEvidence",
+  ]);
+  if (bind.kind === "absent" && read.kind === "absent") return {};
+  if (bind.kind !== "found" || read.kind !== "found") {
     throw invalidArtifact(
       "the artifact exposed an incomplete native graphics evidence API",
       artifactPath,
@@ -33,7 +41,7 @@ export function nativeVectorGraphicsEvidenceMethods(
     bindHostRouteWitness(this: unknown, witness: NativeHostRouteWitness | null): boolean {
       receiverGuard(this);
       const normalized = hostRouteWitness(witness, artifactPath, invalidArtifact);
-      const result: unknown = bindHostRouteWitness.call(value, normalized);
+      const result: unknown = Reflect.apply(bind.method, value, [normalized]);
       if (typeof result !== "boolean") {
         throw invalidArtifact(
           "the artifact returned an invalid host route binding result",
@@ -45,12 +53,49 @@ export function nativeVectorGraphicsEvidenceMethods(
     nativeVectorGraphicsEvidence(this: unknown): NativeVectorGraphicsEvidence | null {
       receiverGuard(this);
       return vectorGraphicsEvidence(
-        nativeVectorGraphicsEvidence.call(value),
+        Reflect.apply(read.method, value, []),
         artifactPath,
         invalidArtifact,
       );
     },
   };
+}
+
+function nativeMethod(value: object, names: readonly string[]): NativeMethodLookup {
+  let found: NativeMethod | undefined;
+  for (const name of names) {
+    const lookup = nativePropertyDescriptor(value, name);
+    if (lookup.kind === "invalid") return lookup;
+    if (lookup.kind === "absent") continue;
+    if (!("value" in lookup.descriptor) || !isFunction(lookup.descriptor.value)) {
+      return { kind: "invalid" };
+    }
+    found ??= lookup.descriptor.value;
+  }
+  return found === undefined ? { kind: "absent" } : { kind: "found", method: found };
+}
+
+function nativePropertyDescriptor(
+  value: object,
+  name: string,
+):
+  | Readonly<{ readonly kind: "absent" }>
+  | Readonly<{ readonly kind: "invalid" }>
+  | Readonly<{ readonly kind: "found"; readonly descriptor: PropertyDescriptor }> {
+  let current: object | null = value;
+  try {
+    while (current !== null) {
+      if (current !== value && Reflect.getPrototypeOf(current) === null) {
+        return { kind: "absent" };
+      }
+      const descriptor = Object.getOwnPropertyDescriptor(current, name);
+      if (descriptor !== undefined) return { kind: "found", descriptor };
+      current = Reflect.getPrototypeOf(current);
+    }
+    return { kind: "absent" };
+  } catch {
+    return { kind: "invalid" };
+  }
 }
 
 function hostRouteWitness(

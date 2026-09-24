@@ -10,6 +10,24 @@ interface NativeGraphicsMethods {
   readonly native_vector_graphics_evidence?: (...args: readonly unknown[]) => unknown;
   readonly nativeVectorGraphicsEvidence?: (...args: readonly unknown[]) => unknown;
 }
+interface NativeGraphicsMethodDescriptor {
+  readonly value?: unknown;
+  readonly get?: () => unknown;
+  readonly set?: (value: unknown) => void;
+  readonly configurable?: boolean;
+  readonly enumerable?: boolean;
+  readonly writable?: boolean;
+}
+type NativeGraphicsMethodName = keyof NativeGraphicsMethods;
+type NativeGraphicsMethodDescriptors = Partial<
+  Record<NativeGraphicsMethodName, NativeGraphicsMethodDescriptor>
+>;
+const NATIVE_GRAPHICS_METHOD_NAMES = [
+  "bind_host_route_witness",
+  "bindHostRouteWitness",
+  "native_vector_graphics_evidence",
+  "nativeVectorGraphicsEvidence",
+] as const;
 
 const routeWitness = Object.freeze({ route: "direct", routeGeneration: "4", epoch: "2" });
 const vectorEvidence = Object.freeze({
@@ -43,6 +61,52 @@ describe("native vector graphics evidence adapter", () => {
 
     expect(session.bindHostRouteWitness?.(routeWitness)).toBe(false);
     expect(session.nativeVectorGraphicsEvidence?.()).toEqual(vectorEvidence);
+  });
+
+  it("resolves callable methods from the native prototype", () => {
+    const session = loadedSession(
+      {},
+      {
+        bind_host_route_witness: { value: () => true },
+        native_vector_graphics_evidence: { value: () => vectorEvidence },
+      },
+    );
+
+    expect(session.bindHostRouteWitness?.(routeWitness)).toBe(true);
+    expect(session.nativeVectorGraphicsEvidence?.()).toEqual(vectorEvidence);
+  });
+
+  it("does not discover methods inherited from Object.prototype", () => {
+    const bindingKey = "bind_host_route_witness";
+    const evidenceKey = "native_vector_graphics_evidence";
+    const objectPrototype = rootObjectPrototype();
+    const binding = Object.getOwnPropertyDescriptor(objectPrototype, bindingKey);
+    const evidence = Object.getOwnPropertyDescriptor(objectPrototype, evidenceKey);
+    let getterCalls = 0;
+    try {
+      expect(
+        Reflect.defineProperty(objectPrototype, bindingKey, {
+          get: () => {
+            getterCalls += 1;
+            return () => true;
+          },
+          configurable: true,
+        }),
+      ).toBe(true);
+      expect(
+        Reflect.defineProperty(objectPrototype, evidenceKey, {
+          value: () => vectorEvidence,
+          configurable: true,
+        }),
+      ).toBe(true);
+      const session = loadedSession({});
+      expect(session.bindHostRouteWitness).toBeUndefined();
+      expect(session.nativeVectorGraphicsEvidence).toBeUndefined();
+      expect(getterCalls).toBe(0);
+    } finally {
+      restoreObjectPrototype(objectPrototype, bindingKey, binding);
+      restoreObjectPrototype(objectPrototype, evidenceKey, evidence);
+    }
   });
 
   it("preserves absent evidence as unknown and omits unsupported artifact methods", () => {
@@ -126,10 +190,34 @@ describe("native vector graphics evidence adapter", () => {
     expect(() => badBindingResult.bindHostRouteWitness?.(routeWitness)).toThrow(NativeLoaderError);
 
     expect(() => loadedSession({ bind_host_route_witness: () => true })).toThrow(NativeLoaderError);
+    expect(() => loadedSession({}, { bind_host_route_witness: { value: "not callable" } })).toThrow(
+      NativeLoaderError,
+    );
+  });
+
+  it("rejects NAPI method accessors without evaluating them", () => {
+    let getterCalls = 0;
+    expect(() =>
+      loadedSession(
+        {},
+        {
+          bind_host_route_witness: {
+            get: () => {
+              getterCalls += 1;
+              return () => true;
+            },
+          },
+        },
+      ),
+    ).toThrow(NativeLoaderError);
+    expect(getterCalls).toBe(0);
   });
 });
 
-function loadedSession(methods: NativeGraphicsMethods): NativeSessionHandle {
+function loadedSession(
+  methods: NativeGraphicsMethods,
+  prototypeDescriptors: NativeGraphicsMethodDescriptors = {},
+): NativeSessionHandle {
   const value: NativeSessionValue = {
     dispose: () => undefined,
     isDisposed: () => false,
@@ -158,9 +246,29 @@ function loadedSession(methods: NativeGraphicsMethods): NativeSessionHandle {
       return this.#value;
     }
   }
+  for (const name of NATIVE_GRAPHICS_METHOD_NAMES) {
+    if (!Object.hasOwn(prototypeDescriptors, name)) continue;
+    const descriptor = prototypeDescriptors[name];
+    if (descriptor !== undefined) Object.defineProperty(NativeSession.prototype, name, descriptor);
+  }
   const constructor: NativeSessionConstructor = NativeSession;
   const Session = loadedNativeSession(constructor, "native-vector-graphics-test", undefined);
   return new Session();
+}
+
+function restoreObjectPrototype(
+  prototype: object,
+  name: string,
+  descriptor: PropertyDescriptor | undefined,
+): void {
+  if (descriptor === undefined) Reflect.deleteProperty(prototype, name);
+  else Object.defineProperty(prototype, name, descriptor);
+}
+
+function rootObjectPrototype(): object {
+  const prototype = Reflect.getPrototypeOf({});
+  if (prototype === null) throw new Error("Object prototype is unavailable");
+  return prototype;
 }
 
 function bindWithUncheckedWitness(session: NativeSessionHandle, witness: unknown): unknown {

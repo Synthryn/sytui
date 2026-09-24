@@ -476,9 +476,6 @@ export function nativeOptionalSessionMethods(
   const lastAppliedCommit = value.last_applied_commit ?? value.lastAppliedCommit;
   const snapshot = value.snapshot;
   const terminalObservation = value.terminal_observation ?? value.terminalObservation;
-  const bindHostRouteWitness = value.bind_host_route_witness ?? value.bindHostRouteWitness;
-  const nativeVectorGraphicsEvidence =
-    value.native_vector_graphics_evidence ?? value.nativeVectorGraphicsEvidence;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   return {
@@ -530,14 +527,7 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
-    ...nativeVectorGraphicsEvidenceMethods(
-      value,
-      bindHostRouteWitness,
-      nativeVectorGraphicsEvidence,
-      artifactPath,
-      receiverGuard,
-      invalidArtifact,
-    ),
+    ...nativeVectorGraphicsEvidenceMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(snapshot)
       ? {
           snapshot: guardedNativeMethod<[], NativeAuthoritySnapshot | null>(receiverGuard, () =>
