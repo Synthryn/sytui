@@ -528,7 +528,17 @@ where
         if self.output_fenced {
             return Err(SessionError::OutputFenced);
         }
-        if self.output.cleanup_required() || self.control_retry & !own_retry != 0 {
+        let pending_control = self.output.pending_control().is_some();
+        let retrying_mouse_modes = own_retry == (RETRY_MOUSE_TRACKING | RETRY_SGR_MOUSE)
+            && self.control_retry & own_retry != 0
+            && self.control_retry & !own_retry == 0
+            && !self.output.cleanup_required();
+        if pending_control && retrying_mouse_modes {
+            self.cleanup_pending_control().map_err(SessionError::Io)?;
+        } else if pending_control
+            || self.output.cleanup_required()
+            || self.control_retry & !own_retry != 0
+        {
             self.cleanup_output().map_err(SessionError::Io)?;
         }
         Ok(())

@@ -42,6 +42,7 @@ test("native inventory excludes workspace and producer dev-only feature activati
     "process",
     "pty",
     "std",
+    "stdio",
     "system",
     "termios",
     "time",
