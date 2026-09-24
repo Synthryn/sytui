@@ -687,7 +687,7 @@
         "linux-raw-sys@0.12.1",
         "windows-sys@0.61.2"
       ],
-      "features": ["alloc", "fs", "process", "pty", "std", "system", "termios", "time"],
+      "features": ["alloc", "fs", "process", "pty", "std", "stdio", "system", "termios", "time"],
       "licenseFiles": [
         {
           "path": "LICENSE-APACHE",
@@ -939,5 +939,5 @@
       "copyrightFiles": []
     }
   ],
-  "inventorySha256": "e426d1c3e105e6ce0a0d7b1b08f0dd579e613efae01f392cc0a8917507bdf655"
+  "inventorySha256": "3c0d49c08470483eed15b97e447eae0b9dfd0bbb27ea4365cb210c6cc8b4f4c8"
 }
