@@ -5,6 +5,7 @@ mod input;
 mod model;
 mod validation;
 
+pub(crate) use input::PROPERTY_OFFSET_ROW;
 pub(crate) use model::{
     LayoutMapper, LayoutMappingError, LayoutMappingErrorKind, SYNTHETIC_LAYOUT_ROOT_ID,
 };

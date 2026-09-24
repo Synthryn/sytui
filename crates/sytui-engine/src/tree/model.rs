@@ -104,6 +104,7 @@ impl EngineState {
             hit_test: HitTestIndex::with_max_regions(max_hit_regions),
             intrinsic_measurements: IntrinsicMeasurementCache::unvalidated(measurement_limits),
             layout_cache: LayoutCache::new(),
+            pending_scroll_intents: BTreeSet::new(),
             layout_revision: 0,
             render_cache: RenderCache::default(),
             last_composite: None,

@@ -1,6 +1,6 @@
 use super::{
-    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, NodeId, NodeKind,
-    RetainedNode,
+    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, LayoutScrollIntent,
+    NodeId, NodeKind, RetainedNode,
 };
 
 impl Engine {
@@ -231,6 +231,8 @@ impl EngineState {
                 .nodes
                 .remove(child)
                 .ok_or_else(|| EngineError::internal("retained subtree node disappeared"))?;
+            self.pending_scroll_intents
+                .remove(&LayoutScrollIntent::new(child.get(), node.handle.generation().get()));
             self.handles
                 .as_mut()
                 .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?

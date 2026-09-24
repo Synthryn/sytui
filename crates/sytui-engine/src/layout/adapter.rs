@@ -8,8 +8,8 @@ use super::limits::{
 };
 use super::measurement::{IntrinsicConstraints, IntrinsicMeasurementCache};
 use super::model::{
-    LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
-    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent,
+    LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
 use super::paths::{build_node_paths, build_placement_ranges};
 use super::rat::Rat;
@@ -22,6 +22,13 @@ pub struct LayoutAdapter {
     limits: LayoutLimits,
     measurement_limits: IntrinsicMeasurementLimits,
     measurement_cache: RefCell<IntrinsicMeasurementCache>,
+}
+
+struct ValidatedDirtyIds {
+    ids: BTreeSet<u64>,
+    node_count: usize,
+    stable_topology: bool,
+    scroll_intents: BTreeSet<(u64, u64)>,
 }
 
 impl LayoutAdapter {
@@ -127,6 +134,32 @@ impl LayoutAdapter {
         self.solve_incremental_with_cache(request, layout_cache, dirty_ids, &mut measurement_cache)
     }
 
+    /// Incrementally solve a request with one-shot explicit scroll intents.
+    ///
+    /// Matching node generations apply their authored scroll offset directly,
+    /// bypassing the retained measured-scroll anchor for that owner. Stale
+    /// generations are ignored.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the request, cache, or intent identity is invalid.
+    pub fn solve_incremental_with_scroll_intents(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+        scroll_intents: &[LayoutScrollIntent],
+    ) -> Result<LayoutResult, LayoutError> {
+        let mut measurement_cache = self.measurement_cache.borrow_mut();
+        self.solve_incremental_with_cache_and_intents(
+            request,
+            layout_cache,
+            dirty_ids,
+            scroll_intents,
+            &mut measurement_cache,
+        )
+    }
+
     /// Alias emphasizing that only invalidated retained work is recomputed.
     ///
     /// # Errors
@@ -147,7 +180,7 @@ impl LayoutAdapter {
         request: &LayoutRequest,
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
-        self.solve_internal(request, cache, None, &BTreeSet::new(), false)
+        self.solve_internal(request, cache, None, &BTreeSet::new(), &BTreeSet::new(), false)
             .map(|output| output.result)
     }
 
@@ -158,11 +191,51 @@ impl LayoutAdapter {
         dirty_ids: &[u64],
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
-        let (dirty_ids, validated_nodes, stable_topology) = self.validate_dirty_ids(
+        self.solve_incremental_with_cache_and_intents(
+            request,
+            layout_cache,
+            dirty_ids,
+            &[],
+            measurement_cache,
+        )
+    }
+
+    pub(crate) fn solve_incremental_with_cache_and_intents(
+        &self,
+        request: &LayoutRequest,
+        layout_cache: &mut LayoutCache,
+        dirty_ids: &[u64],
+        scroll_intents: &[LayoutScrollIntent],
+        measurement_cache: &mut IntrinsicMeasurementCache,
+    ) -> Result<LayoutResult, LayoutError> {
+        if scroll_intents.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout scroll intent count",
+                scroll_intents.len(),
+                self.limits.max_nodes,
+            ));
+        }
+        let mut requested_scroll_intents = BTreeSet::new();
+        for intent in scroll_intents {
+            if intent.node_id == 0 || intent.generation == 0 {
+                return Err(LayoutError::invalid(
+                    "layout scroll intent identities must be non-zero",
+                ));
+            }
+            requested_scroll_intents.insert((intent.node_id, intent.generation));
+        }
+        let ValidatedDirtyIds {
+            ids: mut dirty_ids,
+            node_count: validated_nodes,
+            stable_topology,
+            scroll_intents: active_scroll_intents,
+        } = self.validate_dirty_ids(
             request,
             dirty_ids,
+            &requested_scroll_intents,
             layout_cache.snapshot.as_ref().map(|snapshot| &snapshot.request.root),
         )?;
+        dirty_ids.extend(active_scroll_intents.iter().map(|(id, _)| *id));
         if dirty_ids.is_empty() {
             if let Some(result) = layout_cache.no_op_result_for_request(request, validated_nodes) {
                 return Ok(result);
@@ -179,6 +252,7 @@ impl LayoutAdapter {
             &mut measurement_candidate,
             previous,
             &dirty_ids,
+            &active_scroll_intents,
             allow_reuse,
         )?;
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
@@ -245,11 +319,13 @@ impl LayoutAdapter {
         &self,
         request: &LayoutRequest,
         dirty_ids: &[u64],
+        requested_scroll_intents: &BTreeSet<(u64, u64)>,
         previous_root: Option<&super::model::LayoutNode>,
-    ) -> Result<(BTreeSet<u64>, usize, bool), LayoutError> {
+    ) -> Result<ValidatedDirtyIds, LayoutError> {
         self.limits.validate()?;
 
         let mut admitted_ids = BTreeSet::new();
+        let mut active_scroll_intents = BTreeSet::new();
         let mut stack = vec![(&request.root, previous_root, 0_usize)];
         let mut admitted_nodes = 0_usize;
         // Stable preorder identities keep the prior path and placement-range maps valid.
@@ -288,6 +364,10 @@ impl LayoutAdapter {
                     "layout node ID {} is duplicated",
                     node.id
                 )));
+            }
+            let identity = (node.id, node.generation);
+            if requested_scroll_intents.contains(&identity) {
+                active_scroll_intents.insert(identity);
             }
 
             let child_depth = depth.saturating_add(1);
@@ -336,7 +416,12 @@ impl LayoutAdapter {
                 )));
             }
         }
-        Ok((ids, admitted_nodes, same_topology))
+        Ok(ValidatedDirtyIds {
+            ids,
+            node_count: admitted_nodes,
+            stable_topology: same_topology,
+            scroll_intents: active_scroll_intents,
+        })
     }
 
     fn solve_internal(
@@ -345,6 +430,7 @@ impl LayoutAdapter {
         cache: &mut IntrinsicMeasurementCache,
         previous: Option<&LayoutSnapshot>,
         dirty_ids: &BTreeSet<u64>,
+        scroll_intents: &BTreeSet<(u64, u64)>,
         allow_reuse: bool,
     ) -> Result<SolveOutput, LayoutError> {
         self.limits.validate()?;
@@ -355,6 +441,7 @@ impl LayoutAdapter {
             request.viewport,
             previous,
             dirty_ids,
+            scroll_intents,
             allow_reuse,
         )?;
         context.validate_node(&request.root, 0)?;

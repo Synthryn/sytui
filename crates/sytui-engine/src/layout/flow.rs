@@ -6,11 +6,20 @@ use super::helpers::{
     justify_distribution, main_gap, node_is_wrapped, scroll_axes, track_sum,
 };
 use super::limits::LayoutError;
-use super::model::{LayoutAlign, LayoutAxis, LayoutNode, LayoutPosition, LayoutRect};
-use super::rat::{Rat, clamp};
+use super::model::{
+    LayoutAlign, LayoutAxis, LayoutNode, LayoutPlacement, LayoutPosition, LayoutRect,
+};
+use super::paths::node_at_path;
+use super::rat::{Rat, clamp, quantize};
 use super::types::{
     ChildPlacement, CrossExtent, NodeBox, NodePlacement, ScrollBounds, ScrollGeometry, Track,
 };
+
+#[derive(Clone, Copy)]
+enum ScrollAnchor {
+    End,
+    Child { id: u64, generation: u64, intra_row: u32, viewport_row: u32 },
+}
 
 impl SolveContext<'_, '_> {
     #[expect(
@@ -112,8 +121,14 @@ impl SolveContext<'_, '_> {
                 plans.insert(child.id, child_box);
             }
         }
-        let scroll_geometry =
-            bounds.geometry(node.scroll, available_width, available_height, scroll_axes(node))?;
+        let scroll_geometry = self.scroll_geometry(
+            node,
+            &plans,
+            origin_y,
+            available_width,
+            available_height,
+            bounds,
+        )?;
         let child_containing_block = NodeBox {
             x: absolute_containing_block
                 .x
@@ -305,8 +320,14 @@ impl SolveContext<'_, '_> {
                 plans.insert(child.id, child_box);
             }
         }
-        let scroll_geometry =
-            bounds.geometry(node.scroll, available_width, available_height, scroll_axes(node))?;
+        let scroll_geometry = self.scroll_geometry(
+            node,
+            &plans,
+            origin_y,
+            available_width,
+            available_height,
+            bounds,
+        )?;
         let child_containing_block = NodeBox {
             x: absolute_containing_block
                 .x
@@ -340,4 +361,125 @@ impl SolveContext<'_, '_> {
         }
         Ok(scroll_geometry)
     }
+
+    fn scroll_geometry(
+        &self,
+        node: &LayoutNode,
+        plans: &BTreeMap<u64, NodeBox>,
+        origin_y: Rat,
+        available_width: Rat,
+        available_height: Rat,
+        bounds: ScrollBounds,
+    ) -> Result<ScrollGeometry, LayoutError> {
+        let mut geometry =
+            bounds.geometry(node.scroll, available_width, available_height, scroll_axes(node))?;
+        if self.scroll_intents.contains(&(node.id, node.generation)) {
+            return Ok(geometry);
+        }
+        // Keep the previous visible child row fixed unless the prior layout was at its end.
+        let Some(anchor) = self.previous_scroll_anchor(node) else { return Ok(geometry) };
+        let max_rows = geometry.extent.height.saturating_sub(geometry.viewport.height);
+        let ScrollAnchor::Child { id, generation, intra_row, viewport_row } = anchor else {
+            geometry.offset.rows = max_rows;
+            return Ok(geometry);
+        };
+        let Some(child) = node.children.iter().find(|child| {
+            child.id == id
+                && child.generation == generation
+                && child.position != LayoutPosition::Absolute
+        }) else {
+            return Ok(geometry);
+        };
+        let Some(child_box) = plans.get(&child.id).copied() else { return Ok(geometry) };
+        let child_rect =
+            Self::quantize_rect(child_box.x, child_box.y, child_box.width, child_box.height)?;
+        if child_rect.height == 0 {
+            return Ok(geometry);
+        }
+        let leading_y = Rat::from_i128(geometry.leading_y, 1)?;
+        let child_top = quantize(child_box.y.subtract(leading_y)?)?;
+        let viewport_top = quantize(origin_y)?;
+        let child_top = child_top.checked_sub(viewport_top).ok_or_else(LayoutError::overflow)?;
+        // A shrunken child cannot retain a row it no longer contains.
+        let intra_row = intra_row.min(child_rect.height.saturating_sub(1));
+        let rows = child_top
+            .checked_add(i128::from(intra_row))
+            .and_then(|rows| rows.checked_sub(i128::from(viewport_row)))
+            .ok_or_else(LayoutError::overflow)?;
+        geometry.offset.rows = u32::try_from(rows.clamp(0, i128::from(max_rows)))
+            .map_err(|_| LayoutError::overflow())?;
+        Ok(geometry)
+    }
+
+    fn previous_scroll_anchor(&self, node: &LayoutNode) -> Option<ScrollAnchor> {
+        let previous = self.previous?;
+        let path = previous.node_paths.get(&(node.id, node.generation))?;
+        let previous_node = node_at_path(&previous.request.root, path)?;
+        if previous_node.scroll.rows != node.scroll.rows || !scroll_axes(node).rows {
+            return None;
+        }
+        let previous_owner = previous_placement(previous, previous_node)?;
+        if !previous_owner.scroll_axes.rows {
+            return None;
+        }
+        let old_end =
+            previous_owner.scroll_extent.height.saturating_sub(previous_owner.content_rect.height);
+        if previous_owner.scroll_offset.rows >= old_end {
+            return Some(ScrollAnchor::End);
+        }
+
+        let viewport_top = i64::from(previous_owner.content_rect.y);
+        previous_node
+            .children
+            .iter()
+            .filter_map(|old_child| {
+                if old_child.position == LayoutPosition::Absolute {
+                    return None;
+                }
+                let placement = previous_placement(previous, old_child)?;
+                if placement.owner_id != Some(node.id)
+                    || !placement.visible
+                    || placement.rect.height == 0
+                {
+                    return None;
+                }
+                let screen_top = i64::from(placement.rect.y).checked_sub(viewport_top)?;
+                let visible_bottom = screen_top.checked_add(i64::from(placement.rect.height))?;
+                let (priority, distance) = if screen_top <= 0 && visible_bottom > 0 {
+                    (0, screen_top.saturating_abs())
+                } else if screen_top > 0 {
+                    (1, screen_top)
+                } else {
+                    return None;
+                };
+                let (intra_row, viewport_row) = if screen_top < 0 {
+                    (u32::try_from(screen_top.saturating_abs()).ok()?, 0)
+                } else {
+                    (0, u32::try_from(screen_top).ok()?)
+                };
+                Some((
+                    priority,
+                    distance,
+                    placement.source_order,
+                    ScrollAnchor::Child {
+                        id: old_child.id,
+                        generation: old_child.generation,
+                        intra_row,
+                        viewport_row,
+                    },
+                ))
+            })
+            .min_by_key(|(priority, distance, order, _)| (*priority, *distance, *order))
+            .map(|(_, _, _, anchor)| anchor)
+    }
+}
+
+fn previous_placement(
+    snapshot: &super::work::LayoutSnapshot,
+    node: &LayoutNode,
+) -> Option<LayoutPlacement> {
+    let (start, _) = snapshot.placement_ranges.get(&node.id).copied()?;
+    let placement = snapshot.result.placements.get(start).copied()?;
+    (placement.id == node.id && placement.generation == node.generation && !placement.is_overlay)
+        .then_some(placement)
 }

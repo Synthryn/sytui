@@ -25,11 +25,12 @@ use crate::{
     GraphicsFramePlanError, HandleArena, HitRegion, HitTestIndex, HitTestResult,
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
-    LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
-    NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
-    RenderCacheKey, RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
-    StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext, StyleProgram,
-    StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
+    LayoutOverlay, LayoutRequest, LayoutResult, LayoutScrollIntent, LayoutViewport,
+    LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot, PixelGeometry,
+    RasterPromotionProfile, RelationshipNode, RenderCache, RenderCacheKey, RenderCacheStats,
+    StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog, StyleDynamicClassCompiler,
+    StyleLocalStateKey, StyleLocalVariantContext, StyleProgram, StyleProgramId,
+    StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
 };
 
 /// Opaque retained engine state.
@@ -73,6 +74,7 @@ pub(crate) struct EngineState {
     hit_test: HitTestIndex,
     intrinsic_measurements: IntrinsicMeasurementCache,
     layout_cache: LayoutCache,
+    pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,

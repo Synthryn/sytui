@@ -83,7 +83,10 @@ impl Engine {
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
-        if dirty_ids.is_empty() && self.state.layout_revision == self.state.revision {
+        if dirty_ids.is_empty()
+            && self.state.pending_scroll_intents.is_empty()
+            && self.state.layout_revision == self.state.revision
+        {
             if let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport) {
                 return Ok(result);
             }
@@ -93,16 +96,19 @@ impl Engine {
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
+        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
             self.state.intrinsic_measurements.limits(),
         )
-        .solve_incremental_with_cache(
+        .solve_incremental_with_cache_and_intents(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
+            &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -132,16 +138,19 @@ impl Engine {
             .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
+        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
             self.state.intrinsic_measurements.limits(),
         )
-        .solve_incremental_with_cache(
+        .solve_incremental_with_cache_and_intents(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
+            &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;

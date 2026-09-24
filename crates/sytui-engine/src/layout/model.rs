@@ -261,6 +261,22 @@ pub struct LayoutScroll {
     pub rows: u32,
 }
 
+/// One explicit scroll request for a retained node generation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct LayoutScrollIntent {
+    /// Stable SyTUI-local identity of the scroll owner.
+    pub node_id: u64,
+    /// Generation paired with `node_id` when the intent was emitted.
+    pub generation: u64,
+}
+
+impl LayoutScrollIntent {
+    /// Construct a generation-keyed scroll intent.
+    pub const fn new(node_id: u64, generation: u64) -> Self {
+        Self { node_id, generation }
+    }
+}
+
 /// Axes that accept a scroll offset in one solved placement.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LayoutScrollAxes {
