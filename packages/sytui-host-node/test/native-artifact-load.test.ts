@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import {
   spawn,
   spawnSync,
@@ -31,6 +32,7 @@ import {
   loadVerifiedNativeArtifact,
   nativeBindingFileFingerprints,
   nativeBindingFingerprintPaths,
+  readVerifiedNativeArtifact,
   reclaimStaleWindowsSnapshots,
 } from "../src/native-artifact-load.ts";
 import { NATIVE_BUILD_CONFIGURATION } from "../src/native-artifact.ts";
@@ -275,7 +277,7 @@ describe("native artifact snapshot loading", () => {
     }
   });
 
-  it("caches absent compatibility provenance and invalidates when it appears", () => {
+  it("revalidates required bytes when compatibility provenance is absent", () => {
     const root = mkdtempSync(join(tmpdir(), "sytui-native-binding-cache-optional-"));
     const nativeDirectory = join(root, "dist/native");
     const compatibilityPath = join(root, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation);
@@ -288,10 +290,12 @@ describe("native artifact snapshot loading", () => {
 
     try {
       mkdirSync(nativeDirectory, { recursive: true });
-      const fingerprintPaths = nativeBindingFingerprintPaths(root, artifactPath, {
+      const descriptor = {
         path: artifactRelativePath,
+        sha256: createHash("sha256").update("verified").digest("hex"),
         napiVersion: 4,
-      });
+      };
+      const fingerprintPaths = nativeBindingFingerprintPaths(root, artifactPath, descriptor);
       expect(fingerprintPaths.optionalPaths).toContain(compatibilityPath);
       expect(fingerprintPaths.optionalPaths).toContain(compatibilityMetadataPath);
       for (const inputPath of fingerprintPaths.paths.filter(
@@ -303,17 +307,48 @@ describe("native artifact snapshot loading", () => {
 
       const cache = createNativeBindingCache<{ readonly id: number }>(1);
       const binding = { id: 1 } as const;
-      cache.set(
+      const absentAdmission = nativeBindingAdmissionSnapshot(root, artifactPath, descriptor);
+      expect(absentAdmission.fingerprints).not.toBeNull();
+      cache.admit(
         "linux-cell",
         binding,
-        requiredNativeBindingFingerprints(fingerprintPaths.paths, fingerprintPaths.optionalPaths),
-        fingerprintPaths.optionalPaths,
+        absentAdmission.fingerprints,
+        absentAdmission.paths,
+        absentAdmission.optionalPaths,
       );
-      expect(cache.get("linux-cell")).toBe(binding);
+      expect(cache.get("linux-cell")).toBeUndefined();
 
       writeFileSync(compatibilityPath, "verified");
-      writeFileSync(compatibilityMetadataPath, "verified");
+      const partialAdmission = nativeBindingAdmissionSnapshot(root, artifactPath, descriptor);
+      expect(partialAdmission.fingerprints).not.toBeNull();
+      cache.admit(
+        "linux-cell",
+        binding,
+        partialAdmission.fingerprints,
+        partialAdmission.paths,
+        partialAdmission.optionalPaths,
+      );
       expect(cache.get("linux-cell")).toBeUndefined();
+
+      expect(
+        readVerifiedNativeArtifact(
+          artifactPath,
+          "linux-x64-gnu",
+          descriptor,
+          (_code, message) => new Error(message),
+        ),
+      ).toEqual(Buffer.from("verified"));
+      writeFileSync(artifactPath, "tampered");
+      expect(statSync(artifactPath).size).toBe(Buffer.byteLength("verified"));
+      expect(cache.get("linux-cell")).toBeUndefined();
+      expect(() =>
+        readVerifiedNativeArtifact(
+          artifactPath,
+          "linux-x64-gnu",
+          descriptor,
+          (_code, message) => new Error(message),
+        ),
+      ).toThrow(/checksum/u);
     } finally {
       rmSync(root, { force: true, recursive: true });
     }

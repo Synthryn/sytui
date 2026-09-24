@@ -17,6 +17,7 @@ import {
 import {
   nativeBindingAdmissionSnapshotForPaths,
   nativeBindingFingerprintsMatch,
+  nativeBindingHasConcreteOptionalFingerprints,
   nativeBindingManifestPaths,
   nativeFileFingerprint,
   type NativeBindingAdmissionSnapshot,
@@ -75,7 +76,8 @@ export function createNativeBindingCache<Value>(limit: number): {
     fingerprints: ReadonlyMap<string, string>,
     optionalPaths: readonly string[] = [],
   ) => {
-    if (key === null) return;
+    if (key === null || !nativeBindingHasConcreteOptionalFingerprints(fingerprints, optionalPaths))
+      return;
     mapDelete(entries, key);
     const copiedFingerprints = nativeMap<string, string>();
     const fingerprintKeys = mapKeys(fingerprints);
@@ -123,6 +125,7 @@ export function createNativeBindingCache<Value>(limit: number): {
       if (
         key === null ||
         fingerprints === null ||
+        !nativeBindingHasConcreteOptionalFingerprints(fingerprints, optionalPaths) ||
         !nativeBindingFingerprintsMatch(
           fingerprints,
           nativeBindingFileFingerprints(paths, optionalPaths),

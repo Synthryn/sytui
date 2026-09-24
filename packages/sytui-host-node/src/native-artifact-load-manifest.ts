@@ -2,7 +2,7 @@ import { lstatSync } from "node:fs";
 import { resolve } from "node:path";
 
 import { type NativeArtifactErrorCode } from "./native-artifact.ts";
-import { mapSet, mapValuesMatch, nativeMap } from "./native-map.ts";
+import { mapGet, mapSet, mapValuesMatch, nativeMap } from "./native-map.ts";
 
 export interface NativeBindingAdmissionSnapshot {
   readonly paths: readonly string[];
@@ -24,6 +24,16 @@ export function nativeFileFingerprint(path: string, optional = false): string | 
   } catch {
     return null;
   }
+}
+
+export function nativeBindingHasConcreteOptionalFingerprints(
+  fingerprints: ReadonlyMap<string, string>,
+  optionalPaths: readonly string[],
+): boolean {
+  return optionalPaths.every((path) => {
+    const fingerprint = mapGet(fingerprints, path);
+    return typeof fingerprint === "string" && fingerprint !== OPTIONAL_FILE_MISSING;
+  });
 }
 
 function nativeBindingAdmissionFingerprints(
