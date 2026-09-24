@@ -9,6 +9,16 @@ use super::super::{NativeTerminal, OutputDelayHook, TerminalSize};
 use super::support::*;
 
 #[test]
+fn injected_terminal_rejects_mouse_mode_lease_without_output() {
+    let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
+
+    assert!(terminal.set_mouse_mode_lease(true).is_err());
+    assert!(terminal.take_output(usize::MAX).expect("headless output").is_empty());
+    terminal.set_mouse_mode_lease(false).expect("headless release is a no-op");
+    terminal.close().expect("headless close succeeds");
+}
+
+#[test]
 fn injected_resize_updates_the_session_platform() {
     let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
 

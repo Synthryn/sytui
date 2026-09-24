@@ -10,6 +10,28 @@ use super::{
 use crate::{BindingError, BindingResult};
 
 impl NativeTerminal {
+    pub(crate) fn set_mouse_mode_lease(&mut self, enabled: bool) -> BindingResult<()> {
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                if !enabled && !session.is_active() {
+                    return Ok(());
+                }
+                let result = if enabled {
+                    session.acquire_mouse_mode_lease()
+                } else {
+                    session.release_mouse_mode_lease()
+                };
+                result.map_err(|error| {
+                    BindingError::invalid_state(format!("native mouse mode lease failed: {error}"))
+                })
+            }
+            NativeTerminalBackend::Injected { .. } if enabled => Err(BindingError::invalid_state(
+                "native mouse mode lease requires a physical terminal",
+            )),
+            NativeTerminalBackend::Injected { .. } => Ok(()),
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn write_frame(
         &mut self,
@@ -186,6 +208,7 @@ impl NativeTerminal {
                 }
             }
         }
+        self.set_mouse_mode_lease(false)?;
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session
                 .close()

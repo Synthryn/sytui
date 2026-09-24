@@ -1,7 +1,7 @@
 use super::model::{
-    ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_OUTPUT,
-    RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError, SuspendSnapshot,
-    TerminalSession,
+    ControlWriteError, LifecycleState, Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_OUTPUT,
+    RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT, RestoreError, RestoreOutcome, SessionError,
+    SuspendSnapshot, TerminalSession,
 };
 use crate::output::{
     END_SYNCHRONIZED_OUTPUT, PendingControl, RESET_STYLE, SHOW_CURSOR, STRING_TERMINATOR,
@@ -13,6 +13,89 @@ where
     IO: TerminalIo,
     PLATFORM: TerminalPlatform,
 {
+    /// Acquires button-event tracking and SGR mouse encoding for a physical session.
+    /// The prior terminal state is unknown, so release restores both modes disabled.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when a control write fails. Any possibly enabled mode remains owned and
+    /// is restored by [`Self::release_mouse_mode_lease`] or [`Self::restore`].
+    pub fn acquire_mouse_mode_lease(&mut self) -> Result<(), SessionError> {
+        self.set_mouse_modes(true, true)
+    }
+
+    /// Releases this session's mouse reporting modes to disabled.
+    ///
+    /// Releasing modes that are already disabled is a no-op.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`SessionError::Platform`] for headless sessions, or an IO error
+    /// when a control write fails.
+    pub fn release_mouse_mode_lease(&mut self) -> Result<(), SessionError> {
+        self.set_mouse_modes(false, false)
+    }
+
+    pub(super) fn set_mouse_modes(
+        &mut self,
+        tracking: bool,
+        sgr_mouse: bool,
+    ) -> Result<(), SessionError> {
+        if !self.physical_mode_session {
+            return Err(SessionError::Platform(PlatformError::Unsupported));
+        }
+        self.ensure_control_ready(Operation::Write, RETRY_MOUSE_TRACKING | RETRY_SGR_MOUSE)?;
+
+        if tracking {
+            self.set_mouse_mode(true, true)?;
+        }
+        if sgr_mouse {
+            self.set_mouse_mode(false, true)?;
+        }
+        if !sgr_mouse {
+            self.set_mouse_mode(false, false)?;
+        }
+        if !tracking {
+            self.set_mouse_mode(true, false)?;
+        }
+        Ok(())
+    }
+
+    fn set_mouse_mode(&mut self, tracking: bool, enabled: bool) -> Result<(), SessionError> {
+        let (current, retry, enable_bytes, disable_bytes) = if tracking {
+            (self.mouse_tracking, RETRY_MOUSE_TRACKING, b"\x1b[?1002h", b"\x1b[?1002l")
+        } else {
+            (self.sgr_mouse, RETRY_SGR_MOUSE, b"\x1b[?1006h", b"\x1b[?1006l")
+        };
+        if current == enabled && self.control_retry & retry == 0 {
+            return Ok(());
+        }
+        let bytes = if enabled { enable_bytes } else { disable_bytes };
+        match self.write_control(bytes) {
+            Ok(()) => {
+                if tracking {
+                    self.mouse_tracking = enabled;
+                } else {
+                    self.sgr_mouse = enabled;
+                }
+                self.control_retry &= !retry;
+                Ok(())
+            }
+            Err(error) => {
+                if error.accepted > 0 {
+                    if tracking {
+                        self.mouse_tracking = current || enabled;
+                    } else {
+                        self.sgr_mouse = current || enabled;
+                    }
+                }
+                self.control_retry |= retry;
+                Err(SessionError::Io(error.error))
+            }
+        }
+    }
+
     /// Enter or leave DEC synchronized output when the capability is present.
     ///
     /// # Errors
@@ -97,8 +180,11 @@ where
     /// retrying the operation attempts only those modes.
     pub fn suspend(&mut self) -> Result<RestoreOutcome, RestoreError> {
         if self.suspend_snapshot.is_none() && self.state != LifecycleState::Restored {
+            let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
             self.suspend_snapshot = Some(SuspendSnapshot {
                 intent: self.pending_restore_intent(),
+                mouse_tracking,
+                sgr_mouse,
                 output_fenced: self.output_fenced,
             });
         }
@@ -140,7 +226,13 @@ where
         }
 
         let remaining = self.pending_restore_intent();
-        if remaining.is_empty() && !self.output.needs_cleanup() && self.control_retry == 0 {
+        let (mouse_tracking, sgr_mouse) = self.pending_mouse_modes();
+        if remaining.is_empty()
+            && !mouse_tracking
+            && !sgr_mouse
+            && !self.output.needs_cleanup()
+            && self.control_retry == 0
+        {
             self.state = LifecycleState::Restored;
             if !preserve_probes {
                 self.close_probes();
@@ -173,7 +265,14 @@ where
             || self.output.cursor_hidden()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
-            || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
+            || self.mouse_tracking
+            || self.sgr_mouse
+            || self.control_retry
+                & (RETRY_SYNCHRONIZED_OUTPUT
+                    | RETRY_CURSOR
+                    | RETRY_MOUSE_TRACKING
+                    | RETRY_SGR_MOUSE)
+                != 0;
 
         if let Some(pending) = self.output.pending_control() {
             let closes_sync = matches!(pending, PendingControl::Escape | PendingControl::Csi)
@@ -244,6 +343,30 @@ where
                 }
                 Err(error) => {
                     self.control_retry |= RETRY_CURSOR;
+                    return Err(error.error);
+                }
+            }
+        }
+        if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
+            match self.write_control(b"\x1b[?1006l") {
+                Ok(()) => {
+                    self.sgr_mouse = false;
+                    self.control_retry &= !RETRY_SGR_MOUSE;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_SGR_MOUSE;
+                    return Err(error.error);
+                }
+            }
+        }
+        if self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0 {
+            match self.write_control(b"\x1b[?1002l") {
+                Ok(()) => {
+                    self.mouse_tracking = false;
+                    self.control_retry &= !RETRY_MOUSE_TRACKING;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_MOUSE_TRACKING;
                     return Err(error.error);
                 }
             }

@@ -487,6 +487,87 @@ fn restore_closes_synchronized_output_and_shows_a_hidden_cursor() {
 }
 
 #[test]
+fn mouse_mode_lease_is_idempotent_and_close_restores_each_mode_once() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    session.acquire_mouse_mode_lease().expect("repeated acquisition is harmless");
+    session.close().expect("close restores the lease");
+    let output = session.io().output().to_vec();
+
+    assert_eq!(output, b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+    assert_eq!(session.close(), Ok(RestoreOutcome::AlreadyRestored));
+    assert_eq!(session.io().output(), output);
+    assert_eq!(session.restore_intent(), crate::RestoreIntent::default());
+}
+
+#[test]
+fn explicit_mouse_mode_release_is_idempotent() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    session.release_mouse_mode_lease().expect("mouse lease released");
+    session.release_mouse_mode_lease().expect("repeated release is harmless");
+
+    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+    assert!(!session.mouse_tracking);
+    assert!(!session.sgr_mouse);
+    session.close().expect("close succeeds without duplicate mouse cleanup");
+}
+
+#[test]
+fn partial_mouse_mode_acquisition_is_restored_on_close() {
+    let mut io = FakeTerminalIo::default();
+    io.fail_after_bytes(12, TerminalIoError::Failed);
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+
+    session.acquire_mouse_mode_lease().expect_err("partial SGR mode write is visible");
+    assert!(session.mouse_tracking);
+    assert!(session.sgr_mouse);
+    session.close().expect("close restores partially acquired modes");
+
+    let output = session.io().output().to_vec();
+    assert_eq!(output, b"\x1b[?1002h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1002l");
+    session.close().expect("restored close is idempotent");
+    assert_eq!(session.io().output(), output);
+}
+
+#[test]
+fn mouse_mode_restore_failure_retries_only_owned_modes() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    session.io_mut_for_test().fail_write(TerminalIoError::Failed);
+
+    let error = session.restore().expect_err("restore failure is visible");
+    assert_eq!(error.output(), Some(TerminalIoError::Failed));
+    assert!(session.mouse_tracking);
+    assert!(session.sgr_mouse);
+    session.restore().expect("mouse restore retries");
+
+    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+}
+
+#[test]
+fn headless_session_rejects_mouse_mode_lease_without_writing() {
+    let mut session =
+        TerminalSession::open_headless(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("headless session opens");
+
+    assert_eq!(
+        session.acquire_mouse_mode_lease(),
+        Err(SessionError::Platform(PlatformError::Unsupported))
+    );
+    assert!(session.io().output().is_empty());
+}
+
+#[test]
 fn suspend_resume_preserves_probe_and_output_ownership() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
@@ -516,6 +597,27 @@ fn suspend_resume_preserves_probe_and_output_ownership() {
     assert!(session.restore_intent().cursor_hidden);
     session.cancel_probe(token).expect("probe remains cancellable");
     session.close().expect("close succeeds");
+}
+
+#[test]
+fn suspend_resume_reacquires_the_mouse_mode_lease() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+
+    session.suspend().expect("suspend restores mouse modes");
+    assert!(!session.mouse_tracking);
+    assert!(!session.sgr_mouse);
+    session.reacquire().expect("resume reacquires mouse modes");
+    assert!(session.mouse_tracking);
+    assert!(session.sgr_mouse);
+    session.close().expect("close restores reacquired modes");
+
+    assert_eq!(
+        session.io().output(),
+        b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l"
+    );
 }
 
 #[test]
