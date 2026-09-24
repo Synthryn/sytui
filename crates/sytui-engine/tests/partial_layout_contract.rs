@@ -237,6 +237,30 @@ fn dirty_hints_are_bounded_and_rejected_atomically() {
 }
 
 #[test]
+fn scroll_intent_count_is_bounded_before_stale_intent_filtering() {
+    let limits = LayoutLimits::new(1, 1, 32).expect("small layout limits");
+    let adapter = LayoutAdapter::with_limits(limits);
+    let request = LayoutRequest::new(LayoutViewport { columns: 1, rows: 1 }, LayoutNode::new(1));
+    let mut cache = LayoutCache::new();
+
+    let at_limit = [LayoutScrollIntent::new(2, 1)];
+    let result = adapter
+        .solve_incremental_with_scroll_intents(&request, &mut cache, &[], &at_limit)
+        .expect("maximum stale intents are admitted");
+    assert_eq!(result.placements.len(), 1);
+    assert!(cache.has_result());
+    let before = cache.stats();
+
+    let over_limit = [LayoutScrollIntent::new(2, 1), LayoutScrollIntent::new(3, 1)];
+    let error = adapter
+        .solve_incremental_with_scroll_intents(&request, &mut cache, &[], &over_limit)
+        .expect_err("oversized stale intents fail before allocation");
+    assert_eq!(error.kind(), LayoutErrorKind::LimitExceeded);
+    assert_eq!(error.message(), "layout scroll intent count 2 exceeds maximum 1");
+    assert_eq!(cache.stats(), before);
+}
+
+#[test]
 fn large_tree_no_op_accounts_for_result_copy_without_geometry_work() {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();

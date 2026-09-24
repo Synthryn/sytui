@@ -208,6 +208,13 @@ impl LayoutAdapter {
         scroll_intents: &[LayoutScrollIntent],
         measurement_cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
+        if scroll_intents.len() > self.limits.max_nodes {
+            return Err(LayoutError::limit(
+                "layout scroll intent count",
+                scroll_intents.len(),
+                self.limits.max_nodes,
+            ));
+        }
         let mut requested_scroll_intents = BTreeSet::new();
         for intent in scroll_intents {
             if intent.node_id == 0 || intent.generation == 0 {
