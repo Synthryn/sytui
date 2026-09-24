@@ -31,6 +31,7 @@ import {
   nativeHitTestReceipt,
 } from "./native-input.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
+import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-adapter.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
@@ -526,6 +527,7 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
+    ...nativeVectorGraphicsEvidenceMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(snapshot)
       ? {
           snapshot: guardedNativeMethod<[], NativeAuthoritySnapshot | null>(receiverGuard, () =>

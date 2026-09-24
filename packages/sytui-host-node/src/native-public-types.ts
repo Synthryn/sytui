@@ -316,6 +316,23 @@ export interface NativeSessionHandle {
   readonly headless?: boolean;
   /** Native terminal facts captured before the first retained frame. */
   readonly terminalObservation?: () => NativeTerminalObservation | null;
+  /** Bind positive native graphics evidence to the host's current route identity. */
+  readonly bindHostRouteWitness?: (
+    witness: Readonly<{
+      readonly route: string;
+      readonly routeGeneration: string;
+      readonly epoch: string;
+    }> | null,
+  ) => boolean;
+  /** Read current native vector graphics evidence for the bound host route; null means unknown. */
+  readonly nativeVectorGraphicsEvidence?: () => Readonly<{
+    readonly route: string;
+    readonly routeGeneration: string;
+    readonly epoch: string;
+    readonly nativeSessionGeneration: string;
+    readonly nativeRouteGeneration: string;
+    readonly resizeGeneration: string;
+  }> | null;
   dispose(): void;
   close(): void;
   isDisposed(): boolean;
