@@ -3,6 +3,23 @@ use super::types::*;
 use super::*;
 
 impl NativeSession {
+    /// Return only positive media and compositing evidence for the current host route.
+    ///
+    /// Unbound, stale, headless, closed, or otherwise unproven state returns `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when native session state cannot be read.
+    pub fn native_vector_graphics_evidence_handle(
+        &self,
+    ) -> BindingResult<Option<NativeVectorGraphicsEvidence>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        Ok(native_vector_graphics_evidence_snapshot(&state))
+    }
+
     pub fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
         let state = self
             .state
@@ -549,5 +566,95 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))
             .map(|state| state.last_graphics.clone())
+    }
+}
+
+fn native_vector_graphics_evidence_snapshot(
+    state: &SessionState,
+) -> Option<NativeVectorGraphicsEvidence> {
+    if state.disposed || state.worker_failure.is_some() || state.output_desynchronized {
+        return None;
+    }
+    if state.terminal_observation.as_ref()?.headless {
+        return None;
+    }
+    let witness = state.host_route_witness.as_ref()?;
+    let evidence = state.native_graphics_evidence.as_ref()?;
+    (evidence.route == witness.route
+        && evidence.route_generation == witness.route_generation
+        && evidence.epoch == witness.epoch)
+        .then(|| evidence.clone())
+}
+
+#[cfg(test)]
+mod graphics_evidence_tests {
+    use super::native_vector_graphics_evidence_snapshot;
+    use crate::{
+        NativeHostRouteWitness, NativeTerminalObservation, NativeVectorGraphicsEvidence,
+        session::types::SessionState,
+    };
+
+    fn witness() -> NativeHostRouteWitness {
+        NativeHostRouteWitness {
+            route: String::from("host-route"),
+            route_generation: String::from("2"),
+            epoch: String::from("9"),
+        }
+    }
+
+    fn evidence(witness: &NativeHostRouteWitness) -> NativeVectorGraphicsEvidence {
+        NativeVectorGraphicsEvidence {
+            route: witness.route.clone(),
+            route_generation: witness.route_generation.clone(),
+            epoch: witness.epoch.clone(),
+            native_session_generation: String::from("4"),
+            native_route_generation: String::from("native-graphics-1"),
+            resize_generation: String::from("3"),
+        }
+    }
+
+    fn state(headless: bool) -> SessionState {
+        let mut state = SessionState::with_event_limit(2);
+        state.terminal_observation = Some(NativeTerminalObservation {
+            route: String::from("physical"),
+            columns: 80,
+            rows: 24,
+            color_depth: None,
+            input_is_terminal: true,
+            output_is_terminal: true,
+            headless,
+        });
+        state
+    }
+
+    #[test]
+    fn publishes_only_positive_evidence_matching_the_current_witness() {
+        let witness = witness();
+        let mut state = state(false);
+        state.host_route_witness = Some(witness.clone());
+        state.native_graphics_evidence = Some(evidence(&witness));
+        assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness)));
+
+        state.host_route_witness =
+            Some(NativeHostRouteWitness { route_generation: String::from("3"), ..witness });
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+    }
+
+    #[test]
+    fn missing_headless_closed_or_desynchronized_state_is_unknown() {
+        let witness = witness();
+        let mut state = state(false);
+        state.host_route_witness = Some(witness.clone());
+        state.native_graphics_evidence = Some(evidence(&witness));
+
+        state.terminal_observation.as_mut().expect("observation").headless = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+        state.terminal_observation.as_mut().expect("observation").headless = false;
+
+        state.disposed = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+        state.disposed = false;
+        state.output_desynchronized = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
     }
 }

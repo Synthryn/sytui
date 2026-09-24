@@ -41,6 +41,16 @@ fn assert_worker_panic_settlement(
             let ack = session.resize_handle(40, 10).expect("active resize accepted");
             resize_sequences.push(ack.sequence);
         }
+        crate::WorkerOperationKind::HostRouteBinding => {
+            let witness = crate::NativeHostRouteWitness {
+                route: String::from("host-route"),
+                route_generation: String::from("1"),
+                epoch: String::from("1"),
+            };
+            session
+                .bind_host_route_witness_handle(Some(witness))
+                .expect("active host route binding accepted");
+        }
     }
     hook.entered.wait();
 
@@ -76,6 +86,21 @@ fn assert_worker_panic_settlement(
             session.commit_handle(&batch(1)).expect("first queued commit accepted");
             session.commit_handle(&batch(2)).expect("second queued commit accepted");
         }
+        crate::WorkerOperationKind::HostRouteBinding => {
+            let ack =
+                session.feed_input_with_admission_handle(b"x").expect("queued input accepted");
+            assert_eq!(ack.count, 1);
+            input_admissions.push(ack.admission_id.expect("input admission id"));
+            resize_sequences
+                .push(session.resize_handle(50, 12).expect("queued resize accepted").sequence);
+            let ack = session
+                .feed_input_with_admission_handle(b"y")
+                .expect("second queued input accepted");
+            assert_eq!(ack.count, 1);
+            input_admissions.push(ack.admission_id.expect("input admission id"));
+            session.commit_handle(&batch(1)).expect("first queued commit accepted");
+            session.commit_handle(&batch(2)).expect("second queued commit accepted");
+        }
     }
     hook.release.wait();
 
@@ -103,7 +128,9 @@ fn assert_worker_panic_settlement(
 
     let (input_count, input_limit) = match operation {
         crate::WorkerOperationKind::Commit => (2_usize, 2_u32),
-        crate::WorkerOperationKind::Input | crate::WorkerOperationKind::Resize => (3_usize, 3_u32),
+        crate::WorkerOperationKind::Input
+        | crate::WorkerOperationKind::Resize
+        | crate::WorkerOperationKind::HostRouteBinding => (3_usize, 3_u32),
     };
     wait_for_ready_input_count(&session, input_count);
     let input = session
@@ -112,9 +139,10 @@ fn assert_worker_panic_settlement(
     assert_eq!(input.events.len(), input_count);
     assert_eq!(input.admissions.len(), input_count);
     let unavailable_count = match (operation, point) {
-        (crate::WorkerOperationKind::Commit, _)
-        | (_, crate::WorkerPanicPoint::AfterPublication | crate::WorkerPanicPoint::DuringWake) => 2,
-        (_, crate::WorkerPanicPoint::BeforePublication) => 3,
+        (crate::WorkerOperationKind::Commit, _) => 2,
+        (crate::WorkerOperationKind::HostRouteBinding, _)
+        | (_, crate::WorkerPanicPoint::BeforePublication) => 3,
+        (_, crate::WorkerPanicPoint::AfterPublication | crate::WorkerPanicPoint::DuringWake) => 2,
     };
     assert_eq!(
         input
@@ -183,12 +211,18 @@ fn worker_panics_at_each_publication_phase_settle_exact_commit_input_and_resize_
         crate::WorkerOperationKind::Commit,
         crate::WorkerOperationKind::Input,
         crate::WorkerOperationKind::Resize,
+        crate::WorkerOperationKind::HostRouteBinding,
     ] {
         for point in [
             crate::WorkerPanicPoint::BeforePublication,
             crate::WorkerPanicPoint::AfterPublication,
             crate::WorkerPanicPoint::DuringWake,
         ] {
+            if operation == crate::WorkerOperationKind::HostRouteBinding
+                && point == crate::WorkerPanicPoint::DuringWake
+            {
+                continue;
+            }
             assert_worker_panic_settlement(operation, point);
         }
     }

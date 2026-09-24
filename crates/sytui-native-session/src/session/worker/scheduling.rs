@@ -3,13 +3,17 @@ use std::sync::{
     atomic::{AtomicBool, Ordering},
 };
 
+#[cfg(test)]
+use super::super::types::WorkerPanicPoint;
 use super::super::types::{
     InFlightInputIdentity, InFlightWork, PendingWork, SessionState, WorkerOperationKind,
 };
 use super::commit::execute_commit;
 use super::dispatch::WakeNotifier;
-use super::input::{execute_input, execute_resize};
-use super::outcome::{WorkerOutcome, publish_input_worker_failure, publish_worker_outcome};
+use super::input::{execute_input, execute_resize, refresh_native_graphics_evidence};
+use super::outcome::{
+    WorkerOutcome, finish_host_route_binding, publish_input_worker_failure, publish_worker_outcome,
+};
 use super::runtime::WorkerRuntime;
 
 #[expect(
@@ -62,6 +66,9 @@ pub(crate) fn worker_loop(
                                 retain_pending: false,
                             }
                         }
+                        PendingWork::HostRouteBinding { resident_bytes, .. } => {
+                            InFlightWork::HostRouteBinding { resident_bytes: *resident_bytes }
+                        }
                     });
                     guard.in_flight = guard.in_flight.saturating_add(1);
                     match work {
@@ -71,6 +78,7 @@ pub(crate) fn worker_loop(
                         PendingWork::Input(_) | PendingWork::Resize { .. } => {
                             guard.in_flight_input = guard.in_flight_input.saturating_add(1);
                         }
+                        PendingWork::HostRouteBinding { .. } => {}
                     }
                     break work;
                 }
@@ -102,6 +110,7 @@ pub(crate) fn worker_loop(
                             );
                             return;
                         }
+                        refresh_native_graphics_evidence(state, &runtime);
                         if let Err(error) = runtime.refresh_pixel_surface_authority(timeout_epoch) {
                             publish_worker_outcome(
                                 state,
@@ -130,11 +139,17 @@ pub(crate) fn worker_loop(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 pending.pixel_authority_epoch
             }
+            PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => *pixel_authority_epoch,
         };
         let operation_kind = match &work {
             PendingWork::Commit(_) => WorkerOperationKind::Commit,
             PendingWork::Input(_) => WorkerOperationKind::Input,
             PendingWork::Resize { .. } => WorkerOperationKind::Resize,
+            PendingWork::HostRouteBinding { .. } => WorkerOperationKind::HostRouteBinding,
+        };
+        let route_binding_bytes = match &work {
+            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
+            _ => None,
         };
         #[cfg(test)]
         notifier.pause_worker_before_execution(operation_kind);
@@ -161,6 +176,20 @@ pub(crate) fn worker_loop(
                         operation_kind,
                     );
                 }
+                PendingWork::HostRouteBinding { .. } => {
+                    if let Ok(mut guard) = state.lock() {
+                        if let Some(resident_bytes) = route_binding_bytes {
+                            finish_host_route_binding(&mut guard, resident_bytes);
+                        }
+                        guard.in_flight_work = None;
+                    }
+                    publish_worker_outcome(
+                        state,
+                        signal,
+                        notifier,
+                        WorkerOutcome::Startup { error },
+                    );
+                }
             }
             return;
         }
@@ -175,6 +204,37 @@ pub(crate) fn worker_loop(
             PendingWork::Resize { pending, columns, rows } => {
                 execute_resize(state, signal, notifier, &mut runtime, pending, columns, rows);
             }
+            PendingWork::HostRouteBinding { witness, generation, .. } => {
+                #[cfg(test)]
+                notifier.panic_worker_at(operation_kind, WorkerPanicPoint::BeforePublication);
+                if let Err(error) = runtime.terminal.bind_host_route_witness(witness, &generation) {
+                    if let Ok(mut guard) = state.lock() {
+                        if let Some(resident_bytes) = route_binding_bytes {
+                            finish_host_route_binding(&mut guard, resident_bytes);
+                        }
+                        guard.in_flight_work = None;
+                    }
+                    publish_worker_outcome(
+                        state,
+                        signal,
+                        notifier,
+                        WorkerOutcome::Startup { error },
+                    );
+                    return;
+                }
+            }
+        }
+        refresh_native_graphics_evidence(state, &runtime);
+        if route_binding_bytes.is_some() {
+            #[cfg(test)]
+            notifier.panic_worker_at(operation_kind, WorkerPanicPoint::AfterPublication);
+            if let Ok(mut guard) = state.lock() {
+                if let Some(resident_bytes) = route_binding_bytes {
+                    finish_host_route_binding(&mut guard, resident_bytes);
+                }
+                guard.in_flight_work = None;
+            }
+            signal.notify_all();
         }
         if let Err(error) = runtime.refresh_pixel_surface_authority(pixel_authority_epoch) {
             publish_worker_outcome(state, signal, notifier, WorkerOutcome::Startup { error });

@@ -15,10 +15,19 @@ use sytui_terminal::TerminalIoError;
 use super::super::runtime_protocol::runtime_kitty_reply_expectations;
 use super::super::{
     CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeGraphicsRoute, NativeTerminal,
-    RUNTIME_KITTY_REPLY_DEADLINE_MS,
+    NativeTerminalBackend, RUNTIME_KITTY_REPLY_DEADLINE_MS,
 };
 use super::support::*;
+use crate::NativeHostRouteWitness;
 use crate::pixel_surface::PixelSurfaceLedger;
+
+fn host_route_witness(route: &str, route_generation: &str, epoch: &str) -> NativeHostRouteWitness {
+    NativeHostRouteWitness {
+        route: route.to_owned(),
+        route_generation: route_generation.to_owned(),
+        epoch: epoch.to_owned(),
+    }
+}
 
 #[test]
 fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
@@ -153,6 +162,96 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
             "only an allowed, successful route probe may enable Kitty graphics"
         );
     }
+}
+
+#[test]
+fn vector_graphics_evidence_tracks_host_witness_and_native_freshness_separately() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    assert!(terminal.vector_graphics_evidence().is_none());
+    terminal.enable_trusted_graphics_for_worker().expect("positive test proof");
+    let first = host_route_witness("host-route-a", "host-generation-11", "epoch-21");
+    let generation = terminal.probe_generation();
+    terminal
+        .bind_host_route_witness(Some(first.clone()), &generation)
+        .expect("bind first host route");
+
+    let evidence = terminal.vector_graphics_evidence().expect("current positive proof");
+    assert_eq!(evidence.route, first.route);
+    assert_eq!(evidence.route_generation, first.route_generation);
+    assert_eq!(evidence.epoch, first.epoch);
+    assert_eq!(evidence.native_session_generation, "7");
+    assert_eq!(evidence.native_route_generation, "kitty");
+    assert_eq!(evidence.resize_generation, "0");
+
+    terminal.resize(20, 8).expect("resize");
+    let resized = terminal.vector_graphics_evidence().expect("fresh post-resize proof");
+    assert_eq!(resized.route, first.route);
+    assert_eq!(resized.native_session_generation, "8");
+    assert_eq!(resized.resize_generation, "1");
+
+    terminal.test_graphics = false;
+    let second = host_route_witness("host-route-b", "host-generation-12", "epoch-22");
+    let generation = ProbeGeneration::new(8, "native-graphics-2").expect("new probe generation");
+    terminal.bind_host_route_witness(Some(second), &generation).expect("rebind changed host route");
+    assert!(terminal.trusted_graphics_evidence().is_none());
+    assert!(terminal.vector_graphics_evidence().is_none());
+}
+
+#[test]
+fn host_route_rebind_uses_monotonic_native_probe_time() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    let generation = ProbeGeneration::new(7, "prior-route").expect("generation");
+    match &mut terminal.backend {
+        NativeTerminalBackend::Injected { session, .. } => {
+            session.reconnect_probes(generation, 5).expect("prior probe timestamp");
+        }
+        NativeTerminalBackend::Physical { .. } => unreachable!("injected terminal"),
+    }
+    terminal.last_probe_timestamp = 5;
+
+    terminal
+        .bind_host_route_witness(
+            Some(host_route_witness("host-route", "1", "1")),
+            &ProbeGeneration::new(7, "native-graphics-1").expect("fresh generation"),
+        )
+        .expect("monotonic rebind");
+    assert_eq!(terminal.probe_generation().route(), "native-graphics-1");
+}
+
+#[test]
+fn unbound_headless_closed_and_explicit_negative_graphics_are_unknown() {
+    use sytui_terminal::KittyGraphicsCapabilities;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    assert!(terminal.vector_graphics_evidence().is_none());
+    terminal.enable_trusted_graphics_for_worker().expect("positive test proof");
+    assert!(terminal.vector_graphics_evidence().is_none(), "unbound proof is unknown");
+
+    let witness = host_route_witness("host-route", "1", "2");
+    let generation = terminal.probe_generation();
+    terminal.bind_host_route_witness(Some(witness), &generation).expect("bind host route");
+    assert!(terminal.vector_graphics_evidence().is_some());
+    terminal.test_graphics = false;
+    assert!(terminal.vector_graphics_evidence().is_none(), "headless proof is unknown");
+    terminal.test_graphics = true;
+    terminal.refresh_trusted_graphics_for_worker().expect("refresh synthetic proof");
+
+    let route = terminal.graphics_route.evidence(generation.session());
+    terminal.trusted_graphics.as_mut().expect("trusted proof").graphics =
+        KittyGraphicsCapabilities::disabled(generation, route);
+    assert!(
+        terminal.vector_graphics_evidence().is_none(),
+        "negative proof is not positive evidence"
+    );
+
+    terminal.refresh_trusted_graphics_for_worker().expect("restore positive proof");
+    assert!(terminal.vector_graphics_evidence().is_some());
+    terminal.close().expect("close terminal");
+    assert!(terminal.vector_graphics_evidence().is_none(), "closed terminal is unknown");
 }
 
 #[test]

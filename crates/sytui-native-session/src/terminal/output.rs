@@ -155,6 +155,12 @@ impl NativeTerminal {
     }
 
     pub(crate) fn close(&mut self) -> BindingResult<()> {
+        self.graphics_evidence_closed = true;
+        self.host_route_witness = None;
+        self.trusted_graphics = None;
+        self.geometry_probe = None;
+        self.kitty_probe = None;
+        self.runtime_kitty_frames.clear();
         let cancel = AtomicBool::new(false);
         let maximum_writes = self.maximum_output()?.max(1);
         self.recover_graphics_cleanup(maximum_writes, &cancel)?;

@@ -22,7 +22,8 @@ pub(super) use types::{
     WakeHandler, WakeHandlerInner, capability_value,
 };
 pub use types::{
-    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,
+    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
+    NativeOutputChunkData, NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
@@ -1741,6 +1742,56 @@ mod viewport_tests {
     }
 
     #[test]
+    fn host_route_binding_is_validated_separate_from_native_probe_generation() {
+        let session = NativeSession::new_headless_handle();
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("unknown evidence").is_none()
+        );
+        let malformed = crate::NativeHostRouteWitness {
+            route: String::new(),
+            route_generation: String::from("4"),
+            epoch: String::from("9"),
+        };
+        assert!(session.bind_host_route_witness_handle(Some(malformed)).is_err());
+        {
+            let state = session.state.lock().expect("session state");
+            assert!(state.host_route_witness.is_none());
+            assert!(state.native_graphics_evidence.is_none());
+        }
+
+        let witness = crate::NativeHostRouteWitness {
+            route: String::from("host-route"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        };
+        assert!(session.bind_host_route_witness_handle(Some(witness.clone())).expect("bind route"));
+        assert!(
+            !session
+                .bind_host_route_witness_handle(Some(witness.clone()))
+                .expect("same binding is a no-op")
+        );
+        {
+            let state = session.state.lock().expect("session state");
+            assert_eq!(state.host_route_witness, Some(witness));
+            assert_eq!(state.input_parser.session_generation(), 0);
+            assert_eq!(state.input_parser.route_generation(), "native-graphics-1");
+            assert!(state.native_graphics_evidence.is_none());
+        }
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("headless unknown").is_none()
+        );
+
+        session.resize_handle(40, 10).expect("resize admission");
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("resized unknown").is_none()
+        );
+        session.dispose_handle().expect("dispose");
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("closed unknown").is_none()
+        );
+    }
+
+    #[test]
     fn contextual_color_profile_is_applied_by_the_native_encoder() {
         let ansi16 = String::from_utf8(styled_output(Some("ansi16"), Some(false)))
             .expect("native ANSI16 output");
@@ -2505,6 +2556,9 @@ mod viewport_tests {
                 PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                     pending.pixel_authority_epoch
                 }
+                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
+                    *pixel_authority_epoch
+                }
             })
             .collect::<Vec<_>>();
         assert_eq!(epochs, vec![3, 4, 5, 6]);
@@ -2592,6 +2646,9 @@ mod viewport_tests {
                 PendingWork::Commit(pending) => pending.pixel_authority_epoch,
                 PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                     pending.pixel_authority_epoch
+                }
+                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
+                    *pixel_authority_epoch
                 }
             })
             .collect::<Vec<_>>();

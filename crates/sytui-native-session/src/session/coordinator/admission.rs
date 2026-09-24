@@ -1,8 +1,9 @@
+use super::super::types::{MAX_CAPABILITY_FIELD_BYTES, PendingWork};
 use super::super::{
-    AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativePixelSurfaceAdmission,
-    NativePixelSurfaceCapability, NativePixelSurfaceReceipt, NativePixelSurfaceRequest,
-    NativePixelSurfaceSwapAcknowledgement, NativeSession, Ordering, TerminalEventAssembler,
-    TerminalInputEvent,
+    AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
+    NativePixelSurfaceAdmission, NativePixelSurfaceCapability, NativePixelSurfaceReceipt,
+    NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement, NativeSession, Ordering,
+    TerminalEventAssembler, TerminalInputEvent,
 };
 #[cfg(feature = "napi")]
 use super::super::{
@@ -11,8 +12,86 @@ use super::super::{
     motion_start_request, parse_motion_generation, parse_motion_identity, parse_motion_transaction,
     project_motion_commit, project_motion_frame, project_motion_start,
 };
+use sytui_terminal::{InputParser, ProbeGeneration};
 
 impl NativeSession {
+    /// Bind the host's selected route witness to a fresh native probe generation.
+    ///
+    /// Returns whether a changed witness was queued for the terminal worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the witness is malformed, the session or
+    /// worker is unavailable, output recovery is pending, or the work queue is full.
+    pub fn bind_host_route_witness_handle(
+        &self,
+        witness: Option<NativeHostRouteWitness>,
+    ) -> BindingResult<bool> {
+        if let Some(witness) = witness.as_ref() {
+            validate_host_route_witness(witness)?;
+        }
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let should_wake = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
+            if state.host_route_witness == witness {
+                return Ok(false);
+            }
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+
+            let route_generation =
+                format!("native-graphics-{}", state.next_native_route_generation);
+            let generation =
+                ProbeGeneration::new(state.input_parser.session_generation(), route_generation)
+                    .map_err(|_| {
+                        BindingError::invalid_state("native graphics probe generation is invalid")
+                    })?;
+            let mut parser = InputParser::with_generation(generation.session(), generation.route())
+                .map_err(|_| {
+                    BindingError::invalid_state("native input route generation is invalid")
+                })?;
+            parser.set_mouse_encoding(state.input_parser.mouse_encoding());
+            let next_native_route_generation =
+                state.next_native_route_generation.checked_add(1).ok_or_else(|| {
+                    BindingError::invalid_state("native graphics route generation exhausted")
+                })?;
+            let resident_bytes = host_route_binding_resident_bytes(witness.as_ref(), &generation)?;
+            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
+            let was_empty = !state.has_pending_work();
+            state.host_route_witness = witness.clone();
+            state.native_graphics_evidence = None;
+            state.input_parser = parser;
+            state.next_native_route_generation = next_native_route_generation;
+            state.work.push_back(PendingWork::HostRouteBinding {
+                witness,
+                generation,
+                pixel_authority_epoch,
+                resident_bytes,
+            });
+            state.pending_work_bytes = pending_work_bytes;
+            was_empty
+        };
+        self.worker.notify();
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
+        Ok(true)
+    }
+
     pub(in crate::session) fn ensure_input_admission_available(&self) -> BindingResult<()> {
         let state = self
             .state
@@ -247,6 +326,41 @@ impl NativeSession {
             .ok_or_else(|| BindingError::invalid_input("native motion handle is invalid"))?;
         owner.cancel(handle).map_err(motion_owner_error)
     }
+}
+
+fn validate_host_route_witness(witness: &NativeHostRouteWitness) -> BindingResult<()> {
+    for (name, value) in [
+        ("route", witness.route.as_str()),
+        ("route generation", witness.route_generation.as_str()),
+        ("epoch", witness.epoch.as_str()),
+    ] {
+        if value.is_empty()
+            || value.len() > MAX_CAPABILITY_FIELD_BYTES
+            || value.bytes().any(|byte| byte.is_ascii_control())
+        {
+            return Err(BindingError::invalid_input(format!(
+                "host route witness {name} is invalid"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn host_route_binding_resident_bytes(
+    witness: Option<&NativeHostRouteWitness>,
+    generation: &ProbeGeneration,
+) -> BindingResult<usize> {
+    let witness_bytes = witness.map_or(0, |witness| {
+        witness
+            .route
+            .len()
+            .saturating_add(witness.route_generation.len())
+            .saturating_add(witness.epoch.len())
+    });
+    core::mem::size_of::<PendingWork>()
+        .checked_add(witness_bytes)
+        .and_then(|bytes| bytes.checked_add(generation.route().len()))
+        .ok_or_else(|| BindingError::invalid_input("host route witness size overflowed"))
 }
 
 pub(in crate::session) fn assemble_input(

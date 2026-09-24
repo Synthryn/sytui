@@ -35,6 +35,9 @@ pub(crate) struct SessionState {
     pub(crate) last_input_observation: Option<NativeInputObservation>,
     pub(crate) last_event_observations: Vec<NativeEventObservation>,
     pub(crate) terminal_observation: Option<NativeTerminalObservation>,
+    pub(crate) host_route_witness: Option<NativeHostRouteWitness>,
+    pub(crate) native_graphics_evidence: Option<NativeVectorGraphicsEvidence>,
+    pub(crate) next_native_route_generation: u64,
     #[cfg(test)]
     pub(crate) last_graphics: Option<GraphicsFramePlan>,
     pub(crate) last_failed_commit_transaction: Option<u64>,
@@ -89,6 +92,9 @@ impl SessionState {
             last_input_observation: None,
             last_event_observations: Vec::new(),
             terminal_observation: None,
+            host_route_witness: None,
+            native_graphics_evidence: None,
+            next_native_route_generation: 1,
             #[cfg(test)]
             last_graphics: None,
             last_failed_commit_transaction: None,
@@ -127,6 +133,8 @@ impl SessionState {
         self.last_input_observation = None;
         self.last_event_observations.clear();
         self.terminal_observation = None;
+        self.host_route_witness = None;
+        self.native_graphics_evidence = None;
         #[cfg(test)]
         {
             self.last_graphics = None;

@@ -46,6 +46,15 @@ pub(crate) fn finish_in_flight(
     }
 }
 
+pub(crate) fn finish_host_route_binding(state: &mut SessionState, resident_bytes: usize) {
+    state.in_flight = state.in_flight.saturating_sub(1);
+    if !state.disposed {
+        if let Err(error) = state.release_pending_work(resident_bytes) {
+            state.worker_failure = Some(error);
+        }
+    }
+}
+
 pub(crate) fn mark_in_flight_published(state: &mut SessionState, retain_pending: bool) {
     match state.in_flight_work.as_mut() {
         Some(InFlightWork::Commit { published, .. }) => *published = true,
@@ -53,7 +62,7 @@ pub(crate) fn mark_in_flight_published(state: &mut SessionState, retain_pending:
             *published = true;
             *retained = retain_pending;
         }
-        None => {}
+        Some(InFlightWork::HostRouteBinding { .. }) | None => {}
     }
 }
 
@@ -76,6 +85,7 @@ pub(crate) fn take_terminal_failure_outcomes(
         .iter()
         .filter_map(|work| match work {
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
+            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
             PendingWork::Input(_) | PendingWork::Resize { .. } => None,
         })
         .try_fold(0usize, |total, resident_bytes| {
@@ -96,6 +106,7 @@ pub(crate) fn take_terminal_failure_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
+            PendingWork::HostRouteBinding { .. } => {}
         }
     }
     Ok((canceled_commits, canceled_input))
@@ -336,6 +347,10 @@ pub(crate) fn publish_worker_panic(
                 }
                 None
             }
+            Some(InFlightWork::HostRouteBinding { resident_bytes }) => {
+                finish_host_route_binding(&mut guard, resident_bytes);
+                None
+            }
             None => None,
         };
         guard.worker_failure = Some(error.clone());
@@ -370,6 +385,7 @@ fn take_queued_worker_panic_outcomes(
         .iter()
         .filter_map(|work| match work {
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
+            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
             PendingWork::Input(_) | PendingWork::Resize { .. } => None,
         })
         .try_fold(0usize, |total, resident_bytes| {
@@ -392,6 +408,7 @@ fn take_queued_worker_panic_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
+            PendingWork::HostRouteBinding { .. } => {}
         }
     }
     Ok((canceled_commits, canceled_input))

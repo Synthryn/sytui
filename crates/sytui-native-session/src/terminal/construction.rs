@@ -17,7 +17,7 @@ use super::{
     NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
     RuntimeKittyClock, TrustedGraphicsEvidence,
 };
-use crate::{BindingError, BindingResult, NativeTerminalObservation};
+use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
 impl NativeTerminal {
     pub(crate) fn validate_configuration(
@@ -94,6 +94,7 @@ impl NativeTerminal {
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             graphics_route,
+            host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
@@ -103,7 +104,9 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
+            last_probe_timestamp: 0,
             resize_generation: 0,
+            graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
             #[cfg(test)]
@@ -130,6 +133,7 @@ impl NativeTerminal {
         Ok(Self {
             backend: NativeTerminalBackend::Injected { session, io, platform },
             graphics_route: NativeGraphicsRoute::Unknown,
+            host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
@@ -139,7 +143,9 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
+            last_probe_timestamp: 0,
             resize_generation: 0,
+            graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
             #[cfg(test)]
@@ -161,12 +167,74 @@ impl NativeTerminal {
             })?;
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
         self.start_next_graphics_probe(0)
     }
 
-    pub(crate) fn new_kitty_probe(
+    /// Replace host route identity and restart probes under a native-only generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native terminal cannot reconnect probes.
+    pub(crate) fn bind_host_route_witness(
         &mut self,
+        witness: Option<NativeHostRouteWitness>,
+        generation: &ProbeGeneration,
+    ) -> BindingResult<()> {
+        if self.host_route_witness == witness && self.probe_generation() == *generation {
+            return Ok(());
+        }
+        self.host_route_witness = witness;
+        self.trusted_graphics = None;
+        self.geometry_probe = None;
+        self.kitty_probe = None;
+        self.runtime_kitty_frames.clear();
+        if self.graphics_evidence_closed {
+            return Ok(());
+        }
+
+        let at_ms = self.last_probe_timestamp;
+        let reconnect = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), at_ms)
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation.clone(), at_ms)
+            }
+        };
+        reconnect.map_err(|error| {
+            BindingError::invalid_state(format!("native graphics route binding failed: {error}"))
+        })?;
+
+        #[cfg(test)]
+        if self.is_headless() && self.test_graphics {
+            return self.refresh_trusted_graphics_for_worker();
+        }
+        if self.is_headless() || !self.graphics_route.allows_graphics_probe() {
+            self.geometry_probe = None;
+            self.kitty_probe = None;
+            return Ok(());
+        }
+
+        let Ok(geometry) = GeometryProbe::with_generation(self.session_size(), generation.clone())
+        else {
+            self.disable_graphics_probes();
+            return Ok(());
+        };
+        let route = self.graphics_route.evidence(generation.session());
+        let Ok(kitty) = Self::new_kitty_probe(route, GraphicsEncoding::RawRgb) else {
+            self.disable_graphics_probes();
+            return Ok(());
+        };
+        self.geometry_probe = Some(geometry);
+        self.kitty_probe = Some(kitty);
+        if self.start_next_graphics_probe(self.last_probe_timestamp).is_err() {
+            self.disable_graphics_probes();
+        }
+        Ok(())
+    }
+
+    pub(crate) fn new_kitty_probe(
         route: TransferRouteEvidence,
         encoding: GraphicsEncoding,
     ) -> BindingResult<KittyGraphicsProbe> {
@@ -212,7 +280,7 @@ impl NativeTerminal {
                 self.kitty_probe.as_ref().map(KittyGraphicsProbe::route).ok_or_else(|| {
                     BindingError::internal("native Kitty RGB probe disappeared before RGBA probe")
                 })?;
-            self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
+            self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
         }
         let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
         if probe.token().is_some()
@@ -286,6 +354,7 @@ impl NativeTerminal {
         .map_err(|error| {
             BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
         })?;
+        self.last_probe_timestamp = at_ms;
         for event in &events {
             if let Some(probe) = self.geometry_probe.as_mut() {
                 probe.probe_event(event);
@@ -323,8 +392,8 @@ impl NativeTerminal {
             })?;
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
-        self.start_next_graphics_probe(0)
+        self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.start_next_graphics_probe(self.last_probe_timestamp)
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {
@@ -351,6 +420,7 @@ impl NativeTerminal {
             geometry: geometry.capabilities().clone(),
             graphics,
             resize_generation: self.resize_generation,
+            host_route_witness: self.host_route_witness.clone(),
         });
     }
 

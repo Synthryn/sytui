@@ -6,7 +6,17 @@ use super::*;
 pub(crate) enum PendingWork {
     Commit(PendingCommit),
     Input(PendingInput),
-    Resize { pending: PendingInput, columns: u16, rows: u16 },
+    Resize {
+        pending: PendingInput,
+        columns: u16,
+        rows: u16,
+    },
+    HostRouteBinding {
+        witness: Option<NativeHostRouteWitness>,
+        generation: ProbeGeneration,
+        pixel_authority_epoch: u64,
+        resident_bytes: usize,
+    },
 }
 
 #[derive(Debug, Clone)]

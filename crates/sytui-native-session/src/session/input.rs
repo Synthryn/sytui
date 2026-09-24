@@ -54,6 +54,7 @@ impl NativeSession {
                 ));
             }
             let events = assemble_input(parsed.events, &mut assembler)?;
+            let terminal_input_invalidates_graphics = !events.is_empty();
             let next_deadline_generation =
                 state.input_deadline_generation.checked_add(1).ok_or_else(|| {
                     BindingError::internal("native input deadline generation exhausted")
@@ -96,6 +97,10 @@ impl NativeSession {
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
+            if terminal_input_invalidates_graphics {
+                // Input may carry a correlated negative probe reply; republish after worker correlation.
+                state.native_graphics_evidence = None;
+            }
             if let Some(admission_id) = admission_id {
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
                     BindingError::internal("native input authority epoch was missing")
@@ -241,6 +246,7 @@ impl NativeSession {
             let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
             state.frame_columns = columns;
             state.frame_rows = rows;
+            state.native_graphics_evidence = None;
             state.input_parser = parser;
             state.assembler = Some(assembler);
             state.next_input_timestamp = next_timestamp;

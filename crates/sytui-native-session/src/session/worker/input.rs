@@ -22,6 +22,7 @@ pub(crate) fn execute_input(
     if runtime.terminal.observe_probe_record(&pending.record, pending.sequence).is_err() {
         runtime.terminal.disable_graphics_probes();
     }
+    refresh_native_graphics_evidence(state, runtime);
     let native_focus_target = pending.protocol_event.as_ref().and_then(|event| match event {
         ProtocolSemanticEvent::Focus { target, .. } => *target,
         _ => None,
@@ -127,7 +128,24 @@ pub(crate) fn execute_resize(
     }
     runtime.frame_columns = columns;
     runtime.frame_rows = rows;
+    refresh_native_graphics_evidence(state, runtime);
     publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Resize);
+}
+
+pub(crate) fn refresh_native_graphics_evidence(
+    state: &Arc<Mutex<SessionState>>,
+    runtime: &WorkerRuntime,
+) {
+    let native_evidence = runtime.terminal.vector_graphics_evidence();
+    if let Ok(mut guard) = state.lock() {
+        guard.native_graphics_evidence = native_evidence.filter(|evidence| {
+            guard.host_route_witness.as_ref().is_some_and(|witness| {
+                evidence.route == witness.route
+                    && evidence.route_generation == witness.route_generation
+                    && evidence.epoch == witness.epoch
+            })
+        });
+    }
 }
 
 pub(crate) fn resolve_input_target(
