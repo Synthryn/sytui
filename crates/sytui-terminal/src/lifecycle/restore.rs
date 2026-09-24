@@ -261,6 +261,22 @@ where
         let _ = self.cleanup_output();
     }
 
+    pub(super) fn cleanup_pending_control(&mut self) -> Result<(), TerminalIoError> {
+        let Some(pending) = self.output.pending_control() else { return Ok(()) };
+        let bytes = match pending {
+            PendingControl::String => STRING_TERMINATOR,
+            // Starting a new CSI cancels the prefix without toggling sync or cursor modes.
+            PendingControl::Escape | PendingControl::Csi => RESET_STYLE,
+        };
+        if let Err(error) = self.write_control(bytes) {
+            if error.accepted == bytes.len() {
+                self.output_fenced = true;
+            }
+            return Err(error.error);
+        }
+        Ok(())
+    }
+
     // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
     fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
         if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
