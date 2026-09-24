@@ -109,7 +109,7 @@ pub(super) fn retry_window_open(deadline: Option<Instant>) -> bool {
     deadline.is_some_and(|deadline| Instant::now() < deadline)
 }
 
-/// Modes that a session still owns and must restore.
+/// Raw, screen, output, and cursor modes represented in the lifecycle restore view.
 #[expect(
     clippy::struct_excessive_bools,
     reason = "Each restore resource is an independent ownership bit."
@@ -129,6 +129,8 @@ pub struct RestoreIntent {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(super) struct SuspendSnapshot {
     pub(super) intent: RestoreIntent,
+    pub(super) mouse_tracking: bool,
+    pub(super) sgr_mouse: bool,
     pub(super) output_fenced: bool,
 }
 
@@ -183,6 +185,8 @@ pub(super) struct ControlWriteError {
 pub(super) const RETRY_SYNCHRONIZED_OUTPUT: u8 = 1;
 pub(super) const RETRY_CURSOR: u8 = 1 << 1;
 pub(super) const RETRY_OUTPUT: u8 = 1 << 2;
+pub(super) const RETRY_MOUSE_TRACKING: u8 = 1 << 3;
+pub(super) const RETRY_SGR_MOUSE: u8 = 1 << 4;
 pub(super) const MAX_PROBE_INPUT_QUEUE: usize = 512;
 pub(super) const MAX_PROBE_INPUT_RECORD_BYTES: usize = 16_384;
 pub(super) const MAX_PROBE_INPUT_BYTES: usize = 1_048_576;
@@ -200,13 +204,14 @@ impl RestoreError {
         self.raw_mode
     }
 
-    /// Returns the failed synchronized-output or cursor cleanup, if any.
+    /// Returns the failed output-control cleanup, if any.
     #[must_use]
     pub const fn output(self) -> Option<TerminalIoError> {
         self.output
     }
 
-    /// Returns the modes that remain owned and need a retry.
+    /// Returns raw, screen, output, and cursor modes that remain owned and need a retry.
+    /// Mouse-mode cleanup is also retryable through [`TerminalSession::restore`].
     #[must_use]
     pub const fn remaining(self) -> RestoreIntent {
         self.remaining
@@ -216,7 +221,7 @@ impl RestoreError {
 /// Result of restoring a session.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RestoreOutcome {
-    /// Both raw mode and alternate-screen ownership were restored now.
+    /// All owned terminal modes were restored now.
     Restored,
     /// The session had already restored all owned modes.
     AlreadyRestored,
@@ -352,6 +357,9 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) screen_geometry: TerminalScreenGeometry,
     pub(super) state: LifecycleState,
     pub(super) intent: RestoreIntent,
+    pub(super) physical_mode_session: bool,
+    pub(super) mouse_tracking: bool,
+    pub(super) sgr_mouse: bool,
     pub(super) control_retry: u8,
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,

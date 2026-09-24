@@ -162,6 +162,8 @@ pub(super) struct NativeTerminal {
     test_graphics: bool,
     #[cfg(test)]
     cleanup_preparation_failure_hook: Option<Arc<AtomicBool>>,
+    #[cfg(test)]
+    fail_mouse_mode_release_once: bool,
 }
 
 /// Failure while assembling or publishing one committed cell/graphics frame.

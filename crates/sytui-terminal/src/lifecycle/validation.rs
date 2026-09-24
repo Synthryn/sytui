@@ -1,7 +1,7 @@
 use super::model::{
     LifecycleState, MAX_PROBE_INPUT_BYTES, MAX_PROBE_INPUT_QUEUE, MAX_PROBE_INPUT_RECORD_BYTES,
-    Operation, RETRY_CURSOR, RETRY_SYNCHRONIZED_OUTPUT, RestoreIntent, SessionError,
-    TerminalSession, WritePolicy, WriteReceipt,
+    Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT,
+    RestoreIntent, SessionError, TerminalSession, WritePolicy, WriteReceipt,
 };
 use crate::{
     Key, ProbeEvent, ProbeLimitError, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalIo,
@@ -549,6 +549,13 @@ where
                 || self.output.cursor_hidden()
                 || self.control_retry & RETRY_CURSOR != 0,
         }
+    }
+
+    pub(super) const fn pending_mouse_modes(&self) -> (bool, bool) {
+        (
+            self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0,
+            self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0,
+        )
     }
 }
 
