@@ -597,6 +597,29 @@ fn mouse_mode_acquisition_preserves_active_sync_and_cursor_modes() {
 }
 
 #[test]
+fn partial_mouse_retry_preserves_active_sync_and_cursor_modes() {
+    let mut io = FakeTerminalIo::default();
+    io.fail_after_bytes(26, TerminalIoError::WouldBlock);
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.set_synchronized_output(true).expect("sync output enabled");
+    session.set_cursor_visible(false).expect("cursor hidden");
+
+    assert_eq!(
+        session.acquire_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1002h\x1b[?1");
+
+    session.acquire_mouse_mode_lease().expect("mouse lease retry succeeds");
+
+    assert_eq!(session.io().output(), b"\x1b[?2026h\x1b[?25l\x1b[?1002h\x1b[?1\x1b[0m\x1b[?1006h");
+    assert!(session.intent.synchronized_output);
+    assert!(session.intent.cursor_hidden);
+    session.restore().expect("active modes restore");
+}
+
+#[test]
 fn mouse_mode_restore_failure_retries_only_owned_modes() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
