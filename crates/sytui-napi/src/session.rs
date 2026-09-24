@@ -16,6 +16,40 @@ use super::{
     Object, core, native_input_deadline, native_output_chunk, native_pixel_surface_admission,
 };
 
+/// Positive native graphics evidence for the exact bound host route.
+///
+/// `None` from [`NativeSession::native_vector_graphics_evidence`] means
+/// unknown, not an explicit negative proof.
+#[derive(Clone, Debug, Eq, PartialEq)]
+#[napi(object)]
+pub struct NativeVectorGraphicsEvidence {
+    /// Exact host-selected route name.
+    pub route: String,
+    /// Exact host-owned route generation.
+    pub route_generation: String,
+    /// Exact host-owned route epoch.
+    pub epoch: String,
+    /// Native probe session generation that produced this proof.
+    pub native_session_generation: String,
+    /// Native probe route generation that produced this proof.
+    pub native_route_generation: String,
+    /// Native terminal resize generation that produced this proof.
+    pub resize_generation: String,
+}
+
+impl From<core::NativeVectorGraphicsEvidence> for NativeVectorGraphicsEvidence {
+    fn from(evidence: core::NativeVectorGraphicsEvidence) -> Self {
+        Self {
+            route: evidence.route,
+            route_generation: evidence.route_generation,
+            epoch: evidence.epoch,
+            native_session_generation: evidence.native_session_generation,
+            native_route_generation: evidence.native_route_generation,
+            resize_generation: evidence.resize_generation,
+        }
+    }
+}
+
 #[napi]
 pub struct NativeSession {
     pub(super) inner: CoreNativeSession,
@@ -340,6 +374,25 @@ impl NativeSession {
     #[napi]
     pub fn pixel_surface_capability(&self) -> napi::Result<NativePixelSurfaceCapability> {
         self.inner.pixel_surface_capability_handle().map_err(Into::into)
+    }
+
+    /// Returns current positive native graphics evidence for the bound route.
+    ///
+    /// Unbound, stale, headless, resized, closed, or otherwise unproven state
+    /// returns `None`; native code does not publish a correlated negative proof.
+    /// Pixel-surface raster authority is reported separately.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when native session state cannot be read.
+    #[napi]
+    pub fn native_vector_graphics_evidence(
+        &self,
+    ) -> napi::Result<Option<NativeVectorGraphicsEvidence>> {
+        self.inner
+            .native_vector_graphics_evidence_handle()
+            .map(|evidence| evidence.map(Into::into))
+            .map_err(Into::into)
     }
 
     /// Returns the aggregate native pixel-surface resident-byte limit.
@@ -879,5 +932,43 @@ impl NativeSession {
     #[napi]
     pub fn set_wake_handler(&self, function: Option<Function<'_, (), ()>>) -> napi::Result<()> {
         self.inner.set_wake_handler_handle(function)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{NativeSession, NativeVectorGraphicsEvidence, core};
+
+    #[test]
+    fn graphics_evidence_projection_preserves_route_and_native_generations() {
+        let evidence = NativeVectorGraphicsEvidence::from(core::NativeVectorGraphicsEvidence {
+            route: String::from("kitty"),
+            route_generation: String::from("host-generation-7"),
+            epoch: String::from("host-epoch-4"),
+            native_session_generation: String::from("12"),
+            native_route_generation: String::from("native-graphics-3"),
+            resize_generation: String::from("5"),
+        });
+
+        assert_eq!(
+            evidence,
+            NativeVectorGraphicsEvidence {
+                route: String::from("kitty"),
+                route_generation: String::from("host-generation-7"),
+                epoch: String::from("host-epoch-4"),
+                native_session_generation: String::from("12"),
+                native_route_generation: String::from("native-graphics-3"),
+                resize_generation: String::from("5"),
+            }
+        );
+    }
+
+    #[test]
+    fn headless_graphics_evidence_remains_unknown_before_and_after_close() {
+        let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
+
+        assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
+        session.dispose().expect("dispose headless session");
+        assert_eq!(session.native_vector_graphics_evidence().expect("closed evidence"), None);
     }
 }
