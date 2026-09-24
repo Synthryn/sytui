@@ -1,11 +1,12 @@
 use super::validation::{protocol_error, style_program_values};
 use super::{
     BTreeMap, CURRENT_PROTOCOL_REVISION, CallbackToken, DirtyFlags, Engine, EngineError,
-    EngineResult, EngineState, HostHandle, InvalidationRevision, Mutation, MutationBatch,
-    NodeGeneration, NodeId, NodeKind, PropertyValue, ProtocolCustomPaintNodeValue, RetainedNode,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog, StyleLocalVariantContext,
-    StyleProgram, StyleProgramId,
+    EngineResult, EngineState, HostHandle, InvalidationRevision, LayoutScrollIntent, Mutation,
+    MutationBatch, NodeGeneration, NodeId, NodeKind, PropertyValue, ProtocolCustomPaintNodeValue,
+    RetainedNode, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
+    StyleLocalVariantContext, StyleProgram, StyleProgramId,
 };
+use crate::layout_mapping::PROPERTY_OFFSET_ROW;
 use sytui_protocol::TransactionId;
 
 impl Engine {
@@ -152,9 +153,23 @@ impl EngineState {
             );
             let targets = self.operation_targets(operation);
             self.invalidate_intrinsic_before(operation);
-            if self.apply_operation(operation)? {
+            let scroll_intent = match operation {
+                Mutation::SetProperty { handle, name, .. }
+                    if name.as_str() == PROPERTY_OFFSET_ROW =>
+                {
+                    Some(LayoutScrollIntent::new(handle.node().get(), handle.generation().get()))
+                }
+                _ => None,
+            };
+            let changed = self.apply_operation(operation)?;
+            if let Some(intent) = scroll_intent {
+                self.pending_scroll_intents.insert(intent);
+            }
+            if changed || scroll_intent.is_some() {
                 style_parameter_changed |= matches!(operation, Mutation::SetStyleParameter { .. });
-                self.invalidate_intrinsic_measurements(operation, &targets);
+                if changed {
+                    self.invalidate_intrinsic_measurements(operation, &targets);
+                }
                 let flags = dirty_flags(operation);
                 for target in targets {
                     self.collect_dirty(target, flags, &mut pending_dirty);

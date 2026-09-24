@@ -5,8 +5,8 @@
 
 use sytui_engine::{
     Engine, FocusGeometry, LayoutAdapter, LayoutAxis, LayoutCache, LayoutErrorKind, LayoutLength,
-    LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest, LayoutScroll,
-    LayoutSize, LayoutViewport,
+    LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutRequest, LayoutResult,
+    LayoutScroll, LayoutScrollIntent, LayoutSize, LayoutViewport,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch, NodeGeneration,
@@ -98,6 +98,73 @@ fn measured_scroll_request(width: u32, scroll: u32, heights: &[u32]) -> LayoutRe
         })
         .collect();
     LayoutRequest::new(LayoutViewport { columns: width, rows: 4 }, root)
+}
+
+fn assert_scroll_bounds(result: &LayoutResult, owner_id: u64) {
+    let owner = result.placements.iter().find(|item| item.id == owner_id).expect("scroll owner");
+    let maximum = owner.scroll_extent.height.saturating_sub(owner.content_rect.height);
+    assert!(owner.scroll_offset.rows <= maximum);
+}
+
+fn measured_scroll_engine() -> (Engine, HostHandle, Vec<HostHandle>) {
+    let root = handle(1);
+    let children = (2..8).map(handle).collect::<Vec<_>>();
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("direction"),
+            value: PropertyValue::Text(text("column")),
+        },
+        Mutation::SetStyle { handle: root, name: text("width"), value: PropertyValue::Integer(20) },
+        Mutation::SetStyle { handle: root, name: text("height"), value: PropertyValue::Integer(4) },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("overflow-y"),
+            value: PropertyValue::Text(text("scroll")),
+        },
+        Mutation::SetProperty {
+            handle: root,
+            name: text("offsetRow"),
+            value: PropertyValue::Integer(10),
+        },
+    ];
+    for child in &children {
+        operations.push(Mutation::CreateView { handle: *child, parent: root });
+        operations.push(Mutation::SetStyle {
+            handle: *child,
+            name: text("height"),
+            value: PropertyValue::Integer(4),
+        });
+    }
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch(1, operations)).expect("initial scroll tree");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("initial measured layout");
+    (engine, root, children)
+}
+
+fn reflow_scroll_engine(
+    engine: &mut Engine,
+    root: HostHandle,
+    children: &[HostHandle],
+    transaction: u64,
+    width: u32,
+    heights: &[u32],
+) -> LayoutResult {
+    let mut operations = vec![Mutation::SetStyle {
+        handle: root,
+        name: text("width"),
+        value: PropertyValue::Integer(i64::from(width)),
+    }];
+    for (child, height) in children.iter().zip(heights) {
+        operations.push(Mutation::SetStyle {
+            handle: *child,
+            name: text("height"),
+            value: PropertyValue::Integer(i64::from(*height)),
+        });
+    }
+    engine.apply_batch(&batch(transaction, operations)).expect("measured content reflow");
+    engine.layout(LayoutViewport { columns: width, rows: 4 }).expect("reflowed layout")
 }
 
 fn handle(node: u64) -> HostHandle {
@@ -343,6 +410,65 @@ fn measured_scroll_anchor_survives_20_80_120_reflow() {
 }
 
 #[test]
+fn explicit_scroll_intent_reapplies_authored_offset_after_measured_anchor() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = measured_scroll_request(20, 10, &[4, 4, 4, 4, 4, 4]);
+    let initial = adapter
+        .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5, 6, 7])
+        .expect("initial measured layout");
+    assert_eq!(initial.placements[0].scroll_offset.rows, 10);
+
+    let reflow = measured_scroll_request(80, 10, &[2, 1, 5, 2, 4, 3]);
+    let anchored = adapter
+        .solve_incremental(&reflow, &mut cache, &[])
+        .expect("measured reflow preserves the visible child");
+    assert_eq!(anchored.placements[0].scroll_offset.rows, 5);
+    assert_scroll_bounds(&anchored, 1);
+    let no_op_solves = cache.stats().no_op_solves;
+
+    let explicit = adapter
+        .solve_incremental_with_scroll_intents(
+            &reflow,
+            &mut cache,
+            &[],
+            &[LayoutScrollIntent::new(1, 1)],
+        )
+        .expect("explicit scroll intent reapplies authored offset");
+    assert_eq!(explicit.placements[0].scroll_offset.rows, 10);
+    assert_scroll_bounds(&explicit, 1);
+    assert_eq!(cache.stats().no_op_solves, no_op_solves);
+}
+
+#[test]
+fn stale_scroll_intent_generation_does_not_override_the_retained_anchor() {
+    let adapter = LayoutAdapter::new();
+    let mut cache = LayoutCache::new();
+    let initial = measured_scroll_request(20, 10, &[4, 4, 4, 4, 4, 4]);
+    adapter
+        .solve_incremental(&initial, &mut cache, &[1, 2, 3, 4, 5, 6, 7])
+        .expect("initial measured layout");
+
+    let reflow = measured_scroll_request(80, 10, &[2, 1, 5, 2, 4, 3]);
+    let anchored = adapter
+        .solve_incremental(&reflow, &mut cache, &[])
+        .expect("measured reflow preserves the visible child");
+    assert_eq!(anchored.placements[0].scroll_offset.rows, 5);
+    let no_op_solves = cache.stats().no_op_solves;
+
+    let stale = adapter
+        .solve_incremental_with_scroll_intents(
+            &reflow,
+            &mut cache,
+            &[],
+            &[LayoutScrollIntent::new(1, 2)],
+        )
+        .expect("stale generation is ignored");
+    assert_eq!(stale.placements[0].scroll_offset.rows, 5);
+    assert_eq!(cache.stats().no_op_solves, no_op_solves + 1);
+}
+
+#[test]
 fn measured_scroll_follows_appends_only_from_the_previous_end() {
     let adapter = LayoutAdapter::new();
     for (old_scroll, new_scroll, expected) in [(4, 4, 7), (1, 1, 1), (1, 2, 2), (4, 3, 3)] {
@@ -384,9 +510,78 @@ fn measured_scroll_clamps_when_its_anchor_is_removed() {
 }
 
 #[test]
-fn engine_reconciles_applied_scroll_before_reusing_focus_intent() {
+fn engine_keeps_authored_scroll_across_measured_reflow() {
+    let (mut engine, root, children) = measured_scroll_engine();
+    let resized = reflow_scroll_engine(&mut engine, root, &children, 2, 80, &[2, 1, 5, 2, 4, 3]);
+    let scroll_owner = resized.placements.iter().find(|item| item.id == 1).expect("scroll owner");
+    assert_eq!(scroll_owner.scroll_offset.rows, 5);
+    assert_scroll_bounds(&resized, 1);
+    assert_eq!(
+        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
+        Some(&PropertyValue::Integer(10))
+    );
+
+    let wide = reflow_scroll_engine(&mut engine, root, &children, 3, 120, &[2, 1, 1, 2, 4, 4]);
+    let scroll_owner = wide.placements.iter().find(|item| item.id == 1).expect("scroll owner");
+    assert_eq!(scroll_owner.scroll_offset.rows, 3);
+    assert_scroll_bounds(&wide, 1);
+    assert_eq!(
+        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
+        Some(&PropertyValue::Integer(10))
+    );
+}
+
+#[test]
+fn engine_reapplies_same_value_scroll_intent_after_failed_layout() {
+    let (mut engine, root, children) = measured_scroll_engine();
+    let resized = reflow_scroll_engine(&mut engine, root, &children, 2, 80, &[2, 1, 5, 2, 4, 3]);
+    assert_eq!(
+        resized.placements.iter().find(|item| item.id == 1).expect("owner").scroll_offset.rows,
+        5
+    );
+
+    let wide = reflow_scroll_engine(&mut engine, root, &children, 3, 120, &[2, 1, 1, 2, 4, 4]);
+    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7)
+        .expect("focus scroll geometry")
+        .into_iter()
+        .find(|adjustment| adjustment.container_id == 1)
+        .expect("focus adjustment for scroll owner");
+    assert_eq!(focus.requested_offset.rows, 10);
+    let revision = engine.revision();
+    engine
+        .apply_batch(&batch(
+            4,
+            vec![Mutation::SetProperty {
+                handle: root,
+                name: text("offsetRow"),
+                value: PropertyValue::Integer(i64::from(focus.requested_offset.rows)),
+            }],
+        ))
+        .expect("explicit focus scroll update");
+    assert_eq!(engine.revision(), revision + 1);
+    assert_eq!(
+        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
+        Some(&PropertyValue::Integer(10))
+    );
+    assert!(engine.layout(LayoutViewport { columns: u32::MAX, rows: 4 }).is_err());
+    let focused = engine
+        .layout(LayoutViewport { columns: 80, rows: 4 })
+        .expect("explicit focus scroll layout");
+    assert_eq!(
+        focused.placements.iter().find(|item| item.id == 1).expect("owner").scroll_offset.rows,
+        10
+    );
+    assert_scroll_bounds(&focused, 1);
+    assert_eq!(
+        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
+        Some(&PropertyValue::Integer(10))
+    );
+}
+
+#[test]
+fn engine_does_not_materialize_tail_follow_scroll_as_authored_property() {
     let root = handle(1);
-    let children = (2..8).map(handle).collect::<Vec<_>>();
+    let children = (2..6).map(handle).collect::<Vec<_>>();
     let mut operations = vec![
         Mutation::CreateRoot { handle: root },
         Mutation::SetStyle {
@@ -401,91 +596,47 @@ fn engine_reconciles_applied_scroll_before_reusing_focus_intent() {
             name: text("overflow-y"),
             value: PropertyValue::Text(text("scroll")),
         },
-        Mutation::SetProperty {
-            handle: root,
-            name: text("offsetRow"),
-            value: PropertyValue::Integer(10),
-        },
     ];
     for child in &children {
         operations.push(Mutation::CreateView { handle: *child, parent: root });
         operations.push(Mutation::SetStyle {
             handle: *child,
             name: text("height"),
-            value: PropertyValue::Integer(4),
+            value: PropertyValue::Integer(1),
         });
     }
     let mut engine = Engine::new();
     engine.apply_batch(&batch(1, operations)).expect("initial scroll tree");
-    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("initial measured layout");
+    engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("initial layout");
+    assert_eq!(engine.node(root).expect("root snapshot").properties().get("offsetRow"), None);
 
-    let heights = [2, 1, 5, 2, 4, 3];
-    let mut reflow = vec![Mutation::SetStyle {
-        handle: root,
-        name: text("width"),
-        value: PropertyValue::Integer(80),
-    }];
-    for (child, height) in children.iter().zip(heights) {
-        reflow.push(Mutation::SetStyle {
-            handle: *child,
-            name: text("height"),
-            value: PropertyValue::Integer(height),
-        });
-    }
-    engine.apply_batch(&batch(2, reflow)).expect("measured content reflow");
-    let resized = engine.layout(LayoutViewport { columns: 80, rows: 4 }).expect("reflowed layout");
-    let scroll_owner = resized.placements.iter().find(|item| item.id == 1).expect("scroll owner");
-    assert_eq!(scroll_owner.scroll_offset.rows, 5);
-    assert_eq!(
-        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
-        Some(&PropertyValue::Integer(5))
-    );
-
-    let wide_heights = [2, 1, 1, 2, 4, 4];
-    let mut wide_reflow = vec![Mutation::SetStyle {
-        handle: root,
-        name: text("width"),
-        value: PropertyValue::Integer(120),
-    }];
-    for (child, height) in children.iter().zip(wide_heights) {
-        wide_reflow.push(Mutation::SetStyle {
-            handle: *child,
-            name: text("height"),
-            value: PropertyValue::Integer(height),
-        });
-    }
-    engine.apply_batch(&batch(3, wide_reflow)).expect("wide measured reflow");
-    let wide = engine.layout(LayoutViewport { columns: 120, rows: 4 }).expect("wide layout");
-    let scroll_owner = wide.placements.iter().find(|item| item.id == 1).expect("scroll owner");
-    assert_eq!(scroll_owner.scroll_offset.rows, 3);
-    assert_eq!(
-        engine.node(root).expect("root snapshot").properties().get("offsetRow"),
-        Some(&PropertyValue::Integer(3))
-    );
-
-    let focus = FocusGeometry::scroll_into_view(&wide.placements, 7)
-        .expect("focus scroll geometry")
-        .into_iter()
-        .find(|adjustment| adjustment.container_id == 1)
-        .expect("focus adjustment for scroll owner");
-    assert_eq!(focus.requested_offset.rows, 10);
+    let tail = handle(6);
     engine
         .apply_batch(&batch(
-            4,
-            vec![Mutation::SetProperty {
-                handle: root,
-                name: text("offsetRow"),
-                value: PropertyValue::Integer(i64::from(focus.requested_offset.rows)),
-            }],
+            2,
+            vec![
+                Mutation::CreateView { handle: tail, parent: root },
+                Mutation::SetStyle {
+                    handle: tail,
+                    name: text("height"),
+                    value: PropertyValue::Integer(1),
+                },
+            ],
         ))
-        .expect("explicit focus scroll update");
-    let focused = engine
-        .layout(LayoutViewport { columns: 80, rows: 4 })
-        .expect("explicit focus scroll layout");
+        .expect("append tail child");
+    let appended = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("tail layout");
     assert_eq!(
-        focused.placements.iter().find(|item| item.id == 1).expect("owner").scroll_offset.rows,
-        10
+        appended
+            .placements
+            .iter()
+            .find(|item| item.id == 1)
+            .expect("scroll owner")
+            .scroll_offset
+            .rows,
+        1
     );
+    assert_scroll_bounds(&appended, 1);
+    assert_eq!(engine.node(root).expect("root snapshot").properties().get("offsetRow"), None);
 }
 
 #[test]

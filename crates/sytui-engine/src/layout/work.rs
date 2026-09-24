@@ -1,9 +1,7 @@
 use std::collections::BTreeMap;
 use std::sync::Arc;
 
-use super::model::{
-    LayoutNode, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutViewport,
-};
+use super::model::{LayoutRect, LayoutRequest, LayoutResult, LayoutViewport};
 use super::types::{NodeBox, SolveWork};
 
 /// Cumulative work counters for native layout solves.
@@ -132,29 +130,6 @@ impl LayoutCache {
     pub(crate) fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
         self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
     }
-
-    /// Use applied rows as the next incremental request baseline.
-    pub(crate) fn reconcile_scroll_rows(&mut self, placements: &[LayoutPlacement]) {
-        let Some(snapshot) = self.snapshot.as_mut() else { return };
-        let LayoutSnapshot { request, node_paths, .. } = snapshot;
-        for placement in placements {
-            if placement.is_overlay || !placement.scroll_axes.rows {
-                continue;
-            }
-            let Some(path) = node_paths.get(&(placement.id, placement.generation)) else {
-                continue;
-            };
-            let Some(node) = node_at_path_mut(&mut request.root, path) else { continue };
-            node.scroll.rows = placement.scroll_offset.rows;
-        }
-    }
-}
-
-fn node_at_path_mut<'node>(
-    root: &'node mut LayoutNode,
-    path: &[usize],
-) -> Option<&'node mut LayoutNode> {
-    path.iter().try_fold(root, |node, index| node.children.get_mut(*index))
 }
 
 #[derive(Clone, Debug)]

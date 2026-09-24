@@ -4,10 +4,9 @@ use super::{
     GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
     IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
-    NodeId, NodeSnapshot, PixelGeometry, PropertyValue, RasterPromotionProfile, RenderCacheKey,
-    RenderCacheStats, render,
+    NodeId, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
+    render,
 };
-use crate::layout_mapping::PROPERTY_OFFSET_ROW;
 
 impl Engine {
     /// Returns invalidation state for a current-generation retained handle.
@@ -84,7 +83,10 @@ impl Engine {
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
-        if dirty_ids.is_empty() && self.state.layout_revision == self.state.revision {
+        if dirty_ids.is_empty()
+            && self.state.pending_scroll_intents.is_empty()
+            && self.state.layout_revision == self.state.revision
+        {
             if let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport) {
                 return Ok(result);
             }
@@ -94,17 +96,19 @@ impl Engine {
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
+        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
             self.state.intrinsic_measurements.limits(),
         )
-        .solve_incremental_with_cache(
+        .solve_incremental_with_cache_and_intents(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
+            &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
-        self.reconcile_scroll_rows(&result);
+        self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -134,17 +138,19 @@ impl Engine {
             .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
+        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
             self.state.intrinsic_measurements.limits(),
         )
-        .solve_incremental_with_cache(
+        .solve_incremental_with_cache_and_intents(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
+            &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
-        self.reconcile_scroll_rows(&result);
+        self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -194,25 +200,6 @@ impl Engine {
     /// Clear retained intrinsic measurement results.
     pub fn clear_intrinsic_measurements(&mut self) {
         self.state.intrinsic_measurements.clear();
-    }
-
-    // Persist the visible row so a later focus request can override it explicitly.
-    fn reconcile_scroll_rows(&mut self, result: &LayoutResult) {
-        self.state.layout_cache.reconcile_scroll_rows(&result.placements);
-        for placement in &result.placements {
-            if placement.is_overlay || !placement.scroll_axes.rows {
-                continue;
-            }
-            let Ok(id) = NodeId::new(placement.id) else { continue };
-            let Some(node) = self.state.nodes.get_mut(&id) else { continue };
-            let offset = PropertyValue::Integer(i64::from(placement.scroll_offset.rows));
-            if node.properties.get(PROPERTY_OFFSET_ROW) != Some(&offset)
-                && (placement.scroll_offset.rows != 0
-                    || node.properties.contains_key(PROPERTY_OFFSET_ROW))
-            {
-                node.properties.insert(String::from(PROPERTY_OFFSET_ROW), offset);
-            }
-        }
     }
 
     /// Render retained text nodes into a bounded fixed-column ANSI frame.

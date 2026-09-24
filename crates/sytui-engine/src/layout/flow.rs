@@ -373,6 +373,9 @@ impl SolveContext<'_, '_> {
     ) -> Result<ScrollGeometry, LayoutError> {
         let mut geometry =
             bounds.geometry(node.scroll, available_width, available_height, scroll_axes(node))?;
+        if self.scroll_intents.contains(&(node.id, node.generation)) {
+            return Ok(geometry);
+        }
         // Keep the previous visible child row fixed unless the prior layout was at its end.
         let Some(anchor) = self.previous_scroll_anchor(node) else { return Ok(geometry) };
         let max_rows = geometry.extent.height.saturating_sub(geometry.viewport.height);
