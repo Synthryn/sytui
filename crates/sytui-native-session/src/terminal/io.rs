@@ -278,11 +278,15 @@ fn same_tty_device(left: &rustix::fs::Stat, right: &rustix::fs::Stat) -> bool {
 
 #[cfg(unix)]
 fn open_physical_tty_output() -> io::Result<std::fs::File> {
+    open_nonblocking_tty_output(&rustix::stdio::stdout())
+}
+
+#[cfg(unix)]
+fn open_nonblocking_tty_output(stdout: &impl rustix::fd::AsFd) -> io::Result<std::fs::File> {
     use rustix::fs::{AtFlags, FileType, Mode, OFlags, fcntl_getfl, fstat, openat, statat};
-    use rustix::stdio::stdout;
     use rustix::termios::ttyname;
 
-    let stdout_fd = stdout();
+    let stdout_fd = stdout.as_fd();
     let stdout_identity = fstat(stdout_fd)?;
     if !FileType::from_raw_mode(stdout_identity.st_mode).is_char_device() {
         return Err(io::Error::new(
@@ -292,6 +296,12 @@ fn open_physical_tty_output() -> io::Result<std::fs::File> {
     }
 
     let tty_name = ttyname(stdout_fd, Vec::new())?;
+    if tty_name.as_bytes() == b"/dev/tty" {
+        return Err(io::Error::new(
+            io::ErrorKind::Unsupported,
+            "physical stdout resolved to the controlling-terminal proxy",
+        ));
+    }
     let path_before = statat(rustix::fs::CWD, tty_name.as_c_str(), AtFlags::SYMLINK_NOFOLLOW)?;
     if !same_tty_device(&stdout_identity, &path_before) {
         return Err(io::Error::new(
@@ -605,6 +615,9 @@ mod direct_physical_tests {
         }
         output.flush().map_err(|error| format!("flush frame: {error:?}"))?;
 
+        #[cfg(target_os = "linux")]
+        verify_linux_ttyname_proxy().map_err(|error| format!("ttyname proxy: {error}"))?;
+
         let start = Instant::now();
         let mut total = 0;
         let chunk = [b'x'; 16 * 1024];
@@ -623,6 +636,33 @@ mod direct_physical_tests {
         }
         if total == 0 || start.elapsed() > Duration::from_secs(1) {
             return Err("unread PTY output did not return WouldBlock promptly".to_owned());
+        }
+        Ok(())
+    }
+
+    #[cfg(target_os = "linux")]
+    fn verify_linux_ttyname_proxy() -> Result<(), String> {
+        use rustix::fs::{Mode, OFlags, open};
+        use rustix::process::{ioctl_tiocsctty, setsid};
+        use rustix::stdio::stdout;
+        use rustix::termios::ttyname;
+
+        setsid().map_err(|error| error.to_string())?;
+        ioctl_tiocsctty(stdout()).map_err(|error| error.to_string())?;
+        let proxy = open(c"/dev/tty", OFlags::WRONLY | OFlags::NOCTTY, Mode::empty())
+            .map_err(|error| error.to_string())?;
+        let name = ttyname(&proxy, Vec::new()).map_err(|error| error.to_string())?;
+        if name.as_bytes() != b"/dev/tty" {
+            return Err(format!("expected /dev/tty proxy, got {name:?}"));
+        }
+        let error = match super::open_nonblocking_tty_output(&proxy) {
+            Ok(_) => return Err("controlling-terminal proxy was accepted".to_owned()),
+            Err(error) => error,
+        };
+        if error.kind() != std::io::ErrorKind::Unsupported
+            || error.to_string() != "physical stdout resolved to the controlling-terminal proxy"
+        {
+            return Err(format!("unexpected proxy rejection: {error}"));
         }
         Ok(())
     }
