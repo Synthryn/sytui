@@ -1,0 +1,287 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { type CustomPaintNode } from "@sytui/core";
+import { CustomPaint, clearCustomPaintReferences } from "@sytui/jsx";
+import { Sparkline } from "../../sytui-ui/src/index.ts";
+import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { createApp } from "../src/index.ts";
+import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
+import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+
+type NativeVectorGraphicsWitness = Readonly<{
+  readonly route: string;
+  readonly routeGeneration: string;
+  readonly epoch: string;
+}>;
+
+type NativeVectorGraphicsProof = NativeVectorGraphicsWitness &
+  Readonly<{
+    readonly nativeSessionGeneration: string;
+    readonly nativeRouteGeneration: string;
+    readonly resizeGeneration: string;
+  }>;
+
+const cleanups: Array<() => Promise<void>> = [];
+
+describe("public image capability", () => {
+  beforeEach(() => {
+    vi.stubEnv("COLORTERM", "");
+    vi.stubEnv("NO_COLOR", "");
+    vi.stubEnv("TERM", "xterm-256color");
+  });
+
+  afterEach(async () => {
+    await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
+    clearCustomPaintReferences();
+    vi.unstubAllEnvs();
+  });
+
+  it("publishes only current native proof for CustomPaint consumers", async () => {
+    const native = nativeVectorGraphicsSession();
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+
+    expect(app.capabilities.supports("images")).toBe(false);
+    expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
+    const beforeProof = app.capabilities.snapshot;
+    expect(beforeProof.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
+    expect(beforeProof.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
+    await app.start();
+
+    const witness = requireWitness(native.witness());
+    expect(witness).toEqual({
+      route: app.capabilities.snapshot.route,
+      routeGeneration: app.capabilities.snapshot.routeGeneration,
+      epoch: app.capabilities.snapshot.epoch,
+    });
+    expect(app.capabilities.supports("images")).toBe(true);
+    expect(app.capabilities.get("images")).toMatchObject({
+      state: "observed",
+      source: "probe",
+      route: witness.route,
+      routeGeneration: witness.routeGeneration,
+      epoch: witness.epoch,
+    });
+    const withProof = app.capabilities.snapshot;
+    expect(withProof.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", epoch: witness.epoch }),
+    );
+    expect(withProof.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", recognition: "confirmed" }),
+    );
+
+    const paint = CustomPaint({ node: publicPaintNode() });
+    const sparkline = Sparkline({
+      columns: 20,
+      customPaint: paint,
+      forceCell: !app.capabilities.supports("images"),
+      series: [1, 2, 3],
+    });
+    expect(sparkline.children[0]).toBe(paint);
+
+    const proof = nativeGraphicsProof(witness);
+    native.invalidateOnResize();
+    native.session.resize(80, 24);
+    expect(app.capabilities.supports("images")).toBe(false);
+    expect(app.capabilities.get("images")).toMatchObject({
+      state: "unknown",
+      epoch: witness.epoch,
+    });
+    const resizedSnapshot = app.capabilities.snapshot;
+    expect(resizedSnapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", epoch: witness.epoch }),
+    );
+    expect(resizedSnapshot.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown" }),
+    );
+    for (const staleProof of [
+      { ...proof, route: `${proof.route}-stale` },
+      { ...proof, routeGeneration: `${proof.routeGeneration}-stale` },
+      { ...proof, epoch: `${proof.epoch}-stale` },
+      {
+        route: proof.route,
+        routeGeneration: proof.routeGeneration,
+        epoch: proof.epoch,
+      },
+    ]) {
+      native.setProof(staleProof);
+      expect(app.capabilities.supports("images")).toBe(false);
+    }
+    native.setProof(nativeGraphicsProof(witness, "1"));
+    expect(app.capabilities.supports("images")).toBe(true);
+    expect(app.capabilities.snapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", epoch: witness.epoch }),
+    );
+
+    await app.close();
+    expect(app.capabilities.supports("images")).toBe(false);
+    expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
+    expect(app.capabilities.snapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown" }),
+    );
+  });
+
+  it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
+    const unknown = new FramedFakeNativeSession();
+    registerLoadedNativeSession(unknown);
+    const unknownApp = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: unknown }),
+    });
+    cleanups.push(async () => {
+      try {
+        await unknownApp.close();
+      } finally {
+        unknown.dispose();
+      }
+    });
+    await unknownApp.start();
+    expect(unknownApp.capabilities.supports("images")).toBe(false);
+    expect(unknownApp.capabilities.get("images")).toMatchObject({
+      state: "unknown",
+      source: "probe",
+    });
+
+    for (const environment of [
+      {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        route: "ssh" as const,
+        term: "xterm-256color",
+      },
+      {
+        inputIsTTY: true,
+        noColor: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        term: "xterm-256color",
+      },
+    ]) {
+      const native = nativeVectorGraphicsSession();
+      const app = createApp({
+        ...appOptions(new TestInput(), new TestOutput(), {
+          environment,
+          nativeSession: native.session,
+        }),
+      });
+      cleanups.push(async () => {
+        try {
+          await app.close();
+        } finally {
+          native.session.dispose();
+        }
+      });
+      await app.start();
+      expect(app.capabilities.supports("images")).toBe(false);
+      expect(app.capabilities.get("images")).toMatchObject({
+        state: "unknown",
+        source: "probe",
+      });
+    }
+  });
+});
+
+function nativeVectorGraphicsSession(): Readonly<{
+  readonly session: FramedFakeNativeSession;
+  readonly witness: () => NativeVectorGraphicsWitness | null;
+  readonly proofFor: typeof nativeGraphicsProof;
+  readonly setProof: (proof: unknown) => void;
+  readonly invalidateOnResize: () => void;
+}> {
+  const session = new FramedFakeNativeSession();
+  let witness: NativeVectorGraphicsWitness | null = null;
+  let proof: unknown = null;
+  let invalidateOnResize = false;
+  const resize = session.resize.bind(session);
+  Object.defineProperties(session, {
+    terminalObservation: {
+      value: () => ({
+        route: "kitty",
+        columns: 80,
+        rows: 24,
+        colorDepth: "truecolor",
+        inputIsTerminal: true,
+        outputIsTerminal: true,
+        headless: false,
+      }),
+    },
+    bindHostRouteWitness: {
+      value: (next: NativeVectorGraphicsWitness | null): boolean => {
+        witness = next;
+        proof = next === null ? null : nativeGraphicsProof(next);
+        return true;
+      },
+    },
+    nativeVectorGraphicsEvidence: { value: () => proof },
+    resize: {
+      value: (columns: number, rows: number) => {
+        if (invalidateOnResize) proof = null;
+        return resize(columns, rows);
+      },
+    },
+  });
+  registerLoadedNativeSession(session);
+  return Object.freeze({
+    session,
+    witness: () => witness,
+    proofFor: nativeGraphicsProof,
+    setProof: (next: unknown): void => {
+      proof = next;
+    },
+    invalidateOnResize: (): void => {
+      invalidateOnResize = true;
+    },
+  });
+}
+
+function nativeGraphicsProof(
+  witness: NativeVectorGraphicsWitness,
+  resizeGeneration = "0",
+): NativeVectorGraphicsProof {
+  return {
+    ...witness,
+    nativeSessionGeneration: "1",
+    nativeRouteGeneration: "native-graphics-1",
+    resizeGeneration,
+  };
+}
+
+function requireWitness(witness: NativeVectorGraphicsWitness | null): NativeVectorGraphicsWitness {
+  if (witness === null) throw new Error("native route witness was not bound");
+  return witness;
+}
+
+function publicPaintNode(): CustomPaintNode {
+  const color = { red: 1, green: 2, blue: 3 };
+  return {
+    bounds: { height: 1, width: 2, x: 0, y: 0 },
+    clip: { height: 1, width: 2, x: 0, y: 0 },
+    contractId: "sytui.custom-paint",
+    damage: { height: 1, width: 2, x: 0, y: 0 },
+    fallback: { cell: { color, kind: "solid" }, kind: "cell" },
+    id: "charts.public-image-capability",
+    kind: "custom-paint",
+    payload: { color, kind: "solid" },
+    payloadKind: "solid",
+    requiredCapability: null,
+    registered: true,
+    revision: "0.1",
+    semantics: { label: "capability chart", role: "graphic" },
+    usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 15, textBytes: 0 },
+    visibleBounds: { height: 1, width: 2, x: 0, y: 0 },
+  };
+}

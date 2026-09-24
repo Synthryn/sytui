@@ -21,6 +21,11 @@ import type * as PublicTypes from "./public-types.ts";
 import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
+import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
+
+type NativeVectorGraphicsEvidenceSource = ReturnType<
+  typeof createNativeVectorGraphicsEvidenceSource
+>;
 
 const PUBLIC_NATIVE_SESSION_CONFIGURATIONS = new WeakSet<object>();
 
@@ -229,6 +234,7 @@ export function createPublicNativeBridge<State>(
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
   nativeSession: PublicNativeSessionConfiguration,
+  nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   textSelection?: TextSelectionController,
 ): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
@@ -244,6 +250,7 @@ export function createPublicNativeBridge<State>(
     nativeOutputOwnership: nativeSession.terminalOwnership,
     onSessionLease: (session) => {
       if (nativeSession.terminalOwnership === "native") {
+        nativeVectorGraphicsEvidence.bindSession(session);
         const observation = nativeObservation(session);
         assembled.app.setNativeObservation(observation);
         nativeBridge?.setStyleEnvironment(assembled.app.styleEnvironment);
@@ -253,7 +260,10 @@ export function createPublicNativeBridge<State>(
       }
       nativeSession.markHandedOff?.(session);
     },
-    onSessionLeaseFailure: nativeSession.disposeIfUnstarted,
+    onSessionLeaseFailure: () => {
+      nativeVectorGraphicsEvidence.bindSession(null);
+      nativeSession.disposeIfUnstarted?.();
+    },
     profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
     capabilitySnapshot: () =>
       assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
@@ -285,7 +295,10 @@ export function createPublicNativeBridge<State>(
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
     onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
     onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
-    onError: (error) => assembled.host.rejectNativeOutputAuthority(error),
+    onError: (error) => {
+      nativeVectorGraphicsEvidence.bindSession(null);
+      assembled.host.rejectNativeOutputAuthority(error);
+    },
   });
   const bridge = nativeBridge;
   if (bridge === null) throw new Error("native facade bridge was not created");
@@ -307,6 +320,8 @@ export function createPublicNativeBridge<State>(
         // boundary. Re-throw unexpected failures so this hook never hides a
         // failure that cannot be represented in that boundary.
         if (bridge.lastError === null) throw cause;
+      } finally {
+        nativeVectorGraphicsEvidence.bindSession(null);
       }
     }),
     bridge
@@ -366,6 +381,7 @@ export interface PublicNativeAppOptions<State> {
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+  readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
   readonly textSelection?: TextSelectionController;
 }
 
@@ -383,6 +399,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.theme,
     options.styleEnvironment,
     resolvePublicNativeSession(options.nativeSession),
+    options.nativeVectorGraphicsEvidence,
     options.textSelection,
   );
   return Object.freeze({
