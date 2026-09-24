@@ -572,27 +572,43 @@ impl NativeSession {
 fn native_vector_graphics_evidence_snapshot(
     state: &SessionState,
 ) -> Option<NativeVectorGraphicsEvidence> {
-    if state.disposed || state.worker_failure.is_some() || state.output_desynchronized {
-        return None;
-    }
     if state.terminal_observation.as_ref()?.headless {
         return None;
     }
-    let witness = state.host_route_witness.as_ref()?;
     let evidence = state.native_graphics_evidence.as_ref()?;
-    (evidence.route == witness.route
+    native_vector_graphics_evidence_is_current(state, evidence).then(|| evidence.clone())
+}
+
+pub(crate) fn native_vector_graphics_evidence_is_current(
+    state: &SessionState,
+    evidence: &NativeVectorGraphicsEvidence,
+) -> bool {
+    if state.disposed
+        || state.worker_failure.is_some()
+        || state.output_desynchronized
+        || state
+            .work
+            .iter()
+            .any(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
+    {
+        return false;
+    }
+    let Some(witness) = state.host_route_witness.as_ref() else { return false };
+    evidence.route == witness.route
         && evidence.route_generation == witness.route_generation
-        && evidence.epoch == witness.epoch)
-        .then(|| evidence.clone())
+        && evidence.epoch == witness.epoch
+        && evidence.native_session_generation == state.input_parser.session_generation().to_string()
+        && evidence.native_route_generation == state.input_parser.route_generation()
 }
 
 #[cfg(test)]
 mod graphics_evidence_tests {
-    use super::native_vector_graphics_evidence_snapshot;
-    use crate::{
-        NativeHostRouteWitness, NativeTerminalObservation, NativeVectorGraphicsEvidence,
-        session::types::SessionState,
+    use super::super::types::{CommitContext, PendingInput, PendingWork, SessionState};
+    use super::{
+        native_vector_graphics_evidence_is_current, native_vector_graphics_evidence_snapshot,
     };
+    use crate::{NativeHostRouteWitness, NativeTerminalObservation, NativeVectorGraphicsEvidence};
+    use sytui_terminal::{InputEvent, InputParser, InputReplyKind, TerminalInputEvent};
 
     fn witness() -> NativeHostRouteWitness {
         NativeHostRouteWitness {
@@ -615,6 +631,8 @@ mod graphics_evidence_tests {
 
     fn state(headless: bool) -> SessionState {
         let mut state = SessionState::with_event_limit(2);
+        state.input_parser =
+            InputParser::with_generation(4, "native-graphics-1").expect("parser generation");
         state.terminal_observation = Some(NativeTerminalObservation {
             route: String::from("physical"),
             columns: 80,
@@ -629,15 +647,23 @@ mod graphics_evidence_tests {
 
     #[test]
     fn publishes_only_positive_evidence_matching_the_current_witness() {
-        let witness = witness();
+        let witness_a = witness();
         let mut state = state(false);
-        state.host_route_witness = Some(witness.clone());
-        state.native_graphics_evidence = Some(evidence(&witness));
-        assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness)));
+        state.host_route_witness = Some(witness_a.clone());
+        state.native_graphics_evidence = Some(evidence(&witness_a));
+        assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness_a)));
 
         state.host_route_witness =
-            Some(NativeHostRouteWitness { route_generation: String::from("3"), ..witness });
+            Some(NativeHostRouteWitness { route_generation: String::from("3"), ..witness_a });
         assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+
+        let witness_b = witness();
+        state.host_route_witness = Some(witness_b.clone());
+        let outdated_proof = NativeVectorGraphicsEvidence {
+            native_route_generation: String::from("native-graphics-0"),
+            ..evidence(&witness_b)
+        };
+        assert!(!native_vector_graphics_evidence_is_current(&state, &outdated_proof));
     }
 
     #[test]
@@ -655,6 +681,45 @@ mod graphics_evidence_tests {
         assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
         state.disposed = false;
         state.output_desynchronized = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+    }
+
+    #[test]
+    fn batch_with_later_negative_probe_reply_hides_earlier_positive_evidence() {
+        let witness = witness();
+        let mut state = state(false);
+        state.host_route_witness = Some(witness.clone());
+        state.native_graphics_evidence = Some(evidence(&witness));
+        assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness)));
+
+        for (sequence, payload) in [(1, "OK"), (2, "ERR")] {
+            state.work.push_back(PendingWork::Input(PendingInput {
+                protocol_event: None,
+                record: TerminalInputEvent {
+                    session_generation: 4,
+                    route_generation: String::from("native-graphics-1"),
+                    event: InputEvent::Reply {
+                        kind: InputReplyKind::Apc,
+                        command: String::from("i=17"),
+                        payload: String::from(payload),
+                    },
+                },
+                sequence,
+                target: None,
+                hit_test: None,
+                admission_id: 1,
+                transaction: 0,
+                context: CommitContext::default(),
+                pixel_authority_epoch: 1,
+                resident_bytes: 0,
+            }));
+        }
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+
+        let _ = state.work.pop_front();
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+        state.native_graphics_evidence = None;
+        let _ = state.work.pop_front();
         assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
     }
 }

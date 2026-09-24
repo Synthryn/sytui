@@ -1,5 +1,6 @@
 use std::sync::{Arc, Condvar, Mutex};
 
+use super::super::evidence::native_vector_graphics_evidence_is_current;
 use super::super::semantic_observables::semantic_focusable_node;
 use super::super::types::{InputTarget, PendingInput, SessionState, WorkerOperationKind};
 use super::super::{
@@ -138,13 +139,9 @@ pub(crate) fn refresh_native_graphics_evidence(
 ) {
     let native_evidence = runtime.terminal.vector_graphics_evidence();
     if let Ok(mut guard) = state.lock() {
-        guard.native_graphics_evidence = native_evidence.filter(|evidence| {
-            guard.host_route_witness.as_ref().is_some_and(|witness| {
-                evidence.route == witness.route
-                    && evidence.route_generation == witness.route_generation
-                    && evidence.epoch == witness.epoch
-            })
-        });
+        let current = native_evidence
+            .filter(|evidence| native_vector_graphics_evidence_is_current(&guard, evidence));
+        guard.native_graphics_evidence = current;
     }
 }
 

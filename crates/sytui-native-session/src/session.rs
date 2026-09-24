@@ -1792,6 +1792,79 @@ mod viewport_tests {
     }
 
     #[test]
+    fn repeated_host_witness_rebind_does_not_republish_the_first_native_generation() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(
+            4,
+            Arc::clone(&hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("blocking commit accepted");
+        hook.entered.wait();
+
+        let route_a = crate::NativeHostRouteWitness {
+            route: String::from("route-a"),
+            route_generation: String::from("generation-a"),
+            epoch: String::from("epoch-a"),
+        };
+        let route_b = crate::NativeHostRouteWitness {
+            route: String::from("route-b"),
+            route_generation: String::from("generation-b"),
+            epoch: String::from("epoch-b"),
+        };
+        {
+            let mut state = session.state.lock().expect("session state");
+            state.input_parser =
+                sytui_terminal::InputParser::with_generation(7, "kitty").expect("parser");
+            state.terminal_observation.as_mut().expect("observation").headless = false;
+        }
+        assert!(
+            session.bind_host_route_witness_handle(Some(route_a.clone())).expect("bind route A")
+        );
+        assert!(session.bind_host_route_witness_handle(Some(route_b)).expect("bind route B"));
+        assert!(
+            session
+                .bind_host_route_witness_handle(Some(route_a.clone()))
+                .expect("bind route A again")
+        );
+        {
+            let mut state = session.state.lock().expect("session state");
+            state.native_graphics_evidence = Some(crate::NativeVectorGraphicsEvidence {
+                route: route_a.route.clone(),
+                route_generation: route_a.route_generation.clone(),
+                epoch: route_a.epoch.clone(),
+                native_session_generation: String::from("7"),
+                native_route_generation: String::from("native-graphics-1"),
+                resize_generation: String::from("0"),
+            });
+        }
+        assert!(session.native_vector_graphics_evidence_handle().expect("stale proof").is_none());
+
+        hook.release.wait();
+        let _ = drain_ready_events(&session, 1);
+        let mut bindings_settled = false;
+        for _ in 0..100_000 {
+            let state = session.state.lock().expect("session state");
+            if state.work.is_empty() && state.in_flight == 0 {
+                bindings_settled = true;
+                break;
+            }
+            drop(state);
+            std::thread::yield_now();
+        }
+        assert!(bindings_settled, "host route bindings did not settle");
+
+        let evidence = session
+            .native_vector_graphics_evidence_handle()
+            .expect("current proof")
+            .expect("final route A proof");
+        assert_eq!(evidence.route, route_a.route);
+        assert_eq!(evidence.route_generation, route_a.route_generation);
+        assert_eq!(evidence.epoch, route_a.epoch);
+        assert_eq!(evidence.native_route_generation, "native-graphics-3");
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
     fn contextual_color_profile_is_applied_by_the_native_encoder() {
         let ansi16 = String::from_utf8(styled_output(Some("ansi16"), Some(false)))
             .expect("native ANSI16 output");

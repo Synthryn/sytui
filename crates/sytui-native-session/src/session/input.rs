@@ -403,6 +403,7 @@ impl NativeSession {
             state.next_input_timestamp = next_timestamp;
             state.input_deadline_generation = next_deadline_generation;
             if let Some(admission_id) = admission_id {
+                state.native_graphics_evidence = None;
                 let first_epoch = first_pixel_authority_epoch.ok_or_else(|| {
                     BindingError::internal("native input authority epoch was missing")
                 })?;
