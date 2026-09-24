@@ -115,16 +115,7 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
-  installNativeLoadedTerminalObservationMethod(target, handle, receiverGuard);
-  installNativeLoadedHitTestMethod(target, handle, receiverGuard);
-  if (handle.snapshot !== undefined) {
-    defineProperty(target, "snapshot", {
-      value: function (this: unknown) {
-        receiverGuard(this);
-        return handle.snapshot?.() ?? null;
-      },
-    });
-  }
+  installNativeLoadedObservationMethods(target, handle, receiverGuard);
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
       value: function (this: unknown) {
@@ -168,6 +159,23 @@ export function installNativeLoadedSessionMethods(
   }
 }
 
+function installNativeLoadedObservationMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  installNativeLoadedTerminalObservationMethod(target, handle, receiverGuard);
+  installNativeLoadedVectorGraphicsEvidenceMethods(target, handle, receiverGuard);
+  installNativeLoadedHitTestMethod(target, handle, receiverGuard);
+  if (handle.snapshot === undefined) return;
+  defineProperty(target, "snapshot", {
+    value: function (this: unknown) {
+      receiverGuard(this);
+      return handle.snapshot?.() ?? null;
+    },
+  });
+}
+
 function installNativeLoadedTerminalObservationMethod(
   target: NativeSessionHandle,
   handle: NativeSessionHandle,
@@ -180,6 +188,32 @@ function installNativeLoadedTerminalObservationMethod(
       return handle.terminalObservation?.() ?? null;
     },
   });
+}
+
+function installNativeLoadedVectorGraphicsEvidenceMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.bindHostRouteWitness !== undefined) {
+    defineProperty(target, "bindHostRouteWitness", {
+      value: function (
+        this: unknown,
+        witness: Parameters<NonNullable<NativeSessionHandle["bindHostRouteWitness"]>>[0],
+      ) {
+        receiverGuard(this);
+        return handle.bindHostRouteWitness?.(witness) ?? false;
+      },
+    });
+  }
+  if (handle.nativeVectorGraphicsEvidence !== undefined) {
+    defineProperty(target, "nativeVectorGraphicsEvidence", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        return handle.nativeVectorGraphicsEvidence?.() ?? null;
+      },
+    });
+  }
 }
 
 function installNativeLoadedHitTestMethod(

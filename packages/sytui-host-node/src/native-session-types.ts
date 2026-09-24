@@ -128,6 +128,10 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
   readonly terminal_observation?: (...args: readonly unknown[]) => unknown;
   readonly terminalObservation?: (...args: readonly unknown[]) => unknown;
+  readonly bind_host_route_witness?: (...args: readonly unknown[]) => unknown;
+  readonly bindHostRouteWitness?: (...args: readonly unknown[]) => unknown;
+  readonly native_vector_graphics_evidence?: (...args: readonly unknown[]) => unknown;
+  readonly nativeVectorGraphicsEvidence?: (...args: readonly unknown[]) => unknown;
   readonly hit_test?: (...args: readonly unknown[]) => unknown;
   readonly hitTest?: (...args: readonly unknown[]) => unknown;
   readonly snapshot?: (...args: readonly unknown[]) => unknown;
@@ -171,6 +175,8 @@ export type NativeOptionalSessionMethods = Pick<
   | "composition"
   | "lastAppliedCommit"
   | "terminalObservation"
+  | "bindHostRouteWitness"
+  | "nativeVectorGraphicsEvidence"
   | "hitTest"
   | "snapshot"
   | "startMotion"
