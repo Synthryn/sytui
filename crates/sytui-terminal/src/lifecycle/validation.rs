@@ -528,7 +528,10 @@ where
         if self.output_fenced {
             return Err(SessionError::OutputFenced);
         }
-        if self.output.cleanup_required() || self.control_retry & !own_retry != 0 {
+        if self.output.pending_control().is_some()
+            || self.output.cleanup_required()
+            || self.control_retry & !own_retry != 0
+        {
             self.cleanup_output().map_err(SessionError::Io)?;
         }
         Ok(())
