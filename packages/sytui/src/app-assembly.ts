@@ -20,6 +20,7 @@ import {
   type createInterruptLifecycle,
   type SytuiInteractionLifecycle,
 } from "./app-lifecycle.ts";
+import { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type { createActionInteractionOptions } from "./input-binding.ts";
 import {
@@ -293,6 +294,9 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     });
     request.onAssembled(assembled);
     callbacks = bindJobControlCallbacks(assembled.app);
+    const nativeVectorGraphicsEvidence = createNativeVectorGraphicsEvidenceSource(
+      assembled.capabilities,
+    );
     const interactionApp = bindAssembledPublicApp<State>(
       assembled,
       request.interactionSurface,
@@ -301,6 +305,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       request.interactionOptions,
       request.interactionLifecycle,
       request.textSelection,
+      nativeVectorGraphicsEvidence,
       request.ownsTextSelection,
     );
     request.onInteractionApp(interactionApp);
@@ -317,6 +322,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       theme: request.canonicalRenderOptions.theme,
       trackedRoot: request.trackedRoot,
       textSelection: request.textSelection,
+      nativeVectorGraphicsEvidence,
     });
   } catch (cause: unknown) {
     try {

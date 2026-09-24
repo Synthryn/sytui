@@ -1,3 +1,5 @@
+import type { NativeSessionHandle } from "@sytui/host-node";
+
 /**
  * Public, route-scoped terminal capability evidence.
  *
@@ -118,12 +120,120 @@ interface CapabilityLedgerLike {
   get(feature: string): CapabilityLedgerRecordLike;
 }
 
+type HostRouteWitness = Readonly<{
+  readonly route: string;
+  readonly routeGeneration: string;
+  readonly epoch: string;
+}>;
+type NativeGraphicsEvidenceSession = Pick<
+  NativeSessionHandle,
+  "bindHostRouteWitness" | "nativeVectorGraphicsEvidence"
+>;
+/**
+ * Read current vector-graphics proof from the native output owner. The host
+ * ledger supplies the witness; neither a terminal hint nor cached proof can
+ * promote image support.
+ */
+export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
+  readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
+  readonly supports: () => boolean;
+} {
+  let session: NativeGraphicsEvidenceSession | null = null;
+  let boundWitness: HostRouteWitness | null = null;
+
+  const currentWitness = (): HostRouteWitness => {
+    const snapshot = ledger.snapshot;
+    return Object.freeze({
+      route: snapshot.route,
+      routeGeneration: snapshot.routeGeneration,
+      epoch: snapshot.epoch,
+    });
+  };
+
+  const bindWitness = (
+    target: NativeGraphicsEvidenceSession,
+    witness: HostRouteWitness,
+  ): boolean => {
+    try {
+      const bind = target.bindHostRouteWitness;
+      if (typeof bind !== "function" || typeof bind.call(target, witness) !== "boolean") {
+        boundWitness = null;
+        return false;
+      }
+      boundWitness = witness;
+      return true;
+    } catch {
+      boundWitness = null;
+      return false;
+    }
+  };
+
+  return Object.freeze({
+    bindSession: (next: NativeGraphicsEvidenceSession | null): void => {
+      session = next;
+      boundWitness = null;
+      if (session === null) return;
+      try {
+        bindWitness(session, currentWitness());
+      } catch {
+        boundWitness = null;
+      }
+    },
+    supports: (): boolean => {
+      const currentSession = session;
+      if (currentSession === null) return false;
+      let witness: HostRouteWitness;
+      try {
+        witness = currentWitness();
+      } catch {
+        return false;
+      }
+      if (!matchesWitness(boundWitness, witness) && !bindWitness(currentSession, witness)) {
+        return false;
+      }
+      try {
+        const readEvidence = currentSession.nativeVectorGraphicsEvidence;
+        if (typeof readEvidence !== "function") return false;
+        const evidence = readEvidence.call(currentSession);
+        if (evidence === null) return false;
+        return (
+          isNonEmptyString(evidence.route) &&
+          isNonEmptyString(evidence.routeGeneration) &&
+          isNonEmptyString(evidence.epoch) &&
+          isNonEmptyString(evidence.nativeSessionGeneration) &&
+          isNonEmptyString(evidence.nativeRouteGeneration) &&
+          isNonEmptyString(evidence.resizeGeneration) &&
+          evidence.route === witness.route &&
+          evidence.routeGeneration === witness.routeGeneration &&
+          evidence.epoch === witness.epoch
+        );
+      } catch {
+        return false;
+      }
+    },
+  });
+}
+
+function isNonEmptyString(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0;
+}
+
+function matchesWitness(left: HostRouteWitness | null, right: HostRouteWitness): boolean {
+  return (
+    left !== null &&
+    left.route === right.route &&
+    left.routeGeneration === right.routeGeneration &&
+    left.epoch === right.epoch
+  );
+}
+
 /**
  * Build the public projection over a host ledger without retaining a host
  * class in the generated public declarations.
  */
 export function createCapabilityInspection(
   ledger: CapabilityLedgerLike,
+  supportsImages: () => boolean = () => false,
 ): SytuiCapabilityInspection {
   const projectRecord = (record: CapabilityLedgerRecordLike): SytuiCapabilityRecord =>
     Object.freeze({
@@ -183,7 +293,8 @@ export function createCapabilityInspection(
       });
     },
     get: read,
-    supports: (feature: string): boolean => read(feature).state === "observed",
+    supports: (feature: string): boolean =>
+      feature === "images" ? supportsImages() : read(feature).state === "observed",
   });
 }
 

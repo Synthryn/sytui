@@ -29,8 +29,16 @@ import type {
 } from "./index.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
-import { createCapabilityInspection, type SytuiCapabilityInspection } from "./capabilities.ts";
+import {
+  createCapabilityInspection,
+  type SytuiCapabilityInspection,
+  type createNativeVectorGraphicsEvidenceSource,
+} from "./capabilities.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
+
+type NativeVectorGraphicsEvidenceSource = ReturnType<
+  typeof createNativeVectorGraphicsEvidenceSource
+>;
 
 const MAX_INTERRUPT_CLEANUP_FAILURES = 2;
 const MAX_PENDING_INTERACTION_DISPATCHES = 64;
@@ -690,6 +698,7 @@ export function bindAssembledPublicApp<State>(
   interactionOptions: object | undefined,
   interactionLifecycle: SytuiInteractionLifecycle,
   textSelection: TextSelectionController,
+  nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   ownsTextSelection = false,
 ): SytuiApp<State> {
   return bindInputBindingLifecycle(
@@ -697,7 +706,15 @@ export function bindAssembledPublicApp<State>(
       assembled.app,
       interaction,
       keymap,
-      createCapabilityInspection(assembled.capabilities),
+      createCapabilityInspection(
+        assembled.capabilities,
+        () =>
+          assembled.selection.route !== "ssh" &&
+          assembled.app.snapshot.state === "active" &&
+          assembled.app.lastError === null &&
+          assembled.app.styleEnvironment.noColor !== true &&
+          nativeVectorGraphicsEvidence.supports(),
+      ),
       runSignal,
       interactionLifecycle,
       textSelection,
