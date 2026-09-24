@@ -210,6 +210,8 @@ where
 
         if let Err(error) = self.cleanup_output() {
             output = Some(error);
+        } else if let Err(error) = self.cleanup_mouse_modes() {
+            output = Some(error);
         }
 
         if self.intent.alternate_screen {
@@ -259,20 +261,42 @@ where
         let _ = self.cleanup_output();
     }
 
+    // Lease cleanup belongs to session restoration, not recoverable frame cleanup.
+    fn cleanup_mouse_modes(&mut self) -> Result<(), TerminalIoError> {
+        if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
+            match self.write_control(b"\x1b[?1006l") {
+                Ok(()) => {
+                    self.sgr_mouse = false;
+                    self.control_retry &= !RETRY_SGR_MOUSE;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_SGR_MOUSE;
+                    return Err(error.error);
+                }
+            }
+        }
+        if self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0 {
+            match self.write_control(b"\x1b[?1002l") {
+                Ok(()) => {
+                    self.mouse_tracking = false;
+                    self.control_retry &= !RETRY_MOUSE_TRACKING;
+                }
+                Err(error) => {
+                    self.control_retry |= RETRY_MOUSE_TRACKING;
+                    return Err(error.error);
+                }
+            }
+        }
+        Ok(())
+    }
+
     pub(super) fn cleanup_output(&mut self) -> Result<(), TerminalIoError> {
         let had_pending_control = self.output.pending_control().is_some();
         let had_active_control = self.output.synchronized_output()
             || self.output.cursor_hidden()
             || self.intent.synchronized_output
             || self.intent.cursor_hidden
-            || self.mouse_tracking
-            || self.sgr_mouse
-            || self.control_retry
-                & (RETRY_SYNCHRONIZED_OUTPUT
-                    | RETRY_CURSOR
-                    | RETRY_MOUSE_TRACKING
-                    | RETRY_SGR_MOUSE)
-                != 0;
+            || self.control_retry & (RETRY_SYNCHRONIZED_OUTPUT | RETRY_CURSOR) != 0;
 
         if let Some(pending) = self.output.pending_control() {
             let closes_sync = matches!(pending, PendingControl::Escape | PendingControl::Csi)
@@ -347,31 +371,6 @@ where
                 }
             }
         }
-        if self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0 {
-            match self.write_control(b"\x1b[?1006l") {
-                Ok(()) => {
-                    self.sgr_mouse = false;
-                    self.control_retry &= !RETRY_SGR_MOUSE;
-                }
-                Err(error) => {
-                    self.control_retry |= RETRY_SGR_MOUSE;
-                    return Err(error.error);
-                }
-            }
-        }
-        if self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0 {
-            match self.write_control(b"\x1b[?1002l") {
-                Ok(()) => {
-                    self.mouse_tracking = false;
-                    self.control_retry &= !RETRY_MOUSE_TRACKING;
-                }
-                Err(error) => {
-                    self.control_retry |= RETRY_MOUSE_TRACKING;
-                    return Err(error.error);
-                }
-            }
-        }
-
         if had_pending_control || had_active_control {
             self.output.mark_cleanup_complete();
         }

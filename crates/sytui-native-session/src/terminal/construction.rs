@@ -111,6 +111,8 @@ impl NativeTerminal {
             test_graphics: false,
             #[cfg(test)]
             cleanup_preparation_failure_hook: None,
+            #[cfg(test)]
+            fail_mouse_mode_release_once: false,
         };
         if terminal.start_real_graphics_probes().is_err() {
             terminal.disable_graphics_probes();
@@ -150,6 +152,8 @@ impl NativeTerminal {
             test_graphics: false,
             #[cfg(test)]
             cleanup_preparation_failure_hook: None,
+            #[cfg(test)]
+            fail_mouse_mode_release_once: false,
         })
     }
 

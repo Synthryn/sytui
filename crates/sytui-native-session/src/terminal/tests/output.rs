@@ -19,6 +19,15 @@ fn injected_terminal_rejects_mouse_mode_lease_without_output() {
 }
 
 #[test]
+fn native_close_completes_session_restore_after_mouse_release_failure() {
+    let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
+    terminal.fail_next_mouse_mode_release();
+
+    terminal.close().expect("session restoration recovers the failed pre-release");
+    assert!(terminal.take_output(usize::MAX).is_err());
+}
+
+#[test]
 fn injected_resize_updates_the_session_platform() {
     let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
 

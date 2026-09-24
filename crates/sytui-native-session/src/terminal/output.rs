@@ -10,7 +10,16 @@ use super::{
 use crate::{BindingError, BindingResult};
 
 impl NativeTerminal {
+    #[cfg(test)]
+    pub(crate) fn fail_next_mouse_mode_release(&mut self) {
+        self.fail_mouse_mode_release_once = true;
+    }
+
     pub(crate) fn set_mouse_mode_lease(&mut self, enabled: bool) -> BindingResult<()> {
+        #[cfg(test)]
+        if !enabled && std::mem::take(&mut self.fail_mouse_mode_release_once) {
+            return Err(BindingError::invalid_state("injected mouse mode release failure"));
+        }
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 if !enabled && !session.is_active() {
@@ -208,8 +217,9 @@ impl NativeTerminal {
                 }
             }
         }
-        self.set_mouse_mode_lease(false)?;
-        match &mut self.backend {
+        // Session close must run even when this explicit release fails.
+        let mouse_release = self.set_mouse_mode_lease(false);
+        let terminal_restore = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => session
                 .close()
                 .map_err(|error| {
@@ -218,7 +228,7 @@ impl NativeTerminal {
                     ))
                 })
                 .map(|_| ()),
-            NativeTerminalBackend::Injected { session, io, platform } => {
+            NativeTerminalBackend::Injected { session, io, platform } => (|| {
                 session.close().map_err(|error| {
                     BindingError::internal(format!(
                         "injected native terminal restore failed: {error}"
@@ -227,7 +237,14 @@ impl NativeTerminal {
                 io.close()?;
                 platform.close()?;
                 Ok(())
-            }
+            })(),
+        };
+        match (mouse_release, terminal_restore) {
+            (Ok(()), result) => result,
+            (Err(_), Ok(())) => Ok(()),
+            (Err(mouse), Err(restore)) => Err(BindingError::internal(format!(
+                "native mouse mode release failed: {mouse:?}; terminal restore failed: {restore:?}"
+            ))),
         }
     }
 }

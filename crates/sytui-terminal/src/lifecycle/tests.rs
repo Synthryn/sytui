@@ -555,6 +555,33 @@ fn mouse_mode_restore_failure_retries_only_owned_modes() {
 }
 
 #[test]
+fn mouse_restore_failure_does_not_skip_raw_or_alternate_restore() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut session = TerminalSession::open(
+        FakeTerminalIo::default(),
+        RecordingPlatform::new(Arc::clone(&calls)),
+    )
+    .expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    session.io_mut_for_test().fail_write(TerminalIoError::Failed);
+
+    let error = session.close().expect_err("mouse restore failure is visible");
+    assert_eq!(error.output(), Some(TerminalIoError::Failed));
+    assert_eq!(session.state(), LifecycleState::RestorePending);
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![
+            FakePlatformOperation::EnableRawMode,
+            FakePlatformOperation::EnterAlternateScreen,
+            FakePlatformOperation::LeaveAlternateScreen,
+            FakePlatformOperation::DisableRawMode,
+        ]
+    );
+    session.close().expect("mouse restore retries");
+    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1006l\x1b[?1002l");
+}
+
+#[test]
 fn headless_session_rejects_mouse_mode_lease_without_writing() {
     let mut session =
         TerminalSession::open_headless(FakeTerminalIo::default(), FakeTerminalPlatform::default())
@@ -863,6 +890,30 @@ fn interrupted_frame_resets_partial_ansi_style() {
         .expect_err("the sink interrupts after the style control");
     assert_eq!(session.io().output(), b"\x1b[31m\x1b[0m");
     session.restore().expect("terminal modes restore after interruption");
+}
+
+#[test]
+fn interrupted_frame_cleanup_preserves_the_mouse_mode_lease() {
+    let mut session =
+        TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
+            .expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+    session.io_mut_for_test().fail_after_bytes(3, TerminalIoError::Failed);
+    let frame = b"\x1b[31mred";
+
+    session
+        .write_frame_with_policy(frame, WritePolicy::new(frame.len(), frame.len()))
+        .expect_err("the frame is interrupted inside its style control");
+
+    assert!(session.mouse_tracking);
+    assert!(session.sgr_mouse);
+    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[3\x1b[0m");
+    session.write_frame(b"next").expect("frame output resumes after cleanup");
+    session.close().expect("close releases the mouse lease");
+    assert_eq!(
+        session.io().output(),
+        b"\x1b[?1002h\x1b[?1006h\x1b[3\x1b[0mnext\x1b[?1006l\x1b[?1002l"
+    );
 }
 
 #[test]
