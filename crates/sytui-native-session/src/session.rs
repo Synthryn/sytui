@@ -23,7 +23,8 @@ pub(super) use types::{
 };
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
-    NativeOutputChunkData, NativeVectorGraphicsEvidence,
+    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
+    NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
@@ -616,8 +617,10 @@ mod viewport_tests {
     };
 
     use super::{
-        CommitContext, NativeSession, NativeTerminalModes, OutputFailureHook, OutputProfileKind,
-        ParsedOutputProfile, PendingWork, RenderDelayHook, ansi_color_depth, effective_color_depth,
+        CommitContext, NativeMouseModeLeaseCommand, NativeSession, NativeTerminalModes,
+        OutputFailureHook, OutputProfileKind, ParsedOutputProfile, PendingWork, RenderDelayHook,
+        WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint, ansi_color_depth,
+        effective_color_depth,
     };
     use crate::terminal::NativeTerminalMode;
     use crate::{
@@ -630,6 +633,7 @@ mod viewport_tests {
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
         NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
     };
+    use sytui_terminal::ProbeGeneration;
 
     fn handle(node: u64) -> HostHandle {
         HostHandle::new(
@@ -641,6 +645,39 @@ mod viewport_tests {
 
     fn text(value: &str) -> BoundedText {
         BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).assert_value("text")
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "The test helper exercises the scheduler with a synthetic physical observation."
+    )]
+    fn mark_test_terminal_physical(session: &NativeSession) -> ProbeGeneration {
+        let mut state = session.state.lock().expect("session state");
+        {
+            let observation = state.terminal_observation.as_mut().expect("terminal observation");
+            observation.headless = false;
+            observation.input_is_terminal = true;
+            observation.output_is_terminal = true;
+        }
+        ProbeGeneration::new(
+            state.input_parser.session_generation(),
+            state.input_parser.route_generation().to_owned(),
+        )
+        .expect("current terminal generation")
+    }
+
+    fn session_with_worker_panic(
+        operation: WorkerOperationKind,
+        point: WorkerPanicPoint,
+    ) -> (NativeSession, Arc<WorkerPanicHook>) {
+        let worker_panic = WorkerPanicHook::new(operation, point);
+        let wake_hook = Arc::new(WakeDispatchHook {
+            armed: AtomicBool::new(false),
+            entered: Arc::new(Barrier::new(2)),
+            release: Arc::new(Barrier::new(2)),
+            worker_panic: Some(Arc::clone(&worker_panic)),
+        });
+        (NativeSession::with_event_limit_and_wake_hook(8, wake_hook), worker_panic)
     }
 
     fn root_batch(transaction: u64) -> Vec<u8> {
@@ -2601,6 +2638,173 @@ mod viewport_tests {
     }
 
     #[test]
+    fn mouse_mode_completion_waits_behind_prior_frame_work() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session
+            .commit_with_context_handle(&dense_text_batch(1), context(1))
+            .expect("commit accepted");
+        hook.entered.wait();
+
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        let (completed, result) = std::sync::mpsc::sync_channel(1);
+        let waiter = std::thread::spawn(move || {
+            completed.send(completion.wait_handle()).expect("completion waiter remains open");
+        });
+        assert!(matches!(result.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+
+        hook.release.wait();
+        assert_eq!(
+            result
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("mouse command completion"),
+            Ok(())
+        );
+        waiter.join().expect("completion waiter joins");
+        assert!(!session.drain_output_handle(u32::MAX).expect("completed frame output").is_empty());
+    }
+
+    #[test]
+    fn mouse_mode_command_rejects_headless_and_stale_generations() {
+        let session = NativeSession::with_event_limit(4);
+        let current = ProbeGeneration::new(1, "1").expect("valid generation");
+        let headless = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(current))
+            .err()
+            .expect("headless command is rejected");
+        assert_eq!(headless.kind(), crate::BindingErrorKind::InvalidState);
+        assert!(session.state.lock().expect("session state").work.is_empty());
+
+        mark_test_terminal_physical(&session);
+        let stale = ProbeGeneration::new(1, "stale-route").expect("valid stale generation");
+        let error = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Acquire(stale))
+            .err()
+            .expect("stale command is rejected");
+        assert_eq!(error.message(), "native mouse mode command generation is stale");
+        assert!(session.state.lock().expect("session state").work.is_empty());
+    }
+
+    #[test]
+    fn mouse_mode_command_rechecks_generation_when_worker_reaches_it() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("current mouse release queued");
+        session.resize_handle(40, 10).expect("new terminal generation queued");
+        hook.release.wait();
+
+        let error = completion.wait_handle().expect_err("queued generation became stale");
+        assert_eq!(error.message(), "native mouse mode command generation is stale");
+    }
+
+    #[test]
+    fn mouse_mode_terminal_errors_reach_the_completion() {
+        let session = NativeSession::with_event_limit(4);
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Acquire(
+                generation,
+            ))
+            .expect("mouse acquire queued");
+
+        let error = completion.wait_handle().expect_err("headless backend rejects acquire");
+        assert_eq!(error.message(), "native mouse mode lease requires a physical terminal",);
+        let state = session.state.lock().expect("session state");
+        assert_eq!(state.pending_work_bytes, 0);
+        assert_eq!(state.in_flight, 0);
+    }
+
+    #[test]
+    fn output_desynchronization_cancels_queued_mouse_mode_command() {
+        let render = RenderDelayHook::new();
+        let failure = Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            4,
+            Arc::clone(&render),
+            failure,
+        );
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        render.entered.wait();
+
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        render.release.wait();
+
+        let error = completion.wait_handle().expect_err("output failure cancels the command");
+        assert_eq!(
+            error.message(),
+            "native terminal output is desynchronized; submit a full-frame recovery commit",
+        );
+        let state = session.state.lock().expect("session state");
+        assert!(state.work.is_empty());
+        assert_eq!(state.pending_work_bytes, 0);
+    }
+
+    #[test]
+    fn queued_mouse_mode_command_gets_worker_failure_when_prior_work_panics() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::Commit,
+            WorkerPanicPoint::BeforePublication,
+        );
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued behind commit");
+        hook.release.wait();
+
+        let error = completion.wait_handle().expect_err("worker panic cancels queued command");
+        assert_eq!(error.message(), "native session worker panicked");
+        let state = session.state.lock().expect("session state");
+        assert!(state.work.is_empty());
+        assert_eq!(state.pending_work_bytes, 0);
+    }
+
+    #[test]
+    fn in_flight_mouse_mode_panic_releases_queue_accounting_and_fails_ack() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::MouseModeLease,
+            WorkerPanicPoint::BeforePublication,
+        );
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        hook.entered.wait();
+        hook.release.wait();
+
+        let error = completion.wait_handle().expect_err("worker panic prevents success ack");
+        assert_eq!(error.message(), "native session worker panicked");
+        let state = session.state.lock().expect("session state");
+        assert_eq!(state.pending_work_bytes, 0);
+        assert_eq!(state.in_flight, 0);
+        assert!(state.in_flight_work.is_none());
+    }
+
+    #[test]
     fn queued_commit_resize_and_input_epochs_only_allow_the_latest_publication() {
         let hook = RenderDelayHook::new();
         let session = NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(
@@ -2632,6 +2836,7 @@ mod viewport_tests {
                 PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
                     *pixel_authority_epoch
                 }
+                PendingWork::MouseModeLease { .. } => 0,
             })
             .collect::<Vec<_>>();
         assert_eq!(epochs, vec![3, 4, 5, 6]);
@@ -2723,6 +2928,7 @@ mod viewport_tests {
                 PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
                     *pixel_authority_epoch
                 }
+                PendingWork::MouseModeLease { .. } => 0,
             })
             .collect::<Vec<_>>();
         assert_eq!(queued_epochs, vec![3, 4]);

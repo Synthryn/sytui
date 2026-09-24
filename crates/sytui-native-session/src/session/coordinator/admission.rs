@@ -1,9 +1,10 @@
 use super::super::types::{MAX_CAPABILITY_FIELD_BYTES, PendingWork};
 use super::super::{
     AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
-    NativePixelSurfaceAdmission, NativePixelSurfaceCapability, NativePixelSurfaceReceipt,
-    NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement, NativeSession, Ordering,
-    TerminalEventAssembler, TerminalInputEvent,
+    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativePixelSurfaceAdmission,
+    NativePixelSurfaceCapability, NativePixelSurfaceReceipt, NativePixelSurfaceRequest,
+    NativePixelSurfaceSwapAcknowledgement, NativeSession, Ordering, TerminalEventAssembler,
+    TerminalInputEvent,
 };
 #[cfg(feature = "napi")]
 use super::super::{
@@ -12,9 +13,76 @@ use super::super::{
     motion_start_request, parse_motion_generation, parse_motion_identity, parse_motion_transaction,
     project_motion_commit, project_motion_frame, project_motion_start,
 };
+use std::sync::Arc;
 use sytui_terminal::{InputParser, ProbeGeneration};
 
 impl NativeSession {
+    /// Queue a generation-fenced native mouse-mode command on the terminal worker.
+    ///
+    /// The returned completion acknowledges only after terminal bytes are written and flushed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session or worker is unavailable, the terminal is not physical,
+    /// the command generation is stale, output recovery is pending, or the work queue is full.
+    pub fn submit_mouse_mode_lease_command_handle(
+        &self,
+        command: NativeMouseModeLeaseCommand,
+    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+        let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
+            let observation = state.terminal_observation.as_ref().ok_or_else(|| {
+                BindingError::invalid_state("native terminal observation is unavailable")
+            })?;
+            if observation.headless
+                || !observation.input_is_terminal
+                || !observation.output_is_terminal
+            {
+                return Err(BindingError::invalid_state(
+                    "native mouse mode lease requires a physical terminal",
+                ));
+            }
+            let generation = command.generation();
+            if generation.session() != state.input_parser.session_generation()
+                || generation.route() != state.input_parser.route_generation()
+            {
+                return Err(BindingError::invalid_state(
+                    "native mouse mode command generation is stale",
+                ));
+            }
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let resident_bytes = core::mem::size_of::<PendingWork>()
+                .checked_add(generation.route().len())
+                .ok_or_else(|| {
+                    BindingError::invalid_input("native mouse mode command size overflowed")
+                })?;
+            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            state.work.push_back(PendingWork::MouseModeLease {
+                command,
+                completion: completion_sender,
+                resident_bytes,
+            });
+            state.pending_work_bytes = pending_work_bytes;
+        }
+        self.worker.notify();
+        Ok(NativeMouseModeLeaseCompletion::new(completion_receiver, Arc::clone(&self.state)))
+    }
+
     /// Bind the host's selected route witness to a fresh native probe generation.
     ///
     /// Returns whether a changed witness was queued for the terminal worker.
