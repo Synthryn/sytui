@@ -29,6 +29,7 @@ pub(crate) struct WorkerHandle {
     pub(crate) state: Arc<Mutex<SessionState>>,
     pub(crate) signal: Arc<Condvar>,
     pub(crate) cancel: Arc<AtomicBool>,
+    dispatch: Arc<Mutex<()>>,
     pub(crate) restoration_owner: Arc<NativeTerminalRestorationOwner>,
     pub(crate) finished: Arc<(Mutex<bool>, Condvar)>,
     pub(crate) join: Mutex<Option<JoinHandle<()>>>,
@@ -149,6 +150,7 @@ impl WorkerHandle {
             state,
             signal,
             cancel,
+            dispatch: Arc::clone(&notifier.dispatch),
             restoration_owner,
             finished: worker_finished,
             join: Mutex::new(join),
@@ -327,6 +329,8 @@ pub(crate) fn mark_worker_finished(finished: &Arc<(Mutex<bool>, Condvar)>) {
 
 impl Drop for WorkerHandle {
     fn drop(&mut self) {
+        let dispatch_guard =
+            self.dispatch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Ok(mut state) = self.state.lock() {
             state.disposed = true;
             state.work.clear();
@@ -335,6 +339,7 @@ impl Drop for WorkerHandle {
             state.last_applied_commit = None;
             state.clear_completed();
         }
+        drop(dispatch_guard);
         self.cancel.store(true, Ordering::Release);
         self.signal.notify_all();
         let worker_quiesced = self.try_join_finished().unwrap_or(false);

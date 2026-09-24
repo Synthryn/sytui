@@ -87,8 +87,8 @@ pub(crate) fn worker_loop(
                         PendingWork::Input(_) | PendingWork::Resize { .. } => {
                             guard.in_flight_input = guard.in_flight_input.saturating_add(1);
                         }
-                        PendingWork::HostRouteBinding { .. } => {}
-                        PendingWork::MouseModeLease { .. } => {}
+                        PendingWork::HostRouteBinding { .. }
+                        | PendingWork::MouseModeLease { .. } => {}
                     }
                     break work;
                 }
@@ -152,13 +152,12 @@ pub(crate) fn worker_loop(
             PendingWork::MouseModeLease { .. } => WorkerOperationKind::MouseModeLease,
         };
         if let PendingWork::MouseModeLease { command, completion, resident_bytes } = &work {
-            #[cfg(test)]
-            notifier.pause_worker_before_execution(operation_kind);
             execute_mouse_mode_lease(
                 state,
                 signal,
                 notifier,
                 &mut runtime,
+                cancel,
                 command,
                 completion,
                 *resident_bytes,
@@ -292,28 +291,59 @@ pub(crate) fn worker_loop(
     }
 }
 
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The serialized lease command needs worker, cancellation, completion, and accounting context."
+)]
 fn execute_mouse_mode_lease(
     state: &Arc<Mutex<SessionState>>,
     signal: &Arc<Condvar>,
     notifier: &WakeNotifier,
     runtime: &mut WorkerRuntime,
+    cancel: &AtomicBool,
     command: &NativeMouseModeLeaseCommand,
     completion: &std::sync::mpsc::SyncSender<BindingResult<()>>,
     resident_bytes: usize,
 ) {
-    let result = validate_mouse_mode_generation(state, command.generation())
-        .and_then(|()| runtime.terminal.set_mouse_mode_lease(command.enabled()));
-    #[cfg(not(test))]
-    let _ = notifier;
+    // Admissions, route changes, and disposal take this same lock before state.
+    // Keeping it through write+flush makes the generation check atomic with output.
+    let dispatch = notifier.dispatch.lock();
+    let mut result = match &dispatch {
+        Ok(_) => validate_mouse_mode_generation(state, command.generation()),
+        Err(_) => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
+    };
+    #[cfg(test)]
+    if result.is_ok() {
+        notifier.pause_worker_before_execution(WorkerOperationKind::MouseModeLease);
+    }
+    if result.is_ok() {
+        result = if cancel.load(Ordering::Acquire) {
+            Err(BindingError::invalid_state(
+                "native mouse mode command was cancelled during disposal",
+            ))
+        } else {
+            runtime.terminal.set_mouse_mode_lease(command.enabled())
+        };
+    }
+    if result.is_ok() && cancel.load(Ordering::Acquire) {
+        result = Err(BindingError::invalid_state(
+            "native mouse mode command was cancelled during disposal",
+        ));
+    }
     #[cfg(test)]
     notifier
         .panic_worker_at(WorkerOperationKind::MouseModeLease, WorkerPanicPoint::BeforePublication);
 
     let result = match state.lock() {
         Ok(mut guard) => {
+            if guard.disposed {
+                result = Err(BindingError::invalid_state("native session is already disposed"));
+            } else if let Some(error) = guard.worker_failure.clone() {
+                result = Err(error);
+            }
             finish_mouse_mode_lease(&mut guard, resident_bytes);
             guard.in_flight_work = None;
-            guard.worker_failure.clone().map_or(result, Err)
+            result
         }
         Err(_) => Err(BindingError::internal("native session state lock is poisoned")),
     };

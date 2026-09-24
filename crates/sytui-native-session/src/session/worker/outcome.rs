@@ -95,8 +95,8 @@ pub(crate) fn take_terminal_failure_outcomes(
         .iter()
         .filter_map(|work| match work {
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
-            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
-            PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
+            PendingWork::HostRouteBinding { resident_bytes, .. }
+            | PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
             PendingWork::Input(_) | PendingWork::Resize { .. } => None,
         })
         .try_fold(0usize, |total, resident_bytes| {
@@ -117,8 +117,7 @@ pub(crate) fn take_terminal_failure_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
-            PendingWork::HostRouteBinding { .. } => {}
-            PendingWork::MouseModeLease { .. } => {}
+            PendingWork::HostRouteBinding { .. } | PendingWork::MouseModeLease { .. } => {}
         }
     }
     Ok((canceled_commits, canceled_input))
@@ -407,8 +406,8 @@ fn take_queued_worker_panic_outcomes(
         .iter()
         .filter_map(|work| match work {
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
-            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
-            PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
+            PendingWork::HostRouteBinding { resident_bytes, .. }
+            | PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
             PendingWork::Input(_) | PendingWork::Resize { .. } => None,
         })
         .try_fold(0usize, |total, resident_bytes| {
@@ -431,8 +430,7 @@ fn take_queued_worker_panic_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
-            PendingWork::HostRouteBinding { .. } => {}
-            PendingWork::MouseModeLease { .. } => {}
+            PendingWork::HostRouteBinding { .. } | PendingWork::MouseModeLease { .. } => {}
         }
     }
     Ok((canceled_commits, canceled_input))
