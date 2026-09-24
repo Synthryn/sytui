@@ -51,8 +51,8 @@ describe("public terminal capability inspection", () => {
       source: "configuration",
     });
     expect(inspection.get("images")).toMatchObject({
-      state: "unsupported",
-      source: "environment",
+      state: "unknown",
+      source: "probe",
     });
     expect(inspection.get("clipboard")).toMatchObject({
       state: "unknown",
@@ -61,6 +61,9 @@ describe("public terminal capability inspection", () => {
     expect(inspection.supports("keyboard")).toBe(true);
     expect(inspection.supports("images")).toBe(false);
     expect(inspection.supports("clipboard")).toBe(false);
+    expect(inspection.snapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
   });
 
   it("requires native vector proof instead of generic observed image evidence", () => {
@@ -74,10 +77,18 @@ describe("public terminal capability inspection", () => {
       observedAt: "1",
     });
 
-    expect(createCapabilityInspection(capabilities).supports("images")).toBe(false);
+    const inspection = createCapabilityInspection(capabilities);
+    expect(inspection.supports("images")).toBe(false);
+    expect(inspection.get("images")).toMatchObject({ state: "unknown", source: "probe" });
+    expect(inspection.snapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
+    expect(inspection.snapshot.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
   });
 
-  it("binds the current route and epoch before reading fresh native proof", () => {
+  it("projects current native proof and rebinds before reads after route changes", () => {
     const capabilities = ledger();
     const calls: string[] = [];
     let witness: {
@@ -85,23 +96,62 @@ describe("public terminal capability inspection", () => {
       readonly routeGeneration: string;
       readonly epoch: string;
     } | null = null;
+    let proof: ReturnType<typeof vectorGraphicsEvidenceFor> | null = null;
     const evidence = createNativeVectorGraphicsEvidenceSource(capabilities);
     evidence.bindSession({
       bindHostRouteWitness: (next: typeof witness) => {
         calls.push(`bind:${next?.route}:${next?.routeGeneration}:${next?.epoch}`);
         witness = next;
+        proof = null;
         return true;
       },
       nativeVectorGraphicsEvidence: () => {
         calls.push("read");
-        return vectorGraphicsEvidenceFor(witness);
+        return proof;
       },
     });
+    proof = vectorGraphicsEvidenceFor(witness);
+    const inspection = createCapabilityInspection(capabilities, (snapshot) =>
+      evidence.record(snapshot, true),
+    );
 
-    expect(evidence.supports()).toBe(true);
+    const initial = inspection.snapshot;
+    expect(inspection.get("images")).toMatchObject({ state: "observed", epoch: "4" });
+    expect(initial.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", epoch: "4" }),
+    );
+    expect(initial.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed" }),
+    );
+
     capabilities.beginEpoch("5");
-    expect(evidence.supports()).toBe(true);
-    expect(calls).toEqual(["bind:direct:2:4", "read", "bind:direct:2:5", "read"]);
+    expect(inspection.get("images")).toMatchObject({ state: "unknown", epoch: "5" });
+    expect(calls.slice(-2)).toEqual(["bind:direct:2:5", "read"]);
+
+    proof = vectorGraphicsEvidenceFor(witness);
+    const currentEpoch = inspection.snapshot;
+    expect(currentEpoch.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", epoch: "5" }),
+    );
+
+    capabilities.beginRoute("next", "3", "6");
+    const nextRoute = inspection.snapshot;
+    expect(nextRoute.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", route: "next", epoch: "6" }),
+    );
+    expect(nextRoute.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown" }),
+    );
+    expect(calls.slice(-2)).toEqual(["bind:next:3:6", "read"]);
+
+    proof = vectorGraphicsEvidenceFor(witness);
+    expect(inspection.supports("images")).toBe(true);
+    expect(inspection.get("images")).toMatchObject({
+      state: "observed",
+      route: "next",
+      routeGeneration: "3",
+      epoch: "6",
+    });
   });
 
   it("quarantines stale route generations and exposes the current identity", () => {

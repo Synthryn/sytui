@@ -49,6 +49,14 @@ describe("public image capability", () => {
     });
 
     expect(app.capabilities.supports("images")).toBe(false);
+    expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
+    const beforeProof = app.capabilities.snapshot;
+    expect(beforeProof.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
+    expect(beforeProof.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
+    );
     await app.start();
 
     const witness = requireWitness(native.witness());
@@ -58,6 +66,20 @@ describe("public image capability", () => {
       epoch: app.capabilities.snapshot.epoch,
     });
     expect(app.capabilities.supports("images")).toBe(true);
+    expect(app.capabilities.get("images")).toMatchObject({
+      state: "observed",
+      source: "probe",
+      route: witness.route,
+      routeGeneration: witness.routeGeneration,
+      epoch: witness.epoch,
+    });
+    const withProof = app.capabilities.snapshot;
+    expect(withProof.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", epoch: witness.epoch }),
+    );
+    expect(withProof.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", recognition: "confirmed" }),
+    );
 
     const paint = CustomPaint({ node: publicPaintNode() });
     const sparkline = Sparkline({
@@ -72,6 +94,17 @@ describe("public image capability", () => {
     native.invalidateOnResize();
     native.session.resize(80, 24);
     expect(app.capabilities.supports("images")).toBe(false);
+    expect(app.capabilities.get("images")).toMatchObject({
+      state: "unknown",
+      epoch: witness.epoch,
+    });
+    const resizedSnapshot = app.capabilities.snapshot;
+    expect(resizedSnapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown", epoch: witness.epoch }),
+    );
+    expect(resizedSnapshot.evidence).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown" }),
+    );
     for (const staleProof of [
       { ...proof, route: `${proof.route}-stale` },
       { ...proof, routeGeneration: `${proof.routeGeneration}-stale` },
@@ -87,9 +120,16 @@ describe("public image capability", () => {
     }
     native.setProof(nativeGraphicsProof(witness, "1"));
     expect(app.capabilities.supports("images")).toBe(true);
+    expect(app.capabilities.snapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "observed", epoch: witness.epoch }),
+    );
 
     await app.close();
     expect(app.capabilities.supports("images")).toBe(false);
+    expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
+    expect(app.capabilities.snapshot.records).toContainEqual(
+      expect.objectContaining({ feature: "images", state: "unknown" }),
+    );
   });
 
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
@@ -107,6 +147,10 @@ describe("public image capability", () => {
     });
     await unknownApp.start();
     expect(unknownApp.capabilities.supports("images")).toBe(false);
+    expect(unknownApp.capabilities.get("images")).toMatchObject({
+      state: "unknown",
+      source: "probe",
+    });
 
     for (const environment of [
       {
@@ -143,6 +187,10 @@ describe("public image capability", () => {
       });
       await app.start();
       expect(app.capabilities.supports("images")).toBe(false);
+      expect(app.capabilities.get("images")).toMatchObject({
+        state: "unknown",
+        source: "probe",
+      });
     }
   });
 });
