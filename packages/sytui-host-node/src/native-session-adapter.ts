@@ -514,12 +514,7 @@ export function nativeOptionalSessionMethods(
             receiverGuard,
             (request) =>
               nativeMouseModeLeasePromise(
-                setMouseModeLease.call(
-                  value,
-                  request.operation,
-                  request.sessionGeneration,
-                  request.routeGeneration,
-                ),
+                setMouseModeLease.call(value, request.operation),
                 artifactPath,
                 invalidArtifact,
               ),

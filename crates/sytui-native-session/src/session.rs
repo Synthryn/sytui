@@ -2653,12 +2653,8 @@ mod viewport_tests {
             .expect("commit accepted");
         hook.entered.wait();
 
-        let generation = mark_test_terminal_physical(&session);
-        let completion = session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
-                generation,
-            ))
-            .expect("mouse release queued");
+        mark_test_terminal_physical(&session);
+        let completion = session.set_mouse_mode_lease_handle(false).expect("mouse release queued");
         let (completed, result) = std::sync::mpsc::sync_channel(1);
         let waiter = std::thread::spawn(move || {
             completed
@@ -2708,20 +2704,18 @@ mod viewport_tests {
     }
 
     #[test]
-    fn mouse_mode_lease_parts_preserve_headless_and_stale_generation_guards() {
-        let session = NativeSession::with_event_limit(4);
-        let invalid = session
-            .set_mouse_mode_lease_handle(false, 1, String::new())
-            .err()
-            .expect("invalid route generation is rejected");
-        assert_eq!(invalid.kind(), crate::BindingErrorKind::InvalidInput);
+    fn mouse_mode_lease_admission_captures_generation_after_route_handoff_and_resize() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(8, Arc::clone(&hook));
         let headless = session
-            .set_mouse_mode_lease_handle(false, 1, String::from("1"))
+            .set_mouse_mode_lease_handle(false)
             .err()
-            .expect("headless command is rejected");
+            .expect("headless operation is rejected");
         assert_eq!(headless.kind(), crate::BindingErrorKind::InvalidState);
         assert!(session.state.lock().expect("session state").work.is_empty());
 
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
         mark_test_terminal_physical(&session);
         session
             .bind_host_route_witness_handle(Some(NativeHostRouteWitness {
@@ -2730,15 +2724,27 @@ mod viewport_tests {
                 epoch: String::from("2"),
             }))
             .expect("route generation advances");
-        let error = session
-            .set_mouse_mode_lease_handle(true, 1, String::from("1"))
-            .err()
-            .expect("stale command is rejected");
-        assert_eq!(error.message(), "native mouse mode command generation is stale");
-        assert_ne!(
-            session.state.lock().expect("session state").input_parser.route_generation(),
-            "1"
-        );
+        session.resize_handle(40, 10).expect("terminal resize advances generation");
+        let current_generation = {
+            let state = session.state.lock().expect("session state");
+            ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .expect("current input-parser generation")
+        };
+        let completion =
+            session.set_mouse_mode_lease_handle(false).expect("current generation release queues");
+        {
+            let state = session.state.lock().expect("session state");
+            let generation = state.work.iter().find_map(|work| match work {
+                PendingWork::MouseModeLease { command, .. } => Some(command.generation().clone()),
+                _ => None,
+            });
+            assert_eq!(generation, Some(current_generation));
+        }
+        hook.release.wait();
+        assert_eq!(completion.wait_handle(), Ok(()));
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -2883,12 +2889,9 @@ mod viewport_tests {
         session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
         hook.entered.wait();
 
-        let generation = mark_test_terminal_physical(&session);
-        let completion = session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
-                generation,
-            ))
-            .expect("current mouse release queued");
+        mark_test_terminal_physical(&session);
+        let completion =
+            session.set_mouse_mode_lease_handle(false).expect("current mouse release queued");
         session.resize_handle(40, 10).expect("new terminal generation queued");
         hook.release.wait();
 
@@ -2900,12 +2903,8 @@ mod viewport_tests {
     #[test]
     fn mouse_mode_terminal_errors_reach_the_completion() {
         let session = NativeSession::with_event_limit(4);
-        let generation = mark_test_terminal_physical(&session);
-        let completion = session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Acquire(
-                generation,
-            ))
-            .expect("mouse acquire queued");
+        mark_test_terminal_physical(&session);
+        let completion = session.set_mouse_mode_lease_handle(true).expect("mouse acquire queued");
 
         let error = completion.wait_handle().expect_err("headless backend rejects acquire");
         assert_eq!(error.message(), "native mouse mode lease requires a physical terminal",);
@@ -3088,11 +3087,34 @@ mod viewport_tests {
             .windows(sgr_enable.len())
             .position(|window| window == sgr_enable)
             .ok_or("PTY did not receive DEC SGR enable")?;
+        let track_disable = b"\x1b[?1002l";
+        let sgr_disable = b"\x1b[?1006l";
         let ack_at = output
             .windows(ACK_MARKER.len())
             .position(|window| window == ACK_MARKER)
             .ok_or("PTY did not receive the post-flush acknowledgement marker")?;
+        let offsets = |needle: &[u8]| {
+            output
+                .windows(needle.len())
+                .enumerate()
+                .filter_map(|(offset, window)| (window == needle).then_some(offset))
+                .collect::<Vec<_>>()
+        };
+        let track_enable_offsets = offsets(track_enable);
+        let sgr_enable_offsets = offsets(sgr_enable);
+        let track_disable_offsets = offsets(track_disable);
+        let sgr_disable_offsets = offsets(sgr_disable);
+        assert_eq!(track_enable_offsets.len(), 2);
+        assert_eq!(sgr_enable_offsets.len(), 2);
+        assert_eq!(track_disable_offsets.len(), 1);
+        assert_eq!(sgr_disable_offsets.len(), 1);
         assert!(track_enable_at < sgr_enable_at && sgr_enable_at < ack_at);
+        assert!(
+            ack_at < sgr_disable_offsets[0]
+                && sgr_disable_offsets[0] < track_disable_offsets[0]
+                && track_disable_offsets[0] < track_enable_offsets[1]
+                && track_enable_offsets[1] < sgr_enable_offsets[1]
+        );
         Ok(())
     }
 
@@ -3148,17 +3170,13 @@ mod viewport_tests {
             Arc::clone(&output_hook),
             Arc::clone(&restoration_hook),
         ));
-        let generation = {
-            let state = session
-                .state
-                .lock()
-                .map_err(|_| String::from("session state lock was poisoned"))?;
-            ProbeGeneration::new(
-                state.input_parser.session_generation(),
-                state.input_parser.route_generation().to_owned(),
-            )
-            .map_err(|error| format!("physical terminal generation unavailable: {error}"))?
-        };
+        let route_generation = session
+            .state
+            .lock()
+            .map_err(|_| String::from("session state lock was poisoned"))?
+            .input_parser
+            .route_generation()
+            .to_owned();
         {
             let state = session
                 .state
@@ -3175,11 +3193,16 @@ mod viewport_tests {
                 return Err(String::from("PTY child did not bind a physical terminal"));
             }
         }
+        if session
+            .native_vector_graphics_evidence_handle()
+            .map_err(|error| error.message().to_owned())?
+            .is_some()
+        {
+            return Err(String::from("PTY child unexpectedly had graphics evidence"));
+        }
 
         session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Acquire(
-                generation.clone(),
-            ))
+            .set_mouse_mode_lease_handle(true)
             .map_err(|error| error.message().to_owned())?
             .wait_handle()
             .map_err(|error| error.message().to_owned())?;
@@ -3202,12 +3225,20 @@ mod viewport_tests {
             }
             std::thread::yield_now();
         }
+        session
+            .set_mouse_mode_lease_handle(false)
+            .map_err(|error| error.message().to_owned())?
+            .wait_handle()
+            .map_err(|error| error.message().to_owned())?;
+        session
+            .set_mouse_mode_lease_handle(true)
+            .map_err(|error| error.message().to_owned())?
+            .wait_handle()
+            .map_err(|error| error.message().to_owned())?;
 
         output_hook.armed.store(true, Ordering::Release);
         let completion = session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
-                generation.clone(),
-            ))
+            .set_mouse_mode_lease_handle(false)
             .map_err(|error| error.message().to_owned())?;
         output_hook.entered.wait();
         let ready_message = b"SYTUI_1715_MOUSE_PTY_READY\n";
@@ -3277,7 +3308,7 @@ mod viewport_tests {
             if !output_hook.transcript().iter().any(|bytes| bytes == b"\x1b[?1006l") {
                 return Err(String::from("release command did not reach the physical writer"));
             }
-            if state.input_parser.route_generation() != generation.route() {
+            if state.input_parser.route_generation() != route_generation {
                 return Err(String::from("route advanced while mouse write held dispatch"));
             }
         }
@@ -3317,7 +3348,7 @@ mod viewport_tests {
                 || state.pending_work_bytes != 0
                 || state.in_flight != 0
                 || !state.work.is_empty()
-                || state.input_parser.route_generation() != generation.route()
+                || state.input_parser.route_generation() != route_generation
             {
                 return Err(String::from("terminal failure state was not published atomically"));
             }
