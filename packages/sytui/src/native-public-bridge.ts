@@ -394,6 +394,7 @@ export interface PublicNativeAppOptions<State> {
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
+  readonly forceNativeFullFrameAfterNextRoot: () => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
   const bridge = createPublicNativeBridge(
@@ -413,6 +414,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   );
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
+    forceNativeFullFrameAfterNextRoot: (): void => bridge.forceNativeFullFrameAfterNextRoot(),
     resize: (columns: number, rows: number): void => bridge.resize(columns, rows),
   });
 }
