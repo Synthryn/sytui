@@ -367,12 +367,9 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
   } = props;
   const scrollbarModel = normalizeScrollBar(scrollbar);
   const disabled = rest.style?.interaction?.disabled === true;
-  const row =
-    (controller !== undefined && !controllerDisposed(controller)
-      ? controller.snapshot.offset
-      : undefined) ??
-    scrollbarModel?.offset ??
-    offsetRow;
+  const controllerSnapshot =
+    controller !== undefined && !controllerDisposed(controller) ? controller.snapshot : undefined;
+  const row = controllerSnapshot?.offset ?? scrollbarModel?.offset ?? offsetRow;
   const routedBindings =
     bindings ?? scrollBindings(scrollCommandId, label, scrollbarModel !== undefined);
   return NativeScrollArea(
@@ -396,7 +393,9 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
       semantics: withRole(
         {
           ...rest.semantics,
-          value: rest.semantics?.value ?? scrollValue(nonNegativeOffset(row), scrollbarModel),
+          value:
+            rest.semantics?.value ??
+            scrollValue(nonNegativeOffset(row), scrollbarModel, controllerSnapshot?.itemCount),
         },
         "region",
         label,
@@ -452,9 +451,15 @@ function isScrollBarModel(value: ScrollBarModel | ScrollBarOptions): value is Sc
   );
 }
 
-function scrollValue(offset: number, scrollbar: ScrollBarModel | undefined): string {
-  if (scrollbar === undefined) return `row ${String(offset)}`;
-  return `row ${String(offset)} of ${String(scrollbar.contentSize)}`;
+function scrollValue(
+  offset: number,
+  scrollbar: ScrollBarModel | undefined,
+  contentSize?: number,
+): string {
+  const extent = contentSize ?? scrollbar?.contentSize;
+  return extent === undefined
+    ? `row ${String(offset)}`
+    : `row ${String(offset)} of ${String(extent)}`;
 }
 
 function controllerDisposed(controller: VirtualizationController): boolean {

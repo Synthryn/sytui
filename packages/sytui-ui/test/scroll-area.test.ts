@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { lowerSemanticTree } from "@sytui/jsx";
 import { createScrollBarModel, MAX_SCROLLBAR_TRACK, ScrollArea, Text } from "../src/index.ts";
+import { VirtualizationController } from "../../sytui-controllers/src/index.ts";
 
 type ProjectResult = ReturnType<typeof lowerSemanticTree>;
 
@@ -101,6 +102,31 @@ describe("ScrollBarModel", () => {
 });
 
 describe("ScrollArea", () => {
+  it("projects measured cell extent and anchored row from its controller", () => {
+    const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    expect(
+      controller.syncMeasuredGeometry({
+        contentRect: { height: 80 },
+        scrollExtent: { height: 180 },
+        scrollOffset: { rows: 55 },
+      }),
+    ).toMatchObject({ ok: true });
+    const scene = lowerSemanticTree(ScrollArea({ controller, children: Text({ text: "prose" }) }), {
+      sessionGeneration: 1n,
+      revision: 1n,
+      baseRevision: null,
+      viewport: { columns: 80, rows: 24 },
+    });
+
+    expect(requireScrollViewport(scene)).toMatchObject({
+      props: { offsetRow: 55 },
+      semantics: { value: "row 55 of 180" },
+    });
+    const binding = requireScrollBinding(scene);
+    expect(hasKeyboardRoute(binding.keyboardRoutes, "ArrowDown")).toBe(true);
+    expect(hasPointerRoute(binding.pointerRoutes, "scroll", null)).toBe(true);
+  });
+
   it("projects accessible scroll position and keyboard/mouse routes", () => {
     const scrollbar = createScrollBarModel({ contentSize: 100, viewportSize: 10, offset: 20 });
     const element = ScrollArea({

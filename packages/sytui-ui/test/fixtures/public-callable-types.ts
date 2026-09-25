@@ -14,6 +14,7 @@ import {
   Panel,
   ProcessView,
   Sheet,
+  ScrollArea,
   Slider,
   Spacer,
   TerminalSurface,
@@ -24,6 +25,7 @@ import {
   DocumentEditorController,
   MarkdownController,
   TranscriptController,
+  VirtualizationController,
   TooltipTimingController,
   createActionRegistry,
   dataGridColumnIdForAction,
@@ -67,6 +69,13 @@ const transcriptController = new TranscriptController({
   entries: [{ id: "turn-1", content: "ready", kind: "plain" }],
 });
 Transcript({ controller: transcriptController, columns: 80 });
+
+const proseScrollController = new VirtualizationController({
+  itemCount: 180,
+  viewportSize: 80,
+  offset: 55,
+});
+ScrollArea({ controller: proseScrollController, children: Text({ text: "prose" }) });
 
 const gridColumns: readonly DataGridColumnDefinition[] = [
   { id: "name", label: "Name", width: "content", resizable: true },

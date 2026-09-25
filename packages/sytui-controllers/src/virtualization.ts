@@ -33,6 +33,13 @@ export interface VirtualizationControllerOptions {
   readonly offset?: number;
 }
 
+/** Vertical cell geometry measured by a committed native scroll placement. */
+export interface VirtualizationMeasuredGeometry {
+  readonly contentRect: Readonly<{ readonly height: number }>;
+  readonly scrollExtent: Readonly<{ readonly height: number }>;
+  readonly scrollOffset: Readonly<{ readonly rows: number }>;
+}
+
 /** Additional boundary evidence returned by a scroll dispatch. */
 export interface VirtualizationDispatch extends ControllerDispatch<VirtualizationSnapshot> {
   /** Portion of a requested scroll delta consumed by this viewport. */
@@ -64,6 +71,51 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
       return success(this.snapshot);
     }
     return this.commit(this.nextVirtualState(offset, viewportSize));
+  }
+
+  /** Synchronize cell rows and the Rust-retained anchor from committed geometry. */
+  syncMeasuredGeometry(
+    geometry: VirtualizationMeasuredGeometry,
+  ): ControllerResult<VirtualizationSnapshot> {
+    const itemCount = geometry.scrollExtent.height;
+    const viewportSize = geometry.contentRect.height;
+    const requestedOffset = geometry.scrollOffset.rows;
+    if (!isFiniteInteger(itemCount) || itemCount < 0 || itemCount > MAX_CONTROLLER_ITEMS) {
+      return failure(
+        invalidInput(
+          "virtualization.measure",
+          String(itemCount),
+          "a bounded non-negative measured cell extent",
+        ),
+      );
+    }
+    if (!isSafePositiveInteger(viewportSize) || viewportSize > MAX_CONTROLLER_ITEMS) {
+      return failure(
+        invalidInput(
+          "virtualization.measure",
+          String(viewportSize),
+          "a bounded positive measured viewport height",
+        ),
+      );
+    }
+    if (!Number.isSafeInteger(requestedOffset) || requestedOffset < 0) {
+      return failure(
+        invalidInput(
+          "virtualization.measure",
+          String(requestedOffset),
+          "a bounded non-negative measured anchor row",
+        ),
+      );
+    }
+    const offset = clampOffset(requestedOffset, itemCount, viewportSize);
+    if (
+      itemCount === this.snapshot.itemCount &&
+      viewportSize === this.snapshot.viewportSize &&
+      offset === this.snapshot.offset
+    ) {
+      return success(this.snapshot);
+    }
+    return this.commit(this.nextVirtualState(offset, viewportSize, itemCount));
   }
 
   scrollTo(offset: number): ControllerResult<VirtualizationSnapshot> {
@@ -173,9 +225,13 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
     );
   }
 
-  private nextVirtualState(offset: number, viewportSize: number): VirtualizationSnapshot {
+  private nextVirtualState(
+    offset: number,
+    viewportSize: number,
+    itemCount = this.snapshot.itemCount,
+  ): VirtualizationSnapshot {
     return virtualSnapshot(
-      this.snapshot.itemCount,
+      itemCount,
       viewportSize,
       this.snapshot.overscan,
       offset,
