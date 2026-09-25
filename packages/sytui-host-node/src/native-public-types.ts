@@ -42,11 +42,9 @@ export interface NativeTerminalObservation {
   readonly headless: boolean;
 }
 
-/** One generation-fenced request for the Rust-owned physical mouse mode lease. */
+/** Change the mouse lease; native admission captures the current input generation. */
 export interface NativeMouseModeLeaseRequest {
   readonly operation: "acquire" | "release";
-  readonly sessionGeneration: string;
-  readonly routeGeneration: string;
 }
 
 export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
