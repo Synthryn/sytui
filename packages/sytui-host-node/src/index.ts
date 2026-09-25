@@ -372,6 +372,7 @@ export type {
   NativeGeometryScroll,
   NativeGeometrySize,
   NativeGeometryTarget,
+  NativeGeometryVisibleChildAnchor,
   NativeGeometryWitness,
   NativeInteractionGeometry,
   NativeInputDrain,

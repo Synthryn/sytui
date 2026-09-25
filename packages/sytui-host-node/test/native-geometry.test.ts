@@ -48,6 +48,78 @@ describe("native geometry validation", () => {
     });
   });
 
+  it("preserves the exact visible child target and rejects foreign anchors", () => {
+    const owner = {
+      node: "101",
+      generation: "2",
+      owner: null,
+      native_node: "11",
+      native_owner: null,
+      rect: { column: 0, row: 0, width: 20, height: 20 },
+      content_rect: { column: 0, row: 0, width: 20, height: 20 },
+      clipped_rect: null,
+      scroll_extent: { width: 20, height: 120 },
+      scroll_offset: { columns: 0, rows: 80 },
+      visible: true,
+      is_overlay: false,
+      z_index: 0,
+      source_order: 0,
+      visibleChildAnchor: {
+        child: { node: "202", generation: "3", nativeNode: "22" },
+        intraChildRow: 4,
+        viewportRow: 7,
+      },
+    };
+    const child = {
+      node: "202",
+      generation: "3",
+      owner: "101",
+      native_node: "22",
+      native_owner: "11",
+      rect: { column: 0, row: 0, width: 20, height: 10 },
+      content_rect: { column: 0, row: 0, width: 20, height: 10 },
+      clipped_rect: null,
+      scroll_extent: { width: 20, height: 10 },
+      scroll_offset: { columns: 0, rows: 0 },
+      visible: true,
+      is_overlay: false,
+      z_index: 0,
+      source_order: 1,
+    };
+    const parsed = parseNativeGeometry(geometry({ placements: [owner, child] }), "fixture", fail);
+
+    expect(parsed?.placements[0]?.visibleChildAnchor).toEqual({
+      child: { node: "202", generation: "3", nativeNode: "22" },
+      intraChildRow: 4,
+      viewportRow: 7,
+    });
+    expect(
+      parseNativeGeometry(
+        geometry({ placements: [{ ...owner, visible_child_anchor: null }] }),
+        "fixture",
+        fail,
+      )?.placements[0]?.visibleChildAnchor,
+    ).toBeNull();
+    expect(() =>
+      parseNativeGeometry(
+        geometry({
+          placements: [
+            {
+              ...owner,
+              visibleChildAnchor: {
+                ...owner.visibleChildAnchor,
+                child: { ...owner.visibleChildAnchor.child, nativeNode: "23" },
+              },
+            },
+            child,
+          ],
+        }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/stale native visible child anchor/u);
+  });
+
   it("bounds hit regions and active conditions before reading entries", () => {
     expect(() =>
       parseNativeGeometry(

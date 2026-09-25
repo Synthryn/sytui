@@ -56,6 +56,7 @@ export type {
   NativeGeometryScroll,
   NativeGeometrySize,
   NativeGeometryTarget,
+  NativeGeometryVisibleChildAnchor,
   NativeGeometryWitness,
   NativeInteractionGeometry,
 } from "./native-geometry.ts";
