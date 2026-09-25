@@ -28,7 +28,10 @@ export interface NativeFacadeMeasuredScrollContext {
   readonly artifacts: InputInteractionArtifactSnapshot | null;
   readonly forViewport: (viewport: UIViewport | null | undefined) => SytuiMeasuredScrollLookup;
   readonly recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void;
-  readonly acceptAppliedCommit: (commit: NativeAppliedCommit | null) => void;
+  readonly acceptedCommitCallbacks: Readonly<{
+    readonly onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => void;
+    readonly onAcceptedMotionCommit: (commit: NativeAppliedCommit) => void;
+  }>;
 }
 
 export function nativeFacadeMeasuredScrollIndex(
@@ -102,6 +105,50 @@ export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollC
   let artifacts: InputInteractionArtifactSnapshot | null = null;
   let publicTargetIds: ReadonlySet<string> = new Set();
   let index: NativeFacadeMeasuredScrollIndex | null = null;
+  let motionFence: Readonly<{
+    readonly sessionGeneration: string;
+    readonly transaction: string;
+  }> | null = null;
+  const acceptedCommitCallbacks = Object.freeze({
+    onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => {
+      if (commit === null) {
+        index = null;
+        return;
+      }
+      const nextIndex = nativeFacadeMeasuredScrollIndex(commit);
+      if (nextIndex === null) {
+        index = null;
+        return;
+      }
+      if (motionFence !== null) {
+        const newerSession = nextIndex.commit.sessionGeneration !== motionFence.sessionGeneration;
+        if (
+          !newerSession &&
+          compareNativeTransactions(nextIndex.commit.transaction, motionFence.transaction) !== 1
+        ) {
+          index = null;
+          return;
+        }
+        motionFence = null;
+      }
+      index = nextIndex;
+    },
+    onAcceptedMotionCommit: (commit: NativeAppliedCommit) => {
+      if (index !== null && index.commit.sessionGeneration === commit.sessionGeneration) {
+        const order = compareNativeTransactions(commit.transaction, index.commit.transaction);
+        if (order !== null && order <= 0) return;
+      }
+      if (motionFence !== null && motionFence.sessionGeneration === commit.sessionGeneration) {
+        const order = compareNativeTransactions(commit.transaction, motionFence.transaction);
+        if (order !== null && order <= 0) return;
+      }
+      motionFence = Object.freeze({
+        sessionGeneration: commit.sessionGeneration,
+        transaction: commit.transaction,
+      });
+      index = null;
+    },
+  });
   return Object.freeze({
     get artifacts(): InputInteractionArtifactSnapshot | null {
       return artifacts;
@@ -126,10 +173,18 @@ export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollC
       artifacts = nextArtifacts;
       publicTargetIds = new Set(nextArtifacts.targets.map((target) => target.nodeId.toString(10)));
     },
-    acceptAppliedCommit: (commit: NativeAppliedCommit | null) => {
-      index = nativeFacadeMeasuredScrollIndex(commit);
-    },
+    acceptedCommitCallbacks,
   });
+}
+
+function compareNativeTransactions(left: string, right: string): -1 | 0 | 1 | null {
+  try {
+    const leftValue = BigInt(left);
+    const rightValue = BigInt(right);
+    return leftValue === rightValue ? 0 : leftValue > rightValue ? 1 : -1;
+  } catch {
+    return null;
+  }
 }
 
 export interface NativeFacadeOutputContext {

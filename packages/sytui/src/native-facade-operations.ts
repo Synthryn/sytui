@@ -185,6 +185,7 @@ export class NativeFacadeOperations<State> {
       onNativeRootAborted: runtime.onNativeRootAborted,
       onNativeOutputCorrelation: runtime.onNativeOutputCorrelation,
       onAcceptedAppliedCommit: runtime.onAcceptedAppliedCommit,
+      onAcceptedMotionCommit: runtime.onAcceptedMotionCommit,
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
       resizeNativeInput: runtime.resizeNativeInput,

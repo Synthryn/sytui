@@ -107,6 +107,7 @@ interface NativeFacadeStartContext<State> {
   readonly clearRecoverableOutputFailure: () => void;
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
   readonly onAcceptedAppliedCommit: ((commit: NativeAppliedCommit | null) => void) | undefined;
+  readonly onAcceptedMotionCommit: ((commit: NativeAppliedCommit) => void) | undefined;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
@@ -292,6 +293,7 @@ function createNativeFacadeStartOrchestrator<State>(
         output: context.output,
         onNativeOutputCorrelation: context.onNativeOutputCorrelation,
         onAcceptedAppliedCommit: (commit) => context.onAcceptedAppliedCommit?.(commit),
+        onAcceptedMotionCommit: (commit) => context.onAcceptedMotionCommit?.(commit),
         onNativeRootAborted: context.onNativeRootAborted,
         cancelledCorrelations: context.cancelledCorrelations,
         disposed: context.isDisposed,

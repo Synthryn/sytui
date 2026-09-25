@@ -246,6 +246,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onAssembled: (assembled: NodeTerminalApp<State, PublicTypes.UIElement>) => void;
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
@@ -326,6 +327,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       textSelection: request.textSelection,
       nativeVectorGraphicsEvidence,
       onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
+      onAcceptedMotionCommit: request.onAcceptedMotionCommit,
     });
   } catch (cause: unknown) {
     try {

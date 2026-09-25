@@ -88,6 +88,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly output: NativeFacadeOutputQueue;
   readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit) => void;
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onNativeRootAborted?:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined;
@@ -580,6 +581,7 @@ function publishNativeCommitEvidence(
   cleanup: NativeCommitCleanup,
 ): void {
   if (options.kind === "motion") {
+    options.onAcceptedMotionCommit?.(applied);
     publishNativeMotionEvidence(options, authority);
     cleanup();
     clearRecoverableNativeOutputFailure(options);

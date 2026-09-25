@@ -633,7 +633,7 @@ function createSytuiAppInternal<State>(
       onInteractionApp: (app) => {
         interactionState.app = app;
       },
-      onAcceptedAppliedCommit: measured.acceptAppliedCommit,
+      ...measured.acceptedCommitCallbacks,
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
