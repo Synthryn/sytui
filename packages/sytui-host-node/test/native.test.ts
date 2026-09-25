@@ -37,8 +37,6 @@ import {
   assertNativeBuildProvenanceIdentity,
   NATIVE_PROVENANCE_SCHEMA,
 } from "../src/native-provenance.ts";
-import { nativeBindingHasConcreteOptionalFingerprints } from "../src/native-artifact-load-manifest.ts";
-import { nativeBindingFileFingerprints } from "../src/native-artifact-load-provenance.ts";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();
@@ -166,10 +164,8 @@ function hasOptionalCompatibilityProvenance(): boolean {
     join(PACKAGE_ROOT, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation),
     join(PACKAGE_ROOT, `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`),
   ];
-  const fingerprints = nativeBindingFileFingerprints(optionalPaths, optionalPaths);
-  return (
-    fingerprints !== null &&
-    nativeBindingHasConcreteOptionalFingerprints(fingerprints, optionalPaths)
+  return optionalPaths.every(
+    (path) => fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() === true,
   );
 }
 
