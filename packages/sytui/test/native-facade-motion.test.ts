@@ -18,6 +18,7 @@ import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytu
 import { Text, View, createElement, decodeSliceMutationBatch } from "@sytui/jsx";
 
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
+import { createNativeMeasuredScrollContext } from "../src/native-facade-context.ts";
 import {
   handleNativeFacadeCommitAcknowledged,
   flushPendingNativePublications,
@@ -49,7 +50,7 @@ function appliedMotionCommit(
     },
     placements: [
       {
-        node: "native-1",
+        node: "1",
         generation: "1",
         owner: null,
         nativeNode: "native-1",
@@ -128,6 +129,8 @@ async function acknowledgeFacadeCommit(options: {
   readonly pendingPublications?: NativeFacadePendingPublication[];
   readonly kind: "motion" | "reconciliation";
   readonly disposed?: boolean;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
 }): Promise<void> {
   const pendingPublications = options.pendingPublications ?? [];
   const currentArtifacts =
@@ -152,6 +155,8 @@ async function acknowledgeFacadeCommit(options: {
       remember: () => undefined,
     },
     onNativeOutputCorrelation: undefined,
+    onAcceptedAppliedCommit: options.onAcceptedAppliedCommit,
+    onAcceptedMotionCommit: options.onAcceptedMotionCommit,
     disposed: () => options.disposed === true,
     failure: () => null,
     currentArtifacts,
@@ -550,6 +555,13 @@ describe("native facade motion integration", () => {
   it("defers applied motion evidence until its matching semantic commit", async () => {
     const fixture = interactionFixture();
     const context = motionContext();
+    const measuredContext = createNativeMeasuredScrollContext();
+    measuredContext.recordArtifacts(fixture.artifacts);
+    measuredContext.acceptedCommitCallbacks.onAcceptedAppliedCommit(
+      appliedMotionCommit("1", context, 0, 0),
+    );
+    const staleLookup = measuredContext.forViewport({ columns: 80, rows: 24 });
+    expect(staleLookup("1")).not.toBeNull();
     const pendingCommits = new Map<string, NativeFacadePendingCommit>([
       ["1", { bytes: Uint8Array.of(9), context, artifacts: fixture.artifacts }],
     ]);
@@ -565,7 +577,10 @@ describe("native facade motion integration", () => {
       pendingCommits,
       pendingPublications,
       kind: "motion",
+      onAcceptedMotionCommit: measuredContext.acceptedCommitCallbacks.onAcceptedMotionCommit,
     });
+    expect(staleLookup("1")).toBeNull();
+    expect(measuredContext.forViewport({ columns: 80, rows: 24 })("1")).toBeNull();
     expect(pendingPublications).toHaveLength(1);
     expect(fixture.routeBridge.evidenceRevision).toBeNull();
 
@@ -580,7 +595,9 @@ describe("native facade motion integration", () => {
       pendingCommits,
       pendingPublications,
       kind: "reconciliation",
+      onAcceptedAppliedCommit: measuredContext.acceptedCommitCallbacks.onAcceptedAppliedCommit,
     });
+    expect(measuredContext.forViewport({ columns: 80, rows: 24 })("1")).toBeNull();
     expect(fixture.routeBridge.evidenceRevision).toBe("1");
 
     flushPendingNativePublications(
@@ -604,6 +621,25 @@ describe("native facade motion integration", () => {
       [admission("1", "2")],
     );
     expect(routed[0]).toMatchObject({ ok: true, value: { targetId: 1n } });
+
+    const nextPending = new Map<string, NativeFacadePendingCommit>([
+      ["3", { bytes: Uint8Array.of(3), context, artifacts: fixture.artifacts }],
+    ]);
+    await acknowledgeFacadeCommit({
+      acknowledgement: { accepted: true, transaction: "3" },
+      applied: appliedMotionCommit("3", context, 0, 0),
+      context,
+      interaction: fixture.interaction,
+      routeBridge: fixture.routeBridge,
+      artifacts: fixture.artifacts,
+      pendingCommits: nextPending,
+      kind: "reconciliation",
+      onAcceptedAppliedCommit: measuredContext.acceptedCommitCallbacks.onAcceptedAppliedCommit,
+    });
+    expect(measuredContext.forViewport({ columns: 80, rows: 24 })("1")).toMatchObject({
+      commit: { transaction: "3" },
+      target: { node: "1" },
+    });
 
     fixture.routeBridge.close();
     await fixture.routeBridge.whenClosed();

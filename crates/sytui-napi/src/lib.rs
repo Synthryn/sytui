@@ -9,6 +9,7 @@ use napi_derive::napi;
 
 use sytui_native_session as core;
 
+pub use core::NativeGeometryVisibleChildAnchor;
 #[cfg(target_os = "linux")]
 pub use core::NativeSealedExecutable;
 pub use core::{
@@ -163,7 +164,8 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
 
 mod session;
 pub use session::{
-    NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeSession, NativeVectorGraphicsEvidence,
+    NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeMouseModeRestoreStatus, NativeSession,
+    NativeVectorGraphicsEvidence,
 };
 
 fn native_output_chunk(chunk: core::NativeOutputChunkData) -> NativeOutputChunk {

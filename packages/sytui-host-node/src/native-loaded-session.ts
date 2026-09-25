@@ -117,6 +117,7 @@ export function installNativeLoadedSessionMethods(
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
   installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);
+  installNativeLoadedMouseModeRestoreStatusMethod(target, handle, receiverGuard);
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
       value: function (this: unknown) {
@@ -173,6 +174,21 @@ function installNativeLoadedMouseModeLeaseMethod(
     ) {
       receiverGuard(this);
       return handle.setMouseModeLease?.(request);
+    },
+  });
+}
+
+function installNativeLoadedMouseModeRestoreStatusMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  const mouseModeRestoreStatus = handle.mouseModeRestoreStatus;
+  if (mouseModeRestoreStatus === undefined) return;
+  defineProperty(target, "mouseModeRestoreStatus", {
+    value: function (this: unknown) {
+      receiverGuard(this);
+      return mouseModeRestoreStatus.call(handle);
     },
   });
 }

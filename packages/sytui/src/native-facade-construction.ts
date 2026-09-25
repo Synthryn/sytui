@@ -55,6 +55,8 @@ export class NativeFacadeRuntime<State> {
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
   readonly nativeOutputOwnership: "host" | "native";
+  readonly onAcceptedAppliedCommit: NativeFacadeBridgeOptions<State>["onAcceptedAppliedCommit"];
+  readonly onAcceptedMotionCommit: NativeFacadeBridgeOptions<State>["onAcceptedMotionCommit"];
   readonly onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly onSessionLeaseFailure: (() => void) | undefined;
   outputContext: ReturnType<typeof nativeOutputContext>;
@@ -144,6 +146,8 @@ export class NativeFacadeRuntime<State> {
     this.sessionFactory = options.sessionFactory ?? createNativeSession;
     this.sessionOwnership = options.sessionOwnership ?? "app";
     this.nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
+    this.onAcceptedAppliedCommit = options.onAcceptedAppliedCommit;
+    this.onAcceptedMotionCommit = options.onAcceptedMotionCommit;
     this.onSessionLease = options.onSessionLease;
     this.onSessionLeaseFailure = options.onSessionLeaseFailure;
     this.outputContext = nativeOutputContext(options);

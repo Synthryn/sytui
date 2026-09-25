@@ -10,6 +10,7 @@ import type {
   SytuiSourceChangeKind,
   UIElement,
 } from "./public-types.ts";
+import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
 import {
   dispatchInputController,
   normalizeInputBindings,
@@ -612,6 +613,10 @@ function controllerIsReadOnly(controller: SytuiInputAttachmentController): boole
 export function createInputAwareSource<State>(
   source: AppSource<State>,
   manager: SytuiInputAttachmentManager,
+  measuredScrollFor?: (viewport: {
+    readonly columns: number;
+    readonly rows: number;
+  }) => SytuiMeasuredScrollLookup,
 ): AppSource<State> {
   let disposed = false;
   const listeners = new Set<() => void>();
@@ -635,8 +640,18 @@ export function createInputAwareSource<State>(
   };
   return Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
-    render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]): UIElement =>
-      source.render(state, context),
+    render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]): UIElement => {
+      if (context === undefined || measuredScrollFor === undefined) {
+        return source.render(state, context);
+      }
+      return source.render(
+        state,
+        Object.freeze({
+          ...context,
+          measuredScrollFor: measuredScrollFor(context.viewport),
+        }),
+      );
+    },
     whenIdle: (): Promise<void> => source.whenIdle?.call(source) ?? Promise.resolve(),
     invalidate: (change?: SytuiSourceChange | SytuiSourceChangeKind): void => {
       if (disposed) return;

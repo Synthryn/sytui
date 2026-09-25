@@ -47,6 +47,9 @@ export interface NativeMouseModeLeaseRequest {
   readonly operation: "acquire" | "release";
 }
 
+/** Native evidence that mouse reporting was restored; `Unknown` needs a caller-owned remedy. */
+export type NativeMouseModeRestoreStatus = "ConfirmedRestored" | "Unknown";
+
 export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
 export type NativeOutputProfile =
   | Readonly<{ readonly kind: "plain" }>
@@ -332,6 +335,8 @@ export interface NativeSessionHandle {
   ) => boolean;
   /** Resolves only after the native worker writes and flushes the lease command. */
   readonly setMouseModeLease?: (request: NativeMouseModeLeaseRequest) => Promise<void>;
+  /** Reads native worker restoration evidence; disposal success is not restoration proof. */
+  readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
   /** Read current native vector graphics evidence for the bound host route; null means unknown. */
   readonly nativeVectorGraphicsEvidence?: () => Readonly<{
     readonly route: string;

@@ -5,17 +5,45 @@ use sytui_terminal::{
 };
 
 use super::{
-    KittyGraphicsCleanup, NativeTerminal, NativeTerminalBackend, PHYSICAL_WRITE_RETRY_DEADLINE_MS,
+    KittyGraphicsCleanup, NativeMouseModeRestoreStatus, NativeTerminal, NativeTerminalBackend,
+    PHYSICAL_WRITE_RETRY_DEADLINE_MS,
 };
 use crate::{BindingError, BindingResult};
 
 impl NativeTerminal {
+    fn transfer_session_restoration_to_owner(&mut self) {
+        match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.transfer_restore_ownership_to_external_owner();
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.transfer_restore_ownership_to_external_owner();
+            }
+        }
+    }
+
     #[cfg(test)]
     pub(crate) fn fail_next_mouse_mode_release(&mut self) {
         self.fail_mouse_mode_release_once = true;
     }
 
     pub(crate) fn set_mouse_mode_lease(&mut self, enabled: bool) -> BindingResult<()> {
+        self.set_mouse_mode_lease_with_confirmation(enabled, true)
+    }
+
+    fn set_mouse_mode_lease_with_confirmation(
+        &mut self,
+        enabled: bool,
+        confirm_release: bool,
+    ) -> BindingResult<()> {
+        if !enabled && self.restoration_owner.mouse_restore_failed() {
+            return Err(BindingError::invalid_state("native mouse mode restoration is unknown"));
+        }
+        if enabled {
+            self.restoration_owner.begin_mouse_mode_acquire();
+        } else {
+            self.restoration_owner.begin_mouse_mode_release();
+        }
         #[cfg(test)]
         if !enabled && std::mem::take(&mut self.fail_mouse_mode_release_once) {
             return Err(BindingError::invalid_state("injected mouse mode release failure"));
@@ -23,21 +51,62 @@ impl NativeTerminal {
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 if !enabled && !session.is_active() {
+                    self.restoration_owner.record_mouse_disable_success();
+                    if confirm_release {
+                        self.restoration_owner.record_mouse_mode_restore_status(
+                            NativeMouseModeRestoreStatus::ConfirmedRestored,
+                        );
+                    }
                     return Ok(());
                 }
-                let result = if enabled {
-                    session.acquire_mouse_mode_lease()
+                if enabled {
+                    let result = session.acquire_mouse_mode_lease();
+                    result.map_err(|error| {
+                        BindingError::invalid_state(format!(
+                            "native mouse mode lease failed: {error}"
+                        ))
+                    })
                 } else {
-                    session.release_mouse_mode_lease()
-                };
-                result.map_err(|error| {
-                    BindingError::invalid_state(format!("native mouse mode lease failed: {error}"))
-                })
+                    match session.release_mouse_mode_lease() {
+                        Ok(()) => {
+                            self.restoration_owner.record_mouse_disable_success();
+                            if confirm_release {
+                                self.restoration_owner.record_mouse_mode_restore_status(
+                                    NativeMouseModeRestoreStatus::ConfirmedRestored,
+                                );
+                            }
+                            Ok(())
+                        }
+                        Err(error) => {
+                            self.restoration_owner.record_mouse_recovery_attempt();
+                            let recovery = session.release_mouse_mode_lease();
+                            if recovery.is_ok() {
+                                self.restoration_owner.record_mouse_disable_success();
+                            }
+                            if recovery.is_ok() && confirm_release {
+                                self.restoration_owner.record_mouse_mode_restore_status(
+                                    NativeMouseModeRestoreStatus::ConfirmedRestored,
+                                );
+                            }
+                            Err(BindingError::invalid_state(format!(
+                                "native mouse mode lease failed: {error}"
+                            )))
+                        }
+                    }
+                }
             }
             NativeTerminalBackend::Injected { .. } if enabled => Err(BindingError::invalid_state(
                 "native mouse mode lease requires a physical terminal",
             )),
-            NativeTerminalBackend::Injected { .. } => Ok(()),
+            NativeTerminalBackend::Injected { .. } => {
+                self.restoration_owner.record_mouse_disable_success();
+                if confirm_release {
+                    self.restoration_owner.record_mouse_mode_restore_status(
+                        NativeMouseModeRestoreStatus::ConfirmedRestored,
+                    );
+                }
+                Ok(())
+            }
         }
     }
 
@@ -186,6 +255,10 @@ impl NativeTerminal {
     }
 
     pub(crate) fn close(&mut self) -> BindingResult<()> {
+        if self.restoration_owner.mouse_restore_failed() {
+            self.transfer_session_restoration_to_owner();
+            return Err(BindingError::invalid_state("native mouse mode restoration is unknown"));
+        }
         self.graphics_evidence_closed = true;
         self.host_route_witness = None;
         self.trusted_graphics = None;
@@ -217,28 +290,37 @@ impl NativeTerminal {
                 }
             }
         }
-        // Session close must run even when this explicit release fails.
-        let mouse_release = self.set_mouse_mode_lease(false);
-        let terminal_restore = match &mut self.backend {
-            NativeTerminalBackend::Physical { session, .. } => session
-                .close()
-                .map_err(|error| {
-                    BindingError::internal(format!(
-                        "native physical terminal restore failed: {error}"
-                    ))
-                })
-                .map(|_| ()),
-            NativeTerminalBackend::Injected { session, io, platform } => (|| {
-                session.close().map_err(|error| {
-                    BindingError::internal(format!(
-                        "injected native terminal restore failed: {error}"
-                    ))
-                })?;
-                io.close()?;
-                platform.close()?;
-                Ok(())
-            })(),
+        // Hand raw/alternate restoration back to the shared owner if one retry failed.
+        let mouse_release = self.set_mouse_mode_lease_with_confirmation(false, false);
+        let terminal_restore = if self.restoration_owner.mouse_restore_failed() {
+            self.transfer_session_restoration_to_owner();
+            Err(BindingError::invalid_state("native mouse mode restoration is unknown"))
+        } else {
+            match &mut self.backend {
+                NativeTerminalBackend::Physical { session, .. } => session
+                    .close()
+                    .map_err(|error| {
+                        BindingError::internal(format!(
+                            "native physical terminal restore failed: {error}"
+                        ))
+                    })
+                    .map(|_| ()),
+                NativeTerminalBackend::Injected { session, io, platform } => (|| {
+                    session.close().map_err(|error| {
+                        BindingError::internal(format!(
+                            "injected native terminal restore failed: {error}"
+                        ))
+                    })?;
+                    io.close()?;
+                    platform.close()?;
+                    Ok(())
+                })(),
+            }
         };
+        if terminal_restore.is_ok() {
+            self.restoration_owner
+                .record_mouse_mode_restore_status(NativeMouseModeRestoreStatus::ConfirmedRestored);
+        }
         match (mouse_release, terminal_restore) {
             (Ok(()), result) => result,
             (Err(_), Ok(())) => Ok(()),

@@ -317,7 +317,8 @@ mod tests {
     use super::*;
     use sytui_native_session::{
         NativeAnsiSpan, NativeFrameCell, NativeGeometryHitRegion, NativeGeometryPlacement,
-        NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget, NativeGeometryWitness,
+        NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget,
+        NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
     };
     use sytui_protocol::{
         BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -694,7 +695,34 @@ mod tests {
             source_order: 0,
             backdrop: false,
             modal_scope: None,
+            visible_child_anchor: None,
         }
+    }
+
+    #[test]
+    fn native_geometry_json_preserves_visible_child_anchor_identity_and_offsets() {
+        let mut placement = witness_placement();
+        placement.visible_child_anchor = Some(NativeGeometryVisibleChildAnchor {
+            child: NativeGeometryTarget {
+                node: String::from("42"),
+                generation: String::from("5"),
+                native_node: String::from("9"),
+            },
+            intra_child_row: 3,
+            viewport_row: 7,
+        });
+
+        let value = placement_json(&placement);
+        assert_eq!(
+            value["visibleChildAnchor"],
+            json!({
+                "child": { "node": "42", "generation": "5", "nativeNode": "9" },
+                "intraChildRow": 3,
+                "viewportRow": 7,
+            })
+        );
+        placement.visible_child_anchor = None;
+        assert_eq!(placement_json(&placement)["visibleChildAnchor"], Value::Null);
     }
 
     fn witness_hit_region() -> NativeGeometryHitRegion {

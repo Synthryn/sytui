@@ -1,24 +1,26 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use sytui_engine::{LayoutPlacement, LayoutRect, LayoutResult};
+use sytui_engine::{LayoutPlacement, LayoutRect, LayoutResult, LayoutVisibleChildAnchor};
 
 use crate::error::{BindingError, BindingResult};
 
 use super::super::{
     NativeGeometryHitRegion, NativeGeometryPlacement, NativeGeometryRect, NativeGeometryScroll,
-    NativeGeometrySize, NativeGeometryTarget, NativeGeometryWitness, NativeInteractionGeometry,
-    TargetBinding,
+    NativeGeometrySize, NativeGeometryTarget, NativeGeometryVisibleChildAnchor,
+    NativeGeometryWitness, NativeInteractionGeometry, TargetBinding,
 };
 
 impl NativeInteractionGeometry {
     pub(crate) fn from_layout(
         layout: &LayoutResult,
+        scroll_anchors: &[LayoutVisibleChildAnchor],
         transaction: u64,
         session_generation: u64,
         scene_revision: u64,
         root_epoch: u64,
         backdrop_ids: &BTreeSet<u64>,
     ) -> BindingResult<Self> {
+        let mut visible_anchors = visible_scroll_anchors_by_owner(layout, scroll_anchors)?;
         let modal_scopes = derive_modal_scopes(&layout.placements, backdrop_ids)?;
         let placements = layout
             .placements
@@ -29,6 +31,7 @@ impl NativeInteractionGeometry {
                     backdrop_ids,
                     &modal_scopes,
                     &layout.placements,
+                    visible_anchors.remove(&(placement.id, placement.generation)),
                 )
             })
             .collect::<BindingResult<Vec<_>>>()?;
@@ -82,6 +85,69 @@ impl NativeInteractionGeometry {
             && self.witness.columns == u32::from(columns)
             && self.witness.rows == u32::from(rows)
     }
+}
+
+fn visible_scroll_anchors_by_owner(
+    layout: &LayoutResult,
+    anchors: &[LayoutVisibleChildAnchor],
+) -> BindingResult<BTreeMap<(u64, u64), NativeGeometryVisibleChildAnchor>> {
+    if anchors.is_empty() {
+        return Ok(BTreeMap::new());
+    }
+    if anchors.len() > layout.placements.len() {
+        return Err(BindingError::invalid_input(
+            "native visible scroll anchor count exceeds retained placements",
+        ));
+    }
+    let placements_by_id = layout
+        .placements
+        .iter()
+        .filter(|placement| !placement.is_overlay)
+        .map(|placement| (placement.id, placement))
+        .collect::<BTreeMap<_, _>>();
+    let mut visible_anchors = BTreeMap::new();
+    for anchor in anchors {
+        let owner = placements_by_id
+            .get(&anchor.owner_id)
+            .copied()
+            .filter(|placement| placement.generation == anchor.owner_generation)
+            .ok_or_else(|| {
+                BindingError::invalid_input("native visible scroll anchor owner is stale")
+            })?;
+        let child = placements_by_id
+            .get(&anchor.child_id)
+            .copied()
+            .filter(|placement| placement.generation == anchor.child_generation)
+            .ok_or_else(|| {
+                BindingError::invalid_input("native visible scroll anchor child is stale")
+            })?;
+        if !owner.scroll_axes.rows
+            || child.owner_id != Some(owner.id)
+            || !child.visible
+            || child.rect.height == 0
+            || anchor.intra_child_row >= child.rect.height
+            || anchor.viewport_row >= owner.content_rect.height
+        {
+            return Err(BindingError::invalid_input(
+                "native visible scroll anchor does not match committed geometry",
+            ));
+        }
+        let visible_anchor = NativeGeometryVisibleChildAnchor {
+            child: NativeGeometryTarget {
+                node: child.id.to_string(),
+                generation: child.generation.to_string(),
+                native_node: child.id.to_string(),
+            },
+            intra_child_row: anchor.intra_child_row,
+            viewport_row: anchor.viewport_row,
+        };
+        if visible_anchors.insert((owner.id, owner.generation), visible_anchor).is_some() {
+            return Err(BindingError::invalid_input(
+                "native scroll owner has duplicate visible child anchors",
+            ));
+        }
+    }
+    Ok(visible_anchors)
 }
 
 fn target_bindings_by_native(
@@ -184,6 +250,13 @@ fn bound_placements(
                     .modal_scope
                     .as_ref()
                     .map(|scope| bound_geometry_target(scope, by_native)),
+                visible_child_anchor: placement.visible_child_anchor.as_ref().map(|anchor| {
+                    NativeGeometryVisibleChildAnchor {
+                        child: bound_geometry_target(&anchor.child, by_native),
+                        intra_child_row: anchor.intra_child_row,
+                        viewport_row: anchor.viewport_row,
+                    }
+                }),
             })
         })
         .collect()
@@ -296,6 +369,7 @@ fn native_geometry_placement(
     backdrop_ids: &BTreeSet<u64>,
     modal_scopes: &BTreeMap<u64, u64>,
     placements: &[LayoutPlacement],
+    visible_child_anchor: Option<NativeGeometryVisibleChildAnchor>,
 ) -> BindingResult<NativeGeometryPlacement> {
     let modal_scope = modal_scopes
         .get(&placement.id)
@@ -326,6 +400,7 @@ fn native_geometry_placement(
         })?,
         backdrop: backdrop_ids.contains(&placement.id),
         modal_scope,
+        visible_child_anchor,
     })
 }
 

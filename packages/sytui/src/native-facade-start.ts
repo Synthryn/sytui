@@ -1,6 +1,7 @@
 import {
   type InputInteractionHost,
   type NativeCommitEvidence,
+  type NativeAppliedCommit,
   type NativeInteractionRouteBridge,
   type NativeOrchestrator,
   type NativeOrchestratorSource,
@@ -105,6 +106,8 @@ interface NativeFacadeStartContext<State> {
   readonly recoverableOutputFailure: () => unknown;
   readonly clearRecoverableOutputFailure: () => void;
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
+  readonly onAcceptedAppliedCommit: ((commit: NativeAppliedCommit | null) => void) | undefined;
+  readonly onAcceptedMotionCommit: ((commit: NativeAppliedCommit) => void) | undefined;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
   readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
@@ -366,6 +369,8 @@ function createNativeFacadeStartOrchestrator<State>(
         pendingCommits: context.pendingCommits,
         output: context.output,
         onNativeOutputCorrelation: context.onNativeOutputCorrelation,
+        onAcceptedAppliedCommit: (commit) => context.onAcceptedAppliedCommit?.(commit),
+        onAcceptedMotionCommit: (commit) => context.onAcceptedMotionCommit?.(commit),
         onNativeRootAborted: context.onNativeRootAborted,
         cancelledCorrelations: context.cancelledCorrelations,
         disposed: context.isDisposed,

@@ -24,6 +24,7 @@ export type {
   NativeInputRecord,
   NativeInputTarget,
   NativeHitTestReceipt,
+  NativeMouseModeRestoreStatus,
   NativeLoaderOptions,
   NativeOutputChunk,
   NativeOutputProfile,
@@ -56,6 +57,7 @@ export type {
   NativeGeometryScroll,
   NativeGeometrySize,
   NativeGeometryTarget,
+  NativeGeometryVisibleChildAnchor,
   NativeGeometryWitness,
   NativeInteractionGeometry,
 } from "./native-geometry.ts";

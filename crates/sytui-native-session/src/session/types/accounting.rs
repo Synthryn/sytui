@@ -258,6 +258,9 @@ pub(crate) fn native_geometry_placement_resident_bytes(
     if let Some(modal_scope) = placement.modal_scope.as_ref() {
         add_resident_bytes(&mut total, native_geometry_target_resident_bytes(modal_scope)?)?;
     }
+    if let Some(anchor) = placement.visible_child_anchor.as_ref() {
+        add_resident_bytes(&mut total, native_geometry_target_resident_bytes(&anchor.child)?)?;
+    }
     Ok(total)
 }
 

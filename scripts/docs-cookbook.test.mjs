@@ -539,85 +539,85 @@ function executeWebsiteChatRecipe(scratch) {
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
-function requireCommand(result, commandId, commandTargets, inputRoute) {
+function requireCommand(result, commandId, inputRoute) {
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error("input route failed for " + commandId);
-  const command = result.value.command;
-  assert.ok(command !== null, "input route did not produce a command");
-  assert.equal(command.inputRoute, inputRoute);
-  assert.notEqual(command.actionId, null);
-  assert.notEqual(command.targetId, null);
-  const target = commandTargets.find((candidate) => candidate.commandId === command.commandId);
-  assert.ok(target !== undefined, "command target was not published");
-  assert.equal(target.semanticCommandId, commandId);
-  assert.equal(target.actionId.toString(), command.actionId);
-  assert.equal(target.nodeId.toString(), command.targetId.toString());
+  assert.equal(result.value.command?.commandId, commandId);
+  assert.equal(result.value.command?.inputRoute, inputRoute);
 }
+const activate = async (renderer, name, commandId) =>
+  requireCommand(
+    await renderer.user.clickTarget(renderer.screen.getByRole("button", { name })),
+    commandId,
+    "pointer",
+  );
 
-for (const columns of [120, 40]) {
-  const seen = [];
-  const renderer = createComponentTestRenderer(WebsiteChat({ columns }), {
-    actions: {
-      "chat.context.toggle": () => seen.push("chat.context.toggle"),
-      "chat.send": () => seen.push("chat.send"),
-    },
-    viewport: { columns, rows: 24 },
+for (const columns of [120, 80, 40, 20]) {
+  history.product = makeHistory("product");
+  history.support = makeHistory("support");
+  CHAT_ACTIONS["chat.thread.product"]();
+  const renderContext = { viewport: { columns, rows: 24 } };
+  const view = () => chatSource.render(chatSource.getSnapshot(), renderContext);
+  const renderer = createComponentTestRenderer(view(), {
+    actions: CHAT_ACTIONS,
+    viewport: renderContext.viewport,
   });
   try {
-    assert.equal(renderer.output.frame.columns, columns);
-    assert.equal(renderer.output.frame.rows, 24);
-    assert.equal(
-      renderer.output.accessibility.nodes.some((node) => node.name === "messages"),
-      true,
-    );
-    assert.equal(
-      renderer.output.accessibility.nodes.some((node) => node.name === "message composer"),
-      true,
-    );
+    assert.deepEqual([renderer.output.frame.columns, renderer.output.frame.rows], [columns, 24]);
+    assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "messages"));
+    assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "message composer"));
 
-    const contextButton = renderer.screen.getByRole("button", { name: "toggle context" });
-    const contextPointer = await renderer.user.clickTarget(contextButton);
-    requireCommand(
-      contextPointer,
-      "chat.context.toggle",
-      renderer.output.interaction.commandTargets,
-      "pointer",
+    await activate(renderer, "Support thread", "chat.thread.support");
+    renderer.rerender(view());
+    assert.match(renderer.screen.captureText(), /Support[\s\S]*guide note/u);
+    const historyChildren = chatSource.getSnapshot().messages;
+    const tailOffset = timeline.snapshot.offset;
+    await activate(renderer, "older messages", "chat.timeline.older");
+    assert.equal(timeline.snapshot.offset, tailOffset - timeline.snapshot.viewportSize);
+    requireCommand(await renderer.user.keyboard("o"), "chat.timeline.older", "keyboard");
+    assert.equal(timeline.snapshot.offset, tailOffset - 2 * timeline.snapshot.viewportSize);
+    assert.equal(chatSource.getSnapshot().messages, historyChildren);
+    assert.equal(chatSource.getSnapshot().followTail, false);
+    await activate(renderer, "latest messages", "chat.timeline.latest");
+    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
+    assert.deepEqual(
+      chatSource.getSnapshot().messages.map((message) => message.id),
+      historyChildren.map((message) => message.id),
     );
-    const contextKeyboard = await renderer.user.keyboard("Control+K");
+    requireCommand(await renderer.user.keyboard("n"), "chat.timeline.latest", "keyboard");
+    assert.equal(chatSource.getSnapshot().followTail, true);
+
+    const timelineRegion = renderer.screen.getByRole("region", { name: "messages" });
+    assert.equal((await renderer.user.clickTarget(timelineRegion)).ok, true);
     requireCommand(
-      contextKeyboard,
-      "chat.context.toggle",
-      renderer.output.interaction.commandTargets,
+      await renderer.user.keyboard("End"),
+      "virtualization.scroll",
       "keyboard",
     );
-
-    const composerInput = renderer.screen.getByRole("textbox", {
-      name: "message composer input",
+    const tailId = 30_000 + columns;
+    appendChatMessage("support", { id: tailId, role: "assistant", content: "new reply" });
+    renderer.rerender(view());
+    assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, tailId);
+    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
+    const bounds = timelineRegion.node?.bounds;
+    assert.ok(bounds !== null && bounds !== undefined, "timeline has visible cell bounds");
+    const wheel = await renderer.user.pointer({
+      action: "wheel",
+      column: bounds.column,
+      row: bounds.row,
+      delta: -1,
     });
-    const focused = await renderer.user.clickTarget(composerInput);
-    assert.equal(focused.ok, true);
-    const sendKeyboard = await renderer.user.keyboard("Control+Enter");
-    requireCommand(
-      sendKeyboard,
-      "chat.send",
-      renderer.output.interaction.commandTargets,
-      "keyboard",
-    );
-
-    const sendButton = renderer.screen.getByRole("button", { name: "send" });
-    const sendPointer = await renderer.user.clickTarget(sendButton);
-    requireCommand(
-      sendPointer,
-      "chat.send",
-      renderer.output.interaction.commandTargets,
-      "pointer",
-    );
-    assert.deepEqual(seen, [
-      "chat.context.toggle",
-      "chat.context.toggle",
-      "chat.send",
-      "chat.send",
-    ]);
+    requireCommand(wheel, "virtualization.scroll", "pointer");
+    assert.equal(chatSource.getSnapshot().followTail, false);
+    const parkedMessages = chatSource.getSnapshot().messages;
+    const pendingId = 31_000 + columns;
+    appendChatMessage("support", { id: pendingId, role: "assistant", content: "later reply" });
+    assert.equal(chatSource.getSnapshot().messages, parkedMessages);
+    assert.equal(chatSource.getSnapshot().pending, 1);
+    renderer.rerender(view());
+    await activate(renderer, "new messages 1", "chat.timeline.latest");
+    assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, pendingId);
+    assert.equal(chatSource.getSnapshot().pending, 0);
   } finally {
     const disposed = renderer.dispose();
     assert.equal(disposed.ok, true);

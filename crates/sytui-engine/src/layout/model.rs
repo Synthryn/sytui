@@ -270,6 +270,26 @@ pub struct LayoutScrollIntent {
     pub generation: u64,
 }
 
+/// One visible direct-child anchor emitted by a committed scroll layout.
+///
+/// The child identity is stable for one retained generation. Row offsets are
+/// relative to the child border box and the owner's content viewport.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LayoutVisibleChildAnchor {
+    /// Stable identity of the scroll owner.
+    pub owner_id: u64,
+    /// Generation paired with the scroll owner identity.
+    pub owner_generation: u64,
+    /// Stable identity of the visible direct child.
+    pub child_id: u64,
+    /// Generation paired with the child identity.
+    pub child_generation: u64,
+    /// First retained child row visible in the owner's viewport.
+    pub intra_child_row: u32,
+    /// Row within the owner's content viewport occupied by the anchor.
+    pub viewport_row: u32,
+}
+
 impl LayoutScrollIntent {
     /// Construct a generation-keyed scroll intent.
     pub const fn new(node_id: u64, generation: u64) -> Self {

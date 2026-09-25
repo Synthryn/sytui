@@ -18,6 +18,8 @@ export interface VirtualizationSnapshot extends ControllerSnapshot {
   readonly viewportSize: number;
   readonly overscan: number;
   readonly offset: number;
+  /** Generation-bound direct child and row offsets from the latest native measurement. */
+  readonly visibleChildAnchor: VirtualizationVisibleChildAnchor | null;
   /** Largest logical offset admitted by the current item and viewport extents. */
   readonly maxOffset: number;
   readonly start: number;
@@ -38,6 +40,13 @@ export interface VirtualizationMeasuredTarget {
   readonly node: string;
   readonly generation: string;
   readonly nativeNode: string;
+}
+
+/** Visible direct-child position measured for a scroll owner in one native commit. */
+export interface VirtualizationVisibleChildAnchor {
+  readonly child: VirtualizationMeasuredTarget;
+  readonly intraChildRow: number;
+  readonly viewportRow: number;
 }
 
 /** Public applied-commit fields needed to consume Rust-measured scroll geometry. */
@@ -61,9 +70,15 @@ export interface VirtualizationMeasuredCommit {
       readonly node: string;
       readonly generation: string;
       readonly nativeNode: string;
-      readonly contentRect: Readonly<{ readonly height: number }>;
+      readonly owner?: string | null;
+      readonly nativeOwner?: string | null;
+      readonly visible?: boolean;
+      readonly isOverlay?: boolean;
+      readonly rect?: Readonly<{ readonly row?: number; readonly height: number }>;
+      readonly contentRect: Readonly<{ readonly row?: number; readonly height: number }>;
       readonly scrollExtent: Readonly<{ readonly height: number }>;
       readonly scrollOffset: Readonly<{ readonly rows: number }>;
+      readonly visibleChildAnchor?: VirtualizationVisibleChildAnchor | null;
     }>[];
   }>;
 }
@@ -124,13 +139,14 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
         return success(this.snapshot);
       }
     }
-    const { itemCount, viewportSize, offset } = measured.value;
+    const { itemCount, viewportSize, offset, visibleChildAnchor } = measured.value;
     const next =
       itemCount === this.snapshot.itemCount &&
       viewportSize === this.snapshot.viewportSize &&
-      offset === this.snapshot.offset
+      offset === this.snapshot.offset &&
+      sameVisibleChildAnchor(visibleChildAnchor, this.snapshot.visibleChildAnchor)
         ? success(this.snapshot)
-        : this.commit(this.nextVirtualState(offset, viewportSize, itemCount));
+        : this.commit(this.nextVirtualState(offset, viewportSize, itemCount, visibleChildAnchor));
     if (next.ok) this.#lastMeasuredCommit = measured.value;
     return next;
   }
@@ -246,6 +262,7 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
     offset: number,
     viewportSize: number,
     itemCount = this.snapshot.itemCount,
+    visibleChildAnchor: VirtualizationVisibleChildAnchor | null = null,
   ): VirtualizationSnapshot {
     return virtualSnapshot(
       itemCount,
@@ -253,6 +270,7 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
       this.snapshot.overscan,
       offset,
       this.nextRevision(),
+      visibleChildAnchor,
     );
   }
 }
@@ -305,6 +323,7 @@ interface VirtualizationCommitCursor {
   readonly itemCount: number;
   readonly viewportSize: number;
   readonly offset: number;
+  readonly visibleChildAnchor: VirtualizationVisibleChildAnchor | null;
 }
 
 const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
@@ -330,8 +349,15 @@ function measuredCommitIdentity(
   return { sessionGeneration, rootEpoch, sceneRevision, transaction };
 }
 
-function nativeUint64(value: string): bigint | null {
-  if (value.length === 0 || value.length > 20 || !/^(?:0|[1-9]\d*)$/u.test(value)) return null;
+function nativeUint64(value: unknown): bigint | null {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    value.length > 20 ||
+    !/^(?:0|[1-9]\d*)$/u.test(value)
+  ) {
+    return null;
+  }
   const parsed = BigInt(value);
   return parsed <= MAX_NATIVE_UINT64 ? parsed : null;
 }
@@ -388,7 +414,7 @@ function measuredCommitState(
       ),
     );
   }
-  return measuredPlacementState(identity, target, placement);
+  return measuredPlacementState(identity, target, placement, geometry.placements);
 }
 
 function measuredCommitGeometry(
@@ -414,13 +440,26 @@ function measuredCommitGeometry(
   return Array.isArray(placements) ? geometry : null;
 }
 
-function isMeasuredTarget(value: VirtualizationMeasuredTarget): boolean {
+function isMeasuredTarget(value: unknown): value is VirtualizationMeasuredTarget {
+  if (
+    value === null ||
+    typeof value !== "object" ||
+    !("node" in value) ||
+    !("generation" in value) ||
+    !("nativeNode" in value)
+  ) {
+    return false;
+  }
+  const node = nativeUint64(value.node);
+  const generation = nativeUint64(value.generation);
+  const nativeNode = nativeUint64(value.nativeNode);
   return (
-    value !== null &&
-    typeof value === "object" &&
-    typeof value.node === "string" &&
-    typeof value.generation === "string" &&
-    typeof value.nativeNode === "string"
+    node !== null &&
+    node !== 0n &&
+    generation !== null &&
+    generation !== 0n &&
+    nativeNode !== null &&
+    nativeNode !== 0n
   );
 }
 
@@ -431,6 +470,7 @@ function measuredPlacementState(
   >,
   target: VirtualizationMeasuredTarget,
   placement: NonNullable<VirtualizationMeasuredCommit["geometry"]>["placements"][number],
+  placements: NonNullable<VirtualizationMeasuredCommit["geometry"]>["placements"],
 ): ControllerResult<VirtualizationCommitCursor> {
   const itemCount = placement.scrollExtent.height;
   const viewportSize = placement.contentRect.height;
@@ -450,13 +490,85 @@ function measuredPlacementState(
       invalidInput("virtualization.measure", String(requestedOffset), "a bounded anchor row"),
     );
   }
+  const visibleChildAnchor = measuredVisibleChildAnchor(placement, placements, viewportSize);
+  if (!visibleChildAnchor.ok) return visibleChildAnchor;
   return success({
     ...identity,
     target: Object.freeze({ ...target }),
     itemCount,
     viewportSize,
     offset: clampOffset(requestedOffset, itemCount, viewportSize),
+    visibleChildAnchor: visibleChildAnchor.value,
   });
+}
+
+function measuredVisibleChildAnchor(
+  owner: NonNullable<VirtualizationMeasuredCommit["geometry"]>["placements"][number],
+  placements: NonNullable<VirtualizationMeasuredCommit["geometry"]>["placements"],
+  viewportSize: number,
+): ControllerResult<VirtualizationVisibleChildAnchor | null> {
+  const candidate = owner.visibleChildAnchor;
+  if (candidate === undefined || candidate === null) return success(null);
+  if (
+    typeof candidate !== "object" ||
+    !isMeasuredTarget(candidate.child) ||
+    !Number.isSafeInteger(candidate.intraChildRow) ||
+    candidate.intraChildRow < 0 ||
+    !Number.isSafeInteger(candidate.viewportRow) ||
+    candidate.viewportRow < 0 ||
+    candidate.viewportRow >= viewportSize
+  ) {
+    return failure(
+      invalidInput("virtualization.measure", owner.node, "a bounded visible direct-child anchor"),
+    );
+  }
+  const child = placements.find((placement) => sameMeasuredTarget(placement, candidate.child));
+  if (
+    child === undefined ||
+    child.rect === undefined ||
+    child.rect.row === undefined ||
+    owner.contentRect.row === undefined
+  ) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        candidate.child.nativeNode,
+        "the visible direct child bound to this native scroll owner",
+      ),
+    );
+  }
+  const childAnchorRow = child.rect.row + candidate.intraChildRow;
+  const ownerAnchorRow = owner.contentRect.row + candidate.viewportRow;
+  if (
+    owner.isOverlay !== false ||
+    child.isOverlay !== false ||
+    !owner.visible ||
+    !child.visible ||
+    child.owner !== owner.node ||
+    child.nativeOwner !== owner.nativeNode ||
+    !isSafePositiveInteger(child.rect.height) ||
+    candidate.intraChildRow >= child.rect.height ||
+    !Number.isSafeInteger(child.rect.row) ||
+    !Number.isSafeInteger(owner.contentRect.row) ||
+    !Number.isSafeInteger(childAnchorRow) ||
+    !Number.isSafeInteger(ownerAnchorRow) ||
+    childAnchorRow !== ownerAnchorRow
+  ) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        candidate.child.nativeNode,
+        "the visible direct child bound to this native scroll owner",
+      ),
+    );
+  }
+  return success(
+    Object.freeze({
+      child: Object.freeze({ ...candidate.child }),
+      intraChildRow: candidate.intraChildRow,
+      viewportRow: candidate.viewportRow,
+    }),
+  );
 }
 
 function sameMeasuredTarget(
@@ -498,7 +610,8 @@ function measuredCommitFreshness(
     current.sceneRevision !== previous.sceneRevision ||
     current.itemCount !== previous.itemCount ||
     current.viewportSize !== previous.viewportSize ||
-    current.offset !== previous.offset
+    current.offset !== previous.offset ||
+    !sameVisibleChildAnchor(current.visibleChildAnchor, previous.visibleChildAnchor)
   ) {
     return failure(
       invalidInput(
@@ -509,6 +622,18 @@ function measuredCommitFreshness(
     );
   }
   return success("duplicate");
+}
+
+function sameVisibleChildAnchor(
+  left: VirtualizationVisibleChildAnchor | null,
+  right: VirtualizationVisibleChildAnchor | null,
+): boolean {
+  if (left === null || right === null) return left === right;
+  return (
+    sameMeasuredTarget(left.child, right.child) &&
+    left.intraChildRow === right.intraChildRow &&
+    left.viewportRow === right.viewportRow
+  );
 }
 
 function staleMeasuredCommit(received: string): ControllerResult<never> {
@@ -527,6 +652,7 @@ function virtualSnapshot(
   overscan: number,
   offset: number,
   revision: bigint,
+  visibleChildAnchor: VirtualizationVisibleChildAnchor | null = null,
 ): VirtualizationSnapshot {
   const maxOffset = Math.max(0, itemCount - viewportSize);
   return Object.freeze({
@@ -537,6 +663,7 @@ function virtualSnapshot(
     viewportSize,
     overscan,
     offset,
+    visibleChildAnchor,
     maxOffset,
     start: Math.max(0, offset - overscan),
     end: Math.min(itemCount, offset + viewportSize + overscan),

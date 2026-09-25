@@ -233,6 +233,94 @@ fn applied_geometry_binds_public_targets_to_native_handles() {
 }
 
 #[test]
+fn committed_scroll_area_emits_generation_bound_anchor_with_applied_witness() {
+    let root = handle(1);
+    let children = [handle(2), handle(3), handle(4)];
+    let text = |value| {
+        BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded scroll fixture text")
+    };
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::SetStyle { handle: root, name: text("width"), value: PropertyValue::Integer(4) },
+        Mutation::SetStyle { handle: root, name: text("height"), value: PropertyValue::Integer(2) },
+        Mutation::SetStyle {
+            handle: root,
+            name: text("overflow-y"),
+            value: PropertyValue::Text(text("scroll")),
+        },
+        Mutation::SetProperty {
+            handle: root,
+            name: text("offsetRow"),
+            value: PropertyValue::Integer(1),
+        },
+    ];
+    for child in children {
+        operations.push(Mutation::CreateView { handle: child, parent: root });
+        operations.push(Mutation::SetStyle {
+            handle: child,
+            name: text("height"),
+            value: PropertyValue::Integer(1),
+        });
+    }
+    operations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+        .expect("scroll area batch")
+        .encode()
+        .expect("encoded scroll area batch");
+    let session = NativeSession::with_event_limit(2);
+    let target_binding = |public_node: u64, native_node: u64| crate::NativeTargetBinding {
+        public_node: public_node.to_string(),
+        native_node: native_node.to_string(),
+        generation: String::from("1"),
+    };
+    session
+        .commit_with_context_handle(
+            &batch,
+            crate::NativeCommitContext {
+                session_generation: String::from("9"),
+                scene_revision: String::from("4"),
+                root_epoch: String::from("2"),
+                columns: 4,
+                rows: 2,
+                frame: None,
+                unicode_profile: None,
+                style_states: None,
+                target_bindings: Some(
+                    (1..=4).map(|node| target_binding(9000 + node, node)).collect(),
+                ),
+                overlays: None,
+                color_depth: None,
+                no_color: None,
+                profile: None,
+                capability_snapshot: None,
+                reduced_motion: None,
+                modes: None,
+                full_frame: None,
+                recovery_of_transaction: None,
+                selection: None,
+            },
+        )
+        .expect("scroll area commit accepted");
+
+    let events = drain_ready_events(&session, 1);
+    let geometry = &events[0].applied.as_ref().expect("applied commit").geometry;
+    let owner = geometry
+        .placements
+        .iter()
+        .find(|placement| placement.node == "9001")
+        .expect("bound scroll area");
+    let anchor = owner.visible_child_anchor.as_ref().expect("committed visible child anchor");
+    assert_eq!(anchor.child.node, "9003");
+    assert_eq!(anchor.child.native_node, "3");
+    assert_eq!(anchor.child.generation, "1");
+    assert_eq!(anchor.intra_child_row, 0);
+    assert_eq!(anchor.viewport_row, 0);
+    assert_eq!(geometry.witness.root_epoch, "2");
+    assert_eq!(geometry.witness.columns, 4);
+    assert_eq!(geometry.witness.rows, 2);
+}
+
+#[test]
 fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
     let session = NativeSession::with_event_limit(2);
     session
@@ -372,7 +460,7 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         active_conditions: Vec::new(),
     };
     let geometry =
-        crate::NativeInteractionGeometry::from_layout(&layout, 1, 1, 1, 1, &BTreeSet::new())
+        crate::NativeInteractionGeometry::from_layout(&layout, &[], 1, 1, 1, 1, &BTreeSet::new())
             .expect("layout geometry")
             .bind_targets(&[
                 crate::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
@@ -392,6 +480,122 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         geometry.hit_regions.iter().find(|hit| hit.target.node == "2").expect("child hit geometry");
     assert_eq!(child_hit.rect.column, -2);
     assert_eq!(child_hit.clip_rect.as_ref().map(|rect| rect.column), Some(0));
+}
+
+fn visible_child_anchor_fixture() -> (LayoutResult, sytui_engine::LayoutVisibleChildAnchor) {
+    let visible = Some(LayoutRect { x: 0, y: 0, width: 4, height: 2 });
+    let layout = LayoutResult {
+        viewport: LayoutViewport { columns: 4, rows: 2 },
+        active_conditions: Vec::new(),
+        placements: vec![
+            LayoutPlacement {
+                id: 1,
+                generation: 3,
+                owner_id: None,
+                rect: LayoutRect { x: 0, y: 0, width: 4, height: 2 },
+                content_rect: LayoutRect { x: 0, y: 0, width: 4, height: 2 },
+                clipped_rect: visible,
+                scroll_extent: LayoutSize { width: 4, height: 5 },
+                scroll_offset: LayoutScroll { columns: 0, rows: 1 },
+                scroll_axes: sytui_engine::LayoutScrollAxes { columns: false, rows: true },
+                visible: true,
+                is_overlay: false,
+                z_index: 0,
+                source_order: 0,
+            },
+            LayoutPlacement {
+                id: 2,
+                generation: 5,
+                owner_id: Some(1),
+                rect: LayoutRect { x: 0, y: -1, width: 4, height: 3 },
+                content_rect: LayoutRect { x: 0, y: -1, width: 4, height: 3 },
+                clipped_rect: visible,
+                scroll_extent: LayoutSize { width: 4, height: 3 },
+                scroll_offset: LayoutScroll::default(),
+                scroll_axes: sytui_engine::LayoutScrollAxes::default(),
+                visible: true,
+                is_overlay: false,
+                z_index: 0,
+                source_order: 1,
+            },
+        ],
+    };
+    let anchor = sytui_engine::LayoutVisibleChildAnchor {
+        owner_id: 1,
+        owner_generation: 3,
+        child_id: 2,
+        child_generation: 5,
+        intra_child_row: 1,
+        viewport_row: 0,
+    };
+    (layout, anchor)
+}
+
+#[test]
+fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
+    let (layout, anchor) = visible_child_anchor_fixture();
+    let geometry = crate::NativeInteractionGeometry::from_layout(
+        &layout,
+        &[anchor],
+        7,
+        9,
+        4,
+        2,
+        &BTreeSet::new(),
+    )
+    .expect("geometry with visible anchor")
+    .bind_targets(&[
+        crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
+        crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
+    ])
+    .expect("bound geometry");
+
+    let owner = geometry
+        .placements
+        .iter()
+        .find(|placement| placement.node == "9001")
+        .expect("bound scroll owner");
+    let anchor = owner.visible_child_anchor.as_ref().expect("visible child anchor");
+    assert_eq!(anchor.child.node, "9002");
+    assert_eq!(anchor.child.native_node, "2");
+    assert_eq!(anchor.child.generation, "5");
+    assert_eq!(anchor.intra_child_row, 1);
+    assert_eq!(anchor.viewport_row, 0);
+    let child = geometry
+        .placements
+        .iter()
+        .find(|placement| {
+            placement.node == anchor.child.node
+                && placement.generation == anchor.child.generation
+                && placement.native_node == anchor.child.native_node
+        })
+        .expect("anchored child placement");
+    assert_eq!(
+        i64::from(child.rect.row) + i64::from(anchor.intra_child_row),
+        i64::from(owner.content_rect.row) + i64::from(anchor.viewport_row),
+    );
+    assert!(geometry.witness_matches(7, 9, 4, 2, 4, 2));
+    assert!(!geometry.witness_matches(7, 9, 4, 3, 4, 2));
+    assert!(!geometry.witness_matches(7, 9, 4, 2, 4, 3));
+}
+
+#[test]
+fn native_geometry_rejects_visible_anchor_from_another_child_generation() {
+    let (layout, anchor) = visible_child_anchor_fixture();
+    let stale_anchor = sytui_engine::LayoutVisibleChildAnchor { child_generation: 4, ..anchor };
+
+    assert!(
+        crate::NativeInteractionGeometry::from_layout(
+            &layout,
+            &[stale_anchor],
+            7,
+            9,
+            4,
+            2,
+            &BTreeSet::new(),
+        )
+        .is_err()
+    );
 }
 
 #[test]

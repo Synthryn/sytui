@@ -15,15 +15,16 @@ ScrollArea component.
 
 ## Props
 
-| Prop              | Type                                                                                                                 | Required | Default                   |
-| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ------------------------- |
-| `label`           | `string`                                                                                                             | No       | `"scroll area"`           |
-| `offsetColumn`    | `number`                                                                                                             | No       | `0`                       |
-| `offsetRow`       | `number`                                                                                                             | No       | `0`                       |
-| `controller`      | `VirtualizationController`                                                                                           | No       | `Not documented`          |
-| `scrollbar`       | `ScrollBarModel &#124; ScrollBarOptions`                                                                             | No       | `Not documented`          |
-| `scrollCommandId` | `string`                                                                                                             | No       | `"virtualization.scroll"` |
-| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`          |
+| Prop              | Type                                                                                                                                                         | Required | Default                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------- |
+| `label`           | `string`                                                                                                                                                     | No       | `"scroll area"`           |
+| `offsetColumn`    | `number`                                                                                                                                                     | No       | `0`                       |
+| `offsetRow`       | `number`                                                                                                                                                     | No       | `0`                       |
+| `controller`      | `VirtualizationController`                                                                                                                                   | No       | `Not documented`          |
+| `measuredScroll`  | `Readonly<{ readonly controller: VirtualizationController; readonly commit: VirtualizationMeasuredCommit; readonly target: VirtualizationMeasuredTarget; }>` | No       | `Not documented`          |
+| `scrollbar`       | `ScrollBarModel &#124; ScrollBarOptions`                                                                                                                     | No       | `Not documented`          |
+| `scrollCommandId` | `string`                                                                                                                                                     | No       | `"virtualization.scroll"` |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                         | No       | `Not documented`          |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 

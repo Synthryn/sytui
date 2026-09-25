@@ -94,6 +94,7 @@ export class NativeFacadeCapabilities<State> {
   setLastNativeCommit(commit: NativeCommitEvidence | null): void {
     const runtime = this.#runtime;
     runtime.lastNativeCommit = commit;
+    if (commit === null) runtime.onAcceptedAppliedCommit?.(null);
     const frame = commit?.nativeFrame ?? null;
     if (frame === runtime.publishedSelectionFrame) return;
     runtime.publishedSelectionFrame = frame;

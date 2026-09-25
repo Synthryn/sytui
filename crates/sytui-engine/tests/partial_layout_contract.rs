@@ -434,6 +434,68 @@ fn measured_scroll_anchor_survives_20_80_120_reflow() {
 }
 
 #[test]
+fn committed_visible_child_anchor_tracks_reflow_and_rejects_stale_geometry() {
+    let (mut engine, root, children) = measured_scroll_engine();
+    let narrow = reflow_scroll_engine(&mut engine, root, &children, 2, 20, &[4, 4, 4, 4, 4, 4]);
+    let narrow_anchor = engine
+        .visible_scroll_anchors(&narrow)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("committed narrow anchor");
+    assert_eq!(narrow_anchor.owner_id, 1);
+    assert_eq!(narrow_anchor.owner_generation, 1);
+    assert_eq!(narrow_anchor.child_id, 4);
+    assert_eq!(narrow_anchor.child_generation, 1);
+    assert_eq!(narrow_anchor.intra_child_row, 2);
+    assert_eq!(narrow_anchor.viewport_row, 0);
+
+    let medium = reflow_scroll_engine(&mut engine, root, &children, 3, 80, &[2, 1, 5, 2, 4, 3]);
+    assert_eq!(engine.visible_scroll_anchors(&narrow), None);
+    let medium_anchor = engine
+        .visible_scroll_anchors(&medium)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("committed medium anchor");
+    assert_eq!(medium_anchor.child_id, narrow_anchor.child_id);
+    assert_eq!(medium_anchor.intra_child_row, narrow_anchor.intra_child_row);
+    assert_eq!(medium_anchor.viewport_row, narrow_anchor.viewport_row);
+
+    let wide = reflow_scroll_engine(&mut engine, root, &children, 4, 120, &[2, 1, 1, 2, 4, 4]);
+    let wide_anchor = engine
+        .visible_scroll_anchors(&wide)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("committed wide anchor");
+    assert_eq!(wide_anchor.child_id, narrow_anchor.child_id);
+    assert_eq!(wide_anchor.intra_child_row, 0);
+    assert_eq!(wide_anchor.viewport_row, 0);
+}
+
+#[test]
+fn committed_visible_child_anchor_uses_surviving_child_after_clamp() {
+    let (mut engine, root, children) = measured_scroll_engine();
+    let removals = children
+        .iter()
+        .skip(2)
+        .map(|child| Mutation::Remove { parent: root, child: *child })
+        .collect();
+    engine.apply_batch(&batch(2, removals)).expect("remove content below anchor");
+    let layout = engine.layout(LayoutViewport { columns: 20, rows: 4 }).expect("clamped layout");
+
+    let owner = layout.placements.iter().find(|placement| placement.id == 1).expect("scroll owner");
+    assert_eq!(owner.scroll_offset.rows, 4);
+    let anchor = engine
+        .visible_scroll_anchors(&layout)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("committed surviving anchor");
+    assert_eq!(anchor.child_id, 3);
+    assert_eq!(anchor.child_generation, 1);
+    assert_eq!(anchor.intra_child_row, 0);
+    assert_eq!(anchor.viewport_row, 0);
+}
+
+#[test]
 fn explicit_scroll_intent_reapplies_authored_offset_after_measured_anchor() {
     let adapter = LayoutAdapter::new();
     let mut cache = LayoutCache::new();
@@ -660,6 +722,12 @@ fn engine_does_not_materialize_tail_follow_scroll_as_authored_property() {
         1
     );
     assert_scroll_bounds(&appended, 1);
+    let anchor = engine
+        .visible_scroll_anchors(&appended)
+        .and_then(|anchors| anchors.first())
+        .copied()
+        .expect("tail-follow commit anchor");
+    assert_eq!(anchor.child_id, 3);
     assert_eq!(engine.node(root).expect("root snapshot").properties().get("offsetRow"), None);
 }
 
