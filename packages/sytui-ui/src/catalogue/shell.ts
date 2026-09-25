@@ -27,6 +27,8 @@ import {
   suffixedId,
 } from "./shell-policy.ts";
 
+const FILL_FRACTION = { kind: "fraction", weight: 1 } as const;
+
 export interface AppShellProps extends UICommonProps {
   /** Explicit width, or `auto` to let the renderer provide its live viewport. */
   readonly columns?: number | "auto";
@@ -132,7 +134,7 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
     id: suffixedId(id, "content"),
     label: contentLabel,
     children,
-    style: { layout: { width: { kind: "fraction", weight: 1 } } },
+    style: { layout: { width: FILL_FRACTION, height: FILL_FRACTION } },
   });
   const commandBarElement = createCommandBar(actionBar, actionBarLabel, id);
   const legendElement = createLegend(legend, legendLabel, id);
@@ -326,7 +328,9 @@ function createShellBody(options: {
     id: suffixedId(options.id, "body"),
     direction: options.narrow ? "column" : "row",
     children: [options.navigation, options.content],
-    style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+    style: {
+      layout: { width: { kind: "percent", basisPoints: 10_000 }, height: FILL_FRACTION },
+    },
   });
 }
 
@@ -504,7 +508,9 @@ function narrowDrawerBody(options: {
     id: suffixedId(options.id, "body"),
     direction: "column",
     children: [toggle, options.content, drawer],
-    style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+    style: {
+      layout: { width: { kind: "percent", basisPoints: 10_000 }, height: FILL_FRACTION },
+    },
   });
 }
 
