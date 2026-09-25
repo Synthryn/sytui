@@ -70,11 +70,11 @@ export interface VirtualizationMeasuredCommit {
       readonly node: string;
       readonly generation: string;
       readonly nativeNode: string;
-      readonly owner: string | null;
-      readonly nativeOwner: string | null;
-      readonly visible: boolean;
-      readonly rect: Readonly<{ readonly height: number }>;
-      readonly contentRect: Readonly<{ readonly height: number }>;
+      readonly owner?: string | null;
+      readonly nativeOwner?: string | null;
+      readonly visible?: boolean;
+      readonly rect?: Readonly<{ readonly row?: number; readonly height: number }>;
+      readonly contentRect: Readonly<{ readonly row?: number; readonly height: number }>;
       readonly scrollExtent: Readonly<{ readonly height: number }>;
       readonly scrollOffset: Readonly<{ readonly rows: number }>;
       readonly visibleChildAnchor?: VirtualizationVisibleChildAnchor | null;
@@ -524,12 +524,32 @@ function measuredVisibleChildAnchor(
   const child = placements.find((placement) => sameMeasuredTarget(placement, candidate.child));
   if (
     child === undefined ||
+    child.rect === undefined ||
+    child.rect.row === undefined ||
+    owner.contentRect.row === undefined
+  ) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        candidate.child.nativeNode,
+        "the visible direct child bound to this native scroll owner",
+      ),
+    );
+  }
+  const childAnchorRow = child.rect.row + candidate.intraChildRow;
+  const ownerAnchorRow = owner.contentRect.row + candidate.viewportRow;
+  if (
     !owner.visible ||
     !child.visible ||
     child.owner !== owner.node ||
     child.nativeOwner !== owner.nativeNode ||
     !isSafePositiveInteger(child.rect.height) ||
-    candidate.intraChildRow >= child.rect.height
+    candidate.intraChildRow >= child.rect.height ||
+    !Number.isSafeInteger(child.rect.row) ||
+    !Number.isSafeInteger(owner.contentRect.row) ||
+    !Number.isSafeInteger(childAnchorRow) ||
+    !Number.isSafeInteger(ownerAnchorRow) ||
+    childAnchorRow !== ownerAnchorRow
   ) {
     return failure(
       invalidInput(

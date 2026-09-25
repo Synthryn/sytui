@@ -244,8 +244,8 @@ describe("SyTUI headless controllers", () => {
       owner: null,
       nativeOwner: null,
       visible: true,
-      rect: { height: 20 },
-      contentRect: { height: 20 },
+      rect: { row: 0, height: 20 },
+      contentRect: { row: 0, height: 20 },
       scrollExtent: { height: 120 },
       scrollOffset: { rows: 80 },
     };
@@ -256,8 +256,8 @@ describe("SyTUI headless controllers", () => {
       owner: "101",
       nativeOwner: "11",
       visible: true,
-      rect: { height: 10 },
-      contentRect: { height: 10 },
+      rect: { row: 3, height: 10 },
+      contentRect: { row: 3, height: 10 },
       scrollExtent: { height: 10 },
       scrollOffset: { rows: 0 },
     };
@@ -272,6 +272,7 @@ describe("SyTUI headless controllers", () => {
       transaction: string,
       visibleChildAnchor: VirtualizationVisibleChildAnchor | null = anchor,
       witnessPatch: Partial<typeof baseWitness> = {},
+      childRow = 3,
     ): VirtualizationMeasuredCommit => {
       const witness = { transaction, ...baseWitness, ...witnessPatch };
       return {
@@ -283,7 +284,14 @@ describe("SyTUI headless controllers", () => {
         rows: baseWitness.rows,
         geometry: {
           witness,
-          placements: [{ ...owner, visibleChildAnchor }, child],
+          placements: [
+            { ...owner, visibleChildAnchor },
+            {
+              ...child,
+              rect: { ...child.rect, row: childRow },
+              contentRect: { ...child.contentRect, row: childRow },
+            },
+          ],
         },
       };
     };
@@ -305,10 +313,17 @@ describe("SyTUI headless controllers", () => {
       error: { code: "controller-invalid-input" },
     });
     expect(
-      controller.syncMeasuredCommit(commit("10", { ...anchor, viewportRow: 8 }), target, "101"),
+      controller.syncMeasuredCommit(
+        commit("10", { ...anchor, intraChildRow: 5 }, {}, 2),
+        target,
+        "101",
+      ),
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
     expect(
       controller.syncMeasuredCommit(firstCommit, { ...target, nativeNode: "12" }, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(commit("11", { ...anchor, viewportRow: 6 }), target, "101"),
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
     for (const foreignAnchor of [
       { ...anchor, child: { ...anchor.child, generation: "4" } },

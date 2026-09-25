@@ -76,8 +76,8 @@ describe("native geometry validation", () => {
       owner: "101",
       native_node: "22",
       native_owner: "11",
-      rect: { column: 0, row: 0, width: 20, height: 10 },
-      content_rect: { column: 0, row: 0, width: 20, height: 10 },
+      rect: { column: 0, row: 3, width: 20, height: 10 },
+      content_rect: { column: 0, row: 3, width: 20, height: 10 },
       clipped_rect: null,
       scroll_extent: { width: 20, height: 10 },
       scroll_offset: { columns: 0, rows: 0 },
@@ -110,6 +110,21 @@ describe("native geometry validation", () => {
                 ...owner.visibleChildAnchor,
                 child: { ...owner.visibleChildAnchor.child, nativeNode: "23" },
               },
+            },
+            child,
+          ],
+        }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/stale native visible child anchor/u);
+    expect(() =>
+      parseNativeGeometry(
+        geometry({
+          placements: [
+            {
+              ...owner,
+              visibleChildAnchor: { ...owner.visibleChildAnchor, viewportRow: 6 },
             },
             child,
           ],

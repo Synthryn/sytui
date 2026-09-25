@@ -561,6 +561,19 @@ fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
     assert_eq!(anchor.child.generation, "5");
     assert_eq!(anchor.intra_child_row, 1);
     assert_eq!(anchor.viewport_row, 0);
+    let child = geometry
+        .placements
+        .iter()
+        .find(|placement| {
+            placement.node == anchor.child.node
+                && placement.generation == anchor.child.generation
+                && placement.native_node == anchor.child.native_node
+        })
+        .expect("anchored child placement");
+    assert_eq!(
+        i64::from(child.rect.row) + i64::from(anchor.intra_child_row),
+        i64::from(owner.content_rect.row) + i64::from(anchor.viewport_row),
+    );
     assert!(geometry.witness_matches(7, 9, 4, 2, 4, 2));
     assert!(!geometry.witness_matches(7, 9, 4, 3, 4, 2));
     assert!(!geometry.witness_matches(7, 9, 4, 2, 4, 3));

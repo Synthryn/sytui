@@ -55,15 +55,14 @@ export function validateNativeGeometryVisibleChildAnchors(
   artifactPath: string,
   fail: NativeGeometryFailure,
 ): void {
+  const placementsByTarget = new Map<string, NativeGeometryPlacement>();
+  for (const placement of placements) {
+    placementsByTarget.set(nativeGeometryTargetKey(placement), placement);
+  }
   for (const owner of placements) {
     const anchor = owner.visibleChildAnchor;
     if (anchor === undefined || anchor === null) continue;
-    const child = placements.find(
-      (candidate) =>
-        candidate.node === anchor.child.node &&
-        candidate.generation === anchor.child.generation &&
-        candidate.nativeNode === anchor.child.nativeNode,
-    );
+    const child = placementsByTarget.get(nativeGeometryTargetKey(anchor.child));
     if (
       owner.isOverlay ||
       !owner.visible ||
@@ -72,7 +71,8 @@ export function validateNativeGeometryVisibleChildAnchors(
       child.nativeOwner !== owner.nativeNode ||
       !child.visible ||
       anchor.intraChildRow >= child.rect.height ||
-      anchor.viewportRow >= owner.contentRect.height
+      anchor.viewportRow >= owner.contentRect.height ||
+      child.rect.row + anchor.intraChildRow !== owner.contentRect.row + anchor.viewportRow
     ) {
       throw fail(
         `the artifact returned a stale native visible child anchor for placement ${owner.node}`,
@@ -80,6 +80,10 @@ export function validateNativeGeometryVisibleChildAnchors(
       );
     }
   }
+}
+
+function nativeGeometryTargetKey(target: NativeGeometryTarget): string {
+  return `${target.node}\u0000${target.generation}\u0000${target.nativeNode}`;
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
