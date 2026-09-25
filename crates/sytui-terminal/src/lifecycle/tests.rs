@@ -82,6 +82,39 @@ fn fake_terminal_lifecycle_reads_writes_resizes_and_restores() {
 }
 
 #[test]
+fn terminal_session_drop_restores_unless_ownership_is_transferred() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let session = TerminalSession::open(
+        FakeTerminalIo::default(),
+        RecordingPlatform::new(Arc::clone(&calls)),
+    )
+    .expect("standalone session opens");
+    drop(session);
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![
+            FakePlatformOperation::EnableRawMode,
+            FakePlatformOperation::EnterAlternateScreen,
+            FakePlatformOperation::LeaveAlternateScreen,
+            FakePlatformOperation::DisableRawMode,
+        ]
+    );
+
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut session = TerminalSession::open(
+        FakeTerminalIo::default(),
+        RecordingPlatform::new(Arc::clone(&calls)),
+    )
+    .expect("native-owned session opens");
+    session.transfer_restore_ownership_to_external_owner();
+    drop(session);
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![FakePlatformOperation::EnableRawMode, FakePlatformOperation::EnterAlternateScreen]
+    );
+}
+
+#[test]
 fn non_alternate_screen_modes_keep_the_main_buffer_and_reserve_footer_rows() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let platform = RecordingPlatform::new(Arc::clone(&calls));
@@ -577,6 +610,39 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_release() {
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
     session.close().expect("released lease closes");
+    assert_eq!(session.io().output(), output);
+}
+
+#[test]
+fn partial_mouse_release_cleans_pending_csi_before_retry() {
+    let mut io = FakeTerminalIo::default();
+    io.fail_after_bytes(20, TerminalIoError::WouldBlock);
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+
+    assert_eq!(
+        session.release_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1");
+
+    session.release_mouse_mode_lease().expect("one bounded retry releases mouse modes");
+
+    let output = b"\x1b[?1002h\x1b[?1006h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1002l";
+    assert_eq!(session.io().output(), output);
+    assert!(!session.mouse_tracking);
+    assert!(!session.sgr_mouse);
+    assert_eq!(output.windows(b"\x1b[0m".len()).filter(|window| *window == b"\x1b[0m").count(), 1);
+    assert_eq!(
+        output.windows(b"\x1b[?1006l".len()).filter(|window| *window == b"\x1b[?1006l").count(),
+        1,
+    );
+    assert_eq!(
+        output.windows(b"\x1b[?1002l".len()).filter(|window| *window == b"\x1b[?1002l").count(),
+        1,
+    );
+    assert_eq!(session.restore(), Ok(crate::RestoreOutcome::Restored));
     assert_eq!(session.io().output(), output);
 }
 

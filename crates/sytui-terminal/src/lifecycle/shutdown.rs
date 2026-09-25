@@ -6,6 +6,15 @@ where
     IO: TerminalIo,
     PLATFORM: TerminalPlatform,
 {
+    /// Hand automatic restoration to a separate terminal-mode owner.
+    ///
+    /// After this call, `Drop` no longer attempts restoration. The caller must
+    /// call [`Self::restore`] or ensure an independent owner does so.
+    #[doc(hidden)]
+    pub fn transfer_restore_ownership_to_external_owner(&mut self) {
+        self.restore_on_drop = false;
+    }
+
     /// Closes the session by applying [`Self::restore`].
     ///
     /// # Errors
@@ -22,6 +31,8 @@ where
     PLATFORM: TerminalPlatform,
 {
     fn drop(&mut self) {
-        let _ = self.restore();
+        if self.restore_on_drop {
+            let _ = self.restore();
+        }
     }
 }

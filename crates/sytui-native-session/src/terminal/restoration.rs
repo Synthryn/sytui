@@ -17,6 +17,15 @@ enum NativeTerminalRestorationBackend {
     Noop,
 }
 
+/// Native knowledge about whether the DEC mouse lease has been released.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum NativeMouseModeRestoreStatus {
+    /// The native terminal session completed and flushed its disable controls.
+    ConfirmedRestored,
+    /// A release or bounded recovery write failed, so terminal state is unknown.
+    Unknown,
+}
+
 struct NativeTerminalRestorationState {
     backend: NativeTerminalRestorationBackend,
     session_platform: Option<PhysicalSessionPlatform>,
@@ -24,6 +33,10 @@ struct NativeTerminalRestorationState {
     in_progress: bool,
     result: Option<BindingResult<()>>,
     lease_released: bool,
+    mouse_mode_restore_status: NativeMouseModeRestoreStatus,
+    mouse_restore_required: bool,
+    mouse_recovery_attempted: bool,
+    mouse_disable_confirmed: bool,
 }
 
 #[expect(
@@ -65,6 +78,10 @@ impl NativeTerminalRestorationOwner {
                 in_progress: false,
                 result: None,
                 lease_released: false,
+                mouse_mode_restore_status: NativeMouseModeRestoreStatus::Unknown,
+                mouse_restore_required: false,
+                mouse_recovery_attempted: false,
+                mouse_disable_confirmed: false,
             }),
             completion: Condvar::new(),
             worker_quiesced: AtomicBool::new(false),
@@ -82,6 +99,10 @@ impl NativeTerminalRestorationOwner {
                 in_progress: false,
                 result: None,
                 lease_released: true,
+                mouse_mode_restore_status: NativeMouseModeRestoreStatus::Unknown,
+                mouse_restore_required: false,
+                mouse_recovery_attempted: false,
+                mouse_disable_confirmed: false,
             }),
             completion: Condvar::new(),
             worker_quiesced: AtomicBool::new(false),
@@ -99,6 +120,10 @@ impl NativeTerminalRestorationOwner {
                 in_progress: false,
                 result: Some(Ok(())),
                 lease_released: true,
+                mouse_mode_restore_status: NativeMouseModeRestoreStatus::Unknown,
+                mouse_restore_required: false,
+                mouse_recovery_attempted: false,
+                mouse_disable_confirmed: false,
             }),
             completion: Condvar::new(),
             worker_quiesced: AtomicBool::new(true),
@@ -111,6 +136,78 @@ impl NativeTerminalRestorationOwner {
     pub(crate) fn set_hook(&self, hook: Arc<RestorationHook>) {
         if let Ok(mut slot) = self.hook.lock() {
             *slot = Some(hook);
+        }
+    }
+
+    pub(crate) fn record_mouse_mode_restore_status(&self, status: NativeMouseModeRestoreStatus) {
+        if let Ok(mut state) = self.state.lock() {
+            state.mouse_mode_restore_status = status;
+            if status == NativeMouseModeRestoreStatus::ConfirmedRestored {
+                state.mouse_restore_required = false;
+                state.mouse_recovery_attempted = false;
+                state.mouse_disable_confirmed = true;
+            }
+        }
+    }
+
+    pub(crate) fn begin_mouse_mode_acquire(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.mouse_mode_restore_status = NativeMouseModeRestoreStatus::Unknown;
+            state.mouse_restore_required = true;
+            state.mouse_recovery_attempted = false;
+            state.mouse_disable_confirmed = false;
+        }
+    }
+
+    pub(crate) fn begin_mouse_mode_release(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.mouse_mode_restore_status = NativeMouseModeRestoreStatus::Unknown;
+            state.mouse_restore_required = true;
+            state.mouse_disable_confirmed = false;
+        }
+    }
+
+    pub(crate) fn record_mouse_disable_success(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.mouse_disable_confirmed = true;
+        }
+    }
+
+    pub(crate) fn record_mouse_recovery_attempt(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            state.mouse_recovery_attempted = true;
+        }
+    }
+
+    pub(crate) fn mouse_mode_restore_status(&self) -> NativeMouseModeRestoreStatus {
+        self.state
+            .lock()
+            .map_or(NativeMouseModeRestoreStatus::Unknown, |state| state.mouse_mode_restore_status)
+    }
+
+    pub(crate) fn mouse_restore_failed(&self) -> bool {
+        self.state.lock().map_or(true, |state| {
+            state.mouse_restore_required
+                && state.mouse_recovery_attempted
+                && !state.mouse_disable_confirmed
+                && state.mouse_mode_restore_status == NativeMouseModeRestoreStatus::Unknown
+        })
+    }
+
+    pub(crate) fn mouse_restore_unresolved(&self) -> bool {
+        self.state.lock().map_or(true, |state| {
+            state.mouse_restore_required
+                && state.mouse_mode_restore_status == NativeMouseModeRestoreStatus::Unknown
+        })
+    }
+
+    pub(crate) fn confirm_mouse_restore_after_platform_restore(&self) {
+        if let Ok(mut state) = self.state.lock() {
+            if state.mouse_restore_required && state.mouse_disable_confirmed {
+                state.mouse_mode_restore_status = NativeMouseModeRestoreStatus::ConfirmedRestored;
+                state.mouse_restore_required = false;
+                state.mouse_recovery_attempted = false;
+            }
         }
     }
 

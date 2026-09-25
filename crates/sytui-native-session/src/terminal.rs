@@ -137,6 +137,7 @@ impl NativeGraphicsRoute {
 
 #[cfg(test)]
 pub(super) use io::{OutputDelayHook, RestorationHook};
+pub use restoration::NativeMouseModeRestoreStatus;
 pub(super) use restoration::NativeTerminalRestorationOwner;
 
 /// Concrete terminal owner used by one native session.
