@@ -348,7 +348,11 @@ export interface ScrollAreaProps extends UICommonProps {
   readonly offsetRow?: number;
   /** Optional bounded scroll state; the snapshot is projected into offsets. */
   readonly controller?: VirtualizationController;
-  /** Controller synchronized from Rust-applied geometry for its exact target. */
+  /**
+   * Controller synchronized from Rust-applied geometry for this target.
+   * Requires `id` to be its canonical unsigned decimal node id; invalid or
+   * rejected geometry disables scrolling and exposes an accessible error.
+   */
   readonly measuredScroll?: Readonly<{
     readonly controller: VirtualizationController;
     readonly commit: VirtualizationMeasuredCommit;
@@ -377,11 +381,9 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
     ...rest
   } = props;
   const scrollbarModel = normalizeScrollBar(scrollbar);
-  const disabled = rest.style?.interaction?.disabled === true;
   const scrollController = measuredScroll?.controller ?? controller;
-  if (measuredScroll !== undefined && !controllerDisposed(measuredScroll.controller)) {
-    measuredScroll.controller.syncMeasuredCommit(measuredScroll.commit, measuredScroll.target);
-  }
+  const measuredGeometryRejected = rejectMeasuredGeometry(measuredScroll, rest.id);
+  const disabled = rest.style?.interaction?.disabled === true || measuredGeometryRejected;
   const controllerSnapshot =
     scrollController !== undefined && !controllerDisposed(scrollController)
       ? scrollController.snapshot
@@ -414,12 +416,13 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
         },
       ),
       semantics: withRole(
-        {
-          ...rest.semantics,
-          value:
-            rest.semantics?.value ??
-            scrollValue(nonNegativeOffset(row), scrollbarModel, controllerSnapshot?.itemCount),
-        },
+        scrollSemantics(
+          rest.semantics,
+          measuredGeometryRejected,
+          nonNegativeOffset(row),
+          scrollbarModel,
+          controllerSnapshot?.itemCount,
+        ),
         "region",
         label,
       ),
@@ -489,6 +492,60 @@ function scrollValue(
 function controllerDisposed(controller: VirtualizationController): boolean {
   const value: unknown = Reflect.get(controller, "disposed");
   return value === true;
+}
+
+function rejectMeasuredGeometry(
+  measuredScroll: ScrollAreaProps["measuredScroll"],
+  id: UICommonProps["id"],
+): boolean {
+  if (measuredScroll === undefined) return false;
+  const ownerNode = measuredOwnerNode(id);
+  return (
+    ownerNode === undefined ||
+    controllerDisposed(measuredScroll.controller) ||
+    !measuredScroll.controller.syncMeasuredCommit(
+      measuredScroll.commit,
+      measuredScroll.target,
+      ownerNode,
+    ).ok
+  );
+}
+
+function scrollSemantics(
+  semantics: UISemantics | undefined,
+  measuredGeometryRejected: boolean,
+  row: number,
+  scrollbar: ScrollBarModel | undefined,
+  contentSize: number | undefined,
+): Readonly<Omit<UISemantics, "role">> {
+  if (measuredGeometryRejected) {
+    return {
+      ...semantics,
+      value: "scroll geometry rejected",
+      description:
+        "Measured scrolling is disabled. Set ScrollArea.id to the commit target's canonical decimal node id and provide its current applied commit.",
+      state: { ...semantics?.state, disabled: true },
+    };
+  }
+  return {
+    ...semantics,
+    value: semantics?.value ?? scrollValue(row, scrollbar, contentSize),
+  };
+}
+
+function measuredOwnerNode(id: UICommonProps["id"]): string | undefined {
+  const value =
+    typeof id === "bigint"
+      ? id.toString(10)
+      : typeof id === "number"
+        ? Number.isSafeInteger(id) && id >= 0
+          ? String(id)
+          : undefined
+        : id;
+  if (value === undefined || value.length > 20 || !/^(?:0|[1-9]\d*)$/u.test(value)) {
+    return undefined;
+  }
+  return BigInt(value) <= (1n << 64n) - 1n ? value : undefined;
 }
 
 function boundedDimension(value: number): number {

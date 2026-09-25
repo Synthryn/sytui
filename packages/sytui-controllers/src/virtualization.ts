@@ -103,14 +103,18 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
     return this.commit(this.nextVirtualState(offset, viewportSize));
   }
 
-  /** Synchronize from a fresh, generation-bound native applied commit. */
+  /**
+   * Synchronize from a fresh, generation-bound native applied commit for the
+   * owning ScrollArea's canonical numeric node id.
+   */
   syncMeasuredCommit(
     commit: VirtualizationMeasuredCommit,
     target: VirtualizationMeasuredTarget,
+    ownerNode: string,
   ): ControllerResult<VirtualizationSnapshot> {
     const active = this.active("virtualization.measure");
     if (!active.ok) return active;
-    const measured = measuredCommitState(commit, target);
+    const measured = measuredCommitState(commit, target, ownerNode);
     if (!measured.ok) return measured;
     const previousCommit = this.#lastMeasuredCommit;
     if (previousCommit !== undefined) {
@@ -335,6 +339,7 @@ function nativeUint64(value: string): bigint | null {
 function measuredCommitState(
   commit: VirtualizationMeasuredCommit,
   target: VirtualizationMeasuredTarget,
+  ownerNode: string,
 ): ControllerResult<VirtualizationCommitCursor> {
   const geometry = measuredCommitGeometry(commit);
   if (geometry === null) {
@@ -354,6 +359,24 @@ function measuredCommitState(
   }
   if (!isMeasuredTarget(target)) {
     return failure(invalidInput("virtualization.measure", "invalid target", "a native target"));
+  }
+  if (nativeUint64(ownerNode) === null) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        ownerNode,
+        "a canonical unsigned numeric ScrollArea node id",
+      ),
+    );
+  }
+  if (target.node !== ownerNode) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        target.node,
+        "the measured placement owned by this ScrollArea",
+      ),
+    );
   }
   const placement = geometry.placements.find((candidate) => sameMeasuredTarget(candidate, target));
   if (placement === undefined) {

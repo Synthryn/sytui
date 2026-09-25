@@ -314,11 +314,49 @@ async function verifyMeasuredScrollProjection() {
       (placement) => placement.nativeNode !== second.target.nativeNode,
     );
     assert(otherPlacement !== undefined, "native commit includes a distinct target");
+    const freshController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    const freshSnapshot = freshController.snapshot;
+    const freshForeignProjection = renderScroll(
+      freshController,
+      second.applied,
+      otherPlacement,
+      80,
+    );
+    assert(
+      freshController.snapshot === freshSnapshot,
+      "fresh controller rejects a sibling placement before its first measured sync",
+    );
+    assert(
+      freshForeignProjection.props.semantics.value === "scroll geometry rejected" &&
+        freshForeignProjection.props.style.interaction.disabled === true,
+      "fresh sibling rejection is surfaced and disables the public ScrollArea",
+    );
+
     const foreignProjection = renderScroll(controller, second.applied, otherPlacement, 80);
     assert(controller.snapshot === latestSnapshot, "foreign target cannot mutate controller");
     assert(
       foreignProjection.props.offsetRow === latestSnapshot.offset,
       "foreign target cannot change ScrollArea offset",
+    );
+    assert(
+      foreignProjection.props.semantics.value === "scroll geometry rejected" &&
+        foreignProjection.props.style.interaction.disabled === true,
+      "bound sibling rejection is surfaced and disables the public ScrollArea",
+    );
+
+    const noncanonicalController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    const noncanonicalProjection = renderScroll(
+      noncanonicalController,
+      second.applied,
+      second.target,
+      80,
+      undefined,
+      "01",
+    );
+    assert(
+      noncanonicalProjection.props.semantics.value === "scroll geometry rejected" &&
+        noncanonicalController.snapshot.itemCount === 0,
+      "noncanonical decimal id fails closed without syncing geometry",
     );
   } finally {
     reconciler.dispose();
@@ -326,9 +364,9 @@ async function verifyMeasuredScrollProjection() {
   }
 }
 
-function renderScroll(controller, commit, scrollTarget, lineCount, offsetRow) {
+function renderScroll(controller, commit, scrollTarget, lineCount, offsetRow, id = 1) {
   return ScrollArea({
-    id: "native-scroll",
+    id,
     ...(commit === undefined
       ? { controller }
       : { measuredScroll: { controller, commit, target: scrollTarget } }),
