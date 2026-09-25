@@ -1,14 +1,21 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cp } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
+import {
+  cleanupNodePty,
+  loadDarwinNodePty,
+  loadNodePty as loadIsolatedNodePty,
+} from "./node-pty-test-helper.mjs";
 import {
   completedFrameVisible,
   createPtyResizePipe,
@@ -162,6 +169,34 @@ void test("frame model records cursor and write extents separately from viewport
 
 const supportedRuntime = runtimeSupported();
 const nodePty = supportedRuntime ? await loadNodePty() : null;
+after(() => cleanupNodePty());
+void test(
+  "cleans failed isolated macOS node-pty copies without changing installed permissions",
+  {
+    skip:
+      process.platform === "darwin" && process.arch === "arm64"
+        ? undefined
+        : "skipped: injected copy failure requires Darwin arm64",
+  },
+  async () => {
+    const sourcePackage = dirname(dirname(createRequire(import.meta.url).resolve("node-pty")));
+    const originalHelper = join(sourcePackage, "prebuilds", "darwin-arm64", "spawn-helper");
+    const originalMode = statSync(originalHelper).mode & 0o777;
+    assert.equal(originalMode, 0o644);
+    let copyDirectory;
+    await assert.rejects(
+      loadDarwinNodePty(async (source, destination, options) => {
+        copyDirectory = dirname(destination);
+        await cp(source, destination, options);
+        throw new Error("injected node-pty copy failure");
+      }),
+      /Could not prepare isolated node-pty for macOS arm64/u,
+    );
+    assert.notEqual(copyDirectory, undefined);
+    assert.equal(existsSync(copyDirectory), false);
+    assert.equal(statSync(originalHelper).mode & 0o777, originalMode);
+  },
+);
 const primitive = supportedRuntime ? (nodePty === null ? detectPtyPrimitive() : "node-pty") : null;
 const skipReason = supportedRuntime
   ? primitive === null
@@ -1005,8 +1040,9 @@ function readAmbientRoute() {
 
 async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
+  const module = await loadIsolatedNodePty();
+  if (module === null) return null;
   try {
-    const module = await import("node-pty");
     const probe = module.spawn(
       process.execPath,
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],

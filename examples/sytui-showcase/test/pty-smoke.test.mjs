@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTerminalModel } from "./terminal-model.mjs";
-import { captureOverlayCase, OVERLAY_CASES } from "./overlay-pty.mjs";
+import { captureOverlayCase, loadNodePty, OVERLAY_CASES } from "./overlay-pty.mjs";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
@@ -23,10 +23,13 @@ if (!ptyAvailable) {
     "renders the catalogue in a PTY, responds to resize, and exits cleanly",
     testOptions,
     async () => {
-      const { output, screen } = await collectTerminalOutput(spawnShowcase());
+      const { initialScreen, output, screen } = await collectTerminalOutput(spawnShowcase());
+      assert.ok(initialScreen, "showcase did not render its initial 80-column frame");
+      assert.match(initialScreen.join("\n"), /80 columns/u);
+      assert.equal(initialScreen.length, VIEWPORT.rows);
+      assert.ok(initialScreen.every((row) => row.length === VIEWPORT.columns));
       const visible = screen.join("\n");
       assert.match(visible, /SyTUI showcase/u);
-      assert.match(visible, /80 columns/u);
       assert.match(visible, /40 columns/u);
       assert.match(visible, /themes/u);
       assert.equal(screen.length, 16);
@@ -63,15 +66,6 @@ if (!ptyAvailable) {
   );
 }
 
-async function loadNodePty() {
-  if (process.platform === "win32") return null;
-  try {
-    return await import("node-pty");
-  } catch {
-    return null;
-  }
-}
-
 function canSpawnPty() {
   if (nodePty === null || process.platform === "win32") return false;
   try {
@@ -103,6 +97,7 @@ function collectTerminalOutput(terminal) {
   return new Promise((resolve, reject) => {
     let output = "";
     const model = createTerminalModel(VIEWPORT.columns, VIEWPORT.rows);
+    let initialScreen;
     let resized = false;
     let sentExit = false;
     let resizeEraseCount = 0;
@@ -116,6 +111,7 @@ function collectTerminalOutput(terminal) {
       const visible = model.snapshot().join("\n");
       if (!resized && visible.includes("80 columns")) {
         resized = true;
+        initialScreen = model.snapshot();
         terminal.resize(40, 16);
         model.resize(40, 16);
         resizeEraseCount = model.screenEraseCount;
@@ -138,7 +134,7 @@ function collectTerminalOutput(terminal) {
         model.screenEraseCount - resizeEraseCount <= 1,
         "PTY resize emitted more than one full-screen clear",
       );
-      resolve({ output, screen: model.finalSnapshot() });
+      resolve({ initialScreen, output, screen: model.finalSnapshot() });
     });
   });
 }
