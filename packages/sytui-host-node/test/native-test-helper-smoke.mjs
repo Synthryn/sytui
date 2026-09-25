@@ -274,6 +274,20 @@ async function verifyMeasuredScrollProjection() {
         controller.snapshot.offset === first.placement.scrollOffset.rows,
       "actual Rust geometry synchronizes controller",
     );
+    const visibleChildAnchor = first.placement.visibleChildAnchor;
+    const controllerAnchor = controller.snapshot.visibleChildAnchor;
+    assert(
+      visibleChildAnchor !== undefined &&
+        visibleChildAnchor !== null &&
+        controllerAnchor !== undefined &&
+        controllerAnchor !== null &&
+        controllerAnchor.child.node === visibleChildAnchor.child.node &&
+        controllerAnchor.child.generation === visibleChildAnchor.child.generation &&
+        controllerAnchor.child.nativeNode === visibleChildAnchor.child.nativeNode &&
+        controllerAnchor.intraChildRow === visibleChildAnchor.intraChildRow &&
+        controllerAnchor.viewportRow === visibleChildAnchor.viewportRow,
+      "native visible child anchor reaches virtualization state without identity loss",
+    );
     assert(
       firstProjection.props.offsetRow === first.placement.scrollOffset.rows,
       "actual applied offset reaches ScrollArea projection",
