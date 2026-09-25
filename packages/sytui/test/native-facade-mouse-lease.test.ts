@@ -285,16 +285,17 @@ describe("native facade mouse mode lease", () => {
     expect(session.isDisposed()).toBe(true);
   });
 
-  it("fails closed when the native worker cannot acknowledge mouse ownership", async () => {
+  it("keeps native output live without attaching ingress when mouse leasing is unavailable", async () => {
     const session = Object.assign(new FakeNativeSession(), {
       terminalObservation: () => physicalObservation,
     });
     const fixture = createBridge(session);
 
-    await expect(fixture.bridge.start()).rejects.toThrow(
-      "native session does not support acknowledged mouse mode leases",
-    );
+    await fixture.bridge.start();
     expect(fixture.ingress.current).toBeNull();
+    expect(fixture.events).toEqual(["output-ready"]);
+    expect(session.commits.length).toBeGreaterThan(0);
+    await fixture.bridge.dispose();
     expect(session.isDisposed()).toBe(true);
   });
 

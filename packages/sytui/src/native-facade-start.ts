@@ -45,6 +45,14 @@ import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
+type NativeMouseModeLeaseOutcome =
+  | Readonly<{ readonly kind: "not-required" }>
+  | Readonly<{ readonly kind: "unavailable" }>
+  | Readonly<{
+      readonly kind: "required";
+      readonly acquire: () => Promise<void>;
+      readonly release: () => Promise<void>;
+    }>;
 const NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS = 5_000;
 
 interface SourceWithIdle<State> extends AppSource<State> {
@@ -195,19 +203,23 @@ export async function startNativeFacade<State>(
     context.setOrchestrator(orchestrator);
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
-    if (mouseModeLease === null) attachNativeInputIngress(context, inputCapabilities);
-    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
+    const hasMouseModeLease = mouseModeLease.kind === "required";
+    if (mouseModeLease.kind === "not-required") {
+      attachNativeInputIngress(context, inputCapabilities);
+    }
+    // `unavailable` leaves ingress detached while native output continues.
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     await orchestrator.flush();
-    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     await context.output.queueAndSettle();
-    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
-    if (mouseModeLease !== null) {
+    if (mouseModeLease.kind === "required") {
       context.setNativeMouseModeLeaseRelease(mouseModeLease.release);
       await mouseModeLease.acquire();
       if (context.isDisposed() || context.disposeRequested()) {
@@ -216,7 +228,7 @@ export async function startNativeFacade<State>(
       attachNativeInputIngress(context, inputCapabilities);
     }
     context.onNativeOutputReady?.();
-    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     assertNativeFacadeHealthy(context.getFailure(), orchestrator.lastError);
@@ -239,10 +251,7 @@ function createNativeMouseModeLease<State>(
   context: NativeFacadeStartContext<State>,
   session: NativeSessionHandle,
   routeBridge: NativeInteractionRouteBridge | null,
-): Readonly<{
-  readonly acquire: () => Promise<void>;
-  readonly release: () => Promise<void>;
-}> | null {
+): NativeMouseModeLeaseOutcome {
   if (
     context.nativeOutputOwnership !== "native" ||
     context.outputContext.modes?.mouse !== true ||
@@ -250,7 +259,7 @@ function createNativeMouseModeLease<State>(
     session.headless === true ||
     routeBridge === null
   ) {
-    return null;
+    return Object.freeze({ kind: "not-required" });
   }
   const observation = session.terminalObservation?.call(session);
   if (
@@ -260,12 +269,10 @@ function createNativeMouseModeLease<State>(
     !Object.is(observation.inputIsTerminal, true) ||
     !Object.is(observation.outputIsTerminal, true)
   ) {
-    return null;
+    return Object.freeze({ kind: "not-required" });
   }
   const setMouseModeLease = session.setMouseModeLease;
-  if (setMouseModeLease === undefined) {
-    throw new Error("native session does not support acknowledged mouse mode leases");
-  }
+  if (typeof setMouseModeLease !== "function") return Object.freeze({ kind: "unavailable" });
   let releaseOperation: Promise<void> | null = null;
   let restorationConfirmed = false;
   const confirmRestoration = (): void => {
@@ -299,6 +306,7 @@ function createNativeMouseModeLease<State>(
     return awaitNativeMouseModeRelease(session, releaseOperation, confirmRestoration);
   };
   return Object.freeze({
+    kind: "required",
     acquire: async (): Promise<void> => {
       await setMouseModeLease.call(session, { operation: "acquire" });
     },
