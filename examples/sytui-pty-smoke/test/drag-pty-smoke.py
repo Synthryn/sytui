@@ -5,6 +5,7 @@ import pty
 import select
 import signal
 import shutil
+import subprocess
 import struct
 import sys
 import tempfile
@@ -340,6 +341,33 @@ def pointer_step(master, child, screen, output, trace_path, phase, item_id, code
     return wait_for_phase(master, child, screen, output, trace_path, phase, item_id, previous)
 
 
+def test_native_route_trace(node, app_path, directory):
+    trace_path = os.path.join(directory, "native-route-trace-self-test.jsonl")
+    Path(trace_path).touch()
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "SYTUI_PTY_DRAG_COORDINATES": os.path.join(directory, "unused-coordinates.json"),
+            "SYTUI_PTY_DRAG_TRACE": trace_path,
+            "SYTUI_PTY_DRAG_ROUTE_TRACE_TEST": "1",
+        }
+    )
+    result = subprocess.run(
+        [node, app_path],
+        cwd=directory,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=6,
+        check=False,
+    )
+    if result.returncode != 0 or result.stdout or result.stderr:
+        raise AssertionError(
+            f"native route trace self-check failed: {result.returncode}; "
+            f"stdout={result.stdout!r}; stderr={result.stderr!r}"
+        )
+
+
 def test_width(node, program, columns, consumer=None):
     ACTIVE_INPUTS.clear()
     ACTIVE_CHECKPOINTS.clear()
@@ -350,6 +378,7 @@ def test_width(node, program, columns, consumer=None):
         if consumer is not None:
             app_path = os.path.join(directory, "drag-app.mjs")
             shutil.copyfile(program, app_path)
+        test_native_route_trace(node, app_path, directory)
         Path(trace_path).touch()
         environment = os.environ.copy()
         environment.update(
