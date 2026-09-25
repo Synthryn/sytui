@@ -33,6 +33,41 @@ export interface VirtualizationControllerOptions {
   readonly offset?: number;
 }
 
+/** Generation-bound target identity from committed native scroll geometry. */
+export interface VirtualizationMeasuredTarget {
+  readonly node: string;
+  readonly generation: string;
+  readonly nativeNode: string;
+}
+
+/** Public applied-commit fields needed to consume Rust-measured scroll geometry. */
+export interface VirtualizationMeasuredCommit {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly geometry?: Readonly<{
+    readonly witness?: Readonly<{
+      readonly transaction: string;
+      readonly sessionGeneration: string;
+      readonly sceneRevision: string;
+      readonly rootEpoch: string;
+      readonly columns: number;
+      readonly rows: number;
+    }>;
+    readonly placements: readonly Readonly<{
+      readonly node: string;
+      readonly generation: string;
+      readonly nativeNode: string;
+      readonly contentRect: Readonly<{ readonly height: number }>;
+      readonly scrollExtent: Readonly<{ readonly height: number }>;
+      readonly scrollOffset: Readonly<{ readonly rows: number }>;
+    }>[];
+  }>;
+}
+
 /** Additional boundary evidence returned by a scroll dispatch. */
 export interface VirtualizationDispatch extends ControllerDispatch<VirtualizationSnapshot> {
   /** Portion of a requested scroll delta consumed by this viewport. */
@@ -42,6 +77,8 @@ export interface VirtualizationDispatch extends ControllerDispatch<Virtualizatio
 }
 
 export class VirtualizationController extends ControllerBase<VirtualizationSnapshot> {
+  #lastMeasuredCommit: VirtualizationCommitCursor | undefined;
+
   constructor(options: VirtualizationControllerOptions) {
     const itemCount = boundedCount(options.itemCount, "itemCount");
     const viewportSize = positiveBoundedCount(options.viewportSize, "viewportSize");
@@ -64,6 +101,38 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
       return success(this.snapshot);
     }
     return this.commit(this.nextVirtualState(offset, viewportSize));
+  }
+
+  /**
+   * Synchronize from a fresh, generation-bound native applied commit for the
+   * owning ScrollArea's canonical numeric node id.
+   */
+  syncMeasuredCommit(
+    commit: VirtualizationMeasuredCommit,
+    target: VirtualizationMeasuredTarget,
+    ownerNode: string,
+  ): ControllerResult<VirtualizationSnapshot> {
+    const active = this.active("virtualization.measure");
+    if (!active.ok) return active;
+    const measured = measuredCommitState(commit, target, ownerNode);
+    if (!measured.ok) return measured;
+    const previousCommit = this.#lastMeasuredCommit;
+    if (previousCommit !== undefined) {
+      const freshness = measuredCommitFreshness(measured.value, previousCommit);
+      if (!freshness.ok) return freshness;
+      if (freshness.value === "duplicate") {
+        return success(this.snapshot);
+      }
+    }
+    const { itemCount, viewportSize, offset } = measured.value;
+    const next =
+      itemCount === this.snapshot.itemCount &&
+      viewportSize === this.snapshot.viewportSize &&
+      offset === this.snapshot.offset
+        ? success(this.snapshot)
+        : this.commit(this.nextVirtualState(offset, viewportSize, itemCount));
+    if (next.ok) this.#lastMeasuredCommit = measured.value;
+    return next;
   }
 
   scrollTo(offset: number): ControllerResult<VirtualizationSnapshot> {
@@ -173,9 +242,13 @@ export class VirtualizationController extends ControllerBase<VirtualizationSnaps
     );
   }
 
-  private nextVirtualState(offset: number, viewportSize: number): VirtualizationSnapshot {
+  private nextVirtualState(
+    offset: number,
+    viewportSize: number,
+    itemCount = this.snapshot.itemCount,
+  ): VirtualizationSnapshot {
     return virtualSnapshot(
-      this.snapshot.itemCount,
+      itemCount,
       viewportSize,
       this.snapshot.overscan,
       offset,
@@ -222,6 +295,231 @@ type VirtualizationCommand =
   | Readonly<{ readonly kind: "home"; readonly commandId: string }>
   | Readonly<{ readonly kind: "end"; readonly commandId: string }>
   | Readonly<{ readonly kind: "resize"; readonly value: number }>;
+
+interface VirtualizationCommitCursor {
+  readonly sessionGeneration: bigint;
+  readonly rootEpoch: bigint;
+  readonly sceneRevision: bigint;
+  readonly transaction: bigint;
+  readonly target: VirtualizationMeasuredTarget;
+  readonly itemCount: number;
+  readonly viewportSize: number;
+  readonly offset: number;
+}
+
+const MAX_NATIVE_UINT64 = (1n << 64n) - 1n;
+
+function measuredCommitIdentity(
+  commit: VirtualizationMeasuredCommit,
+): Pick<
+  VirtualizationCommitCursor,
+  "sessionGeneration" | "rootEpoch" | "sceneRevision" | "transaction"
+> | null {
+  const sessionGeneration = nativeUint64(commit.sessionGeneration);
+  const rootEpoch = nativeUint64(commit.rootEpoch);
+  const sceneRevision = nativeUint64(commit.sceneRevision);
+  const transaction = nativeUint64(commit.transaction);
+  if (
+    sessionGeneration === null ||
+    rootEpoch === null ||
+    sceneRevision === null ||
+    transaction === null
+  ) {
+    return null;
+  }
+  return { sessionGeneration, rootEpoch, sceneRevision, transaction };
+}
+
+function nativeUint64(value: string): bigint | null {
+  if (value.length === 0 || value.length > 20 || !/^(?:0|[1-9]\d*)$/u.test(value)) return null;
+  const parsed = BigInt(value);
+  return parsed <= MAX_NATIVE_UINT64 ? parsed : null;
+}
+
+function measuredCommitState(
+  commit: VirtualizationMeasuredCommit,
+  target: VirtualizationMeasuredTarget,
+  ownerNode: string,
+): ControllerResult<VirtualizationCommitCursor> {
+  const geometry = measuredCommitGeometry(commit);
+  if (geometry === null) {
+    return failure(
+      invalidInput("virtualization.measure", commit.transaction, "a witness-matched native commit"),
+    );
+  }
+  const identity = measuredCommitIdentity(commit);
+  if (identity === null) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        commit.transaction,
+        "a bounded native commit identity",
+      ),
+    );
+  }
+  if (!isMeasuredTarget(target)) {
+    return failure(invalidInput("virtualization.measure", "invalid target", "a native target"));
+  }
+  if (nativeUint64(ownerNode) === null) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        ownerNode,
+        "a canonical unsigned numeric ScrollArea node id",
+      ),
+    );
+  }
+  if (target.node !== ownerNode) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        target.node,
+        "the measured placement owned by this ScrollArea",
+      ),
+    );
+  }
+  const placement = geometry.placements.find((candidate) => sameMeasuredTarget(candidate, target));
+  if (placement === undefined) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        target.nativeNode,
+        "the measured placement matching its generation-bound target",
+      ),
+    );
+  }
+  return measuredPlacementState(identity, target, placement);
+}
+
+function measuredCommitGeometry(
+  commit: VirtualizationMeasuredCommit,
+): NonNullable<VirtualizationMeasuredCommit["geometry"]> | null {
+  const geometry = commit.geometry;
+  const witness = geometry?.witness;
+  if (
+    geometry === undefined ||
+    witness === undefined ||
+    !isSafePositiveInteger(commit.columns) ||
+    !isSafePositiveInteger(commit.rows) ||
+    witness.transaction !== commit.transaction ||
+    witness.sessionGeneration !== commit.sessionGeneration ||
+    witness.sceneRevision !== commit.sceneRevision ||
+    witness.rootEpoch !== commit.rootEpoch ||
+    witness.columns !== commit.columns ||
+    witness.rows !== commit.rows
+  ) {
+    return null;
+  }
+  const placements: unknown = geometry.placements;
+  return Array.isArray(placements) ? geometry : null;
+}
+
+function isMeasuredTarget(value: VirtualizationMeasuredTarget): boolean {
+  return (
+    value !== null &&
+    typeof value === "object" &&
+    typeof value.node === "string" &&
+    typeof value.generation === "string" &&
+    typeof value.nativeNode === "string"
+  );
+}
+
+function measuredPlacementState(
+  identity: Pick<
+    VirtualizationCommitCursor,
+    "sessionGeneration" | "rootEpoch" | "sceneRevision" | "transaction"
+  >,
+  target: VirtualizationMeasuredTarget,
+  placement: NonNullable<VirtualizationMeasuredCommit["geometry"]>["placements"][number],
+): ControllerResult<VirtualizationCommitCursor> {
+  const itemCount = placement.scrollExtent.height;
+  const viewportSize = placement.contentRect.height;
+  const requestedOffset = placement.scrollOffset.rows;
+  if (!isFiniteInteger(itemCount) || itemCount < 0 || itemCount > MAX_CONTROLLER_ITEMS) {
+    return failure(
+      invalidInput("virtualization.measure", String(itemCount), "a bounded measured cell extent"),
+    );
+  }
+  if (!isSafePositiveInteger(viewportSize) || viewportSize > MAX_CONTROLLER_ITEMS) {
+    return failure(
+      invalidInput("virtualization.measure", String(viewportSize), "a bounded viewport height"),
+    );
+  }
+  if (!Number.isSafeInteger(requestedOffset) || requestedOffset < 0) {
+    return failure(
+      invalidInput("virtualization.measure", String(requestedOffset), "a bounded anchor row"),
+    );
+  }
+  return success({
+    ...identity,
+    target: Object.freeze({ ...target }),
+    itemCount,
+    viewportSize,
+    offset: clampOffset(requestedOffset, itemCount, viewportSize),
+  });
+}
+
+function sameMeasuredTarget(
+  left: Readonly<{
+    readonly node: string;
+    readonly generation: string;
+    readonly nativeNode: string;
+  }>,
+  right: VirtualizationMeasuredTarget,
+): boolean {
+  return (
+    left.node === right.node &&
+    left.generation === right.generation &&
+    left.nativeNode === right.nativeNode
+  );
+}
+
+function measuredCommitFreshness(
+  current: VirtualizationCommitCursor,
+  previous: VirtualizationCommitCursor,
+): ControllerResult<"fresh" | "duplicate"> {
+  if (current.sessionGeneration < previous.sessionGeneration) {
+    return staleMeasuredCommit(String(current.sessionGeneration));
+  }
+  if (current.sessionGeneration > previous.sessionGeneration) return success("fresh");
+  if (current.rootEpoch < previous.rootEpoch) return staleMeasuredCommit(String(current.rootEpoch));
+  if (current.rootEpoch > previous.rootEpoch) return success("fresh");
+  if (!sameMeasuredTarget(current.target, previous.target)) {
+    return staleMeasuredCommit(current.target.nativeNode);
+  }
+  if (
+    current.sceneRevision < previous.sceneRevision ||
+    current.transaction < previous.transaction
+  ) {
+    return staleMeasuredCommit(String(current.sceneRevision));
+  }
+  if (current.transaction !== previous.transaction) return success("fresh");
+  if (
+    current.sceneRevision !== previous.sceneRevision ||
+    current.itemCount !== previous.itemCount ||
+    current.viewportSize !== previous.viewportSize ||
+    current.offset !== previous.offset
+  ) {
+    return failure(
+      invalidInput(
+        "virtualization.measure",
+        String(current.transaction),
+        "an unchanged payload for an already-applied commit",
+      ),
+    );
+  }
+  return success("duplicate");
+}
+
+function staleMeasuredCommit(received: string): ControllerResult<never> {
+  return failure(
+    invalidInput(
+      "virtualization.measure",
+      received,
+      "a current commit for the bound session and scroll target",
+    ),
+  );
+}
 
 function virtualSnapshot(
   itemCount: number,

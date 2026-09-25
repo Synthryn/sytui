@@ -189,6 +189,8 @@ export {
   VirtualizationController,
   type VirtualizationControllerOptions,
   type VirtualizationDispatch,
+  type VirtualizationMeasuredCommit,
+  type VirtualizationMeasuredTarget,
   type VirtualizationSnapshot,
 } from "./virtualization.ts";
 export {

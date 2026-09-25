@@ -14,6 +14,7 @@ import {
   Panel,
   ProcessView,
   Sheet,
+  ScrollArea,
   Slider,
   Spacer,
   TerminalSurface,
@@ -24,12 +25,17 @@ import {
   DocumentEditorController,
   MarkdownController,
   TranscriptController,
+  VirtualizationController,
   TooltipTimingController,
   createActionRegistry,
   dataGridColumnIdForAction,
   type DataGridColumnDefinition,
   type DataGridColumnState,
 } from "../../dist/index.js";
+import type {
+  VirtualizationMeasuredCommit,
+  VirtualizationMeasuredTarget,
+} from "@sytui/controllers";
 
 Button({ label: "Open", commandId: "open" });
 CodeBlock({ code: "const ready = true;", language: "ts", columns: 80 });
@@ -67,6 +73,31 @@ const transcriptController = new TranscriptController({
   entries: [{ id: "turn-1", content: "ready", kind: "plain" }],
 });
 Transcript({ controller: transcriptController, columns: 80 });
+
+const proseScrollController = new VirtualizationController({
+  itemCount: 180,
+  viewportSize: 80,
+  offset: 55,
+});
+ScrollArea({ controller: proseScrollController, children: Text({ text: "prose" }) });
+
+function renderCommittedScroll(
+  commit: VirtualizationMeasuredCommit,
+  target: VirtualizationMeasuredTarget,
+): void {
+  ScrollArea({
+    measuredScroll: {
+      controller: new VirtualizationController({ itemCount: 0, viewportSize: 1 }),
+      commit,
+      target,
+    },
+    children: Text({ text: "measured prose" }),
+  });
+}
+
+declare const appliedCommit: VirtualizationMeasuredCommit;
+declare const measuredTarget: VirtualizationMeasuredTarget;
+renderCommittedScroll(appliedCommit, measuredTarget);
 
 const gridColumns: readonly DataGridColumnDefinition[] = [
   { id: "name", label: "Name", width: "content", resizable: true },

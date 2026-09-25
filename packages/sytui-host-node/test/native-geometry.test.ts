@@ -15,6 +15,39 @@ function geometry(
 }
 
 describe("native geometry validation", () => {
+  it("preserves measured cell extent and anchored row from committed placements", () => {
+    const parsed = parseNativeGeometry(
+      geometry({
+        placements: [
+          {
+            node: "1",
+            generation: "1",
+            owner: null,
+            native_node: "1",
+            native_owner: null,
+            rect: { column: 0, row: 0, width: 20, height: 10 },
+            content_rect: { column: 0, row: 0, width: 20, height: 10 },
+            clipped_rect: null,
+            scroll_extent: { width: 20, height: 120 },
+            scroll_offset: { columns: 0, rows: 47 },
+            visible: true,
+            is_overlay: false,
+            z_index: 0,
+            source_order: 0,
+          },
+        ],
+      }),
+      "fixture",
+      fail,
+    );
+
+    expect(parsed?.placements[0]).toMatchObject({
+      contentRect: { height: 10 },
+      scrollExtent: { height: 120 },
+      scrollOffset: { rows: 47 },
+    });
+  });
+
   it("bounds hit regions and active conditions before reading entries", () => {
     expect(() =>
       parseNativeGeometry(
