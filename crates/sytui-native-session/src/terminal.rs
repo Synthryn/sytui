@@ -137,6 +137,7 @@ impl NativeGraphicsRoute {
 
 #[cfg(test)]
 pub(super) use io::{OutputDelayHook, RestorationHook};
+pub use restoration::NativeMouseModeRestoreStatus;
 pub(super) use restoration::NativeTerminalRestorationOwner;
 
 /// Concrete terminal owner used by one native session.
@@ -158,6 +159,7 @@ pub(super) struct NativeTerminal {
     last_probe_timestamp: u64,
     resize_generation: u64,
     graphics_evidence_closed: bool,
+    mouse_recovery_attempted: bool,
     #[cfg(test)]
     test_graphics: bool,
     #[cfg(test)]

@@ -101,6 +101,14 @@ impl NativeSession {
             .map(|state| state.receipt))
     }
 
+    /// Return the native terminal's current evidence about mouse-mode cleanup.
+    #[must_use]
+    pub fn mouse_mode_restore_status_handle(
+        &self,
+    ) -> crate::terminal::NativeMouseModeRestoreStatus {
+        self.worker.restoration_owner.mouse_mode_restore_status()
+    }
+
     pub fn dispose_handle(&self) -> BindingResult<()> {
         self.dispose_gate.run(|| self.dispose_once())
     }
@@ -201,5 +209,26 @@ pub(in crate::session) fn abort_wake_handler(
         WakeHandlerInner::Standalone => Ok(()),
         #[cfg(test)]
         WakeHandlerInner::Test(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::NativeSession;
+    use crate::terminal::NativeMouseModeRestoreStatus;
+
+    #[test]
+    fn mouse_restore_status_is_explicit_and_survives_disposal() {
+        let session = NativeSession::with_event_limit(2);
+
+        assert_eq!(
+            session.mouse_mode_restore_status_handle(),
+            NativeMouseModeRestoreStatus::Unknown,
+        );
+        session.dispose_handle().expect("headless session disposes");
+        assert_eq!(
+            session.mouse_mode_restore_status_handle(),
+            NativeMouseModeRestoreStatus::ConfirmedRestored,
+        );
     }
 }

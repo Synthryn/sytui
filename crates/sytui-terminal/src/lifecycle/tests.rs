@@ -581,6 +581,30 @@ fn partial_mouse_acquisition_cleans_pending_csi_before_release() {
 }
 
 #[test]
+fn partial_mouse_release_cleans_pending_csi_before_retry() {
+    let mut io = FakeTerminalIo::default();
+    io.fail_after_bytes(20, TerminalIoError::WouldBlock);
+    let mut session =
+        TerminalSession::open(io, FakeTerminalPlatform::default()).expect("fake platform opens");
+    session.acquire_mouse_mode_lease().expect("mouse lease acquired");
+
+    assert_eq!(
+        session.release_mouse_mode_lease(),
+        Err(SessionError::Io(TerminalIoError::WouldBlock))
+    );
+    assert_eq!(session.io().output(), b"\x1b[?1002h\x1b[?1006h\x1b[?1");
+
+    session.release_mouse_mode_lease().expect("one bounded retry releases mouse modes");
+
+    let output = b"\x1b[?1002h\x1b[?1006h\x1b[?1\x1b[0m\x1b[?1006l\x1b[?1002l";
+    assert_eq!(session.io().output(), output);
+    assert!(!session.mouse_tracking);
+    assert!(!session.sgr_mouse);
+    session.close().expect("restored lease closes");
+    assert_eq!(session.io().output(), output);
+}
+
+#[test]
 fn mouse_mode_acquisition_preserves_active_sync_and_cursor_modes() {
     let mut session =
         TerminalSession::open(FakeTerminalIo::default(), FakeTerminalPlatform::default())
