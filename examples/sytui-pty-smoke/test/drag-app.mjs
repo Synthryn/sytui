@@ -87,6 +87,7 @@ const source = createAppSource({
 let app;
 let drag = null;
 let lastCoordinates;
+let mouseReceiptCount = 0;
 
 function record(context, phase, itemId, dispatchOk, targetId) {
   appendFileSync(
@@ -298,6 +299,24 @@ app = createApp({
       noColor: true,
     },
     onRead(receipt) {
+      const mouseEvents = receipt.events.filter((event) => event.type === "mouse").slice(-4);
+      if (mouseEvents.length > 0 && mouseReceiptCount < 32) {
+        mouseReceiptCount += 1;
+        appendFileSync(
+          tracePath,
+          `${JSON.stringify(
+            {
+              kind: "mouse-receipt",
+              observedMonotonicNs: process.hrtime.bigint().toString(),
+              events: mouseEvents,
+              routedReceipts:
+                receipt.routedReceipts?.filter(({ event }) => event.type === "mouse").slice(-4) ??
+                null,
+            },
+            (_key, value) => (typeof value === "bigint" ? value.toString() : value),
+          )}\n`,
+        );
+      }
       writeCoordinates();
       for (const event of receipt.events) {
         if (event.type === "key") {
