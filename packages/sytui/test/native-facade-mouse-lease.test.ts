@@ -18,6 +18,7 @@ import {
 
 const routeSettlementControl = vi.hoisted(() => ({
   settlement: null as Promise<void> | null,
+  closeCalls: 0,
 }));
 
 vi.mock("../src/native-facade-routing.ts", async (importOriginal) => {
@@ -31,6 +32,7 @@ vi.mock("../src/native-facade-routing.ts", async (importOriginal) => {
         const value: unknown = Reflect.get(target, property, target);
         if (typeof value !== "function") return value;
         return (...methodArgs: unknown[]): unknown => {
+          if (property === "close") routeSettlementControl.closeCalls += 1;
           const result: unknown = Reflect.apply(value, target, methodArgs);
           return result;
         };
@@ -404,6 +406,108 @@ describe("native facade mouse mode lease", () => {
       expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
       expect(session.isDisposed()).toBe(false);
     } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("retries only mouse restoration while detached route settlement remains unknown", async () => {
+    vi.useFakeTimers();
+    const routeSettlement = Promise.withResolvers<void>();
+    const initialRelease = Promise.withResolvers<void>();
+    const unknownRelease = Promise.withResolvers<void>();
+    const releaseAcknowledgement = Promise.withResolvers<void>();
+    const restoreStatus = { current: "Unknown" as NativeMouseModeRestoreStatus };
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = Object.assign(
+      sessionWithLeaseResponses(
+        [
+          Promise.resolve(),
+          initialRelease.promise,
+          unknownRelease.promise,
+          releaseAcknowledgement.promise.then(() => {
+            restoreStatus.current = "ConfirmedRestored";
+            return undefined;
+          }),
+        ],
+        requests,
+      ),
+      {
+        mouseModeRestoreStatus: () => restoreStatus.current,
+      },
+    );
+    routeSettlementControl.settlement = routeSettlement.promise;
+    routeSettlementControl.closeCalls = 0;
+    const fixture = createBridge(session, { sessionOwnership: "caller" });
+
+    try {
+      await fixture.bridge.start();
+      const firstDispose = fixture.bridge.dispose().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+      initialRelease.reject(new Error("initial release failed"));
+      const routeFailure = await firstDispose;
+      expect(routeFailure).toBeInstanceOf(Error);
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+      expect(routeSettlementControl.closeCalls).toBe(1);
+      expect(restoreStatus.current).toBe("Unknown");
+
+      const unknownRetry = fixture.bridge.dispose();
+      await vi.advanceTimersByTimeAsync(0);
+      unknownRelease.reject(new Error("release remains unknown"));
+      await expect(unknownRetry).rejects.toThrow("native mouse mode restoration is unknown");
+      expect(requests.map((request) => request.operation)).toEqual([
+        "acquire",
+        "release",
+        "release",
+      ]);
+      expect(routeSettlementControl.closeCalls).toBe(1);
+      expect(restoreStatus.current).toBe("Unknown");
+
+      const retry = fixture.bridge.dispose().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      const repeatedRetry = fixture.bridge.dispose().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(requests.map((request) => request.operation)).toEqual([
+        "acquire",
+        "release",
+        "release",
+        "release",
+      ]);
+      expect(routeSettlementControl.closeCalls).toBe(1);
+      expect(restoreStatus.current).toBe("Unknown");
+
+      releaseAcknowledgement.resolve();
+      const [retryFailure, repeatedFailure] = await Promise.all([retry, repeatedRetry]);
+      expect(retryFailure).toBe(routeFailure);
+      expect(repeatedFailure).toBe(routeFailure);
+      expect(restoreStatus.current).toBe("ConfirmedRestored");
+      expect(requests.map((request) => request.operation)).toEqual([
+        "acquire",
+        "release",
+        "release",
+        "release",
+      ]);
+      expect(routeSettlementControl.closeCalls).toBe(1);
+
+      const afterRestoration = await fixture.bridge.dispose().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      expect(afterRestoration).toBe(routeFailure);
+      expect(routeSettlementControl.closeCalls).toBe(1);
+    } finally {
+      releaseAcknowledgement.resolve();
+      routeSettlementControl.settlement = null;
+      routeSettlementControl.closeCalls = 0;
       vi.useRealTimers();
     }
   });

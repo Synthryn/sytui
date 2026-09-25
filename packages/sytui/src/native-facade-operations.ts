@@ -37,6 +37,7 @@ export class NativeFacadeOperations<State> {
   readonly #owner: object;
   // Skip any root already queued when terminal output was suspended.
   #forceFullFrameAfterRootEpoch: bigint | null = null;
+  #uncertainMouseModeRetryOperation: Promise<void> | null = null;
 
   constructor(
     runtime: NativeFacadeRuntime<State>,
@@ -118,7 +119,15 @@ export class NativeFacadeOperations<State> {
 
   async dispose(): Promise<void> {
     const runtime = this.#runtime;
-    if (runtime.disposeOperation !== null) return runtime.disposeOperation;
+    if (runtime.disposeOperation !== null) {
+      if (
+        nativeFacadeDisposalStatus(this.#owner) === "uncertain" &&
+        runtime.nativeMouseModeLeaseRelease !== null
+      ) {
+        return this.retryUncertainMouseModeRestoration(runtime.disposeOperation);
+      }
+      return runtime.disposeOperation;
+    }
     if (
       runtime.disposeResourcesOperation !== null &&
       nativeFacadeDisposalStatus(this.#owner) === "complete"
@@ -145,6 +154,31 @@ export class NativeFacadeOperations<State> {
         if (nativeFacadeDisposalStatus(this.#owner) === "uncertain") return;
         runtime.disposeOperation = null;
         runtime.disposeResourcesOperation = null;
+      },
+    );
+    return operation;
+  }
+
+  private retryUncertainMouseModeRestoration(routeOperation: Promise<void>): Promise<void> {
+    if (this.#uncertainMouseModeRetryOperation !== null) {
+      return this.#uncertainMouseModeRetryOperation;
+    }
+    const releaseMouseMode = this.#runtime.nativeMouseModeLeaseRelease;
+    if (releaseMouseMode === null) return routeOperation;
+    const operation = releaseMouseMode().then(() => routeOperation);
+    this.#uncertainMouseModeRetryOperation = operation;
+    void operation.then(
+      () => {
+        if (this.#uncertainMouseModeRetryOperation === operation) {
+          this.#uncertainMouseModeRetryOperation = null;
+        }
+        return undefined;
+      },
+      () => {
+        if (this.#uncertainMouseModeRetryOperation === operation) {
+          this.#uncertainMouseModeRetryOperation = null;
+        }
+        return undefined;
       },
     );
     return operation;
