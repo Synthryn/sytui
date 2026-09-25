@@ -45,6 +45,7 @@ import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
+const NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS = 5_000;
 
 interface SourceWithIdle<State> extends AppSource<State> {
   readonly whenIdle?: () => Promise<void>;
@@ -266,22 +267,92 @@ function createNativeMouseModeLease<State>(
     throw new Error("native session does not support acknowledged mouse mode leases");
   }
   let releaseOperation: Promise<void> | null = null;
+  let restorationConfirmed = false;
+  const confirmRestoration = (): void => {
+    restorationConfirmed = true;
+    context.setNativeMouseModeLeaseRelease(null);
+  };
   const release = (): Promise<void> => {
-    if (releaseOperation !== null) return releaseOperation;
-    const operation = Promise.resolve().then(() =>
-      setMouseModeLease.call(session, { operation: "release" }),
-    );
-    releaseOperation = operation;
-    void operation.catch(() => {
-      if (releaseOperation === operation) releaseOperation = null;
-    });
-    return operation;
+    if (restorationConfirmed || nativeMouseModeRestoreConfirmed(session)) {
+      confirmRestoration();
+      return Promise.resolve();
+    }
+    if (releaseOperation === null) {
+      const request = Promise.resolve().then(() =>
+        setMouseModeLease.call(session, { operation: "release" }),
+      );
+      releaseOperation = request.then(
+        () => {
+          confirmRestoration();
+          return undefined;
+        },
+        (cause: unknown) => {
+          if (nativeMouseModeRestoreConfirmed(session)) {
+            confirmRestoration();
+            return undefined;
+          }
+          releaseOperation = null;
+          throw nativeMouseModeRestorationUnknown(cause);
+        },
+      );
+    }
+    return awaitNativeMouseModeRelease(session, releaseOperation, confirmRestoration);
   };
   return Object.freeze({
     acquire: async (): Promise<void> => {
       await setMouseModeLease.call(session, { operation: "acquire" });
     },
     release,
+  });
+}
+
+function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle): boolean {
+  try {
+    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
+  } catch {
+    return false;
+  }
+}
+
+function nativeMouseModeRestorationUnknown(cause: unknown): Error {
+  return new Error(
+    "native mouse mode restoration is unknown; retry facade disposal while the session is live or restore terminal mouse reporting before reusing it",
+    { cause },
+  );
+}
+
+function awaitNativeMouseModeRelease(
+  session: NativeSessionHandle,
+  operation: Promise<void>,
+  confirmRestoration: () => void,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = (settle: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      settle();
+    };
+    timer = setTimeout(() => {
+      if (nativeMouseModeRestoreConfirmed(session)) {
+        confirmRestoration();
+        finish(resolve);
+      } else {
+        finish(() =>
+          reject(
+            nativeMouseModeRestorationUnknown(
+              new Error("native mouse mode release acknowledgement timed out"),
+            ),
+          ),
+        );
+      }
+    }, NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS);
+    void operation.then(
+      () => finish(resolve),
+      (cause: unknown) => finish(() => reject(cause)),
+    );
   });
 }
 

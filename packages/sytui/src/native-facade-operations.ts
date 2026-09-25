@@ -1,4 +1,4 @@
-import type { NativeInteractionRouteBridge } from "@sytui/host-node";
+import type { NativeInteractionRouteBridge, NativeSessionHandle } from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import {
@@ -267,7 +267,6 @@ export class NativeFacadeOperations<State> {
     const nativeRouteBridge = runtime.nativeRouteBridge;
     const preparedRoot = runtime.preparedRootCommit;
     const orchestrator = runtime.orchestrator;
-    let sessionDisposalFailed = false;
     return disposeNativeFacadeResources({
       abortPreparedRoot:
         preparedRoot === null
@@ -327,15 +326,15 @@ export class NativeFacadeOperations<State> {
               }
             },
             session: runtime.sessionOwnership === "app" ? runtime.session : null,
-            disposeSession: (session, onError) =>
-              disposeNativeFacadeSession(session, (error) => {
-                sessionDisposalFailed = true;
-                onError(error);
-              }),
+            disposeSession: disposeNativeFacadeSession,
             releaseSessionLease: () => this.#capabilities.releaseSessionLease(),
             clearSessionIfCurrent: (session) => {
-              if (runtime.session === session) runtime.session = null;
-              if (!sessionDisposalFailed) runtime.nativeMouseModeLeaseRelease = null;
+              if (runtime.session === session) {
+                if (nativeMouseModeRestoreConfirmed(runtime.session)) {
+                  runtime.nativeMouseModeLeaseRelease = null;
+                }
+                runtime.session = null;
+              }
             },
             recordError: (error) => this.recordError(error),
           },
@@ -400,8 +399,10 @@ export class NativeFacadeOperations<State> {
         if (error !== null) this.recordError(error);
       },
       onStatus: (status) => {
-        setNativeFacadeDisposalStatus(this.#owner, status);
-        if (status === "complete") {
+        const completed = status === "complete" && runtime.nativeMouseModeLeaseRelease === null;
+        const finalStatus = status === "complete" && !completed ? "failed" : status;
+        setNativeFacadeDisposalStatus(this.#owner, finalStatus);
+        if (finalStatus === "complete") {
           this.#capabilities.releaseSessionLease();
           runtime.disposeOperation = Promise.resolve();
           runtime.disposeResourcesOperation = Promise.resolve();
@@ -422,8 +423,12 @@ export class NativeFacadeOperations<State> {
         if (runtime.reconciler === current) runtime.reconciler = null;
       },
       clearSessionIfCurrent: (current) => {
-        if (runtime.session === current) runtime.session = null;
-        runtime.nativeMouseModeLeaseRelease = null;
+        if (runtime.session === current) {
+          if (nativeMouseModeRestoreConfirmed(runtime.session)) {
+            runtime.nativeMouseModeLeaseRelease = null;
+          }
+          runtime.session = null;
+        }
         this.#capabilities.releaseSessionLease();
       },
       release: () => {
@@ -593,5 +598,14 @@ export class NativeFacadeOperations<State> {
 
   private rejectPendingNativeInput(error: unknown): void {
     this.#runtime.rejectPendingNativeInput(error);
+  }
+}
+
+function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle | null): boolean {
+  if (session === null) return false;
+  try {
+    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
+  } catch {
+    return false;
   }
 }

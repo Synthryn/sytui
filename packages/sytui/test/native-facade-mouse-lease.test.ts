@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   InputInteractionHost,
@@ -7,6 +7,7 @@ import {
   type NodeTerminalNativeInputIngress,
 } from "@sytui/host-node";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import type * as NativeFacadeRouting from "../src/native-facade-routing.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import {
   FakeNativeSession,
@@ -15,9 +16,36 @@ import {
   sourceFixture,
 } from "./native-facade-fixtures.ts";
 
+const routeSettlementControl = vi.hoisted(() => ({
+  settlement: null as Promise<void> | null,
+}));
+
+vi.mock("../src/native-facade-routing.ts", async (importOriginal) => {
+  const actual = await importOriginal<typeof NativeFacadeRouting>();
+  const createNativeFacadeRouteBridge: typeof actual.createNativeFacadeRouteBridge = (...args) => {
+    const routeBridge = actual.createNativeFacadeRouteBridge(...args);
+    if (routeBridge === null || routeSettlementControl.settlement === null) return routeBridge;
+    return new Proxy(routeBridge, {
+      get(target, property) {
+        if (property === "whenSettled") return () => routeSettlementControl.settlement;
+        const value: unknown = Reflect.get(target, property, target);
+        if (typeof value !== "function") return value;
+        return (...methodArgs: unknown[]): unknown => {
+          const result: unknown = Reflect.apply(value, target, methodArgs);
+          return result;
+        };
+      },
+    });
+  };
+  return { ...actual, createNativeFacadeRouteBridge };
+});
+
 type NativeMouseModeLeaseRequest = Parameters<
   NonNullable<NativeSessionHandle["setMouseModeLease"]>
 >[0];
+type NativeMouseModeRestoreStatus = ReturnType<
+  NonNullable<NativeSessionHandle["mouseModeRestoreStatus"]>
+>;
 
 const physicalObservation: NativeTerminalObservation = {
   route: "direct",
@@ -45,10 +73,16 @@ function nativeSession(
   onLease: (request: NativeMouseModeLeaseRequest) => Promise<void> = () => Promise.resolve(),
   observation: NativeTerminalObservation | null = physicalObservation,
   headless = false,
-): FakeNativeSession & Pick<NativeSessionHandle, "terminalObservation" | "setMouseModeLease"> {
+  restoreStatus: () => NativeMouseModeRestoreStatus = () => "Unknown",
+): FakeNativeSession &
+  Pick<
+    NativeSessionHandle,
+    "terminalObservation" | "setMouseModeLease" | "mouseModeRestoreStatus"
+  > {
   return Object.assign(new FakeNativeSession(headless), {
     terminalObservation: () => observation,
     setMouseModeLease: onLease,
+    mouseModeRestoreStatus: restoreStatus,
   });
 }
 
@@ -141,6 +175,32 @@ function sessionWithLeaseResponses(
     requests.push(request);
     return responses.shift() ?? Promise.resolve();
   });
+}
+
+function sessionWithDeferredMouseRelease(
+  requests: NativeMouseModeLeaseRequest[],
+  releaseStarted: () => void,
+  releaseAcknowledgement: Promise<void>,
+  restoreStatus: () => NativeMouseModeRestoreStatus,
+  confirmRestore: () => void,
+): FakeNativeSession &
+  Pick<
+    NativeSessionHandle,
+    "terminalObservation" | "setMouseModeLease" | "mouseModeRestoreStatus"
+  > {
+  let invocations = 0;
+  return nativeSession(
+    (request) => {
+      requests.push(request);
+      invocations += 1;
+      if (invocations === 1) return Promise.resolve();
+      releaseStarted();
+      return releaseAcknowledgement.then(confirmRestore);
+    },
+    physicalObservation,
+    false,
+    restoreStatus,
+  );
 }
 
 describe("native facade mouse mode lease", () => {
@@ -261,7 +321,9 @@ describe("native facade mouse mode lease", () => {
     const fixture = createBridge(session, { sessionOwnership: "caller" });
 
     await fixture.bridge.start();
-    await expect(fixture.bridge.dispose()).rejects.toThrow(failure.message);
+    await expect(fixture.bridge.dispose()).rejects.toThrow(
+      "native mouse mode restoration is unknown",
+    );
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
     expect(session.isDisposed()).toBe(false);
     expect(fixture.ingress.current).toBeNull();
@@ -269,5 +331,150 @@ describe("native facade mouse mode lease", () => {
     await expect(fixture.bridge.dispose()).resolves.toBeUndefined();
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release", "release"]);
     expect(session.isDisposed()).toBe(false);
+  });
+
+  it("does not infer app-owned mouse restoration from session disposal", async () => {
+    const failure = new Error("mouse mode restore failed");
+    const restoreStatus = { current: "Unknown" as NativeMouseModeRestoreStatus };
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = Object.assign(
+      sessionWithLeaseResponses(
+        [Promise.resolve(), Promise.reject(failure), Promise.reject(failure)],
+        requests,
+      ),
+      {
+        mouseModeRestoreStatus: () => restoreStatus.current,
+      },
+    );
+    const fixture = createBridge(session);
+
+    await fixture.bridge.start();
+    await expect(fixture.bridge.dispose()).rejects.toThrow(
+      "native mouse mode restoration is unknown",
+    );
+    expect(session.isDisposed()).toBe(true);
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+
+    await expect(fixture.bridge.dispose()).rejects.toThrow(
+      "native mouse mode restoration is unknown",
+    );
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release", "release"]);
+    expect(session.isDisposed()).toBe(true);
+
+    restoreStatus.current = "ConfirmedRestored";
+    await expect(fixture.bridge.dispose()).resolves.toBeUndefined();
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release", "release"]);
+  });
+
+  it("bounds release wait, observes late restoration, and retries without duplicate release", async () => {
+    vi.useFakeTimers();
+    try {
+      const requests: NativeMouseModeLeaseRequest[] = [];
+      const releaseStarted = Promise.withResolvers<void>();
+      const releaseAcknowledgement = Promise.withResolvers<void>();
+      const restoreStatus = { current: "Unknown" as NativeMouseModeRestoreStatus };
+      const session = sessionWithDeferredMouseRelease(
+        requests,
+        releaseStarted.resolve,
+        releaseAcknowledgement.promise,
+        () => restoreStatus.current,
+        () => {
+          restoreStatus.current = "ConfirmedRestored";
+        },
+      );
+      const fixture = createBridge(session, { sessionOwnership: "caller" });
+
+      await fixture.bridge.start();
+      const closing = fixture.bridge.dispose();
+      await releaseStarted.promise;
+      const settled = closing.then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(String(await settled)).toContain("native mouse mode restoration is unknown");
+      expect(restoreStatus.current).toBe("Unknown");
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+      expect(session.isDisposed()).toBe(false);
+
+      const retry = fixture.bridge.dispose();
+      releaseAcknowledgement.resolve();
+      await expect(retry).resolves.toBeUndefined();
+      expect(restoreStatus.current).toBe("ConfirmedRestored");
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+      expect(session.isDisposed()).toBe(false);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("does not let late route settlement complete an unconfirmed caller mouse release", async () => {
+    vi.useFakeTimers();
+    const routeSettlement = Promise.withResolvers<void>();
+    const releaseStarted = Promise.withResolvers<void>();
+    const releaseAcknowledgement = Promise.withResolvers<void>();
+    const restoreStatus = { current: "Unknown" as NativeMouseModeRestoreStatus };
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = sessionWithDeferredMouseRelease(
+      requests,
+      releaseStarted.resolve,
+      releaseAcknowledgement.promise,
+      () => restoreStatus.current,
+      () => {
+        restoreStatus.current = "ConfirmedRestored";
+      },
+    );
+    routeSettlementControl.settlement = routeSettlement.promise;
+    const fixture = createBridge(session, { sessionOwnership: "caller" });
+
+    try {
+      await fixture.bridge.start();
+      const closing = fixture.bridge.dispose().then(
+        () => null,
+        (error: unknown) => error,
+      );
+      await vi.advanceTimersByTimeAsync(50);
+      await releaseStarted.promise;
+      await vi.advanceTimersByTimeAsync(5_000);
+      expect(await closing).toBeInstanceOf(Error);
+      expect(restoreStatus.current).toBe("Unknown");
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+      expect(session.isDisposed()).toBe(false);
+
+      routeSettlement.resolve();
+      await vi.advanceTimersByTimeAsync(0);
+      expect(restoreStatus.current).toBe("Unknown");
+      expect(session.isDisposed()).toBe(false);
+      const retry = fixture.bridge.dispose();
+      let retrySettled = false;
+      void retry.then(
+        () => {
+          retrySettled = true;
+          return undefined;
+        },
+        () => {
+          retrySettled = true;
+          return undefined;
+        },
+      );
+      await vi.advanceTimersByTimeAsync(0);
+      expect(retrySettled).toBe(false);
+      expect(restoreStatus.current).toBe("Unknown");
+      expect(session.isDisposed()).toBe(false);
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+
+      releaseAcknowledgement.resolve();
+      await expect(retry).resolves.toBeUndefined();
+      expect(restoreStatus.current).toBe("ConfirmedRestored");
+      expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+      expect(session.isDisposed()).toBe(false);
+    } finally {
+      routeSettlement.resolve();
+      releaseAcknowledgement.resolve();
+      await vi.runAllTimersAsync();
+      await fixture.bridge.dispose().catch(() => undefined);
+      routeSettlementControl.settlement = null;
+      vi.useRealTimers();
+    }
   });
 });
