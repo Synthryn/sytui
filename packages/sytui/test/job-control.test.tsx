@@ -124,6 +124,12 @@ async function waitForInput(input: TestInput): Promise<void> {
   throw new Error("stdio input listener did not attach");
 }
 
+const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
+
+function visibleText(bytes: readonly number[]): string {
+  return new TextDecoder().decode(Uint8Array.from(bytes)).replace(ANSI_CSI, "");
+}
+
 describe("sytui job-control lifecycle", () => {
   beforeEach(() => {
     vi.stubEnv("COLORTERM", "");
@@ -146,19 +152,23 @@ describe("sytui job-control lifecycle", () => {
     await waitForInput(input);
     expect(processHooks.listenerCount("SIGTSTP")).toBe(1);
     expect(processHooks.listenerCount("SIGCONT")).toBe(1);
-    const initialBytes = output.bytes.length;
     processHooks.emit("SIGCONT");
     processHooks.emit("SIGTSTP");
     processHooks.emit("SIGTSTP");
     expect(input.rawCalls).toEqual([true, false]);
+    const outputBeforeResume = output.bytes.length;
     processHooks.emit("SIGCONT");
     processHooks.emit("SIGCONT");
     await new Promise<void>((resolve) => setImmediate(resolve));
     expect(input.rawCalls).toEqual([true, false, true]);
-    expect(output.bytes.length).toBeGreaterThan(initialBytes);
 
     processHooks.emit("SIGTERM");
     await expect(running).resolves.toMatchObject({ outcome: "terminated", signal: "SIGTERM" });
+    const resumedOutput = new TextDecoder().decode(
+      Uint8Array.from(output.bytes.slice(outputBeforeResume)),
+    );
+    expect(visibleText(output.bytes.slice(outputBeforeResume))).toContain("job-control");
+    expect(resumedOutput).toContain("\u001b[2J");
     expect(processHooks.listenerCount("SIGTSTP")).toBe(0);
     expect(processHooks.listenerCount("SIGCONT")).toBe(0);
     expect(input.rawCalls).toEqual([true, false, true, false]);
@@ -168,22 +178,42 @@ describe("sytui job-control lifecycle", () => {
     const input = new TestInput();
     const output = new TestOutput();
     const processHooks = new TestProcessHooks();
-    const app = createApp(
-      appOptions(input, output, {
+    const source = createAppSource({
+      initialState: { text: "job-control" },
+      render: (state) => Text({ text: state.text }),
+    });
+    const app = createApp({
+      ...appOptions(input, output, {
         jobControl: true,
         jobControlSource: processHooks,
         process: processHooks,
       }),
-    );
+      source,
+    });
 
     await app.start();
+    const initialOutput = new TextDecoder().decode(Uint8Array.from(output.bytes));
+    expect(visibleText(output.bytes)).toContain("job-control");
+    expect(initialOutput).toContain("\u001b[2J");
     expect(processHooks.listenerCount("SIGINT")).toBe(0);
     expect(processHooks.listenerCount("SIGTSTP")).toBe(1);
     expect(processHooks.listenerCount("SIGCONT")).toBe(1);
     processHooks.emit("SIGTSTP");
+    const outputBeforeContinue = output.bytes.length;
+    // Keep the newer snapshot available without scheduling output while suspended.
+    source.getSnapshot().text = "resumed-frame";
+    processHooks.emit("SIGCONT");
     processHooks.emit("SIGCONT");
     await app.whenIdle();
     expect(input.rawCalls).toEqual([true, false, true]);
+    const resumedOutput = new TextDecoder().decode(
+      Uint8Array.from(output.bytes.slice(outputBeforeContinue)),
+    );
+    expect(visibleText(output.bytes.slice(outputBeforeContinue))).toContain("resumed-frame");
+    expect(resumedOutput).toContain("\u001b[2J");
+    const outputAfterResume = output.bytes.length;
+    await app.whenIdle();
+    expect(output.bytes.length).toBe(outputAfterResume);
 
     await app.close();
     expect(processHooks.listenerCount("SIGTSTP")).toBe(0);

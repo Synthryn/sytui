@@ -35,6 +35,8 @@ export class NativeFacadeOperations<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #capabilities: NativeFacadeCapabilities<State>;
   readonly #owner: object;
+  // Skip any root already queued when terminal output was suspended.
+  #forceFullFrameAfterRootEpoch: bigint | null = null;
 
   constructor(
     runtime: NativeFacadeRuntime<State>,
@@ -90,6 +92,12 @@ export class NativeFacadeOperations<State> {
       await runtime.output.queueAndSettle();
     }
     assertNativeFacadeRuntimeHealthy(runtime);
+  }
+
+  forceNativeFullFrameAfterNextRoot(): void {
+    const runtime = this.#runtime;
+    if (runtime.disposed) return;
+    this.#forceFullFrameAfterRootEpoch = runtime.rootEpoch;
   }
 
   resize(columns: number, rows: number): void {
@@ -471,6 +479,18 @@ export class NativeFacadeOperations<State> {
       setRootEpoch: (epoch) => void (runtime.rootEpoch = epoch),
       viewport: runtime.viewport,
     });
+    const forceAfter = this.#forceFullFrameAfterRootEpoch;
+    // Apply the invalidation to the first generation rendered after resume.
+    if (
+      !runtime.disposed &&
+      forceAfter !== null &&
+      commit.phase !== "aborted" &&
+      commit.epoch > forceAfter &&
+      runtime.nativeReconciler !== null
+    ) {
+      this.#forceFullFrameAfterRootEpoch = null;
+      runtime.nativeReconciler.forceNativeFullFrame();
+    }
   }
 
   private abortRootCommit(commit: NativeRootCommit): void {
