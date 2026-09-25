@@ -42,6 +42,7 @@ export function publishAcknowledgedNativeCommit(options: {
   readonly deferPublicationUntilCommit?: boolean;
   readonly interaction: InputInteractionHost | undefined;
   readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit) => void;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingPublications: NativeFacadePendingPublication[];
@@ -113,6 +114,12 @@ export function publishAcknowledgedNativeCommit(options: {
     pending.artifacts,
     normalizedGeometry,
     pending.context.targetBindings,
+  );
+  options.onAcceptedAppliedCommit?.(
+    Object.freeze({
+      ...applied,
+      ...(evidence.commit.geometry === undefined ? {} : { geometry: evidence.commit.geometry }),
+    }),
   );
   if (shouldDeferNativePublication(options, currentArtifacts, pending.artifacts)) {
     queuePendingNativePublication(options, evidence, witness.rootEpoch);
