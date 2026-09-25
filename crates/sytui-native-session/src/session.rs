@@ -2675,11 +2675,15 @@ mod viewport_tests {
     }
 
     #[test]
-    fn mouse_mode_command_rejects_headless_and_stale_generations() {
+    fn mouse_mode_lease_parts_preserve_headless_and_stale_generation_guards() {
         let session = NativeSession::with_event_limit(4);
-        let current = ProbeGeneration::new(1, "1").expect("valid generation");
+        let invalid = session
+            .set_mouse_mode_lease_handle(false, 1, String::new())
+            .err()
+            .expect("invalid route generation is rejected");
+        assert_eq!(invalid.kind(), crate::BindingErrorKind::InvalidInput);
         let headless = session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(current))
+            .set_mouse_mode_lease_handle(false, 1, String::from("1"))
             .err()
             .expect("headless command is rejected");
         assert_eq!(headless.kind(), crate::BindingErrorKind::InvalidState);
@@ -2693,9 +2697,8 @@ mod viewport_tests {
                 epoch: String::from("2"),
             }))
             .expect("route generation advances");
-        let stale = ProbeGeneration::new(1, "1").expect("old terminal generation");
         let error = session
-            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Acquire(stale))
+            .set_mouse_mode_lease_handle(true, 1, String::from("1"))
             .err()
             .expect("stale command is rejected");
         assert_eq!(error.message(), "native mouse mode command generation is stale");

@@ -7,6 +7,7 @@ import type {
   NativeInputDrain,
   NativeInputDeadlineMetadata,
   NativeInputFeedAcknowledgement,
+  NativeMouseModeLeaseRequest,
   NativeResizeAcknowledgement,
   NativeHitTestReceipt,
   NativeSemanticEvent,
@@ -478,6 +479,7 @@ export function nativeOptionalSessionMethods(
   const terminalObservation = value.terminal_observation ?? value.terminalObservation;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
+  const setMouseModeLease = value.set_mouse_mode_lease ?? value.setMouseModeLease;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalOutputRecoveryTransaction(value, artifactPath, invalidArtifact, receiverGuard),
@@ -506,6 +508,24 @@ export function nativeOptionalSessionMethods(
         }
       : {}),
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
+    ...(isFunction(setMouseModeLease)
+      ? {
+          setMouseModeLease: guardedNativeMethod<[NativeMouseModeLeaseRequest], Promise<void>>(
+            receiverGuard,
+            (request) =>
+              nativeMouseModeLeasePromise(
+                setMouseModeLease.call(
+                  value,
+                  request.operation,
+                  request.sessionGeneration,
+                  request.routeGeneration,
+                ),
+                artifactPath,
+                invalidArtifact,
+              ),
+          ),
+        }
+      : {}),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(
       lastAppliedCommit,
@@ -537,6 +557,28 @@ export function nativeOptionalSessionMethods(
       : {}),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidArtifact, receiverGuard),
   };
+}
+
+function nativeMouseModeLeasePromise(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Promise<void> {
+  if (!(value instanceof Promise)) {
+    throw invalidArtifact(
+      "the artifact returned a non-promise mouse mode lease completion",
+      artifactPath,
+    );
+  }
+  return value.then((completion: unknown) => {
+    if (completion !== undefined) {
+      throw invalidArtifact(
+        "the artifact returned an invalid mouse mode lease completion",
+        artifactPath,
+      );
+    }
+    return undefined;
+  });
 }
 
 function nativeTerminalObservation(

@@ -116,6 +116,7 @@ export function installNativeLoadedSessionMethods(
     });
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
+  installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
       value: function (this: unknown) {
@@ -157,6 +158,23 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+}
+
+function installNativeLoadedMouseModeLeaseMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.setMouseModeLease === undefined) return;
+  defineProperty(target, "setMouseModeLease", {
+    value: function (
+      this: unknown,
+      request: Parameters<NonNullable<NativeSessionHandle["setMouseModeLease"]>>[0],
+    ) {
+      receiverGuard(this);
+      return handle.setMouseModeLease?.(request);
+    },
+  });
 }
 
 function installNativeLoadedObservationMethods(
