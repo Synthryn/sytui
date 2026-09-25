@@ -8,6 +8,9 @@ import {
   TextInputController,
   VirtualizationController,
   type ControllerResult,
+  type VirtualizationMeasuredCommit,
+  type VirtualizationMeasuredTarget,
+  type VirtualizationVisibleChildAnchor,
 } from "../src/index.ts";
 
 function requireSuccess<Value>(result: ControllerResult<Value>): Value {
@@ -221,6 +224,142 @@ describe("SyTUI headless controllers", () => {
       ok: false,
       error: { code: "controller-invalid-input" },
     });
+  });
+
+  it("carries only witness-matched visible child anchors through measured geometry", () => {
+    const target: VirtualizationMeasuredTarget = {
+      node: "101",
+      generation: "2",
+      nativeNode: "11",
+    };
+    const anchor: VirtualizationVisibleChildAnchor = {
+      child: { node: "202", generation: "3", nativeNode: "22" },
+      intraChildRow: 4,
+      viewportRow: 7,
+    };
+    const owner = {
+      node: "101",
+      generation: "2",
+      nativeNode: "11",
+      owner: null,
+      nativeOwner: null,
+      visible: true,
+      isOverlay: false,
+      rect: { row: 0, height: 20 },
+      contentRect: { row: 0, height: 20 },
+      scrollExtent: { height: 120 },
+      scrollOffset: { rows: 80 },
+    };
+    const child = {
+      node: "202",
+      generation: "3",
+      nativeNode: "22",
+      owner: "101",
+      nativeOwner: "11",
+      visible: true,
+      isOverlay: false,
+      rect: { row: 3, height: 10 },
+      contentRect: { row: 3, height: 10 },
+      scrollExtent: { height: 10 },
+      scrollOffset: { rows: 0 },
+    };
+    const baseWitness = {
+      sessionGeneration: "4",
+      sceneRevision: "80",
+      rootEpoch: "2",
+      columns: 80,
+      rows: 20,
+    };
+    const commit = (
+      transaction: string,
+      visibleChildAnchor: VirtualizationVisibleChildAnchor | null = anchor,
+      witnessPatch: Partial<typeof baseWitness> = {},
+      childRow = 3,
+      childOverlay = false,
+      ownerOverlay = false,
+    ): VirtualizationMeasuredCommit => {
+      const witness = { transaction, ...baseWitness, ...witnessPatch };
+      return {
+        transaction,
+        sessionGeneration: baseWitness.sessionGeneration,
+        sceneRevision: baseWitness.sceneRevision,
+        rootEpoch: baseWitness.rootEpoch,
+        columns: baseWitness.columns,
+        rows: baseWitness.rows,
+        geometry: {
+          witness,
+          placements: [
+            { ...owner, isOverlay: ownerOverlay, visibleChildAnchor },
+            {
+              ...child,
+              isOverlay: childOverlay,
+              rect: { ...child.rect, row: childRow },
+              contentRect: { ...child.contentRect, row: childRow },
+            },
+          ],
+        },
+      };
+    };
+    const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    const firstCommit = commit("10");
+    const measured = requireSuccess(controller.syncMeasuredCommit(firstCommit, target, "101"));
+
+    expect(measured).toMatchObject({
+      itemCount: 120,
+      viewportSize: 20,
+      offset: 80,
+      visibleChildAnchor: anchor,
+    });
+    expect(requireSuccess(controller.syncMeasuredCommit(firstCommit, target, "101"))).toBe(
+      measured,
+    );
+    expect(controller.syncMeasuredCommit(commit("9"), target, "101")).toMatchObject({
+      ok: false,
+      error: { code: "controller-invalid-input" },
+    });
+    expect(
+      controller.syncMeasuredCommit(
+        commit("10", { ...anchor, intraChildRow: 5 }, {}, 2),
+        target,
+        "101",
+      ),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(firstCommit, { ...target, nativeNode: "12" }, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(commit("11", { ...anchor, viewportRow: 6 }), target, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(commit("11", anchor, {}, 3, true), target, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(commit("11", anchor, {}, 3, false, true), target, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    for (const foreignAnchor of [
+      { ...anchor, child: { ...anchor.child, generation: "4" } },
+      { ...anchor, child: { ...anchor.child, nativeNode: "23" } },
+    ]) {
+      expect(
+        controller.syncMeasuredCommit(commit("11", foreignAnchor), target, "101"),
+      ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    }
+    for (const witnessPatch of [
+      { sceneRevision: "81" },
+      { rootEpoch: "3" },
+      { columns: 81 },
+      { rows: 19 },
+    ]) {
+      expect(
+        controller.syncMeasuredCommit(commit("11", anchor, witnessPatch), target, "101"),
+      ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+      expect(controller.snapshot).toBe(measured);
+    }
+    expect(controller.snapshot).toBe(measured);
+
+    expect(
+      requireSuccess(controller.syncMeasuredCommit(commit("11", null), target, "101")),
+    ).toMatchObject({ visibleChildAnchor: null });
   });
 
   it("rejects an invalid viewport without leaving a partial controller", () => {
