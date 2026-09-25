@@ -5,6 +5,7 @@ import {
   projectUi,
   renderNative,
   requireRender,
+  type NativeRendered,
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
@@ -34,6 +35,17 @@ import {
 function required<Value>(value: Value | undefined, message: string): Value {
   if (value === undefined) throw new Error(message);
   return value;
+}
+
+function placementFor(rendered: NativeRendered, name: string) {
+  const node = required(
+    rendered.scene.nodes.find((candidate) => candidate.semantics?.name === name),
+    `missing ${name} landmark`,
+  );
+  return required(
+    rendered.result.layout.placements.find((candidate) => candidate.id === node.id),
+    `missing ${name} placement`,
+  );
 }
 
 function isContentNode(node: {
@@ -242,6 +254,84 @@ describe("@sytui/ui responsive shell", () => {
       }
     },
   );
+
+  it.each([20, 80, 120])(
+    "fills the live %i-column viewport with the shell body and bottom chrome",
+    (columns) => {
+      const rows = 72;
+      const rendered = requireRender(
+        renderNative(
+          AppShell({
+            id: `filled-shell-${columns}`,
+            className: "h-full",
+            columns: "auto",
+            rows: "auto",
+            navbar: Text({ text: "workspace" }),
+            sidebar: Text({ text: "files" }),
+            legend: Text({ text: "shortcuts" }),
+            statusBar: Text({ text: "ready" }),
+            children: Text({ text: "content" }),
+          }),
+          {
+            sessionGeneration: 1n,
+            revision: 1n,
+            baseRevision: null,
+            viewport: { columns, rows },
+          },
+        ),
+      );
+      const root = placementFor(rendered, "application");
+      const navbar = placementFor(rendered, "navigation");
+      const content = placementFor(rendered, "main content");
+      const legend = placementFor(rendered, "shortcuts");
+      const status = placementFor(rendered, "status");
+
+      expect(root.rect.height).toBe(rows);
+      expect(navbar.rect.y).toBe(0);
+      expect(content.rect.y).toBeGreaterThanOrEqual(navbar.rect.y + navbar.rect.height);
+      expect(content.rect.height).toBeGreaterThan(1);
+      expect(content.rect.y + content.rect.height).toBe(legend.rect.y);
+      expect(legend.rect.y + legend.rect.height).toBe(status.rect.y);
+      expect(status.rect.y + status.rect.height).toBe(rows);
+    },
+  );
+
+  it("fills a shell without a sidebar while preserving an explicit height", () => {
+    const rows = 12;
+    const rendered = requireRender(
+      renderNative(
+        AppShell({
+          id: "explicit-height-shell",
+          columns: "auto",
+          rows,
+          style: { layout: { height: { kind: "cells", value: rows } } },
+          navbar: Text({ text: "workspace" }),
+          legend: Text({ text: "shortcuts" }),
+          statusBar: Text({ text: "ready" }),
+          children: Text({ text: "content" }),
+        }),
+        {
+          sessionGeneration: 1n,
+          revision: 1n,
+          baseRevision: null,
+          viewport: { columns: 80, rows: 72 },
+        },
+      ),
+    );
+    const root = placementFor(rendered, "application");
+    const navbar = placementFor(rendered, "navigation");
+    const content = placementFor(rendered, "main content");
+    const legend = placementFor(rendered, "shortcuts");
+    const status = placementFor(rendered, "status");
+
+    expect(root.rect.height).toBe(rows);
+    expect(navbar.rect.y).toBe(0);
+    expect(content.rect.y).toBeGreaterThanOrEqual(navbar.rect.y + navbar.rect.height);
+    expect(content.rect.height).toBeGreaterThan(1);
+    expect(content.rect.y + content.rect.height).toBe(legend.rect.y);
+    expect(legend.rect.y + legend.rect.height).toBe(status.rect.y);
+    expect(status.rect.y + status.rect.height).toBe(rows);
+  });
 
   it("preserves an explicit AppShell root width", () => {
     const rendered = requireRender(
