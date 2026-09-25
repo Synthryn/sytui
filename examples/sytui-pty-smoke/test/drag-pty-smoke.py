@@ -13,6 +13,10 @@ import time
 from pathlib import Path
 
 
+ACTIVE_INPUTS = []
+ACTIVE_CHECKPOINTS = []
+
+
 class TerminalScreen:
     def __init__(self, columns, rows):
         self.columns = columns
@@ -168,18 +172,49 @@ def wait_until(master, child, screen, output, predicate, description, timeout=6)
     raise AssertionError(f"PTY timed out waiting for {description}; visible screen:\n{screen.text()}")
 
 
-def send(master, value):
-    written = os.write(master, value)
+def remember_sgr_input(value, label, written, started_ns, error=None):
+    ACTIVE_INPUTS.append(
+        {
+            "label": label,
+            "startedMonotonicNs": started_ns,
+            "finishedMonotonicNs": time.monotonic_ns(),
+            "bytesHex": value.hex(),
+            "requested": len(value),
+            "written": written,
+            "error": error,
+        }
+    )
+    del ACTIVE_INPUTS[:-16]
+
+
+def send(master, value, label=None):
+    is_sgr_input = value.startswith(b"\x1b[<")
+    started_ns = time.monotonic_ns() if is_sgr_input else None
+    try:
+        written = os.write(master, value)
+    except OSError as error:
+        if started_ns is not None:
+            remember_sgr_input(value, label, 0, started_ns, str(error))
+        raise
+    if started_ns is not None:
+        remember_sgr_input(value, label, written, started_ns)
     if written != len(value):
         raise AssertionError("PTY input was not fully written")
 
 
 def wait_action(master, child, screen, output, trace_path, start, predicate, description, timeout=6):
     events = []
+    observed = start
 
     def matched():
-        nonlocal events
+        nonlocal events, observed
         events = read_json_lines(trace_path)
+        for event in events[observed:]:
+            ACTIVE_CHECKPOINTS.append(
+                {"observedMonotonicNs": time.monotonic_ns(), "event": event}
+            )
+        del ACTIVE_CHECKPOINTS[:-16]
+        observed = len(events)
         return any(predicate(event) for event in events[start:])
 
     try:
@@ -263,13 +298,51 @@ def wait_for_process_exit(master, child, screen, output, trace_path, timeout=6):
     raise AssertionError(f"PTY app did not exit; visible screen:\n{screen.text()}")
 
 
+def terminal_readiness(master, output):
+    def mode_active(enabled, disabled):
+        return output.rfind(enabled) > output.rfind(disabled)
+
+    modes = {
+        "mouseButtonMotionActive": mode_active(b"\x1b[?1002h", b"\x1b[?1002l"),
+        "sgrMouseActive": mode_active(b"\x1b[?1006h", b"\x1b[?1006l"),
+    }
+    try:
+        local_flags = termios.tcgetattr(master)[3]
+    except OSError as error:
+        modes["rawInput"] = None
+        modes["termiosError"] = str(error)
+    else:
+        modes["rawInput"] = not local_flags & (termios.ICANON | termios.ECHO)
+    return modes
+
+
+def print_failure_evidence(master, trace_path, output):
+    try:
+        evidence = {
+            "capturedMonotonicNs": time.monotonic_ns(),
+            "terminalReadiness": terminal_readiness(master, output),
+            "sgrInputWrites": ACTIVE_INPUTS,
+            "observedCheckpoints": ACTIVE_CHECKPOINTS,
+            "actionTraceTail": read_json_lines(trace_path)[-16:],
+        }
+        print(f"PTY failure evidence: {json.dumps(evidence, sort_keys=True)}", file=sys.stderr)
+    except Exception as error:
+        print(f"PTY failure evidence unavailable: {error!r}", file=sys.stderr)
+
+
 def pointer_step(master, child, screen, output, trace_path, phase, item_id, code, point, suffix):
     previous = len(read_json_lines(trace_path))
-    send(master, f"\x1b[<{code};{point['column']};{point['row']}{suffix}".encode())
+    send(
+        master,
+        f"\x1b[<{code};{point['column']};{point['row']}{suffix}".encode(),
+        f"{phase}:{item_id}",
+    )
     return wait_for_phase(master, child, screen, output, trace_path, phase, item_id, previous)
 
 
 def test_width(node, program, columns, consumer=None):
+    ACTIVE_INPUTS.clear()
+    ACTIVE_CHECKPOINTS.clear()
     with tempfile.TemporaryDirectory(prefix="sytui-drag-pty-", dir=consumer) as directory:
         coordinate_path = os.path.join(directory, "coordinates.json")
         trace_path = os.path.join(directory, "actions.jsonl")
@@ -301,7 +374,7 @@ def test_width(node, program, columns, consumer=None):
         finished = False
         try:
             wait_screen(master, child, screen, output, "Ready")
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "startup-mouse-probe")
             wait_coordinates(
                 master,
                 child,
@@ -380,7 +453,7 @@ def test_width(node, program, columns, consumer=None):
             if columns >= 40:
                 restore_status = f"Moved {focused_item} {restore_status.removeprefix('Moved ')}"
             wait_screen(master, child, screen, output, restore_status)
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-reject")
             points = wait_coordinates(
                 master,
                 child,
@@ -416,7 +489,7 @@ def test_width(node, program, columns, consumer=None):
             assert invalid_release["status"] == "Drop rejected"
             wait_screen(master, child, screen, output, "Drop rejected")
             wait_screen(master, child, screen, output, "Order alpha/beta")
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-accept")
             points = wait_coordinates(
                 master,
                 child,
@@ -447,7 +520,7 @@ def test_width(node, program, columns, consumer=None):
                 "Drop accepted" if columns < 40 else "Dropped beta before alpha",
             )
             wait_screen(master, child, screen, output, "Order beta/alpha")
-            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-resize")
             points = wait_coordinates(
                 master,
                 child,
@@ -507,8 +580,12 @@ def test_width(node, program, columns, consumer=None):
                 if mode not in output:
                     raise AssertionError(f"PTY mode was not restored: {mode!r}")
         except Exception:
-            print(f"Action trace: {read_json_lines(trace_path)}", file=sys.stderr)
-            print(f"PTY output tail: {bytes(output[-2500:])!r}", file=sys.stderr)
+            try:
+                print_failure_evidence(master, trace_path, output)
+                print(f"Action trace: {read_json_lines(trace_path)}", file=sys.stderr)
+                print(f"PTY output tail: {bytes(output[-2500:])!r}", file=sys.stderr)
+            except Exception as error:
+                print(f"PTY failure diagnostics unavailable: {error!r}", file=sys.stderr)
             raise
         finally:
             if not finished:
