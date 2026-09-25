@@ -35,7 +35,7 @@ describe("public image capability", () => {
     vi.unstubAllEnvs();
   });
 
-  it("publishes only current native proof for CustomPaint consumers", async () => {
+  it("publishes native image proof and output without mouse lease support", async () => {
     const native = nativeVectorGraphicsSession();
     const app = createApp({
       ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
@@ -58,6 +58,7 @@ describe("public image capability", () => {
       expect.objectContaining({ feature: "images", state: "unknown", source: "probe" }),
     );
     await app.start();
+    expect(native.session.commits.length).toBeGreaterThan(0);
 
     const witness = requireWitness(native.witness());
     expect(witness).toEqual({
