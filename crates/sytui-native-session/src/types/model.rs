@@ -117,6 +117,15 @@ pub struct NativeGeometryWitness {
     pub rows: u32,
 }
 
+/// Generation-bound direct child and row offsets for one visible scroll anchor.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeGeometryVisibleChildAnchor {
+    pub child: NativeGeometryTarget,
+    pub intra_child_row: u32,
+    pub viewport_row: u32,
+}
+
 /// One retained placement with its generation and bounded cell geometry.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -139,6 +148,8 @@ pub struct NativeGeometryPlacement {
     pub backdrop: bool,
     /// Generation-bound modal scope for this placement, when present.
     pub modal_scope: Option<NativeGeometryTarget>,
+    /// One visible direct-child anchor for a vertically scrollable placement.
+    pub visible_child_anchor: Option<NativeGeometryVisibleChildAnchor>,
 }
 
 /// Native hit geometry derived from one applied layout solve.

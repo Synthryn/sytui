@@ -3,9 +3,9 @@ use super::{
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
     GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
     IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
-    LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
-    NodeId, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
-    render,
+    LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot, PixelGeometry,
+    RasterPromotionProfile, RenderCacheKey, RenderCacheStats, render,
 };
 
 impl Engine {
@@ -184,6 +184,23 @@ impl Engine {
     /// Return cumulative native layout work counters.
     pub fn layout_work_stats(&self) -> LayoutWorkStats {
         self.state.layout_cache.stats()
+    }
+
+    /// Return visible child anchors when `layout` is the current committed result.
+    ///
+    /// The result must match the retained geometry exactly, and no engine edits
+    /// or scroll intents may be pending. This prevents stale layout snapshots
+    /// from supplying anchors to a later commit.
+    pub fn visible_scroll_anchors(
+        &self,
+        layout: &LayoutResult,
+    ) -> Option<&[LayoutVisibleChildAnchor]> {
+        if self.state.layout_revision != self.state.revision
+            || !self.state.pending_scroll_intents.is_empty()
+        {
+            return None;
+        }
+        self.state.layout_cache.visible_scroll_anchors_for_result(layout)
     }
 
     /// Clear the previous layout result and force the next solve to rebuild.

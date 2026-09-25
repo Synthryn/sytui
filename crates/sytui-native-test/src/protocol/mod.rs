@@ -694,6 +694,7 @@ mod tests {
             source_order: 0,
             backdrop: false,
             modal_scope: None,
+            visible_child_anchor: None,
         }
     }
 
