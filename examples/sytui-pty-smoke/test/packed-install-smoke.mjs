@@ -776,9 +776,9 @@ function ambientRoute() {
 
 async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
+  const module = await loadIsolatedNodePty();
+  if (module === null) return null;
   try {
-    const module = await loadIsolatedNodePty();
-    if (module === null) return null;
     const probe = module.spawn(
       process.execPath,
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],

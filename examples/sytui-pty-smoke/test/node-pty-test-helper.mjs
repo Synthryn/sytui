@@ -24,27 +24,31 @@ export function loadNodePty() {
 }
 
 async function loadNodePtyModule() {
-  if (process.platform !== "darwin" || process.arch !== "arm64") {
-    try {
-      return await import("node-pty");
-    } catch {
-      return null;
-    }
-  }
+  if (process.platform === "darwin" && process.arch === "arm64") return loadDarwinNodePty();
 
+  try {
+    return await import("node-pty");
+  } catch {
+    return null;
+  }
+}
+
+export async function loadDarwinNodePty(copyPackage = cp) {
   let copyDirectory;
   try {
     const sourceEntry = require.resolve("node-pty");
     const sourceDirectory = dirname(dirname(sourceEntry));
     copyDirectory = await mkdtemp(join(tmpdir(), "sytui-pty-smoke-isolated-node-pty-"));
     const copiedPackage = join(copyDirectory, "node-pty");
-    await cp(sourceDirectory, copiedPackage, { recursive: true });
+    await copyPackage(sourceDirectory, copiedPackage, { recursive: true });
     await chmod(join(copiedPackage, "prebuilds", "darwin-arm64", "spawn-helper"), 0o755);
     const module = await import(pathToFileURL(join(copiedPackage, "lib", "index.js")).href);
     temporaryDirectory = copyDirectory;
     return module;
   } catch {
     if (copyDirectory !== undefined) await rm(copyDirectory, { force: true, recursive: true });
-    return null;
+    throw new Error(
+      "Could not prepare isolated node-pty for macOS arm64; verify its installed Darwin helper.",
+    );
   }
 }
