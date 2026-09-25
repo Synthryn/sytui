@@ -21,6 +21,9 @@ use sytui_terminal::{InputParser, ProbeGeneration};
 impl NativeSession {
     /// Queue one generation-fenced native mouse-mode lease command on the terminal worker.
     ///
+    /// The native session captures its current input-parser generation while admitting the
+    /// operation; callers cannot supply a stale host-side route snapshot.
+    ///
     /// The returned completion acknowledges only after terminal bytes are written and flushed.
     ///
     /// # Errors
@@ -30,19 +33,8 @@ impl NativeSession {
     pub fn set_mouse_mode_lease_handle(
         &self,
         enabled: bool,
-        session_generation: u64,
-        route_generation: String,
     ) -> BindingResult<NativeMouseModeLeaseCompletion> {
-        let generation =
-            ProbeGeneration::new(session_generation, route_generation).map_err(|_| {
-                BindingError::invalid_input("native mouse mode command generation is invalid")
-            })?;
-        let command = if enabled {
-            NativeMouseModeLeaseCommand::Acquire(generation)
-        } else {
-            NativeMouseModeLeaseCommand::Release(generation)
-        };
-        self.submit_mouse_mode_lease_command_handle(command)
+        self.submit_mouse_mode_lease_operation_handle(enabled, None)
     }
 
     /// Queue a generation-fenced native mouse-mode command on the terminal worker.
@@ -56,6 +48,17 @@ impl NativeSession {
     pub fn submit_mouse_mode_lease_command_handle(
         &self,
         command: NativeMouseModeLeaseCommand,
+    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+        self.submit_mouse_mode_lease_operation_handle(
+            command.enabled(),
+            Some(command.generation().clone()),
+        )
+    }
+
+    fn submit_mouse_mode_lease_operation_handle(
+        &self,
+        enabled: bool,
+        requested_generation: Option<ProbeGeneration>,
     ) -> BindingResult<NativeMouseModeLeaseCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
         let _dispatch = self
@@ -83,14 +86,22 @@ impl NativeSession {
                     "native mouse mode lease requires a physical terminal",
                 ));
             }
-            let generation = command.generation();
-            if generation.session() != state.input_parser.session_generation()
-                || generation.route() != state.input_parser.route_generation()
+            let current_generation = ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .map_err(|_| {
+                BindingError::invalid_state("native mouse mode command generation is invalid")
+            })?;
+            if requested_generation
+                .as_ref()
+                .is_some_and(|generation| generation != &current_generation)
             {
                 return Err(BindingError::invalid_state(
                     "native mouse mode command generation is stale",
                 ));
             }
+            let generation = requested_generation.unwrap_or(current_generation);
             ensure_native_mouse_mode_platform_supported()?;
             if state.pending_work_len() >= state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
@@ -101,6 +112,11 @@ impl NativeSession {
                     BindingError::invalid_input("native mouse mode command size overflowed")
                 })?;
             let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let command = if enabled {
+                NativeMouseModeLeaseCommand::Acquire(generation)
+            } else {
+                NativeMouseModeLeaseCommand::Release(generation)
+            };
             state.work.push_back(PendingWork::MouseModeLease {
                 command,
                 completion: completion_sender,

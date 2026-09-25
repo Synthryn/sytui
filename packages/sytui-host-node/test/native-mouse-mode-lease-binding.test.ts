@@ -50,14 +50,10 @@ function invokeSetMouseModeLease(
   return requireSetMouseModeLease(session).call(session, request);
 }
 
-const acquire: NativeMouseModeLeaseRequest = {
-  operation: "acquire",
-  sessionGeneration: "17",
-  routeGeneration: "route-3",
-};
+const acquire: NativeMouseModeLeaseRequest = { operation: "acquire" };
 
 describe("native mouse mode lease binding", () => {
-  it("settles only with the native worker promise and invokes one generation-fenced command", async () => {
+  it("settles only with the native worker promise and passes only the operation", async () => {
     const calls: unknown[][] = [];
     const resolvers: Array<() => void> = [];
     const completion = new Promise<void>((resolve) => resolvers.push(resolve));
@@ -73,7 +69,7 @@ describe("native mouse mode lease binding", () => {
     });
     await Promise.resolve();
     expect(settled).toBe(false);
-    expect(calls).toEqual([["acquire", "17", "route-3"]]);
+    expect(calls).toEqual([["acquire"]]);
 
     resolvers[0]?.();
     await pending;

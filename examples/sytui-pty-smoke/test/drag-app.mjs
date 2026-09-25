@@ -1,5 +1,7 @@
-import { appendFileSync, writeFileSync } from "node:fs";
+import assert from "node:assert/strict";
+import { appendFileSync, readFileSync, writeFileSync } from "node:fs";
 import { execFileSync } from "node:child_process";
+import { NativeInteractionRouteBridge } from "@sytui/host-node";
 import { createApp, createAppSource } from "sytui";
 import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
 
@@ -7,6 +9,212 @@ const coordinatePath = process.env.SYTUI_PTY_DRAG_COORDINATES;
 const tracePath = process.env.SYTUI_PTY_DRAG_TRACE;
 if (coordinatePath === undefined || tracePath === undefined) {
   throw new Error("PTY drag observation paths are required");
+}
+
+const nativeRouteHistory = [];
+
+function mouseEventSummary(event) {
+  return {
+    action: event.action,
+    button: event.button,
+    column: event.column,
+    row: event.row,
+    pointerId: event.pointerId ?? null,
+    routeGeneration: event.routeGeneration ?? null,
+  };
+}
+
+function rememberNativeRoutes(records, admissions, results, error) {
+  const entries = [];
+  for (const [index, nativeRecord] of records.entries()) {
+    if (nativeRecord.event.type !== "mouse") continue;
+    const result = results?.[index];
+    const admission = admissions[index];
+    entries.push({
+      sequence: nativeRecord.sequence,
+      routeGeneration: nativeRecord.routeGeneration,
+      event: mouseEventSummary(nativeRecord.event),
+      target:
+        nativeRecord.target === null
+          ? null
+          : {
+              session: nativeRecord.target.session,
+              node: nativeRecord.target.node,
+              generation: nativeRecord.target.generation,
+            },
+      admission:
+        admission === undefined
+          ? null
+          : {
+              sequence: admission.sequence,
+              admissionId: admission.admissionId ?? null,
+              transaction: admission.transaction,
+              sceneRevision: admission.sceneRevision,
+              rootEpoch: admission.rootEpoch,
+            },
+      result:
+        result === undefined
+          ? error === undefined
+            ? null
+            : {
+                ok: false,
+                error: {
+                  code:
+                    typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(error.code)
+                      ? error.code
+                      : null,
+                },
+              }
+          : result.ok
+            ? {
+                ok: true,
+                targetId: result.value.targetId?.toString(10) ?? null,
+                handled: result.value.handled,
+              }
+            : { ok: false, error: { code: result.error.code, operation: result.error.operation } },
+    });
+  }
+  nativeRouteHistory.push(...entries);
+  if (nativeRouteHistory.length > 8) nativeRouteHistory.splice(0, nativeRouteHistory.length - 8);
+  return entries;
+}
+
+function dumpNativeRoutes(kind, details = {}) {
+  appendFileSync(
+    tracePath,
+    `${JSON.stringify({ kind, ...details, routeRecords: details.routeRecords ?? nativeRouteHistory.slice(-8) })}\n`,
+  );
+}
+
+function sameMouseEvent(left, right) {
+  return (
+    left.action === right.action &&
+    left.button === right.button &&
+    left.column === right.column &&
+    left.row === right.row &&
+    (left.pointerId ?? null) === (right.pointerId ?? null) &&
+    (left.routeGeneration === null ||
+      left.routeGeneration === undefined ||
+      right.routeGeneration === null ||
+      right.routeGeneration === undefined ||
+      left.routeGeneration === right.routeGeneration)
+  );
+}
+
+function reportUnmatchedMouseReceipts(events, receipts) {
+  const mouseEvents = events.filter((event) => event.type === "mouse");
+  const mouseReceipts = receipts.filter((receipt) => receipt.event.type === "mouse");
+  const unmatched = mouseEvents.filter(
+    (event) => !mouseReceipts.some((receipt) => sameMouseEvent(event, receipt.event)),
+  );
+  if (unmatched.length === 0) return;
+  const matched = nativeRouteHistory.filter((routeRequest) =>
+    unmatched.some((event) => sameMouseEvent(event, routeRequest.event)),
+  );
+  dumpNativeRoutes("native-route-unmatched", {
+    events: unmatched.slice(-4).map(mouseEventSummary),
+    routedReceiptCount: mouseReceipts.length,
+    matchedRequestCount: matched.length,
+    ...(matched.length === 0 ? {} : { routeRecords: matched }),
+  });
+}
+
+function traceNativeInputRecords(records, admissions, dispatch) {
+  const traceError = (error) => {
+    const entries = rememberNativeRoutes(records, admissions, undefined, error);
+    if (entries.length > 0) {
+      const code = error?.code;
+      dumpNativeRoutes("native-route-error", {
+        error: {
+          thrown: true,
+          code: typeof code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(code) ? code : null,
+        },
+      });
+    }
+    throw error;
+  };
+  let operation;
+  try {
+    operation = dispatch();
+  } catch (error) {
+    return traceError(error);
+  }
+  return operation.then((results) => {
+    const entries = rememberNativeRoutes(records, admissions, results);
+    if (entries.some((entry) => !entry.result?.ok)) dumpNativeRoutes("native-route-result");
+    return results;
+  }, traceError);
+}
+
+const dispatchNativeInputRecordsBatchAsync = Object.getOwnPropertyDescriptor(
+  NativeInteractionRouteBridge.prototype,
+  "dispatchInputRecordsBatchAsync",
+)?.value;
+if (typeof dispatchNativeInputRecordsBatchAsync !== "function") {
+  throw new Error("native input route batch hook is unavailable");
+}
+NativeInteractionRouteBridge.prototype.dispatchInputRecordsBatchAsync = function (
+  records,
+  admissions,
+) {
+  return traceNativeInputRecords(records, admissions, () =>
+    Reflect.apply(dispatchNativeInputRecordsBatchAsync, this, [records, admissions]),
+  );
+};
+
+async function verifyNativeRouteTrace() {
+  const event = {
+    type: "mouse",
+    action: "press",
+    button: "primary",
+    column: 3,
+    row: 13,
+    pointerId: 7,
+    routeGeneration: "9",
+  };
+  const nativeRecord = {
+    sequence: "41",
+    routeGeneration: "9",
+    event,
+    target: { session: "2", node: "21", generation: "4" },
+  };
+  const admission = {
+    sequence: "41",
+    admissionId: "5",
+    transaction: "6",
+    sceneRevision: "7",
+    rootEpoch: "8",
+  };
+  const injectedError = Object.assign(new Error("private route error must not be logged"), {
+    code: "TEST_ROUTE_REJECTED",
+  });
+  await assert.rejects(
+    traceNativeInputRecords([nativeRecord], [admission], () => Promise.reject(injectedError)),
+    (error) => error === injectedError,
+  );
+  reportUnmatchedMouseReceipts([event], []);
+
+  const diagnostics = readFileSync(tracePath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+  const routeError = diagnostics.find((entry) => entry.kind === "native-route-error");
+  const routed = routeError.routeRecords[0];
+  assert.equal(routed.sequence, "41");
+  assert.deepEqual(routed.event, mouseEventSummary(event));
+  assert.deepEqual(routed.target, nativeRecord.target);
+  assert.deepEqual(routed.admission, admission);
+  assert.deepEqual(routed.result, { ok: false, error: { code: "TEST_ROUTE_REJECTED" } });
+  assert.deepEqual(routeError.error, { thrown: true, code: "TEST_ROUTE_REJECTED" });
+  const unmatched = diagnostics.find((entry) => entry.kind === "native-route-unmatched");
+  assert.equal(unmatched.matchedRequestCount, 1);
+  assert.equal(unmatched.routeRecords[0].sequence, "41");
+  assert.doesNotMatch(readFileSync(tracePath, "utf8"), /private route error must not be logged/u);
+}
+
+if (process.env.SYTUI_PTY_DRAG_ROUTE_TRACE_TEST === "1") {
+  await verifyNativeRouteTrace();
+  process.exit(0);
 }
 
 function terminalState() {
@@ -300,6 +508,7 @@ app = createApp({
     },
     onRead(receipt) {
       const mouseEvents = receipt.events.filter((event) => event.type === "mouse").slice(-4);
+      reportUnmatchedMouseReceipts(receipt.events, receipt.routedReceipts ?? []);
       if (mouseEvents.length > 0 && mouseReceiptCount < 32) {
         mouseReceiptCount += 1;
         appendFileSync(

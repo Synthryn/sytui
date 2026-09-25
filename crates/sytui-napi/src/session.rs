@@ -84,12 +84,7 @@ pub struct NativeMouseModeLeaseTask {
 }
 
 impl NativeMouseModeLeaseTask {
-    fn admit(
-        session: &CoreNativeSession,
-        operation: &str,
-        session_generation: &str,
-        route_generation: String,
-    ) -> Self {
+    fn admit(session: &CoreNativeSession, operation: &str) -> Self {
         let completion = (|| {
             let enabled = match operation {
                 "acquire" => true,
@@ -100,15 +95,7 @@ impl NativeMouseModeLeaseTask {
                     ));
                 }
             };
-            let generation = session_generation.parse::<u64>().map_err(|_| {
-                core::BindingError::invalid_input("native mouse mode session generation is invalid")
-            })?;
-            if generation.to_string() != session_generation {
-                return Err(core::BindingError::invalid_input(
-                    "native mouse mode session generation is invalid",
-                ));
-            }
-            session.set_mouse_mode_lease_handle(enabled, generation, route_generation)
+            session.set_mouse_mode_lease_handle(enabled)
         })();
         Self { completion }
     }
@@ -917,22 +904,13 @@ impl NativeSession {
         self.inner.terminal_observation_handle().map_err(Into::into)
     }
 
-    /// Acquires or releases the worker-owned mouse reporting lease for one exact terminal
-    /// generation. The returned promise resolves only after the worker writes and flushes the
-    /// terminal command, and rejects on admission or write failure.
+    /// Acquires or releases the worker-owned mouse reporting lease. Native admission captures
+    /// the current input-parser generation atomically with queueing. The returned promise resolves
+    /// only after the worker writes and flushes the terminal command, and rejects on admission or
+    /// write failure.
     #[napi]
-    pub fn set_mouse_mode_lease(
-        &self,
-        operation: String,
-        session_generation: String,
-        route_generation: String,
-    ) -> AsyncTask<NativeMouseModeLeaseTask> {
-        AsyncTask::new(NativeMouseModeLeaseTask::admit(
-            &self.inner,
-            &operation,
-            &session_generation,
-            route_generation,
-        ))
+    pub fn set_mouse_mode_lease(&self, operation: String) -> AsyncTask<NativeMouseModeLeaseTask> {
+        AsyncTask::new(NativeMouseModeLeaseTask::admit(&self.inner, &operation))
     }
 
     /// Resolves one terminal cell through the current Rust-owned hit-test map.
@@ -1104,23 +1082,15 @@ mod tests {
     }
 
     #[test]
-    fn mouse_mode_task_rejects_headless_and_invalid_arguments_asynchronously() {
+    fn mouse_mode_task_rejects_headless_and_invalid_operations_asynchronously() {
         let session = core::NativeSession::new_headless_handle();
-        let mut physical_guard =
-            NativeMouseModeLeaseTask::admit(&session, "acquire", "1", String::from("1"));
+        let mut physical_guard = NativeMouseModeLeaseTask::admit(&session, "acquire");
         let error = Task::compute(&mut physical_guard).expect_err("headless lease rejects");
         assert!(error.to_string().contains("requires a physical terminal"));
 
-        let mut invalid_operation =
-            NativeMouseModeLeaseTask::admit(&session, "toggle", "1", String::from("1"));
+        let mut invalid_operation = NativeMouseModeLeaseTask::admit(&session, "toggle");
         let error = Task::compute(&mut invalid_operation).expect_err("unknown operation rejects");
         assert!(error.to_string().contains("operation is invalid"));
-
-        let mut invalid_generation =
-            NativeMouseModeLeaseTask::admit(&session, "release", "01", String::from("1"));
-        let error =
-            Task::compute(&mut invalid_generation).expect_err("noncanonical generation rejects");
-        assert!(error.to_string().contains("session generation is invalid"));
         session.dispose_handle().expect("dispose headless session");
     }
 
