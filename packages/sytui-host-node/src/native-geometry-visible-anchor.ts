@@ -70,6 +70,7 @@ export function validateNativeGeometryVisibleChildAnchors(
       child.owner !== owner.node ||
       child.nativeOwner !== owner.nativeNode ||
       !child.visible ||
+      child.isOverlay ||
       anchor.intraChildRow >= child.rect.height ||
       anchor.viewportRow >= owner.contentRect.height ||
       child.rect.row + anchor.intraChildRow !== owner.contentRect.row + anchor.viewportRow

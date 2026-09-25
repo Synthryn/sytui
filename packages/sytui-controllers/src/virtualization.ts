@@ -73,6 +73,7 @@ export interface VirtualizationMeasuredCommit {
       readonly owner?: string | null;
       readonly nativeOwner?: string | null;
       readonly visible?: boolean;
+      readonly isOverlay?: boolean;
       readonly rect?: Readonly<{ readonly row?: number; readonly height: number }>;
       readonly contentRect: Readonly<{ readonly row?: number; readonly height: number }>;
       readonly scrollExtent: Readonly<{ readonly height: number }>;
@@ -539,6 +540,8 @@ function measuredVisibleChildAnchor(
   const childAnchorRow = child.rect.row + candidate.intraChildRow;
   const ownerAnchorRow = owner.contentRect.row + candidate.viewportRow;
   if (
+    owner.isOverlay !== false ||
+    child.isOverlay !== false ||
     !owner.visible ||
     !child.visible ||
     child.owner !== owner.node ||

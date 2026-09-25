@@ -244,6 +244,7 @@ describe("SyTUI headless controllers", () => {
       owner: null,
       nativeOwner: null,
       visible: true,
+      isOverlay: false,
       rect: { row: 0, height: 20 },
       contentRect: { row: 0, height: 20 },
       scrollExtent: { height: 120 },
@@ -256,6 +257,7 @@ describe("SyTUI headless controllers", () => {
       owner: "101",
       nativeOwner: "11",
       visible: true,
+      isOverlay: false,
       rect: { row: 3, height: 10 },
       contentRect: { row: 3, height: 10 },
       scrollExtent: { height: 10 },
@@ -273,6 +275,8 @@ describe("SyTUI headless controllers", () => {
       visibleChildAnchor: VirtualizationVisibleChildAnchor | null = anchor,
       witnessPatch: Partial<typeof baseWitness> = {},
       childRow = 3,
+      childOverlay = false,
+      ownerOverlay = false,
     ): VirtualizationMeasuredCommit => {
       const witness = { transaction, ...baseWitness, ...witnessPatch };
       return {
@@ -285,9 +289,10 @@ describe("SyTUI headless controllers", () => {
         geometry: {
           witness,
           placements: [
-            { ...owner, visibleChildAnchor },
+            { ...owner, isOverlay: ownerOverlay, visibleChildAnchor },
             {
               ...child,
+              isOverlay: childOverlay,
               rect: { ...child.rect, row: childRow },
               contentRect: { ...child.contentRect, row: childRow },
             },
@@ -324,6 +329,12 @@ describe("SyTUI headless controllers", () => {
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
     expect(
       controller.syncMeasuredCommit(commit("11", { ...anchor, viewportRow: 6 }), target, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(commit("11", anchor, {}, 3, true), target, "101"),
+    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
+    expect(
+      controller.syncMeasuredCommit(commit("11", anchor, {}, 3, false, true), target, "101"),
     ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
     for (const foreignAnchor of [
       { ...anchor, child: { ...anchor.child, generation: "4" } },

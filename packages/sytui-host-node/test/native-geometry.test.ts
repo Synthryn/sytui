@@ -133,6 +133,20 @@ describe("native geometry validation", () => {
         fail,
       ),
     ).toThrow(/stale native visible child anchor/u);
+    expect(() =>
+      parseNativeGeometry(
+        geometry({ placements: [owner, { ...child, is_overlay: true }] }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/stale native visible child anchor/u);
+    expect(() =>
+      parseNativeGeometry(
+        geometry({ placements: [{ ...owner, is_overlay: true }, child] }),
+        "fixture",
+        fail,
+      ),
+    ).toThrow(/stale native visible child anchor/u);
   });
 
   it("bounds hit regions and active conditions before reading entries", () => {
