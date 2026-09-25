@@ -107,7 +107,6 @@ impl NativeTerminal {
             last_probe_timestamp: 0,
             resize_generation: 0,
             graphics_evidence_closed: false,
-            mouse_recovery_attempted: false,
             #[cfg(test)]
             test_graphics: false,
             #[cfg(test)]
@@ -149,7 +148,6 @@ impl NativeTerminal {
             last_probe_timestamp: 0,
             resize_generation: 0,
             graphics_evidence_closed: false,
-            mouse_recovery_attempted: false,
             #[cfg(test)]
             test_graphics: false,
             #[cfg(test)]

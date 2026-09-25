@@ -159,7 +159,6 @@ pub(super) struct NativeTerminal {
     last_probe_timestamp: u64,
     resize_generation: u64,
     graphics_evidence_closed: bool,
-    mouse_recovery_attempted: bool,
     #[cfg(test)]
     test_graphics: bool,
     #[cfg(test)]

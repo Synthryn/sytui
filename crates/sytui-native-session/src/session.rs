@@ -3230,11 +3230,21 @@ mod viewport_tests {
             .map_err(|error| error.message().to_owned())?
             .wait_handle()
             .map_err(|error| error.message().to_owned())?;
-        session
+        if session.mouse_mode_restore_status_handle()
+            != NativeMouseModeRestoreStatus::ConfirmedRestored
+        {
+            return Err(String::from("successful physical release was not confirmed"));
+        }
+        output_hook.armed.store(true, Ordering::Release);
+        let reacquire = session
             .set_mouse_mode_lease_handle(true)
-            .map_err(|error| error.message().to_owned())?
-            .wait_handle()
             .map_err(|error| error.message().to_owned())?;
+        output_hook.entered.wait();
+        if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
+            return Err(String::from("mouse acquire kept a stale confirmed status"));
+        }
+        output_hook.release.wait();
+        reacquire.wait_handle().map_err(|error| error.message().to_owned())?;
 
         let sgr_disable_writes_before = output_hook
             .transcript()
