@@ -276,6 +276,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   }
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
+  let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
   try {
     const assembled = assembleConfiguredPublicNodeApp({
       advanced,
@@ -283,7 +284,10 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       terminalDimensions: request.configuredDimensions,
       interaction: request.interaction,
       beforeSourceCleanup: request.interactionLifecycle.close,
-      jobControlResume: () => callbacks[1](),
+      jobControlResume: () => {
+        forceNativeFullFrameAfterNextRoot?.();
+        callbacks[1]();
+      },
       jobControlOptions: request.jobControlOptions,
       jobControlSuspended: () => callbacks[0](),
       onRead: request.onRead,
@@ -313,7 +317,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;
-    return attachPublicNativeApp({
+    const nativeApp = attachPublicNativeApp({
       assembled,
       consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
       dimensions: request.dimensions,
@@ -329,6 +333,8 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
       onAcceptedMotionCommit: request.onAcceptedMotionCommit,
     });
+    forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
+    return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {
       nativeSession.disposeIfUnstarted?.();

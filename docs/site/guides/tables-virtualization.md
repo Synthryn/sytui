@@ -236,6 +236,66 @@ screen closes. Superseded requests are aborted and stale completions are
 discarded. `VirtualizedList` (or `createVirtualizedList`) is the alternative
 for a keyed fixed-height list with bounded viewport and overscan.
 
+## Wire measured scroll geometry
+
+Use `measuredScrollFor` to retrieve prior Rust-applied geometry for a matching
+`ScrollArea`. The lookup key is the public node ID in canonical unsigned
+decimal form; its result is `null` until an accepted apply has a matching
+target.
+
+```ts
+import { createApp, createAppSource } from "sytui";
+import { ScrollArea, Stack, Text, VirtualizationController } from "sytui/ui";
+
+type LogState = Readonly<{ lines: readonly string[] }>;
+
+const areaId = 42n;
+const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+const source = createAppSource<LogState>({
+  initialState: { lines: ["Connected", "Waiting for events"] },
+  render: (state, context) => {
+    const measured = context?.measuredScrollFor?.(areaId.toString(10)) ?? null;
+    return ScrollArea({
+      id: areaId,
+      label: "event history",
+      controller,
+      ...(measured === null
+        ? {}
+        : {
+            measuredScroll: {
+              controller,
+              commit: measured.commit,
+              target: measured.target,
+            },
+          }),
+      children: Stack({
+        direction: "column",
+        children: state.lines.map((line) => Text({ text: line })),
+      }),
+    });
+  },
+});
+
+const app = createApp({ source });
+try {
+  await app.run();
+} finally {
+  await app.close();
+  controller.dispose();
+}
+```
+
+The `{ commit, target }` pair is one generation-bound witness from a prior
+accepted apply, not geometry for the render in progress. Treat missing context
+or `null` as unavailable; do not guess same-frame dimensions. For streaming or
+appended content, follow the end only when the last measured viewport was
+already at the end (`offset + viewportSize >= itemCount` in the controller
+snapshot). Otherwise preserve the reader's history position, using a stable
+visible-child anchor when earlier content can move. Wait for the next accepted
+measurement before choosing a new end offset. See the
+[ScrollArea reference](../reference/components/scroll-area.md) and the
+[website-chat recipe](website-chat.md).
+
 Terminal caveats:
 
 - Query results must report a contiguous `start`, logical `totalCount`, and a

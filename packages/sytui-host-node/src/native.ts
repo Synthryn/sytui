@@ -24,6 +24,7 @@ export type {
   NativeInputRecord,
   NativeInputTarget,
   NativeHitTestReceipt,
+  NativeMouseModeRestoreStatus,
   NativeLoaderOptions,
   NativeOutputChunk,
   NativeOutputProfile,
