@@ -37,13 +37,11 @@ type ThreadId = "product" | "support";
 type ChatMessage = Readonly<{ id: number; role: "assistant" | "you"; content: string }>;
 type ChatState = Readonly<{
   threadId: ThreadId;
-  pageStart: number;
   messages: readonly ChatMessage[];
   followTail: boolean;
   pending: number;
 }>;
 
-const PAGE_SIZE = 12;
 const MAX_RECENT_MESSAGES = 64;
 const TIMELINE_ID = "1659001659";
 const makeHistory = (threadId: ThreadId): ChatMessage[] =>
@@ -56,14 +54,10 @@ const history: Record<ThreadId, ChatMessage[]> = {
   product: makeHistory("product"),
   support: makeHistory("support"),
 };
-const latestStart = (threadId: ThreadId): number =>
-  Math.max(0, history[threadId].length - PAGE_SIZE);
-const page = (threadId: ThreadId, start = latestStart(threadId)): readonly ChatMessage[] =>
-  history[threadId].slice(start, start + PAGE_SIZE);
 const timeline = new VirtualizationController({
-  itemCount: PAGE_SIZE,
+  itemCount: history.product.length,
   viewportSize: 8,
-  offset: PAGE_SIZE - 8,
+  offset: history.product.length - 8,
 });
 const binding = (commandId: string, title: string, key: string) =>
   createActionBinding({
@@ -80,8 +74,7 @@ const latestBinding = binding("chat.timeline.latest", "show new messages", "n");
 export const chatSource = createAppSource({
   initialState: {
     threadId: "product" as ThreadId,
-    pageStart: latestStart("product"),
-    messages: page("product"),
+    messages: history.product.slice(),
     followTail: true,
     pending: 0,
   },
@@ -97,39 +90,30 @@ export const chatSource = createAppSource({
 });
 
 function selectThread(threadId: ThreadId): void {
-  const pageStart = latestStart(threadId);
   timeline.end();
   chatSource.updateState((state) => ({
     ...state,
     threadId,
-    pageStart,
-    messages: page(threadId, pageStart),
+    messages: history[threadId].slice(),
     followTail: true,
     pending: 0,
   }));
 }
 
 function loadOlderMessages(): void {
-  const state = chatSource.getSnapshot();
-  const pageStart = Math.max(0, state.pageStart - PAGE_SIZE);
-  if (pageStart === state.pageStart) return;
-  timeline.home();
+  const result = timeline.pageUp();
+  if (!result.ok) throw new Error("timeline paging was rejected");
   chatSource.updateState((current) => ({
     ...current,
-    pageStart,
-    messages: page(current.threadId, pageStart),
     followTail: false,
   }));
 }
 
 function showLatestMessages(): void {
-  const state = chatSource.getSnapshot();
-  const pageStart = latestStart(state.threadId);
   timeline.end();
   chatSource.updateState((current) => ({
     ...current,
-    pageStart,
-    messages: page(current.threadId, pageStart),
+    messages: history[current.threadId].slice(),
     followTail: true,
     pending: 0,
   }));
@@ -148,12 +132,10 @@ export function appendChatMessage(threadId: ThreadId, message: ChatMessage): voi
     }));
     return;
   }
-  const pageStart = latestStart(threadId);
   timeline.end();
   chatSource.updateState((current) => ({
     ...current,
-    pageStart,
-    messages: page(threadId, pageStart),
+    messages: history[threadId].slice(),
     followTail: true,
     pending: 0,
   }));
@@ -220,16 +202,17 @@ export function WebsiteChat({
               <Panel className={cx("col grow gap-1")} label="thread detail">
                 <Text className="fg-accent bold" text={state.threadId} />
                 <Stack className={cx("row gap-1")} direction="row" label="message pages">
-                  {state.pageStart > 0 && (
+                  {timeline.snapshot.canScrollUp && (
                     <Button bindings={[olderBinding]} label="older messages">
                       Older
                     </Button>
                   )}
-                  {state.pending > 0 && (
-                    <Button bindings={[latestBinding]} label={`new messages ${state.pending}`}>
-                      {`New (${state.pending})`}
-                    </Button>
-                  )}
+                  <Button
+                    bindings={[latestBinding]}
+                    label={state.pending > 0 ? `new messages ${state.pending}` : "latest messages"}
+                  >
+                    {state.pending > 0 ? `New (${state.pending})` : "Latest"}
+                  </Button>
                 </Stack>
                 <ScrollArea
                   id={TIMELINE_ID}
@@ -272,19 +255,19 @@ export function WebsiteChat({
 }
 ```
 
-The timeline keeps at most 12 stable message children from a 64-message
-recent cache. Page older messages rather than rendering an unbounded thread.
+The timeline keeps at most 64 stable message children. `Older` scrolls one
+controller page without replacing those children, so the visible message
+anchor remains in the scene. `Latest` is always available to return to the
+tail. Off-tail appends keep the current messages and offset unchanged; the
+button reports pending messages and loads the latest bounded history when
+activated.
 `measuredScrollFor(id)` returns geometry from the last applied commit for
 that decimal `ScrollArea.id`, or `null` before a match; it never exposes a
 private native session handle. Preserve message IDs and make follow/history
-decisions from that applied geometry. See the
+decisions from that applied geometry. Replace the example's bounded recent
+cache with durable paging for longer-lived conversations. See the
 [ScrollArea reference](../reference/components/scroll-area.md) and
 [facade reference](../reference/facade.md).
-
-At the tail, an append refreshes the bounded page and calls `End`. Off-tail,
-it leaves current children and offset unchanged and exposes a `New` button;
-activation pages the latest messages. Keep a durable store authoritative
-beyond this recent cache.
 
 The stage uses `w-72` only when the viewport has room. Below 80 columns the
 thread list stacks above its detail, so both remain reachable at 20 columns;

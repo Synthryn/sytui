@@ -545,8 +545,16 @@ function requireCommand(result, commandId, inputRoute) {
   assert.equal(result.value.command?.commandId, commandId);
   assert.equal(result.value.command?.inputRoute, inputRoute);
 }
+const activate = async (renderer, name, commandId) =>
+  requireCommand(
+    await renderer.user.clickTarget(renderer.screen.getByRole("button", { name })),
+    commandId,
+    "pointer",
+  );
 
 for (const columns of [120, 80, 40, 20]) {
+  history.product = makeHistory("product");
+  history.support = makeHistory("support");
   CHAT_ACTIONS["chat.thread.product"]();
   const renderContext = { viewport: { columns, rows: 24 } };
   const view = () => chatSource.render(chatSource.getSnapshot(), renderContext);
@@ -555,35 +563,42 @@ for (const columns of [120, 80, 40, 20]) {
     viewport: renderContext.viewport,
   });
   try {
-    assert.equal(renderer.output.frame.columns, columns);
-    assert.equal(renderer.output.frame.rows, 24);
-    assert.equal(
-      renderer.output.accessibility.nodes.some((node) => node.name === "messages"),
-      true,
-    );
-    assert.equal(
-      renderer.output.accessibility.nodes.some((node) => node.name === "message composer"),
-      true,
-    );
+    assert.deepEqual([renderer.output.frame.columns, renderer.output.frame.rows], [columns, 24]);
+    assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "messages"));
+    assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "message composer"));
 
-    renderer.screen.getByRole("region", { name: "threads" });
-    const supportButton = renderer.screen.getByRole("button", { name: "Support thread" });
-    const supportPointer = await renderer.user.clickTarget(supportButton);
-    requireCommand(supportPointer, "chat.thread.support", "pointer");
+    await activate(renderer, "Support thread", "chat.thread.support");
     renderer.rerender(view());
-    assert.match(renderer.screen.captureText(), /Support/u);
-    assert.match(renderer.screen.captureText(), /guide note/u);
+    assert.match(renderer.screen.captureText(), /Support[\s\S]*guide note/u);
+    const historyChildren = chatSource.getSnapshot().messages;
+    const tailOffset = timeline.snapshot.offset;
+    await activate(renderer, "older messages", "chat.timeline.older");
+    assert.equal(timeline.snapshot.offset, tailOffset - timeline.snapshot.viewportSize);
+    requireCommand(await renderer.user.keyboard("o"), "chat.timeline.older", "keyboard");
+    assert.equal(timeline.snapshot.offset, tailOffset - 2 * timeline.snapshot.viewportSize);
+    assert.equal(chatSource.getSnapshot().messages, historyChildren);
+    assert.equal(chatSource.getSnapshot().followTail, false);
+    await activate(renderer, "latest messages", "chat.timeline.latest");
+    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
+    assert.deepEqual(
+      chatSource.getSnapshot().messages.map((message) => message.id),
+      historyChildren.map((message) => message.id),
+    );
+    requireCommand(await renderer.user.keyboard("n"), "chat.timeline.latest", "keyboard");
+    assert.equal(chatSource.getSnapshot().followTail, true);
 
     const timelineRegion = renderer.screen.getByRole("region", { name: "messages" });
     assert.equal((await renderer.user.clickTarget(timelineRegion)).ok, true);
-    const scrollEnd = await renderer.user.keyboard("End");
-    requireCommand(scrollEnd, "virtualization.scroll", "keyboard");
-    renderer.rerender(view());
-    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
+    requireCommand(
+      await renderer.user.keyboard("End"),
+      "virtualization.scroll",
+      "keyboard",
+    );
     const tailId = 30_000 + columns;
     appendChatMessage("support", { id: tailId, role: "assistant", content: "new reply" });
     renderer.rerender(view());
     assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, tailId);
+    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
     const bounds = timelineRegion.node?.bounds;
     assert.ok(bounds !== null && bounds !== undefined, "timeline has visible cell bounds");
     const wheel = await renderer.user.pointer({
@@ -593,7 +608,6 @@ for (const columns of [120, 80, 40, 20]) {
       delta: -1,
     });
     requireCommand(wheel, "virtualization.scroll", "pointer");
-    renderer.rerender(view());
     assert.equal(chatSource.getSnapshot().followTail, false);
     const parkedMessages = chatSource.getSnapshot().messages;
     const pendingId = 31_000 + columns;
@@ -601,13 +615,7 @@ for (const columns of [120, 80, 40, 20]) {
     assert.equal(chatSource.getSnapshot().messages, parkedMessages);
     assert.equal(chatSource.getSnapshot().pending, 1);
     renderer.rerender(view());
-    const latestButton = renderer.screen.getByRole("button", { name: "new messages 1" });
-    requireCommand(
-      await renderer.user.clickTarget(latestButton),
-      "chat.timeline.latest",
-      "pointer",
-    );
-    renderer.rerender(view());
+    await activate(renderer, "new messages 1", "chat.timeline.latest");
     assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, pendingId);
     assert.equal(chatSource.getSnapshot().pending, 0);
   } finally {
