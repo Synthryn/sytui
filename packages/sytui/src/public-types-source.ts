@@ -1,11 +1,25 @@
+import type { NativeAppliedCommit, NativeGeometryTarget } from "@sytui/host-node";
+
 /** Host-neutral terminal viewport supplied to source renders. */
 export interface UIViewport {
   readonly columns: number;
   readonly rows: number;
 }
-/** Host-neutral context supplied to source renders. */
+
+/** One accepted native scroll witness and its generation-bound owner target. */
+export interface SytuiMeasuredScroll {
+  readonly commit: NativeAppliedCommit;
+  readonly target: NativeGeometryTarget;
+}
+
+/** Resolve measured scroll geometry for one canonical public decimal node id. */
+export type SytuiMeasuredScrollLookup = (publicNodeId: string) => SytuiMeasuredScroll | null;
+
+/** Context supplied to high-level source renders. */
 export interface RenderContext {
   readonly viewport: UIViewport;
+  /** Prior Rust-applied scroll geometry; unavailable until a matching commit exists. */
+  readonly measuredScrollFor?: SytuiMeasuredScrollLookup;
 }
 
 /** Familiar alias for callers that prefer an app-specific context name. */

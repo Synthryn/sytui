@@ -1,5 +1,6 @@
 import type {
   InputInteractionHost,
+  NativeAppliedCommit,
   NativeOutputWatermark,
   NativeSessionHandle,
   NativeFrameSnapshot,
@@ -30,6 +31,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly sessionFactory?: () => NativeSessionHandle;
   readonly sessionOwnership?: NativeSessionOwnership;
   readonly nativeOutputOwnership?: "host" | "native";
+  /** Publishes only facade-accepted applied commits to the owning render context. */
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   /** Called after native session lease ownership is established. */
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   /** Releases an acquired session when lease ownership cannot be established. */

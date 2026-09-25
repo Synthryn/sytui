@@ -5,6 +5,7 @@ import {
   parseTerminalDimensions,
   readStreamDimensions,
   type InputParserLimits,
+  type NativeAppliedCommit,
   type NodeHostReadReceipt,
   type NodeTerminalApp,
   type NodeTerminalOutputOwnership,
@@ -244,6 +245,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly jobControlOptions: JobControlOptions;
   readonly onAssembled: (assembled: NodeTerminalApp<State, PublicTypes.UIElement>) => void;
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
@@ -323,6 +325,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       trackedRoot: request.trackedRoot,
       textSelection: request.textSelection,
       nativeVectorGraphicsEvidence,
+      onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
     });
   } catch (cause: unknown) {
     try {

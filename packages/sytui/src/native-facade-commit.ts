@@ -87,6 +87,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly pendingCommitQueue?: NativeFacadePendingCommit[];
   readonly output: NativeFacadeOutputQueue;
   readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit) => void;
   readonly onNativeRootAborted?:
     | ((correlation: { readonly frame: string; readonly rootEpoch: string }) => void)
     | undefined;
@@ -597,6 +598,7 @@ function publishNativeCommitEvidence(
     pendingPublications: options.pendingPublications,
     routeBridge: options.routeBridge,
     skipNativeOverlayFollowup: pending?.nativeOverlayFollowup !== undefined,
+    onAcceptedAppliedCommit: options.onAcceptedAppliedCommit,
   });
   cleanup();
   clearRecoverableNativeOutputFailure(options);

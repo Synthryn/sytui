@@ -449,6 +449,8 @@ export type SytuiRenderReason = "initial" | "input" | "refresh";
 export interface SytuiRenderContext {
   readonly events: readonly SytuiInteractionReceipt[];
   readonly interaction: SytuiInteractionSnapshot;
+  /** Prior Rust-applied scroll geometry for one canonical public decimal node id. */
+  readonly measuredScrollFor?: PublicTypes.SytuiMeasuredScrollLookup;
   readonly previousFrame: PublicTypes.SytuiCellFrame | null;
   readonly reason: SytuiRenderReason;
   /** Width and height exposed to the renderer for the selected screen mode. */

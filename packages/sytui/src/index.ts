@@ -65,6 +65,7 @@ import {
 } from "./app-assembly.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
+import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { projectCellFrame } from "./cell-frame-projection.ts";
 
 export type * from "./public-types.ts";
@@ -562,10 +563,10 @@ function createSytuiAppInternal<State>(
       processBoundaryExplicit,
     );
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
-    const inputAttachmentManager = createInputAttachmentManager(explicitInputBindings);
-    const source = createInputAwareSource(configuredSource, inputAttachmentManager);
+    const measured = createNativeMeasuredScrollContext();
+    const inputAttachments = createInputAttachmentManager(explicitInputBindings);
+    const source = createInputAwareSource(configuredSource, inputAttachments, measured.forViewport);
     const interactionLifecycle = createSytuiInteractionLifecycle();
-    let latestArtifacts: InputInteractionArtifactSnapshot | null = null;
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
       theme,
@@ -579,13 +580,12 @@ function createSytuiAppInternal<State>(
     const trackedRoot = trackNativeRoot(
       createApplicationRenderRoot(
         canonicalRenderRoot,
-        inputAttachmentManager,
+        inputAttachments,
         configuredKeymap,
         () => interactionState.current?.snapshot.focusedNodeId ?? null,
-        () => interactionState.current?.artifacts ?? latestArtifacts,
-        (artifacts) => {
-          latestArtifacts = artifacts ?? latestArtifacts;
-        },
+        () => interactionState.current?.artifacts ?? measured.artifacts,
+        measured.recordArtifacts,
+        measured.forViewport,
       ),
     );
     const existingInteractionOptions = materializeInteractionOptions(options.interactionOptions);
@@ -593,8 +593,8 @@ function createSytuiAppInternal<State>(
       existingInteractionOptions,
       actions,
       actionPolicy,
-      inputAttachmentManager.bindings,
-      () => interactionState.current?.artifacts ?? latestArtifacts,
+      inputAttachments.bindings,
+      () => interactionState.current?.artifacts ?? measured.artifacts,
       () => interactionState.current?.snapshot.focusedNodeId ?? null,
       () => ({ signal: interactionLifecycle.signal }),
     );
@@ -633,6 +633,7 @@ function createSytuiAppInternal<State>(
       onInteractionApp: (app) => {
         interactionState.app = app;
       },
+      onAcceptedAppliedCommit: measured.acceptAppliedCommit,
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
