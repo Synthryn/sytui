@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import { cleanupNodePty, loadNodePty as loadIsolatedNodePty } from "./node-pty-test-helper.mjs";
 import {
   completedFrameVisible,
   createPtyResizePipe,
@@ -722,7 +723,8 @@ function ambientRoute() {
 async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
   try {
-    const module = await import("node-pty");
+    const module = await loadIsolatedNodePty();
+    if (module === null) return null;
     const probe = module.spawn(
       process.execPath,
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],
@@ -784,4 +786,8 @@ function shellWord(value) {
   return `'${value.replaceAll("'", "'\\''")}'`;
 }
 
-await main();
+try {
+  await main();
+} finally {
+  cleanupNodePty();
+}

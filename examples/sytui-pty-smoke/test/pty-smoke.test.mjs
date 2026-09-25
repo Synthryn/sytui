@@ -5,10 +5,11 @@ import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
 import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
+import { cleanupNodePty, loadNodePty as loadIsolatedNodePty } from "./node-pty-test-helper.mjs";
 import {
   completedFrameVisible,
   createPtyResizePipe,
@@ -162,6 +163,7 @@ void test("frame model records cursor and write extents separately from viewport
 
 const supportedRuntime = runtimeSupported();
 const nodePty = supportedRuntime ? await loadNodePty() : null;
+after(() => cleanupNodePty());
 const primitive = supportedRuntime ? (nodePty === null ? detectPtyPrimitive() : "node-pty") : null;
 const skipReason = supportedRuntime
   ? primitive === null
@@ -1006,7 +1008,8 @@ function readAmbientRoute() {
 async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
   try {
-    const module = await import("node-pty");
+    const module = await loadIsolatedNodePty();
+    if (module === null) return null;
     const probe = module.spawn(
       process.execPath,
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],

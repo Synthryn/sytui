@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { join } from "node:path";
 import { test } from "node:test";
 import { createTerminalModel } from "./terminal-model.mjs";
-import { captureOverlayCase, OVERLAY_CASES } from "./overlay-pty.mjs";
+import { captureOverlayCase, loadNodePty, OVERLAY_CASES } from "./overlay-pty.mjs";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
@@ -61,15 +61,6 @@ if (!ptyAvailable) {
       }
     },
   );
-}
-
-async function loadNodePty() {
-  if (process.platform === "win32") return null;
-  try {
-    return await import("node-pty");
-  } catch {
-    return null;
-  }
 }
 
 function canSpawnPty() {
