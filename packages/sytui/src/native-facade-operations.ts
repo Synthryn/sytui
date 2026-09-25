@@ -200,6 +200,9 @@ export class NativeFacadeOperations<State> {
       setLastNativeCommit: (commit) => this.#capabilities.setLastNativeCommit(commit),
       setSessionLease: (release, session) => this.#capabilities.setSessionLease(release, session),
       hasSessionLease: () => this.#capabilities.hasSessionLease(),
+      setNativeMouseModeLeaseRelease: (release) => {
+        runtime.nativeMouseModeLeaseRelease = release;
+      },
       setReconciler: (reconciler) => (runtime.reconciler = reconciler),
       setNativeRouteBridge: (bridge) => (runtime.nativeRouteBridge = bridge),
       setNativeReconciler: (reconciler) => (runtime.nativeReconciler = reconciler),
@@ -333,6 +336,11 @@ export class NativeFacadeOperations<State> {
       onError: (error: unknown) => this.recordError(error),
       outputFailure: () => runtime.output.failure,
       outputTail: () => runtime.output.tail,
+      releaseNativeMouseModeLease: async () => {
+        const release = runtime.nativeMouseModeLeaseRelease;
+        runtime.nativeMouseModeLeaseRelease = null;
+        await release?.();
+      },
       rejectPendingNativeInput: () =>
         this.rejectPendingNativeInput(new Error("native facade bridge is disposing")),
       routeBridge: nativeRouteBridge,

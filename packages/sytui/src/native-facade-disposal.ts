@@ -44,6 +44,7 @@ interface NativeFacadeDisposalInputHost {
 interface NativeFacadeDisposalOptions {
   readonly routeBridge: NativeFacadeDisposalRouteBridge | null;
   readonly inputIngressHost: NativeFacadeDisposalInputHost | undefined;
+  readonly releaseNativeMouseModeLease?: () => Promise<void>;
   readonly rejectPendingNativeInput: () => void;
   readonly abortPreparedRoot: (() => Promise<void>) | undefined;
   readonly clearPendingState: () => void;
@@ -261,6 +262,13 @@ export async function disposeNativeFacadeResources(
         "native facade route completion failed",
       );
     }));
+  }
+  if (options.releaseNativeMouseModeLease !== undefined) {
+    await observeNativeFacadeCleanup(
+      options.releaseNativeMouseModeLease,
+      failures,
+      options.onError,
+    );
   }
   if (routeUnsettled) {
     options.onRouteUnsettled?.();

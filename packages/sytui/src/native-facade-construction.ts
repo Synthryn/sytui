@@ -92,6 +92,7 @@ export class NativeFacadeRuntime<State> {
   rootCommitScheduled = false;
   removeRootCommit: (() => void) | null = null;
   removeInputIngress: (() => void) | null = null;
+  nativeMouseModeLeaseRelease: (() => Promise<void>) | null = null;
   notifySourceCommit: ((source: string) => void) | null = null;
   disposed = false;
   disposing = false;

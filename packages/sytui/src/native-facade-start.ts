@@ -107,6 +107,7 @@ interface NativeFacadeStartContext<State> {
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
+  readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
   readonly setNativeReconciler: (
@@ -189,33 +190,31 @@ export async function startNativeFacade<State>(
     );
     context.setOrchestrator(orchestrator);
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
-    context.setRemoveInputIngress(
-      context.inputIngressHost?.attachNativeInputIngress({
-        feedInput: context.nativeInputCallbacks.feedNativeInput,
-        ...(inputCapabilities.pendingInputDeadline === undefined
-          ? {}
-          : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
-        ...(inputCapabilities.advanceInput === undefined
-          ? {}
-          : { advanceInput: context.nativeInputCallbacks.advanceNativeInput }),
-        resize: context.resizeNativeInput,
-        ...(inputCapabilities.eof === undefined
-          ? {}
-          : { eof: context.nativeInputCallbacks.eofNativeInput }),
-        ...(inputCapabilities.signal === undefined
-          ? {}
-          : { signal: context.nativeInputCallbacks.signalNativeInput }),
-        ...(inputCapabilities.composition === undefined
-          ? {}
-          : { composition: context.nativeInputCallbacks.compositionNativeInput }),
-      }) ?? null,
-    );
-    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
+    if (mouseModeLease === null) attachNativeInputIngress(context, inputCapabilities);
+    if (context.isDisposed() || context.disposeRequested()) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
     await orchestrator.flush();
-    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    if (context.isDisposed() || context.disposeRequested()) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
     await context.output.queueAndSettle();
+    if (context.isDisposed() || context.disposeRequested()) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
+    if (mouseModeLease !== null) {
+      context.setNativeMouseModeLeaseRelease(mouseModeLease.release);
+      await mouseModeLease.acquire();
+      if (context.isDisposed() || context.disposeRequested()) {
+        throw new Error("native facade bridge was disposed during startup");
+      }
+      attachNativeInputIngress(context, inputCapabilities);
+    }
     context.onNativeOutputReady?.();
-    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    if (context.isDisposed() || context.disposeRequested()) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
     assertNativeFacadeHealthy(context.getFailure(), orchestrator.lastError);
     context.setStarted(true);
   } catch (error: unknown) {
@@ -230,6 +229,90 @@ export async function startNativeFacade<State>(
     }
     throw nativeError(error);
   }
+}
+
+function createNativeMouseModeLease<State>(
+  context: NativeFacadeStartContext<State>,
+  session: NativeSessionHandle,
+  routeBridge: NativeInteractionRouteBridge | null,
+): Readonly<{
+  readonly acquire: () => Promise<void>;
+  readonly release: () => Promise<void>;
+}> | null {
+  if (
+    context.nativeOutputOwnership !== "native" ||
+    context.outputContext.modes?.mouse !== true ||
+    context.inputIngressHost === undefined ||
+    session.headless === true ||
+    routeBridge === null
+  ) {
+    return null;
+  }
+  const observation = session.terminalObservation?.call(session);
+  if (
+    observation === undefined ||
+    observation === null ||
+    !Object.is(observation.headless, false) ||
+    !Object.is(observation.inputIsTerminal, true) ||
+    !Object.is(observation.outputIsTerminal, true)
+  ) {
+    return null;
+  }
+  const setMouseModeLease = session.setMouseModeLease;
+  if (setMouseModeLease === undefined) {
+    throw new Error("native session does not support acknowledged mouse mode leases");
+  }
+  const sessionGeneration =
+    context.interaction?.artifacts?.sessionGeneration ??
+    context.preparedRootCommit()?.artifacts?.sessionGeneration;
+  if (sessionGeneration === undefined) {
+    throw new Error("native mouse mode lease has no interaction session generation");
+  }
+  const routeGeneration = routeBridge.routeGeneration;
+  const acquireRequest = { operation: "acquire" as const, sessionGeneration, routeGeneration };
+  let releaseOperation: Promise<void> | null = null;
+  const release = (): Promise<void> => {
+    releaseOperation ??= Promise.resolve().then(() =>
+      setMouseModeLease.call(session, { ...acquireRequest, operation: "release" }),
+    );
+    return releaseOperation;
+  };
+  return Object.freeze({
+    acquire: async (): Promise<void> => {
+      await setMouseModeLease.call(session, acquireRequest);
+      if (routeBridge.routeGeneration !== routeGeneration) {
+        throw new Error("native mouse mode lease route changed during startup");
+      }
+    },
+    release,
+  });
+}
+
+function attachNativeInputIngress<State>(
+  context: NativeFacadeStartContext<State>,
+  inputCapabilities: ReturnType<typeof nativeSessionOptionalInputCapabilities>,
+): void {
+  context.setRemoveInputIngress(
+    context.inputIngressHost?.attachNativeInputIngress({
+      feedInput: context.nativeInputCallbacks.feedNativeInput,
+      ...(inputCapabilities.pendingInputDeadline === undefined
+        ? {}
+        : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
+      ...(inputCapabilities.advanceInput === undefined
+        ? {}
+        : { advanceInput: context.nativeInputCallbacks.advanceNativeInput }),
+      resize: context.resizeNativeInput,
+      ...(inputCapabilities.eof === undefined
+        ? {}
+        : { eof: context.nativeInputCallbacks.eofNativeInput }),
+      ...(inputCapabilities.signal === undefined
+        ? {}
+        : { signal: context.nativeInputCallbacks.signalNativeInput }),
+      ...(inputCapabilities.composition === undefined
+        ? {}
+        : { composition: context.nativeInputCallbacks.compositionNativeInput }),
+    }) ?? null,
+  );
 }
 
 function createNativeFacadeStartOrchestrator<State>(
