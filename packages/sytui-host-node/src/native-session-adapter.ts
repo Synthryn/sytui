@@ -8,6 +8,7 @@ import type {
   NativeInputDeadlineMetadata,
   NativeInputFeedAcknowledgement,
   NativeMouseModeLeaseRequest,
+  NativeMouseModeRestoreStatus,
   NativeResizeAcknowledgement,
   NativeHitTestReceipt,
   NativeSemanticEvent,
@@ -480,6 +481,7 @@ export function nativeOptionalSessionMethods(
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   const setMouseModeLease = value.set_mouse_mode_lease ?? value.setMouseModeLease;
+  const mouseModeRestoreStatus = value.mouse_mode_restore_status ?? value.mouseModeRestoreStatus;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalOutputRecoveryTransaction(value, artifactPath, invalidArtifact, receiverGuard),
@@ -521,6 +523,19 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
+    ...(isFunction(mouseModeRestoreStatus)
+      ? {
+          mouseModeRestoreStatus: guardedNativeMethod<[], NativeMouseModeRestoreStatus>(
+            receiverGuard,
+            () =>
+              nativeMouseModeRestoreStatus(
+                mouseModeRestoreStatus.call(value),
+                artifactPath,
+                invalidArtifact,
+              ),
+          ),
+        }
+      : {}),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(
       lastAppliedCommit,
@@ -552,6 +567,15 @@ export function nativeOptionalSessionMethods(
       : {}),
     ...nativeOptionalOutputMethods(value, artifactPath, invalidArtifact, receiverGuard),
   };
+}
+
+function nativeMouseModeRestoreStatus(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): NativeMouseModeRestoreStatus {
+  if (value === "ConfirmedRestored" || value === "Unknown") return value;
+  throw invalidArtifact("the artifact returned an invalid mouse mode restore status", artifactPath);
 }
 
 function nativeMouseModeLeasePromise(

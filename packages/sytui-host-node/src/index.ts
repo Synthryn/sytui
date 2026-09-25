@@ -381,6 +381,7 @@ export type {
   NativeInputRecord,
   NativeInputTarget,
   NativeHitTestReceipt,
+  NativeMouseModeRestoreStatus,
   NativeLoaderErrorCode,
   NativeLoaderOptions,
   NativeSessionOptions,
