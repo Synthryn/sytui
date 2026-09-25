@@ -7,8 +7,8 @@ import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
 import { cleanupNodePty, loadNodePty as loadIsolatedNodePty } from "./node-pty-test-helper.mjs";
+import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
 import {
-  completedFrameVisible,
   createPtyResizePipe,
   createPtyResizeWriter,
   expectAnsiVisibleText,
@@ -193,10 +193,14 @@ async function assertPackedPtyConsumer(
   runtimeName,
 ) {
   const output = await runPackedPty(temporaryDirectory, installedProgram, runtimeCommand);
-  const visible = stripTerminalBytes(output);
+  const frames = packedTerminalFrames(output);
+  const initial = frames.initial.join("\n");
+  const resized = frames.resized.join("\n");
+  const visible = frames.final.join("\n");
   assert.match(visible, /sytui pty smoke/u, `${runtimeName} packed app did not render`);
-  assert.match(visible, /viewport 80x24/u, `${runtimeName} packed app missed its first frame`);
-  assert.match(visible, /viewport 40x8/u, `${runtimeName} packed app missed its resize`);
+  assert.match(initial, /viewport 80x24/u, `${runtimeName} packed app missed its first frame`);
+  assert.match(resized, /viewport 40x8/u, `${runtimeName} packed app missed its resize`);
+  assert.match(visible, /viewport 40x8/u, `${runtimeName} packed app missed its final viewport`);
   assert.match(visible, /keyboard enter/u, `${runtimeName} packed app missed keyboard input`);
   assert.match(visible, /input keyboard/u, `${runtimeName} packed app missed pty.ack activation`);
   assert.ok(output.includes(ALT_SCREEN_SETUP), `${runtimeName} packed app missed alternate setup`);
@@ -246,8 +250,8 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     let settled = false;
     let inputTimer;
     let exitTimer;
-    let observedKeyboardEnter = false;
-    let observedKeyboardActivation = false;
+    let screenCursor = 0;
+    const screen = createTerminalModel(80, 24);
     const timeout = setTimeout(() => {
       terminal.kill();
       settle(
@@ -267,26 +271,34 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     };
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = completedFrameVisible(output, FRAME_END, stripTerminalBytes);
-      if (phase === "input") {
-        observedKeyboardEnter ||= visible.includes("keyboard enter");
-        observedKeyboardActivation ||= visible.includes("input keyboard");
-      }
-      if (phase === "first-frame" && visible.includes("viewport 80x24")) {
-        phase = "resized";
-        terminal.resize(40, 8);
-      } else if (phase === "resized" && visible.includes("viewport 40x8")) {
-        phase = "input";
-        inputTimer = setTimeout(() => {
-          inputTimer = undefined;
-          if (!settled && phase === "input") terminal.write("\r");
-        }, 25);
-      } else if (phase === "input" && observedKeyboardEnter && observedKeyboardActivation) {
-        phase = "exit";
-        exitTimer = setTimeout(() => {
-          exitTimer = undefined;
-          if (!settled && phase === "exit") terminal.write("q");
-        }, 25);
+      while (true) {
+        const frameEnd = output.indexOf(FRAME_END, screenCursor);
+        if (frameEnd < 0) break;
+        const nextCursor = frameEnd + FRAME_END.length;
+        screen.replay(output.slice(screenCursor, nextCursor));
+        screenCursor = nextCursor;
+        const visible = screen.snapshot().join("\n");
+        if (phase === "first-frame" && visible.includes("viewport 80x24")) {
+          phase = "resized";
+          terminal.resize(40, 8);
+          screen.resize(40, 8);
+        } else if (phase === "resized" && visible.includes("viewport 40x8")) {
+          phase = "input";
+          inputTimer = setTimeout(() => {
+            inputTimer = undefined;
+            if (!settled && phase === "input") terminal.write("\r");
+          }, 25);
+        } else if (
+          phase === "input" &&
+          visible.includes("keyboard enter") &&
+          visible.includes("input keyboard")
+        ) {
+          phase = "exit";
+          exitTimer = setTimeout(() => {
+            exitTimer = undefined;
+            if (!settled && phase === "exit") terminal.write("q");
+          }, 25);
+        }
       }
     });
     terminal.onExit(({ exitCode, signal }) => {
@@ -356,8 +368,8 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     let phase = "first-frame";
     let settled = false;
     let resizeError;
-    let observedKeyboardEnter = false;
-    let observedKeyboardActivation = false;
+    let screenCursor = 0;
+    const screen = createTerminalModel(80, 24);
     const timeout = setTimeout(() => {
       child.kill("SIGKILL");
       settle(
@@ -387,20 +399,28 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       output += chunk;
-      const visible = completedFrameVisible(output, FRAME_END, stripTerminalBytes);
-      if (phase === "input") {
-        observedKeyboardEnter ||= visible.includes("keyboard enter");
-        observedKeyboardActivation ||= visible.includes("input keyboard");
-      }
-      if (phase === "first-frame" && visible.includes("viewport 80x24")) {
-        phase = "resized";
-        writeResize("40 8\n", true);
-      } else if (phase === "resized" && visible.includes("viewport 40x8")) {
-        phase = "input";
-        if (!child.stdin.destroyed) child.stdin.write("\r");
-      } else if (phase === "input" && observedKeyboardEnter && observedKeyboardActivation) {
-        phase = "exit";
-        if (!child.stdin.destroyed) child.stdin.write("q");
+      while (true) {
+        const frameEnd = output.indexOf(FRAME_END, screenCursor);
+        if (frameEnd < 0) break;
+        const nextCursor = frameEnd + FRAME_END.length;
+        screen.replay(output.slice(screenCursor, nextCursor));
+        screenCursor = nextCursor;
+        const visible = screen.snapshot().join("\n");
+        if (phase === "first-frame" && visible.includes("viewport 80x24")) {
+          phase = "resized";
+          writeResize("40 8\n", true);
+          screen.resize(40, 8);
+        } else if (phase === "resized" && visible.includes("viewport 40x8")) {
+          phase = "input";
+          if (!child.stdin.destroyed) child.stdin.write("\r");
+        } else if (
+          phase === "input" &&
+          visible.includes("keyboard enter") &&
+          visible.includes("input keyboard")
+        ) {
+          phase = "exit";
+          if (!child.stdin.destroyed) child.stdin.write("q");
+        }
       }
     });
     child.stderr.on("data", (chunk) => {
@@ -478,6 +498,29 @@ function packedExpectScript(installedProgram, runtimeCommand) {
     "set status [wait]",
     "exit [lindex $status 3]",
   ].join("\n");
+}
+
+function packedTerminalFrames(output) {
+  const screen = createTerminalModel(80, 24);
+  let initial = [];
+  let resized = [];
+  let cursor = 0;
+  while (true) {
+    const frameEnd = output.indexOf(FRAME_END, cursor);
+    if (frameEnd < 0) break;
+    const nextCursor = frameEnd + FRAME_END.length;
+    screen.replay(output.slice(cursor, nextCursor));
+    cursor = nextCursor;
+    const visible = screen.snapshot();
+    const text = visible.join("\n");
+    if (initial.length === 0 && text.includes("viewport 80x24")) initial = visible;
+    if (resized.length === 0 && text.includes("viewport 40x8")) {
+      resized = visible;
+      screen.resize(40, 8);
+    }
+  }
+  screen.replay(output.slice(cursor));
+  return { final: screen.finalSnapshot(), initial, resized };
 }
 
 function assertRawModesRestored(output, runtimeName) {
