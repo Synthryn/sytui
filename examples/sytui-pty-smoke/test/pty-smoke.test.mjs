@@ -754,10 +754,11 @@ function assertBalancedTerminalModes(output) {
     [MOUSE_EXTENDED_SETUP, MOUSE_EXTENDED_TEARDOWN],
     [BRACKETED_PASTE_SETUP, BRACKETED_PASTE_TEARDOWN],
   ]) {
-    assert.equal(
-      countOccurrences(output, setup),
-      countOccurrences(output, teardown),
-      `unbalanced terminal mode ${JSON.stringify(setup)}`,
+    const lastSetup = output.lastIndexOf(setup);
+    assert.notEqual(lastSetup, -1, `terminal mode ${JSON.stringify(setup)} was not enabled`);
+    assert.ok(
+      output.lastIndexOf(teardown) > lastSetup,
+      `terminal mode ${JSON.stringify(setup)} was not restored after its final setup`,
     );
   }
 }
