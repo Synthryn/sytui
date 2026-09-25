@@ -1,5 +1,6 @@
 //! Node-API wrapper for the shared native session core.
 
+use napi::bindgen_prelude::{AsyncTask, Task};
 use napi_derive::napi;
 
 use super::{
@@ -75,6 +76,58 @@ impl From<core::NativeVectorGraphicsEvidence> for NativeVectorGraphicsEvidence {
 #[napi]
 pub struct NativeSession {
     pub(super) inner: CoreNativeSession,
+}
+
+#[doc(hidden)]
+pub struct NativeMouseModeLeaseTask {
+    completion: core::BindingResult<core::NativeMouseModeLeaseCompletion>,
+}
+
+impl NativeMouseModeLeaseTask {
+    fn admit(
+        session: &CoreNativeSession,
+        operation: &str,
+        session_generation: &str,
+        route_generation: String,
+    ) -> Self {
+        let completion = (|| {
+            let enabled = match operation {
+                "acquire" => true,
+                "release" => false,
+                _ => {
+                    return Err(core::BindingError::invalid_input(
+                        "native mouse mode lease operation is invalid",
+                    ));
+                }
+            };
+            let generation = session_generation.parse::<u64>().map_err(|_| {
+                core::BindingError::invalid_input("native mouse mode session generation is invalid")
+            })?;
+            if generation.to_string() != session_generation {
+                return Err(core::BindingError::invalid_input(
+                    "native mouse mode session generation is invalid",
+                ));
+            }
+            session.set_mouse_mode_lease_handle(enabled, generation, route_generation)
+        })();
+        Self { completion }
+    }
+}
+
+impl Task for NativeMouseModeLeaseTask {
+    type Output = ();
+    type JsValue = ();
+
+    fn compute(&mut self) -> napi::Result<Self::Output> {
+        match &self.completion {
+            Ok(completion) => completion.wait_until_complete_handle().map_err(Into::into),
+            Err(error) => Err(error.clone().into()),
+        }
+    }
+
+    fn resolve(&mut self, _env: Env, _output: Self::Output) -> napi::Result<Self::JsValue> {
+        Ok(())
+    }
 }
 
 impl Default for NativeSession {
@@ -864,6 +917,24 @@ impl NativeSession {
         self.inner.terminal_observation_handle().map_err(Into::into)
     }
 
+    /// Acquires or releases the worker-owned mouse reporting lease for one exact terminal
+    /// generation. The returned promise resolves only after the worker writes and flushes the
+    /// terminal command, and rejects on admission or write failure.
+    #[napi]
+    pub fn set_mouse_mode_lease(
+        &self,
+        operation: String,
+        session_generation: String,
+        route_generation: String,
+    ) -> AsyncTask<NativeMouseModeLeaseTask> {
+        AsyncTask::new(NativeMouseModeLeaseTask::admit(
+            &self.inner,
+            &operation,
+            &session_generation,
+            route_generation,
+        ))
+    }
+
     /// Resolves one terminal cell through the current Rust-owned hit-test map.
     ///
     /// `pointer_id` is optional for an uncaptured query and uses the native
@@ -976,7 +1047,10 @@ impl NativeSession {
 
 #[cfg(test)]
 mod tests {
-    use super::{NativeHostRouteWitness, NativeSession, NativeVectorGraphicsEvidence, core};
+    use super::{
+        NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeSession,
+        NativeVectorGraphicsEvidence, Task, core,
+    };
 
     #[test]
     fn graphics_evidence_projection_preserves_route_and_native_generations() {
@@ -1027,6 +1101,27 @@ mod tests {
         assert_eq!(session.native_vector_graphics_evidence().expect("unknown evidence"), None);
         session.dispose().expect("dispose headless session");
         assert_eq!(session.native_vector_graphics_evidence().expect("closed evidence"), None);
+    }
+
+    #[test]
+    fn mouse_mode_task_rejects_headless_and_invalid_arguments_asynchronously() {
+        let session = core::NativeSession::new_headless_handle();
+        let mut physical_guard =
+            NativeMouseModeLeaseTask::admit(&session, "acquire", "1", String::from("1"));
+        let error = Task::compute(&mut physical_guard).expect_err("headless lease rejects");
+        assert!(error.to_string().contains("requires a physical terminal"));
+
+        let mut invalid_operation =
+            NativeMouseModeLeaseTask::admit(&session, "toggle", "1", String::from("1"));
+        let error = Task::compute(&mut invalid_operation).expect_err("unknown operation rejects");
+        assert!(error.to_string().contains("operation is invalid"));
+
+        let mut invalid_generation =
+            NativeMouseModeLeaseTask::admit(&session, "release", "01", String::from("1"));
+        let error =
+            Task::compute(&mut invalid_generation).expect_err("noncanonical generation rejects");
+        assert!(error.to_string().contains("session generation is invalid"));
+        session.dispose_handle().expect("dispose headless session");
     }
 
     #[test]

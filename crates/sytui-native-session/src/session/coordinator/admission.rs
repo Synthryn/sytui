@@ -19,6 +19,32 @@ use std::sync::Arc;
 use sytui_terminal::{InputParser, ProbeGeneration};
 
 impl NativeSession {
+    /// Queue one generation-fenced native mouse-mode lease command on the terminal worker.
+    ///
+    /// The returned completion acknowledges only after terminal bytes are written and flushed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the generation is invalid or the session, terminal, or worker cannot
+    /// accept the command.
+    pub fn set_mouse_mode_lease_handle(
+        &self,
+        enabled: bool,
+        session_generation: u64,
+        route_generation: String,
+    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+        let generation =
+            ProbeGeneration::new(session_generation, route_generation).map_err(|_| {
+                BindingError::invalid_input("native mouse mode command generation is invalid")
+            })?;
+        let command = if enabled {
+            NativeMouseModeLeaseCommand::Acquire(generation)
+        } else {
+            NativeMouseModeLeaseCommand::Release(generation)
+        };
+        self.submit_mouse_mode_lease_command_handle(command)
+    }
+
     /// Queue a generation-fenced native mouse-mode command on the terminal worker.
     ///
     /// The returned completion acknowledges only after terminal bytes are written and flushed.
