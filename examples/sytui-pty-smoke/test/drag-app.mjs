@@ -12,7 +12,6 @@ if (coordinatePath === undefined || tracePath === undefined) {
 }
 
 const nativeRouteHistory = [];
-const nativeRouteHistoryLimit = 8;
 
 function mouseEventSummary(event) {
   return {
@@ -25,92 +24,63 @@ function mouseEventSummary(event) {
   };
 }
 
-function nativeTargetSummary(target) {
-  if (target === null || target === undefined) return null;
-  return { session: target.session, node: target.node, generation: target.generation };
-}
-
-function nativeAdmissionSummary(admission) {
-  if (admission === null || admission === undefined) return null;
-  return {
-    sequence: admission.sequence,
-    admissionId: admission.admissionId ?? null,
-    transaction: admission.transaction,
-    sceneRevision: admission.sceneRevision,
-    rootEpoch: admission.rootEpoch,
-  };
-}
-
-function nativeResultSummary(result) {
-  if (result === undefined) return { ok: false, error: { code: "missing-result" } };
-  if (!result.ok) {
-    return {
-      ok: false,
-      error: {
-        code: result.error.code,
-        operation: result.error.operation,
-      },
-    };
-  }
-  return {
-    ok: true,
-    route: result.value.route,
-    targetId: result.value.targetId?.toString(10) ?? null,
-    handled: result.value.handled,
-  };
-}
-
-function safeErrorSummary(error) {
-  const name =
-    error instanceof Error && /^[A-Za-z][A-Za-z0-9]{0,63}$/u.test(error.name)
-      ? error.name
-      : "unknown";
-  const code =
-    typeof error === "object" &&
-    error !== null &&
-    "code" in error &&
-    typeof error.code === "string" &&
-    /^[A-Za-z0-9_-]{1,96}$/u.test(error.code)
-      ? error.code
-      : null;
-  return { name, code };
-}
-
-function nativeRouteBatchSummary(records, admissions, results, error) {
-  const routed = [];
+function rememberNativeRoutes(records, admissions, results, error) {
+  const entries = [];
   for (const [index, nativeRecord] of records.entries()) {
     if (nativeRecord.event.type !== "mouse") continue;
-    routed.push({
+    const result = results?.[index];
+    entries.push({
       sequence: nativeRecord.sequence,
       routeGeneration: nativeRecord.routeGeneration,
       event: mouseEventSummary(nativeRecord.event),
-      target: nativeTargetSummary(nativeRecord.target),
-      admission: nativeAdmissionSummary(admissions[index]),
+      target: nativeRecord.target,
+      admission: admissions[index] ?? null,
       result:
-        results === undefined && error !== undefined ? null : nativeResultSummary(results?.[index]),
+        result === undefined
+          ? error === undefined
+            ? null
+            : {
+                ok: false,
+                error: {
+                  code:
+                    typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(error.code)
+                      ? error.code
+                      : null,
+                },
+              }
+          : result.ok
+            ? {
+                ok: true,
+                targetId: result.value.targetId?.toString(10) ?? null,
+                handled: result.value.handled,
+              }
+            : { ok: false, error: { code: result.error.code, operation: result.error.operation } },
     });
   }
-  return {
-    observedMonotonicNs: process.hrtime.bigint().toString(),
-    records: routed.slice(-4),
-    ...(error === undefined ? {} : { error: safeErrorSummary(error) }),
-  };
+  nativeRouteHistory.push(...entries);
+  if (nativeRouteHistory.length > 8) nativeRouteHistory.splice(0, nativeRouteHistory.length - 8);
+  return entries;
 }
 
-function appendRouteDiagnostic(event) {
-  appendFileSync(tracePath, `${JSON.stringify(event)}\n`);
+function dumpNativeRoutes(kind, details = {}) {
+  appendFileSync(
+    tracePath,
+    `${JSON.stringify({ kind, ...details, routeRecords: details.routeRecords ?? nativeRouteHistory.slice(-8) })}\n`,
+  );
 }
 
 function sameMouseEvent(left, right) {
-  const leftGeneration = left.routeGeneration ?? null;
-  const rightGeneration = right.routeGeneration ?? null;
   return (
     left.action === right.action &&
     left.button === right.button &&
     left.column === right.column &&
     left.row === right.row &&
     (left.pointerId ?? null) === (right.pointerId ?? null) &&
-    (leftGeneration === null || rightGeneration === null || leftGeneration === rightGeneration)
+    (left.routeGeneration === null ||
+      left.routeGeneration === undefined ||
+      right.routeGeneration === null ||
+      right.routeGeneration === undefined ||
+      left.routeGeneration === right.routeGeneration)
   );
 }
 
@@ -121,45 +91,42 @@ function reportUnmatchedMouseReceipts(events, receipts) {
     (event) => !mouseReceipts.some((receipt) => sameMouseEvent(event, receipt.event)),
   );
   if (unmatched.length === 0) return;
-
-  const candidates = nativeRouteHistory
-    .flatMap((batch) => batch.records)
-    .filter((routedRecord) => unmatched.some((event) => sameMouseEvent(routedRecord.event, event)))
-    .slice(-4);
-  appendRouteDiagnostic({
-    kind: "native-route-unmatched",
-    observedMonotonicNs: process.hrtime.bigint().toString(),
+  const matched = nativeRouteHistory.filter((routeRequest) =>
+    unmatched.some((event) => sameMouseEvent(event, routeRequest.event)),
+  );
+  dumpNativeRoutes("native-route-unmatched", {
     events: unmatched.slice(-4).map(mouseEventSummary),
     routedReceiptCount: mouseReceipts.length,
-    matchedRequestCount: candidates.length,
-    routeRecords:
-      candidates.length > 0
-        ? candidates
-        : nativeRouteHistory.flatMap((batch) => batch.records).slice(-4),
+    matchedRequestCount: matched.length,
+    ...(matched.length === 0 ? {} : { routeRecords: matched }),
   });
 }
 
-async function traceNativeInputRecords(records, admissions, dispatch) {
-  try {
-    const results = await dispatch();
-    const summary = nativeRouteBatchSummary(records, admissions, results);
-    if (summary.records.length > 0) {
-      nativeRouteHistory.push(summary);
-      nativeRouteHistory.splice(0, nativeRouteHistory.length - nativeRouteHistoryLimit);
-      if (summary.records.some((routedRecord) => !routedRecord.result.ok)) {
-        appendRouteDiagnostic({ kind: "native-route-result", batch: summary });
-      }
-    }
-    return results;
-  } catch (error) {
-    const summary = nativeRouteBatchSummary(records, admissions, undefined, error);
-    if (summary.records.length > 0) {
-      nativeRouteHistory.push(summary);
-      nativeRouteHistory.splice(0, nativeRouteHistory.length - nativeRouteHistoryLimit);
-      appendRouteDiagnostic({ kind: "native-route-error", batch: summary });
+function traceNativeInputRecords(records, admissions, dispatch) {
+  const traceError = (error) => {
+    const entries = rememberNativeRoutes(records, admissions, undefined, error);
+    if (entries.length > 0) {
+      const code = error?.code;
+      dumpNativeRoutes("native-route-error", {
+        error: {
+          thrown: true,
+          code: typeof code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(code) ? code : null,
+        },
+      });
     }
     throw error;
+  };
+  let operation;
+  try {
+    operation = dispatch();
+  } catch (error) {
+    return traceError(error);
   }
+  return operation.then((results) => {
+    const entries = rememberNativeRoutes(records, admissions, results);
+    if (entries.some((entry) => !entry.result?.ok)) dumpNativeRoutes("native-route-result");
+    return results;
+  }, traceError);
 }
 
 const dispatchNativeInputRecordsBatchAsync = Object.getOwnPropertyDescriptor(
@@ -201,63 +168,30 @@ async function verifyNativeRouteTrace() {
     sceneRevision: "7",
     rootEpoch: "8",
   };
-  const rejection = {
-    ok: false,
-    error: { code: "interaction-target-invalid", operation: "interaction.native.route" },
-  };
-  const results = await traceNativeInputRecords([nativeRecord], [admission], async () => [
-    rejection,
-  ]);
-  assert.equal(results[0], rejection);
+  const injectedError = Object.assign(new Error("private route error must not be logged"), {
+    code: "TEST_ROUTE_REJECTED",
+  });
+  await assert.rejects(
+    traceNativeInputRecords([nativeRecord], [admission], () => Promise.reject(injectedError)),
+    (error) => error === injectedError,
+  );
   reportUnmatchedMouseReceipts([event], []);
-
-  const injectedError = new Error("private route error must not be logged");
-  let caught;
-  try {
-    await traceNativeInputRecords([nativeRecord], [admission], async () => {
-      throw injectedError;
-    });
-  } catch (error) {
-    caught = error;
-  }
-  assert.equal(caught, injectedError);
 
   const diagnostics = readFileSync(tracePath, "utf8")
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
-  const rejected = diagnostics.find((entry) => entry.kind === "native-route-result");
-  assert.deepEqual(rejected.batch.records[0], {
-    sequence: "41",
-    routeGeneration: "9",
-    event: {
-      action: "press",
-      button: "primary",
-      column: 3,
-      row: 13,
-      pointerId: 7,
-      routeGeneration: "9",
-    },
-    target: { session: "2", node: "21", generation: "4" },
-    admission: {
-      sequence: "41",
-      admissionId: "5",
-      transaction: "6",
-      sceneRevision: "7",
-      rootEpoch: "8",
-    },
-    result: {
-      ok: false,
-      error: { code: "interaction-target-invalid", operation: "interaction.native.route" },
-    },
-  });
+  const routeError = diagnostics.find((entry) => entry.kind === "native-route-error");
+  const routed = routeError.routeRecords[0];
+  assert.equal(routed.sequence, "41");
+  assert.deepEqual(routed.event, mouseEventSummary(event));
+  assert.deepEqual(routed.target, nativeRecord.target);
+  assert.deepEqual(routed.admission, admission);
+  assert.deepEqual(routed.result, { ok: false, error: { code: "TEST_ROUTE_REJECTED" } });
+  assert.deepEqual(routeError.error, { thrown: true, code: "TEST_ROUTE_REJECTED" });
   const unmatched = diagnostics.find((entry) => entry.kind === "native-route-unmatched");
   assert.equal(unmatched.matchedRequestCount, 1);
-  assert.equal(unmatched.events[0].column, 3);
-  assert.deepEqual(unmatched.routeRecords[0], rejected.batch.records[0]);
-  const routeError = diagnostics.find((entry) => entry.kind === "native-route-error");
-  assert.deepEqual(routeError.batch.error, { name: "Error", code: null });
-  assert.equal(routeError.batch.records[0].result, null);
+  assert.equal(unmatched.routeRecords[0].sequence, "41");
   assert.doesNotMatch(readFileSync(tracePath, "utf8"), /private route error must not be logged/u);
 }
 

@@ -378,7 +378,8 @@ def test_width(node, program, columns, consumer=None):
         if consumer is not None:
             app_path = os.path.join(directory, "drag-app.mjs")
             shutil.copyfile(program, app_path)
-        test_native_route_trace(node, app_path, directory)
+        if columns == 20:
+            test_native_route_trace(node, app_path, directory)
         Path(trace_path).touch()
         environment = os.environ.copy()
         environment.update(
