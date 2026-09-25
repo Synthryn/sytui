@@ -8,9 +8,11 @@ import type {
 
 function loadedSession(
   setMouseModeLease: (...args: readonly unknown[]) => unknown,
+  mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown,
 ): NativeSessionHandle {
   class NativeSession {
     readonly setMouseModeLease = setMouseModeLease;
+    readonly mouseModeRestoreStatus = mouseModeRestoreStatus;
     readonly commit = () => ({ accepted: true, queued: 0, transaction: "1", woke: false });
     readonly dispose = () => undefined;
     readonly drainEvents = () => [];
@@ -48,6 +50,14 @@ function invokeSetMouseModeLease(
   request: NativeMouseModeLeaseRequest,
 ): Promise<void> {
   return requireSetMouseModeLease(session).call(session, request);
+}
+
+function requireMouseModeRestoreStatus(
+  session: NativeSessionHandle,
+): NonNullable<NativeSessionHandle["mouseModeRestoreStatus"]> {
+  const method = session.mouseModeRestoreStatus;
+  if (method === undefined) throw new Error("native mouse restore status method was not installed");
+  return method;
 }
 
 const acquire: NativeMouseModeLeaseRequest = { operation: "acquire" };
@@ -109,6 +119,46 @@ describe("native mouse mode lease binding", () => {
       "native session method called with an invalid receiver",
     );
     expect(calls).toBe(0);
+    session.dispose();
+  });
+
+  it("exposes only native restoration evidence and preserves Unknown after errors and disposal", async () => {
+    const failure = new Error("native terminal write failed");
+    const session = loadedSession(
+      () => Promise.reject(failure),
+      () => "Unknown",
+    );
+
+    await expect(invokeSetMouseModeLease(session, acquire)).rejects.toBe(failure);
+    session.dispose();
+    expect(requireMouseModeRestoreStatus(session).call(session)).toBe("Unknown");
+  });
+
+  it("validates the native restoration status and keeps the loaded receiver guard", () => {
+    const valid = loadedSession(
+      () => Promise.resolve(),
+      () => "ConfirmedRestored",
+    );
+    const mouseModeRestoreStatus = requireMouseModeRestoreStatus(valid);
+    expect(mouseModeRestoreStatus.call(valid)).toBe("ConfirmedRestored");
+    expect(() => Reflect.apply(mouseModeRestoreStatus, {}, [])).toThrow(
+      "native session method called with an invalid receiver",
+    );
+    valid.dispose();
+
+    const invalid = loadedSession(
+      () => Promise.resolve(),
+      () => "restored",
+    );
+    expect(() => requireMouseModeRestoreStatus(invalid).call(invalid)).toThrow(
+      /^SYTUI_NATIVE_ARTIFACT_INVALID: the artifact returned an invalid mouse mode restore status/,
+    );
+    invalid.dispose();
+  });
+
+  it("does not fabricate restoration evidence when the native artifact lacks the method", () => {
+    const session = loadedSession(() => Promise.resolve());
+    expect(session.mouseModeRestoreStatus).toBeUndefined();
     session.dispose();
   });
 });

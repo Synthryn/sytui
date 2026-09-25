@@ -164,7 +164,8 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
 
 mod session;
 pub use session::{
-    NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeSession, NativeVectorGraphicsEvidence,
+    NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeMouseModeRestoreStatus, NativeSession,
+    NativeVectorGraphicsEvidence,
 };
 
 fn native_output_chunk(chunk: core::NativeOutputChunkData) -> NativeOutputChunk {
