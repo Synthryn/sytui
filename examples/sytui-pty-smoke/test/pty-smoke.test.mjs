@@ -11,6 +11,7 @@ import { after, test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
+import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
 import {
   cleanupNodePty,
   loadDarwinNodePty,
@@ -313,9 +314,9 @@ void test(
     const result = await runPointerInteractionSmoke(nodePty);
     assert.equal(result.error, undefined, errorMessage(result));
     assert.equal(result.status, 0, result.stdout);
+    assert.equal(result.keyboardAcknowledged, true, "keyboard Enter did not activate pty.ack");
     const visible = terminalVisible(result.stdout);
     assert.match(visible, /keyboard enter/u);
-    assert.match(visible, /input keyboard/u);
     assert.match(visible, /input pointer/u);
     assert.match(visible, /viewport 20x24/u);
     assert.ok(result.stdout.includes(MOUSE_EXTENDED_SETUP), "SGR mouse reporting was not enabled");
@@ -490,7 +491,7 @@ void test(
     assertFrameDimensions(result.firstFrameModel, FIRST_FRAME_VIEWPORT, "first");
 
     const resizedText = result.resizedFrame.join("\n");
-    assert.match(resizedText, /activation waiting/u);
+    assert.match(resizedText, /input waiting/u);
     assert.match(resizedText, /resize 20x30/u);
     assert.match(resizedText, /viewport 20x30/u);
     assertFrameDimensions(result.resizedFrameModel, RESIZED_VIEWPORT, "resized");
@@ -685,6 +686,8 @@ function runPointerInteractionSmoke(module) {
     let output = "";
     let phase = "initial";
     let settled = false;
+    let keyboardAcknowledged = false;
+    const screen = createTerminalModel(20, 24);
     const timeout = setTimeout(() => {
       terminal.kill();
       settle({ error: new Error(`pointer PTY exceeded ${TIMEOUT_MS}ms during ${phase}`) });
@@ -693,15 +696,17 @@ function runPointerInteractionSmoke(module) {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      completePtyPromise(resolve, { ...result, stderr: "", stdout: output });
+      completePtyPromise(resolve, { ...result, keyboardAcknowledged, stderr: "", stdout: output });
     };
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = completedFrameVisible(output, FRAME_END, terminalVisible);
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
       if (phase === "initial" && visible.includes("viewport 20x24")) {
         phase = "keyboard";
         terminal.write("\r");
       } else if (phase === "keyboard" && visible.includes("input keyboard")) {
+        keyboardAcknowledged = true;
         phase = "pointer";
         terminal.write("\u001b[<0;5;7M\u001b[<0;5;7m");
       } else if (phase === "pointer" && visible.includes("input pointer")) {
@@ -1132,6 +1137,7 @@ function runWithNodePty(module, scenario) {
     let resumeFrameBaseline = 0;
     let resumeSent = false;
     let resumeTimer = null;
+    const screen = createTerminalModel(80, 24);
     const settle = once((result) => {
       clearPtyTimers(resumeTimer === null ? [timeout] : [timeout, resumeTimer]);
       completePtyPromise(resolve, { ...result, stderr: "", stdout: output });
@@ -1142,10 +1148,12 @@ function runWithNodePty(module, scenario) {
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = completedFrameVisible(output, FRAME_END, terminalVisible);
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
       if (phase === "initial" && visible.includes("viewport 80x24")) {
         phase = "resize";
         terminal.resize(40, 8);
+        screen.resize(40, 8);
       } else if (phase === "resize" && visible.includes("viewport 40x8")) {
         phase = "enter";
         terminal.write("\r");
@@ -1168,6 +1176,7 @@ function runWithNodePty(module, scenario) {
         } else {
           phase = "second-resize";
           terminal.resize(20, 30);
+          screen.resize(20, 30);
         }
       } else if (phase === "second-resize" && visible.includes("viewport 20x30")) {
         phase = "exit";
@@ -1189,6 +1198,7 @@ function runWithNodePty(module, scenario) {
       ) {
         phase = "second-resize";
         terminal.resize(20, 30);
+        screen.resize(20, 30);
       }
       if (phase === "second-resize" && visible.includes("viewport 20x30")) {
         phase = "exit";
@@ -1269,6 +1279,7 @@ function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOU
     let stderr = "";
     let phase = "first-frame";
     let resizeError;
+    const screen = createTerminalModel(80, 24);
     const settle = once((result) => {
       clearTimeout(timeout);
       resizeWriter.destroy();
@@ -1292,16 +1303,19 @@ function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOU
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
-      const visible = completedFrameVisible(stdout, FRAME_END, terminalVisible);
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resize";
         writeResize("40 8\n");
+        screen.resize(40, 8);
       } else if (phase === "resize" && visible.includes("viewport 40x8")) {
         phase = "enter";
         writeInput(child, "\r");
       } else if (phase === "enter" && visible.includes("keyboard enter")) {
         phase = "resize-again";
         writeResize("20 30\n", true);
+        screen.resize(20, 30);
       } else if (phase === "resize-again" && visible.includes("viewport 20x30")) {
         phase = "exit";
         for (const input of scenarioChunks(scenario)) writeInput(child, input);
