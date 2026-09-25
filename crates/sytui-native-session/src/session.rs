@@ -618,6 +618,8 @@ mod viewport_tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     use super::OutputDelayHook;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use super::types::COMPLETION_WAIT_TIMEOUT;
     use super::{
         CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
         NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile,
@@ -2643,7 +2645,7 @@ mod viewport_tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
-    fn mouse_mode_completion_waits_behind_prior_frame_work() {
+    fn mouse_mode_completion_waits_across_queued_timeout_until_worker_settles() {
         let hook = RenderDelayHook::new();
         let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
         session
@@ -2659,18 +2661,49 @@ mod viewport_tests {
             .expect("mouse release queued");
         let (completed, result) = std::sync::mpsc::sync_channel(1);
         let waiter = std::thread::spawn(move || {
-            completed.send(completion.wait_handle()).expect("completion waiter remains open");
+            completed
+                .send(completion.wait_until_complete_handle())
+                .expect("completion waiter remains open");
         });
         assert!(matches!(result.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
 
-        hook.release.wait();
-        assert_eq!(
-            result
-                .recv_timeout(std::time::Duration::from_secs(5))
-                .expect("mouse command completion"),
-            Ok(())
+        let first_result =
+            result.recv_timeout(COMPLETION_WAIT_TIMEOUT + std::time::Duration::from_millis(250));
+        let remained_pending =
+            matches!(&first_result, Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+        assert!(
+            session
+                .state
+                .lock()
+                .expect("session state")
+                .work
+                .iter()
+                .any(|work| matches!(work, PendingWork::MouseModeLease { .. })),
+            "mouse mode command remains queued behind the delayed frame",
         );
+        hook.release.wait();
+        let completion_result = match first_result {
+            Ok(completion_result) => completion_result,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                result.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| {
+                    Err(crate::BindingError::internal(
+                        "mouse mode worker did not settle after backlog release",
+                    ))
+                })
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err(crate::BindingError::internal("mouse mode completion waiter disconnected"))
+            }
+        };
+        assert!(remained_pending, "a receive timeout must not reject a live worker command");
+        assert_eq!(completion_result, Ok(()));
         waiter.join().expect("completion waiter joins");
+        let state = session.state.lock().expect("settled session state");
+        assert!(state.work.is_empty());
+        assert_eq!(state.in_flight, 0);
+        assert!(state.in_flight_work.is_none());
+        assert_eq!(state.pending_work_bytes, 0);
+        drop(state);
         assert!(!session.drain_output_handle(u32::MAX).expect("completed frame output").is_empty());
     }
 

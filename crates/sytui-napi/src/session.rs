@@ -120,7 +120,7 @@ impl Task for NativeMouseModeLeaseTask {
 
     fn compute(&mut self) -> napi::Result<Self::Output> {
         match &self.completion {
-            Ok(completion) => completion.wait_handle().map_err(Into::into),
+            Ok(completion) => completion.wait_until_complete_handle().map_err(Into::into),
             Err(error) => Err(error.clone().into()),
         }
     }

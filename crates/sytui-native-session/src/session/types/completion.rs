@@ -59,23 +59,41 @@ impl NativeMouseModeLeaseCompletion {
             Err(RecvTimeoutError::Timeout) => Err(BindingError::invalid_state(
                 "native mouse mode command did not complete before the deadline",
             )),
-            Err(RecvTimeoutError::Disconnected) => {
-                let state = self
-                    .state
-                    .lock()
-                    .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
-                if state.disposed {
-                    Err(BindingError::invalid_state("native session is already disposed"))
-                } else if let Some(error) = state.worker_failure.clone() {
-                    Err(error)
-                } else if state.output_desynchronized {
-                    Err(output_recovery_error())
-                } else {
-                    Err(BindingError::internal(
-                        "native mouse mode command ended without an acknowledgement",
-                    ))
-                }
+            Err(RecvTimeoutError::Disconnected) => self.disconnected_error(),
+        }
+    }
+
+    /// Wait until the worker settles this command, treating bounded receive timeouts as
+    /// intermediate waits rather than command failures.
+    ///
+    /// # Errors
+    ///
+    /// Returns the terminal write error, worker/lifecycle failure, or a poisoned session lock.
+    pub fn wait_until_complete_handle(&self) -> BindingResult<()> {
+        loop {
+            match self.receiver.recv_timeout(COMPLETION_WAIT_TIMEOUT) {
+                Ok(result) => return result,
+                Err(RecvTimeoutError::Timeout) => {}
+                Err(RecvTimeoutError::Disconnected) => return self.disconnected_error(),
             }
+        }
+    }
+
+    fn disconnected_error(&self) -> BindingResult<()> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            Err(BindingError::invalid_state("native session is already disposed"))
+        } else if let Some(error) = state.worker_failure.clone() {
+            Err(error)
+        } else if state.output_desynchronized {
+            Err(output_recovery_error())
+        } else {
+            Err(BindingError::internal(
+                "native mouse mode command ended without an acknowledgement",
+            ))
         }
     }
 }
