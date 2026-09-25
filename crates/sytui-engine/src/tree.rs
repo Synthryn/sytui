@@ -26,11 +26,11 @@ use crate::{
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutOverlay, LayoutRequest, LayoutResult, LayoutScrollIntent, LayoutViewport,
-    LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot, PixelGeometry,
-    RasterPromotionProfile, RelationshipNode, RenderCache, RenderCacheKey, RenderCacheStats,
-    StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog, StyleDynamicClassCompiler,
-    StyleLocalStateKey, StyleLocalVariantContext, StyleProgram, StyleProgramId,
-    StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
+    LayoutVisibleChildAnchor, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
+    PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache, RenderCacheKey,
+    RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
+    StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext, StyleProgram,
+    StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
 };
 
 /// Opaque retained engine state.

@@ -9,6 +9,7 @@ use napi_derive::napi;
 
 use sytui_native_session as core;
 
+pub use core::NativeGeometryVisibleChildAnchor;
 #[cfg(target_os = "linux")]
 pub use core::NativeSealedExecutable;
 pub use core::{

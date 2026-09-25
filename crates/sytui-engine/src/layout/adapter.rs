@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 
 use super::context::SolveContext;
+use super::flow::committed_scroll_anchors;
 use super::limits::{
     IntrinsicMeasurementLimits, IntrinsicMeasurementStats, LayoutError, LayoutLimits,
 };
@@ -255,6 +256,8 @@ impl LayoutAdapter {
             &active_scroll_intents,
             allow_reuse,
         )?;
+        let visible_scroll_anchors =
+            committed_scroll_anchors(&request.root, &output.result.placements)?;
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
         output.work.snapshot_nodes = validated_nodes;
         output.work.result_copy_nodes = output.result.placements.len();
@@ -293,6 +296,7 @@ impl LayoutAdapter {
             snapshot.fingerprints = output.fingerprints;
             snapshot.node_paths = node_paths;
             snapshot.placement_ranges = placement_ranges;
+            snapshot.visible_scroll_anchors = visible_scroll_anchors;
             // Stable topology means reused nodes remain present in these maps.
             snapshot.inherited_clips.extend(output.inherited_clips);
             snapshot.containing_blocks.extend(output.containing_blocks);
@@ -306,6 +310,7 @@ impl LayoutAdapter {
                 fingerprints: output.fingerprints,
                 node_paths,
                 placement_ranges,
+                visible_scroll_anchors,
                 inherited_clips,
                 containing_blocks,
             });

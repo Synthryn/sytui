@@ -22,6 +22,7 @@ pub use model::NativeGeometryRect;
 pub use model::NativeGeometryScroll;
 pub use model::NativeGeometrySize;
 pub use model::NativeGeometryTarget;
+pub use model::NativeGeometryVisibleChildAnchor;
 pub use model::NativeGeometryWitness;
 pub use model::NativeHitTestCaptureRequest;
 pub use model::NativeHitTestMask;

@@ -185,8 +185,12 @@ pub(in crate::session) fn apply_pending_commit(
     .map_err(|error| {
         BindingError::invalid_input(format!("native layout assembly failed: {error}"))
     })?;
+    let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
+        BindingError::internal("native layout anchors do not match the committed geometry")
+    })?;
     let geometry = NativeInteractionGeometry::from_layout(
         &layout,
+        scroll_anchors,
         transaction,
         pending.context.session_generation,
         pending.context.scene_revision,
