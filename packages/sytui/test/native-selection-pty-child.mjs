@@ -15,6 +15,7 @@ const physicalMouseEvents = [];
 let app;
 let runOperation;
 let selectedReceiptSent = false;
+let resizedReceiptSent = false;
 let teardownOperation;
 
 function json(value) {
@@ -177,12 +178,16 @@ function observeRead(receipt) {
   const routedEvents = (receipt.routedReceipts ?? [])
     .map((routed) => routed.event)
     .filter((event) => event?.type === "mouse");
-  const events =
-    routedEvents.length > 0
-      ? routedEvents
-      : (receipt.events ?? []).filter((event) => event.type === "mouse");
-  for (const event of events) {
+  const events = receipt.events ?? [];
+  const mouseEvents =
+    routedEvents.length > 0 ? routedEvents : events.filter((event) => event.type === "mouse");
+  for (const event of mouseEvents) {
     if (event?.type === "mouse") physicalMouseEvents.push(compactMouseEvent(event));
+  }
+  const resize = events.find((event) => event.type === "resize");
+  if (!resizedReceiptSent && resize !== undefined) {
+    resizedReceiptSent = true;
+    emit("resized", { columns: resize.columns, rows: resize.rows });
   }
 }
 
