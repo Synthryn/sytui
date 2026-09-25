@@ -8,7 +8,11 @@ import {
   type UISemantics,
   type UIStyle,
 } from "@sytui/jsx";
-import type { VirtualizationController } from "@sytui/controllers";
+import type {
+  VirtualizationController,
+  VirtualizationMeasuredCommit,
+  VirtualizationMeasuredTarget,
+} from "@sytui/controllers";
 import { createActionBinding } from "./actions.ts";
 import { disableBindings, fraction } from "./component-helpers.ts";
 
@@ -344,6 +348,12 @@ export interface ScrollAreaProps extends UICommonProps {
   readonly offsetRow?: number;
   /** Optional bounded scroll state; the snapshot is projected into offsets. */
   readonly controller?: VirtualizationController;
+  /** Controller synchronized from Rust-applied geometry for its exact target. */
+  readonly measuredScroll?: Readonly<{
+    readonly controller: VirtualizationController;
+    readonly commit: VirtualizationMeasuredCommit;
+    readonly target: VirtualizationMeasuredTarget;
+  }>;
   /** Optional immutable scrollbar state for paging, Home/End, and thumb drag. */
   readonly scrollbar?: ScrollBarModel | ScrollBarOptions;
   /** Command registered by the application for wheel and arrow scrolling. */
@@ -360,6 +370,7 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
     offsetColumn = 0,
     offsetRow = 0,
     controller,
+    measuredScroll,
     scrollbar,
     scrollCommandId = "virtualization.scroll",
     bindings,
@@ -367,11 +378,23 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
   } = props;
   const scrollbarModel = normalizeScrollBar(scrollbar);
   const disabled = rest.style?.interaction?.disabled === true;
+  const scrollController = measuredScroll?.controller ?? controller;
+  if (measuredScroll !== undefined && !controllerDisposed(measuredScroll.controller)) {
+    measuredScroll.controller.syncMeasuredCommit(measuredScroll.commit, measuredScroll.target);
+  }
   const controllerSnapshot =
-    controller !== undefined && !controllerDisposed(controller) ? controller.snapshot : undefined;
+    scrollController !== undefined && !controllerDisposed(scrollController)
+      ? scrollController.snapshot
+      : undefined;
   const row = controllerSnapshot?.offset ?? scrollbarModel?.offset ?? offsetRow;
   const routedBindings =
-    bindings ?? scrollBindings(scrollCommandId, label, scrollbarModel !== undefined);
+    bindings ??
+    scrollBindings(
+      scrollCommandId,
+      label,
+      scrollbarModel !== undefined || controllerSnapshot !== undefined,
+      scrollbarModel !== undefined,
+    );
   return NativeScrollArea(
     cleanProps({
       ...rest,
@@ -408,7 +431,8 @@ export const ScrollArea: CatalogueComponent<ScrollAreaProps> = (
 function scrollBindings(
   commandId: string,
   label: string,
-  includeScrollbarRoutes: boolean,
+  includePageRoutes: boolean,
+  includeDragRoute: boolean,
 ): readonly UIActionBinding[] {
   return Object.freeze([
     createActionBinding({
@@ -417,7 +441,7 @@ function scrollBindings(
       keyboardRoutes: Object.freeze([
         Object.freeze({ keys: Object.freeze(["ArrowUp"]) }),
         Object.freeze({ keys: Object.freeze(["ArrowDown"]) }),
-        ...(includeScrollbarRoutes
+        ...(includePageRoutes
           ? [
               Object.freeze({ keys: Object.freeze(["PageUp"]) }),
               Object.freeze({ keys: Object.freeze(["PageDown"]) }),
@@ -428,7 +452,7 @@ function scrollBindings(
       ]),
       pointerRoutes: Object.freeze([
         Object.freeze({ gesture: "scroll" as const, button: null }),
-        ...(includeScrollbarRoutes
+        ...(includeDragRoute
           ? [Object.freeze({ gesture: "drag" as const, button: "primary" as const })]
           : []),
       ]),

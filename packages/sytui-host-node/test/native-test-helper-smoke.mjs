@@ -4,7 +4,13 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 
-import { encodeSliceMutationBatch, SLICE_PROTOCOL_REVISION } from "../../sytui-jsx/dist/index.js";
+import {
+  encodeSliceMutationBatch,
+  HostIdentityReconciler,
+  SLICE_PROTOCOL_REVISION,
+} from "../../sytui-jsx/dist/index.js";
+import { VirtualizationController } from "../../sytui-controllers/dist/index.js";
+import { ScrollArea, Text } from "../../sytui-ui/dist/index.js";
 import { createNativeTestHelper } from "../dist/native-test-helper.js";
 
 function assert(condition, message) {
@@ -245,7 +251,173 @@ try {
   await helper.close();
 }
 
+await verifyMeasuredScrollProjection();
 verifyAddonExports();
+
+async function verifyMeasuredScrollProjection() {
+  const scrollHelper = await createNativeTestHelper();
+  const reconciler = new HostIdentityReconciler({ session: 1n });
+  const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+  try {
+    success(await scrollHelper.request("create"), "measured scroll session create");
+    success(await scrollHelper.request("evidence.receipt"), "measured scroll readiness");
+
+    const first = await commitScrollFrame(scrollHelper, reconciler, 40, 1, undefined, 5);
+    const firstProjection = renderScroll(controller, first.applied, first.target, 40);
+    assert(
+      first.placement.scrollExtent.height > first.placement.contentRect.height,
+      "Rust measured variable-height prose beyond the viewport",
+    );
+    assert(
+      controller.snapshot.itemCount === first.placement.scrollExtent.height &&
+        controller.snapshot.viewportSize === first.placement.contentRect.height &&
+        controller.snapshot.offset === first.placement.scrollOffset.rows,
+      "actual Rust geometry synchronizes controller",
+    );
+    assert(
+      firstProjection.props.offsetRow === first.placement.scrollOffset.rows,
+      "actual applied offset reaches ScrollArea projection",
+    );
+    const userScroll = controller.scrollBy(1);
+    assert(userScroll.ok, "controller accepts user scroll intent");
+    const userOffset = controller.snapshot.offset;
+    renderScroll(controller, first.applied, first.target, 40);
+    assert(
+      controller.snapshot.offset === userOffset,
+      "same commit re-render preserves user offset",
+    );
+    const anchoredOffset = controller.snapshot.offset;
+
+    const second = await commitScrollFrame(scrollHelper, reconciler, 80, 2, controller);
+    assert(
+      second.element.props.offsetRow === controller.snapshot.offset,
+      "next render retains the committed anchor before native apply",
+    );
+    const secondProjection = renderScroll(controller, second.applied, second.target, 80);
+    assert(
+      controller.snapshot.itemCount === second.placement.scrollExtent.height &&
+        controller.snapshot.offset === second.placement.scrollOffset.rows &&
+        second.placement.scrollOffset.rows === anchoredOffset &&
+        secondProjection.props.offsetRow === second.placement.scrollOffset.rows,
+      "appended Rust commit retains and projects the committed anchor",
+    );
+
+    const latestSnapshot = controller.snapshot;
+    const staleProjection = renderScroll(controller, first.applied, first.target, 40);
+    assert(controller.snapshot === latestSnapshot, "stale applied commit cannot roll back state");
+    assert(
+      staleProjection.props.offsetRow === latestSnapshot.offset,
+      "stale applied commit cannot roll back ScrollArea offset",
+    );
+
+    const otherPlacement = second.applied.geometry.placements.find(
+      (placement) => placement.nativeNode !== second.target.nativeNode,
+    );
+    assert(otherPlacement !== undefined, "native commit includes a distinct target");
+    const foreignProjection = renderScroll(controller, second.applied, otherPlacement, 80);
+    assert(controller.snapshot === latestSnapshot, "foreign target cannot mutate controller");
+    assert(
+      foreignProjection.props.offsetRow === latestSnapshot.offset,
+      "foreign target cannot change ScrollArea offset",
+    );
+  } finally {
+    reconciler.dispose();
+    await scrollHelper.close();
+  }
+}
+
+function renderScroll(controller, commit, scrollTarget, lineCount, offsetRow) {
+  return ScrollArea({
+    id: "native-scroll",
+    ...(commit === undefined
+      ? { controller }
+      : { measuredScroll: { controller, commit, target: scrollTarget } }),
+    ...(offsetRow === undefined ? {} : { offsetRow }),
+    children: Text({ text: scrollText(lineCount) }),
+    style: scrollAreaStyle(),
+  });
+}
+
+function scrollAreaStyle() {
+  return { layout: { width: { kind: "cells", value: 4 }, height: { kind: "cells", value: 2 } } };
+}
+
+function scrollText(lineCount) {
+  return Array.from({ length: lineCount }, (_, index) => `line${String(index % 10)}`).join("\n");
+}
+
+async function commitScrollFrame(
+  scrollHelper,
+  reconciler,
+  lineCount,
+  sceneRevision,
+  controller,
+  offsetRow,
+) {
+  const element = renderScroll(controller, undefined, undefined, lineCount, offsetRow);
+  const result = reconciler.reconcile(element);
+  const rootHandle = result.handles.get("root");
+  if (rootHandle === undefined)
+    throw new Error("native helper smoke: ScrollArea root handle missing");
+  const targetBindings = [...result.handles.values()].map((sliceHandle) => {
+    const node = sliceHandle.node.toString(10);
+    return {
+      publicNode: node,
+      nativeNode: node,
+      generation: sliceHandle.generation.toString(10),
+    };
+  });
+  success(
+    await scrollHelper.request("commit", {
+      bytes: [...result.encoded],
+      context: {
+        sessionGeneration: "1",
+        sceneRevision: String(sceneRevision),
+        rootEpoch: "1",
+        columns: 4,
+        rows: 2,
+        targetBindings,
+      },
+    }),
+    `measured scroll commit ${String(sceneRevision)}`,
+  );
+  const capture = success(await scrollHelper.request("capture"), "measured scroll capture");
+  const commits = capture.commits;
+  if (!Array.isArray(commits) || commits.length === 0) {
+    throw new Error("native helper smoke: applied ScrollArea commit missing");
+  }
+  const last = record(commits[commits.length - 1], "measured scroll commit");
+  const applied = record(last.applied, "measured applied commit");
+  if (applied.geometry?.witness?.sceneRevision !== String(sceneRevision)) {
+    throw new Error("native helper smoke: applied commit witness mismatch");
+  }
+  const scrollTarget = targetForRoot(applied, rootHandle);
+  const placement = placementForTarget(applied, scrollTarget);
+  return { element, applied, target: scrollTarget, placement };
+}
+
+function targetForRoot(applied, rootHandle) {
+  const placement = applied.geometry.placements.find(
+    (candidate) => candidate.nativeNode === rootHandle.node.toString(10),
+  );
+  if (placement === undefined) throw new Error("native helper smoke: ScrollArea placement missing");
+  return Object.freeze({
+    node: placement.node,
+    generation: placement.generation,
+    nativeNode: placement.nativeNode,
+  });
+}
+
+function placementForTarget(applied, scrollTarget) {
+  const placement = applied.geometry.placements.find(
+    (candidate) =>
+      candidate.node === scrollTarget.node &&
+      candidate.generation === scrollTarget.generation &&
+      candidate.nativeNode === scrollTarget.nativeNode,
+  );
+  if (placement === undefined) throw new Error("native helper smoke: measured placement missing");
+  return placement;
+}
 
 async function assertRejects(operation, label) {
   try {

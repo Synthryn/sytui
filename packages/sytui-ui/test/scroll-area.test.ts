@@ -1,10 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { lowerSemanticTree } from "@sytui/jsx";
+import {
+  VirtualizationController,
+  type VirtualizationMeasuredCommit,
+  type VirtualizationMeasuredTarget,
+} from "@sytui/controllers";
+import type { NativeAppliedCommit, NativeGeometryTarget } from "@sytui/host-node";
 import { createScrollBarModel, MAX_SCROLLBAR_TRACK, ScrollArea, Text } from "../src/index.ts";
-import { VirtualizationController } from "../../sytui-controllers/src/index.ts";
 
 type ProjectResult = ReturnType<typeof lowerSemanticTree>;
+
+type Assert<Value extends true> = Value;
+
+export type NativeAppliedCommitFitsScrollArea = Assert<
+  NativeAppliedCommit extends VirtualizationMeasuredCommit ? true : false
+>;
+export type NativeGeometryTargetFitsScrollArea = Assert<
+  NativeGeometryTarget extends VirtualizationMeasuredTarget ? true : false
+>;
 
 function requireScrollViewport(result: ProjectResult) {
   if (!result.ok) throw new Error(result.error.code);
@@ -102,15 +116,12 @@ describe("ScrollBarModel", () => {
 });
 
 describe("ScrollArea", () => {
-  it("projects measured cell extent and anchored row from its controller", () => {
-    const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
-    expect(
-      controller.syncMeasuredGeometry({
-        contentRect: { height: 80 },
-        scrollExtent: { height: 180 },
-        scrollOffset: { rows: 55 },
-      }),
-    ).toMatchObject({ ok: true });
+  it("routes paging and edge keys through a controller without a scrollbar", () => {
+    const controller = new VirtualizationController({
+      itemCount: 180,
+      viewportSize: 80,
+      offset: 55,
+    });
     const scene = lowerSemanticTree(ScrollArea({ controller, children: Text({ text: "prose" }) }), {
       sessionGeneration: 1n,
       revision: 1n,
@@ -123,8 +134,12 @@ describe("ScrollArea", () => {
       semantics: { value: "row 55 of 180" },
     });
     const binding = requireScrollBinding(scene);
+    for (const key of ["PageUp", "PageDown", "Home", "End"]) {
+      expect(hasKeyboardRoute(binding.keyboardRoutes, key)).toBe(true);
+    }
     expect(hasKeyboardRoute(binding.keyboardRoutes, "ArrowDown")).toBe(true);
     expect(hasPointerRoute(binding.pointerRoutes, "scroll", null)).toBe(true);
+    expect(hasPointerRoute(binding.pointerRoutes, "drag", "primary")).toBe(false);
   });
 
   it("projects accessible scroll position and keyboard/mouse routes", () => {

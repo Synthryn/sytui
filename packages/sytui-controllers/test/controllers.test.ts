@@ -205,44 +205,6 @@ describe("SyTUI headless controllers", () => {
     });
   });
 
-  it("syncs measured cell geometry and the native anchored row", () => {
-    const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
-    const measurements = [
-      { contentRect: { height: 20 }, scrollExtent: { height: 240 }, scrollOffset: { rows: 203 } },
-      { contentRect: { height: 80 }, scrollExtent: { height: 90 }, scrollOffset: { rows: 10 } },
-      { contentRect: { height: 120 }, scrollExtent: { height: 125 }, scrollOffset: { rows: 3 } },
-    ];
-
-    for (const geometry of measurements) {
-      expect(controller.syncMeasuredGeometry(geometry)).toMatchObject({
-        ok: true,
-        value: {
-          itemCount: geometry.scrollExtent.height,
-          viewportSize: geometry.contentRect.height,
-          offset: geometry.scrollOffset.rows,
-        },
-      });
-    }
-    expect(controller.dispatch({ kind: "keyboard", key: "End" })).toMatchObject({
-      ok: true,
-      value: { snapshot: { itemCount: 125, maxOffset: 5, offset: 5 } },
-    });
-    expect(controller.dispatch({ kind: "pointer", gesture: "scroll", delta: 1 })).toMatchObject({
-      ok: true,
-      value: { remainingDelta: 1, snapshot: { offset: 5 } },
-    });
-
-    const previous = controller.snapshot;
-    expect(
-      controller.syncMeasuredGeometry({
-        contentRect: { height: 0 },
-        scrollExtent: { height: 180 },
-        scrollOffset: { rows: 55 },
-      }),
-    ).toMatchObject({ ok: false, error: { code: "controller-invalid-input" } });
-    expect(controller.snapshot).toBe(previous);
-  });
-
   it("reveals an item with the smallest bounded offset and makes resize idempotent", () => {
     const controller = new VirtualizationController({
       itemCount: 100,
