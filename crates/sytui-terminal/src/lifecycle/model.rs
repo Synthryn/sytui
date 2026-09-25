@@ -364,6 +364,7 @@ pub struct TerminalSession<IO: TerminalIo, PLATFORM: TerminalPlatform> {
     pub(super) output: OutputState,
     pub(super) output_fenced: bool,
     pub(super) suspend_snapshot: Option<SuspendSnapshot>,
+    pub(super) restore_on_drop: bool,
     pub(super) probes: Box<AsyncProbeCoordinator>,
     pub(super) probe_input: VecDeque<crate::TerminalInputEvent>,
     pub(super) probe_input_bytes: usize,

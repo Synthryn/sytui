@@ -82,6 +82,39 @@ fn fake_terminal_lifecycle_reads_writes_resizes_and_restores() {
 }
 
 #[test]
+fn terminal_session_drop_restores_unless_ownership_is_transferred() {
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let session = TerminalSession::open(
+        FakeTerminalIo::default(),
+        RecordingPlatform::new(Arc::clone(&calls)),
+    )
+    .expect("standalone session opens");
+    drop(session);
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![
+            FakePlatformOperation::EnableRawMode,
+            FakePlatformOperation::EnterAlternateScreen,
+            FakePlatformOperation::LeaveAlternateScreen,
+            FakePlatformOperation::DisableRawMode,
+        ]
+    );
+
+    let calls = Arc::new(Mutex::new(Vec::new()));
+    let mut session = TerminalSession::open(
+        FakeTerminalIo::default(),
+        RecordingPlatform::new(Arc::clone(&calls)),
+    )
+    .expect("native-owned session opens");
+    session.transfer_restore_ownership_to_external_owner();
+    drop(session);
+    assert_eq!(
+        calls.lock().map_or_else(|_| Vec::new(), |calls| calls.clone()),
+        vec![FakePlatformOperation::EnableRawMode, FakePlatformOperation::EnterAlternateScreen]
+    );
+}
+
+#[test]
 fn non_alternate_screen_modes_keep_the_main_buffer_and_reserve_footer_rows() {
     let calls = Arc::new(Mutex::new(Vec::new()));
     let platform = RecordingPlatform::new(Arc::clone(&calls));
@@ -600,7 +633,16 @@ fn partial_mouse_release_cleans_pending_csi_before_retry() {
     assert_eq!(session.io().output(), output);
     assert!(!session.mouse_tracking);
     assert!(!session.sgr_mouse);
-    session.close().expect("restored lease closes");
+    assert_eq!(output.windows(b"\x1b[0m".len()).filter(|window| *window == b"\x1b[0m").count(), 1);
+    assert_eq!(
+        output.windows(b"\x1b[?1006l".len()).filter(|window| *window == b"\x1b[?1006l").count(),
+        1,
+    );
+    assert_eq!(
+        output.windows(b"\x1b[?1002l".len()).filter(|window| *window == b"\x1b[?1002l").count(),
+        1,
+    );
+    assert_eq!(session.restore(), Ok(crate::RestoreOutcome::Restored));
     assert_eq!(session.io().output(), output);
 }
 

@@ -627,7 +627,7 @@ mod viewport_tests {
     };
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
-    use crate::terminal::NativeTerminalMode;
+    use crate::terminal::{NativeMouseModeRestoreStatus, NativeTerminalMode};
     use crate::{
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
         NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
@@ -3236,6 +3236,11 @@ mod viewport_tests {
             .wait_handle()
             .map_err(|error| error.message().to_owned())?;
 
+        let sgr_disable_writes_before = output_hook
+            .transcript()
+            .iter()
+            .filter(|bytes| bytes.as_slice() == b"\x1b[?1006l")
+            .count();
         output_hook.armed.store(true, Ordering::Release);
         let completion = session
             .set_mouse_mode_lease_handle(false)
@@ -3318,6 +3323,24 @@ mod viewport_tests {
             Ok(()) => return Err(String::from("mouse command acknowledged a failed PTY write")),
             Err(error) => error,
         };
+        let status_after_release = session.mouse_mode_restore_status_handle();
+        if status_after_release != NativeMouseModeRestoreStatus::Unknown {
+            return Err(format!(
+                "failed physical release was reported as {status_after_release:?}"
+            ));
+        }
+        let sgr_disable_writes_after = output_hook
+            .transcript()
+            .iter()
+            .filter(|bytes| bytes.as_slice() == b"\x1b[?1006l")
+            .count();
+        if sgr_disable_writes_after.saturating_sub(sgr_disable_writes_before) != 2 {
+            return Err(format!(
+                "expected one failed mouse release and one bounded retry, observed {} writes",
+                sgr_disable_writes_after.saturating_sub(sgr_disable_writes_before)
+            ));
+        }
+        let transcript_after_release = output_hook.transcript();
         let route_error = route_update
             .join()
             .map_err(|_| String::from("route update thread panicked"))?
@@ -3357,6 +3380,21 @@ mod viewport_tests {
         let close_started = Instant::now();
         if session.dispose_handle().is_ok() {
             return Err(String::from("dispose silently succeeded with a full PTY output queue"));
+        }
+        if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
+            return Err(String::from("dispose changed unknown mouse-mode state to confirmed"));
+        }
+        let transcript_after_dispose = output_hook.transcript();
+        let sgr_disable_writes_after_dispose = transcript_after_dispose
+            .iter()
+            .filter(|bytes| bytes.as_slice() == b"\x1b[?1006l")
+            .count();
+        if sgr_disable_writes_after_dispose != sgr_disable_writes_after {
+            let added_writes =
+                transcript_after_dispose.get(transcript_after_release.len()..).unwrap_or_default();
+            return Err(format!(
+                "dispose retried the failed physical mouse release: {added_writes:?}"
+            ));
         }
         if close_started.elapsed() > Duration::from_secs(3) {
             return Err(String::from("dispose exceeded the bounded PTY close deadline"));
