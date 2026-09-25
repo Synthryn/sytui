@@ -37,6 +37,8 @@ import {
   assertNativeBuildProvenanceIdentity,
   NATIVE_PROVENANCE_SCHEMA,
 } from "../src/native-provenance.ts";
+import { nativeBindingHasConcreteOptionalFingerprints } from "../src/native-artifact-load-manifest.ts";
+import { nativeBindingFileFingerprints } from "../src/native-artifact-load-provenance.ts";
 
 vi.mock("node:fs", async (importOriginal) => {
   const actual = await importOriginal<typeof fs>();
@@ -157,6 +159,18 @@ function requiredNativeIdentity(
 ): NativeArtifactIdentity {
   if (identity === undefined) throw new Error("native binding did not expose artifact identity");
   return identity;
+}
+
+function hasOptionalCompatibilityProvenance(): boolean {
+  const optionalPaths = [
+    join(PACKAGE_ROOT, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation),
+    join(PACKAGE_ROOT, `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`),
+  ];
+  const fingerprints = nativeBindingFileFingerprints(optionalPaths, optionalPaths);
+  return (
+    fingerprints !== null &&
+    nativeBindingHasConcreteOptionalFingerprints(fingerprints, optionalPaths)
+  );
 }
 
 function statefulArtifactOptions(artifactPath: string) {
@@ -830,11 +844,16 @@ describe("host native loader", () => {
 
   it("uses one normalized artifact URL for cold and warm admission", () => {
     const runtimeVersion = "22.24.12";
+    const cacheEligible = hasOptionalCompatibilityProvenance();
     const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion });
     const coldStateful = statefulFileArtifactUrl(artifactPath);
     const first = loadNativeBinding({ artifactPath: coldStateful, runtimeVersion });
     const warmStateful = statefulFileArtifactUrl(artifactPath);
-    expect(loadNativeBinding({ artifactPath: warmStateful, runtimeVersion })).toBe(first);
+    const repeated = loadNativeBinding({ artifactPath: warmStateful, runtimeVersion });
+    expect(repeated === first).toBe(cacheEligible);
+    expect(requiredNativeIdentity(repeated.artifactIdentity)).toEqual(
+      requiredNativeIdentity(first.artifactIdentity),
+    );
   });
 
   it("redacts private snapshot paths from native load failures", () => {
@@ -917,8 +936,13 @@ describe("host native loader", () => {
   });
 
   it("reuses one admitted binding only for the same runtime request", () => {
+    const cacheEligible = hasOptionalCompatibilityProvenance();
     const first = loadNativeBinding({ runtimeVersion: "22.23.2" });
-    expect(loadNativeBinding({ runtimeVersion: "22.23.2" })).toBe(first);
+    const repeated = loadNativeBinding({ runtimeVersion: "22.23.2" });
+    expect(repeated === first).toBe(cacheEligible);
+    expect(requiredNativeIdentity(repeated.artifactIdentity)).toEqual(
+      requiredNativeIdentity(first.artifactIdentity),
+    );
     expect(loadNativeBinding({ runtimeVersion: "22.22.1" })).not.toBe(first);
   });
 
