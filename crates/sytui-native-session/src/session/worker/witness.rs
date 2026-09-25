@@ -35,6 +35,13 @@ pub(crate) fn refresh_pending_input_witness(
                     resident_bytes,
                 });
             }
+            PendingWork::MouseModeLease { command, completion, resident_bytes } => {
+                retained.push_back(PendingWork::MouseModeLease {
+                    command,
+                    completion,
+                    resident_bytes,
+                });
+            }
             PendingWork::Input(mut pending) => {
                 if let Err(error) = replace_pending_input_context(state, &mut pending, context) {
                     state.release_pending_work(pending.resident_bytes)?;

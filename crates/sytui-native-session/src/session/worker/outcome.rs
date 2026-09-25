@@ -55,6 +55,46 @@ pub(crate) fn finish_host_route_binding(state: &mut SessionState, resident_bytes
     }
 }
 
+pub(crate) fn finish_mouse_mode_lease(state: &mut SessionState, resident_bytes: usize) {
+    state.in_flight = state.in_flight.saturating_sub(1);
+    if !state.disposed {
+        if let Err(error) = state.release_pending_work(resident_bytes) {
+            state.worker_failure = Some(error);
+        }
+    }
+}
+
+pub(crate) fn fail_mouse_mode_lease_held(
+    state: &Arc<Mutex<SessionState>>,
+    notifier: &WakeNotifier,
+    error: &BindingError,
+    resident_bytes: usize,
+) {
+    let ready_edge = {
+        let Ok(mut guard) = state.lock() else { return };
+        if guard.disposed {
+            finish_mouse_mode_lease(&mut guard, resident_bytes);
+            guard.in_flight_work = None;
+            return;
+        }
+        let ready_edge = !guard.has_ready_work();
+        finish_mouse_mode_lease(&mut guard, resident_bytes);
+        guard.in_flight_work = None;
+        guard.worker_failure.get_or_insert_with(|| error.clone());
+        match take_terminal_failure_outcomes(&mut guard, error) {
+            Ok((canceled_commits, canceled_input)) => {
+                guard.completed.extend(canceled_commits);
+                guard.completed_input.extend(canceled_input);
+            }
+            Err(accounting_error) => guard.worker_failure = Some(accounting_error),
+        }
+        ready_edge
+    };
+    if ready_edge {
+        let _ = notifier.dispatch_worker_held(WorkerOperationKind::MouseModeLease);
+    }
+}
+
 pub(crate) fn mark_in_flight_published(state: &mut SessionState, retain_pending: bool) {
     match state.in_flight_work.as_mut() {
         Some(InFlightWork::Commit { published, .. }) => *published = true,
@@ -62,7 +102,8 @@ pub(crate) fn mark_in_flight_published(state: &mut SessionState, retain_pending:
             *published = true;
             *retained = retain_pending;
         }
-        Some(InFlightWork::HostRouteBinding { .. }) | None => {}
+        Some(InFlightWork::HostRouteBinding { .. } | InFlightWork::MouseModeLease { .. })
+        | None => {}
     }
 }
 
@@ -85,7 +126,8 @@ pub(crate) fn take_terminal_failure_outcomes(
         .iter()
         .filter_map(|work| match work {
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
-            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
+            PendingWork::HostRouteBinding { resident_bytes, .. }
+            | PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
             PendingWork::Input(_) | PendingWork::Resize { .. } => None,
         })
         .try_fold(0usize, |total, resident_bytes| {
@@ -106,7 +148,7 @@ pub(crate) fn take_terminal_failure_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
-            PendingWork::HostRouteBinding { .. } => {}
+            PendingWork::HostRouteBinding { .. } | PendingWork::MouseModeLease { .. } => {}
         }
     }
     Ok((canceled_commits, canceled_input))
@@ -279,6 +321,11 @@ pub(crate) fn publish_worker_outcome(
             guard.output.clear();
         }
         let ready_edge = !guard.has_ready_work();
+        if output_desynchronized && preserve_work {
+            if let Err(accounting_error) = cancel_queued_mouse_mode_leases(&mut guard) {
+                guard.worker_failure = Some(accounting_error);
+            }
+        }
         let (canceled_commits, canceled_input) = if preserve_work {
             (Vec::new(), Vec::new())
         } else {
@@ -351,6 +398,11 @@ pub(crate) fn publish_worker_panic(
                 finish_host_route_binding(&mut guard, resident_bytes);
                 None
             }
+            Some(InFlightWork::MouseModeLease { completion, resident_bytes }) => {
+                finish_mouse_mode_lease(&mut guard, resident_bytes);
+                let _ = completion.send(Err(error.clone()));
+                None
+            }
             None => None,
         };
         guard.worker_failure = Some(error.clone());
@@ -385,7 +437,8 @@ fn take_queued_worker_panic_outcomes(
         .iter()
         .filter_map(|work| match work {
             PendingWork::Commit(pending) => Some(pending.resident_bytes),
-            PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
+            PendingWork::HostRouteBinding { resident_bytes, .. }
+            | PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
             PendingWork::Input(_) | PendingWork::Resize { .. } => None,
         })
         .try_fold(0usize, |total, resident_bytes| {
@@ -408,10 +461,30 @@ fn take_queued_worker_panic_outcomes(
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 canceled_input.push(CompletedInput::Unavailable(Box::new(pending)));
             }
-            PendingWork::HostRouteBinding { .. } => {}
+            PendingWork::HostRouteBinding { .. } | PendingWork::MouseModeLease { .. } => {}
         }
     }
     Ok((canceled_commits, canceled_input))
+}
+
+fn cancel_queued_mouse_mode_leases(state: &mut SessionState) -> BindingResult<()> {
+    let resident_bytes = state
+        .work
+        .iter()
+        .filter_map(|work| match work {
+            PendingWork::MouseModeLease { resident_bytes, .. } => Some(*resident_bytes),
+            PendingWork::Commit(_)
+            | PendingWork::Input(_)
+            | PendingWork::Resize { .. }
+            | PendingWork::HostRouteBinding { .. } => None,
+        })
+        .try_fold(0usize, |total, bytes| {
+            total.checked_add(bytes).ok_or_else(|| {
+                BindingError::internal("native pending work resident-byte accounting overflowed")
+            })
+        })?;
+    state.work.retain(|work| !matches!(work, PendingWork::MouseModeLease { .. }));
+    state.release_pending_work(resident_bytes)
 }
 
 pub(crate) fn publish_input_event(

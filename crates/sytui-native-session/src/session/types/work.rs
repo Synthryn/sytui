@@ -30,9 +30,23 @@ pub(crate) struct PendingInput {
 pub(crate) enum InFlightWork {
     // `published` changes under the session lock in the same section as the
     // completion is queued, so panic recovery never duplicates a settled item.
-    Commit { transaction: u64, resident_bytes: usize, published: bool },
-    Input { identity: InFlightInputIdentity, published: bool, retain_pending: bool },
-    HostRouteBinding { resident_bytes: usize },
+    Commit {
+        transaction: u64,
+        resident_bytes: usize,
+        published: bool,
+    },
+    Input {
+        identity: InFlightInputIdentity,
+        published: bool,
+        retain_pending: bool,
+    },
+    HostRouteBinding {
+        resident_bytes: usize,
+    },
+    MouseModeLease {
+        completion: std::sync::mpsc::SyncSender<crate::BindingResult<()>>,
+        resident_bytes: usize,
+    },
 }
 
 #[derive(Debug)]

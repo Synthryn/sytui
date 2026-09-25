@@ -1,6 +1,84 @@
 use super::super::input::{native_input_event, native_input_unavailable_event};
 use super::super::*;
 use super::*;
+use std::sync::{
+    Arc, Mutex,
+    mpsc::{Receiver, RecvTimeoutError},
+};
+
+use sytui_terminal::ProbeGeneration;
+
+/// A generation-fenced command for native physical mouse reporting.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum NativeMouseModeLeaseCommand {
+    /// Enable button tracking and SGR mouse encoding for this terminal generation.
+    Acquire(ProbeGeneration),
+    /// Disable button tracking and SGR mouse encoding for this terminal generation.
+    Release(ProbeGeneration),
+}
+
+impl NativeMouseModeLeaseCommand {
+    pub(crate) fn generation(&self) -> &ProbeGeneration {
+        match self {
+            Self::Acquire(generation) | Self::Release(generation) => generation,
+        }
+    }
+
+    pub(crate) const fn enabled(&self) -> bool {
+        matches!(self, Self::Acquire(_))
+    }
+}
+
+/// Completion for a queued native mouse-mode command.
+///
+/// Waiting completes only after the terminal worker writes and flushes the
+/// command, or returns an error when the command cannot complete.
+pub struct NativeMouseModeLeaseCompletion {
+    receiver: Receiver<BindingResult<()>>,
+    state: Arc<Mutex<SessionState>>,
+}
+
+impl NativeMouseModeLeaseCompletion {
+    pub(crate) fn new(
+        receiver: Receiver<BindingResult<()>>,
+        state: Arc<Mutex<SessionState>>,
+    ) -> Self {
+        Self { receiver, state }
+    }
+
+    /// Wait for terminal output completion.
+    ///
+    /// # Errors
+    ///
+    /// Returns the terminal write error, worker/lifecycle failure, or a bounded
+    /// timeout when the worker does not acknowledge before its deadline. A timeout does not
+    /// cancel the command; call again to continue waiting.
+    pub fn wait_handle(&self) -> BindingResult<()> {
+        match self.receiver.recv_timeout(COMPLETION_WAIT_TIMEOUT) {
+            Ok(result) => result,
+            Err(RecvTimeoutError::Timeout) => Err(BindingError::invalid_state(
+                "native mouse mode command did not complete before the deadline",
+            )),
+            Err(RecvTimeoutError::Disconnected) => {
+                let state = self
+                    .state
+                    .lock()
+                    .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+                if state.disposed {
+                    Err(BindingError::invalid_state("native session is already disposed"))
+                } else if let Some(error) = state.worker_failure.clone() {
+                    Err(error)
+                } else if state.output_desynchronized {
+                    Err(output_recovery_error())
+                } else {
+                    Err(BindingError::internal(
+                        "native mouse mode command ended without an acknowledgement",
+                    ))
+                }
+            }
+        }
+    }
+}
 
 #[derive(Debug)]
 pub(crate) enum PendingWork {
@@ -15,6 +93,11 @@ pub(crate) enum PendingWork {
         witness: Option<NativeHostRouteWitness>,
         generation: ProbeGeneration,
         pixel_authority_epoch: u64,
+        resident_bytes: usize,
+    },
+    MouseModeLease {
+        command: NativeMouseModeLeaseCommand,
+        completion: std::sync::mpsc::SyncSender<BindingResult<()>>,
         resident_bytes: usize,
     },
 }

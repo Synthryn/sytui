@@ -6,15 +6,18 @@ use std::sync::{
 #[cfg(test)]
 use super::super::types::WorkerPanicPoint;
 use super::super::types::{
-    InFlightInputIdentity, InFlightWork, PendingWork, SessionState, WorkerOperationKind,
+    InFlightInputIdentity, InFlightWork, NativeMouseModeLeaseCommand, PendingWork, SessionState,
+    WorkerOperationKind,
 };
 use super::commit::execute_commit;
 use super::dispatch::WakeNotifier;
 use super::input::{execute_input, execute_resize, refresh_native_graphics_evidence};
 use super::outcome::{
-    WorkerOutcome, finish_host_route_binding, publish_input_worker_failure, publish_worker_outcome,
+    WorkerOutcome, fail_mouse_mode_lease_held, finish_host_route_binding, finish_mouse_mode_lease,
+    publish_input_worker_failure, publish_worker_outcome,
 };
 use super::runtime::WorkerRuntime;
+use crate::{BindingError, BindingResult};
 
 #[expect(
     clippy::too_many_lines,
@@ -69,6 +72,12 @@ pub(crate) fn worker_loop(
                         PendingWork::HostRouteBinding { resident_bytes, .. } => {
                             InFlightWork::HostRouteBinding { resident_bytes: *resident_bytes }
                         }
+                        PendingWork::MouseModeLease { completion, resident_bytes, .. } => {
+                            InFlightWork::MouseModeLease {
+                                completion: completion.clone(),
+                                resident_bytes: *resident_bytes,
+                            }
+                        }
                     });
                     guard.in_flight = guard.in_flight.saturating_add(1);
                     match work {
@@ -78,7 +87,8 @@ pub(crate) fn worker_loop(
                         PendingWork::Input(_) | PendingWork::Resize { .. } => {
                             guard.in_flight_input = guard.in_flight_input.saturating_add(1);
                         }
-                        PendingWork::HostRouteBinding { .. } => {}
+                        PendingWork::HostRouteBinding { .. }
+                        | PendingWork::MouseModeLease { .. } => {}
                     }
                     break work;
                 }
@@ -134,18 +144,33 @@ pub(crate) fn worker_loop(
             }
         };
 
+        let operation_kind = match &work {
+            PendingWork::Commit(_) => WorkerOperationKind::Commit,
+            PendingWork::Input(_) => WorkerOperationKind::Input,
+            PendingWork::Resize { .. } => WorkerOperationKind::Resize,
+            PendingWork::HostRouteBinding { .. } => WorkerOperationKind::HostRouteBinding,
+            PendingWork::MouseModeLease { .. } => WorkerOperationKind::MouseModeLease,
+        };
+        if let PendingWork::MouseModeLease { command, completion, resident_bytes } = &work {
+            execute_mouse_mode_lease(
+                state,
+                signal,
+                notifier,
+                &mut runtime,
+                cancel,
+                command,
+                completion,
+                *resident_bytes,
+            );
+            continue;
+        }
         let pixel_authority_epoch = match &work {
             PendingWork::Commit(pending) => pending.pixel_authority_epoch,
             PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                 pending.pixel_authority_epoch
             }
             PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => *pixel_authority_epoch,
-        };
-        let operation_kind = match &work {
-            PendingWork::Commit(_) => WorkerOperationKind::Commit,
-            PendingWork::Input(_) => WorkerOperationKind::Input,
-            PendingWork::Resize { .. } => WorkerOperationKind::Resize,
-            PendingWork::HostRouteBinding { .. } => WorkerOperationKind::HostRouteBinding,
+            PendingWork::MouseModeLease { .. } => continue,
         };
         let route_binding_bytes = match &work {
             PendingWork::HostRouteBinding { resident_bytes, .. } => Some(*resident_bytes),
@@ -190,6 +215,17 @@ pub(crate) fn worker_loop(
                         WorkerOutcome::Startup { error },
                     );
                 }
+                PendingWork::MouseModeLease { completion, resident_bytes, .. } => {
+                    let error = BindingError::internal(
+                        "native mouse mode command entered the pixel authority path",
+                    );
+                    if let Ok(mut guard) = state.lock() {
+                        finish_mouse_mode_lease(&mut guard, resident_bytes);
+                        guard.in_flight_work = None;
+                        guard.worker_failure = Some(error.clone());
+                    }
+                    let _ = completion.send(Err(error));
+                }
             }
             return;
         }
@@ -223,6 +259,18 @@ pub(crate) fn worker_loop(
                     return;
                 }
             }
+            PendingWork::MouseModeLease { completion, resident_bytes, .. } => {
+                let error = BindingError::internal(
+                    "native mouse mode command entered the pixel authority path",
+                );
+                if let Ok(mut guard) = state.lock() {
+                    finish_mouse_mode_lease(&mut guard, resident_bytes);
+                    guard.in_flight_work = None;
+                    guard.worker_failure = Some(error.clone());
+                }
+                let _ = completion.send(Err(error));
+                continue;
+            }
         }
         refresh_native_graphics_evidence(state, &runtime);
         if route_binding_bytes.is_some() {
@@ -241,4 +289,97 @@ pub(crate) fn worker_loop(
             return;
         }
     }
+}
+
+#[expect(
+    clippy::too_many_arguments,
+    reason = "The serialized lease command needs worker, cancellation, completion, and accounting context."
+)]
+fn execute_mouse_mode_lease(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    runtime: &mut WorkerRuntime,
+    cancel: &AtomicBool,
+    command: &NativeMouseModeLeaseCommand,
+    completion: &std::sync::mpsc::SyncSender<BindingResult<()>>,
+    resident_bytes: usize,
+) {
+    // Admissions, route changes, and disposal take this same lock before state.
+    // Keeping it through write+flush makes the generation check atomic with output.
+    let dispatch = notifier.dispatch.lock();
+    let mut result = match &dispatch {
+        Ok(_) => validate_mouse_mode_generation(state, command.generation()),
+        Err(_) => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
+    };
+    #[cfg(test)]
+    if result.is_ok() {
+        notifier.pause_worker_before_execution(WorkerOperationKind::MouseModeLease);
+    }
+    let mut terminal_write_error = None;
+    if result.is_ok() {
+        result = if cancel.load(Ordering::Acquire) {
+            Err(BindingError::invalid_state(
+                "native mouse mode command was cancelled during disposal",
+            ))
+        } else {
+            match runtime.terminal.set_mouse_mode_lease(command.enabled()) {
+                Ok(()) => Ok(()),
+                Err(error) => {
+                    terminal_write_error = Some(error.clone());
+                    Err(error)
+                }
+            }
+        };
+    }
+    if result.is_ok() && cancel.load(Ordering::Acquire) {
+        result = Err(BindingError::invalid_state(
+            "native mouse mode command was cancelled during disposal",
+        ));
+    }
+    #[cfg(test)]
+    notifier
+        .panic_worker_at(WorkerOperationKind::MouseModeLease, WorkerPanicPoint::BeforePublication);
+
+    let result = if let Some(error) = terminal_write_error {
+        fail_mouse_mode_lease_held(state, notifier, &error, resident_bytes);
+        Err(error)
+    } else {
+        match state.lock() {
+            Ok(mut guard) => {
+                if guard.disposed {
+                    result = Err(BindingError::invalid_state("native session is already disposed"));
+                } else if let Some(error) = guard.worker_failure.clone() {
+                    result = Err(error);
+                }
+                finish_mouse_mode_lease(&mut guard, resident_bytes);
+                guard.in_flight_work = None;
+                result
+            }
+            Err(_) => Err(BindingError::internal("native session state lock is poisoned")),
+        }
+    };
+    signal.notify_all();
+    let _ = completion.send(result);
+}
+
+fn validate_mouse_mode_generation(
+    state: &Arc<Mutex<SessionState>>,
+    generation: &sytui_terminal::ProbeGeneration,
+) -> BindingResult<()> {
+    let guard = state
+        .lock()
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+    if guard.disposed {
+        return Err(BindingError::invalid_state("native session is already disposed"));
+    }
+    guard.ensure_worker_available()?;
+    guard.ensure_output_synchronized()?;
+    if generation.session() != guard.input_parser.session_generation()
+        || generation.route() != guard.input_parser.route_generation()
+    {
+        return Err(BindingError::invalid_state("native mouse mode command generation is stale"));
+    }
+    super::super::types::ensure_native_mouse_mode_platform_supported()?;
+    Ok(())
 }
