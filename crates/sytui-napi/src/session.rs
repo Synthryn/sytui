@@ -29,6 +29,28 @@ pub struct NativeHostRouteWitness {
     pub epoch: String,
 }
 
+/// Native evidence about whether terminal mouse reporting was restored.
+///
+/// `Unknown` leaves any terminal recovery remedy to the caller; successful
+/// disposal does not imply restoration.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[napi(string_enum)]
+pub enum NativeMouseModeRestoreStatus {
+    /// The native worker confirmed terminal mouse reporting was restored.
+    ConfirmedRestored,
+    /// The native worker could not confirm restoration; the caller owns recovery.
+    Unknown,
+}
+
+impl From<core::NativeMouseModeRestoreStatus> for NativeMouseModeRestoreStatus {
+    fn from(status: core::NativeMouseModeRestoreStatus) -> Self {
+        match status {
+            core::NativeMouseModeRestoreStatus::ConfirmedRestored => Self::ConfirmedRestored,
+            core::NativeMouseModeRestoreStatus::Unknown => Self::Unknown,
+        }
+    }
+}
+
 impl From<NativeHostRouteWitness> for core::NativeHostRouteWitness {
     fn from(witness: NativeHostRouteWitness) -> Self {
         Self {
@@ -159,6 +181,12 @@ impl NativeSession {
     #[napi]
     pub fn is_disposed(&self) -> napi::Result<bool> {
         self.inner.is_disposed_handle().map_err(Into::into)
+    }
+
+    /// Reads the native worker's terminal mouse-restoration evidence.
+    #[napi]
+    pub fn mouse_mode_restore_status(&self) -> NativeMouseModeRestoreStatus {
+        self.inner.mouse_mode_restore_status_handle().into()
     }
 
     /// Accepts a bounded mutation batch without waiting for rendering.
@@ -1026,8 +1054,8 @@ impl NativeSession {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeSession,
-        NativeVectorGraphicsEvidence, Task, core,
+        NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeMouseModeRestoreStatus,
+        NativeSession, NativeVectorGraphicsEvidence, Task, core,
     };
 
     #[test]
@@ -1087,11 +1115,41 @@ mod tests {
         let mut physical_guard = NativeMouseModeLeaseTask::admit(&session, "acquire");
         let error = Task::compute(&mut physical_guard).expect_err("headless lease rejects");
         assert!(error.to_string().contains("requires a physical terminal"));
+        assert_eq!(
+            NativeMouseModeRestoreStatus::from(session.mouse_mode_restore_status_handle()),
+            NativeMouseModeRestoreStatus::Unknown,
+        );
 
         let mut invalid_operation = NativeMouseModeLeaseTask::admit(&session, "toggle");
         let error = Task::compute(&mut invalid_operation).expect_err("unknown operation rejects");
         assert!(error.to_string().contains("operation is invalid"));
         session.dispose_handle().expect("dispose headless session");
+    }
+
+    #[test]
+    fn mouse_restore_status_projection_preserves_native_variants() {
+        assert_eq!(
+            NativeMouseModeRestoreStatus::from(
+                core::NativeMouseModeRestoreStatus::ConfirmedRestored
+            ),
+            NativeMouseModeRestoreStatus::ConfirmedRestored,
+        );
+        assert_eq!(
+            NativeMouseModeRestoreStatus::from(core::NativeMouseModeRestoreStatus::Unknown),
+            NativeMouseModeRestoreStatus::Unknown,
+        );
+    }
+
+    #[test]
+    fn native_mouse_restore_status_remains_queryable_after_disposal() {
+        let session = NativeSession { inner: core::NativeSession::new_headless_handle() };
+
+        assert_eq!(session.mouse_mode_restore_status(), NativeMouseModeRestoreStatus::Unknown);
+        session.dispose().expect("dispose headless session");
+        assert_eq!(
+            session.mouse_mode_restore_status(),
+            NativeMouseModeRestoreStatus::from(session.inner.mouse_mode_restore_status_handle()),
+        );
     }
 
     #[test]

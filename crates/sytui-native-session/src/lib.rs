@@ -76,6 +76,7 @@ pub use style_registry::{
     NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
     NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
 };
+pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 

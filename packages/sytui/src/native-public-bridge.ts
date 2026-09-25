@@ -5,6 +5,7 @@ import {
   type NativeSessionOwnership,
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
+  type NativeAppliedCommit,
   type NativeTerminalObservation,
   type NativeTerminalModes,
   type NodeTerminalApp,
@@ -236,6 +237,8 @@ export function createPublicNativeBridge<State>(
   nativeSession: PublicNativeSessionConfiguration,
   nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   textSelection?: TextSelectionController,
+  onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void,
+  onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void,
 ): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   nativeBridge = createNativeFacadeBridge({
@@ -248,6 +251,8 @@ export function createPublicNativeBridge<State>(
     sessionFactory: nativeSession.sessionFactory,
     sessionOwnership: nativeSession.sessionOwnership,
     nativeOutputOwnership: nativeSession.terminalOwnership,
+    onAcceptedAppliedCommit,
+    onAcceptedMotionCommit,
     onSessionLease: (session) => {
       if (nativeSession.terminalOwnership === "native") {
         nativeVectorGraphicsEvidence.bindSession(session);
@@ -382,11 +387,14 @@ export interface PublicNativeAppOptions<State> {
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly textSelection?: TextSelectionController;
 }
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
+  readonly forceNativeFullFrameAfterNextRoot: () => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
   const bridge = createPublicNativeBridge(
@@ -401,9 +409,12 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     resolvePublicNativeSession(options.nativeSession),
     options.nativeVectorGraphicsEvidence,
     options.textSelection,
+    options.onAcceptedAppliedCommit,
+    options.onAcceptedMotionCommit,
   );
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
+    forceNativeFullFrameAfterNextRoot: (): void => bridge.forceNativeFullFrameAfterNextRoot(),
     resize: (columns: number, rows: number): void => bridge.resize(columns, rows),
   });
 }

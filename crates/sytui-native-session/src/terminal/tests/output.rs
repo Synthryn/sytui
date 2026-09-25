@@ -5,7 +5,7 @@ use std::sync::{
 
 use sytui_terminal::TerminalIoError;
 
-use super::super::{NativeTerminal, OutputDelayHook, TerminalSize};
+use super::super::{NativeMouseModeRestoreStatus, NativeTerminal, OutputDelayHook, TerminalSize};
 use super::support::*;
 
 #[test]
@@ -24,6 +24,10 @@ fn native_close_completes_session_restore_after_mouse_release_failure() {
     terminal.fail_next_mouse_mode_release();
 
     terminal.close().expect("session restoration recovers the failed pre-release");
+    assert_eq!(
+        terminal.restoration_owner.mouse_mode_restore_status(),
+        NativeMouseModeRestoreStatus::ConfirmedRestored,
+    );
     assert!(terminal.take_output(usize::MAX).is_err());
 }
 

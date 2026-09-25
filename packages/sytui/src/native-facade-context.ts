@@ -6,8 +6,10 @@ import {
 } from "@sytui/core";
 import type {
   InputInteractionArtifactSnapshot,
+  NativeAppliedCommit,
   NativeCapabilitySnapshot,
   NativeCommitContext,
+  NativeGeometryTarget,
   NativeOutputProfile,
   NativeTerminalModes,
   NativeTextSelection,
@@ -15,6 +17,175 @@ import type {
 } from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
 import type { UIViewport } from "./public-types.ts";
+import type { SytuiMeasuredScroll, SytuiMeasuredScrollLookup } from "./public-types-source.ts";
+
+export interface NativeFacadeMeasuredScrollIndex {
+  readonly commit: NativeAppliedCommit;
+  readonly targets: ReadonlyMap<string, SytuiMeasuredScroll>;
+}
+
+export interface NativeFacadeMeasuredScrollContext {
+  readonly artifacts: InputInteractionArtifactSnapshot | null;
+  readonly forViewport: (viewport: UIViewport | null | undefined) => SytuiMeasuredScrollLookup;
+  readonly recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void;
+  readonly acceptedCommitCallbacks: Readonly<{
+    readonly onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => void;
+    readonly onAcceptedMotionCommit: (commit: NativeAppliedCommit) => void;
+  }>;
+}
+
+export function nativeFacadeMeasuredScrollIndex(
+  commit: NativeAppliedCommit | null,
+): NativeFacadeMeasuredScrollIndex | null {
+  const geometry = commit?.geometry;
+  const witness = geometry?.witness;
+  if (
+    commit === null ||
+    geometry === undefined ||
+    witness === undefined ||
+    !Number.isSafeInteger(commit.columns) ||
+    commit.columns <= 0 ||
+    !Number.isSafeInteger(commit.rows) ||
+    commit.rows <= 0 ||
+    witness.transaction !== commit.transaction ||
+    witness.sessionGeneration !== commit.sessionGeneration ||
+    witness.sceneRevision !== commit.sceneRevision ||
+    witness.rootEpoch !== commit.rootEpoch ||
+    witness.columns !== commit.columns ||
+    witness.rows !== commit.rows
+  ) {
+    return null;
+  }
+
+  const targets = new Map<string, SytuiMeasuredScroll>();
+  const duplicateNodes = new Set<string>();
+  for (const placement of geometry.placements) {
+    if (duplicateNodes.has(placement.node)) continue;
+    if (targets.has(placement.node)) {
+      targets.delete(placement.node);
+      duplicateNodes.add(placement.node);
+      continue;
+    }
+    const target: NativeGeometryTarget = Object.freeze({
+      node: placement.node,
+      generation: placement.generation,
+      nativeNode: placement.nativeNode,
+    });
+    targets.set(placement.node, Object.freeze({ commit, target }));
+  }
+  return Object.freeze({ commit, targets });
+}
+
+export function nativeFacadeMeasuredScrollFor(
+  index: NativeFacadeMeasuredScrollIndex | null,
+  artifacts: InputInteractionArtifactSnapshot | null,
+  publicTargetIds: ReadonlySet<string>,
+  viewport: UIViewport | null | undefined,
+  isCurrent: () => boolean,
+): SytuiMeasuredScrollLookup {
+  if (
+    index === null ||
+    artifacts === null ||
+    viewport === null ||
+    viewport === undefined ||
+    artifacts.sessionGeneration !== index.commit.sessionGeneration ||
+    artifacts.sceneRevision !== index.commit.sceneRevision ||
+    viewport.columns !== index.commit.columns ||
+    viewport.rows !== index.commit.rows
+  ) {
+    return () => null;
+  }
+  return (publicNodeId) => {
+    if (!isCurrent() || !publicTargetIds.has(publicNodeId)) return null;
+    return index.targets.get(publicNodeId) ?? null;
+  };
+}
+
+export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollContext {
+  let artifacts: InputInteractionArtifactSnapshot | null = null;
+  let publicTargetIds: ReadonlySet<string> = new Set();
+  let index: NativeFacadeMeasuredScrollIndex | null = null;
+  let motionFence: Readonly<{
+    readonly sessionGeneration: string;
+    readonly transaction: string;
+  }> | null = null;
+  const acceptedCommitCallbacks = Object.freeze({
+    onAcceptedAppliedCommit: (commit: NativeAppliedCommit | null) => {
+      if (commit === null) {
+        index = null;
+        return;
+      }
+      const nextIndex = nativeFacadeMeasuredScrollIndex(commit);
+      if (nextIndex === null) {
+        index = null;
+        return;
+      }
+      if (motionFence !== null) {
+        const newerSession = nextIndex.commit.sessionGeneration !== motionFence.sessionGeneration;
+        if (
+          !newerSession &&
+          compareNativeTransactions(nextIndex.commit.transaction, motionFence.transaction) !== 1
+        ) {
+          index = null;
+          return;
+        }
+        motionFence = null;
+      }
+      index = nextIndex;
+    },
+    onAcceptedMotionCommit: (commit: NativeAppliedCommit) => {
+      if (index !== null && index.commit.sessionGeneration === commit.sessionGeneration) {
+        const order = compareNativeTransactions(commit.transaction, index.commit.transaction);
+        if (order !== null && order <= 0) return;
+      }
+      if (motionFence !== null && motionFence.sessionGeneration === commit.sessionGeneration) {
+        const order = compareNativeTransactions(commit.transaction, motionFence.transaction);
+        if (order !== null && order <= 0) return;
+      }
+      motionFence = Object.freeze({
+        sessionGeneration: commit.sessionGeneration,
+        transaction: commit.transaction,
+      });
+      index = null;
+    },
+  });
+  return Object.freeze({
+    get artifacts(): InputInteractionArtifactSnapshot | null {
+      return artifacts;
+    },
+    forViewport: (viewport: UIViewport | null | undefined) => {
+      const acceptedIndex = index;
+      const acceptedArtifacts = artifacts;
+      const acceptedTargetIds = publicTargetIds;
+      return nativeFacadeMeasuredScrollFor(
+        acceptedIndex,
+        acceptedArtifacts,
+        acceptedTargetIds,
+        viewport,
+        () =>
+          index === acceptedIndex &&
+          artifacts === acceptedArtifacts &&
+          publicTargetIds === acceptedTargetIds,
+      );
+    },
+    recordArtifacts: (nextArtifacts: InputInteractionArtifactSnapshot | null) => {
+      if (nextArtifacts === null) return;
+      artifacts = nextArtifacts;
+      publicTargetIds = new Set(nextArtifacts.targets.map((target) => target.nodeId.toString(10)));
+    },
+    acceptedCommitCallbacks,
+  });
+}
+
+function compareNativeTransactions(left: string, right: string): -1 | 0 | 1 | null {
+  try {
+    const leftValue = BigInt(left);
+    const rightValue = BigInt(right);
+    return leftValue === rightValue ? 0 : leftValue > rightValue ? 1 : -1;
+  } catch {
+    return null;
+  }
+}
 
 export interface NativeFacadeOutputContext {
   readonly profile?: NativeOutputProfile;
