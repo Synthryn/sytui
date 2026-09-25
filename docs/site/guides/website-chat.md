@@ -3,8 +3,8 @@
 ## Build the screen from public surfaces
 
 Keep the same hierarchy you would use on a website, but let SyTUI measure it
-in terminal cells: a full canvas, a centered bounded stage, a wide transcript
-with context, and a compact composer at the bottom. Use semantic theme tokens
+in terminal cells: a full canvas, a centered bounded stage, thread navigation,
+a bounded scrollable message page, and a compact composer. Use theme tokens
 and `className` utilities instead of terminal escape sequences or hand-written
 cell geometry.
 
@@ -15,61 +15,179 @@ terminal escape sequences.
 ```tsx
 /** @jsxImportSource sytui */
 
-import { cx, defineTheme, type UIElement } from "sytui";
+import { createAppSource, cx, type SytuiMeasuredScroll, type UIElement } from "sytui";
 import {
   AppShell,
   Button,
   Composer,
   createActionBinding,
+  dispatchControllerAction,
   Panel,
+  ScrollArea,
   Stack,
   Text,
   ToastStack,
-  Transcript,
+  UI_THEME_PRESETS,
+  VirtualizationController,
   withUIThemeGlyphs,
+  type UIActionContext,
 } from "sytui/ui";
 
-export const CHAT_THEME = withUIThemeGlyphs(
-  defineTheme({
-    id: "chat",
-    mode: "dark",
-    colorDepth: "ansi256",
-    tokens: {
-      canvas: "black",
-      surface: "black",
-      raised: "bright-black",
-      text: "white",
-      muted: "bright-black",
-      heading: "bright-white",
-      accent: "cyan",
-      focus: "bright-cyan",
-      selection: "blue",
-      border: "bright-black",
-      success: "green",
-      warning: "yellow",
-      danger: "red",
-    },
-    utilityAliases: {
-      card: "col gap-1 p-1 bg-surface border-border",
-    },
-    glyphs: {},
-  }),
-);
+type ThreadId = "product" | "support";
+type ChatMessage = Readonly<{ id: number; role: "assistant" | "you"; content: string }>;
+type ChatState = Readonly<{
+  threadId: ThreadId;
+  pageStart: number;
+  messages: readonly ChatMessage[];
+  followTail: boolean;
+  pending: number;
+}>;
 
-const contextBinding = createActionBinding({
-  commandId: "chat.context.toggle",
-  title: "toggle context",
-  keyboardRoutes: [{ keys: ["Control+K"] }],
-  pointerRoutes: [{ gesture: "activate", button: "primary" }],
+const PAGE_SIZE = 12;
+const MAX_RECENT_MESSAGES = 64;
+const TIMELINE_ID = "1659001659";
+const makeHistory = (threadId: ThreadId): ChatMessage[] =>
+  Array.from({ length: 32 }, (_, index): ChatMessage => ({
+    id: (threadId === "product" ? 10_000 : 20_000) + index,
+    role: index % 2 === 0 ? "you" : "assistant",
+    content: `${threadId === "product" ? "release" : "guide"} note ${String(index + 1).padStart(2, "0")}`,
+  }));
+const history: Record<ThreadId, ChatMessage[]> = {
+  product: makeHistory("product"),
+  support: makeHistory("support"),
+};
+const latestStart = (threadId: ThreadId): number =>
+  Math.max(0, history[threadId].length - PAGE_SIZE);
+const page = (threadId: ThreadId, start = latestStart(threadId)): readonly ChatMessage[] =>
+  history[threadId].slice(start, start + PAGE_SIZE);
+const timeline = new VirtualizationController({
+  itemCount: PAGE_SIZE,
+  viewportSize: 8,
+  offset: PAGE_SIZE - 8,
+});
+const binding = (commandId: string, title: string, key: string) =>
+  createActionBinding({
+    commandId,
+    title,
+    keyboardRoutes: [{ keys: [key] }],
+    pointerRoutes: [{ gesture: "activate", button: "primary" }],
+  });
+const productBinding = binding("chat.thread.product", "open product thread", "Enter");
+const supportBinding = binding("chat.thread.support", "open support thread", "Enter");
+const olderBinding = binding("chat.timeline.older", "load older messages", "o");
+const latestBinding = binding("chat.timeline.latest", "show new messages", "n");
+
+export const chatSource = createAppSource({
+  initialState: {
+    threadId: "product" as ThreadId,
+    pageStart: latestStart("product"),
+    messages: page("product"),
+    followTail: true,
+    pending: 0,
+  },
+  render: (state, context) => {
+    const measured = context?.measuredScrollFor?.(TIMELINE_ID) ?? null;
+    const wasAtEnd = timeline.snapshot.offset === timeline.snapshot.maxOffset;
+    if (measured !== null) {
+      const synced = timeline.syncMeasuredCommit(measured.commit, measured.target, TIMELINE_ID);
+      if (synced.ok && state.followTail && wasAtEnd) timeline.end();
+    }
+    return WebsiteChat({ columns: context?.viewport.columns ?? 80, state, measured });
+  },
 });
 
+function selectThread(threadId: ThreadId): void {
+  const pageStart = latestStart(threadId);
+  timeline.end();
+  chatSource.updateState((state) => ({
+    ...state,
+    threadId,
+    pageStart,
+    messages: page(threadId, pageStart),
+    followTail: true,
+    pending: 0,
+  }));
+}
+
+function loadOlderMessages(): void {
+  const state = chatSource.getSnapshot();
+  const pageStart = Math.max(0, state.pageStart - PAGE_SIZE);
+  if (pageStart === state.pageStart) return;
+  timeline.home();
+  chatSource.updateState((current) => ({
+    ...current,
+    pageStart,
+    messages: page(current.threadId, pageStart),
+    followTail: false,
+  }));
+}
+
+function showLatestMessages(): void {
+  const state = chatSource.getSnapshot();
+  const pageStart = latestStart(state.threadId);
+  timeline.end();
+  chatSource.updateState((current) => ({
+    ...current,
+    pageStart,
+    messages: page(current.threadId, pageStart),
+    followTail: true,
+    pending: 0,
+  }));
+}
+
+export function appendChatMessage(threadId: ThreadId, message: ChatMessage): void {
+  const messages = history[threadId];
+  messages.push(message);
+  if (messages.length > MAX_RECENT_MESSAGES) messages.shift();
+  const state = chatSource.getSnapshot();
+  if (state.threadId !== threadId) return;
+  if (!state.followTail || timeline.snapshot.offset !== timeline.snapshot.maxOffset) {
+    chatSource.updateState((current) => ({
+      ...current,
+      pending: current.pending + 1,
+    }));
+    return;
+  }
+  const pageStart = latestStart(threadId);
+  timeline.end();
+  chatSource.updateState((current) => ({
+    ...current,
+    pageStart,
+    messages: page(threadId, pageStart),
+    followTail: true,
+    pending: 0,
+  }));
+}
+
+function scrollTimeline(context: UIActionContext): void {
+  const result = dispatchControllerAction(timeline, context);
+  if (!result.ok) throw new Error("timeline scroll was rejected");
+  chatSource.updateState((state) => ({
+    ...state,
+    followTail: result.value.snapshot.offset === result.value.snapshot.maxOffset,
+  }));
+}
+
 export const CHAT_ACTIONS = Object.freeze({
-  "chat.context.toggle": (): void => undefined,
+  "chat.thread.product": (): void => selectThread("product"),
+  "chat.thread.support": (): void => selectThread("support"),
+  "chat.timeline.older": loadOlderMessages,
+  "chat.timeline.latest": showLatestMessages,
+  "virtualization.scroll": scrollTimeline,
   "chat.send": (): void => undefined,
   "chat.cancel": (): void => undefined,
 });
+export const CHAT_THEME = withUIThemeGlyphs(UI_THEME_PRESETS.dark);
 
-export function WebsiteChat({ columns }: { columns: number }): UIElement {
+export function WebsiteChat({
+  columns,
+  state,
+  measured,
+}: {
+  columns: number;
+  state: ChatState;
+  measured: SytuiMeasuredScroll | null;
+}): UIElement {
   const narrow = columns < 80;
   return (
     <AppShell columns={columns} rows={24} label="assistant workspace">
@@ -87,27 +205,48 @@ export function WebsiteChat({ columns }: { columns: number }): UIElement {
               direction={narrow ? "column" : "row"}
               label="conversation body"
             >
-              <Panel className={cx("col grow overflow-scroll")} label="transcript">
-                <Text className="fg-accent bold" text="Assistant" />
-                <Transcript
-                  columns={columns}
-                  label="messages"
-                  entries={[
-                    {
-                      id: "welcome",
-                      kind: "plain",
-                      role: "assistant",
-                      content: "What would you like to explore?",
-                    },
-                  ]}
-                />
-              </Panel>
-              <Panel className={cx("col w-20 bg-raised")} label="context">
-                <Text className="fg-muted" text="Context" />
-                <Text className="fg-text" text="3 files - ready" />
-                <Button bindings={[contextBinding]} label="toggle context">
-                  Toggle
+              <Panel
+                className={cx("col gap-1 bg-raised", narrow ? "w-full" : "w-20")}
+                label="threads"
+              >
+                <Text className="fg-muted" text="Threads" />
+                <Button bindings={[productBinding]} label="Product thread">
+                  Product
                 </Button>
+                <Button bindings={[supportBinding]} label="Support thread">
+                  Support
+                </Button>
+              </Panel>
+              <Panel className={cx("col grow gap-1")} label="thread detail">
+                <Text className="fg-accent bold" text={state.threadId} />
+                <Stack className={cx("row gap-1")} direction="row" label="message pages">
+                  {state.pageStart > 0 && (
+                    <Button bindings={[olderBinding]} label="older messages">
+                      Older
+                    </Button>
+                  )}
+                  {state.pending > 0 && (
+                    <Button bindings={[latestBinding]} label={`new messages ${state.pending}`}>
+                      {`New (${state.pending})`}
+                    </Button>
+                  )}
+                </Stack>
+                <ScrollArea
+                  id={TIMELINE_ID}
+                  className={cx("col grow overflow-scroll")}
+                  controller={timeline}
+                  label="messages"
+                  {...(measured === null
+                    ? {}
+                    : { measuredScroll: { controller: timeline, ...measured } })}
+                >
+                  {state.messages.map((message) => (
+                    <Text
+                      id={message.id}
+                      text={`${message.role === "assistant" ? "A" : "You"}: ${message.content}`}
+                    />
+                  ))}
+                </ScrollArea>
               </Panel>
             </Stack>
             <Composer
@@ -133,18 +272,31 @@ export function WebsiteChat({ columns }: { columns: number }): UIElement {
 }
 ```
 
-The stage uses `w-72` only when the viewport has room and remains full width
-below 80 columns. The inner row gives the transcript room to grow while the
-context panel stays compact; at 40 and 20 columns it stacks without changing
-the application state. `AppShell` owns the full measured canvas, and the
-`ToastStack` remains an independent notification surface.
+The timeline keeps at most 12 stable message children from a 64-message
+recent cache. Page older messages rather than rendering an unbounded thread.
+`measuredScrollFor(id)` returns geometry from the last applied commit for
+that decimal `ScrollArea.id`, or `null` before a match; it never exposes a
+private native session handle. Preserve message IDs and make follow/history
+decisions from that applied geometry. See the
+[ScrollArea reference](../reference/components/scroll-area.md) and
+[facade reference](../reference/facade.md).
+
+At the tail, an append refreshes the bounded page and calls `End`. Off-tail,
+it leaves current children and offset unchanged and exposes a `New` button;
+activation pages the latest messages. Keep a durable store authoritative
+beyond this recent cache.
+
+The stage uses `w-72` only when the viewport has room. Below 80 columns the
+thread list stacks above its detail, so both remain reachable at 20 columns;
+`ScrollArea` keeps keyboard and wheel scrolling. `AppShell` owns the
+measured canvas, and `ToastStack` remains an independent notification surface.
 
 ## Share commands across keyboard and pointer input
 
 `Composer` publishes `chat.send` and its editor routes `Control+Enter` through
 the same command as pointer activation on the send control.
-The context button uses one `chat.context.toggle` binding with both keyboard
-and primary-pointer routes. Register those command IDs once in the app's
+Thread selection, timeline scrolling, and page actions use registered
+commands with keyboard and pointer routes. Register those IDs once in the app's
 public `actions` map (the recipe exports `CHAT_ACTIONS` as a starting point);
 do not put callbacks in view code. See the
 [navigation and overlays recipe](navigation-overlays.md) and the
