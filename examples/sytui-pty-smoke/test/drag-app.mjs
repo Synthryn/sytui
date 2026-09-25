@@ -29,12 +29,29 @@ function rememberNativeRoutes(records, admissions, results, error) {
   for (const [index, nativeRecord] of records.entries()) {
     if (nativeRecord.event.type !== "mouse") continue;
     const result = results?.[index];
+    const admission = admissions[index];
     entries.push({
       sequence: nativeRecord.sequence,
       routeGeneration: nativeRecord.routeGeneration,
       event: mouseEventSummary(nativeRecord.event),
-      target: nativeRecord.target,
-      admission: admissions[index] ?? null,
+      target:
+        nativeRecord.target === null
+          ? null
+          : {
+              session: nativeRecord.target.session,
+              node: nativeRecord.target.node,
+              generation: nativeRecord.target.generation,
+            },
+      admission:
+        admission === undefined
+          ? null
+          : {
+              sequence: admission.sequence,
+              admissionId: admission.admissionId ?? null,
+              transaction: admission.transaction,
+              sceneRevision: admission.sceneRevision,
+              rootEpoch: admission.rootEpoch,
+            },
       result:
         result === undefined
           ? error === undefined
