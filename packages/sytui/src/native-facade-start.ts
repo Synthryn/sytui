@@ -264,10 +264,15 @@ function createNativeMouseModeLease<State>(
   }
   let releaseOperation: Promise<void> | null = null;
   const release = (): Promise<void> => {
-    releaseOperation ??= Promise.resolve().then(() =>
+    if (releaseOperation !== null) return releaseOperation;
+    const operation = Promise.resolve().then(() =>
       setMouseModeLease.call(session, { operation: "release" }),
     );
-    return releaseOperation;
+    releaseOperation = operation;
+    void operation.catch(() => {
+      if (releaseOperation === operation) releaseOperation = null;
+    });
+    return operation;
   };
   return Object.freeze({
     acquire: async (): Promise<void> => {

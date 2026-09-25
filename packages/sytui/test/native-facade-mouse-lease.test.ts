@@ -57,6 +57,7 @@ function createBridge(
   options: Readonly<{
     readonly mouseMode?: boolean;
     readonly nativeOwnership?: boolean;
+    readonly sessionOwnership?: "app" | "caller";
     readonly observation?: NativeTerminalObservation | null;
     readonly headless?: boolean;
     readonly outputReadyFailure?: Error;
@@ -74,6 +75,7 @@ function createBridge(
     interaction: interactionHost(),
     routeGeneration: "route-3",
     sessionFactory: () => session,
+    sessionOwnership: options.sessionOwnership ?? "app",
     nativeOutputOwnership: options.nativeOwnership === false ? "host" : "native",
     modes: {
       alternateScreen: false,
@@ -247,5 +249,25 @@ describe("native facade mouse mode lease", () => {
     expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
     expect(fixture.ingress.current).toBeNull();
     expect(session.isDisposed()).toBe(true);
+  });
+
+  it("retains a caller-owned mouse release obligation until worker acknowledgement", async () => {
+    const failure = new Error("mouse mode restore failed");
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = sessionWithLeaseResponses(
+      [Promise.resolve(), Promise.reject(failure), Promise.resolve()],
+      requests,
+    );
+    const fixture = createBridge(session, { sessionOwnership: "caller" });
+
+    await fixture.bridge.start();
+    await expect(fixture.bridge.dispose()).rejects.toThrow(failure.message);
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+    expect(session.isDisposed()).toBe(false);
+    expect(fixture.ingress.current).toBeNull();
+
+    await expect(fixture.bridge.dispose()).resolves.toBeUndefined();
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release", "release"]);
+    expect(session.isDisposed()).toBe(false);
   });
 });

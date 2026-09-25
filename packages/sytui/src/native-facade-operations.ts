@@ -257,6 +257,7 @@ export class NativeFacadeOperations<State> {
     const nativeRouteBridge = runtime.nativeRouteBridge;
     const preparedRoot = runtime.preparedRootCommit;
     const orchestrator = runtime.orchestrator;
+    let sessionDisposalFailed = false;
     return disposeNativeFacadeResources({
       abortPreparedRoot:
         preparedRoot === null
@@ -316,10 +317,15 @@ export class NativeFacadeOperations<State> {
               }
             },
             session: runtime.sessionOwnership === "app" ? runtime.session : null,
-            disposeSession: disposeNativeFacadeSession,
+            disposeSession: (session, onError) =>
+              disposeNativeFacadeSession(session, (error) => {
+                sessionDisposalFailed = true;
+                onError(error);
+              }),
             releaseSessionLease: () => this.#capabilities.releaseSessionLease(),
             clearSessionIfCurrent: (session) => {
               if (runtime.session === session) runtime.session = null;
+              if (!sessionDisposalFailed) runtime.nativeMouseModeLeaseRelease = null;
             },
             recordError: (error) => this.recordError(error),
           },
@@ -341,8 +347,10 @@ export class NativeFacadeOperations<State> {
         ? {}
         : {
             releaseNativeMouseModeLease: async () => {
-              runtime.nativeMouseModeLeaseRelease = null;
               await releaseNativeMouseModeLease();
+              if (runtime.nativeMouseModeLeaseRelease === releaseNativeMouseModeLease) {
+                runtime.nativeMouseModeLeaseRelease = null;
+              }
             },
           }),
       rejectPendingNativeInput: () =>
@@ -405,6 +413,7 @@ export class NativeFacadeOperations<State> {
       },
       clearSessionIfCurrent: (current) => {
         if (runtime.session === current) runtime.session = null;
+        runtime.nativeMouseModeLeaseRelease = null;
         this.#capabilities.releaseSessionLease();
       },
       release: () => {
