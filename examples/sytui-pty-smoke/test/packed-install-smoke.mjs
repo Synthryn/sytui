@@ -197,10 +197,8 @@ async function assertPackedPtyConsumer(
   assert.match(visible, /sytui pty smoke/u, `${runtimeName} packed app did not render`);
   assert.match(visible, /viewport 80x24/u, `${runtimeName} packed app missed its first frame`);
   assert.match(visible, /viewport 40x8/u, `${runtimeName} packed app missed its resize`);
-  assert.ok(
-    (visible.match(/enter/gu)?.length ?? 0) >= 2,
-    `${runtimeName} packed app did not receive input`,
-  );
+  assert.match(visible, /keyboard enter/u, `${runtimeName} packed app missed keyboard input`);
+  assert.match(visible, /input keyboard/u, `${runtimeName} packed app missed pty.ack activation`);
   assert.ok(output.includes(ALT_SCREEN_SETUP), `${runtimeName} packed app missed alternate setup`);
   assert.ok(
     output.includes(ALT_SCREEN_TEARDOWN),
@@ -248,6 +246,8 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     let settled = false;
     let inputTimer;
     let exitTimer;
+    let observedKeyboardEnter = false;
+    let observedKeyboardActivation = false;
     const timeout = setTimeout(() => {
       terminal.kill();
       settle(
@@ -268,6 +268,10 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     terminal.onData((chunk) => {
       output += chunk;
       const visible = completedFrameVisible(output, FRAME_END, stripTerminalBytes);
+      if (phase === "input") {
+        observedKeyboardEnter ||= visible.includes("keyboard enter");
+        observedKeyboardActivation ||= visible.includes("input keyboard");
+      }
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
         terminal.resize(40, 8);
@@ -277,7 +281,7 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
           inputTimer = undefined;
           if (!settled && phase === "input") terminal.write("\r");
         }, 25);
-      } else if (phase === "input" && (visible.match(/enter/gu)?.length ?? 0) >= 2) {
+      } else if (phase === "input" && observedKeyboardEnter && observedKeyboardActivation) {
         phase = "exit";
         exitTimer = setTimeout(() => {
           exitTimer = undefined;
@@ -352,6 +356,8 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     let phase = "first-frame";
     let settled = false;
     let resizeError;
+    let observedKeyboardEnter = false;
+    let observedKeyboardActivation = false;
     const timeout = setTimeout(() => {
       child.kill("SIGKILL");
       settle(
@@ -382,13 +388,17 @@ function runPackedScript(temporaryDirectory, installedProgram, runtimeCommand) {
     child.stdout.on("data", (chunk) => {
       output += chunk;
       const visible = completedFrameVisible(output, FRAME_END, stripTerminalBytes);
+      if (phase === "input") {
+        observedKeyboardEnter ||= visible.includes("keyboard enter");
+        observedKeyboardActivation ||= visible.includes("input keyboard");
+      }
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resized";
         writeResize("40 8\n", true);
       } else if (phase === "resized" && visible.includes("viewport 40x8")) {
         phase = "input";
         if (!child.stdin.destroyed) child.stdin.write("\r");
-      } else if (phase === "input" && (visible.match(/enter/gu)?.length ?? 0) >= 2) {
+      } else if (phase === "input" && observedKeyboardEnter && observedKeyboardActivation) {
         phase = "exit";
         if (!child.stdin.destroyed) child.stdin.write("q");
       }
@@ -461,6 +471,7 @@ function packedExpectScript(installedProgram, runtimeCommand) {
     `expect -exact ${tclWord(FRAME_END)}`,
     'send -- "\\r"',
     `expect -re {${expectAnsiVisibleText("keyboard enter")}}`,
+    `expect -re {${expectAnsiVisibleText("input keyboard")}}`,
     `expect -exact ${tclWord(FRAME_END)}`,
     'send -- "q"',
     "expect eof",
