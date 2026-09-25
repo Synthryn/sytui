@@ -165,9 +165,7 @@ describe("native facade mouse mode lease", () => {
     acknowledgeAcquire.resolve();
     await starting;
     expect(fixture.events).toEqual(["attach", "output-ready"]);
-    expect(requests).toEqual([
-      { operation: "acquire", sessionGeneration: "1", routeGeneration: "route-3" },
-    ]);
+    expect(requests).toEqual([{ operation: "acquire" }]);
 
     const ingress = requireNativeIngress(fixture.ingress.current);
     await ingress.feedInput(Uint8Array.of(65));
@@ -178,10 +176,7 @@ describe("native facade mouse mode lease", () => {
     expect(requests.map((request) => request.operation)).toEqual(["acquire"]);
 
     await Promise.all([fixture.bridge.dispose(), fixture.bridge.dispose()]);
-    expect(requests).toEqual([
-      { operation: "acquire", sessionGeneration: "1", routeGeneration: "route-3" },
-      { operation: "release", sessionGeneration: "1", routeGeneration: "route-3" },
-    ]);
+    expect(requests).toEqual([{ operation: "acquire" }, { operation: "release" }]);
     expect(fixture.events).toContain("remove");
   });
 

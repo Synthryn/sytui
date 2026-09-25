@@ -192,15 +192,15 @@ export async function startNativeFacade<State>(
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
     if (mouseModeLease === null) attachNativeInputIngress(context, inputCapabilities);
-    if (context.isDisposed() || context.disposeRequested()) {
+    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     await orchestrator.flush();
-    if (context.isDisposed() || context.disposeRequested()) {
+    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     await context.output.queueAndSettle();
-    if (context.isDisposed() || context.disposeRequested()) {
+    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     if (mouseModeLease !== null) {
@@ -212,7 +212,7 @@ export async function startNativeFacade<State>(
       attachNativeInputIngress(context, inputCapabilities);
     }
     context.onNativeOutputReady?.();
-    if (context.isDisposed() || context.disposeRequested()) {
+    if (context.isDisposed() || (mouseModeLease !== null && context.disposeRequested())) {
       throw new Error("native facade bridge was disposed during startup");
     }
     assertNativeFacadeHealthy(context.getFailure(), orchestrator.lastError);
@@ -262,27 +262,16 @@ function createNativeMouseModeLease<State>(
   if (setMouseModeLease === undefined) {
     throw new Error("native session does not support acknowledged mouse mode leases");
   }
-  const sessionGeneration =
-    context.interaction?.artifacts?.sessionGeneration ??
-    context.preparedRootCommit()?.artifacts?.sessionGeneration;
-  if (sessionGeneration === undefined) {
-    throw new Error("native mouse mode lease has no interaction session generation");
-  }
-  const routeGeneration = routeBridge.routeGeneration;
-  const acquireRequest = { operation: "acquire" as const, sessionGeneration, routeGeneration };
   let releaseOperation: Promise<void> | null = null;
   const release = (): Promise<void> => {
     releaseOperation ??= Promise.resolve().then(() =>
-      setMouseModeLease.call(session, { ...acquireRequest, operation: "release" }),
+      setMouseModeLease.call(session, { operation: "release" }),
     );
     return releaseOperation;
   };
   return Object.freeze({
     acquire: async (): Promise<void> => {
-      await setMouseModeLease.call(session, acquireRequest);
-      if (routeBridge.routeGeneration !== routeGeneration) {
-        throw new Error("native mouse mode lease route changed during startup");
-      }
+      await setMouseModeLease.call(session, { operation: "acquire" });
     },
     release,
   });

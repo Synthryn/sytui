@@ -12,6 +12,8 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-c
 
 const COLUMNS = 80;
 const ROWS = 8;
+const RESIZED_COLUMNS = 90;
+const RESIZED_ROWS = 10;
 const TIMEOUT_MS = 20_000;
 const RECEIPT_PREFIX = "\u001b]9;sytui-native-selection:";
 const RECEIPT_SUFFIX = "\u0007";
@@ -43,6 +45,7 @@ test("proves published native frame to physical PTY selection and copy", testOpt
 
   const capture = await runProbe();
   const ready = requireStage(capture.receipts, "ready");
+  const resized = requireStage(capture.receipts, "resized");
   const selected = requireStage(capture.receipts, "selected");
   const done = requireStage(capture.receipts, "done");
 
@@ -50,6 +53,7 @@ test("proves published native frame to physical PTY selection and copy", testOpt
   assert.equal(ready.frameBinding.frameBound, true);
   assert.equal(ready.frameBinding.controllerSnapshot.frameHash, ready.frameBinding.frameHash);
   assert.equal(ready.styleMouse, true);
+  assert.deepEqual([resized.columns, resized.rows], [RESIZED_COLUMNS, RESIZED_ROWS]);
   assert.equal(ready.artifactIdentity.cell, "darwin-arm64");
   assert.equal(ready.artifactIdentity.target, "aarch64-apple-darwin");
   assert.equal(ready.artifactIdentity.runtimeAbi, "node-api-4");
@@ -184,6 +188,7 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
   let scanOffset = 0;
   let selectedScreen = null;
   let pointerStarted = false;
+  let ready = null;
   let exited = false;
 
   const result = await new Promise((resolve, reject) => {
@@ -227,8 +232,14 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
         for (const receipt of readReceipts()) {
           receipts.push(receipt);
           if (receipt.stage === "ready" && !pointerStarted) {
+            ready = receipt;
+            model.resize(RESIZED_COLUMNS, RESIZED_ROWS);
+            terminal.resize(RESIZED_COLUMNS, RESIZED_ROWS);
+          }
+          if (receipt.stage === "resized" && !pointerStarted) {
+            if (ready === null) throw new Error("native resize arrived before readiness");
             pointerStarted = true;
-            sendDrag(terminal, receipt.source);
+            sendDrag(terminal, ready.source);
           }
           if (receipt.stage === "selected") selectedScreen = model.snapshot();
         }

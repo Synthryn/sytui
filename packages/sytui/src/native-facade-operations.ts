@@ -253,6 +253,7 @@ export class NativeFacadeOperations<State> {
   private disposeResources(): Promise<void> {
     const runtime = this.#runtime;
     runtime.disposing = true;
+    const releaseNativeMouseModeLease = runtime.nativeMouseModeLeaseRelease;
     const nativeRouteBridge = runtime.nativeRouteBridge;
     const preparedRoot = runtime.preparedRootCommit;
     const orchestrator = runtime.orchestrator;
@@ -336,11 +337,14 @@ export class NativeFacadeOperations<State> {
       onError: (error: unknown) => this.recordError(error),
       outputFailure: () => runtime.output.failure,
       outputTail: () => runtime.output.tail,
-      releaseNativeMouseModeLease: async () => {
-        const release = runtime.nativeMouseModeLeaseRelease;
-        runtime.nativeMouseModeLeaseRelease = null;
-        await release?.();
-      },
+      ...(releaseNativeMouseModeLease === null
+        ? {}
+        : {
+            releaseNativeMouseModeLease: async () => {
+              runtime.nativeMouseModeLeaseRelease = null;
+              await releaseNativeMouseModeLease();
+            },
+          }),
       rejectPendingNativeInput: () =>
         this.rejectPendingNativeInput(new Error("native facade bridge is disposing")),
       routeBridge: nativeRouteBridge,
