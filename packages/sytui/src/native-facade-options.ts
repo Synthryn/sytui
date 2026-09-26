@@ -39,6 +39,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   /** Releases an acquired session when lease ownership cannot be established. */
   readonly onSessionLeaseFailure?: () => void;
+  /** Gates pointer dispatch at the owning SyTUI interaction boundary. */
+  readonly setNativePointerInputAdmission?: (admitted: boolean) => void;
   readonly inputIngressHost?: NativeInputIngressHost;
   /** Optional renderer-wide text selection supplied by the owning host. */
   readonly selection?: () => NativeTextSelection | undefined;

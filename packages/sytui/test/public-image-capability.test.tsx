@@ -1,11 +1,16 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type CustomPaintNode } from "@sytui/core";
+import { InputParser, type NativeSessionHandle } from "@sytui/host-node";
 import { CustomPaint, clearCustomPaintReferences } from "@sytui/jsx";
 import { Sparkline } from "../../sytui-ui/src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { createApp } from "../src/index.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
+
+type NativeMouseModeLeaseRequest = Parameters<
+  NonNullable<NativeSessionHandle["setMouseModeLease"]>
+>[0];
 
 type NativeVectorGraphicsWitness = Readonly<{
   readonly route: string;
@@ -35,10 +40,23 @@ describe("public image capability", () => {
     vi.unstubAllEnvs();
   });
 
-  it("publishes native image proof and output without mouse lease support", async () => {
+  it("keeps native image output and keyboard input without mouse lease support", async () => {
     const native = nativeVectorGraphicsSession();
+    const input = new TestInput();
+    const pointerEvents: string[] = [];
+    let keyEvents = 0;
     const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+      ...appOptions(input, new TestOutput(), { nativeSession: native.session }),
+      interactionOptions: {
+        onKey: () => {
+          keyEvents += 1;
+          return true;
+        },
+        onMouse: (event) => {
+          pointerEvents.push(event.action);
+          return true;
+        },
+      },
     });
     cleanups.push(async () => {
       try {
@@ -59,6 +77,21 @@ describe("public image capability", () => {
     );
     await app.start();
     expect(native.session.commits.length).toBeGreaterThan(0);
+
+    const inputStep = app.step();
+    const sgr = new TextEncoder().encode("\u001b[<0;1;1M");
+    const x10 = Uint8Array.from([0x1b, 0x5b, 0x4d, 0x20, 0x23, 0x22]);
+    const key = new TextEncoder().encode("\u001b[A");
+    input.emit("data", Uint8Array.from([...sgr, ...x10, ...key]));
+    const step = await inputStep;
+    expect(step.input.events).toMatchObject([
+      { type: "mouse", action: "press" },
+      { type: "mouse", action: "press" },
+      { type: "key" },
+    ]);
+    expect(pointerEvents).toEqual([]);
+    expect(keyEvents).toBe(1);
+    expect(native.session.fedInput).toEqual([]);
 
     const witness = requireWitness(native.witness());
     expect(witness).toEqual({
@@ -131,6 +164,130 @@ describe("public image capability", () => {
     expect(app.capabilities.snapshot.records).toContainEqual(
       expect.objectContaining({ feature: "images", state: "unknown" }),
     );
+  });
+
+  it("admits native pointer callbacks only after the worker lease acknowledgement", async () => {
+    const native = nativeVectorGraphicsSession();
+    const acquisitionAcknowledgement = Promise.withResolvers<void>();
+    const acquisitionStarted = Promise.withResolvers<void>();
+    const leaseRequests: NativeMouseModeLeaseRequest[] = [];
+    Object.defineProperty(native.session, "setMouseModeLease", {
+      value: (request: NativeMouseModeLeaseRequest): Promise<void> => {
+        leaseRequests.push(request);
+        acquisitionStarted.resolve();
+        return acquisitionAcknowledgement.promise;
+      },
+    });
+    const pointerEvents: string[] = [];
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+      interactionOptions: {
+        onMouse: (event) => {
+          pointerEvents.push(event.action);
+          return true;
+        },
+      },
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+
+    const starting = app.start();
+    await acquisitionStarted.promise;
+    expect(leaseRequests).toEqual([{ operation: "acquire" }]);
+    const pointer = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
+      atMs: 1,
+    });
+    await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
+      { ok: true, value: { event: { type: "mouse" }, route: "ignored" } },
+    ]);
+    expect(pointerEvents).toEqual([]);
+
+    acquisitionAcknowledgement.resolve();
+    await starting;
+    await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
+      { ok: true, value: { event: { action: "press", type: "mouse" }, route: "pointer" } },
+    ]);
+    expect(pointerEvents).toEqual(["press"]);
+    await app.close();
+    expect(leaseRequests).toEqual([{ operation: "acquire" }, { operation: "release" }]);
+  });
+
+  it("keeps host-owned pointer dispatch enabled", async () => {
+    const pointerEvents: string[] = [];
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      interactionOptions: {
+        onMouse: (event) => {
+          pointerEvents.push(event.action);
+          return true;
+        },
+      },
+    });
+    cleanups.push(() => app.close().then(() => undefined));
+
+    await app.start();
+    const pointer = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
+      atMs: 1,
+    });
+    await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
+      { ok: true, value: { event: { action: "press", type: "mouse" }, route: "pointer" } },
+    ]);
+    expect(pointerEvents).toEqual(["press"]);
+  });
+
+  it("keeps native pointer input closed when mouse support is not negotiated", async () => {
+    const native = nativeVectorGraphicsSession();
+    const leaseRequests: NativeMouseModeLeaseRequest[] = [];
+    Object.defineProperty(native.session, "setMouseModeLease", {
+      value: (request: NativeMouseModeLeaseRequest): Promise<void> => {
+        leaseRequests.push(request);
+        return Promise.resolve();
+      },
+    });
+    const pointerEvents: string[] = [];
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: native.session,
+        environment: {
+          capabilities: { mouse: false },
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+      }),
+      interactionOptions: {
+        onMouse: (event) => {
+          pointerEvents.push(event.action);
+          return true;
+        },
+      },
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+
+    await app.start();
+    expect(app.styleEnvironment.mouse).toBe(false);
+    expect(leaseRequests).toEqual([]);
+    const pointer = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M", {
+      atMs: 1,
+    });
+    await expect(app.interaction.dispatchBatchAsync(pointer)).resolves.toMatchObject([
+      { ok: true, value: { event: { type: "mouse" }, route: "ignored" } },
+    ]);
+    expect(pointerEvents).toEqual([]);
   });
 
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {

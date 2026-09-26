@@ -231,6 +231,7 @@ export function createPublicNativeBridge<State>(
   trackedRoot: ReturnType<typeof trackNativeRoot>,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
+  setNativePointerInputAdmission: (admitted: boolean) => void,
   consumeInterrupts: boolean,
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
@@ -281,6 +282,7 @@ export function createPublicNativeBridge<State>(
         }),
     consumeInterrupts,
     inputIngressHost: assembled.host,
+    setNativePointerInputAdmission,
     suppressNativeResize,
     renderDimensions: () => {
       const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
@@ -384,6 +386,7 @@ export interface PublicNativeAppOptions<State> {
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
   readonly source: PublicTypes.AppSource<State>;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
@@ -403,6 +406,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.trackedRoot,
     options.assembled,
     options.suppressNativeResize,
+    options.setNativePointerInputAdmission,
     options.consumeInterrupts,
     options.theme,
     options.styleEnvironment,

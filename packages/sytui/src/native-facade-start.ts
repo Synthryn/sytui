@@ -119,6 +119,7 @@ interface NativeFacadeStartContext<State> {
   readonly onAcceptedMotionCommit: ((commit: NativeAppliedCommit) => void) | undefined;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
+  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
   readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
@@ -141,6 +142,7 @@ export async function startNativeFacade<State>(
   context: NativeFacadeStartContext<State>,
 ): Promise<void> {
   try {
+    context.setNativePointerInputAdmission(context.nativeOutputOwnership !== "native");
     const session = context.sessionFactory();
     if (!context.hasSessionLease()) {
       establishNativeSessionLease(
@@ -225,6 +227,7 @@ export async function startNativeFacade<State>(
       if (context.isDisposed() || context.disposeRequested()) {
         throw new Error("native facade bridge was disposed during startup");
       }
+      context.setNativePointerInputAdmission(true);
       attachNativeInputIngress(context, inputCapabilities);
     }
     context.onNativeOutputReady?.();
@@ -280,6 +283,7 @@ function createNativeMouseModeLease<State>(
     context.setNativeMouseModeLeaseRelease(null);
   };
   const release = (): Promise<void> => {
+    context.setNativePointerInputAdmission(false);
     if (restorationConfirmed || nativeMouseModeRestoreConfirmed(session)) {
       confirmRestoration();
       return Promise.resolve();
