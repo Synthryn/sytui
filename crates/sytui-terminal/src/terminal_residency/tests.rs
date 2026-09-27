@@ -267,8 +267,8 @@ mod tests {
         let image = ledger.upload(key, KittyFormat::Rgba).expect("skip probe id");
         assert!(image.id().get() > probe_id);
         ledger.reset();
-        let replacement = ledger.upload(key, KittyFormat::Rgba).expect("reuse safe image id");
-        assert_eq!(replacement.id(), image.id());
+        let replacement = ledger.upload(key, KittyFormat::Rgba).expect("reserve safe image id");
+        assert_ne!(replacement.session_generation(), image.session_generation());
         assert_ne!(replacement.id().get(), probe_id);
     }
 
