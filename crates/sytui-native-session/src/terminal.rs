@@ -144,6 +144,7 @@ pub(super) use restoration::NativeTerminalRestorationOwner;
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     graphics_route: NativeGraphicsRoute,
+    vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,

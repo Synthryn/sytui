@@ -19,6 +19,35 @@ use super::{
 };
 use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
 
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The physical terminal owner snapshots the explicit TERM=dumb control prohibition."
+)]
+fn process_vt_controls_allowed() -> bool {
+    let term = std::env::var("TERM").ok();
+    vt_controls_allowed(term.as_deref())
+}
+
+fn vt_controls_allowed(term: Option<&str>) -> bool {
+    term.is_some_and(|term| {
+        let term = term.trim();
+        !term.is_empty() && !term.eq_ignore_ascii_case("dumb")
+    })
+}
+
+#[cfg(test)]
+mod vt_tests {
+    use super::vt_controls_allowed;
+
+    #[test]
+    fn dumb_or_missing_term_never_admits_vt_controls() {
+        assert!(!vt_controls_allowed(None));
+        assert!(!vt_controls_allowed(Some("dumb")));
+        assert!(!vt_controls_allowed(Some(" DUMB ")));
+        assert!(vt_controls_allowed(Some("xterm-kitty")));
+    }
+}
+
 impl NativeTerminal {
     pub(crate) fn validate_configuration(
         columns: u16,
@@ -94,6 +123,7 @@ impl NativeTerminal {
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             graphics_route,
+            vt_controls_allowed: process_vt_controls_allowed(),
             host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
@@ -136,6 +166,7 @@ impl NativeTerminal {
         Ok(Self {
             backend: NativeTerminalBackend::Injected { session, io, platform },
             graphics_route: NativeGraphicsRoute::Unknown,
+            vt_controls_allowed: false,
             host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
@@ -163,7 +194,7 @@ impl NativeTerminal {
         if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             return Ok(());
         }
-        if !self.graphics_route.allows_graphics_probe() {
+        if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
             return Ok(());
         }
         let generation = self.probe_generation();
@@ -217,7 +248,10 @@ impl NativeTerminal {
         if self.is_headless() && self.test_graphics {
             return self.refresh_trusted_graphics_for_worker();
         }
-        if self.is_headless() || !self.graphics_route.allows_graphics_probe() {
+        if self.is_headless()
+            || !self.vt_controls_allowed
+            || !self.graphics_route.allows_graphics_probe()
+        {
             self.geometry_probe = None;
             self.kitty_probe = None;
             return Ok(());
@@ -389,7 +423,7 @@ impl NativeTerminal {
     pub(crate) fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
         self.trusted_graphics = None;
         self.positioned_output_committed = None;
-        if !self.graphics_route.allows_graphics_probe() {
+        if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
             self.geometry_probe = None;
             self.kitty_probe = None;
             return Ok(());

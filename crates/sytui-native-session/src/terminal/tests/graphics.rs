@@ -42,6 +42,20 @@ fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
 }
 
 #[test]
+fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
+    let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
+    let result = terminal.write_committed_graphics_frame_checked(
+        b"\x1b[1;1Hcells",
+        None,
+        8,
+        &AtomicBool::new(false),
+        true,
+    );
+    assert!(matches!(result, Err(CommittedFrameError::Preparation(_))));
+    assert!(terminal.take_output(1_024).expect("output").is_empty());
+}
+
+#[test]
 fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     let root = handle(1);
     let label = handle(2);

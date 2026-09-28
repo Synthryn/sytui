@@ -29,6 +29,7 @@ pub(super) struct KittyGraphicsCleanup {
 impl NativeTerminal {
     pub(crate) fn has_current_physical_graphics_evidence(&self) -> bool {
         matches!(self.backend, NativeTerminalBackend::Physical { .. })
+            && self.vt_controls_allowed
             && self.trusted_graphics_evidence().is_some()
     }
 
