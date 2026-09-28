@@ -145,13 +145,7 @@ pub(in crate::session) fn style_route_kind(route: &str) -> Option<StyleRouteKind
     }
 }
 
-pub(in crate::session) fn apply_pending_commit(
-    candidate: &mut Engine,
-    pending: &PendingCommit,
-    terminal: &NativeTerminal,
-    previous_focused_node: Option<HostHandle>,
-    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
-) -> BindingResult<(
+pub(in crate::session) type AppliedPendingCommit = (
     NativeEvent,
     sytui_engine::CommittedFrame,
     NativeAuthoritySnapshot,
@@ -159,7 +153,15 @@ pub(in crate::session) fn apply_pending_commit(
     HitTestIndex,
     Option<HostHandle>,
     bool,
-)> {
+);
+
+pub(in crate::session) fn apply_pending_commit(
+    candidate: &mut Engine,
+    pending: &PendingCommit,
+    terminal: &NativeTerminal,
+    previous_focused_node: Option<HostHandle>,
+    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
+) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
