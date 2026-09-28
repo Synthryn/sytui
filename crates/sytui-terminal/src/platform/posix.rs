@@ -80,6 +80,12 @@ impl PhysicalTerminal {
         if !input_is_terminal || !output_is_terminal {
             return Err(TerminalAdapterError::NotTerminal);
         }
+        // Capability lookup may launch `tput`; don't hold exclusive terminal ownership for it.
+        let capabilities = capabilities_from_environment(
+            input_is_terminal,
+            output_is_terminal,
+            CapabilityEvidence::Supported,
+        );
         let lease = TerminalOwnershipLease::acquire()?;
         let ownership_epoch = lease.epoch();
         let original_termios = tcgetattr(&input).map_err(|error| TerminalAdapterError::Io {
@@ -91,11 +97,6 @@ impl PhysicalTerminal {
             kind: error.kind(),
         })?;
         let size = query_size(&input, &output)?;
-        let capabilities = capabilities_from_environment(
-            input_is_terminal,
-            output_is_terminal,
-            CapabilityEvidence::Supported,
-        );
         let state = Arc::new(Mutex::new(PosixState {
             input,
             injected_input: VecDeque::new(),

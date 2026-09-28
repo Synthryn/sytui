@@ -9,10 +9,16 @@
 use core::fmt;
 use std::io;
 #[cfg(unix)]
-use std::process::Command;
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+#[cfg(unix)]
+use std::thread;
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
+#[cfg(unix)]
+use crate::MonotonicClock;
 use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
 #[cfg(unix)]
@@ -266,7 +272,72 @@ fn is_truecolor_declaration(value: &str) -> bool {
 }
 
 #[cfg(unix)]
+const TERMINFO_QUERY_TIMEOUT_MICROS: u64 = 100_000;
+#[cfg(unix)]
+const TERMINFO_QUERY_POLL_INTERVAL_MICROS: u64 = 5_000;
+#[cfg(unix)]
+const TERMINFO_QUERY_REAP_TIMEOUT_MICROS: u64 = 100_000;
+// Use the system binary directly; terminal-controlled PATH entries are not trusted.
+#[cfg(unix)]
+const SYSTEM_TPUT_PATH: &str = "/usr/bin/tput";
+
+#[cfg(unix)]
+#[derive(Debug)]
+struct TerminfoClock(Instant);
+
+#[cfg(unix)]
+impl MonotonicClock for TerminfoClock {
+    fn now_micros(&self) -> u64 {
+        u64::try_from(self.0.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+}
+
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The physical adapter needs a monotonic deadline before a session clock exists."
+)]
+fn terminfo_clock() -> TerminfoClock {
+    TerminfoClock(Instant::now())
+}
+
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The bounded child probe must yield while polling instead of busy-spinning."
+)]
+fn wait_for_terminfo_query(duration_micros: u64) {
+    thread::sleep(Duration::from_micros(duration_micros));
+}
+
+#[cfg(unix)]
 fn terminfo_declares_truecolor(terminal_type: &str) -> bool {
+    let clock = terminfo_clock();
+    terminfo_query_with(
+        terminal_type,
+        &clock,
+        TERMINFO_QUERY_TIMEOUT_MICROS,
+        wait_for_terminfo_query,
+        |terminal_type| {
+            Command::new(SYSTEM_TPUT_PATH)
+                .args(["-T", terminal_type, "Tc"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()
+        },
+    )
+}
+
+#[cfg(unix)]
+fn terminfo_query_with(
+    terminal_type: &str,
+    clock: &impl MonotonicClock,
+    timeout_micros: u64,
+    mut wait: impl FnMut(u64),
+    spawn: impl FnOnce(&str) -> Option<Child>,
+) -> bool {
     if terminal_type.is_empty()
         || terminal_type.len() > 256
         || !terminal_type
@@ -276,11 +347,39 @@ fn terminfo_declares_truecolor(terminal_type: &str) -> bool {
         return false;
     }
 
-    // `Tc` is a positive terminfo truecolor declaration; the name alone is not evidence.
-    Command::new("tput")
-        .args(["-T", terminal_type, "Tc"])
-        .output()
-        .is_ok_and(|output| output.status.success())
+    let Some(mut child) = spawn(terminal_type) else { return false };
+    let started = clock.now_micros();
+    loop {
+        match child.try_wait() {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => {}
+            Err(_) => break,
+        }
+
+        let elapsed = clock.now_micros().saturating_sub(started);
+        let remaining = timeout_micros.saturating_sub(elapsed);
+        if remaining == 0 {
+            break;
+        }
+        wait(remaining.min(TERMINFO_QUERY_POLL_INTERVAL_MICROS));
+    }
+
+    let _ = child.kill();
+    let kill_started = clock.now_micros();
+    loop {
+        match child.try_wait() {
+            Ok(Some(_)) | Err(_) => break,
+            Ok(None) => {}
+        }
+
+        let elapsed = clock.now_micros().saturating_sub(kill_started);
+        let remaining = TERMINFO_QUERY_REAP_TIMEOUT_MICROS.saturating_sub(elapsed);
+        if remaining == 0 {
+            break;
+        }
+        wait(remaining.min(TERMINFO_QUERY_POLL_INTERVAL_MICROS));
+    }
+    false
 }
 
 fn capabilities_from_environment_values(
@@ -332,16 +431,109 @@ pub(crate) fn adapter_io_error(operation: &'static str, error: &io::Error) -> Te
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::cell::Cell;
+    #[cfg(unix)]
+    use std::process::{Child, Command, Stdio};
     use std::sync::{Arc, Barrier, Mutex};
     use std::thread;
 
+    #[cfg(unix)]
+    use super::{TERMINFO_QUERY_REAP_TIMEOUT_MICROS, terminfo_query_with};
     use super::{
         TerminalAdapterError, TerminalEnvironment, TerminalObservation, TerminalOwnershipLease,
         TerminalRoute, capabilities_from_environment, capabilities_from_environment_values,
     };
+    #[cfg(unix)]
+    use crate::MonotonicClock;
     use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
     static OWNERSHIP_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[cfg(unix)]
+    #[derive(Default)]
+    struct FakeClock(Cell<u64>);
+
+    #[cfg(unix)]
+    impl FakeClock {
+        fn advance(&self, micros: u64) {
+            self.0.set(self.0.get().saturating_add(micros));
+        }
+    }
+
+    #[cfg(unix)]
+    impl MonotonicClock for FakeClock {
+        fn now_micros(&self) -> u64 {
+            self.0.get()
+        }
+    }
+
+    #[cfg(unix)]
+    fn shell_child(script: &str) -> Option<Child> {
+        Command::new("/bin/sh")
+            .args(["-c", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+    }
+
+    #[cfg(unix)]
+    fn completed_shell_child(script: &str) -> Option<Child> {
+        let mut child = shell_child(script)?;
+        child.wait().ok()?;
+        Some(child)
+    }
+
+    #[cfg(unix)]
+    fn fake_clock_query(
+        terminal_type: &str,
+        timeout_micros: u64,
+        spawn: impl FnOnce(&str) -> Option<Child>,
+    ) -> (bool, u64) {
+        let clock = FakeClock::default();
+        let result = terminfo_query_with(
+            terminal_type,
+            &clock,
+            timeout_micros,
+            |micros| clock.advance(micros),
+            spawn,
+        );
+        (result, clock.now_micros())
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_query_is_bounded_and_fails_closed() {
+        let mut invalid_name_spawned = false;
+        let clock = FakeClock::default();
+        assert!(!terminfo_query_with(
+            "xterm-kitty;false",
+            &clock,
+            1_000_000,
+            |_| {},
+            |_| {
+                invalid_name_spawned = true;
+                None
+            },
+        ));
+        assert!(!invalid_name_spawned);
+        assert!(!fake_clock_query("xterm-kitty", 1_000_000, |_| None).0);
+
+        assert!(
+            fake_clock_query("xterm-kitty", 1_000_000, |_| { completed_shell_child("exit 0") }).0
+        );
+        assert!(
+            !fake_clock_query("xterm-kitty", 1_000_000, |_| { completed_shell_child("exit 1") }).0
+        );
+
+        let (timed_out, elapsed) =
+            fake_clock_query("xterm-kitty", 20_000, |_| shell_child("while :; do printf x; done"));
+        assert!(!timed_out);
+        assert!(elapsed >= 20_000);
+        assert!(elapsed <= 20_000 + TERMINFO_QUERY_REAP_TIMEOUT_MICROS);
+    }
 
     #[test]
     fn physical_terminal_ownership_admits_only_one_concurrent_session() {
