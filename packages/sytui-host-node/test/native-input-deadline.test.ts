@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RouteEvidence } from "@sytui/spec";
 import { NodeHostReader } from "../src/host-node-read.ts";
+import { admittedInput } from "../src/stdio-utils.ts";
 import {
   CapabilityLedger,
   InputParser,
@@ -15,6 +16,7 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHandleReadResult,
   type NodeTerminalNativeInputResult,
+  type InputArrivalRange,
   type PlainRouteConfiguration,
   type WriterSink,
 } from "../src/index.ts";
@@ -57,6 +59,12 @@ function sink(): WriterSink {
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("test fixture value unavailable");
   return value;
+}
+
+function arrivedInput(bytes: Uint8Array, ranges: readonly InputArrivalRange[]): Uint8Array {
+  const input = admittedInput(bytes, ranges);
+  if (input === null) throw new Error("stdio input was not admitted");
+  return input.input;
 }
 
 const ROUTE: RouteEvidence = {
@@ -169,6 +177,40 @@ function deadlineReader(
 }
 
 describe("native PTY input deadline", () => {
+  it("passes physical arrival witnesses across the host's defensive byte copy", async () => {
+    const original = Uint8Array.of(0x1b, 0x5b, 0x41);
+    const ranges: readonly InputArrivalRange[] = [
+      { start: 0, end: original.byteLength, sequenceStartArrival: 2n },
+    ];
+    const readBytes = arrivedInput(original, ranges);
+    const host = publicHost(
+      {
+        open: () => ({ outcome: "opened" }),
+        read: () => ({ outcome: "input", input: readBytes }),
+        close: () => ({ outcome: "closed" }),
+        inputArrivalWatermark: () => 2n,
+      },
+      { schedule: () => ({ expired: NEVER, cancel: () => undefined }) },
+    );
+    await host.open();
+    expect(host.inputArrivalWatermark()).toBe(2n);
+    let copied: Uint8Array | undefined;
+    let delivered: readonly InputArrivalRange[] | undefined;
+    const release = host.attachNativeInputIngress({
+      feedInput: (bytes, arrivalRanges) => {
+        copied = bytes;
+        delivered = arrivalRanges;
+      },
+      resize: () => undefined,
+    });
+    await host.read();
+    expect(copied).toEqual(original);
+    expect(copied).not.toBe(readBytes);
+    expect(delivered).toEqual(ranges);
+    release();
+    await host.close();
+  });
+
   it("flushes a native lone Escape after the bounded parser deadline", async () => {
     const deadline = deferred<void>();
     const followup = deferred<NodeTerminalHandleReadResult>();

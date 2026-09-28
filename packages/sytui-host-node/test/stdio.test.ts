@@ -10,6 +10,7 @@ import {
   type StdioOutputStream,
   type StdioProcessSignal,
 } from "../src/index.ts";
+import { inputArrivalRanges } from "../src/stdio-utils.ts";
 
 const OPEN_PLAN = {
   kind: "open-posix-tty",
@@ -246,6 +247,11 @@ function concatTestBytes(chunks: readonly Uint8Array[]): Uint8Array {
   return output;
 }
 
+function inputArrivalAt(input: Uint8Array, offset: number): bigint | undefined {
+  return inputArrivalRanges(input).find((range) => range.start <= offset && offset < range.end)
+    ?.sequenceStartArrival;
+}
+
 function requireInputBytes(result: NodeTerminalHandleReadResult): Uint8Array {
   if (result.outcome !== "input" || typeof result.input === "string") {
     throw new Error("expected a bounded byte input result");
@@ -447,6 +453,49 @@ describe("SyTUI stdio terminal boundary", () => {
     input.emit("data", Uint8Array.of(0x41));
     await expect(thirdRead).resolves.toEqual({ outcome: "input", input: Uint8Array.of(0x41) });
 
+    expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+  });
+
+  it("keeps sequence-start arrival ranges through chunk and queued-read continuations", async () => {
+    const input = new FakeInput();
+    const handle = createStdioTerminalHandle({ input, output: new FakeOutput(), rawMode: false });
+    const sgr = textBytes("\u001b[<0;3;4M");
+    const x10Start = Uint8Array.of(0x1b, 0x5b, 0x4d);
+    const x10Tail = Uint8Array.of(0x20, 0x23, 0x24);
+    const arrow = Uint8Array.of(0x1b, 0x5b, 0x41);
+    const tail = Uint8Array.from({ length: MAX_INPUT_CHUNK_BYTES + 7 }, (_, index) => index % 251);
+    const firstSource = concatTestBytes([sgr, x10Start]);
+    const secondSource = concatTestBytes([x10Tail, arrow, tail]);
+
+    expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    input.emit("data", firstSource);
+    input.emit("data", secondSource);
+    expect(handle.inputArrivalWatermark()).toBe(2n);
+
+    const first = requireInputBytes(await handle.read());
+    const second = requireInputBytes(await handle.read());
+    const continuation = requireInputBytes(await handle.read());
+
+    expect(concatTestBytes([first, second, continuation])).toEqual(
+      concatTestBytes([firstSource, secondSource]),
+    );
+    expect(inputArrivalRanges(first)).toEqual([
+      { start: 0, end: firstSource.byteLength, sequenceStartArrival: 1n },
+    ]);
+    expect(inputArrivalRanges(second)).toEqual([
+      { start: 0, end: MAX_INPUT_CHUNK_BYTES, sequenceStartArrival: 2n },
+    ]);
+    expect(inputArrivalRanges(continuation)).toEqual([
+      {
+        start: 0,
+        end: secondSource.byteLength - MAX_INPUT_CHUNK_BYTES,
+        sequenceStartArrival: 2n,
+      },
+    ]);
+
+    expect(inputArrivalAt(first, 0)).toBe(1n);
+    expect(inputArrivalAt(first, sgr.byteLength)).toBe(1n);
+    expect(inputArrivalAt(second, x10Tail.byteLength)).toBe(2n);
     expect(handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
   });
 

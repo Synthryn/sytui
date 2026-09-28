@@ -20,7 +20,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   build: "node scripts/build-packages.mjs",
   "build:typescript": "node scripts/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit",
-  test: "npm run test:release && npm run test --workspaces --if-present",
+  test: "npm run test:release && node --test scripts/dense-community-fixture.test.mjs && npm run test --workspaces --if-present",
   "catalogue:check":
     "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && npm run catalogue:test",
   "python:style-schema:check": "node scripts/generate-python-style-schema.mjs --check",

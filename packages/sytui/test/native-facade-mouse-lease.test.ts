@@ -5,6 +5,8 @@ import {
   type NativeSessionHandle,
   type NativeTerminalObservation,
   type NodeTerminalNativeInputIngress,
+  type NativeInputRecord,
+  type NativeInputAdmission,
 } from "@sytui/host-node";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
 import type * as NativeFacadeRouting from "../src/native-facade-routing.ts";
@@ -71,6 +73,77 @@ function interactionHost(): InputInteractionHost {
   return interaction;
 }
 
+function inputRecord(
+  sequence: string,
+  inputOffset: string,
+  type: "mouse" | "key" | "focus",
+): NativeInputRecord {
+  const routeGeneration = "route-3";
+  const event =
+    type === "mouse"
+      ? ({
+          type,
+          action: "press",
+          button: "primary",
+          column: 0,
+          row: 0,
+          delta: 0,
+          modifiers: [],
+          routeGeneration,
+        } as const)
+      : type === "key"
+        ? ({ type, key: "ArrowUp", modifiers: [], routeGeneration } as const)
+        : ({ type, focused: false, routeGeneration } as const);
+  return { sequence, inputOffset, routeGeneration, event, target: null };
+}
+
+class ScriptedInputSession extends FakeNativeSession {
+  readonly #drains: Array<{
+    readonly events: readonly NativeInputRecord[];
+    readonly admissions: readonly NativeInputAdmission[];
+  }> = [];
+  override feedInputWithAdmission(bytes: Uint8Array) {
+    const index = this.fedInput.length;
+    this.fedInput.push(new Uint8Array(bytes));
+    const records =
+      [
+        [],
+        [inputRecord("1", "0", "mouse")],
+        [],
+        [inputRecord("2", "9", "mouse")],
+        [inputRecord("3", "15", "key"), inputRecord("4", "18", "focus")],
+        [inputRecord("5", "21", "mouse")],
+        [inputRecord("6", "31", "mouse")],
+      ][index] ?? [];
+    if (records.length === 0) return { count: 0, admissionId: null };
+    const admissionId = `read-${index}`;
+    const commit = this.lastAppliedCommit();
+    if (commit === null) throw new Error("native commit missing");
+    this.#drains.push({
+      events: records,
+      admissions: records.map((record) => ({
+        sequence: record.sequence,
+        admissionId,
+        transaction: commit.transaction,
+        sceneRevision: commit.sceneRevision,
+        rootEpoch: commit.rootEpoch,
+      })),
+    });
+    this.enqueueInput(Uint8Array.of(1));
+    return { count: records.length, admissionId };
+  }
+
+  override drainInputEventsWithProvenance(maximum: number) {
+    super.drainInputEvents(maximum);
+    const drained = this.#drains.shift();
+    return {
+      bytes: new Uint8Array(),
+      events: drained?.events ?? [],
+      admissions: drained?.admissions ?? [],
+    };
+  }
+}
+
 function nativeSession(
   onLease: (request: NativeMouseModeLeaseRequest) => Promise<void> = () => Promise.resolve(),
   observation: NativeTerminalObservation | null = physicalObservation,
@@ -97,6 +170,8 @@ function createBridge(
     readonly observation?: NativeTerminalObservation | null;
     readonly headless?: boolean;
     readonly outputReadyFailure?: Error;
+    readonly interaction?: InputInteractionHost;
+    readonly arrivalWatermark?: () => bigint | null;
   }> = {},
 ): Readonly<{
   readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
@@ -108,7 +183,7 @@ function createBridge(
   const bridge = createNativeFacadeBridge({
     source: sourceFixture({ current: null }),
     viewport: { columns: 80, rows: 24 },
-    interaction: interactionHost(),
+    interaction: options.interaction ?? interactionHost(),
     routeGeneration: "route-3",
     sessionFactory: () => session,
     sessionOwnership: options.sessionOwnership ?? "app",
@@ -120,6 +195,7 @@ function createBridge(
       mouse: options.mouseMode !== false,
     },
     inputIngressHost: {
+      inputArrivalWatermark: options.arrivalWatermark ?? (() => 0n),
       attachNativeInputIngress: (nativeIngress) => {
         events.push("attach");
         ingress.current = nativeIngress;
@@ -206,6 +282,57 @@ function sessionWithDeferredMouseRelease(
 }
 
 describe("native facade mouse mode lease", () => {
+  it("rejects queued pre-ACK SGR and X10 while preserving mixed key and focus input", async () => {
+    const acquired = Promise.withResolvers<void>();
+    const acknowledge = Promise.withResolvers<void>();
+    const requests: NativeMouseModeLeaseRequest[] = [];
+    const session = Object.assign(new ScriptedInputSession(), {
+      terminalObservation: () => physicalObservation,
+      setMouseModeLease: (request: NativeMouseModeLeaseRequest) => {
+        requests.push(request);
+        acquired.resolve();
+        return acknowledge.promise;
+      },
+      mouseModeRestoreStatus: () => "Unknown" as const,
+    });
+    const interaction = interactionHost();
+    const dispatched: string[] = [];
+    const originalDispatch = interaction.dispatchAsync.bind(interaction);
+    interaction.dispatchAsync = (event) => {
+      dispatched.push(event.type);
+      return originalDispatch(event);
+    };
+    const fixture = createBridge(session, {
+      interaction,
+      arrivalWatermark: () => 4n,
+    });
+    const starting = fixture.bridge.start();
+    await acquired.promise;
+    expect(fixture.ingress.current).toBeNull();
+    acknowledge.resolve();
+    await starting;
+    const ingress = requireNativeIngress(fixture.ingress.current);
+    const feed = async (bytes: Uint8Array, arrival: bigint): Promise<void> => {
+      await ingress.feedInput(bytes, [
+        { start: 0, end: bytes.byteLength, sequenceStartArrival: arrival },
+      ]);
+    };
+    await feed(new TextEncoder().encode("\u001b[<0;2"), 1n);
+    await feed(new TextEncoder().encode(";3M"), 2n);
+    await feed(new TextEncoder().encode("\u001b[M"), 3n);
+    await feed(Uint8Array.of(96, 33, 34), 4n);
+    await feed(new TextEncoder().encode("\u001b[A\u001b[O"), 4n);
+    expect(dispatched).toEqual(["key", "focus"]);
+    expect(interaction.snapshot.terminalFocused).toBe(false);
+
+    await feed(new TextEncoder().encode("\u001b[<0;4;5M"), 5n);
+    expect(dispatched).toEqual(["key", "focus", "mouse"]);
+    await ingress.feedInput(new TextEncoder().encode("\u001b[<0;4;5M"));
+    expect(dispatched).toEqual(["key", "focus", "mouse"]);
+    await fixture.bridge.dispose();
+    expect(requests.map((request) => request.operation)).toEqual(["acquire", "release"]);
+  });
+
   it("waits for the flushed worker lease before input ingress and releases once", async () => {
     const acquired = Promise.withResolvers<void>();
     const acknowledgeAcquire = Promise.withResolvers<void>();
@@ -285,16 +412,17 @@ describe("native facade mouse mode lease", () => {
     expect(session.isDisposed()).toBe(true);
   });
 
-  it("fails closed when the native worker cannot acknowledge mouse ownership", async () => {
+  it("keeps native output live without attaching ingress when mouse leasing is unavailable", async () => {
     const session = Object.assign(new FakeNativeSession(), {
       terminalObservation: () => physicalObservation,
     });
     const fixture = createBridge(session);
 
-    await expect(fixture.bridge.start()).rejects.toThrow(
-      "native session does not support acknowledged mouse mode leases",
-    );
+    await fixture.bridge.start();
     expect(fixture.ingress.current).toBeNull();
+    expect(fixture.events).toEqual(["output-ready"]);
+    expect(session.commits.length).toBeGreaterThan(0);
+    await fixture.bridge.dispose();
     expect(session.isDisposed()).toBe(true);
   });
 

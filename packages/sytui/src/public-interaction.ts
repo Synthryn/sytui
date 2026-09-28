@@ -1,6 +1,11 @@
 import {
   createFacadeInteractionHost,
+  type InputInteractionHost,
   type InputInteractionHostOptions,
+  type InputInteractionReceipt,
+  type InputParserEvent,
+  type TerminalAppInputAdmissionPolicy,
+  type TerminalAppInputRouteIdentity,
   type TerminalDimensions,
 } from "@sytui/host-node";
 import type { SytuiRunSignal } from "./facade-types.ts";
@@ -20,6 +25,12 @@ type CustomInteractionHandlers = Readonly<{
   readonly onMouseAsync?: unknown;
 }>;
 
+export type PublicNativePointerAdmission = Readonly<{
+  readonly owner: "host" | "native";
+  readonly lease: "acknowledged" | "not-required" | "unacknowledged";
+  readonly route: TerminalAppInputRouteIdentity;
+}>;
+
 export function createPublicInteraction(
   existingInteractionOptions: InputInteractionHostOptions | undefined,
   interactionOptions: ReturnType<typeof createActionInteractionOptions>,
@@ -32,10 +43,13 @@ export function createPublicInteraction(
   textSelection?: TextSelectionController,
   onSelectionChange: () => void = () => undefined,
   customInteractionOptions: CustomInteractionHandlers | undefined = existingInteractionOptions,
+  initiallyAdmitted = true,
 ): readonly [
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
   (operation: () => Promise<void>) => Promise<void>,
+  (admitted: boolean, admission?: PublicNativePointerAdmission | null) => void,
+  TerminalAppInputAdmissionPolicy,
 ] {
   let nativeResizeSuppressed = 0;
   let seedingViewport = true;
@@ -108,6 +122,17 @@ export function createPublicInteraction(
     },
     dimensions,
   );
+  let pointerInputAdmitted = initiallyAdmitted;
+  let nativePointerAdmission: PublicNativePointerAdmission | null = null;
+  const setPointerInputAdmission = (
+    admitted: boolean,
+    admission: PublicNativePointerAdmission | null = null,
+  ): void => {
+    pointerInputAdmitted = admitted;
+    nativePointerAdmission = admission;
+  };
+  const admitHostInput = createHostInputAdmission(() => nativePointerAdmission);
+  gatePointerInput(interaction, () => pointerInputAdmitted);
   seedingViewport = false;
   const surface = createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle);
   return Object.freeze([
@@ -121,5 +146,106 @@ export function createPublicInteraction(
         nativeResizeSuppressed -= 1;
       }
     },
+    setPointerInputAdmission,
+    admitHostInput,
   ]);
+}
+
+type InteractionDispatchResult = ReturnType<InputInteractionHost["dispatch"]>;
+
+export function createHostInputAdmission(
+  admissionState: () => PublicNativePointerAdmission | null,
+): TerminalAppInputAdmissionPolicy {
+  return (events, route) => {
+    const admission = admissionState();
+    const admitted = events.filter((event) => {
+      if (event.type !== "mouse") return true;
+      if (event.routeGeneration !== route.routeGeneration) return false;
+      if (admission === null || admission.owner === "host") return true;
+      if (admission.lease === "unacknowledged") return false;
+      // A native worker ACK cannot carry across a route or capability epoch change.
+      return admission.lease !== "acknowledged" || sameInputRoute(admission.route, route);
+    });
+    return admitted.length === events.length ? events : Object.freeze(admitted);
+  };
+}
+
+function sameInputRoute(
+  left: TerminalAppInputRouteIdentity,
+  right: TerminalAppInputRouteIdentity,
+): boolean {
+  return (
+    left.route === right.route &&
+    left.routeGeneration === right.routeGeneration &&
+    left.epoch === right.epoch
+  );
+}
+
+/** Filter mouse events at this app's host/native dispatch handoff. */
+function gatePointerInput(interaction: InputInteractionHost, admitted: () => boolean): void {
+  const dispatch = interaction.dispatch.bind(interaction);
+  const dispatchAsync = interaction.dispatchAsync.bind(interaction);
+  const dispatchBatch = interaction.dispatchBatch.bind(interaction);
+  const dispatchBatchAsync = interaction.dispatchBatchAsync.bind(interaction);
+
+  interaction.dispatch = (event) =>
+    !admitted() && event.type === "mouse"
+      ? ignoredPointerResult(interaction, event)
+      : dispatch(event);
+  interaction.dispatchAsync = (event) =>
+    !admitted() && event.type === "mouse"
+      ? Promise.resolve(ignoredPointerResult(interaction, event))
+      : dispatchAsync(event);
+  interaction.dispatchBatch = (events) => {
+    if (admitted()) return dispatchBatch(events);
+    const nonPointerEvents = events.filter((event) => event.type !== "mouse");
+    return preservePointerResultOrder(events, dispatchBatch(nonPointerEvents), interaction);
+  };
+  interaction.dispatchBatchAsync = async (events) => {
+    if (admitted()) return dispatchBatchAsync(events);
+    const nonPointerEvents = events.filter((event) => event.type !== "mouse");
+    return preservePointerResultOrder(
+      events,
+      await dispatchBatchAsync(nonPointerEvents),
+      interaction,
+    );
+  };
+}
+
+function preservePointerResultOrder(
+  events: readonly InputParserEvent[],
+  dispatched: readonly InteractionDispatchResult[],
+  interaction: InputInteractionHost,
+): readonly InteractionDispatchResult[] {
+  let dispatchedIndex = 0;
+  return Object.freeze(
+    events.map((event) => {
+      if (event.type === "mouse") return ignoredPointerResult(interaction, event);
+      const result = dispatched[dispatchedIndex];
+      if (result === undefined) {
+        throw new Error("interaction dispatch omitted a non-pointer input result");
+      }
+      dispatchedIndex += 1;
+      return result;
+    }),
+  );
+}
+
+function ignoredPointerResult(
+  interaction: InputInteractionHost,
+  event: InputParserEvent,
+): InteractionDispatchResult {
+  const snapshot = interaction.snapshot;
+  const value: InputInteractionReceipt = Object.freeze({
+    command: null,
+    event,
+    handled: false,
+    keyboard: null,
+    pointer: null,
+    route: "ignored",
+    targetId: null,
+    terminalFocused: snapshot.terminalFocused,
+    viewport: snapshot.viewport,
+  });
+  return Object.freeze({ ok: true, value });
 }
