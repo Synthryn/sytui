@@ -125,6 +125,7 @@ describe("public image capability", () => {
     );
 
     await app.close();
+    expect(native.mouseLeaseOperations()).toEqual(["acquire", "release"]);
     expect(app.capabilities.supports("images")).toBe(false);
     expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
     expect(app.capabilities.snapshot.records).toContainEqual(
@@ -201,11 +202,14 @@ function nativeVectorGraphicsSession(): Readonly<{
   readonly proofFor: typeof nativeGraphicsProof;
   readonly setProof: (proof: unknown) => void;
   readonly invalidateOnResize: () => void;
+  readonly mouseLeaseOperations: () => readonly ("acquire" | "release")[];
 }> {
   const session = new FramedFakeNativeSession();
   let witness: NativeVectorGraphicsWitness | null = null;
   let proof: unknown = null;
   let invalidateOnResize = false;
+  const mouseLeases: ("acquire" | "release")[] = [];
+  let mouseRestoreStatus: "ConfirmedRestored" | "Unknown" = "ConfirmedRestored";
   const resize = session.resize.bind(session);
   Object.defineProperties(session, {
     terminalObservation: {
@@ -227,8 +231,14 @@ function nativeVectorGraphicsSession(): Readonly<{
       },
     },
     nativeVectorGraphicsEvidence: { value: () => proof },
-    setMouseModeLease: { value: () => Promise.resolve() },
-    mouseModeRestoreStatus: { value: () => "ConfirmedRestored" },
+    setMouseModeLease: {
+      value: (request: { readonly operation: "acquire" | "release" }) => {
+        mouseLeases.push(request.operation);
+        mouseRestoreStatus = request.operation === "release" ? "ConfirmedRestored" : "Unknown";
+        return Promise.resolve();
+      },
+    },
+    mouseModeRestoreStatus: { value: () => mouseRestoreStatus },
     resize: {
       value: (columns: number, rows: number) => {
         if (invalidateOnResize) proof = null;
@@ -247,6 +257,7 @@ function nativeVectorGraphicsSession(): Readonly<{
     invalidateOnResize: (): void => {
       invalidateOnResize = true;
     },
+    mouseLeaseOperations: () => Object.freeze([...mouseLeases]),
   });
 }
 
