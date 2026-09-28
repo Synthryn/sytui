@@ -58,7 +58,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     ...rest
   } = props;
   const safeLabel = boundedText(label, MAX_CONTROL_LABEL_LENGTH, "button");
-  const rootStyle = appendPartUtilities(
+  const rootStyle = buttonRootStyle(
     mergeUIStyle(rest.style, partStyles?.root?.style),
     partStyles?.root?.className,
   );
@@ -76,10 +76,10 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
         partStyles?.root?.className,
       ),
       label: safeLabel,
-      style: mergeInteraction(
-        buttonLayoutStyle(rootStyle, sourceClassName, partStyles?.root?.className),
-        { disabled: unavailable, focusable: rootStyle?.interaction?.focusable ?? true },
-      ),
+      style: mergeInteraction(buttonLayoutStyle(rootStyle), {
+        disabled: unavailable,
+        focusable: rootStyle?.interaction?.focusable ?? true,
+      }),
       semantics: withRole(withDisabled(rest.semantics, unavailable), role, safeLabel),
       bindings:
         bindings === undefined
@@ -129,20 +129,20 @@ function appendPartUtilities(
   };
 }
 
-function hasWidthUtilityClass(className: string | undefined): boolean {
-  return className?.split(/\s+/u).some((utility) => /^(?:w|width|size)-/u.test(utility)) ?? false;
+function buttonRootStyle(
+  style: UICommonProps["style"] | undefined,
+  rootClassName: UICommonProps["className"] | undefined,
+): UICommonProps["style"] | undefined {
+  const direction = style?.layout?.direction ?? "row";
+  const grow = direction === "row" && style?.layout?.width === undefined ? "grow" : undefined;
+  return appendPartUtilities(style, mergeUIClassName(grow, rootClassName));
 }
 
-function buttonLayoutStyle(
-  style: UICommonProps["style"] | undefined,
-  className: UICommonProps["className"] | undefined,
-  rootClassName: UICommonProps["className"] | undefined,
-): UICommonProps["style"] {
-  const hasClassNameWidth = hasWidthUtilityClass(className) || hasWidthUtilityClass(rootClassName);
-  const width = style?.layout?.width ?? (hasClassNameWidth ? undefined : fraction(1));
+function buttonLayoutStyle(style: UICommonProps["style"] | undefined): UICommonProps["style"] {
+  const direction = style?.layout?.direction ?? "row";
   return mergeLayout(style, {
-    direction: style?.layout?.direction ?? "row",
-    ...(width === undefined ? {} : { width }),
+    direction,
+    ...(direction === "column" && style?.layout?.width === undefined ? { width: fraction(1) } : {}),
     overflow: style?.layout?.overflow ?? "clip",
   });
 }
