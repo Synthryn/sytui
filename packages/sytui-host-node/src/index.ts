@@ -156,6 +156,7 @@ export type {
   TerminalProbeQuery,
 } from "./probe.ts";
 export { NodeTerminalHost, NodeTerminalHostError } from "./host-node.ts";
+export type { InputArrivalRange } from "./host-node-contracts.ts";
 export type {
   NodeHostClock,
   NodeHostCloseReport,
@@ -248,6 +249,8 @@ export type {
   TerminalAppSnapshot,
   TerminalAppState,
   TerminalAppStepReceipt,
+  TerminalAppInputAdmissionPolicy,
+  TerminalAppInputRouteIdentity,
 } from "./app.ts";
 export { TerminalAppFacade, createApp, createFacadeInteractionHost, runApp } from "./facade.ts";
 export type {

@@ -20,7 +20,7 @@ import {
 import { lowerSemanticTreeWithMetadata, semanticArtifactsForScene } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
-import { createActionInteractionOptions, normalizeInputBindings } from "./input-binding.ts";
+import { normalizeInputBindings } from "./input-binding.ts";
 import { createInputAttachmentManager, createInputAwareSource } from "./input-attachment.ts";
 import {
   combineInterruptCleanupFailure,
@@ -55,9 +55,9 @@ import {
 import { projectedHoverOwner } from "./hover-state.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
-import { createPublicInteraction } from "./public-interaction.ts";
 import {
   assemblePublicApp,
+  createSytuiAppInteraction,
   hasExplicitViewport,
   preparePublicRenderOptions,
   preparePublicViewport,
@@ -588,39 +588,37 @@ function createSytuiAppInternal<State>(
         measured.forViewport,
       ),
     );
-    const existingInteractionOptions = materializeInteractionOptions(options.interactionOptions);
-    const interactionOptions = createActionInteractionOptions(
-      existingInteractionOptions,
-      actions,
-      actionPolicy,
-      inputAttachments.bindings,
-      () => interactionState.current?.artifacts ?? measured.artifacts,
-      () => interactionState.current?.snapshot.focusedNodeId ?? null,
-      () => ({ signal: interactionLifecycle.signal }),
-    );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
-    const [publicInteraction, interactionSurface, suppressNativeResize] = createPublicInteraction(
-      existingInteractionOptions,
-      interactionOptions,
+    const interactionAssembly = createSytuiAppInteraction({
+      actions,
+      actionPolicy,
+      bindings: inputAttachments.bindings,
+      currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
+      currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
       dimensions,
-      configuredKeymap,
-      lifecycle.requestClose,
+      existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
+      initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
-      (columns, rows) => nativeResize?.(columns, rows),
-      () => source.invalidate?.("controller"),
+      invalidate: () => source.invalidate?.("controller"),
+      keymap: configuredKeymap,
+      lifecycle,
+      onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
-      () => source.invalidate?.("controller"),
-    );
-    interactionState.current = publicInteraction;
+    });
+    const interactionSurface = interactionAssembly.interactionSurface;
+    const interactionOptions = interactionAssembly.interactionOptions;
+    const suppressNativeResize = interactionAssembly.suppressNativeResize;
+    const setNativePointerInputAdmission = interactionAssembly.setNativePointerInputAdmission;
+    interactionState.current = interactionAssembly.publicInteraction;
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
       configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
       dimensions,
       terminalDimensions,
-      interaction: publicInteraction,
+      interaction: interactionAssembly.publicInteraction,
       interactionLifecycle,
       interactionOptions,
       interactionSurface,
@@ -640,6 +638,8 @@ function createSytuiAppInternal<State>(
       source,
       styleEnvironment: styledMouseEnvironment,
       suppressNativeResize,
+      setNativePointerInputAdmission,
+      admitHostInputEvents: interactionAssembly.admitHostInputEvents,
       textSelection,
       ownsTextSelection,
       trackedRoot,

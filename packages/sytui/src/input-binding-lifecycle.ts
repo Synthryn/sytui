@@ -29,7 +29,9 @@ function withInputBindingCleanup<State>(
     textSelection: app.textSelection,
     keymap: app.keymap,
     capabilities: app.capabilities,
-    styleEnvironment: app.styleEnvironment,
+    get styleEnvironment(): SytuiApp<State>["styleEnvironment"] {
+      return app.styleEnvironment;
+    },
     get lastError(): unknown {
       return app.lastError;
     },
