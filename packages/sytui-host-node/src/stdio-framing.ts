@@ -1,4 +1,4 @@
-import type { NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
+import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
 import {
   admittedInput,
   inputArrivalRange,
@@ -8,7 +8,6 @@ import {
   toInputRemainderValue,
   MAX_QUEUED_INPUT_BYTES,
   type InputRemainder,
-  type InputArrivalRange,
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
@@ -37,6 +36,10 @@ export class StdioInputFraming {
 
   get queueFailure(): string | null {
     return this.#queueFailure;
+  }
+
+  get inputArrivalWatermark(): bigint {
+    return this.#nextSequenceStartArrival - 1n;
   }
 
   /** Preserve a pre-open stream failure without resolving or clearing reads. */

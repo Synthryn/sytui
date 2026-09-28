@@ -50,11 +50,20 @@ export type NodeTerminalHandleCloseResult =
   | Readonly<{ readonly outcome: "closed" }>
   | Readonly<{ readonly outcome: "uncertain"; readonly reason: string }>;
 
+/** Arrival witness for bytes copied from a physical terminal read. */
+export interface InputArrivalRange {
+  readonly start: number;
+  readonly end: number;
+  readonly sequenceStartArrival: bigint;
+}
+
 export interface NodeTerminalHandle {
   open(
     plan: PlatformOpenPlan,
   ): NodeTerminalHandleOpenResult | Promise<NodeTerminalHandleOpenResult>;
   read(): NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>;
+  /** Last physical input arrival observed by a framing handle. */
+  inputArrivalWatermark?(): bigint;
   close(
     plan: PlatformTeardownPlan,
   ): NodeTerminalHandleCloseResult | Promise<NodeTerminalHandleCloseResult>;
@@ -66,7 +75,10 @@ export interface NodeTerminalHandle {
  * this boundary instead of feeding the TypeScript parser a second time.
  */
 export interface NodeTerminalNativeInputIngress {
-  readonly feedInput: (bytes: Uint8Array) => void | Promise<NodeTerminalNativeInputResult | void>;
+  readonly feedInput: (
+    bytes: Uint8Array,
+    arrivalRanges?: readonly InputArrivalRange[],
+  ) => void | Promise<NodeTerminalNativeInputResult | void>;
   /** Rust-owned parser deadline generation used to fence timeout races. */
   readonly pendingDeadline?: () => NativeInputDeadline;
   /** Advance one still-current Rust parser deadline generation. */

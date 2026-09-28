@@ -1,5 +1,6 @@
 import {
   type InputInteractionHost,
+  type InputArrivalRange,
   type NativeCommitEvidence,
   type NativeAppliedCommit,
   type NativeInteractionRouteBridge,
@@ -54,6 +55,57 @@ type NativeMouseModeLeaseOutcome =
       readonly release: () => Promise<void>;
     }>;
 const NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS = 5_000;
+const MAX_NATIVE_INPUT_OFFSET = (1n << 64n) - 1n;
+
+interface PointerArrivalGate {
+  readonly record: (bytes: Uint8Array, ranges: readonly InputArrivalRange[] | undefined) => void;
+  readonly admit: (offset: string | null | undefined) => boolean;
+}
+
+function createPointerArrivalGate(watermark: bigint | null): PointerArrivalGate {
+  const acknowledgedArrival = watermark ?? -1n;
+  let nextOffset = 0n;
+  let firstAllowedOffset: bigint | null = null;
+  let lastArrival = 0n;
+  let unknown = acknowledgedArrival < 0n;
+  return {
+    record: (bytes, ranges) => {
+      if (bytes.byteLength === 0 || unknown) return;
+      let end = 0;
+      for (const range of ranges ?? []) {
+        if (
+          range.start !== end ||
+          !Number.isSafeInteger(range.end) ||
+          range.end <= end ||
+          range.end > bytes.byteLength ||
+          range.sequenceStartArrival < lastArrival ||
+          range.sequenceStartArrival <= 0n ||
+          (firstAllowedOffset !== null && range.sequenceStartArrival <= acknowledgedArrival)
+        ) {
+          unknown = true;
+          return;
+        }
+        if (firstAllowedOffset === null && range.sequenceStartArrival > acknowledgedArrival) {
+          firstAllowedOffset = nextOffset + BigInt(range.start);
+        }
+        lastArrival = range.sequenceStartArrival;
+        end = range.end;
+      }
+      if (end !== bytes.byteLength || nextOffset + BigInt(end) > MAX_NATIVE_INPUT_OFFSET) {
+        unknown = true;
+        return;
+      }
+      nextOffset += BigInt(end);
+    },
+    admit: (offset) =>
+      !unknown &&
+      firstAllowedOffset !== null &&
+      typeof offset === "string" &&
+      /^(0|[1-9][0-9]*)$/u.test(offset) &&
+      BigInt(offset) >= firstAllowedOffset &&
+      BigInt(offset) < nextOffset,
+  };
+}
 
 interface SourceWithIdle<State> extends AppSource<State> {
   readonly whenIdle?: () => Promise<void>;
@@ -206,6 +258,7 @@ export async function startNativeFacade<State>(
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
     const hasMouseModeLease = mouseModeLease.kind === "required";
+    if (hasMouseModeLease) context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     if (mouseModeLease.kind === "not-required") {
       attachNativeInputIngress(context, inputCapabilities);
     }
@@ -227,8 +280,12 @@ export async function startNativeFacade<State>(
       if (context.isDisposed() || context.disposeRequested()) {
         throw new Error("native facade bridge was disposed during startup");
       }
+      const arrivalGate = createPointerArrivalGate(
+        context.inputIngressHost?.inputArrivalWatermark?.() ?? null,
+      );
+      context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
       context.setNativePointerInputAdmission(true);
-      attachNativeInputIngress(context, inputCapabilities);
+      attachNativeInputIngress(context, inputCapabilities, arrivalGate);
     }
     context.onNativeOutputReady?.();
     if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
@@ -283,6 +340,7 @@ function createNativeMouseModeLease<State>(
     context.setNativeMouseModeLeaseRelease(null);
   };
   const release = (): Promise<void> => {
+    context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     context.setNativePointerInputAdmission(false);
     if (restorationConfirmed || nativeMouseModeRestoreConfirmed(session)) {
       confirmRestoration();
@@ -371,10 +429,14 @@ function awaitNativeMouseModeRelease(
 function attachNativeInputIngress<State>(
   context: NativeFacadeStartContext<State>,
   inputCapabilities: ReturnType<typeof nativeSessionOptionalInputCapabilities>,
+  arrivalGate?: PointerArrivalGate,
 ): void {
   context.setRemoveInputIngress(
     context.inputIngressHost?.attachNativeInputIngress({
-      feedInput: context.nativeInputCallbacks.feedNativeInput,
+      feedInput: (bytes, ranges) => {
+        arrivalGate?.record(bytes, ranges);
+        return context.nativeInputCallbacks.feedNativeInput(bytes);
+      },
       ...(inputCapabilities.pendingInputDeadline === undefined
         ? {}
         : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),

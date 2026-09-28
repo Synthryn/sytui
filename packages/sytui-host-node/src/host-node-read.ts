@@ -42,6 +42,7 @@ import {
   mergeNativeInputResults,
   nativeEventsReceipt,
 } from "./host-node-read-receipts.ts";
+import { inputArrivalRanges } from "./stdio-utils.ts";
 
 type ReadRace =
   | Readonly<{ readonly kind: "closed" }>
@@ -462,6 +463,8 @@ export class NodeHostReader {
         const canContinue = (): boolean =>
           this.canContinueNativeInput(nativeInputIngress, ingressEpoch, ingressToken);
         if (!canContinue()) return this.inactiveInputReceipt();
+        const arrivalRanges =
+          result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
         const prepared = this.prepareNativeInput(result.input);
         try {
           const expired = nativeInputDeadlineExpired(
@@ -480,7 +483,7 @@ export class NodeHostReader {
             : undefined;
           if (!canContinue()) return this.inactiveInputReceipt();
           const nativeResult = await this.trackNativeInputAdmission(() =>
-            nativeInputIngress.feedInput(prepared.input),
+            nativeInputIngress.feedInput(prepared.input, arrivalRanges),
           );
           if (!canContinue()) return this.inactiveInputReceipt();
           refreshNativeInputDeadline(

@@ -470,6 +470,7 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
     input.emit("data", firstSource);
     input.emit("data", secondSource);
+    expect(handle.inputArrivalWatermark()).toBe(2n);
 
     const first = requireInputBytes(await handle.read());
     const second = requireInputBytes(await handle.read());

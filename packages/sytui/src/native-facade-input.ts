@@ -62,6 +62,7 @@ export interface NativeInputRouteState {
   readonly pending: PendingNativeInput | null;
   readonly inputAdmissions: NativeInputAdmission[];
   readonly consumeInterrupts: boolean;
+  readonly admitPointerRecord?: ((offset: string | null | undefined) => boolean) | null;
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly setPending: (pending: PendingNativeInput | null) => void;
 }
@@ -143,7 +144,13 @@ export async function routeNativeInputRecords(
         });
       }
       consumed.push(
-        shouldConsumeNativeRecord(state.consumeInterrupts, record, pendingAtStart, belongsToRead),
+        shouldConsumeNativeRecord(
+          state.consumeInterrupts,
+          record,
+          pendingAtStart,
+          belongsToRead,
+          state.admitPointerRecord,
+        ),
       );
       recordBelongsToRead.push(belongsToRead);
     }
@@ -184,7 +191,15 @@ function shouldConsumeNativeRecord(
   record: NativeInputRecord,
   pending: PendingNativeInput | null,
   belongsToRead: boolean,
+  admitPointerRecord: ((offset: string | null | undefined) => boolean) | null | undefined,
 ): boolean {
+  if (
+    record.event.type === "mouse" &&
+    admitPointerRecord !== null &&
+    admitPointerRecord !== undefined &&
+    !admitPointerRecord(record.inputOffset)
+  )
+    return true;
   if (consumeInterrupts && isNativeInputRecordInterrupt(record)) return true;
   return record.event.type === "resize" && (pending === null || !belongsToRead);
 }
@@ -235,7 +250,12 @@ function collectNativeInputRouteWork(
         receipt: null,
       });
     }
-    consumed.push(shouldConsumeNativeEvent(state.consumeInterrupts, event, pending, belongsToRead));
+    consumed.push(
+      (event.kind === "pointer" &&
+        state.admitPointerRecord !== null &&
+        state.admitPointerRecord !== undefined) ||
+        shouldConsumeNativeEvent(state.consumeInterrupts, event, pending, belongsToRead),
+    );
     eventBelongsToRead.push(belongsToRead);
   }
   return {
