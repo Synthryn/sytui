@@ -227,6 +227,8 @@ function nativeVectorGraphicsSession(): Readonly<{
       },
     },
     nativeVectorGraphicsEvidence: { value: () => proof },
+    setMouseModeLease: { value: () => Promise.resolve() },
+    mouseModeRestoreStatus: { value: () => "ConfirmedRestored" },
     resize: {
       value: (columns: number, rows: number) => {
         if (invalidateOnResize) proof = null;
