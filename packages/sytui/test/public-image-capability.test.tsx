@@ -4,7 +4,7 @@ import { InputParser, type NativeSessionHandle } from "@sytui/host-node";
 import { CustomPaint, clearCustomPaintReferences } from "@sytui/jsx";
 import { Sparkline } from "../../sytui-ui/src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
-import { createApp } from "../src/index.ts";
+import { createApp, type SytuiAdvancedAppOptions, type SytuiAppOptions } from "../src/index.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 
@@ -43,10 +43,11 @@ describe("public image capability", () => {
   it("keeps native image output and keyboard input without mouse lease support", async () => {
     const native = nativeVectorGraphicsSession();
     const input = new TestInput();
+    const output = new TestOutput();
     const pointerEvents: string[] = [];
     let keyEvents = 0;
     const app = createApp({
-      ...appOptions(input, new TestOutput(), { nativeSession: native.session }),
+      ...nativeAppOptions(input, output, { nativeSession: native.session }),
       interactionOptions: {
         onKey: () => {
           keyEvents += 1;
@@ -81,12 +82,13 @@ describe("public image capability", () => {
     const inputStep = app.step();
     const sgr = new TextEncoder().encode("\u001b[<0;1;1M");
     const x10 = Uint8Array.from([0x1b, 0x5b, 0x4d, 0x20, 0x23, 0x22]);
+    const focus = new TextEncoder().encode("\u001b[I\u001b[O");
     const key = new TextEncoder().encode("\u001b[A");
-    input.emit("data", Uint8Array.from([...sgr, ...x10, ...key]));
+    input.emit("data", Uint8Array.from([...sgr, ...x10, ...focus, ...key]));
     const step = await inputStep;
     expect(step.input.events).toMatchObject([
-      { type: "mouse", action: "press" },
-      { type: "mouse", action: "press" },
+      { type: "focus", focused: true },
+      { type: "focus", focused: false },
       { type: "key" },
     ]);
     expect(pointerEvents).toEqual([]);
@@ -158,6 +160,14 @@ describe("public image capability", () => {
       expect.objectContaining({ feature: "images", state: "observed", epoch: witness.epoch }),
     );
 
+    const resizeStep = app.step();
+    output.columns = 21;
+    output.rows = 5;
+    output.emit("resize");
+    await expect(resizeStep).resolves.toMatchObject({
+      input: { events: [{ type: "resize", columns: 21, rows: 5 }] },
+    });
+
     await app.close();
     expect(app.capabilities.supports("images")).toBe(false);
     expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
@@ -180,7 +190,7 @@ describe("public image capability", () => {
     });
     const pointerEvents: string[] = [];
     const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+      ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
       interactionOptions: {
         onMouse: (event) => {
           pointerEvents.push(event.action);
@@ -251,14 +261,14 @@ describe("public image capability", () => {
     });
     const pointerEvents: string[] = [];
     const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput(), {
+      ...nativeAppOptions(new TestInput(), new TestOutput(), {
         nativeSession: native.session,
         environment: {
           capabilities: { mouse: false },
           inputIsTTY: true,
           noColor: false,
           outputIsTTY: true,
-          platform: "linux",
+          platform: process.platform,
           rawModeAvailable: true,
           term: "xterm-256color",
         },
@@ -293,7 +303,7 @@ describe("public image capability", () => {
   it("releases an acknowledged mouse lease while image proof is active", async () => {
     const native = nativeVectorGraphicsSession(true);
     const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+      ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
     });
     cleanups.push(async () => {
       try {
@@ -313,7 +323,7 @@ describe("public image capability", () => {
     const unknown = new FramedFakeNativeSession();
     registerLoadedNativeSession(unknown);
     const unknownApp = createApp({
-      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: unknown }),
+      ...nativeAppOptions(new TestInput(), new TestOutput(), { nativeSession: unknown }),
     });
     cleanups.push(async () => {
       try {
@@ -334,7 +344,7 @@ describe("public image capability", () => {
         inputIsTTY: true,
         noColor: false,
         outputIsTTY: true,
-        platform: "linux",
+        platform: process.platform,
         rawModeAvailable: true,
         route: "ssh" as const,
         term: "xterm-256color",
@@ -343,14 +353,14 @@ describe("public image capability", () => {
         inputIsTTY: true,
         noColor: true,
         outputIsTTY: true,
-        platform: "linux",
+        platform: process.platform,
         rawModeAvailable: true,
         term: "xterm-256color",
       },
     ]) {
       const native = nativeVectorGraphicsSession();
       const app = createApp({
-        ...appOptions(new TestInput(), new TestOutput(), {
+        ...nativeAppOptions(new TestInput(), new TestOutput(), {
           environment,
           nativeSession: native.session,
         }),
@@ -390,9 +400,9 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   Object.defineProperties(session, {
     terminalObservation: {
       value: () => ({
-        route: "kitty",
-        columns: 80,
-        rows: 24,
+        route: process.platform === "win32" ? "windows" : "posix",
+        columns: 20,
+        rows: 4,
         colorDepth: "truecolor",
         inputIsTerminal: true,
         outputIsTerminal: true,
@@ -452,6 +462,27 @@ function nativeGraphicsProof(
     nativeRouteGeneration: "native-graphics-1",
     resizeGeneration,
   };
+}
+
+function nativeAppOptions(
+  input: TestInput,
+  output: TestOutput,
+  options: Partial<SytuiAdvancedAppOptions> = {},
+): SytuiAppOptions<Readonly<{ readonly label: string }>> {
+  return appOptions(input, output, {
+    ...options,
+    remote: options.remote ?? false,
+    environment: {
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: process.platform,
+      route: "direct",
+      rawModeAvailable: true,
+      term: "xterm-256color",
+      ...options.environment,
+    },
+  });
 }
 
 function requireWitness(witness: NativeVectorGraphicsWitness | null): NativeVectorGraphicsWitness {

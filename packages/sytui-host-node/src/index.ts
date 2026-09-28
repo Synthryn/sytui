@@ -249,6 +249,8 @@ export type {
   TerminalAppSnapshot,
   TerminalAppState,
   TerminalAppStepReceipt,
+  TerminalAppInputAdmissionPolicy,
+  TerminalAppInputRouteIdentity,
 } from "./app.ts";
 export { TerminalAppFacade, createApp, createFacadeInteractionHost, runApp } from "./facade.ts";
 export type {

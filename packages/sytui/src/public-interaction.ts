@@ -4,6 +4,8 @@ import {
   type InputInteractionHostOptions,
   type InputInteractionReceipt,
   type InputParserEvent,
+  type TerminalAppInputAdmissionPolicy,
+  type TerminalAppInputRouteIdentity,
   type TerminalDimensions,
 } from "@sytui/host-node";
 import type { SytuiRunSignal } from "./facade-types.ts";
@@ -40,7 +42,8 @@ export function createPublicInteraction(
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
   (operation: () => Promise<void>) => Promise<void>,
-  (admitted: boolean) => void,
+  (admitted: boolean, blockedRoute?: TerminalAppInputRouteIdentity | null) => void,
+  TerminalAppInputAdmissionPolicy,
 ] {
   let nativeResizeSuppressed = 0;
   let seedingViewport = true;
@@ -114,9 +117,15 @@ export function createPublicInteraction(
     dimensions,
   );
   let pointerInputAdmitted = initiallyAdmitted;
-  const setPointerInputAdmission = (admitted: boolean): void => {
+  let blockedHostPointerRoute: TerminalAppInputRouteIdentity | null = null;
+  const setPointerInputAdmission = (
+    admitted: boolean,
+    blockedRoute: TerminalAppInputRouteIdentity | null = null,
+  ): void => {
     pointerInputAdmitted = admitted;
+    blockedHostPointerRoute = blockedRoute;
   };
+  const admitHostInput = createHostInputAdmission(() => blockedHostPointerRoute);
   gatePointerInput(interaction, () => pointerInputAdmitted);
   seedingViewport = false;
   const surface = createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle);
@@ -132,10 +141,31 @@ export function createPublicInteraction(
       }
     },
     setPointerInputAdmission,
+    admitHostInput,
   ]);
 }
 
 type InteractionDispatchResult = ReturnType<InputInteractionHost["dispatch"]>;
+
+function createHostInputAdmission(
+  blockedRoute: () => TerminalAppInputRouteIdentity | null,
+): TerminalAppInputAdmissionPolicy {
+  return (events, route) => {
+    const blocked = blockedRoute();
+    if (
+      blocked === null ||
+      blocked.route !== route.route ||
+      blocked.routeGeneration !== route.routeGeneration ||
+      blocked.epoch !== route.epoch
+    ) {
+      return events;
+    }
+    const admitted = events.filter(
+      (event) => event.type !== "mouse" || event.routeGeneration !== blocked.routeGeneration,
+    );
+    return admitted.length === events.length ? events : Object.freeze(admitted);
+  };
+}
 
 /** Filter mouse events at this app's host/native dispatch handoff. */
 function gatePointerInput(interaction: InputInteractionHost, admitted: () => boolean): void {
