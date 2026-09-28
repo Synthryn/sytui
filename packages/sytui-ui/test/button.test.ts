@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { createStyleStateSnapshot } from "@sytui/core";
-import { createActionRegistry, type UIElement } from "@sytui/jsx";
+import { createActionRegistry, View, type UIElement } from "@sytui/jsx";
+import { createComponentTestRenderer } from "@sytui/testing";
 import { Button, Text } from "../src/index.ts";
 import {
   dispatchPair,
@@ -42,6 +43,89 @@ function paintStyle(
 }
 
 describe("@sytui/ui Button", () => {
+  it.each([120, 40, 20])(
+    "uses className width for layout and pointer targeting at %i columns",
+    async (columns) => {
+      const activations: string[] = [];
+      const button = Button({
+        id: "save",
+        className: "w-8",
+        label: "Save",
+        commandId: "document.save",
+        children: Text({ text: "Save" }),
+      });
+      const renderer = createComponentTestRenderer(
+        View({
+          style: { layout: { direction: "row", width: { kind: "fraction", weight: 1 } } },
+          children: [Text({ text: "x" }), button],
+        }),
+        {
+          actions: { "document.save": () => undefined },
+          onCommand: ({ commandId, inputRoute }) => activations.push(`${commandId}:${inputRoute}`),
+          viewport: { columns, rows: 2 },
+        },
+      );
+
+      try {
+        const node = nodeForCommand(renderer.scene, "document.save");
+        expect(node.style.layout.width).toEqual({ kind: "cells", value: 8 });
+        const placement = renderer.output.rendered.layout.placements.find(
+          (candidate) => candidate.id === node.id,
+        );
+        expect(placement?.rect.width).toBe(8);
+
+        const target = renderer.native.geometry?.hitRegions.find(
+          (region) => region.target.node === node.id,
+        );
+        expect(target?.rect.width).toBe(8);
+        const semanticHitRegion = renderer.output.interaction.hitRegions.find(
+          (region) => region.targetId === BigInt(node.id),
+        );
+        expect(semanticHitRegion?.rect.width).toBe(8);
+        const semanticTarget = renderer.screen.getByRole("button", { name: "Save" });
+        expect(semanticTarget.node?.bounds?.width).toBe(8);
+        expect(await renderer.user.keyboard("Tab")).toMatchObject({ ok: true });
+        expect(renderer.semantic.focusedNodeId).toBe(node.id);
+        expect(await renderer.user.keyboard("Enter")).toMatchObject({ ok: true });
+        expect(await renderer.user.clickTarget(semanticTarget)).toMatchObject({
+          ok: true,
+        });
+        expect(activations).toEqual(["document.save:keyboard", "document.save:pointer"]);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
+
+  it.each([120, 40, 20])("keeps the default Button stretched at %i columns", (columns) => {
+    const rendered = renderButton(Button({ label: "Run" }), columns);
+    const node = nodeForCommand(rendered.scene, "button.activate");
+    const placement = rendered.result.layout.placements.find(
+      (candidate) => candidate.id === node.id,
+    );
+
+    expect(node.style.layout.width).toEqual({ kind: "fraction", weight: 1 });
+    expect(placement?.rect.width).toBe(columns);
+  });
+
+  it("keeps an explicit typed width ahead of className width", () => {
+    const rendered = renderButton(
+      Button({
+        label: "Run",
+        className: "w-8",
+        style: { layout: { width: { kind: "cells", value: 4 } } },
+      }),
+      40,
+    );
+    const node = nodeForCommand(rendered.scene, "button.activate");
+    const placement = rendered.result.layout.placements.find(
+      (candidate) => candidate.id === node.id,
+    );
+
+    expect(node.style.layout.width).toEqual({ kind: "cells", value: 4 });
+    expect(placement?.rect.width).toBe(4);
+  });
+
   it("pairs Enter and Space with primary-pointer activation", async () => {
     const button = Button({ id: "save", label: "Save", commandId: "document.save" });
 

@@ -77,11 +77,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
       ),
       label: safeLabel,
       style: mergeInteraction(
-        mergeLayout(rootStyle, {
-          direction: rootStyle?.layout?.direction ?? "row",
-          width: rootStyle?.layout?.width ?? fraction(1),
-          overflow: rootStyle?.layout?.overflow ?? "clip",
-        }),
+        buttonLayoutStyle(rootStyle, sourceClassName, partStyles?.root?.className),
         { disabled: unavailable, focusable: rootStyle?.interaction?.focusable ?? true },
       ),
       semantics: withRole(withDisabled(rest.semantics, unavailable), role, safeLabel),
@@ -131,6 +127,24 @@ function appendPartUtilities(
       className,
     ],
   };
+}
+
+function hasWidthUtilityClass(className: string | undefined): boolean {
+  return className?.split(/\s+/u).some((utility) => /^(?:w|width|size)-/u.test(utility)) ?? false;
+}
+
+function buttonLayoutStyle(
+  style: UICommonProps["style"] | undefined,
+  className: UICommonProps["className"] | undefined,
+  rootClassName: UICommonProps["className"] | undefined,
+): UICommonProps["style"] {
+  const hasClassNameWidth = hasWidthUtilityClass(className) || hasWidthUtilityClass(rootClassName);
+  const width = style?.layout?.width ?? (hasClassNameWidth ? undefined : fraction(1));
+  return mergeLayout(style, {
+    direction: style?.layout?.direction ?? "row",
+    ...(width === undefined ? {} : { width }),
+    overflow: style?.layout?.overflow ?? "clip",
+  });
 }
 
 export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElement => {
