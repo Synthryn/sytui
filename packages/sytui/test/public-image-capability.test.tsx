@@ -126,12 +126,30 @@ describe("public image capability", () => {
     );
 
     await app.close();
-    expect(native.mouseLeaseOperations()).toEqual(["acquire", "release"]);
     expect(app.capabilities.supports("images")).toBe(false);
     expect(app.capabilities.get("images")).toMatchObject({ state: "unknown", source: "probe" });
     expect(app.capabilities.snapshot.records).toContainEqual(
       expect.objectContaining({ feature: "images", state: "unknown" }),
     );
+  });
+
+  it("releases an acknowledged mouse lease while image proof is active", async () => {
+    const native = nativeVectorGraphicsSession(true);
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), { nativeSession: native.session }),
+    });
+    cleanups.push(async () => {
+      try {
+        await app.close();
+      } finally {
+        native.session.dispose();
+      }
+    });
+
+    await app.start();
+    expect(app.capabilities.supports("images")).toBe(true);
+    await app.close();
+    expect(native.mouseLeaseOperations()).toEqual(["acquire", "release"]);
   });
 
   it("fails closed for missing proof, SSH, and NO_COLOR", async () => {
@@ -197,7 +215,7 @@ describe("public image capability", () => {
   });
 });
 
-function nativeVectorGraphicsSession(): Readonly<{
+function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   readonly session: FramedFakeNativeSession;
   readonly witness: () => NativeVectorGraphicsWitness | null;
   readonly proofFor: typeof nativeGraphicsProof;
@@ -232,14 +250,19 @@ function nativeVectorGraphicsSession(): Readonly<{
       },
     },
     nativeVectorGraphicsEvidence: { value: () => proof },
-    setMouseModeLease: {
-      value: (request: { readonly operation: "acquire" | "release" }) => {
-        mouseLeases.push(request.operation);
-        mouseRestoreStatus = request.operation === "release" ? "ConfirmedRestored" : "Unknown";
-        return Promise.resolve();
-      },
-    },
-    mouseModeRestoreStatus: { value: () => mouseRestoreStatus },
+    ...(withMouseLease
+      ? {
+          setMouseModeLease: {
+            value: (request: { readonly operation: "acquire" | "release" }) => {
+              mouseLeases.push(request.operation);
+              mouseRestoreStatus =
+                request.operation === "release" ? "ConfirmedRestored" : "Unknown";
+              return Promise.resolve();
+            },
+          },
+          mouseModeRestoreStatus: { value: () => mouseRestoreStatus },
+        }
+      : {}),
     resize: {
       value: (columns: number, rows: number) => {
         if (invalidateOnResize) proof = null;
