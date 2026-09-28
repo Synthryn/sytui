@@ -11,7 +11,7 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement, IncrementalComponentReconciler } from "@sytui/jsx";
 
@@ -87,7 +87,7 @@ function main() {
   const pythonBuild = buildPython(python, cargoTarget, runDirectory, cargoEnvironment);
   const cabiBuild = buildCabi(cargo, cargoTarget, runDirectory, cargoEnvironment);
   const goBinary = join(runDirectory, "go-benchmark");
-  const goBuild = buildGo(go, goBinary, runDirectory);
+  const goBuild = buildGo(go, goBinary, runDirectory, cabiBuild.artifact);
   const rust = buildRust(cargo, cargoTarget, runDirectory, cargoEnvironment);
 
   const coldOperations = expectedOperations(
@@ -141,33 +141,17 @@ function main() {
     warmSamples,
     pythonEnvironment,
   );
-  const goEnvironment = {
-    SYTUI_CABI_ARTIFACT: cabiBuild.artifact,
-    DYLD_LIBRARY_PATH: "",
-    DYLD_INSERT_LIBRARIES: "",
-  };
-  const goCold = runWorker(
-    "go",
-    goBinary,
-    ["--cold", batchPath],
-    ROOT,
-    runDirectory,
-    1,
+  const { cold: goCold, warm: goWarm } = runGoWorkers({
+    binary: goBinary,
+    batchPath,
+    directory: runDirectory,
+    iterations,
+    cabi: cabiBuild,
     coldOperations,
     coldSamples,
-    goEnvironment,
-  );
-  const goWarm = runWorker(
-    "go",
-    goBinary,
-    ["--warm", batchPath],
-    ROOT,
-    runDirectory,
-    iterations,
     warmOperations,
     warmSamples,
-    goEnvironment,
-  );
+  });
   const rustCold = runRustWorker(
     rust.artifact,
     "--cold",
@@ -190,8 +174,6 @@ function main() {
   assertWorkerArtifact(nodeWarm, nodeBuild.artifact, "Node-API");
   assertWorkerArtifact(pythonCold, pythonBuild.extension, "Python wheel", "nativePath");
   assertWorkerArtifact(pythonWarm, pythonBuild.extension, "Python wheel", "nativePath");
-  assertWorkerArtifact(goCold, cabiBuild.artifact, "Go C ABI");
-  assertWorkerArtifact(goWarm, cabiBuild.artifact, "Go C ABI");
 
   const results = {
     rust: workerResult(rustCold, rustWarm, rust.version, rust.artifact, rust.buildMs),
@@ -213,12 +195,10 @@ function main() {
   };
   for (const language of ["node", "python", "go"]) {
     const result = results[language];
-    for (const phase of ["cold", "warm"]) {
-      result[phase].ratioToRust = {
-        p50: result[phase].p50Ns / results.rust[phase].p50Ns,
-        p95: result[phase].p95Ns / results.rust[phase].p95Ns,
-      };
-    }
+    result.warm.ratioToRust = {
+      p50: result.warm.p50Ns / results.rust.warm.p50Ns,
+      p95: result.warm.p95Ns / results.rust.warm.p95Ns,
+    };
   }
   const sourceRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
   const report = {
@@ -237,7 +217,7 @@ function main() {
       pythonWheel: { path: pythonBuild.wheel, sha256: hashFile(pythonBuild.wheel) },
       pythonExtension: { path: pythonBuild.extension, sha256: hashFile(pythonBuild.extension) },
       go: results.go.artifact,
-      goCAbi: { path: cabiBuild.artifact, sha256: hashFile(cabiBuild.artifact) },
+      goCAbi: { path: cabiBuild.artifact, sha256: cabiBuild.sha256 },
     },
     batchParity: {
       status: "exact",
@@ -251,7 +231,7 @@ function main() {
       node: "Cargo release",
       python: "Cargo release wheel",
       go: "Go default optimized build",
-      goCAbi: "Cargo release; copied to the cgo link path",
+      goCAbi: "Cargo release; isolated per-run link and load path",
     },
     iterations,
     rawResultsPath: runDirectory,
@@ -271,7 +251,8 @@ function main() {
       wireDecode: "binding conversion and Rust protocol decode remain timed",
       coldProcess:
         "reported separately; includes startup, runtime/session creation, scene mount, canonical mutation update, and teardown, not import-only time",
-      ratio: "raw binding/Rust latency ratios only; no pass threshold or product SLA",
+      ratio:
+        "raw warm binding/Rust p50/p95 ratios only; cold is one observation per adapter, with no cold quantiles or ratios",
     },
     results,
   };
@@ -527,17 +508,15 @@ function buildCabi(cargo, cargoTarget, directory, environment) {
   );
   const libraryName = process.platform === "darwin" ? "libsytui_cabi.dylib" : "libsytui_cabi.so";
   const source = join(cargoTarget, "release", libraryName);
-  const artifact = join(ROOT, "target/debug", libraryName);
-  mkdirSync(join(ROOT, "target/debug"), { recursive: true });
+  const artifactDirectory = join(directory, "cabi");
+  mkdirSync(artifactDirectory, { recursive: true });
+  const artifact = join(artifactDirectory, libraryName);
   copyFileSync(source, artifact);
-  writeFileSync(
-    join(directory, "cabi-artifact.json"),
-    JSON.stringify({ path: artifact, sha256: hashFile(artifact) }, null, 2) + "\n",
-  );
-  return { artifact };
+  return { artifact, sha256: hashFile(artifact) };
 }
 
-function buildGo(go, binary, directory) {
+function buildGo(go, binary, directory, cabiArtifact) {
+  const cabiDirectory = dirname(cabiArtifact);
   const start = process.hrtime();
   const result = capture(
     go,
@@ -551,6 +530,7 @@ function buildGo(go, binary, directory) {
     join(ROOT, "bindings/go"),
     {
       CARGO_NET_OFFLINE: "true",
+      CGO_LDFLAGS: `-L${cabiDirectory} -Wl,-rpath,${cabiDirectory}`,
       GOPROXY: "off",
       GOSUMDB: "off",
       GOTOOLCHAIN: "local",
@@ -561,6 +541,95 @@ function buildGo(go, binary, directory) {
   if (result.status !== 0)
     throw new Error("Go benchmark build failed: " + result.stderr.trim().slice(0, 400));
   return { version: commandOutput(go, ["version"], ROOT), artifact: binary, buildMs };
+}
+
+function runGoWorkers({
+  binary,
+  batchPath,
+  directory,
+  iterations,
+  cabi,
+  coldOperations,
+  coldSamples,
+  warmOperations,
+  warmSamples,
+}) {
+  const environment = {
+    SYTUI_CABI_ARTIFACT: cabi.artifact,
+    DYLD_LIBRARY_PATH: dirname(cabi.artifact),
+    DYLD_INSERT_LIBRARIES: "",
+  };
+  verifyGoArtifactLoad(
+    binary,
+    batchPath,
+    directory,
+    cabi,
+    environment,
+    coldOperations,
+    coldSamples,
+  );
+  assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
+  const cold = runWorker(
+    "go",
+    binary,
+    ["--cold", batchPath],
+    ROOT,
+    directory,
+    1,
+    coldOperations,
+    coldSamples,
+    environment,
+  );
+  assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
+  const warm = runWorker(
+    "go",
+    binary,
+    ["--warm", batchPath],
+    ROOT,
+    directory,
+    iterations,
+    warmOperations,
+    warmSamples,
+    environment,
+  );
+  assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
+  assertWorkerArtifact(cold, cabi.artifact, "Go C ABI");
+  assertWorkerArtifact(warm, cabi.artifact, "Go C ABI");
+  return { cold, warm };
+}
+
+function verifyGoArtifactLoad(
+  binary,
+  batchPath,
+  directory,
+  cabi,
+  environment,
+  operations,
+  samples,
+) {
+  assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
+  const run = timed(
+    binary,
+    ["--cold", batchPath],
+    ROOT,
+    { ...environment, DYLD_PRINT_LIBRARIES: "1" },
+    COLD_TIMEOUT_MS,
+  );
+  if (run.status !== 0) throw new Error(`Go C ABI load probe failed (${run.status})`);
+  const value = JSON.parse(run.stdout);
+  validateWorkerOutput(value, "go", operations, samples);
+  assertWorkerArtifact({ value }, cabi.artifact, "Go C ABI load probe");
+  const loadedPath = run.stderr
+    .split(/\r?\n/u)
+    .map((line) => line.trim())
+    .find((line) => line.endsWith(cabi.artifact));
+  if (loadedPath === undefined) throw new Error("Go did not load the isolated C ABI artifact");
+  assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
+  writeFileSync(
+    join(directory, "go-load-probe.json"),
+    JSON.stringify({ path: cabi.artifact, sha256: cabi.sha256, loaded: loadedPath }, null, 2) +
+      "\n",
+  );
 }
 
 function buildRust(cargo, cargoTarget, directory, environment) {
@@ -604,11 +673,20 @@ function buildRust(cargo, cargoTarget, directory, environment) {
 
 function workerResult(cold, warm, version = null, artifact = null, buildMs = null) {
   const artifactPath = artifact ?? warm.value.artifactPath ?? warm.value.modulePath ?? null;
+  const observation = cold.value.samples[0];
+  if (observation === undefined || cold.value.samples.length !== 1) {
+    throw new Error("cold run must contain exactly one commit observation");
+  }
   return {
     version: version ?? warm.value.version,
     artifact: artifactPath === null ? null : { path: artifactPath, sha256: hashFile(artifactPath) },
     buildMs,
-    cold: { processWallMs: cold.wallMs, ...summarizeSamples(cold.value.samples) },
+    cold: {
+      processWallMs: cold.wallMs,
+      observationNs: observation.elapsedNs,
+      wireBytes: observation.wireBytes,
+      sampleCount: 1,
+    },
     warm: summarizeSamples(warm.value.samples),
   };
 }
@@ -618,6 +696,10 @@ function assertWorkerArtifact(worker, artifactPath, label, field = "artifactPath
   if (typeof reportedPath !== "string" || resolve(reportedPath) !== resolve(artifactPath)) {
     throw new Error(`${label} worker did not load the artifact built for this run`);
   }
+}
+
+function assertFileSha256(path, expected, label) {
+  if (hashFile(path) !== expected) throw new Error(`${label} changed during the benchmark`);
 }
 
 function timed(command, args, cwd, env, timeout) {
