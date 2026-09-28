@@ -35,7 +35,7 @@ pub(in crate::session) fn frame_options(
     let cursor = if headless {
         mode_cursor.unwrap_or(false) && snapshot_cursor.unwrap_or(true)
     } else {
-        terminal_capabilities.cursor
+        (terminal_capabilities.cursor || terminal.has_current_physical_graphics_evidence())
             && mode_cursor.unwrap_or(true)
             && snapshot_cursor.unwrap_or(true)
     };

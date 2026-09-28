@@ -27,6 +27,11 @@ pub(super) struct KittyGraphicsCleanup {
 }
 
 impl NativeTerminal {
+    pub(crate) fn has_current_physical_graphics_evidence(&self) -> bool {
+        matches!(self.backend, NativeTerminalBackend::Physical { .. })
+            && self.trusted_graphics_evidence().is_some()
+    }
+
     /// Return graphics evidence captured by the native terminal probe path.
     ///
     /// The host context may carry advisory capability metadata, but it never
