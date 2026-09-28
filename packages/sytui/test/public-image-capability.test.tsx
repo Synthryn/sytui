@@ -4,6 +4,10 @@ import { InputParser, type NativeSessionHandle } from "@sytui/host-node";
 import { CustomPaint, clearCustomPaintReferences } from "@sytui/jsx";
 import { Sparkline } from "../../sytui-ui/src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import {
+  createHostInputAdmission,
+  type PublicNativePointerAdmission,
+} from "../src/public-interaction.ts";
 import { createApp, type SytuiAdvancedAppOptions, type SytuiAppOptions } from "../src/index.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
@@ -38,6 +42,38 @@ describe("public image capability", () => {
     await Promise.all(cleanups.splice(0).map((cleanup) => cleanup()));
     clearCustomPaintReferences();
     vi.unstubAllEnvs();
+  });
+
+  it("keeps unacknowledged pointers fenced across route changes and rejects stale generations", () => {
+    const firstRoute = { route: "posix", routeGeneration: "1", epoch: "0" } as const;
+    const nextRoute = { route: "posix", routeGeneration: "2", epoch: "1" } as const;
+    let admission: PublicNativePointerAdmission = {
+      owner: "native",
+      lease: "unacknowledged",
+      route: firstRoute,
+    };
+    const filter = createHostInputAdmission(() => admission);
+    const staleEvents = new InputParser({ routeGeneration: "1" }).feed("\u001b[<0;1;1M\u001b[A", {
+      atMs: 1,
+    });
+    const currentEvents = new InputParser({ routeGeneration: "2" }).feed("\u001b[<0;1;1M\u001b[A", {
+      atMs: 1,
+    });
+
+    expect(filter(staleEvents, nextRoute)).toMatchObject([{ type: "key" }]);
+    expect(filter(currentEvents, nextRoute)).toMatchObject([{ type: "key" }]);
+    admission = { ...admission, lease: "acknowledged" };
+    expect(filter(currentEvents, nextRoute)).toMatchObject([{ type: "key" }]);
+    admission = { ...admission, route: nextRoute };
+    expect(filter(currentEvents, nextRoute)).toMatchObject([
+      { type: "mouse", action: "press" },
+      { type: "key" },
+    ]);
+    admission = { owner: "host", lease: "not-required", route: nextRoute };
+    expect(filter(currentEvents, nextRoute)).toMatchObject([
+      { type: "mouse", action: "press" },
+      { type: "key" },
+    ]);
   });
 
   it("keeps native image output and keyboard input without mouse lease support", async () => {

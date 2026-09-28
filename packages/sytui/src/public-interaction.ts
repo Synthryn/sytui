@@ -25,6 +25,12 @@ type CustomInteractionHandlers = Readonly<{
   readonly onMouseAsync?: unknown;
 }>;
 
+export type PublicNativePointerAdmission = Readonly<{
+  readonly owner: "host" | "native";
+  readonly lease: "acknowledged" | "not-required" | "unacknowledged";
+  readonly route: TerminalAppInputRouteIdentity;
+}>;
+
 export function createPublicInteraction(
   existingInteractionOptions: InputInteractionHostOptions | undefined,
   interactionOptions: ReturnType<typeof createActionInteractionOptions>,
@@ -42,7 +48,7 @@ export function createPublicInteraction(
   ReturnType<typeof createFacadeInteractionHost>,
   ReturnType<typeof createSytuiInteractionSurface>,
   (operation: () => Promise<void>) => Promise<void>,
-  (admitted: boolean, blockedRoute?: TerminalAppInputRouteIdentity | null) => void,
+  (admitted: boolean, admission?: PublicNativePointerAdmission | null) => void,
   TerminalAppInputAdmissionPolicy,
 ] {
   let nativeResizeSuppressed = 0;
@@ -117,15 +123,15 @@ export function createPublicInteraction(
     dimensions,
   );
   let pointerInputAdmitted = initiallyAdmitted;
-  let blockedHostPointerRoute: TerminalAppInputRouteIdentity | null = null;
+  let nativePointerAdmission: PublicNativePointerAdmission | null = null;
   const setPointerInputAdmission = (
     admitted: boolean,
-    blockedRoute: TerminalAppInputRouteIdentity | null = null,
+    admission: PublicNativePointerAdmission | null = null,
   ): void => {
     pointerInputAdmitted = admitted;
-    blockedHostPointerRoute = blockedRoute;
+    nativePointerAdmission = admission;
   };
-  const admitHostInput = createHostInputAdmission(() => blockedHostPointerRoute);
+  const admitHostInput = createHostInputAdmission(() => nativePointerAdmission);
   gatePointerInput(interaction, () => pointerInputAdmitted);
   seedingViewport = false;
   const surface = createSytuiInteractionSurface(interaction, onInterrupt, interactionLifecycle);
@@ -147,24 +153,32 @@ export function createPublicInteraction(
 
 type InteractionDispatchResult = ReturnType<InputInteractionHost["dispatch"]>;
 
-function createHostInputAdmission(
-  blockedRoute: () => TerminalAppInputRouteIdentity | null,
+export function createHostInputAdmission(
+  admissionState: () => PublicNativePointerAdmission | null,
 ): TerminalAppInputAdmissionPolicy {
   return (events, route) => {
-    const blocked = blockedRoute();
-    if (
-      blocked === null ||
-      blocked.route !== route.route ||
-      blocked.routeGeneration !== route.routeGeneration ||
-      blocked.epoch !== route.epoch
-    ) {
-      return events;
-    }
-    const admitted = events.filter(
-      (event) => event.type !== "mouse" || event.routeGeneration !== blocked.routeGeneration,
-    );
+    const admission = admissionState();
+    const admitted = events.filter((event) => {
+      if (event.type !== "mouse") return true;
+      if (event.routeGeneration !== route.routeGeneration) return false;
+      if (admission === null || admission.owner === "host") return true;
+      if (admission.lease === "unacknowledged") return false;
+      // A native worker ACK cannot carry across a route or capability epoch change.
+      return admission.lease !== "acknowledged" || sameInputRoute(admission.route, route);
+    });
     return admitted.length === events.length ? events : Object.freeze(admitted);
   };
+}
+
+function sameInputRoute(
+  left: TerminalAppInputRouteIdentity,
+  right: TerminalAppInputRouteIdentity,
+): boolean {
+  return (
+    left.route === right.route &&
+    left.routeGeneration === right.routeGeneration &&
+    left.epoch === right.epoch
+  );
 }
 
 /** Filter mouse events at this app's host/native dispatch handoff. */

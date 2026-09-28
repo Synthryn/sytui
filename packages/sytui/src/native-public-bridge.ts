@@ -11,7 +11,6 @@ import {
   type NodeTerminalApp,
   type NodeTerminalOutputOwnership,
   type TerminalDimensions,
-  type TerminalAppInputRouteIdentity,
 } from "@sytui/host-node";
 import {
   attachNativeFacade,
@@ -24,6 +23,7 @@ import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
+import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -234,7 +234,7 @@ export function createPublicNativeBridge<State>(
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
   updateNativePointerInputAdmission: (
     admitted: boolean,
-    blockedRoute?: TerminalAppInputRouteIdentity | null,
+    admission?: PublicNativePointerAdmission | null,
   ) => void,
   consumeInterrupts: boolean,
   theme: PublicTypes.SytuiTheme | undefined,
@@ -295,6 +295,7 @@ export function createPublicNativeBridge<State>(
     setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
       setNativePointerAdmissionForCurrentRoute(
         assembled,
+        nativeSession.terminalOwnership,
         updateNativePointerInputAdmission,
         admitted,
         suppressHostParsedPointers,
@@ -432,7 +433,7 @@ export interface PublicNativeAppOptions<State> {
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
   readonly setNativePointerInputAdmission: (
     admitted: boolean,
-    blockedRoute?: TerminalAppInputRouteIdentity | null,
+    admission?: PublicNativePointerAdmission | null,
   ) => void;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
@@ -444,21 +445,25 @@ export interface PublicNativeAppOptions<State> {
 
 function setNativePointerAdmissionForCurrentRoute<State>(
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
-  update: (admitted: boolean, blockedRoute?: TerminalAppInputRouteIdentity | null) => void,
+  owner: NodeTerminalOutputOwnership,
+  update: (admitted: boolean, admission?: PublicNativePointerAdmission | null) => void,
   admitted: boolean,
   suppressHostParsedPointers: boolean,
 ): void {
   const snapshot = assembled.capabilities.snapshot;
-  update(
-    admitted,
-    suppressHostParsedPointers
-      ? {
-          route: snapshot.route,
-          routeGeneration: snapshot.routeGeneration,
-          epoch: snapshot.epoch,
-        }
-      : null,
-  );
+  update(admitted, {
+    owner,
+    lease: suppressHostParsedPointers
+      ? "unacknowledged"
+      : owner === "native" && admitted
+        ? "acknowledged"
+        : "not-required",
+    route: {
+      route: snapshot.route,
+      routeGeneration: snapshot.routeGeneration,
+      epoch: snapshot.epoch,
+    },
+  });
 }
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
