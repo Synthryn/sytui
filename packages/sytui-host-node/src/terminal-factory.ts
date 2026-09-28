@@ -222,7 +222,10 @@ function resolveHostEnvironment(
     const configuredRoute = environment?.route;
     const configuredColorTerm = environment?.colorTerm;
     const configuredTerm = environment?.term;
+    const configuredDimensions = environment?.dimensions;
+    const configuredRemote = environment?.remote;
     const configuredNativeObservation = environment?.nativeObservation;
+    const dimensions = parseTerminalDimensions(configuredDimensions);
     if (
       !isValidHostEnvironmentConfiguration(
         configuredInputIsTTY,
@@ -231,6 +234,8 @@ function resolveHostEnvironment(
         configuredRoute,
         configuredColorTerm,
         configuredTerm,
+        configuredDimensions,
+        configuredRemote,
         configuredNativeObservation,
       )
     ) {
@@ -249,9 +254,11 @@ function resolveHostEnvironment(
       ...(environment?.capabilities === undefined
         ? {}
         : { capabilities: environment.capabilities }),
-      ...(environment?.nativeObservation === undefined
+      ...(dimensions === null ? {} : { dimensions }),
+      ...(configuredNativeObservation === undefined
         ? {}
-        : { nativeObservation: environment.nativeObservation }),
+        : { nativeObservation: configuredNativeObservation }),
+      ...(configuredRemote === undefined ? {} : { remote: configuredRemote }),
       ...(configuredTerm === undefined && ambient.term === undefined
         ? {}
         : { term: configuredTerm ?? ambient.term }),
@@ -268,6 +275,8 @@ function isValidHostEnvironmentConfiguration(
   route: unknown,
   colorTerm: unknown,
   term: unknown,
+  dimensions: unknown,
+  remote: unknown,
   nativeObservation: unknown,
 ): boolean {
   return (
@@ -277,6 +286,8 @@ function isValidHostEnvironmentConfiguration(
     (route === undefined || isPlatformRouteHint(route)) &&
     (colorTerm === undefined || (typeof colorTerm === "string" && colorTerm.length > 0)) &&
     (term === undefined || (typeof term === "string" && term.length > 0)) &&
+    (dimensions === undefined || parseTerminalDimensions(dimensions) !== null) &&
+    isOptionalBoolean(remote) &&
     (nativeObservation === undefined || isNativeTerminalObservation(nativeObservation))
   );
 }
