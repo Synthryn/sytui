@@ -1,0 +1,110 @@
+{
+  "schema": "sytui.dense-community-fixture",
+  "id": "dense-community-feed",
+  "revision": 1,
+  "viewports": {
+    "widths": [20, 40, 80, 120],
+    "rows": 24,
+    "compactWidth": 20
+  },
+  "bounds": {
+    "maxCommits": 7,
+    "maxDurationMs": 30000,
+    "maxMutationBytesPerCommit": 64000,
+    "maxNodesPerScene": 64,
+    "maxOperationsPerCommit": 1024,
+    "maxTotalMutationBytes": 128000,
+    "maxTotalNodes": 512
+  },
+  "steps": [
+    { "name": "mount", "columns": 80, "offsetRow": 0, "updated": false },
+    { "name": "update", "columns": 80, "offsetRow": 0, "updated": true },
+    { "name": "scroll", "columns": 80, "offsetRow": 5, "updated": true },
+    { "name": "resize-20", "columns": 20, "offsetRow": 0, "updated": true, "resize": true },
+    { "name": "resize-40", "columns": 40, "offsetRow": 0, "updated": true, "resize": true },
+    { "name": "resize-80", "columns": 80, "offsetRow": 0, "updated": true, "resize": true },
+    { "name": "resize-120", "columns": 120, "offsetRow": 0, "updated": true, "resize": true }
+  ],
+  "update": { "postId": "better-errors", "score": 143, "replies": 32 },
+  "feed": { "header": "COMMUNITY: best | 8 posts", "status": "feed | score | recent" },
+  "compact": {
+    "header": "r/terminal | 8 posts",
+    "title": "Rust keeps state",
+    "summary": "Small diffs win.",
+    "more": "More posts >"
+  },
+  "posts": [
+    {
+      "id": "better-errors",
+      "community": "rust",
+      "score": 142,
+      "age": "2h",
+      "title": "A better error beats a second retry",
+      "summary": "The next error tells you what to fix.",
+      "replies": 31
+    },
+    {
+      "id": "cell-ownership",
+      "community": "terminal",
+      "score": 96,
+      "age": "3h",
+      "title": "One owner per wide grapheme cell",
+      "summary": "Text cells keep wide glyphs together.",
+      "replies": 18
+    },
+    {
+      "id": "redraw-cost",
+      "community": "systems",
+      "score": 83,
+      "age": "4h",
+      "title": "Measure redraws before caching them",
+      "summary": "Record full redraw and one-row cases.",
+      "replies": 12
+    },
+    {
+      "id": "small-viewports",
+      "community": "terminal",
+      "score": 72,
+      "age": "5h",
+      "title": "Small viewports need useful defaults",
+      "summary": "A useful fallback beats clipping.",
+      "replies": 9
+    },
+    {
+      "id": "input-routes",
+      "community": "opensource",
+      "score": 68,
+      "age": "6h",
+      "title": "Keyboard and pointer should agree",
+      "summary": "Keep command routes predictable.",
+      "replies": 7
+    },
+    {
+      "id": "bounded-batches",
+      "community": "rust",
+      "score": 54,
+      "age": "7h",
+      "title": "Batched updates should stay bounded",
+      "summary": "Cap work before a scroll queue grows.",
+      "replies": 6
+    },
+    {
+      "id": "frame-witnesses",
+      "community": "systems",
+      "score": 49,
+      "age": "8h",
+      "title": "Name the commit behind each frame",
+      "summary": "Frame hashes explain regressions.",
+      "replies": 4
+    },
+    {
+      "id": "measure-first",
+      "community": "opensource",
+      "score": 36,
+      "age": "9h",
+      "title": "Profile allocation before rewriting",
+      "summary": "Measure before a rewrite.",
+      "replies": 3
+    }
+  ]
+}
