@@ -4,6 +4,8 @@ import test from "node:test";
 import {
   buildBatches,
   expectedOperations,
+  isolatedGoEnvironment,
+  observedLoadedArtifact,
   percentile,
   summarizeSamples,
   validateWorkerOutput,
@@ -95,5 +97,49 @@ test("worker evidence must match every decoded batch and measured update", () =>
         [batches[1]],
       ),
     /expected batch/u,
+  );
+});
+
+test("Go C ABI load proof isolates loader variables and requires the exact observed artifact", () => {
+  const artifact = "/tmp/sytui-language-overhead/cabi/libsytui_cabi.so";
+  const environment = isolatedGoEnvironment(
+    {
+      PATH: "/usr/bin",
+      LD_LIBRARY_PATH: "/untrusted/lib",
+      LD_PRELOAD: "/untrusted/preload.so",
+      LD_DEBUG: "all",
+      DYLD_LIBRARY_PATH: "/untrusted/dyld",
+      DYLD_INSERT_LIBRARIES: "/untrusted/insert.dylib",
+    },
+    artifact,
+    "linux",
+  );
+  assert.equal(environment.PATH, "/usr/bin");
+  assert.equal(environment.SYTUI_CABI_ARTIFACT, artifact);
+  assert.equal(environment.LD_LIBRARY_PATH, "/tmp/sytui-language-overhead/cabi");
+  assert.equal(environment.LD_PRELOAD, undefined);
+  assert.equal(environment.LD_DEBUG, undefined);
+  assert.equal(environment.DYLD_LIBRARY_PATH, undefined);
+  assert.equal(environment.DYLD_INSERT_LIBRARIES, undefined);
+  const darwinEnvironment = isolatedGoEnvironment(
+    { DYLD_LIBRARY_PATH: "/untrusted/dyld", DYLD_INSERT_LIBRARIES: "/untrusted/insert.dylib" },
+    "/private/tmp/sytui-language-overhead/cabi/libsytui_cabi.dylib",
+    "darwin",
+  );
+  assert.equal(darwinEnvironment.DYLD_LIBRARY_PATH, "/private/tmp/sytui-language-overhead/cabi");
+  assert.equal(darwinEnvironment.DYLD_INSERT_LIBRARIES, "");
+  assert.equal(darwinEnvironment.LD_LIBRARY_PATH, undefined);
+  assert.equal(
+    observedLoadedArtifact(` 123: calling init: ${artifact}\n`, artifact, "linux"),
+    artifact,
+  );
+  assert.equal(
+    observedLoadedArtifact(" 123: calling init: /untrusted/libsytui_cabi.so\n", artifact, "linux"),
+    undefined,
+  );
+  const darwinArtifact = "/private/tmp/sytui-language-overhead/cabi/libsytui_cabi.dylib";
+  assert.equal(
+    observedLoadedArtifact(`dyld[123]: loaded: ${darwinArtifact}\n`, darwinArtifact, "darwin"),
+    `dyld[123]: loaded: ${darwinArtifact}`,
   );
 });

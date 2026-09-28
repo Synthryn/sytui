@@ -11,6 +11,7 @@ import {
   readdirSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createElement, IncrementalComponentReconciler } from "@sytui/jsx";
@@ -62,9 +63,10 @@ function main() {
   const iterations = parseIterations(process.argv[2]);
   if (!process.version.startsWith("v22."))
     throw new Error("run with the repository Node 22 toolchain");
-  if (!existsSync("/private/tmp")) throw new Error("raw benchmark results require /private/tmp");
+  const temporaryRoot = process.platform === "darwin" ? "/private/tmp" : tmpdir();
+  if (!existsSync(temporaryRoot)) throw new Error("benchmark temporary directory is unavailable");
   const corpus = JSON.parse(readFileSync(CORPUS_PATH, "utf8"));
-  const runDirectory = mkdtempSync("/private/tmp/sytui-language-overhead-");
+  const runDirectory = mkdtempSync(join(temporaryRoot, "sytui-language-overhead-"));
   const batches = buildBatches(corpus, iterations);
   const batchPath = join(runDirectory, "batches.tsv");
   writeFileSync(
@@ -368,7 +370,13 @@ function runWorker(
   expectedSamples,
   extraEnvironment = {},
 ) {
-  const environment = { ...process.env, ...extraEnvironment };
+  const environment =
+    language === "go"
+      ? isolatedGoEnvironment(
+          { ...process.env, ...extraEnvironment },
+          extraEnvironment.SYTUI_CABI_ARTIFACT,
+        )
+      : { ...process.env, ...extraEnvironment };
   const run = timed(
     command,
     args,
@@ -554,11 +562,7 @@ function runGoWorkers({
   warmOperations,
   warmSamples,
 }) {
-  const environment = {
-    SYTUI_CABI_ARTIFACT: cabi.artifact,
-    DYLD_LIBRARY_PATH: dirname(cabi.artifact),
-    DYLD_INSERT_LIBRARIES: "",
-  };
+  const environment = isolatedGoEnvironment(process.env, cabi.artifact);
   verifyGoArtifactLoad(
     binary,
     batchPath,
@@ -608,21 +612,29 @@ function verifyGoArtifactLoad(
   samples,
 ) {
   assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
-  const run = timed(
-    binary,
-    ["--cold", batchPath],
-    ROOT,
-    { ...environment, DYLD_PRINT_LIBRARIES: "1" },
-    COLD_TIMEOUT_MS,
-  );
+  const loaderTracePath = join(directory, "go-load-probe-loader");
+  const loaderEnvironment =
+    process.platform === "darwin"
+      ? { ...environment, DYLD_PRINT_LIBRARIES: "1" }
+      : process.platform === "linux"
+        ? { ...environment, LD_DEBUG: "libs", LD_DEBUG_OUTPUT: loaderTracePath }
+        : (() => {
+            throw new Error(`Go C ABI load proof is unsupported on ${process.platform}`);
+          })();
+  const run = timed(binary, ["--cold", batchPath], ROOT, loaderEnvironment, COLD_TIMEOUT_MS);
   if (run.status !== 0) throw new Error(`Go C ABI load probe failed (${run.status})`);
   const value = JSON.parse(run.stdout);
   validateWorkerOutput(value, "go", operations, samples);
   assertWorkerArtifact({ value }, cabi.artifact, "Go C ABI load probe");
-  const loadedPath = run.stderr
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .find((line) => line.endsWith(cabi.artifact));
+  let trace = run.stderr;
+  if (process.platform === "linux") {
+    const traceName = directoryEntries(directory).find((name) =>
+      name.startsWith("go-load-probe-loader."),
+    );
+    if (traceName === undefined) throw new Error("glibc did not produce the Go C ABI load trace");
+    trace = readFileSync(join(directory, traceName), "utf8");
+  }
+  const loadedPath = observedLoadedArtifact(trace, cabi.artifact, process.platform);
   if (loadedPath === undefined) throw new Error("Go did not load the isolated C ABI artifact");
   assertFileSha256(cabi.artifact, cabi.sha256, "Go C ABI");
   writeFileSync(
@@ -630,6 +642,43 @@ function verifyGoArtifactLoad(
     JSON.stringify({ path: cabi.artifact, sha256: cabi.sha256, loaded: loadedPath }, null, 2) +
       "\n",
   );
+}
+
+export function isolatedGoEnvironment(environment, artifact, platform = process.platform) {
+  if (typeof artifact !== "string" || artifact.length === 0)
+    throw new Error("Go C ABI artifact path is missing");
+  const isolated = Object.fromEntries(
+    Object.entries(environment).filter(
+      ([name]) => !name.startsWith("LD_") && !name.startsWith("DYLD_"),
+    ),
+  );
+  if (platform === "darwin") {
+    return {
+      ...isolated,
+      SYTUI_CABI_ARTIFACT: artifact,
+      DYLD_LIBRARY_PATH: dirname(artifact),
+      DYLD_INSERT_LIBRARIES: "",
+    };
+  }
+  if (platform === "linux") {
+    return {
+      ...isolated,
+      SYTUI_CABI_ARTIFACT: artifact,
+      LD_LIBRARY_PATH: dirname(artifact),
+    };
+  }
+  throw new Error(`Go C ABI load proof is unsupported on ${platform}`);
+}
+
+export function observedLoadedArtifact(trace, artifact, platform = process.platform) {
+  const lines = trace.split(/\r?\n/u).map((line) => line.trim());
+  if (platform === "darwin") return lines.find((line) => line.endsWith(artifact));
+  if (platform === "linux") {
+    return lines
+      .map((line) => line.match(/^(?:\d+:\s+)?calling init: (.*)$/u)?.[1])
+      .find((path) => path === artifact);
+  }
+  throw new Error(`Go C ABI load proof is unsupported on ${platform}`);
 }
 
 function buildRust(cargo, cargoTarget, directory, environment) {
