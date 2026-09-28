@@ -43,82 +43,94 @@ function paintStyle(
 }
 
 describe("@sytui/ui Button", () => {
-  it("keeps the default fill while allowing an active focus width utility to win", () => {
-    const renderer = createComponentTestRenderer(
-      View({
-        style: { layout: { direction: "row", width: { kind: "fraction", weight: 1 } } },
-        children: [
-          Text({ text: "x" }),
-          Button({
-            id: 100n,
-            className: "focus:w-8",
-            label: "Save",
-            commandId: "document.save",
-            children: Text({ text: "Save" }),
-          }),
-        ],
-      }),
-      {
-        actionPolicy: "allow-unmanaged",
-        focusedNodeId: 100n,
-        viewport: { columns: 40, rows: 2 },
-      },
-    );
+  it.each(["row", "column"] as const)(
+    "keeps the default fill while allowing an active focus width utility to win in a %s layout",
+    (direction) => {
+      const renderer = createComponentTestRenderer(
+        View({
+          style: { layout: { direction, width: { kind: "fraction", weight: 1 } } },
+          children: [
+            Text({ text: "x" }),
+            Button({
+              id: 100n,
+              className: "focus:w-8",
+              label: "Save",
+              commandId: "document.save",
+              children: Text({ text: "Save" }),
+            }),
+          ],
+        }),
+        {
+          actionPolicy: "allow-unmanaged",
+          focusedNodeId: 100n,
+          viewport: { columns: 40, rows: 2 },
+        },
+      );
 
-    try {
-      const node = nodeForCommand(renderer.scene, "document.save");
-      expect(renderer.semantic.focusedNodeId).toBe(node.id);
-      expect(node.style.layout.width).toEqual({ kind: "cells", value: 8 });
-      expect(
-        renderer.output.interaction.hitRegions.find((region) => region.targetId === BigInt(node.id))
-          ?.rect.width,
-      ).toBe(8);
-      expect(
-        renderer.native.geometry?.hitRegions.find((region) => region.target.node === node.id)?.rect
-          .width,
-      ).toBe(8);
-    } finally {
-      expect(renderer.dispose().ok).toBe(true);
-    }
-  });
+      try {
+        const node = nodeForCommand(renderer.scene, "document.save");
+        expect(renderer.semantic.focusedNodeId).toBe(node.id);
+        expect(node.style.layout.width).toEqual({ kind: "cells", value: 8 });
+        expect(
+          renderer.output.interaction.hitRegions.find(
+            (region) => region.targetId === BigInt(node.id),
+          )?.rect.width,
+        ).toBe(8);
+        expect(
+          renderer.native.geometry?.hitRegions?.find((region) => region.target.node === node.id)
+            ?.rect.width,
+        ).toBe(8);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
 
-  it("keeps an active responsive width utility ahead of the implicit fill", () => {
-    const renderer = createComponentTestRenderer(
-      View({
-        style: { layout: { direction: "row", width: { kind: "fraction", weight: 1 } } },
-        children: [
-          Text({ text: "x" }),
-          Button({
-            id: "save",
-            className: "sm:w-8",
-            label: "Save",
-            commandId: "document.save",
-            children: Text({ text: "Save" }),
-          }),
-        ],
-      }),
-      {
-        actionPolicy: "allow-unmanaged",
-        styleEnvironment: { viewportWidth: 40, breakpoints: { sm: 40 } },
-        viewport: { columns: 40, rows: 2 },
-      },
-    );
+  it.each(["row", "column"] as const)(
+    "keeps an active responsive width utility ahead of the implicit fill in a %s layout",
+    (direction) => {
+      const renderer = createComponentTestRenderer(
+        View({
+          style: { layout: { direction, width: { kind: "fraction", weight: 1 } } },
+          children: [
+            Text({ text: "x" }),
+            Button({
+              id: "save",
+              className: "sm:w-8",
+              label: "Save",
+              commandId: "document.save",
+              children: Text({ text: "Save" }),
+            }),
+          ],
+        }),
+        {
+          actionPolicy: "allow-unmanaged",
+          styleEnvironment: { viewportWidth: 40, breakpoints: { sm: 40 } },
+          viewport: { columns: 40, rows: 2 },
+        },
+      );
 
-    try {
-      const node = nodeForCommand(renderer.scene, "document.save");
-      expect(node.style.layout.width).toEqual({ kind: "cells", value: 8 });
-      expect(
-        renderer.output.interaction.hitRegions.find((region) => region.targetId === BigInt(node.id))
-          ?.rect.width,
-      ).toBe(8);
-    } finally {
-      expect(renderer.dispose().ok).toBe(true);
-    }
-  });
+      try {
+        const node = nodeForCommand(renderer.scene, "document.save");
+        expect(node.style.layout.width).toEqual({ kind: "cells", value: 8 });
+        expect(
+          renderer.output.interaction.hitRegions.find(
+            (region) => region.targetId === BigInt(node.id),
+          )?.rect.width,
+        ).toBe(8);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
 
-  it.each([120, 40, 20])(
-    "uses className width for layout and pointer targeting at %i columns",
-    async (columns) => {
+  it.each(
+    (["row", "column"] as const).flatMap((direction) =>
+      [120, 40, 20].map((columns) => [direction, columns] as const),
+    ),
+  )(
+    "uses className width for layout and pointer targeting in a %s layout at %i columns",
+    async (direction, columns) => {
       const activations: string[] = [];
       const button = Button({
         id: "save",
@@ -129,12 +141,14 @@ describe("@sytui/ui Button", () => {
       });
       const renderer = createComponentTestRenderer(
         View({
-          style: { layout: { direction: "row", width: { kind: "fraction", weight: 1 } } },
+          style: { layout: { direction, width: { kind: "fraction", weight: 1 } } },
           children: [Text({ text: "x" }), button],
         }),
         {
           actions: { "document.save": () => undefined },
-          onCommand: ({ commandId, inputRoute }) => activations.push(`${commandId}:${inputRoute}`),
+          onCommand: ({ commandId, inputRoute }) => {
+            activations.push(`${commandId}:${inputRoute}`);
+          },
           viewport: { columns, rows: 2 },
         },
       );
@@ -147,7 +161,7 @@ describe("@sytui/ui Button", () => {
         );
         expect(placement?.rect.width).toBe(8);
 
-        const target = renderer.native.geometry?.hitRegions.find(
+        const target = renderer.native.geometry?.hitRegions?.find(
           (region) => region.target.node === node.id,
         );
         expect(target?.rect.width).toBe(8);
@@ -170,8 +184,15 @@ describe("@sytui/ui Button", () => {
     },
   );
 
-  it.each([120, 40, 20])("keeps the default Button stretched at %i columns", (columns) => {
-    const rendered = renderButton(Button({ label: "Run" }), columns);
+  it.each(
+    (["row", "column"] as const).flatMap((direction) =>
+      [120, 40, 20].map((columns) => [direction, columns] as const),
+    ),
+  )("keeps the default Button stretched in a %s layout at %i columns", (direction, columns) => {
+    const rendered = renderButton(
+      Button({ label: "Run", style: { layout: { direction } } }),
+      columns,
+    );
     const node = nodeForCommand(rendered.scene, "button.activate");
     const placement = rendered.result.layout.placements.find(
       (candidate) => candidate.id === node.id,
@@ -180,6 +201,57 @@ describe("@sytui/ui Button", () => {
     expect(node.style.layout.width).toEqual({ kind: "fraction", weight: 1 });
     expect(placement?.rect.width).toBe(columns);
   });
+
+  it.each(["row", "column"] as const)(
+    "keeps an authored w-auto intrinsic in a %s layout",
+    (direction) => {
+      const rendered = renderButton(
+        Button({
+          label: "Run",
+          className: "w-auto",
+          style: { layout: { direction } },
+          children: Text({ text: "Run" }),
+        }),
+        40,
+      );
+      const node = nodeForCommand(rendered.scene, "button.activate");
+      const placement = rendered.result.layout.placements.find(
+        (candidate) => candidate.id === node.id,
+      );
+
+      expect(node.style.layout.width).toEqual({ kind: "auto" });
+      expect(placement?.rect.width).toBeGreaterThan(0);
+      expect(placement?.rect.width).toBeLessThan(40);
+    },
+  );
+
+  it.each(["row", "column"] as const)(
+    "keeps an active focus:w-auto intrinsic in a %s layout",
+    (direction) => {
+      const renderer = createComponentTestRenderer(
+        Button({
+          id: 100n,
+          label: "Run",
+          className: "focus:w-auto",
+          style: { layout: { direction } },
+          children: Text({ text: "Run" }),
+        }),
+        { focusedNodeId: 100n, viewport: { columns: 40, rows: 2 } },
+      );
+
+      try {
+        const node = nodeForCommand(renderer.scene, "button.activate");
+        const placement = renderer.output.rendered.layout.placements.find(
+          (candidate) => candidate.id === node.id,
+        );
+        expect(node.style.layout.width).toEqual({ kind: "auto" });
+        expect(placement?.rect.width).toBeGreaterThan(0);
+        expect(placement?.rect.width).toBeLessThan(40);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
 
   it("keeps an explicit typed width ahead of className width", () => {
     const rendered = renderButton(
@@ -218,7 +290,7 @@ describe("@sytui/ui Button", () => {
       style: {
         layout: { direction: "row", overflow: "clip" },
         interaction: { disabled: false, focusable: true },
-        utilities: ["grow"],
+        variant: { layout: { width: { kind: "fraction", weight: 1 } } },
       },
       bindings: [
         {

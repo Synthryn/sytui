@@ -133,16 +133,23 @@ function buttonRootStyle(
   style: UICommonProps["style"] | undefined,
   rootClassName: UICommonProps["className"] | undefined,
 ): UICommonProps["style"] | undefined {
-  const direction = style?.layout?.direction ?? "row";
-  const grow = direction === "row" && style?.layout?.width === undefined ? "grow" : undefined;
-  return appendPartUtilities(style, mergeUIClassName(grow, rootClassName));
+  return appendPartUtilities(style, rootClassName);
 }
 
 function buttonLayoutStyle(style: UICommonProps["style"] | undefined): UICommonProps["style"] {
   const direction = style?.layout?.direction ?? "row";
-  return mergeLayout(style, {
+  const withDefaultWidth =
+    style?.layout?.width === undefined && style?.variant?.layout?.width === undefined
+      ? {
+          ...style,
+          variant: {
+            ...style?.variant,
+            layout: { ...style?.variant?.layout, width: fraction(1) },
+          },
+        }
+      : style;
+  return mergeLayout(withDefaultWidth, {
     direction,
-    ...(direction === "column" && style?.layout?.width === undefined ? { width: fraction(1) } : {}),
     overflow: style?.layout?.overflow ?? "clip",
   });
 }
