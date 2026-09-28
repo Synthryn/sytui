@@ -607,19 +607,18 @@ function createSytuiAppInternal<State>(
       onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
     });
-    const publicInteraction = interactionAssembly.publicInteraction;
     const interactionSurface = interactionAssembly.interactionSurface;
     const interactionOptions = interactionAssembly.interactionOptions;
     const suppressNativeResize = interactionAssembly.suppressNativeResize;
     const setNativePointerInputAdmission = interactionAssembly.setNativePointerInputAdmission;
-    interactionState.current = publicInteraction;
+    interactionState.current = interactionAssembly.publicInteraction;
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
       configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
       dimensions,
       terminalDimensions,
-      interaction: publicInteraction,
+      interaction: interactionAssembly.publicInteraction,
       interactionLifecycle,
       interactionOptions,
       interactionSurface,
@@ -640,6 +639,7 @@ function createSytuiAppInternal<State>(
       styleEnvironment: styledMouseEnvironment,
       suppressNativeResize,
       setNativePointerInputAdmission,
+      admitHostInputEvents: interactionAssembly.admitHostInputEvents,
       textSelection,
       ownsTextSelection,
       trackedRoot,

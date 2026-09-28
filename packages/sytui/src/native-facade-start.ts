@@ -171,7 +171,10 @@ interface NativeFacadeStartContext<State> {
   readonly onAcceptedMotionCommit: ((commit: NativeAppliedCommit) => void) | undefined;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
-  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
+  readonly setNativePointerInputAdmission: (
+    admitted: boolean,
+    suppressHostParsedPointers?: boolean,
+  ) => void;
   readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
@@ -194,7 +197,7 @@ export async function startNativeFacade<State>(
   context: NativeFacadeStartContext<State>,
 ): Promise<void> {
   try {
-    context.setNativePointerInputAdmission(context.nativeOutputOwnership !== "native");
+    context.setNativePointerInputAdmission(context.nativeOutputOwnership !== "native", false);
     const session = context.sessionFactory();
     if (!context.hasSessionLease()) {
       establishNativeSessionLease(
@@ -258,6 +261,7 @@ export async function startNativeFacade<State>(
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
     const hasMouseModeLease = mouseModeLease.kind === "required";
+    setNativePointerAdmissionForLease(context, mouseModeLease);
     if (hasMouseModeLease) context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
     if (mouseModeLease.kind === "not-required") {
       attachNativeInputIngress(context, inputCapabilities);
@@ -284,7 +288,7 @@ export async function startNativeFacade<State>(
         context.inputIngressHost?.inputArrivalWatermark?.() ?? null,
       );
       context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
-      context.setNativePointerInputAdmission(true);
+      context.setNativePointerInputAdmission(true, false);
       attachNativeInputIngress(context, inputCapabilities, arrivalGate);
     }
     context.onNativeOutputReady?.();
@@ -341,7 +345,7 @@ function createNativeMouseModeLease<State>(
   };
   const release = (): Promise<void> => {
     context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
-    context.setNativePointerInputAdmission(false);
+    context.setNativePointerInputAdmission(false, true);
     if (restorationConfirmed || nativeMouseModeRestoreConfirmed(session)) {
       confirmRestoration();
       return Promise.resolve();
@@ -374,6 +378,19 @@ function createNativeMouseModeLease<State>(
     },
     release,
   });
+}
+
+function setNativePointerAdmissionForLease<State>(
+  context: NativeFacadeStartContext<State>,
+  lease: NativeMouseModeLeaseOutcome,
+): void {
+  const fenceHostParsedPointers =
+    context.nativeOutputOwnership === "native" &&
+    (lease.kind === "required" || lease.kind === "unavailable");
+  context.setNativePointerInputAdmission(
+    context.nativeOutputOwnership !== "native",
+    fenceHostParsedPointers,
+  );
 }
 
 function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle): boolean {

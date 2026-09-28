@@ -255,6 +255,7 @@ export function createSytuiAppInteraction<State>(
   readonly interactionSurface: ReturnType<typeof createPublicInteraction>[1];
   readonly suppressNativeResize: ReturnType<typeof createPublicInteraction>[2];
   readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
+  readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
 }> {
   const interactionOptions = createActionInteractionOptions(
     options.existingInteractionOptions,
@@ -270,6 +271,7 @@ export function createSytuiAppInteraction<State>(
     interactionSurface,
     suppressNativeResize,
     setNativePointerInputAdmission,
+    admitHostInputEvents,
   ] = createPublicInteraction(
     options.existingInteractionOptions,
     interactionOptions,
@@ -290,6 +292,7 @@ export function createSytuiAppInteraction<State>(
     interactionSurface,
     suppressNativeResize,
     setNativePointerInputAdmission,
+    admitHostInputEvents,
   };
 }
 
@@ -316,7 +319,8 @@ export interface PublicAppAssemblyRequest<State> {
   readonly source: PublicTypes.AppSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
-  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
+  readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
+  readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
   readonly textSelection: TextSelectionController;
   readonly ownsTextSelection: boolean;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
@@ -363,6 +367,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       source: request.source,
       styleEnvironment: request.styleEnvironment,
     });
+    assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
     callbacks = bindJobControlCallbacks(assembled.app);
     const nativeVectorGraphicsEvidence = createNativeVectorGraphicsEvidenceSource(

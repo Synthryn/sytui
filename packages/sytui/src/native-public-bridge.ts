@@ -23,6 +23,7 @@ import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
+import type { PublicNativePointerAdmission } from "./public-interaction.ts";
 
 type NativeVectorGraphicsEvidenceSource = ReturnType<
   typeof createNativeVectorGraphicsEvidenceSource
@@ -231,7 +232,10 @@ export function createPublicNativeBridge<State>(
   trackedRoot: ReturnType<typeof trackNativeRoot>,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
-  setNativePointerInputAdmission: (admitted: boolean) => void,
+  updateNativePointerInputAdmission: (
+    admitted: boolean,
+    admission?: PublicNativePointerAdmission | null,
+  ) => void,
   consumeInterrupts: boolean,
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
@@ -288,7 +292,14 @@ export function createPublicNativeBridge<State>(
         }),
     consumeInterrupts,
     inputIngressHost: assembled.host,
-    setNativePointerInputAdmission,
+    setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
+      setNativePointerAdmissionForCurrentRoute(
+        assembled,
+        nativeSession.terminalOwnership,
+        updateNativePointerInputAdmission,
+        admitted,
+        suppressHostParsedPointers,
+      ),
     suppressNativeResize,
     renderDimensions: () => {
       const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
@@ -420,13 +431,39 @@ export interface PublicNativeAppOptions<State> {
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
   readonly source: PublicTypes.AppSource<State>;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
-  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
+  readonly setNativePointerInputAdmission: (
+    admitted: boolean,
+    admission?: PublicNativePointerAdmission | null,
+  ) => void;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly textSelection?: TextSelectionController;
+}
+
+function setNativePointerAdmissionForCurrentRoute<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  owner: NodeTerminalOutputOwnership,
+  update: (admitted: boolean, admission?: PublicNativePointerAdmission | null) => void,
+  admitted: boolean,
+  suppressHostParsedPointers: boolean,
+): void {
+  const snapshot = assembled.capabilities.snapshot;
+  update(admitted, {
+    owner,
+    lease: suppressHostParsedPointers
+      ? "unacknowledged"
+      : owner === "native" && admitted
+        ? "acknowledged"
+        : "not-required",
+    route: {
+      route: snapshot.route,
+      routeGeneration: snapshot.routeGeneration,
+      epoch: snapshot.epoch,
+    },
+  });
 }
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{

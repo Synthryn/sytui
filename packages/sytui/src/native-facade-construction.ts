@@ -59,7 +59,10 @@ export class NativeFacadeRuntime<State> {
   readonly onAcceptedMotionCommit: NativeFacadeBridgeOptions<State>["onAcceptedMotionCommit"];
   readonly onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly onSessionLeaseFailure: (() => void) | undefined;
-  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
+  readonly setNativePointerInputAdmission: (
+    admitted: boolean,
+    suppressHostParsedPointers?: boolean,
+  ) => void;
   outputContext: ReturnType<typeof nativeOutputContext>;
   readonly inputIngressHost: NativeInputIngressHost | undefined;
   readonly selection: (() => NativeTextSelection | undefined) | undefined;
