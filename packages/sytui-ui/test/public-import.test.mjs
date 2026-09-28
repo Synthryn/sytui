@@ -1,8 +1,45 @@
 import assert from "node:assert/strict";
 import test from "node:test";
+import { createComponentTestRenderer } from "@sytui/testing";
 
 const ui = await import("@sytui/ui");
 const jsx = await import("@sytui/jsx");
+
+test("public Button width utility controls its layout and semantic hit region", () => {
+  const renderer = createComponentTestRenderer(
+    ui.Row({
+      id: "button-row",
+      style: {
+        layout: { width: { kind: "cells", value: 40 }, height: { kind: "cells", value: 1 } },
+      },
+      children: [
+        ui.Text({ text: "x" }),
+        ui.Button({ id: "save", className: "w-8", label: "Save", commandId: "button.save" }),
+      ],
+    }),
+    { actionPolicy: "allow-unmanaged", viewport: { columns: 40, rows: 2 } },
+  );
+
+  try {
+    const node = renderer.scene.nodes.find((candidate) =>
+      candidate.bindings.some((binding) => binding.commandId === "button.save"),
+    );
+    assert.ok(node);
+    assert.deepEqual(node.style.layout.width, { kind: "cells", value: 8 });
+    assert.equal(
+      renderer.output.rendered.layout.placements.find((placement) => placement.id === node.id)?.rect
+        .width,
+      8,
+    );
+    assert.equal(
+      renderer.output.interaction.hitRegions.find((region) => region.targetId === BigInt(node.id))
+        ?.rect.width,
+      8,
+    );
+  } finally {
+    assert.equal(renderer.dispose().ok, true);
+  }
+});
 
 const WIDGET_EXPORTS = Object.freeze([
   "AgentStream",

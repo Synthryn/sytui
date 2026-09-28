@@ -58,7 +58,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     ...rest
   } = props;
   const safeLabel = boundedText(label, MAX_CONTROL_LABEL_LENGTH, "button");
-  const rootStyle = appendPartUtilities(
+  const rootStyle = buttonRootStyle(
     mergeUIStyle(rest.style, partStyles?.root?.style),
     partStyles?.root?.className,
   );
@@ -76,14 +76,10 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
         partStyles?.root?.className,
       ),
       label: safeLabel,
-      style: mergeInteraction(
-        mergeLayout(rootStyle, {
-          direction: rootStyle?.layout?.direction ?? "row",
-          width: rootStyle?.layout?.width ?? fraction(1),
-          overflow: rootStyle?.layout?.overflow ?? "clip",
-        }),
-        { disabled: unavailable, focusable: rootStyle?.interaction?.focusable ?? true },
-      ),
+      style: mergeInteraction(buttonLayoutStyle(rootStyle), {
+        disabled: unavailable,
+        focusable: rootStyle?.interaction?.focusable ?? true,
+      }),
       semantics: withRole(withDisabled(rest.semantics, unavailable), role, safeLabel),
       bindings:
         bindings === undefined
@@ -131,6 +127,31 @@ function appendPartUtilities(
       className,
     ],
   };
+}
+
+function buttonRootStyle(
+  style: UICommonProps["style"] | undefined,
+  rootClassName: UICommonProps["className"] | undefined,
+): UICommonProps["style"] | undefined {
+  return appendPartUtilities(style, rootClassName);
+}
+
+function buttonLayoutStyle(style: UICommonProps["style"] | undefined): UICommonProps["style"] {
+  const direction = style?.layout?.direction ?? "row";
+  const withDefaultWidth =
+    style?.layout?.width === undefined && style?.variant?.layout?.width === undefined
+      ? {
+          ...style,
+          variant: {
+            ...style?.variant,
+            layout: { ...style?.variant?.layout, width: fraction(1) },
+          },
+        }
+      : style;
+  return mergeLayout(withDefaultWidth, {
+    direction,
+    overflow: style?.layout?.overflow ?? "clip",
+  });
 }
 
 export const Input: CatalogueComponent<InputProps> = (props: InputProps): UIElement => {
