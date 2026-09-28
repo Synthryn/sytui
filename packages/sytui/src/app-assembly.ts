@@ -5,6 +5,8 @@ import {
   parseTerminalDimensions,
   readStreamDimensions,
   type InputParserLimits,
+  type InputInteractionHostOptions,
+  type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
   type NodeHostReadReceipt,
   type NodeTerminalApp,
@@ -23,7 +25,7 @@ import {
 } from "./app-lifecycle.ts";
 import { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { TextSelectionController } from "@sytui/controllers";
-import type { createActionInteractionOptions } from "./input-binding.ts";
+import { createActionInteractionOptions } from "./input-binding.ts";
 import {
   attachPublicNativeApp,
   CONSERVATIVE_NATIVE_OBSERVATION,
@@ -32,7 +34,7 @@ import {
   type PublicNativeSessionConfiguration,
 } from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
-import type { createPublicInteraction } from "./public-interaction.ts";
+import { createPublicInteraction } from "./public-interaction.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
   DEFAULT_RESOURCE_PROFILE,
@@ -230,6 +232,67 @@ export function resolvePublicTerminalPolicy(
   );
 }
 
+export function createSytuiAppInteraction<State>(
+  options: Readonly<{
+    readonly actions: SytuiAppOptions<State>["actions"];
+    readonly actionPolicy: SytuiAppOptions<State>["actionPolicy"];
+    readonly bindings: Parameters<typeof createActionInteractionOptions>[3];
+    readonly currentArtifacts: () => InputInteractionArtifactSnapshot | null;
+    readonly currentFocusedNodeId: () => bigint | null;
+    readonly dimensions: TerminalDimensions;
+    readonly existingInteractionOptions: InputInteractionHostOptions | undefined;
+    readonly initiallyAdmitted: boolean;
+    readonly interactionLifecycle: SytuiInteractionLifecycle;
+    readonly invalidate: () => void;
+    readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
+    readonly lifecycle: InterruptLifecycle;
+    readonly onNativeResize: (columns: number, rows: number) => void;
+    readonly textSelection: TextSelectionController;
+  }>,
+): Readonly<{
+  readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
+  readonly publicInteraction: ReturnType<typeof createPublicInteraction>[0];
+  readonly interactionSurface: ReturnType<typeof createPublicInteraction>[1];
+  readonly suppressNativeResize: ReturnType<typeof createPublicInteraction>[2];
+  readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
+}> {
+  const interactionOptions = createActionInteractionOptions(
+    options.existingInteractionOptions,
+    options.actions,
+    options.actionPolicy,
+    options.bindings,
+    options.currentArtifacts,
+    options.currentFocusedNodeId,
+    () => ({ signal: options.interactionLifecycle.signal }),
+  );
+  const [
+    publicInteraction,
+    interactionSurface,
+    suppressNativeResize,
+    setNativePointerInputAdmission,
+  ] = createPublicInteraction(
+    options.existingInteractionOptions,
+    interactionOptions,
+    options.dimensions,
+    options.keymap,
+    options.lifecycle.requestClose,
+    options.interactionLifecycle,
+    options.onNativeResize,
+    options.invalidate,
+    options.textSelection,
+    options.invalidate,
+    undefined,
+    options.initiallyAdmitted,
+  );
+  return {
+    interactionOptions,
+    publicInteraction,
+    interactionSurface,
+    suppressNativeResize,
+    setNativePointerInputAdmission,
+  };
+}
+
 export interface PublicAppAssemblyRequest<State> {
   readonly advanced: SytuiAdvancedAppOptions | undefined;
   readonly canonicalRenderOptions: SytuiRenderOptions;
@@ -253,6 +316,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly source: PublicTypes.AppSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
   readonly textSelection: TextSelectionController;
   readonly ownsTextSelection: boolean;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
@@ -326,6 +390,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       styleEnvironment: assembled.app.styleEnvironment,
       source: request.source,
       suppressNativeResize: request.suppressNativeResize,
+      setNativePointerInputAdmission: request.setNativePointerInputAdmission,
       theme: request.canonicalRenderOptions.theme,
       trackedRoot: request.trackedRoot,
       textSelection: request.textSelection,

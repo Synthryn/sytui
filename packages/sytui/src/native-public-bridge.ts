@@ -231,6 +231,7 @@ export function createPublicNativeBridge<State>(
   trackedRoot: ReturnType<typeof trackNativeRoot>,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
+  setNativePointerInputAdmission: (admitted: boolean) => void,
   consumeInterrupts: boolean,
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
@@ -241,6 +242,14 @@ export function createPublicNativeBridge<State>(
   onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void,
 ): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
+  let closed = false;
+  const updateStyleEnvironment = (session: NativeSessionHandle): void => {
+    const observation = currentNativeObservation(session, assembled);
+    assembled.app.setNativeObservation(observation);
+    const next = assembled.app.styleEnvironment;
+    nativeBridge?.setStyleEnvironment(next);
+    nativeBridge?.setOutputProfile(nativeOutputProfile(observation, assembled.selection.profile));
+  };
   nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
@@ -256,16 +265,14 @@ export function createPublicNativeBridge<State>(
     onSessionLease: (session) => {
       if (nativeSession.terminalOwnership === "native") {
         nativeVectorGraphicsEvidence.bindSession(session);
-        const observation = nativeObservation(session);
-        assembled.app.setNativeObservation(observation);
-        nativeBridge?.setStyleEnvironment(assembled.app.styleEnvironment);
-        nativeBridge?.setOutputProfile(
-          nativeOutputProfile(observation, assembled.selection.profile),
-        );
+        assembled.app.setBeforeFirstRender(() => {
+          if (!closed) updateStyleEnvironment(session);
+        });
       }
       nativeSession.markHandedOff?.(session);
     },
     onSessionLeaseFailure: () => {
+      closed = true;
       nativeVectorGraphicsEvidence.bindSession(null);
       nativeSession.disposeIfUnstarted?.();
     },
@@ -281,6 +288,7 @@ export function createPublicNativeBridge<State>(
         }),
     consumeInterrupts,
     inputIngressHost: assembled.host,
+    setNativePointerInputAdmission,
     suppressNativeResize,
     renderDimensions: () => {
       const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
@@ -301,6 +309,7 @@ export function createPublicNativeBridge<State>(
     onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
     onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
     onError: (error) => {
+      closed = true;
       nativeVectorGraphicsEvidence.bindSession(null);
       assembled.host.rejectNativeOutputAuthority(error);
     },
@@ -312,6 +321,7 @@ export function createPublicNativeBridge<State>(
   assembled.host.attachNativeOutputAuthority(() => bridge.start());
   return (
     assembled.app.setBeforeHostClose(async () => {
+      closed = true;
       nativeSession.disposeIfUnstarted?.();
       // Native disposal failures are included in the attached facade's close
       // report; they must not prevent the physical host from detaching its
@@ -331,6 +341,32 @@ export function createPublicNativeBridge<State>(
     }),
     bridge
   );
+}
+
+function currentNativeObservation<State>(
+  session: NativeSessionHandle,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+): NativeTerminalObservation {
+  const before = assembled.session.snapshot;
+  const observation = nativeObservation(session);
+  const current = assembled.session.snapshot;
+  const geometry = assembled.stdio?.handle.geometry;
+  const columns = geometry?.terminalWidth ?? current.geometry.terminalWidth;
+  const rows = geometry?.terminalHeight ?? current.geometry.terminalHeight;
+  const nativeRoute = process.platform === "win32" ? "windows" : "posix";
+  if (
+    before.routeGeneration !== current.routeGeneration ||
+    assembled.selection.route === "ssh" ||
+    observation.route !== nativeRoute ||
+    observation.headless ||
+    !observation.inputIsTerminal ||
+    !observation.outputIsTerminal ||
+    observation.columns !== columns ||
+    observation.rows !== rows
+  ) {
+    return CONSERVATIVE_NATIVE_OBSERVATION;
+  }
+  return observation;
 }
 
 function nativeOutputProfile(
@@ -384,6 +420,7 @@ export interface PublicNativeAppOptions<State> {
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
   readonly source: PublicTypes.AppSource<State>;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly setNativePointerInputAdmission: (admitted: boolean) => void;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
@@ -403,6 +440,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.trackedRoot,
     options.assembled,
     options.suppressNativeResize,
+    options.setNativePointerInputAdmission,
     options.consumeInterrupts,
     options.theme,
     options.styleEnvironment,

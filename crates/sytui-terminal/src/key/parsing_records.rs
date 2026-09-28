@@ -73,11 +73,11 @@ impl InputParser {
             return true;
         }
         if final_byte == 'I' && parsed.parameters.is_empty() {
-            self.emit(events, InputEvent::Focus(true));
+            self.emit_with_sequence_start(events, InputEvent::Focus(true));
             return true;
         }
         if final_byte == 'O' && parsed.parameters.is_empty() {
-            self.emit(events, InputEvent::Focus(false));
+            self.emit_with_sequence_start(events, InputEvent::Focus(false));
             return true;
         }
         if final_byte == 't'
@@ -264,11 +264,23 @@ impl InputParser {
 
     pub(super) fn emit_mouse(&mut self, events: &mut Vec<TerminalInputEvent>, mouse: MouseEvent) {
         self.flush_text(events);
-        self.emit(events, InputEvent::Mouse(mouse));
+        self.emit_with_sequence_start(events, InputEvent::Mouse(mouse));
     }
     pub(super) fn emit_key(&mut self, events: &mut Vec<TerminalInputEvent>, key: KeyEvent) {
         self.flush_text(events);
-        self.emit(events, InputEvent::Key(key));
+        self.emit_with_sequence_start(events, InputEvent::Key(key));
+    }
+    pub(super) fn emit_with_sequence_start(
+        &mut self,
+        events: &mut Vec<TerminalInputEvent>,
+        event: InputEvent,
+    ) {
+        let index = events.len();
+        self.emit(events, event);
+        if events.len() > index {
+            self.event_sequence_offsets
+                .push((index, self.sequence_start_offset.unwrap_or(self.current_byte_offset)));
+        }
     }
     pub(super) fn emit_control(
         &mut self,

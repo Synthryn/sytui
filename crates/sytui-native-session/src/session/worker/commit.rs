@@ -40,6 +40,10 @@ pub(crate) fn execute_commit(
     pending: PendingCommit,
     cancel: &Arc<AtomicBool>,
 ) {
+    let mut pending = pending;
+    if runtime.terminal.needs_positioned_repaint() {
+        pending.context.full_frame = true;
+    }
     let full_frame = pending.context.full_frame;
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
@@ -84,7 +88,15 @@ pub(crate) fn execute_commit(
         #[cfg(feature = "standalone")]
         completion.as_mut(),
     );
-    let (event, frame, observables, input_dispatcher, hit_test, focused_node) = match applied {
+    let (
+        event,
+        frame,
+        observables,
+        input_dispatcher,
+        hit_test,
+        focused_node,
+        cursor_requires_graphics_proof,
+    ) = match applied {
         Ok(applied) => applied,
         Err(error) => {
             publish_worker_outcome(
@@ -247,7 +259,12 @@ pub(crate) fn execute_commit(
         runtime,
         &frame,
         cancel,
-        CommitOutputContext { full_frame, transaction, resident_bytes: pending_resident_bytes },
+        CommitOutputContext {
+            full_frame,
+            transaction,
+            resident_bytes: pending_resident_bytes,
+            cursor_requires_graphics_proof,
+        },
     );
     let output = if let Ok(output) = output_result {
         output
@@ -494,6 +511,7 @@ pub(crate) struct CommitOutputContext {
     pub(crate) full_frame: bool,
     pub(crate) transaction: u64,
     pub(crate) resident_bytes: usize,
+    pub(crate) cursor_requires_graphics_proof: bool,
 }
 
 pub(crate) fn write_commit_output(
@@ -528,11 +546,12 @@ pub(crate) fn write_commit_output(
         )
     } else {
         (
-            runtime.terminal.write_committed_graphics_frame(
+            runtime.terminal.write_committed_graphics_frame_checked(
                 frame.ansi().bytes(),
                 Some(frame.graphics()),
                 DEFAULT_OUTPUT_BYTES,
                 cancel,
+                context.cursor_requires_graphics_proof,
             ),
             None,
         )
@@ -583,6 +602,9 @@ pub(crate) fn write_commit_output(
     }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => {
+            if context.full_frame && runtime.terminal.needs_positioned_repaint() {
+                runtime.terminal.mark_positioned_output_committed();
+            }
             if expected_bytes.is_some() {
                 runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
             }

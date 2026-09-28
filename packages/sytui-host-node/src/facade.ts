@@ -6,6 +6,7 @@ import {
   type PlatformMouseCapturePolicy,
   type PlatformProfileSelection,
   type PlatformRouteHint,
+  type TerminalDimensions,
 } from "./platform-adapter.ts";
 import { capabilityRouteMatches } from "./platform-selection.ts";
 import {
@@ -87,6 +88,7 @@ export interface TerminalAppHostEnvironment {
   readonly capabilities?: PlatformModeCapabilities;
   /** Immutable facts captured by a native terminal owner before rendering. */
   readonly nativeObservation?: NativeTerminalObservation;
+  readonly dimensions?: TerminalDimensions;
   /** Optional color capability declaration from COLORTERM. */
   readonly colorTerm?: string;
   readonly conptyBuild?: ConptyBuildConfiguration;
@@ -95,6 +97,7 @@ export interface TerminalAppHostEnvironment {
   readonly noColor?: boolean;
   readonly outputIsTTY?: boolean;
   readonly rawModeAvailable?: boolean;
+  readonly remote?: boolean;
   readonly route?: PlatformRouteHint;
   readonly term?: string;
 }
@@ -177,6 +180,7 @@ export class TerminalAppFacade<State, Root> {
   #lastError: unknown = null;
   #pending = false;
   #scheduled: Promise<NodeHostWriteReceipt | null> | null = null;
+  #beforeFirstRender: (() => void) | undefined;
   readonly #beforeSourceCleanup: (() => void | Promise<void>) | undefined;
   #beforeSourceCleanupOperation: Promise<void> | null = null;
 
@@ -205,6 +209,26 @@ export class TerminalAppFacade<State, Root> {
 
   setBeforeHostClose(callback: NonNullable<TerminalAppOptions["beforeHostClose"]>): void {
     this.#app.setBeforeHostClose(callback);
+  }
+
+  /** @internal */
+  setBeforeFirstRender(callback: () => void): void {
+    if (this.#app.snapshot.state !== "new" || this.#beforeFirstRender !== undefined) {
+      throw new TerminalAppError(
+        "SYTUI_APP_INVALID_STATE",
+        "a new terminal app facade without a first-render callback",
+        "first-render callback already configured or app already started",
+        "configure one first-render callback before starting the terminal app",
+      );
+    }
+    this.#beforeFirstRender = callback;
+  }
+
+  /** @internal */
+  runBeforeFirstRender(): void {
+    const callback = this.#beforeFirstRender;
+    this.#beforeFirstRender = undefined;
+    callback?.();
   }
 
   get source(): TerminalAppSource<State, Root> {
@@ -452,9 +476,11 @@ export function createApp<State, Root>(
   const { source, renderRoot, ...appOptions } = options;
   const styleEnvironment = resolveStyleEnvironment(options);
   const styleEnvironmentState = { value: styleEnvironment };
+  const beforeFirstRender = { callback: (): void => undefined };
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
+      beforeFirstRender.callback();
       const sourceContext: TerminalAppSourceRenderContext = {
         height: context.height,
         terminalViewport:
@@ -470,7 +496,7 @@ export function createApp<State, Root>(
       return renderRoot(source.render(source.getSnapshot(), sourceContext), context);
     },
   });
-  return new TerminalAppFacade(
+  const facade = new TerminalAppFacade(
     app,
     source,
     styleEnvironment,
@@ -482,6 +508,8 @@ export function createApp<State, Root>(
         environment: { ...options.environment, nativeObservation },
       }),
   );
+  beforeFirstRender.callback = () => facade.runBeforeFirstRender();
+  return facade;
 }
 
 function resolveStyleEnvironment<State, Root>(
@@ -540,16 +568,17 @@ function resolveColorEnvironment(
   readonly noColorAbsolute: boolean;
 }> {
   const nativeObservation = hostEnvironment.nativeObservation;
-  const nativePhysical = nativeObservation !== undefined && !nativeObservation.headless;
-  const nativePhysicalOutput = nativePhysical && nativeObservation.outputIsTerminal;
-  const nativeHeadless = nativeObservation?.headless === true;
+  const nativePhysical = nativeObservationIsTrusted(nativeObservation, hostEnvironment, selection);
+  const nativePhysicalOutput = nativePhysical && nativeObservation?.outputIsTerminal === true;
+  const nativeHeadless =
+    nativeObservation?.headless === true || (nativeObservation !== undefined && !nativePhysical);
   const noColorAbsolute = hostEnvironment.noColor === true;
   const routeMatchedCapabilities = capabilityRouteMatches(
     hostEnvironment.capabilities?.route,
     selection.route,
   );
   const observedColorDepth = nativePhysical
-    ? nativeObservation.outputIsTerminal
+    ? nativeObservation?.outputIsTerminal === true
       ? (nativeObservation.colorDepth ?? "monochrome")
       : "monochrome"
     : nativeHeadless
@@ -574,6 +603,28 @@ function resolveColorEnvironment(
     conservativeNoColor,
     noColorAbsolute,
   });
+}
+
+function nativeObservationIsTrusted(
+  observation: NativeTerminalObservation | undefined,
+  environment: TerminalAppHostEnvironment,
+  selection: PlatformProfileSelection,
+): boolean {
+  if (
+    observation === undefined ||
+    observation.headless ||
+    environment.remote === true ||
+    selection.route === "ssh"
+  ) {
+    return false;
+  }
+  const expectedRoute = environment.platform === "win32" ? "windows" : "posix";
+  const dimensions = environment.dimensions;
+  return (
+    (environment.platform === undefined || observation.route === expectedRoute) &&
+    (dimensions === undefined ||
+      (observation.columns === dimensions.columns && observation.rows === dimensions.rows))
+  );
 }
 
 function termColorDepth(

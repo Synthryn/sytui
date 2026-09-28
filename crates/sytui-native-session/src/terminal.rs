@@ -144,10 +144,12 @@ pub(super) use restoration::NativeTerminalRestorationOwner;
 pub(super) struct NativeTerminal {
     backend: NativeTerminalBackend,
     graphics_route: NativeGraphicsRoute,
+    vt_controls_allowed: bool,
     host_route_witness: Option<crate::NativeHostRouteWitness>,
     restoration_owner: Arc<NativeTerminalRestorationOwner>,
     graphics: KittyFrameBridge,
     trusted_graphics: Option<TrustedGraphicsEvidence>,
+    positioned_output_committed: Option<(sytui_terminal::ProbeGeneration, u64)>,
     graphics_cleanup: Option<KittyGraphicsCleanup>,
     runtime_kitty_frames: VecDeque<RuntimeKittyFrame>,
     runtime_kitty_clock: RuntimeKittyClock,

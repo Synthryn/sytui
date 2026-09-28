@@ -79,6 +79,7 @@ impl InputParser {
         timestamp: u64,
         events: &mut Vec<TerminalInputEvent>,
     ) -> bool {
+        self.sequence_start_offset = Some(self.current_byte_offset);
         if byte == 0x1b {
             self.flush_text(events);
             self.start_sequence(InputParserState::Escape, timestamp);
@@ -196,6 +197,7 @@ impl InputParser {
             }
             0x1b => {
                 self.emit_key(events, KeyEvent::plain(Key::Escape));
+                self.sequence_start_offset = Some(self.current_byte_offset);
                 self.start_sequence(InputParserState::Escape, timestamp);
                 true
             }

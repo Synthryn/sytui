@@ -156,6 +156,7 @@ export type {
   TerminalProbeQuery,
 } from "./probe.ts";
 export { NodeTerminalHost, NodeTerminalHostError } from "./host-node.ts";
+export type { InputArrivalRange } from "./host-node-contracts.ts";
 export type {
   NodeHostClock,
   NodeHostCloseReport,

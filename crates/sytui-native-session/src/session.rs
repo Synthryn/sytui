@@ -322,6 +322,7 @@ mod input_target_tests {
                     text: None,
                 }),
             },
+            input_offset: None,
             sequence,
             target,
             hit_test: None,

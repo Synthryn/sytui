@@ -145,20 +145,23 @@ pub(in crate::session) fn style_route_kind(route: &str) -> Option<StyleRouteKind
     }
 }
 
-pub(in crate::session) fn apply_pending_commit(
-    candidate: &mut Engine,
-    pending: &PendingCommit,
-    terminal: &NativeTerminal,
-    previous_focused_node: Option<HostHandle>,
-    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
-) -> BindingResult<(
+pub(in crate::session) type AppliedPendingCommit = (
     NativeEvent,
     sytui_engine::CommittedFrame,
     NativeAuthoritySnapshot,
     NativeInputDispatcher,
     HitTestIndex,
     Option<HostHandle>,
-)> {
+    bool,
+);
+
+pub(in crate::session) fn apply_pending_commit(
+    candidate: &mut Engine,
+    pending: &PendingCommit,
+    terminal: &NativeTerminal,
+    previous_focused_node: Option<HostHandle>,
+    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
+) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
@@ -212,6 +215,9 @@ pub(in crate::session) fn apply_pending_commit(
         trace.start(NativeWorkerCompletionPhase::CompositionDamageOutput);
     }
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
+    let cursor_requires_graphics_proof = options.ansi.capabilities.cursor
+        && !terminal.capabilities().cursor
+        && terminal.has_current_physical_graphics_evidence();
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
@@ -238,7 +244,15 @@ pub(in crate::session) fn apply_pending_commit(
     let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
     let input_dispatcher =
         NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
-    Ok((event, frame, observables, input_dispatcher, candidate.hit_test_snapshot(), focused_node))
+    Ok((
+        event,
+        frame,
+        observables,
+        input_dispatcher,
+        candidate.hit_test_snapshot(),
+        focused_node,
+        cursor_requires_graphics_proof,
+    ))
 }
 
 pub(in crate::session) fn committed_focus(

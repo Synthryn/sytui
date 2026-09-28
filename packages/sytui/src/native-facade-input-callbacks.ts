@@ -37,6 +37,9 @@ export interface NativeFacadeInputCallbackState {
 }
 
 export interface NativeFacadeInputCallbacks {
+  readonly setPointerRecordAdmission: (
+    admit: ((offset: string | null | undefined) => boolean) | null,
+  ) => void;
   readonly routeNativeInput: (
     batch: SemanticEventBatch,
     admissions?: readonly NativeInputAdmission[],
@@ -64,17 +67,26 @@ export interface NativeFacadeInputCallbacks {
 export function createNativeFacadeInputCallbacks(
   state: NativeFacadeInputCallbackState,
 ): NativeFacadeInputCallbacks {
+  let admitPointerRecord: ((offset: string | null | undefined) => boolean) | null = null;
   const routeNativeInput = async (
     batch: SemanticEventBatch,
     admissions?: readonly NativeInputAdmission[],
   ): Promise<void> => {
-    await routeNativeInputOperation(nativeInputRouteState(state), batch, admissions);
+    await routeNativeInputOperation(
+      nativeInputRouteState(state, admitPointerRecord),
+      batch,
+      admissions,
+    );
   };
   const routeNativeInputRecords = async (
     records: readonly NativeInputRecord[],
     admissions?: readonly NativeInputAdmission[],
   ): Promise<void> => {
-    await routeNativeInputRecordsOperation(nativeInputRouteState(state), records, admissions);
+    await routeNativeInputRecordsOperation(
+      nativeInputRouteState(state, admitPointerRecord),
+      records,
+      admissions,
+    );
   };
   const feedNativeInput = (bytes: Uint8Array): void | Promise<NodeTerminalNativeInputResult> => {
     if (state.disposed() && !state.disposing()) {
@@ -141,6 +153,9 @@ export function createNativeFacadeInputCallbacks(
     );
   };
   return Object.freeze({
+    setPointerRecordAdmission: (admit: ((offset: string | null | undefined) => boolean) | null) => {
+      admitPointerRecord = admit;
+    },
     routeNativeInput,
     routeNativeInputRecords,
     feedNativeInput,
@@ -152,8 +167,12 @@ export function createNativeFacadeInputCallbacks(
   });
 }
 
-function nativeInputRouteState(state: NativeFacadeInputCallbackState): NativeInputRouteState {
+function nativeInputRouteState(
+  state: NativeFacadeInputCallbackState,
+  admitPointerRecord: ((offset: string | null | undefined) => boolean) | null,
+): NativeInputRouteState {
   return {
+    admitPointerRecord,
     routeBridge: state.routeBridge(),
     pending: state.pending(),
     inputAdmissions: state.inputAdmissions,

@@ -75,6 +75,10 @@ export class NodeTerminalHost {
     return this.#capabilities.attachNativeInputIngress(ingress);
   }
 
+  inputArrivalWatermark(): bigint | null {
+    return this.#runtime.handle.inputArrivalWatermark?.() ?? null;
+  }
+
   stopNativeInputAdmissions = (): Promise<void> => this.#capabilities.stopNativeInputAdmissions();
 
   /** Enable barriers for renders submitted after native startup has drained. */
