@@ -162,6 +162,68 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
+  it("accepts truecolor from a current physical native observation", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      term: "xterm-256color",
+      nativeObservation: physicalObservation,
+    });
+
+    expect(runtime.app.styleEnvironment).toMatchObject({
+      ascii: false,
+      colorDepth: "truecolor",
+      noColor: false,
+    });
+    runtime.app.dispose();
+  });
+
+  it("keeps SSH native observations conservative without a trusted route witness", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      route: "ssh",
+      term: "xterm-256color",
+      nativeObservation: physicalObservation,
+    });
+
+    expect(runtime.app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    runtime.app.dispose();
+  });
+
+  it("keeps a native observation conservative when its viewport is stale", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      dimensions: { columns: 80, rows: 25 },
+      term: "xterm-256color",
+      nativeObservation: physicalObservation,
+    });
+
+    expect(runtime.app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    runtime.app.dispose();
+  });
+
   it("keeps a proved physical truecolor observation over Kitty SSH without COLORTERM", () => {
     const runtime = createColorApp({
       inputIsTTY: true,
@@ -185,9 +247,12 @@ describe("effective color capability", () => {
       output: new TestOutput(),
       environment: {
         inputIsTTY: true,
+        noColor: false,
         outputIsTTY: true,
         platform: "linux",
         rawModeAvailable: true,
+        remote: false,
+        term: "xterm-256color",
         nativeObservation: {
           route: "headless",
           columns: 0,

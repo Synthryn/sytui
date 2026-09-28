@@ -18,6 +18,10 @@ pub struct InputParser {
     pub(super) session_generation: u64,
     pub(super) route_generation: String,
     pub(super) state: InputParserState,
+    pub(super) stream_offset: u64,
+    pub(super) current_byte_offset: u64,
+    pub(super) sequence_start_offset: Option<u64>,
+    pub(super) event_sequence_offsets: Vec<(usize, u64)>,
     pub(super) sequence_started_at: Option<u64>,
     pub(super) sequence_bytes: usize,
     pub(super) sequence_kind: Option<InputStringKind>,
@@ -141,6 +145,10 @@ impl InputParser {
             session_generation: 0,
             route_generation: String::from("0"),
             state: InputParserState::Ground,
+            stream_offset: 0,
+            current_byte_offset: 0,
+            sequence_start_offset: None,
+            event_sequence_offsets: Vec::new(),
             sequence_started_at: None,
             sequence_bytes: 0,
             sequence_kind: None,
@@ -199,6 +207,10 @@ impl InputParser {
             session_generation: 0,
             route_generation: String::from("0"),
             state: InputParserState::Ground,
+            stream_offset: 0,
+            current_byte_offset: 0,
+            sequence_start_offset: None,
+            event_sequence_offsets: Vec::new(),
             sequence_started_at: None,
             sequence_bytes: 0,
             sequence_kind: None,
@@ -303,6 +315,7 @@ impl InputParser {
     pub fn clear(&mut self) {
         self.abort_pending_with_recovery(self.last_timestamp);
         self.timeout_recovery = None;
+        self.sequence_start_offset = None;
         self.text.clear();
         self.text_bytes = 0;
     }
@@ -312,6 +325,49 @@ impl InputParser {
     /// Timestamp failures are represented as typed error events. No malformed
     /// terminal bytes are silently discarded.
     pub fn feed(&mut self, bytes: &[u8], at_ms: u64) -> InputFeedResult {
+        self.feed_with_offsets(bytes, at_ms).0
+    }
+
+    /// Feed bytes with per-event offsets aligned with the returned events.
+    /// Only key, mouse, and focus events have an offset; all other entries are
+    /// `None`. Offsets count accepted bytes in the active route stream.
+    #[doc(hidden)]
+    pub fn feed_with_generation_and_offsets(
+        &mut self,
+        bytes: &[u8],
+        at_ms: u64,
+        session_generation: u64,
+        route_generation: &str,
+    ) -> (InputFeedResult, Vec<Option<u64>>) {
+        if session_generation != self.session_generation
+            || route_generation != self.route_generation
+        {
+            self.event_sequence_offsets.clear();
+            let mut events = Vec::new();
+            self.consume_paste_recovery_bytes(bytes, at_ms, false);
+            self.quarantined_bytes =
+                self.quarantined_bytes.saturating_add(bytes.len().min(self.limits.max_input_bytes));
+            self.emit_error(
+                &mut events,
+                InputErrorCode::RouteTailQuarantined,
+                InputErrorClass::StaleGeneration,
+                "current route generation",
+                "stale route tail",
+                "drop bytes from the previous route and feed them after relabeling",
+            );
+            let offsets = vec![None; events.len()];
+            return (InputFeedResult { events, accepted_bytes: 0, remainder: Vec::new() }, offsets);
+        }
+
+        self.feed_with_offsets(bytes, at_ms)
+    }
+
+    fn feed_with_offsets(
+        &mut self,
+        bytes: &[u8],
+        at_ms: u64,
+    ) -> (InputFeedResult, Vec<Option<u64>>) {
+        self.event_sequence_offsets.clear();
         let mut events = Vec::new();
         if at_ms < self.last_timestamp {
             self.emit_error(
@@ -322,17 +378,36 @@ impl InputParser {
                 "timestamp moved backwards",
                 "provide a finite timestamp that does not move backwards",
             );
-            return InputFeedResult { events, accepted_bytes: 0, remainder: bytes.to_vec() };
+            let offsets = self.take_event_sequence_offsets(events.len());
+            return (
+                InputFeedResult { events, accepted_bytes: 0, remainder: bytes.to_vec() },
+                offsets,
+            );
         }
         self.last_timestamp = at_ms;
         self.check_timeout(at_ms, &mut events);
         let admitted = bytes.len().min(self.limits.max_input_bytes);
         let mut offset = 0;
+        let mut stream_offset_exhausted = false;
         while offset < admitted {
             if events.len() + 1 >= self.limits.max_events_per_feed {
                 break;
             }
+            let Some(next_stream_offset) = self.stream_offset.checked_add(1) else {
+                self.emit_error(
+                    &mut events,
+                    InputErrorCode::LimitExceeded,
+                    InputErrorClass::ResourceLimit,
+                    "bounded cumulative input stream",
+                    "input byte offset exhausted",
+                    "start a new route before feeding more bytes",
+                );
+                stream_offset_exhausted = true;
+                break;
+            };
+            self.current_byte_offset = self.stream_offset;
             let keep_going = self.process_byte(bytes[offset], at_ms, &mut events);
+            self.stream_offset = next_stream_offset;
             offset += 1;
             if !keep_going {
                 break;
@@ -340,7 +415,7 @@ impl InputParser {
         }
         self.paste_bytes.finish_feed();
         self.flush_text(&mut events);
-        if bytes.len() > admitted || offset < admitted {
+        if !stream_offset_exhausted && (bytes.len() > admitted || offset < admitted) {
             self.emit_error(
                 &mut events,
                 InputErrorCode::LimitExceeded,
@@ -350,11 +425,25 @@ impl InputParser {
                 "feed the returned remainder after this bounded chunk",
             );
         }
-        InputFeedResult { events, accepted_bytes: offset, remainder: bytes[offset..].to_vec() }
+        let offsets = self.take_event_sequence_offsets(events.len());
+        (
+            InputFeedResult { events, accepted_bytes: offset, remainder: bytes[offset..].to_vec() },
+            offsets,
+        )
     }
 
     /// Advance parser time without admitting bytes, emitting timeout records.
     pub fn advance(&mut self, at_ms: u64) -> Vec<TerminalInputEvent> {
+        self.advance_with_offsets(at_ms).0
+    }
+
+    /// Advance parser time with per-event offsets aligned with the returned events.
+    #[doc(hidden)]
+    pub fn advance_with_offsets(
+        &mut self,
+        at_ms: u64,
+    ) -> (Vec<TerminalInputEvent>, Vec<Option<u64>>) {
+        self.event_sequence_offsets.clear();
         let mut events = Vec::new();
         if at_ms < self.last_timestamp {
             self.emit_error(
@@ -365,11 +454,23 @@ impl InputParser {
                 "timestamp moved backwards",
                 "provide a finite timestamp that does not move backwards",
             );
-            return events;
+            let offsets = self.take_event_sequence_offsets(events.len());
+            return (events, offsets);
         }
         self.last_timestamp = at_ms;
         self.check_timeout(at_ms, &mut events);
-        events
+        let offsets = self.take_event_sequence_offsets(events.len());
+        (events, offsets)
+    }
+
+    fn take_event_sequence_offsets(&mut self, event_count: usize) -> Vec<Option<u64>> {
+        let mut offsets = vec![None; event_count];
+        for (index, offset) in self.event_sequence_offsets.drain(..) {
+            if let Some(event_offset) = offsets.get_mut(index) {
+                *event_offset = Some(offset);
+            }
+        }
+        offsets
     }
 
     /// Feed bytes while validating the producer's route generation. Stale
@@ -392,24 +493,7 @@ impl InputParser {
         session_generation: u64,
         route_generation: &str,
     ) -> InputFeedResult {
-        if session_generation != self.session_generation
-            || route_generation != self.route_generation
-        {
-            let mut events = Vec::new();
-            self.consume_paste_recovery_bytes(bytes, at_ms, false);
-            self.quarantined_bytes =
-                self.quarantined_bytes.saturating_add(bytes.len().min(self.limits.max_input_bytes));
-            self.emit_error(
-                &mut events,
-                InputErrorCode::RouteTailQuarantined,
-                InputErrorClass::StaleGeneration,
-                "current route generation",
-                "stale route tail",
-                "drop bytes from the previous route and feed them after relabeling",
-            );
-            return InputFeedResult { events, accepted_bytes: 0, remainder: Vec::new() };
-        }
-        self.feed(bytes, at_ms)
+        self.feed_with_generation_and_offsets(bytes, at_ms, session_generation, route_generation).0
     }
 
     /// Compatibility wrapper returning only ordinary key records. Rich
@@ -483,6 +567,9 @@ impl InputParser {
         self.emit_composition_cancel(&mut events);
         self.session_generation = self.session_generation.saturating_add(1);
         route_generation.clone_into(&mut self.route_generation);
+        self.stream_offset = 0;
+        self.current_byte_offset = 0;
+        self.sequence_start_offset = None;
         self.mouse_encoding = MouseEncoding::Sgr;
         events
     }
@@ -655,6 +742,9 @@ impl InputParser {
         self.quarantined_bytes = 0;
         self.timeout_recovery = None;
         self.composition_active = false;
+        self.stream_offset = 0;
+        self.current_byte_offset = 0;
+        self.sequence_start_offset = None;
         self.mouse_encoding = MouseEncoding::Sgr;
     }
 }

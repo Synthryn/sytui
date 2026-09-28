@@ -7,6 +7,42 @@ import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 
+function physicalNativeSession(
+  columns = 20,
+  rows = 4,
+): Readonly<{
+  readonly session: FramedFakeNativeSession;
+  readonly observationCalls: () => number;
+}> {
+  const session = new FramedFakeNativeSession();
+  let observationCalls = 0;
+  Object.defineProperty(session, "terminalObservation", {
+    value: () => {
+      observationCalls += 1;
+      return {
+        route: "posix",
+        columns,
+        rows,
+        colorDepth: "truecolor",
+        inputIsTerminal: true,
+        outputIsTerminal: true,
+        headless: false,
+      };
+    },
+  });
+  let mouseModeActive = false;
+  Object.defineProperty(session, "setMouseModeLease", {
+    value: (request: { readonly operation: "acquire" | "release" }) => {
+      mouseModeActive = request.operation === "acquire";
+      return Promise.resolve();
+    },
+  });
+  Object.defineProperty(session, "mouseModeRestoreStatus", {
+    value: () => (mouseModeActive ? "Unknown" : "ConfirmedRestored"),
+  });
+  return Object.freeze({ session, observationCalls: () => observationCalls });
+}
+
 describe("public native session injection", () => {
   it("borrows a supplied session", () => {
     const session = new FramedFakeNativeSession();
@@ -87,6 +123,98 @@ describe("public native session injection", () => {
     await app.dispose();
     expect(factory).not.toHaveBeenCalled();
     expect(session.disposeCalls()).toBe(0);
+  });
+
+  it("adopts a factory session's current physical color observation before rendering", async () => {
+    const { session, observationCalls } = physicalNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const base = appOptions(new TestInput(), new TestOutput(), {
+      nativeSession: factory,
+      remote: false,
+    });
+    const app = createApp({ ...base, styleEnvironment: { colorScheme: "light" } });
+
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    await app.start();
+    await app.whenIdle();
+
+    expect(factory).toHaveBeenCalledOnce();
+    expect(observationCalls()).toBeGreaterThan(0);
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: false,
+      colorDepth: "truecolor",
+      colorScheme: "light",
+      noColor: false,
+    });
+    expect(session.contexts.at(-1)).toMatchObject({ colorDepth: "truecolor", noColor: false });
+    await app.close();
+    expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("rejects a factory observation that no longer matches the resized route", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const { session } = physicalNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const app = createApp({
+      ...appOptions(input, output, { nativeSession: factory, remote: false }),
+    });
+
+    output.columns = 21;
+    output.rows = 5;
+    await app.start();
+    await app.whenIdle();
+
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    expect(session.contexts.at(-1)).toMatchObject({ colorDepth: "monochrome", noColor: true });
+    await app.close();
+    expect(session.disposeCalls()).toBe(1);
+  });
+
+  it.each([
+    { label: "NO_COLOR", route: undefined, noColor: true },
+    { label: "SSH", route: "ssh" as const, noColor: false },
+  ])("keeps $label factory observations conservative", async ({ route, noColor }) => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const { session } = physicalNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const app = createApp({
+      ...appOptions(input, output, {
+        nativeSession: factory,
+        remote: false,
+        environment: {
+          inputIsTTY: true,
+          noColor,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          route,
+          term: "xterm-256color",
+        },
+      }),
+    });
+
+    await app.start();
+    await app.whenIdle();
+
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    await app.close();
   });
 
   it("surfaces a native factory failure at start, not construction", async () => {

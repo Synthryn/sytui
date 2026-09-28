@@ -47,13 +47,20 @@ impl NativeSession {
             let next_timestamp = timestamp.checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input timestamp sequence exhausted")
             })?;
-            let parsed = parser.feed(bytes, timestamp);
+            let session_generation = parser.session_generation();
+            let route_generation = parser.route_generation().to_owned();
+            let (parsed, offsets) = parser.feed_with_generation_and_offsets(
+                bytes,
+                timestamp,
+                session_generation,
+                &route_generation,
+            );
             if !parsed.remainder.is_empty() || parsed.accepted_bytes != bytes.len() {
                 return Err(BindingError::invalid_input(
                     "terminal input exceeds the bounded parser event budget",
                 ));
             }
-            let events = assemble_input(parsed.events, &mut assembler)?;
+            let events = assemble_input(parsed.events, offsets, &mut assembler)?;
             let terminal_input_invalidates_graphics = !events.is_empty();
             let next_deadline_generation =
                 state.input_deadline_generation.checked_add(1).ok_or_else(|| {
@@ -151,7 +158,7 @@ impl NativeSession {
         let expected = parse_binding_id(generation, "input deadline generation", true)?;
         self.admit_parser_operation_for_generation(Some(expected), |parser, timestamp| {
             let deadline = parser.pending_deadline_at_ms().unwrap_or(timestamp);
-            parser.advance(deadline)
+            parser.advance_with_offsets(deadline)
         })
     }
 
@@ -190,8 +197,9 @@ impl NativeSession {
             })?;
             let mut parser = state.input_parser.clone();
             let mut assembler = state.assembler()?.clone();
-            let mut events =
-                assemble_input(parser.resize(columns, rows, timestamp), &mut assembler)?;
+            let records = parser.resize(columns, rows, timestamp);
+            let offsets = vec![None; records.len()];
+            let mut events = assemble_input(records, offsets, &mut assembler)?;
             let next_deadline_generation =
                 state.input_deadline_generation.checked_add(1).ok_or_else(|| {
                     BindingError::internal("native input deadline generation exhausted")
@@ -233,6 +241,7 @@ impl NativeSession {
             let mut pending = PendingInput {
                 protocol_event: event.protocol_event,
                 record: event.record,
+                input_offset: event.input_offset,
                 sequence: event.sequence,
                 target: None,
                 hit_test: None,
@@ -322,7 +331,11 @@ impl NativeSession {
     where
         Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
     {
-        self.admit_parser_operation_for_generation(None, operation)
+        self.admit_parser_operation_for_generation(None, |parser, timestamp| {
+            let records = operation(parser, timestamp);
+            let offsets = vec![None; records.len()];
+            (records, offsets)
+        })
     }
 
     fn admit_parser_operation_for_generation<Operation>(
@@ -331,7 +344,7 @@ impl NativeSession {
         operation: Operation,
     ) -> BindingResult<InputFeedAck>
     where
-        Operation: FnOnce(&mut InputParser, u64) -> Vec<TerminalInputEvent>,
+        Operation: FnOnce(&mut InputParser, u64) -> (Vec<TerminalInputEvent>, Vec<Option<u64>>),
     {
         let _dispatch = self
             .wake_dispatch
@@ -355,7 +368,7 @@ impl NativeSession {
             let timestamp = state.next_input_timestamp;
             let mut parser = state.input_parser.clone();
             let mut assembler = state.assembler()?.clone();
-            let records = operation(&mut parser, timestamp);
+            let (records, offsets) = operation(&mut parser, timestamp);
             let next_timestamp = parser.last_timestamp().checked_add(1).ok_or_else(|| {
                 BindingError::internal("native input timestamp sequence exhausted")
             })?;
@@ -363,7 +376,7 @@ impl NativeSession {
                 state.input_deadline_generation.checked_add(1).ok_or_else(|| {
                     BindingError::internal("native input deadline generation exhausted")
                 })?;
-            let events = assemble_input(records, &mut assembler)?;
+            let events = assemble_input(records, offsets, &mut assembler)?;
             let event_count = events.len();
             if state.pending_work_len().saturating_add(event_count) > state.event_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
@@ -655,6 +668,7 @@ pub(crate) fn empty_native_input_event(pending: &PendingInput) -> BindingResult<
     Ok(NativeInputEvent {
         sequence: pending.sequence.to_string(),
         route_generation: pending.record.route_generation.clone(),
+        input_offset: pending.input_offset.map(|offset| offset.to_string()),
         kind: String::new(),
         target: pending.target.as_ref().map(|target| NativeInputTarget {
             session: target.session.to_string(),

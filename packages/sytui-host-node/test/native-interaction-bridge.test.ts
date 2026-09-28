@@ -468,6 +468,65 @@ describe("native interaction route bridge", () => {
     await nativeHost.close();
   });
 
+  it("preserves canonical native parser offsets and rejects missing or malformed offsets", () => {
+    const drain = nativeInputDrain(
+      {
+        bytes: new Uint8Array(),
+        admissions: [nativeInputAdmission(1), nativeInputAdmission(2)],
+        events: [
+          {
+            sequence: "1",
+            route_generation: "native-source",
+            kind: "key",
+            input_offset: "18446744073709551615",
+            key: "ArrowUp",
+            modifiers: [],
+          },
+          {
+            sequence: "2",
+            route_generation: "native-source",
+            kind: "focus",
+            input_offset: "0",
+            focused: true,
+          },
+        ],
+      },
+      "native-input-offsets",
+      (message) => new Error(message),
+    );
+    expect(
+      drain.events?.map((record) => [
+        record.sequence,
+        record.routeGeneration,
+        record.inputOffset,
+        record.event.type,
+      ]),
+    ).toEqual([
+      ["1", "native-source", "18446744073709551615", "key"],
+      ["2", "native-source", "0", "focus"],
+    ]);
+    expect(
+      drain.admissions.map((admission) => [admission.sequence, admission.admissionId]),
+    ).toEqual([
+      ["1", "1"],
+      ["2", "2"],
+    ]);
+
+    const parseRecord = (event: Readonly<Record<string, unknown>>) =>
+      nativeInputDrain(
+        {
+          bytes: new Uint8Array(),
+          admissions: [nativeInputAdmission(1)],
+          events: [{ sequence: "1", route_generation: "native-source", kind: "key", ...event }],
+        },
+        "native-input-offsets",
+        (message) => new Error(message),
+      );
+    for (const input_offset of ["01", "18446744073709551616", 1])
+      expect(() => parseRecord({ input_offset })).toThrow("invalid native parser input offset");
+    expect(() => parseRecord({})).toThrow("without input offset");
+  });
+
   it("keeps an explicit native miss as pass-through", async () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
@@ -481,6 +540,7 @@ describe("native interaction route bridge", () => {
             sequence: "1",
             route_generation: "native-source",
             kind: "mouse",
+            input_offset: "0",
             target: releaseHit.target,
             hitTestPresent: true,
             hit_test: releaseHit,
@@ -496,6 +556,7 @@ describe("native interaction route bridge", () => {
             sequence: "2",
             route_generation: "native-source",
             kind: "mouse",
+            input_offset: "9",
             target: null,
             hitTestPresent: true,
             pointer_id: "1",

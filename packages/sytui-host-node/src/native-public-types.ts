@@ -292,6 +292,8 @@ export interface NativeHitTestReceipt {
 export interface NativeInputRecord {
   readonly sequence: string;
   readonly routeGeneration: string;
+  /** Native parser sequence-start byte offset; null when the event has no stream offset. */
+  readonly inputOffset?: string | null;
   readonly event: InputParserEvent;
   readonly target: NativeInputTarget | null;
 }
