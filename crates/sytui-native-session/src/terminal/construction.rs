@@ -35,19 +35,6 @@ fn vt_controls_allowed(term: Option<&str>) -> bool {
     })
 }
 
-#[cfg(test)]
-mod vt_tests {
-    use super::vt_controls_allowed;
-
-    #[test]
-    fn dumb_or_missing_term_never_admits_vt_controls() {
-        assert!(!vt_controls_allowed(None));
-        assert!(!vt_controls_allowed(Some("dumb")));
-        assert!(!vt_controls_allowed(Some(" DUMB ")));
-        assert!(vt_controls_allowed(Some("xterm-kitty")));
-    }
-}
-
 impl NativeTerminal {
     pub(crate) fn validate_configuration(
         columns: u16,
@@ -552,5 +539,18 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.size(),
             NativeTerminalBackend::Injected { session, .. } => session.size(),
         }
+    }
+}
+
+#[cfg(test)]
+mod vt_tests {
+    use super::vt_controls_allowed;
+
+    #[test]
+    fn dumb_or_missing_term_never_admits_vt_controls() {
+        assert!(!vt_controls_allowed(None));
+        assert!(!vt_controls_allowed(Some("dumb")));
+        assert!(!vt_controls_allowed(Some(" DUMB ")));
+        assert!(vt_controls_allowed(Some("xterm-kitty")));
     }
 }
