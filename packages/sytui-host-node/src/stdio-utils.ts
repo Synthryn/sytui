@@ -25,10 +25,25 @@ export const MAX_INPUT_CHUNK_BYTES = 65_536;
 export const MAX_QUEUED_INPUT_BYTES = 4_194_304;
 export const MAX_CLEANUP_REASON_LENGTH = 512;
 
+/** A parser uses the range containing a sequence's first byte as its arrival witness. */
+export interface InputArrivalRange {
+  readonly start: number;
+  readonly end: number;
+  readonly sequenceStartArrival: bigint;
+}
+
+const INPUT_ARRIVAL_RANGES = Symbol("sytui.input-arrival-ranges");
+const EMPTY_INPUT_ARRIVAL_RANGES: readonly InputArrivalRange[] = Object.freeze([]);
+
+type InputArrivalRangesCarrier = {
+  readonly [INPUT_ARRIVAL_RANGES]?: readonly InputArrivalRange[];
+};
+
 export interface QueuedInput {
   readonly outcome: "input";
   readonly input: Uint8Array;
   readonly remainder: InputRemainder;
+  readonly remainderArrivalRanges: readonly InputArrivalRange[];
   readonly retainedBytes: number;
 }
 
@@ -77,18 +92,63 @@ export function toInputRemainderValue(value: unknown): InputRemainder | null {
   return null;
 }
 
+export function inputArrivalRanges(input: Uint8Array): readonly InputArrivalRange[] {
+  const carrier = input as Uint8Array & InputArrivalRangesCarrier;
+  return carrier[INPUT_ARRIVAL_RANGES] ?? EMPTY_INPUT_ARRIVAL_RANGES;
+}
+
+export function inputArrivalRange(
+  byteLength: number,
+  sequenceStartArrival: bigint,
+): readonly InputArrivalRange[] {
+  if (byteLength === 0) return EMPTY_INPUT_ARRIVAL_RANGES;
+  return Object.freeze([Object.freeze({ start: 0, end: byteLength, sequenceStartArrival })]);
+}
+
 export function admittedInput(
   input: InputRemainder,
-  retainedBytes = inputRemainderByteLength(input, MAX_QUEUED_INPUT_BYTES),
+  arrivalRanges: readonly InputArrivalRange[],
+  retainedBytes: number = inputRemainderByteLength(input, MAX_QUEUED_INPUT_BYTES),
 ): QueuedInput | null {
   const taken = takeInputBytes(input, MAX_INPUT_CHUNK_BYTES, retainedBytes);
   if (taken.bytes.byteLength === 0) return null;
+  const [admittedRanges, remainderArrivalRanges] = splitInputArrivalRanges(
+    arrivalRanges,
+    taken.bytes.byteLength,
+  );
+  Object.defineProperty(taken.bytes, INPUT_ARRIVAL_RANGES, { value: admittedRanges });
   return Object.freeze({
     outcome: "input" as const,
     input: taken.bytes,
     remainder: taken.remainder,
+    remainderArrivalRanges,
     retainedBytes,
   });
+}
+
+function splitInputArrivalRanges(
+  ranges: readonly InputArrivalRange[],
+  consumedBytes: number,
+): readonly [readonly InputArrivalRange[], readonly InputArrivalRange[]] {
+  const inputRanges: InputArrivalRange[] = [];
+  const remainderRanges: InputArrivalRange[] = [];
+  for (const range of ranges) {
+    const inputEnd = Math.min(range.end, consumedBytes);
+    if (range.start < inputEnd) {
+      inputRanges.push(inputEnd === range.end ? range : Object.freeze({ ...range, end: inputEnd }));
+    }
+    const remainderStart = Math.max(range.start, consumedBytes);
+    if (remainderStart < range.end) {
+      remainderRanges.push(
+        Object.freeze({
+          ...range,
+          start: remainderStart - consumedBytes,
+          end: range.end - consumedBytes,
+        }),
+      );
+    }
+  }
+  return Object.freeze([Object.freeze(inputRanges), Object.freeze(remainderRanges)]);
 }
 
 export function providedBoolean(value: unknown, fallback: boolean): boolean {
