@@ -1,11 +1,13 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
+import { Buffer } from "node:buffer";
 import { readFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { createNativeSession } from "@sytui/host-node";
 import { createElement, IncrementalComponentReconciler } from "@sytui/jsx";
+import { Image } from "@sytui/ui";
 
 const SOURCE_FIXTURE = deepFreeze(
   JSON.parse(readFileSync(new URL("./dense-community-fixture.json", import.meta.url), "utf8")),
@@ -21,6 +23,7 @@ export const DENSE_COMMUNITY_FIXTURE = Object.freeze({
 });
 export const DENSE_COMMUNITY_POSTS = SOURCE_FIXTURE.posts;
 export const DENSE_COMMUNITY_STEPS = SOURCE_FIXTURE.steps;
+export const DENSE_COMMUNITY_TOPOLOGY = SOURCE_FIXTURE.topology;
 
 const UPDATED_POSTS = DENSE_COMMUNITY_POSTS.map((post) =>
   post.id === SOURCE_FIXTURE.update.postId
@@ -38,66 +41,93 @@ export function denseCommunityFeed({ columns, offsetRow = 0, updated = false }) 
 
   const posts = updated ? UPDATED_POSTS : DENSE_COMMUNITY_POSTS;
   if (columns <= DENSE_COMMUNITY_FIXTURE.compactWidth) {
-    const post = posts[0];
+    const compact = DENSE_COMMUNITY_TOPOLOGY.compact;
+    const post = posts[compact.postIndex];
+    if (post === undefined) throw new Error("compact fixture post is missing");
     return createElement(
-      "view",
+      DENSE_COMMUNITY_TOPOLOGY.dense.root.kind,
       {
         className: "col bg-canvas",
-        style: { layout: { height: { kind: "cells", value: DENSE_COMMUNITY_FIXTURE.rows } } },
+        style: {
+          layout: {
+            height: { kind: "cells", value: DENSE_COMMUNITY_TOPOLOGY.dense.root.height },
+          },
+        },
       },
       [
-        text("header", SOURCE_FIXTURE.compact.header),
+        text(
+          "header",
+          fillTemplate(compact.headerTemplate, {
+            community: post.community,
+            postCount: posts.length,
+          }),
+        ),
         createElement(
           "view",
           { className: "col bg-surface" },
           [
-            text("score", `+${post.score} up | ${post.replies} replies`),
-            text("title", SOURCE_FIXTURE.compact.title),
-            text("summary", SOURCE_FIXTURE.compact.summary),
-            text("more", SOURCE_FIXTURE.compact.more),
+            text(
+              "score",
+              fillTemplate(compact.scoreTemplate, { score: post.score, replies: post.replies }),
+            ),
+            text("title", post.compactTitle ?? post.title),
+            ...(post.media === undefined ? [] : [imageFallback(post.media, columns)]),
+            text("summary", post.compactSummary ?? post.summary),
+            text("more", compact.moreLabel),
           ],
-          "compact-card",
+          post.id,
         ),
       ],
-      "root",
+      DENSE_COMMUNITY_TOPOLOGY.dense.root.key,
     );
   }
 
-  const cards = posts.map((post) =>
-    createElement(
+  const cards = posts.map((post) => {
+    const templates = DENSE_COMMUNITY_TOPOLOGY.dense.textTemplates;
+    return createElement(
       "view",
       { className: "col bg-surface" },
       [
-        text(`${post.id}:meta`, `r/${post.community}  ${post.score} pts  ${post.age}`),
+        text(`${post.id}:meta`, fillTemplate(templates.metadata, post)),
         text(`${post.id}:title`, post.title),
+        ...(post.media === undefined ? [] : [imageFallback(post.media, columns)]),
         text(`${post.id}:summary`, post.summary),
-        text(`${post.id}:replies`, `${post.replies} replies | save | share`),
+        text(`${post.id}:discussion`, post.discussion),
+        text(`${post.id}:replies`, fillTemplate(templates.replies, post)),
       ],
       post.id,
-    ),
-  );
+    );
+  });
 
   return createElement(
-    "view",
+    DENSE_COMMUNITY_TOPOLOGY.dense.root.kind,
     {
       className: "col bg-canvas",
-      style: { layout: { height: { kind: "cells", value: DENSE_COMMUNITY_FIXTURE.rows } } },
+      style: {
+        layout: {
+          height: { kind: "cells", value: DENSE_COMMUNITY_TOPOLOGY.dense.root.height },
+        },
+      },
     },
     [
       text("header", SOURCE_FIXTURE.feed.header),
       text("status", SOURCE_FIXTURE.feed.status),
       createElement(
-        "scroll-area",
+        DENSE_COMMUNITY_TOPOLOGY.dense.posts.kind,
         {
-          className: "col overflow-scroll",
+          className: `col overflow-${DENSE_COMMUNITY_TOPOLOGY.dense.posts.overflow}`,
           offsetRow,
-          style: { layout: { height: { kind: "cells", value: 21 } } },
+          style: {
+            layout: {
+              height: { kind: "cells", value: DENSE_COMMUNITY_TOPOLOGY.dense.posts.height },
+            },
+          },
         },
         cards,
-        "posts",
+        DENSE_COMMUNITY_TOPOLOGY.dense.posts.key,
       ),
     ],
-    "root",
+    DENSE_COMMUNITY_TOPOLOGY.dense.root.key,
   );
 }
 
@@ -168,6 +198,15 @@ export async function runDenseCommunityFixture() {
         throw new Error(`${step.name} did not emit a committed mutation batch`);
       }
       const mutationSha256 = sha256(bytes);
+      const operationBytesHex = Buffer.from(bytes).toString("hex");
+      assertExpectedOperation(step.expected, {
+        nodes,
+        operations: operationCount,
+        mutationBytes: byteCount,
+        mutationSha256,
+        operationBytesHex,
+        sourceTransaction: sourceTransaction.toString(),
+      });
       const admissionStartedAt = process.hrtime.bigint();
       const acknowledgement = session.commit(bytes);
       const rustAdmissionNs = process.hrtime.bigint() - admissionStartedAt;
@@ -211,8 +250,17 @@ export async function runDenseCommunityFixture() {
       const rustCompletionAndReceiptNs = process.hrtime.bigint() - completionStartedAt;
 
       if (step.name === "scroll") assertScrollReceipt(result, applied, step.offsetRow);
-      if (step.columns === DENSE_COMMUNITY_FIXTURE.compactWidth)
-        assertCompactFrame(applied.nativeFrame);
+      if (step.name === "mount") {
+        const media = DENSE_COMMUNITY_POSTS.find((post) => post.media !== undefined)?.media;
+        if (media !== undefined) assertFrameText(applied.nativeFrame, media.fallback);
+      }
+      if (step.columns === DENSE_COMMUNITY_FIXTURE.compactWidth) {
+        const compact = DENSE_COMMUNITY_TOPOLOGY.compact;
+        const post = (step.updated ? UPDATED_POSTS : DENSE_COMMUNITY_POSTS)[compact.postIndex];
+        if (post === undefined) throw new Error("compact fixture post is missing");
+        assertCompactFrame(applied.nativeFrame, post, compact);
+      }
+      assertExpectedRustReceipt(step.expected?.rustReceipt, applied);
 
       phases.push({
         name: step.name,
@@ -292,6 +340,25 @@ function text(key, value, className = "fg-text") {
   return createElement("text", { className, text: value }, undefined, key);
 }
 
+function imageFallback(media, columns) {
+  return Image({
+    alt: media.alt,
+    bounds: media.bounds,
+    columns,
+    fallback: media.fallback,
+    forceCell: true,
+    profile: "cell",
+  });
+}
+
+function fillTemplate(source, values) {
+  return source.replace(/\{([a-zA-Z]+)\}/gu, (_, key) => {
+    const value = values[key];
+    if (value === undefined) throw new Error(`fixture template value is missing: ${key}`);
+    return String(value);
+  });
+}
+
 function deepFreeze(value) {
   if (value !== null && typeof value === "object" && !Object.isFrozen(value)) {
     for (const child of Object.values(value)) deepFreeze(child);
@@ -339,26 +406,70 @@ function assertScrollReceipt(result, applied, expectedRows) {
   }
 }
 
-function assertCompactFrame(frame) {
-  const lines = Array.from({ length: frame.rows }, (_, row) =>
+function assertFrameText(frame, expected) {
+  if (!frameLines(frame).some((line) => line.includes(expected))) {
+    throw new Error(
+      `Rust headless frame omitted media fallback ${expected}: ${JSON.stringify(frameLines(frame))}`,
+    );
+  }
+}
+
+function assertCompactFrame(frame, post, compact) {
+  const lines = frameLines(frame);
+  const expectedLines = [
+    fillTemplate(compact.headerTemplate, {
+      community: post.community,
+      postCount: DENSE_COMMUNITY_POSTS.length,
+    }),
+    fillTemplate(compact.scoreTemplate, { score: post.score, replies: post.replies }),
+    post.compactTitle ?? post.title,
+    ...(post.media === undefined ? [] : [post.media.fallback]),
+    post.compactSummary ?? post.summary,
+    compact.moreLabel,
+  ];
+  for (const expected of expectedLines) {
+    if (!lines.includes(expected)) {
+      throw new Error(
+        `20-column Rust frame clipped compact-feed content: ${expected}; rows=${JSON.stringify(lines)}`,
+      );
+    }
+  }
+}
+
+function frameLines(frame) {
+  return Array.from({ length: frame.rows }, (_, row) =>
     frame.spans
       .filter((span) => span.row === row)
       .toSorted((left, right) => left.column - right.column)
       .map(({ text: value }) => value)
       .join(""),
   );
-  for (const expected of [
-    "r/terminal | 8 posts",
-    "+143 up | 32 replies",
-    "Rust keeps state",
-    "Small diffs win.",
-    "More posts >",
-  ]) {
-    if (!lines.includes(expected)) {
-      throw new Error(
-        `20-column Rust frame clipped compact-feed content: ${expected}; rows=${JSON.stringify(lines)}`,
-      );
-    }
+}
+
+function assertExpectedOperation(expected, actual) {
+  if (
+    expected !== undefined &&
+    (expected.nodes !== actual.nodes ||
+      expected.operations !== actual.operations ||
+      expected.mutationBytes !== actual.mutationBytes ||
+      expected.mutationSha256 !== actual.mutationSha256 ||
+      expected.operationHex !== actual.operationBytesHex ||
+      expected.sourceTransaction !== actual.sourceTransaction)
+  ) {
+    throw new Error("generated operation bytes diverge from the portable fixture reference");
+  }
+}
+
+function assertExpectedRustReceipt(expected, applied) {
+  if (
+    expected !== undefined &&
+    (expected.transaction !== applied.transaction ||
+      expected.columns !== applied.columns ||
+      expected.rows !== applied.rows ||
+      expected.frameHash !== applied.nativeFrame.frameHash ||
+      expected.geometryHash !== applied.geometry?.geometryHash)
+  ) {
+    throw new Error("Rust frame receipt diverges from the portable fixture reference");
   }
 }
 
