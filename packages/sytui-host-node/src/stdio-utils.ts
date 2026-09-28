@@ -6,7 +6,7 @@ import type {
   StdioJobControlSignalSource,
   StdioTerminalOptions,
 } from "./stdio.ts";
-import type { NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
+import type { InputArrivalRange, NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
 import { resolveStdioProcessSignals } from "./stdio-signals.ts";
 import { fromTerminalMode, toTerminalMode, type StdioTerminalMode } from "./stdio-mode.ts";
 import {
@@ -26,12 +26,6 @@ export const MAX_QUEUED_INPUT_BYTES = 4_194_304;
 export const MAX_CLEANUP_REASON_LENGTH = 512;
 
 /** A parser uses the range containing a sequence's first byte as its arrival witness. */
-export interface InputArrivalRange {
-  readonly start: number;
-  readonly end: number;
-  readonly sequenceStartArrival: bigint;
-}
-
 const INPUT_ARRIVAL_RANGES = Symbol("sytui.input-arrival-ranges");
 const EMPTY_INPUT_ARRIVAL_RANGES: readonly InputArrivalRange[] = Object.freeze([]);
 

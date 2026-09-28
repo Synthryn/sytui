@@ -244,6 +244,8 @@ export class NativeFacadeOperations<State> {
       setLastNativeCommit: (commit) => this.#capabilities.setLastNativeCommit(commit),
       setSessionLease: (release, session) => this.#capabilities.setSessionLease(release, session),
       hasSessionLease: () => this.#capabilities.hasSessionLease(),
+      setNativePointerInputAdmission: (admitted) =>
+        runtime.setNativePointerInputAdmission(admitted),
       setNativeMouseModeLeaseRelease: (release) => {
         runtime.nativeMouseModeLeaseRelease = release;
       },
