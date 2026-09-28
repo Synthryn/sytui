@@ -397,6 +397,7 @@ mod pending_work_accounting_tests {
                 route_generation: String::from("1"),
                 event: InputEvent::Eof,
             },
+            input_offset: None,
             sequence: 1,
             target: None,
             hit_test: None,

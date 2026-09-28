@@ -18,7 +18,7 @@ import type {
   InputTextEvent,
 } from "./input-parser-types.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
-import { attachNativeRecordHitTest } from "./native-input-private.ts";
+import { attachNativeRecordHitTest, nativeInputOffset } from "./native-input-private.ts";
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
 
@@ -485,6 +485,8 @@ function nativeInputRecord(
   if (typeof routeGeneration !== "string" || routeGeneration.length === 0)
     throw invalid("the artifact returned an invalid native parser route generation", artifactPath);
   const kind = requiredString(raw, "kind", artifactPath, invalid);
+  const rawInputOffset = Object.hasOwn(raw, "input_offset") ? raw.input_offset : raw.inputOffset;
+  const inputOffset = nativeInputOffset(rawInputOffset, kind, artifactPath, invalid);
   const target = optionalTarget(raw.target, artifactPath, invalid);
   const hitTestPresence = raw.hit_test_present ?? raw.hitTestPresent;
   if (hitTestPresence !== undefined && typeof hitTestPresence !== "boolean")
@@ -503,6 +505,7 @@ function nativeInputRecord(
   const record = Object.freeze({
     sequence,
     routeGeneration,
+    inputOffset,
     event,
     target,
   });
