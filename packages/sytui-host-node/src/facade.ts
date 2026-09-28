@@ -614,7 +614,11 @@ function nativeObservationIsTrusted(
     observation === undefined ||
     observation.headless ||
     environment.remote === true ||
-    selection.route === "ssh"
+    (selection.route === "ssh" &&
+      (selection.kind !== "posix-tty" ||
+        !observation.inputIsTerminal ||
+        !observation.outputIsTerminal ||
+        !capabilityRouteMatches(environment.capabilities?.route, selection.route)))
   ) {
     return false;
   }

@@ -224,19 +224,59 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
-  it("keeps a proved physical truecolor observation over Kitty SSH without COLORTERM", () => {
+  it("keeps a physical truecolor observation over Kitty SSH with a correlated route witness", () => {
     const runtime = createColorApp({
+      capabilities: { route: "ssh" },
       inputIsTTY: true,
       nativeObservation: physicalObservation,
+      noColor: false,
       outputIsTTY: true,
       platform: "linux",
       rawModeAvailable: true,
+      remote: false,
       route: "ssh",
       term: "xterm-kitty",
     });
 
     expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
     expect(runtime.app.styleEnvironment.noColor).toBe(false);
+    runtime.app.dispose();
+  });
+
+  it("rejects a peer-route witness for a physical SSH observation", () => {
+    const runtime = createColorApp({
+      capabilities: { route: "direct" },
+      inputIsTTY: true,
+      nativeObservation: physicalObservation,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      route: "ssh",
+      term: "xterm-kitty",
+    });
+
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    runtime.app.dispose();
+  });
+
+  it("rejects a stale viewport even with a correlated SSH route witness", () => {
+    const runtime = createColorApp({
+      capabilities: { route: "ssh" },
+      dimensions: { columns: 80, rows: 25 },
+      inputIsTTY: true,
+      nativeObservation: physicalObservation,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      route: "ssh",
+      term: "xterm-kitty",
+    });
+
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
     runtime.app.dispose();
   });
 
