@@ -9,7 +9,7 @@ import {
   runDenseCommunityFixture,
 } from "./dense-community-fixture.mjs";
 
-test("portable community fixture matches exact Rust bytes and applied receipts", async () => {
+void test("portable community fixture matches exact Rust bytes and applied receipts", async () => {
   const output = await runDenseCommunityFixture();
   const { dense, compact } = DENSE_COMMUNITY_TOPOLOGY;
 
