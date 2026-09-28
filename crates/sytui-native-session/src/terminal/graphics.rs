@@ -32,6 +32,21 @@ impl NativeTerminal {
             && self.trusted_graphics_evidence().is_some()
     }
 
+    pub(crate) fn needs_positioned_repaint(&self) -> bool {
+        self.has_current_physical_graphics_evidence()
+            && !self.capabilities().cursor
+            && self.positioned_output_committed.as_ref().is_none_or(|(generation, resize)| {
+                *generation != self.probe_generation() || *resize != self.resize_generation
+            })
+    }
+
+    pub(crate) fn mark_positioned_output_committed(&mut self) {
+        if self.has_current_physical_graphics_evidence() {
+            self.positioned_output_committed =
+                Some((self.probe_generation(), self.resize_generation));
+        }
+    }
+
     /// Return graphics evidence captured by the native terminal probe path.
     ///
     /// The host context may carry advisory capability metadata, but it never

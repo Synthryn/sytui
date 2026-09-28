@@ -40,6 +40,10 @@ pub(crate) fn execute_commit(
     pending: PendingCommit,
     cancel: &Arc<AtomicBool>,
 ) {
+    let mut pending = pending;
+    if runtime.terminal.needs_positioned_repaint() {
+        pending.context.full_frame = true;
+    }
     let full_frame = pending.context.full_frame;
     let recovery_for = pending.recovery_for;
     let transaction = pending.transaction;
@@ -583,6 +587,9 @@ pub(crate) fn write_commit_output(
     }
     match runtime.terminal.take_output(usize::MAX) {
         Ok(output) => {
+            if context.full_frame && runtime.terminal.needs_positioned_repaint() {
+                runtime.terminal.mark_positioned_output_committed();
+            }
             if expected_bytes.is_some() {
                 runtime.terminal.commit_cell_bytes(frame.ansi().bytes());
             }
