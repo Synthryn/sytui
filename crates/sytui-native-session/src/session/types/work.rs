@@ -16,6 +16,7 @@ pub(crate) struct PendingCommit {
 pub(crate) struct PendingInput {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,
     pub(crate) record: TerminalInputEvent,
+    pub(crate) input_offset: Option<u64>,
     pub(crate) sequence: u64,
     pub(crate) target: Option<InputTarget>,
     pub(crate) hit_test: Option<HitTestResult>,
@@ -83,6 +84,7 @@ impl InFlightInputIdentity {
                 route_generation: self.route_generation,
                 event: InputEvent::Eof,
             },
+            input_offset: None,
             sequence: self.sequence,
             target: None,
             hit_test: None,
@@ -103,6 +105,7 @@ impl InFlightInputIdentity {
 pub(crate) struct AssembledInputRecord {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,
     pub(crate) record: TerminalInputEvent,
+    pub(crate) input_offset: Option<u64>,
     pub(crate) sequence: u64,
 }
 
@@ -117,6 +120,7 @@ pub(crate) fn pending_inputs_from_records(
         let item = PendingInput {
             protocol_event: record.protocol_event,
             record: record.record,
+            input_offset: record.input_offset,
             sequence: record.sequence,
             target: None,
             hit_test: None,

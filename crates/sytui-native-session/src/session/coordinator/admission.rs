@@ -478,10 +478,27 @@ fn host_route_binding_resident_bytes(
 
 pub(in crate::session) fn assemble_input(
     records: Vec<TerminalInputEvent>,
+    offsets: Vec<Option<u64>>,
     assembler: &mut TerminalEventAssembler,
 ) -> BindingResult<Vec<AssembledInputRecord>> {
+    if records.len() != offsets.len() {
+        return Err(BindingError::internal(
+            "native input parser offset count did not match semantic records",
+        ));
+    }
     let mut events = Vec::new();
-    for record in records {
+    for (record, input_offset) in records.into_iter().zip(offsets) {
+        let expects_offset = matches!(
+            &record.event,
+            sytui_terminal::InputEvent::Key(_)
+                | sytui_terminal::InputEvent::Mouse(_)
+                | sytui_terminal::InputEvent::Focus(_)
+        );
+        if expects_offset != input_offset.is_some() {
+            return Err(BindingError::internal(
+                "native input parser returned a missing or unexpected sequence-start offset",
+            ));
+        }
         let source = record.clone();
         match assembler.assemble(record).map_err(|error| {
             BindingError::invalid_input(format!("terminal input event assembly failed: {error}"))
@@ -492,6 +509,7 @@ pub(in crate::session) fn assemble_input(
                         sequence: protocol_event.sequence().get(),
                         protocol_event: Some(protocol_event),
                         record: source.clone(),
+                        input_offset,
                     });
                 }
             }
@@ -499,6 +517,7 @@ pub(in crate::session) fn assemble_input(
                 events.push(AssembledInputRecord {
                     sequence: sequence.get(),
                     protocol_event: None,
+                    input_offset,
                     record: TerminalInputEvent {
                         session_generation: source.session_generation,
                         route_generation: source.route_generation,

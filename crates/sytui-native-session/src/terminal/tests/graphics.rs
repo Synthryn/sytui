@@ -30,6 +30,32 @@ fn host_route_witness(route: &str, route_generation: &str, epoch: &str) -> Nativ
 }
 
 #[test]
+fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
+    let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
+        .expect("graphics fixture");
+    assert!(!terminal.has_current_physical_graphics_evidence());
+    terminal.positioned_output_committed = Some((terminal.probe_generation(), 1));
+    terminal.disable_graphics_probes();
+    assert!(terminal.positioned_output_committed.is_none());
+}
+
+#[test]
+fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
+    let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
+    let result = terminal.write_committed_graphics_frame_checked(
+        b"\x1b[1;1Hcells",
+        None,
+        8,
+        &AtomicBool::new(false),
+        true,
+    );
+    assert!(matches!(result, Err(CommittedFrameError::Preparation(_))));
+    assert!(terminal.take_output(1_024).expect("output").is_empty());
+}
+
+#[test]
 fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
     let root = handle(1);
     let label = handle(2);

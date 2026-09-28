@@ -1,12 +1,14 @@
 import type { NodeTerminalHandleReadResult } from "./host-node-contracts.ts";
 import {
   admittedInput,
+  inputArrivalRange,
   inputRemainderByteLengthWithOverflow,
   isInputRemainderEmpty,
   toInputRemainder,
   toInputRemainderValue,
   MAX_QUEUED_INPUT_BYTES,
   type InputRemainder,
+  type InputArrivalRange,
   type QueuedInput,
   type QueuedRead,
 } from "./stdio-utils.ts";
@@ -27,6 +29,7 @@ export class StdioInputFraming {
   #queuedResizeIndex = -1;
   #queuedInputBytes = 0;
   #resizeGeneration = 0;
+  #nextSequenceStartArrival = 1n;
 
   get eof(): boolean {
     return this.#eof;
@@ -58,6 +61,7 @@ export class StdioInputFraming {
       if (!isInputRemainderEmpty(queued.remainder)) {
         const continuation = admittedInput(
           queued.remainder,
+          queued.remainderArrivalRanges,
           queued.retainedBytes - queued.input.byteLength,
         );
         if (continuation !== null) {
@@ -80,7 +84,7 @@ export class StdioInputFraming {
     if (this.#eof && result.outcome !== "eof") return;
     if (result.outcome === "eof") this.#eof = true;
     if (result.outcome === "input") {
-      this.#enqueueInput(toInputRemainder(result.input), state);
+      this.#enqueueInput(toInputRemainder(result.input), state, this.#takeSequenceStartArrival());
       return;
     }
     if (result.outcome === "resize") {
@@ -105,12 +109,13 @@ export class StdioInputFraming {
   }
 
   acceptChunk(value: unknown, state: StdioHandleState): void {
+    const sequenceStartArrival = this.#takeSequenceStartArrival();
     const input = toInputRemainderValue(value);
     if (input === null) {
       this.enqueue({ outcome: "unavailable", reason: "stdio input was not bytes or text" }, state);
       return;
     }
-    this.#enqueueInput(input, state);
+    this.#enqueueInput(input, state, sequenceStartArrival);
   }
 
   noteResize(): void {
@@ -162,7 +167,11 @@ export class StdioInputFraming {
     this.#queuedLosslessReads += 1;
   }
 
-  #enqueueInput(input: InputRemainder, state: StdioHandleState): void {
+  #enqueueInput(
+    input: InputRemainder,
+    state: StdioHandleState,
+    sequenceStartArrival: bigint,
+  ): void {
     if (this.#queueFailure !== null || state === "closing" || state === "closed" || this.#eof) {
       return;
     }
@@ -171,7 +180,11 @@ export class StdioInputFraming {
       this.fail(INPUT_QUEUE_OVERFLOW_REASON);
       return;
     }
-    const admitted = admittedInput(input, retainedBytes);
+    const arrivalRanges: readonly InputArrivalRange[] = inputArrivalRange(
+      retainedBytes,
+      sequenceStartArrival,
+    );
+    const admitted = admittedInput(input, arrivalRanges, retainedBytes);
     if (admitted === null) return;
     const pending = this.#pendingReads.shift();
     if (pending !== undefined) {
@@ -179,6 +192,7 @@ export class StdioInputFraming {
       if (!isInputRemainderEmpty(admitted.remainder)) {
         const continuation = admittedInput(
           admitted.remainder,
+          admitted.remainderArrivalRanges,
           admitted.retainedBytes - admitted.input.byteLength,
         );
         if (continuation !== null) this.#enqueueQueuedInput(continuation);
@@ -186,6 +200,12 @@ export class StdioInputFraming {
       return;
     }
     this.#enqueueQueuedInput(admitted);
+  }
+
+  #takeSequenceStartArrival(): bigint {
+    const sequenceStartArrival = this.#nextSequenceStartArrival;
+    this.#nextSequenceStartArrival += 1n;
+    return sequenceStartArrival;
   }
 
   #enqueueResize(

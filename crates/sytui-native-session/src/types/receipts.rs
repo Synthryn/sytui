@@ -109,6 +109,8 @@ pub struct NativeInputAdmission {
 pub struct NativeInputEvent {
     pub sequence: String,
     pub route_generation: String,
+    /// Accepted stream byte offset of the key, mouse, or focus sequence start.
+    pub input_offset: Option<String>,
     pub kind: String,
     pub target: Option<NativeInputTarget>,
     /// True when the native input authority performed a Rust hit query for

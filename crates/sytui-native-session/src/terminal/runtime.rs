@@ -219,6 +219,7 @@ impl NativeTerminal {
         frames: &[RuntimeKittyFrame],
     ) -> BindingResult<()> {
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
         let generation = self.probe_generation();
         let maximum_output = self.maximum_output()?;
         let (candidate, current_envelope) = self

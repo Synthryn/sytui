@@ -704,6 +704,7 @@ mod graphics_evidence_tests {
                         payload: String::from(payload),
                     },
                 },
+                input_offset: None,
                 sequence,
                 target: None,
                 hit_test: None,

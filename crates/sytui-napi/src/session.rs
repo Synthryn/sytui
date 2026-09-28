@@ -767,6 +767,7 @@ impl NativeSession {
                     .map(|event| NativeInputEvent {
                         sequence: event.sequence,
                         route_generation: event.route_generation,
+                        input_offset: event.input_offset,
                         kind: event.kind,
                         target: event.target.map(|target| NativeInputTarget {
                             session: target.session,
