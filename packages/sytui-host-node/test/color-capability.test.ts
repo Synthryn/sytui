@@ -162,6 +162,22 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
+  it("keeps a proved physical truecolor observation over Kitty SSH without COLORTERM", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      nativeObservation: physicalObservation,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      route: "ssh",
+      term: "xterm-kitty",
+    });
+
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
+    expect(runtime.app.styleEnvironment.noColor).toBe(false);
+    runtime.app.dispose();
+  });
+
   it("finalizes source style context before the first frame", async () => {
     let seen: StyleEnvironment | undefined;
     const runtime = createNodeTerminalApp({

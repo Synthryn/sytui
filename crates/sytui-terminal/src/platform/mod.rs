@@ -8,6 +8,8 @@
 
 use core::fmt;
 use std::io;
+#[cfg(unix)]
+use std::process::Command;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 
@@ -220,6 +222,17 @@ pub(crate) fn capabilities_from_environment(
     let terminal_type = std::env::var("TERM").ok();
     let color_terminal = std::env::var("COLORTERM").ok();
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
+    #[cfg(unix)]
+    let terminfo_truecolor = output_is_terminal
+        && !no_color
+        && !color_terminal.as_deref().is_some_and(is_truecolor_declaration)
+        && terminal_type.as_deref().map(str::trim).is_some_and(|term| {
+            !term.eq_ignore_ascii_case("dumb")
+                && !term.eq_ignore_ascii_case("unknown")
+                && terminfo_declares_truecolor(term)
+        });
+    #[cfg(not(unix))]
+    let terminfo_truecolor = false;
     let locale_available = std::env::var_os("LC_ALL")
         .or_else(|| std::env::var_os("LC_CTYPE"))
         .or_else(|| std::env::var_os("LANG"))
@@ -233,6 +246,7 @@ pub(crate) fn capabilities_from_environment(
             terminal_type: terminal_type.as_deref(),
             color_terminal: color_terminal.as_deref(),
             no_color,
+            terminfo_truecolor,
             locale_available,
         },
     )
@@ -243,7 +257,30 @@ struct TerminalEnvironment<'a> {
     terminal_type: Option<&'a str>,
     color_terminal: Option<&'a str>,
     no_color: bool,
+    terminfo_truecolor: bool,
     locale_available: bool,
+}
+
+fn is_truecolor_declaration(value: &str) -> bool {
+    value.eq_ignore_ascii_case("truecolor") || value.eq_ignore_ascii_case("24bit")
+}
+
+#[cfg(unix)]
+fn terminfo_declares_truecolor(terminal_type: &str) -> bool {
+    if terminal_type.is_empty()
+        || terminal_type.len() > 256
+        || !terminal_type
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._+-@".contains(&byte))
+    {
+        return false;
+    }
+
+    // `Tc` is a positive terminfo truecolor declaration; the name alone is not evidence.
+    Command::new("tput")
+        .args(["-T", terminal_type, "Tc"])
+        .output()
+        .is_ok_and(|output| output.status.success())
 }
 
 fn capabilities_from_environment_values(
@@ -257,13 +294,13 @@ fn capabilities_from_environment_values(
         .map(str::trim)
         .filter(|term| !term.is_empty())
         .map(str::to_ascii_lowercase);
-    let vt_output =
-        output_is_terminal && terminal_type.as_deref().is_some_and(|term| term != "dumb");
+    let vt_output = output_is_terminal
+        && terminal_type.as_deref().is_some_and(|term| term != "dumb" && term != "unknown");
     let color_depth = if !vt_output || environment.no_color {
         None
-    } else if environment.color_terminal.is_some_and(|term| {
-        term.eq_ignore_ascii_case("truecolor") || term.eq_ignore_ascii_case("24bit")
-    }) {
+    } else if environment.color_terminal.is_some_and(is_truecolor_declaration)
+        || environment.terminfo_truecolor
+    {
         Some(TerminalColorDepth::TrueColor)
     } else if terminal_type.as_deref().is_some_and(|term| term.contains("256color")) {
         Some(TerminalColorDepth::Ansi256)
@@ -399,6 +436,7 @@ mod tests {
                 terminal_type: Some("  VT100  "),
                 color_terminal: None,
                 no_color: false,
+                terminfo_truecolor: false,
                 locale_available: true,
             },
         );
@@ -424,12 +462,58 @@ mod tests {
                 terminal_type: Some(" XTERM-256COLOR "),
                 color_terminal: None,
                 no_color: false,
+                terminfo_truecolor: false,
                 locale_available: false,
             },
         );
 
         assert_eq!(capabilities.color_depth, TerminalColorDepth::Ansi256);
         assert!(!capabilities.alternate_screen);
+    }
+
+    #[test]
+    fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
+        let terminfo_truecolor = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("xterm-kitty"),
+                color_terminal: None,
+                no_color: false,
+                terminfo_truecolor: true,
+                locale_available: true,
+            },
+        );
+        assert_eq!(terminfo_truecolor.color_depth, TerminalColorDepth::TrueColor);
+
+        let unknown_terminal = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("unknown"),
+                color_terminal: None,
+                no_color: false,
+                terminfo_truecolor: false,
+                locale_available: true,
+            },
+        );
+        assert_eq!(unknown_terminal.color_depth, TerminalColorDepth::Monochrome);
+
+        let no_color = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("xterm-kitty"),
+                color_terminal: None,
+                no_color: true,
+                terminfo_truecolor: true,
+                locale_available: true,
+            },
+        );
+        assert_eq!(no_color.color_depth, TerminalColorDepth::Monochrome);
     }
 
     #[test]
