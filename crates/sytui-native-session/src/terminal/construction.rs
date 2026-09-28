@@ -192,6 +192,7 @@ impl NativeTerminal {
         }
         self.host_route_witness = witness;
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.runtime_kitty_frames.clear();
@@ -382,10 +383,12 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
     }
 
     pub(crate) fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
         if !self.graphics_route.allows_graphics_probe() {
             self.geometry_probe = None;
             self.kitty_probe = None;
@@ -405,14 +408,17 @@ impl NativeTerminal {
     pub(crate) fn update_trusted_graphics(&mut self) {
         let Some(geometry) = self.geometry_probe.as_ref() else {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         };
         let Some(kitty) = self.kitty_probe.as_ref() else {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         };
         let Some(graphics) = kitty.status().capabilities().cloned() else {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         };
         if !geometry.supports_compositing()
@@ -420,6 +426,7 @@ impl NativeTerminal {
             || !graphics.supports_rgba()
         {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         }
         self.trusted_graphics = Some(TrustedGraphicsEvidence {
