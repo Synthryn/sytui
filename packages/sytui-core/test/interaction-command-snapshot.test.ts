@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry } from "../src/interaction-commands.ts";
-import type { CommandContext, CommandDefinition } from "../src/interaction-shared.ts";
+import type { CommandContext, CommandDefinition, KeyModifier } from "../src/interaction-shared.ts";
 
 const context: CommandContext = {
   focusedNodeId: null,
@@ -25,9 +25,19 @@ function malformedSchemaDefinition(id: string, schema: unknown): CommandDefiniti
 
 describe("CommandRegistry definition snapshots", () => {
   it("isolates nested definitions until an explicit replace and preserves callback and key semantics", () => {
-    const stroke = { key: "ArrowDown", modifiers: ["control"] };
-    const keyboardRoute = { keys: [stroke] };
-    const argumentField = {
+    const stroke: { key: string; modifiers: KeyModifier[] } = {
+      key: "ArrowDown",
+      modifiers: ["control"],
+    };
+    const keyboardRoute: { keys: { key: string; modifiers?: KeyModifier[] }[] } = {
+      keys: [stroke],
+    };
+    const argumentField: {
+      name: string;
+      kind: "string";
+      required: boolean;
+      enumValues: string[];
+    } = {
       name: "mode",
       kind: "string",
       required: false,
