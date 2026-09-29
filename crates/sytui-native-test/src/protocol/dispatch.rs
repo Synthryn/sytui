@@ -1,18 +1,18 @@
 use super::{
     BTreeSet, BuildIdentity, CapturedState, CommitAck, MAX_BATCH_BYTES, MAX_DRAIN, MAX_MASK_BYTES,
-    MAX_MASK_DEPTH, MAX_MASKS, MAX_REQUESTS, NativeAppliedCommit, NativeSession, ReadinessProbe,
-    Request, RequestError, Server, TargetKey, Value, append_output, applied_json, authority_json,
-    bounded_response, canonical_request_number, capture, capture_pointer, check_dimensions,
-    commit_ack_json, compact_event_json, decode_bytes, diagnostics_json, drain_events_into_capture,
-    drain_input_into_capture, drain_limit, encode_base64, enforce_frame_bounds,
-    enforce_geometry_bounds, event_json, event_witnesses, event_witnesses_match, feed_ack_json,
-    hit_receipt_json, json, map_binding, observation_json, optional_bool_alias, output_chunk_json,
-    parse_context, parse_hit_test_mask, parse_hit_test_release_request, parse_request,
-    parse_target, preflight_capture_update, preflight_feed_ack, preflight_response,
-    projected_readiness_receipt, readiness_receipt, readiness_receipt_json, rect_json,
-    require_current_scope, same_output_chunk, same_target, string_field, target_json, trim_line,
-    u32_field, u32_field_or, validate_operation_scope, validate_request_scope,
-    worker_completion_json,
+    MAX_MASK_DEPTH, MAX_MASKS, MAX_REQUESTS, NativeAppliedCommit, NativeEvent, NativeSession,
+    ReadinessProbe, Request, RequestError, Server, TargetKey, Value, append_output, applied_json,
+    authority_json, bounded_response, canonical_request_number, capture, capture_pointer,
+    check_dimensions, commit_ack_json, compact_event_json, decode_bytes, diagnostics_json,
+    drain_events_into_capture, drain_input_into_capture, drain_limit, encode_base64,
+    enforce_frame_bounds, enforce_geometry_bounds, event_json, event_witnesses,
+    event_witnesses_match, feed_ack_json, hit_receipt_json, json, map_binding, observation_json,
+    optional_bool_alias, output_chunk_json, parse_context, parse_hit_test_mask,
+    parse_hit_test_release_request, parse_request, parse_target, preflight_capture_update,
+    preflight_feed_ack, preflight_response, projected_readiness_receipt, push_bounded_value,
+    readiness_receipt, readiness_receipt_json, rect_json, require_current_scope, same_output_chunk,
+    same_target, string_field, target_json, trim_line, u32_field, u32_field_or,
+    validate_operation_scope, validate_request_scope, worker_completion_json,
 };
 
 pub(crate) fn handle_line(server: &mut Server, line: &[u8]) -> Value {
@@ -336,13 +336,8 @@ pub(crate) fn await_commit_completion(
     let ready_events = session.pending_ready_events_handle().map_err(map_binding)?;
     server.readiness_probe.observe_ready(session, ready_events)?;
     let preview = session.preview_events_handle(MAX_DRAIN).map_err(map_binding)?;
-    let Some(event) = preview.iter().find(|event| event.transaction == acknowledgement.transaction)
-    else {
-        return Err(RequestError::state(
-            "native session did not publish bounded completion evidence",
-        ));
-    };
-    let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
+    let (preceding_events, event_value) =
+        completion_event_values(&preview, &acknowledgement.transaction, compact)?;
     let preview_witnesses = event_witnesses(&preview);
     let publication_micros = ReadinessProbe::publication_timestamps(session, &preview)?;
     let worker_completions = ReadinessProbe::completion_receipts(session, &preview)?;
@@ -369,6 +364,7 @@ pub(crate) fn await_commit_completion(
     let projected_receipt = projected_readiness_receipt(receipt, preview.len());
     let result = json!({
         "acknowledgement": commit_ack_json(acknowledgement),
+        "precedingEvents": preceding_events,
         "event": event_value,
         "readiness": readiness_receipt_json(&projected_receipt),
         "workerPhases": worker_completion_json(worker),
@@ -406,6 +402,37 @@ pub(crate) fn await_commit_completion(
         ));
     }
     Ok(result)
+}
+
+fn completion_event_values(
+    preview: &[NativeEvent],
+    transaction: &str,
+    compact: bool,
+) -> Result<(Vec<Value>, Value), RequestError> {
+    let Some(event_index) = preview.iter().position(|event| event.transaction == transaction)
+    else {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
+    };
+    if event_index + 1 != preview.len() {
+        return Err(RequestError::state(
+            "completion event queue contains events after the awaited commit",
+        ));
+    }
+    let event = &preview[event_index];
+    let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
+    let mut preceding_events = Vec::with_capacity(event_index);
+    let mut preceding_event_bytes = 2;
+    for preceding_event in &preview[..event_index] {
+        let value = if compact {
+            compact_event_json(preceding_event)?
+        } else {
+            event_json(preceding_event)?
+        };
+        push_bounded_value(&mut preceding_events, value, &mut preceding_event_bytes)?;
+    }
+    Ok((preceding_events, event_value))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

@@ -114,6 +114,24 @@ impl Drop for Helper {
     }
 }
 
+fn drain_pending_output(helper: &mut Helper, request_prefix: &str) -> TestResult<()> {
+    for attempt in 0..256 {
+        let status =
+            helper.request(&format!("{request_prefix}-status-{attempt}"), "status", json!({}))?;
+        if status["result"]["pendingOutputBytes"] == 0 {
+            return Ok(());
+        }
+        let output = helper.request(
+            &format!("{request_prefix}-drain-{attempt}"),
+            "output.drain",
+            json!({ "maximum": 256 }),
+        )?;
+        assert_eq!(output["ok"], true, "{output}");
+    }
+    Err(io::Error::other("native helper output did not drain within the process-test budget")
+        .into())
+}
+
 #[test]
 fn executable_protocol_emits_ready_handshake_and_request_ids() -> TestResult {
     let (mut helper, handshake) = Helper::spawn()?;
@@ -602,6 +620,158 @@ fn mixed_nonawaited_then_awaited_commit_succeeds_after_unprobed_work_is_drained(
     let drained = helper.request("awaited-drained", "status", json!({}))?;
     assert_eq!(drained["result"]["pendingEvents"], 0);
     assert_eq!(drained["result"]["pendingOutputBytes"], 0);
+    Ok(())
+}
+
+#[test]
+fn awaited_commit_returns_preceding_async_events_once() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    let context = |revision: u64| {
+        json!({
+            "sessionGeneration": "1",
+            "sceneRevision": revision.to_string(),
+            "rootEpoch": "1",
+            "columns": 80,
+            "rows": 24,
+        })
+    };
+
+    let first = helper.request(
+        "first-await",
+        "commit.submit",
+        json!({
+            "awaitCompletion": true,
+            "bytes": interactive_batch()?,
+            "context": context(1),
+        }),
+    )?;
+    assert_eq!(first["ok"], true, "{first}");
+    assert_eq!(first["result"]["event"]["transaction"], "1");
+
+    let async_commit = helper.request(
+        "async-a",
+        "commit.submit",
+        json!({ "bytes": commit_batch(2)?, "context": context(2) }),
+    )?;
+    assert_eq!(async_commit["ok"], true, "{async_commit}");
+    let mut pending = Value::Null;
+    for attempt in 0..256 {
+        pending = helper.request(&format!("async-a-pending-{attempt}"), "status", json!({}))?;
+        if pending["result"]["pendingEvents"] == 1 {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(pending["result"]["pendingEvents"], 1, "{pending}");
+    let _ = wait_for_applied(&mut helper, "async-a-frame", "2")?;
+    drain_pending_output(&mut helper, "async-a-output")?;
+    let preserved = helper.request("async-a-event-still-pending", "status", json!({}))?;
+    assert_eq!(preserved["result"]["pendingEvents"], 1);
+
+    let awaited = helper.request(
+        "awaited-b",
+        "commit.submit",
+        json!({
+            "awaitCompletion": true,
+            "bytes": commit_batch(3)?,
+            "context": context(3),
+        }),
+    )?;
+    assert_eq!(awaited["ok"], true, "{awaited}");
+    assert_eq!(awaited["result"]["precedingEvents"].as_array().map(Vec::len), Some(1));
+    assert_eq!(awaited["result"]["precedingEvents"][0]["transaction"], "2");
+    assert_eq!(awaited["result"]["event"]["transaction"], "3");
+    assert_eq!(awaited["result"]["readiness"]["transaction"], "3");
+    assert_eq!(awaited["result"]["readiness"]["drainBatchCount"], 1);
+    assert_eq!(awaited["result"]["readiness"]["drainEventCount"], 1);
+
+    let pending = helper.request("awaited-pending", "status", json!({}))?;
+    assert_eq!(pending["result"]["pendingEvents"], 0);
+    let repeated =
+        helper.request("after-await-events", "evidence.events", json!({ "maximum": 1 }))?;
+    assert_eq!(repeated["ok"], true, "{repeated}");
+    assert_eq!(repeated["result"].as_array().map(Vec::len), Some(0));
+
+    let receipts = helper.request("awaited-receipts", "evidence.receipt", json!({}))?;
+    assert_eq!(receipts["ok"], true, "{receipts}");
+    for transaction in ["2", "3"] {
+        let receipt = receipts["result"]["receipts"]
+            .as_array()
+            .and_then(|receipts| {
+                receipts.iter().find(|receipt| receipt["transaction"] == transaction)
+            })
+            .ok_or_else(|| {
+                io::Error::other(format!("missing receipt for transaction {transaction}"))
+            })?;
+        assert_eq!(receipt["drainEventCount"], 1, "{receipt}");
+        assert_eq!(receipt["drainBatchCount"], 1, "{receipt}");
+        assert_eq!(receipt["drainDecodeCount"], 1, "{receipt}");
+    }
+    Ok(())
+}
+
+#[test]
+fn oversized_awaited_prefix_keeps_events_and_rejects_duplicate_retry() -> TestResult {
+    const PRECEDING_COMMITS: u64 = 40;
+
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(
+        helper.request(
+            "first-await",
+            "commit.submit",
+            json!({ "awaitCompletion": true, "bytes": interactive_batch()? }),
+        )?["ok"],
+        true
+    );
+
+    for transaction in 2..=PRECEDING_COMMITS + 1 {
+        let response = helper.request(
+            &format!("async-{transaction}"),
+            "commit.submit",
+            json!({ "bytes": commit_batch(transaction)? }),
+        )?;
+        assert_eq!(response["ok"], true, "{response}");
+    }
+    let last_preceding = (PRECEDING_COMMITS + 1).to_string();
+    let _ = wait_for_applied(&mut helper, "async-prefix-frame", &last_preceding)?;
+    drain_pending_output(&mut helper, "async-prefix-output")?;
+
+    let retry_payload = json!({
+        "awaitCompletion": true,
+        "bytes": commit_batch(PRECEDING_COMMITS + 2)?,
+    });
+    let failed = helper.request("oversized-await", "commit.submit", retry_payload.clone())?;
+    assert_eq!(failed["ok"], false, "{failed}");
+    assert_eq!(failed["error"]["message"], "response exceeds its byte limit");
+    let expected_pending = PRECEDING_COMMITS + 1;
+    let after_failure = helper.request("after-size-failure", "status", json!({}))?;
+    assert_eq!(after_failure["result"]["pendingEvents"], expected_pending);
+    let receipts_before_retry =
+        helper.request("receipts-before-retry", "evidence.receipt", json!({}))?;
+    assert_eq!(receipts_before_retry["ok"], true, "{receipts_before_retry}");
+    assert_eq!(
+        receipts_before_retry["result"]["receipts"].as_array().map(Vec::len),
+        Some(usize::try_from(PRECEDING_COMMITS + 2).expect("bounded test receipt count")),
+    );
+    for transaction in ["2", "42"] {
+        let receipt = receipts_before_retry["result"]["receipts"]
+            .as_array()
+            .and_then(|receipts| {
+                receipts.iter().find(|receipt| receipt["transaction"] == transaction)
+            })
+            .ok_or_else(|| {
+                io::Error::other(format!("missing receipt for transaction {transaction}"))
+            })?;
+        assert_eq!(receipt["drainEventCount"], 0, "{receipt}");
+    }
+
+    let duplicate = helper.request("oversized-await", "commit.submit", retry_payload)?;
+    assert_eq!(duplicate["ok"], false, "{duplicate}");
+    assert_eq!(duplicate["error"]["message"], "request ID is stale or duplicated");
+    let after_retry = helper.request("after-duplicate-retry", "status", json!({}))?;
+    assert_eq!(after_retry["result"]["pendingEvents"], expected_pending);
     Ok(())
 }
 
