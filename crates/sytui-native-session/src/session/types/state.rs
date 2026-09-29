@@ -32,6 +32,7 @@ pub(crate) struct SessionState {
     pub(crate) next_input_admission: u64,
     pub(crate) last_frame_revision: Option<u64>,
     pub(crate) last_applied_commit: Option<AppliedCommit>,
+    pub(crate) retained_observable_text_bytes: usize,
     pub(crate) last_input_observation: Option<NativeInputObservation>,
     pub(crate) last_event_observations: Vec<NativeEventObservation>,
     pub(crate) terminal_observation: Option<NativeTerminalObservation>,
@@ -89,6 +90,7 @@ impl SessionState {
             next_input_admission: 1,
             last_frame_revision: None,
             last_applied_commit: None,
+            retained_observable_text_bytes: 0,
             last_input_observation: None,
             last_event_observations: Vec::new(),
             terminal_observation: None,
@@ -120,6 +122,7 @@ impl SessionState {
         self.disposed = true;
         self.work.clear();
         self.last_applied_commit = None;
+        self.retained_observable_text_bytes = 0;
         self.clear_completed();
         self.completed_input.clear();
         self.pending_work_bytes = 0;
@@ -271,6 +274,27 @@ impl SessionState {
     }
 
     pub(crate) fn replace_last_applied_commit(&mut self, next: AppliedCommit) -> BindingResult<()> {
+        let previous_observable_bytes =
+            self.last_applied_commit.as_ref().map_or(0, |previous| previous.observable_text_bytes);
+        let retained_without_previous = self
+            .retained_observable_text_bytes
+            .checked_sub(previous_observable_bytes)
+            .ok_or_else(|| {
+                BindingError::internal(
+                    "native authority snapshot resident-byte accounting underflowed",
+                )
+            })?;
+        if retained_without_previous != 0 {
+            return Err(BindingError::internal(
+                "native authority snapshot resident-byte accounting was inconsistent",
+            ));
+        }
+        if next.observable_text_bytes > MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES {
+            return Err(BindingError::invalid_state(format!(
+                "native authority snapshot text exceeds resident byte limit ({} > {})",
+                next.observable_text_bytes, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES
+            )));
+        }
         let previous_bytes = self.last_applied_commit.as_ref().and_then(|previous| {
             let retained_by_completion = self.completed.iter().any(|completion| {
                 completion.applied().is_some_and(|applied| Arc::ptr_eq(&previous.applied, applied))
@@ -280,6 +304,7 @@ impl SessionState {
         if let Some(previous_bytes) = previous_bytes {
             self.release_completed_event(previous_bytes)?;
         }
+        self.retained_observable_text_bytes = next.observable_text_bytes;
         self.last_applied_commit = Some(next);
         Ok(())
     }

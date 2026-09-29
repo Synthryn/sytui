@@ -11,8 +11,8 @@ use super::super::types::{
 };
 use super::super::{
     CellDimensions, CommittedFrameError, CompactNativeEvent, DEFAULT_OUTPUT_BYTES,
-    KittyFrameEnvelope, ProbeGeneration, compact_native_applied_resident_bytes,
-    compact_native_event_resident_bytes,
+    KittyFrameEnvelope, ProbeGeneration, authority_snapshot_text_bytes,
+    compact_native_applied_resident_bytes, compact_native_event_resident_bytes,
 };
 #[cfg(feature = "standalone")]
 use super::clocks::{
@@ -98,6 +98,23 @@ pub(crate) fn execute_commit(
         cursor_requires_graphics_proof,
     ) = match applied {
         Ok(applied) => applied,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
+    let observable_text_bytes = match authority_snapshot_text_bytes(&observables) {
+        Ok(bytes) => bytes,
         Err(error) => {
             publish_worker_outcome(
                 state,
@@ -396,6 +413,7 @@ pub(crate) fn execute_commit(
                 hit_test,
                 applied,
                 applied_resident_bytes,
+                observable_text_bytes,
                 observables,
             };
             if let Err(error) = guard.replace_last_applied_commit(next) {

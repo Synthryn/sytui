@@ -337,6 +337,7 @@ impl Drop for WorkerHandle {
             state.completed_input.clear();
             state.pending_work_bytes = 0;
             state.last_applied_commit = None;
+            state.retained_observable_text_bytes = 0;
             state.clear_completed();
         }
         drop(dispatch_guard);

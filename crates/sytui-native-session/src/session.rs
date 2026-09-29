@@ -99,9 +99,9 @@ use frame_conversion::{
     compact_native_event_resident_bytes,
 };
 use semantic_observables::{
-    authority_snapshot, collect_scene_handles, focusable_node, native_input_dispatch,
-    native_input_observation, property_bool, property_bounded_text, property_text,
-    semantic_focusable_node, set_focus_observables,
+    authority_snapshot, authority_snapshot_text_bytes, collect_scene_handles, focusable_node,
+    native_input_dispatch, native_input_observation, property_bool, property_bounded_text,
+    property_text, semantic_focusable_node, set_focus_observables,
 };
 
 #[cfg(test)]
@@ -624,7 +624,8 @@ mod viewport_tests {
     use super::{
         CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
         NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile,
-        PendingWork, RenderDelayHook, ansi_color_depth, effective_color_depth,
+        PendingWork, RenderDelayHook, ansi_color_depth, authority_snapshot_text_bytes,
+        effective_color_depth,
     };
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
@@ -1454,6 +1455,50 @@ mod viewport_tests {
         session.dispose_handle().expect("dispose");
 
         assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+    }
+
+    #[test]
+    fn authority_snapshot_accounting_replaces_and_releases_retained_text() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(&component_like_batch(1, "list"), context(1))
+            .expect("semantic scene admission");
+        wait_for_ready_event(&session);
+        let first_bytes = {
+            let state = session.state.lock().expect("state lock");
+            let applied = state.last_applied_commit.as_ref().expect("applied snapshot");
+            let actual = authority_snapshot_text_bytes(&applied.observables).expect("text bytes");
+            assert_eq!(state.retained_observable_text_bytes, actual);
+            actual
+        };
+        assert!(first_bytes > 0);
+        drain_ready_events(&session, 1);
+
+        let replacement = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText { handle: handle(3), text: text("x") },
+                Mutation::Commit { transaction: TransactionId::new(2).assert_value("transaction") },
+            ],
+        )
+        .assert_value("replacement batch")
+        .encode()
+        .assert_value("encoded replacement batch");
+        session
+            .commit_with_context_handle(&replacement, context(2))
+            .expect("replacement scene admission");
+        wait_for_ready_event(&session);
+        let replacement_bytes = {
+            let state = session.state.lock().expect("state lock");
+            let applied = state.last_applied_commit.as_ref().expect("replacement snapshot");
+            let actual = authority_snapshot_text_bytes(&applied.observables).expect("text bytes");
+            assert_eq!(state.retained_observable_text_bytes, actual);
+            actual
+        };
+        assert!(replacement_bytes < first_bytes);
+
+        session.dispose_handle().expect("dispose");
+        assert_eq!(session.state.lock().expect("state lock").retained_observable_text_bytes, 0);
     }
 
     #[test]
