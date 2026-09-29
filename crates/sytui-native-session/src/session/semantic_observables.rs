@@ -6,8 +6,8 @@ use std::sync::{Arc, Mutex};
 use sytui_engine::{Engine, NodeKind};
 use sytui_frontend::DispatchOutcome;
 use sytui_protocol::{
-    BoundedText, EventSequence, HostHandle, semantic_property_bool,
-    semantic_property_optional_bool, semantic_property_text, semantic_role,
+    BoundedText, EventSequence, HostHandle, SemanticRole, semantic_property_bool,
+    semantic_property_optional_bool,
 };
 
 use crate::{
@@ -18,7 +18,7 @@ use crate::{
 };
 
 use super::input::{key_name, modifier_names};
-use super::types::{CommitContext, PendingInput, SessionState};
+use super::types::{CommitContext, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, PendingInput, SessionState};
 use super::worker::{EmittedCommand, NativeInputDispatch, NativeInputDispatcher};
 
 pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
@@ -29,7 +29,10 @@ pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
 
 pub(super) fn semantic_focusable_node(engine: &Engine, handle: HostHandle) -> bool {
     focusable_node(engine, handle)
-        && engine.node(handle).ok().is_some_and(|node| semantic_role(node.properties()).is_some())
+        && engine
+            .node(handle)
+            .ok()
+            .is_some_and(|node| semantic_role_ref(node.properties()).is_some())
 }
 
 pub(super) fn set_focus_observables(
@@ -51,11 +54,13 @@ pub(super) fn authority_snapshot(
     for root in engine.roots() {
         collect_scene_handles(engine, root, &mut handles)?;
     }
+    let semantic_handles = semantic_scene_handles(engine, &handles)?;
+    let projected_text_bytes = projected_authority_snapshot_text_bytes(engine, &handles)?;
+    ensure_authority_snapshot_text_budget(projected_text_bytes)?;
     let root_id = engine.roots().first().map(|root| root.node().get().to_string());
     let mut nodes = Vec::with_capacity(handles.len());
     let mut classes = Vec::new();
     let mut focus_order = Vec::new();
-    let mut semantic_handles = BTreeSet::new();
     for handle in &handles {
         let node = engine.node(*handle).map_err(|error| {
             BindingError::internal(format!("native scene snapshot failed: {error}"))
@@ -69,9 +74,6 @@ pub(super) fn authority_snapshot(
         }
         if property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled") {
             focus_order.push(handle.node().get().to_string());
-        }
-        if semantic_role(node.properties()).is_some() {
-            semantic_handles.insert(handle.node().get());
         }
         nodes.push(NativeSceneNodeSnapshot {
             id: handle.node().get().to_string(),
@@ -109,7 +111,7 @@ pub(super) fn authority_snapshot(
             ));
         }
     }
-    Ok(NativeAuthoritySnapshot {
+    let snapshot = NativeAuthoritySnapshot {
         scene: NativeSceneSnapshot { root_id, nodes },
         style: NativeStyleSnapshot { classes },
         focus: NativeFocusSnapshot {
@@ -130,7 +132,154 @@ pub(super) fn authority_snapshot(
         },
         input: None,
         events: Vec::new(),
+    };
+    ensure_authority_snapshot_text_budget(authority_snapshot_text_bytes(&snapshot)?)?;
+    Ok(snapshot)
+}
+
+pub(super) fn authority_snapshot_text_bytes(
+    snapshot: &NativeAuthoritySnapshot,
+) -> BindingResult<usize> {
+    let mut total = 0;
+    for node in &snapshot.scene.nodes {
+        if let Some(text) = node.text.as_ref() {
+            add_snapshot_text(&mut total, text)?;
+        }
+    }
+    for node in &snapshot.semantic_snapshot.nodes {
+        add_optional_snapshot_text(&mut total, node.description.as_ref())?;
+        add_snapshot_text(&mut total, &node.name)?;
+        add_optional_snapshot_text(&mut total, node.value.as_ref())?;
+    }
+    for projection in &snapshot.semantic_snapshot.textual_projection {
+        add_snapshot_text(&mut total, &projection.text)?;
+    }
+    for update in &snapshot.semantic_snapshot.live_updates {
+        add_snapshot_text(&mut total, &update.text)?;
+    }
+    Ok(total)
+}
+
+fn add_snapshot_text(total: &mut usize, value: &String) -> BindingResult<()> {
+    *total = total.checked_add(value.capacity()).ok_or_else(|| {
+        BindingError::internal("native authority snapshot text accounting overflowed")
+    })?;
+    Ok(())
+}
+
+fn add_optional_snapshot_text(total: &mut usize, value: Option<&String>) -> BindingResult<()> {
+    if let Some(value) = value {
+        add_snapshot_text(total, value)?;
+    }
+    Ok(())
+}
+
+fn ensure_authority_snapshot_text_budget(bytes: usize) -> BindingResult<()> {
+    if bytes > MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES {
+        return Err(BindingError::invalid_state(format!(
+            "native authority snapshot text exceeds resident byte limit ({bytes} > {MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES})"
+        )));
+    }
+    Ok(())
+}
+
+fn semantic_scene_handles(engine: &Engine, handles: &[HostHandle]) -> BindingResult<BTreeSet<u64>> {
+    let mut semantic_handles = BTreeSet::new();
+    for handle in handles {
+        let node = engine.node(*handle).map_err(|error| {
+            BindingError::internal(format!("native semantic node failed: {error}"))
+        })?;
+        if semantic_role_ref(node.properties()).is_some() {
+            semantic_handles.insert(handle.node().get());
+        }
+    }
+    Ok(semantic_handles)
+}
+
+fn projected_authority_snapshot_text_bytes(
+    engine: &Engine,
+    handles: &[HostHandle],
+) -> BindingResult<usize> {
+    let mut total = 0;
+    for handle in handles {
+        let node = engine.node(*handle).map_err(|error| {
+            BindingError::internal(format!("native scene snapshot failed: {error}"))
+        })?;
+        if let Some(text) = node.text() {
+            add_snapshot_text_len(&mut total, text)?;
+        }
+        let Some(role) = semantic_role_ref(node.properties()) else { continue };
+        let text = node.text().unwrap_or_default();
+        let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
+        let explicit_name =
+            semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
+        let name = if redacted {
+            explicit_name.unwrap_or_else(|| role.as_str())
+        } else {
+            explicit_name
+                .or_else(|| (!text.is_empty()).then_some(text))
+                .unwrap_or_else(|| role.as_str())
+        };
+        add_snapshot_text_len(&mut total, name)?;
+        if let Some(description) =
+            semantic_property_text_ref(node.properties(), &["semanticDescription", "description"])
+                .filter(|_| !redacted)
+        {
+            add_snapshot_text_len(&mut total, description)?;
+        }
+        let value = semantic_property_text_ref(node.properties(), &["semanticValue", "value"])
+            .filter(|_| !redacted);
+        if let Some(value) = value {
+            add_snapshot_text_len(&mut total, value)?;
+        }
+        if !redacted {
+            add_snapshot_text_len(&mut total, value.unwrap_or(name))?;
+        }
+    }
+    Ok(total)
+}
+
+fn add_snapshot_text_len(total: &mut usize, value: &str) -> BindingResult<()> {
+    *total = total.checked_add(value.len()).ok_or_else(|| {
+        BindingError::internal("native authority snapshot text accounting overflowed")
+    })?;
+    Ok(())
+}
+
+fn semantic_property_text_ref<'a>(
+    properties: &'a std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+    names: &[&str],
+) -> Option<&'a str> {
+    names.iter().find_map(|name| match properties.get(*name) {
+        Some(sytui_protocol::PropertyValue::Text(value)) => Some(value.as_str()),
+        _ => None,
     })
+}
+
+fn semantic_role_ref(
+    properties: &std::collections::BTreeMap<String, sytui_protocol::PropertyValue>,
+) -> Option<SemanticRole> {
+    semantic_property_text_ref(properties, &["semanticRole", "role"]).and_then(SemanticRole::parse)
+}
+
+fn semantic_parent_id(
+    engine: &Engine,
+    node: &sytui_engine::NodeSnapshot,
+    semantic_handles: &BTreeSet<u64>,
+) -> BindingResult<Option<u64>> {
+    let mut parent = node.parent();
+    loop {
+        let Some(candidate) = parent else { return Ok(None) };
+        if semantic_handles.contains(&candidate.node().get()) {
+            return Ok(Some(candidate.node().get()));
+        }
+        parent = engine
+            .node(candidate)
+            .map_err(|error| {
+                BindingError::internal(format!("native semantic parent failed: {error}"))
+            })?
+            .parent();
+    }
 }
 
 pub(super) fn collect_scene_handles(
@@ -180,37 +329,32 @@ pub(super) fn semantic_node_snapshot(
     node: &sytui_engine::NodeSnapshot,
     semantic_handles: &BTreeSet<u64>,
 ) -> BindingResult<Option<NativeSemanticNodeSnapshot>> {
-    let Some(role) = semantic_role(node.properties()) else {
+    let Some(role) = semantic_role_ref(node.properties()) else {
         return Ok(None);
     };
     let id = node.handle().node().get();
-    let mut parent = node.parent();
-    let parent_id = loop {
-        let Some(candidate) = parent else { break None };
-        if semantic_handles.contains(&candidate.node().get()) {
-            break Some(candidate.node().get().to_string());
-        }
-        parent = engine
-            .node(candidate)
-            .map_err(|error| {
-                BindingError::internal(format!("native semantic parent failed: {error}"))
-            })?
-            .parent();
-    };
+    let parent_id = semantic_parent_id(engine, node, semantic_handles)?.map(|id| id.to_string());
     let text = node.text().unwrap_or_default();
     let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
-    let explicit_name = semantic_property_text(node.properties(), &["semanticName", "label"]);
+    let explicit_name = semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
     let name = if redacted {
-        explicit_name.unwrap_or_else(|| role.as_str().to_owned())
+        explicit_name.map_or_else(|| role.as_str().to_owned(), ToOwned::to_owned)
     } else {
         explicit_name
-            .or_else(|| (!text.is_empty()).then(|| text.to_owned()))
-            .unwrap_or_else(|| role.as_str().to_owned())
+            .or_else(|| (!text.is_empty()).then_some(text))
+            .map_or_else(|| role.as_str().to_owned(), ToOwned::to_owned)
     };
     let value = if redacted {
         None
     } else {
-        semantic_property_text(node.properties(), &["semanticValue", "value"])
+        semantic_property_text_ref(node.properties(), &["semanticValue", "value"])
+            .map(ToOwned::to_owned)
+    };
+    let description = if redacted {
+        None
+    } else {
+        semantic_property_text_ref(node.properties(), &["semanticDescription", "description"])
+            .map(ToOwned::to_owned)
     };
     let text_range = if redacted {
         None
@@ -223,11 +367,7 @@ pub(super) fn semantic_node_snapshot(
     Ok(Some(NativeSemanticNodeSnapshot {
         actions: Vec::new(),
         bounds: None,
-        description: if redacted {
-            None
-        } else {
-            semantic_property_text(node.properties(), &["semanticDescription", "description"])
-        },
+        description,
         id: id.to_string(),
         name,
         parent_id,
@@ -442,5 +582,99 @@ fn dispatch_outcome_name(
             | sytui_frontend::DispatchError::ForeignTarget { .. },
         ) => "stale",
         Err(_) => "rejected",
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use crate::BindingErrorKind;
+    use sytui_protocol::{
+        CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
+        PropertyValue, SessionId, TransactionId,
+    };
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn bounded_text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("bounded text")
+    }
+
+    fn apply(engine: &mut Engine, mut operations: Vec<Mutation>, transaction: u64) {
+        operations.push(Mutation::Commit {
+            transaction: TransactionId::new(transaction).expect("transaction"),
+        });
+        let batch = MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch");
+        engine.apply_batch(&batch).expect("batch applies");
+    }
+
+    fn clipped_scene(text_nodes: usize) -> Engine {
+        let root = handle(1);
+        let clipped = handle(2);
+        let mut engine = Engine::new();
+        apply(
+            &mut engine,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateView { handle: clipped, parent: root },
+                Mutation::SetStyle {
+                    handle: clipped,
+                    name: bounded_text("overflow"),
+                    value: PropertyValue::Text(bounded_text("hidden")),
+                },
+                Mutation::Append { parent: root, child: clipped },
+            ],
+            1,
+        );
+
+        let text = bounded_text(&"x".repeat(MAX_TEXT_BYTES as usize));
+        let ids = (3..3 + text_nodes as u64).collect::<Vec<_>>();
+        for (batch_index, chunk) in ids.chunks(12).enumerate() {
+            let mut operations = Vec::with_capacity(chunk.len() * 3);
+            for id in chunk {
+                let child = handle(*id);
+                operations.extend([
+                    Mutation::CreateText { handle: child, parent: clipped, text: text.clone() },
+                    Mutation::SetProperty {
+                        handle: child,
+                        name: bounded_text("semanticRole"),
+                        value: PropertyValue::Text(bounded_text("button")),
+                    },
+                    Mutation::Append { parent: clipped, child },
+                ]);
+            }
+            apply(&mut engine, operations, batch_index as u64 + 2);
+        }
+        engine
+    }
+
+    #[test]
+    fn aggregate_clipped_text_is_rejected_before_snapshot_construction() {
+        let engine = clipped_scene(22);
+
+        let error = authority_snapshot(&engine, 3, &CommitContext::default(), None)
+            .expect_err("aggregate snapshot text exceeds its budget");
+
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("native authority snapshot text exceeds"));
+    }
+
+    #[test]
+    fn retained_snapshot_text_stays_within_budget() {
+        let engine = clipped_scene(1);
+
+        let snapshot = authority_snapshot(&engine, 2, &CommitContext::default(), None)
+            .expect("bounded snapshot");
+        let text_bytes = authority_snapshot_text_bytes(&snapshot).expect("text accounting");
+
+        assert_eq!(text_bytes, MAX_TEXT_BYTES as usize * 3);
+        assert!(text_bytes <= MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES);
     }
 }

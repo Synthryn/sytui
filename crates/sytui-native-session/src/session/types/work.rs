@@ -177,6 +177,7 @@ pub(crate) struct AppliedCommit {
     pub(crate) hit_test: HitTestIndex,
     pub(crate) applied: Arc<CompactNativeAppliedCommit>,
     pub(crate) applied_resident_bytes: usize,
+    pub(crate) observable_text_bytes: usize,
     pub(crate) observables: NativeAuthoritySnapshot,
 }
 
