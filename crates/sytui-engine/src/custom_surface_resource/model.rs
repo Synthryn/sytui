@@ -369,7 +369,11 @@ impl CustomCellSurface {
     /// including the previous output after a replacement.
     #[must_use]
     pub fn damage_regions(&self) -> Vec<PaintRect> {
-        self.previous_damage.into_iter().chain(std::iter::once(self.damage)).collect()
+        if self.node.visible_bounds().is_some() {
+            self.previous_damage.into_iter().chain(std::iter::once(self.damage)).collect()
+        } else {
+            self.previous_damage.into_iter().collect()
+        }
     }
 }
 

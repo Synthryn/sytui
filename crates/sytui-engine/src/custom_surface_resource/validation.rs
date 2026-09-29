@@ -34,7 +34,7 @@ impl CustomCellSurface {
                 "custom cell surfaces require a cell-surface resource reference",
             ));
         }
-        let visible = node.visible_bounds().unwrap_or(input.bounds);
+        let visible = node.visible_bounds();
         validate_cell_output(&input.output, input.bounds, visible, input.damage)?;
         input.semantic.validate().map_err(|error| {
             CustomSurfaceResourceError::invalid(format!(
@@ -46,12 +46,19 @@ impl CustomCellSurface {
                 "custom cell semantic text must not be empty",
             ));
         }
+        let mut output = input.output;
+        if visible.is_none() {
+            output.cells.clear();
+            output.runs.clear();
+            output.spans.clear();
+            output.frame_hash = crate::custom_surface::fingerprint_render_output(&output);
+        }
         Ok(Self {
             node: node.clone(),
             resource: input.resource,
             bounds: input.bounds,
             damage: input.damage,
-            output: input.output,
+            output,
             semantic: input.semantic,
             tracker,
             instance,
@@ -84,7 +91,7 @@ impl CustomRasterSurface {
         instance: CustomSurfaceInstanceId,
         device_bounds: PaintRect,
         device_damage: PaintRect,
-        device_visible_bounds: PaintRect,
+        device_visible_bounds: Option<PaintRect>,
     ) -> Result<Self, CustomSurfaceResourceError> {
         validate_raster_input(node, &input, budget)?;
         device_bounds
@@ -93,9 +100,11 @@ impl CustomRasterSurface {
         device_damage
             .validate()
             .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
-        device_visible_bounds
-            .validate()
-            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        if let Some(device_visible_bounds) = device_visible_bounds {
+            device_visible_bounds
+                .validate()
+                .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        }
         let resource = GraphicsFrameResource::from_vec_with_budget(
             input.resource,
             input.width,
@@ -107,7 +116,7 @@ impl CustomRasterSurface {
         let placement_id =
             if input.placement_id == 0 { input.resource.get() } else { input.placement_id };
         let placement = GraphicsFramePlacement::new(placement_id, input.resource, device_bounds)
-            .with_visible_destination(Some(device_visible_bounds))
+            .with_visible_destination(device_visible_bounds)
             .with_z_index(input.z_index)
             .with_source_order(input.source_order);
         Ok(Self {
@@ -240,8 +249,9 @@ pub(super) fn validate_common(
             "custom surface bounds must match its PaintIR node bounds",
         ));
     }
-    let visible = node.visible_bounds().unwrap_or(bounds);
-    if !contains_rect(damage, visible) || !contains_rect(damage, node.damage()) {
+    if node.visible_bounds().is_some_and(|visible| !contains_rect(damage, visible))
+        || !contains_rect(damage, node.damage())
+    {
         return Err(CustomSurfaceResourceError::invalid(
             "custom surface damage must contain visible PaintIR output and declared damage",
         ));
@@ -261,7 +271,7 @@ pub(super) fn validate_common(
 pub(super) fn validate_cell_output(
     output: &CustomSurfaceRenderOutput,
     node_bounds: PaintRect,
-    node_visible: PaintRect,
+    node_visible: Option<PaintRect>,
     damage: PaintRect,
 ) -> Result<(), CustomSurfaceResourceError> {
     crate::custom_surface::validate_render_output(output)
@@ -326,7 +336,7 @@ pub(super) fn validate_cell_output(
         })?,
         profile,
         clip: output.clip,
-        node_visible,
+        node_visible: node_visible.unwrap_or(node_bounds),
         damage,
     };
     validate_viewport(output_bounds, output.origin)?;

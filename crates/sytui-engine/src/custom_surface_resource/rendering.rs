@@ -50,11 +50,12 @@ impl CustomRasterSurface {
                 requested: self.resource(),
             });
         }
+        let visible = self.placement.visible_destination().is_some();
         let damage_plan = crate::CrossPlaneDamagePlan::custom_surface_with_placement(
             self.previous_damage,
-            Some(self.damage),
+            visible.then_some(self.damage),
             self.previous_bounds,
-            Some(self.bounds),
+            visible.then_some(self.bounds),
             true,
         )
         .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
@@ -101,9 +102,9 @@ impl CustomRasterSurface {
         &self,
     ) -> Result<crate::CrossPlaneDamagePlan, crate::CrossPlaneClipError> {
         crate::CrossPlaneDamagePlan::custom_surface_with_placement(
-            Some(self.damage),
+            self.placement.visible_destination().map(|_| self.damage),
             None,
-            Some(self.bounds),
+            self.placement.visible_destination().map(|_| self.bounds),
             None,
             false,
         )

@@ -124,9 +124,14 @@ impl CustomSurfaceLedger {
         let device_damage = pixel_geometry
             .project_paint_rect(input.damage)
             .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
-        let device_visible_bounds = pixel_geometry
-            .project_paint_rect(node.visible_bounds().unwrap_or(input.bounds))
-            .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))?;
+        let device_visible_bounds = node
+            .visible_bounds()
+            .map(|visible| {
+                pixel_geometry
+                    .project_paint_rect(visible)
+                    .map_err(|error| CustomSurfaceResourceError::invalid(error.to_string()))
+            })
+            .transpose()?;
         let mut surface = CustomRasterSurface::new(
             node,
             input,
@@ -164,8 +169,11 @@ impl CustomSurfaceLedger {
     ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
         ensure_same_owner(&current.node, node)?;
         self.ensure_current(&current.node, current.resource(), current.instance)?;
-        let previous = PreviousRasterState { damage: current.damage, bounds: current.bounds };
-        self.admit_raster_surface_with_previous(node, input, plan, capabilities, Some(previous))
+        let previous = current
+            .placement
+            .visible_destination()
+            .map(|_| PreviousRasterState { damage: current.damage, bounds: current.bounds });
+        self.admit_raster_surface_with_previous(node, input, plan, capabilities, previous)
     }
 
     /// Replace a cell surface through a fresh ledger admission.
@@ -182,9 +190,9 @@ impl CustomSurfaceLedger {
     ) -> Result<CustomCellSurface, CustomSurfaceResourceError> {
         ensure_same_owner(&current.node, node)?;
         self.ensure_current(&current.node, current.resource(), current.instance)?;
-        let old_damage = current.damage;
+        let old_damage = current.node.visible_bounds().map(|_| current.damage);
         let mut replacement = self.admit_cell_surface(node, input)?;
-        replacement.previous_damage = Some(old_damage);
+        replacement.previous_damage = old_damage;
         Ok(replacement)
     }
 }
