@@ -1367,6 +1367,18 @@ describe("host native loader", () => {
         assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
       ).toThrowError(/attestation build inputs/u);
     }
+
+    const priorAttestation = cloneRecord(valid);
+    priorAttestation.schemaVersion = "0.6";
+    expect(() =>
+      assertNativeAttestationShape(priorAttestation, "fixture", testArtifactFailure),
+    ).toThrowError(/attestation identity is invalid/u);
+
+    const priorProvenance = validProvenanceCellFixture();
+    priorProvenance.schemaVersion = "0.5";
+    expect(() =>
+      assertNativeBuildProvenanceIdentity(priorProvenance, "fixture", testArtifactFailure),
+    ).toThrowError(/provenance identity is invalid/u);
   });
 
   it("rejects consistent substituted producer identities", () => {

@@ -38,6 +38,8 @@ interface NativeArtifactConfig {
 }
 
 interface NativeProvenanceSchema {
+  readonly schemaVersion: string;
+  readonly buildProvenanceSchemaVersion: string;
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly build: Readonly<{
     readonly cargo: Readonly<{
@@ -197,6 +199,8 @@ function builtArtifact(manifest: NativeBuildManifest): {
 describe("native artifact release matrix", () => {
   it("uses locked online crates.io resolution without repository vendoring", () => {
     const schema = readProvenanceSchema();
+    expect(schema.schemaVersion).toBe("0.7");
+    expect(schema.buildProvenanceSchemaVersion).toBe("0.6");
     expect(schema.build.cargo).toMatchObject({
       offline: false,
       source: "crates.io",
