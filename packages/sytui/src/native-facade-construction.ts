@@ -162,7 +162,7 @@ export class NativeFacadeRuntime<State> {
     this.selectionFrame = options.selectionFrame;
     this.suppressNativeResize = options.suppressNativeResize;
     this.theme = options.theme ?? DEFAULT_THEME;
-    this.styleEnvironment = options.styleEnvironment ?? {};
+    this.styleEnvironment = { ...options.styleEnvironment };
     this.nativeOutputAuthority = options.nativeOutputAuthority === true;
     this.onOutput = options.onOutput;
     this.onNativeRootPrepared = options.onNativeRootPrepared;

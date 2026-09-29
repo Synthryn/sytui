@@ -28,7 +28,9 @@ export class NativeFacadeCapabilities<State> {
   }
 
   setStyleEnvironment(styleEnvironment: StyleEnvironment): void {
-    this.#runtime.styleEnvironment = styleEnvironment;
+    const current = this.#runtime.styleEnvironment;
+    for (const key of Object.keys(current)) Reflect.deleteProperty(current, key);
+    Object.assign(current, styleEnvironment);
   }
 
   setOutputProfile(profile: NativeOutputProfile): void {

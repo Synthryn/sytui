@@ -5,6 +5,7 @@ import { describe, expect, it } from "vitest";
 import type { StyleEnvironment } from "@sytui/core";
 import type { CellFrame } from "@sytui/spec";
 import { createNodeTerminalApp, type NodeTerminalEnvironment } from "../src/index.ts";
+import { registerLoadedNativeSession, type NativeSessionHandle } from "../src/native.ts";
 
 const resourceProfile = {
   profileId: "color-capability-test",
@@ -125,6 +126,35 @@ const callerForgedSshObservation = {
   hostRouteGeneration: "host-generation-a",
   hostRouteEpoch: "host-epoch-a",
 } as const;
+const sshWitness = {
+  route: "sytui-node-terminal",
+  routeGeneration: "1",
+  epoch: "0",
+} as const;
+const provedSshObservation = {
+  ...physicalObservation,
+  hostRoute: sshWitness.route,
+  hostRouteGeneration: sshWitness.routeGeneration,
+  hostRouteEpoch: sshWitness.epoch,
+  nativeRouteGeneration: "native-graphics-1",
+} as const;
+
+function provedSshSession(
+  observation = provedSshObservation,
+  graphics: ReturnType<NonNullable<NativeSessionHandle["nativeVectorGraphicsEvidence"]>> = {
+    ...sshWitness,
+    nativeSessionGeneration: observation.nativeSessionGeneration,
+    nativeRouteGeneration: observation.nativeRouteGeneration,
+    resizeGeneration: observation.resizeGeneration,
+  },
+): Pick<NativeSessionHandle, "terminalObservation" | "nativeVectorGraphicsEvidence"> {
+  const session = {
+    terminalObservation: () => observation,
+    nativeVectorGraphicsEvidence: () => graphics,
+  };
+  registerLoadedNativeSession(session);
+  return session;
+}
 
 describe("effective color capability", () => {
   it("keeps NO_COLOR absolute over native color evidence and overrides", () => {
@@ -159,7 +189,7 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
-  it("accepts a color witness matched to the selected route", () => {
+  it("does not treat a caller-matched SSH color hint as physical proof", () => {
     const runtime = createColorApp({
       capabilities: { colorDepth: "truecolor", route: "ssh" },
       inputIsTTY: true,
@@ -170,7 +200,7 @@ describe("effective color capability", () => {
       term: "xterm-256color",
     });
 
-    expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
     runtime.app.dispose();
   });
 
@@ -263,7 +293,7 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
-  it("keeps a physical truecolor observation over Kitty SSH with a correlated route witness", () => {
+  it("keeps a caller-supplied physical observation conservative over Kitty SSH", () => {
     const runtime = createColorApp({
       capabilities: { route: "ssh" },
       inputIsTTY: true,
@@ -277,8 +307,115 @@ describe("effective color capability", () => {
       term: "xterm-kitty",
     });
 
-    expect(runtime.app.styleEnvironment.colorDepth).toBe("truecolor");
-    expect(runtime.app.styleEnvironment.noColor).toBe(false);
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    expect(runtime.app.styleEnvironment.noColor).toBe(true);
+    runtime.app.dispose();
+  });
+
+  it("accepts coeval physical truecolor and graphics proof from one loaded session", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      noColor: false,
+      route: "ssh",
+      term: "xterm-kitty",
+      dimensions: { columns: 80, rows: 24 },
+    });
+    const session = provedSshSession();
+
+    runtime.app.setNativeObservation(provedSshObservation, { session, ...sshWitness });
+
+    expect(runtime.app.styleEnvironment).toMatchObject({
+      ascii: false,
+      colorDepth: "truecolor",
+      noColor: false,
+    });
+    runtime.app.dispose();
+  });
+
+  it.each([
+    {
+      label: "missing graphics proof",
+      session: () => provedSshSession(provedSshObservation, null),
+    },
+    {
+      label: "peer route",
+      session: () =>
+        provedSshSession(provedSshObservation, {
+          ...sshWitness,
+          route: "peer",
+          nativeSessionGeneration: "1",
+          nativeRouteGeneration: "native-graphics-1",
+          resizeGeneration: "0",
+        }),
+    },
+    {
+      label: "stale resize",
+      session: () =>
+        provedSshSession(provedSshObservation, {
+          ...sshWitness,
+          nativeSessionGeneration: "1",
+          nativeRouteGeneration: "native-graphics-1",
+          resizeGeneration: "1",
+        }),
+    },
+  ])("rejects $label for an SSH color observation", ({ session }) => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      noColor: false,
+      route: "ssh",
+      term: "xterm-kitty",
+    });
+    runtime.app.setNativeObservation(provedSshObservation, { session: session(), ...sshWitness });
+    expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+    runtime.app.dispose();
+  });
+
+  it.each(["tmux-256color", "zellij", "screen-256color", "mosh", "unknown"])(
+    "does not treat %s as a direct Kitty SSH route",
+    (term) => {
+      const runtime = createColorApp({
+        inputIsTTY: true,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        remote: false,
+        noColor: false,
+        route: "ssh",
+        term,
+      });
+      runtime.app.setNativeObservation(provedSshObservation, {
+        session: provedSshSession(),
+        ...sshWitness,
+      });
+      expect(runtime.app.styleEnvironment.colorDepth).toBe("monochrome");
+      runtime.app.dispose();
+    },
+  );
+
+  it("keeps NO_COLOR absolute even with same-session SSH proof", () => {
+    const runtime = createColorApp({
+      inputIsTTY: true,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      remote: false,
+      noColor: true,
+      route: "ssh",
+      term: "xterm-kitty",
+    });
+    runtime.app.setNativeObservation(provedSshObservation, {
+      session: provedSshSession(),
+      ...sshWitness,
+    });
+    expect(runtime.app.styleEnvironment).toMatchObject({ colorDepth: "monochrome", noColor: true });
     runtime.app.dispose();
   });
 

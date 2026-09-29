@@ -345,6 +345,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
   let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
+  let refreshAfterNativeRead: (() => void) | null = null;
   try {
     const assembled = assembleConfiguredPublicNodeApp({
       advanced,
@@ -358,7 +359,10 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       },
       jobControlOptions: request.jobControlOptions,
       jobControlSuspended: () => callbacks[0](),
-      onRead: request.onRead,
+      onRead: (receipt) => {
+        request.onRead?.(receipt);
+        refreshAfterNativeRead?.();
+      },
       parserLimits: request.parserLimits,
       renderRoot: request.renderRoot,
       resourceProfile: normalizeTerminalResourceProfile(
@@ -404,6 +408,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       onAcceptedMotionCommit: request.onAcceptedMotionCommit,
     });
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
+    refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {

@@ -16,7 +16,8 @@ import {
   HitTester,
   type StyleEnvironment,
 } from "@sytui/core";
-import type { NativeTerminalObservation } from "./native-public-types.ts";
+import type { NativeSessionHandle, NativeTerminalObservation } from "./native-public-types.ts";
+import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
 import {
   createTerminalApp,
   TerminalAppError,
@@ -33,6 +34,16 @@ import type { ExternalOutputMode, ScreenMode } from "./screen.ts";
 const DEFAULT_SOURCE_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 const EMPTY_STYLE_ENVIRONMENT: Readonly<StyleEnvironment> = Object.freeze({});
 const CLEANUP_SUCCESS = Object.freeze({ kind: "success" as const });
+
+type NativeSshColorWitness = Readonly<{
+  readonly session: Pick<
+    NativeSessionHandle,
+    "terminalObservation" | "nativeVectorGraphicsEvidence"
+  >;
+  readonly route: string;
+  readonly routeGeneration: string;
+  readonly epoch: string;
+}>;
 
 type CleanupOutcome =
   | Readonly<{ readonly kind: "success" }>
@@ -171,7 +182,10 @@ export class TerminalAppFacade<State, Root> {
   #styleEnvironment: Readonly<StyleEnvironment>;
   readonly #styleEnvironmentState: { value: Readonly<StyleEnvironment> };
   readonly #nativeObservationResolver:
-    | ((observation: NativeTerminalObservation) => Readonly<StyleEnvironment>)
+    | ((
+        observation: NativeTerminalObservation,
+        witness?: NativeSshColorWitness,
+      ) => Readonly<StyleEnvironment>)
     | undefined;
   #unsubscribe: (() => void) | null;
   #disposed = false;
@@ -181,6 +195,7 @@ export class TerminalAppFacade<State, Root> {
   #pending = false;
   #scheduled: Promise<NodeHostWriteReceipt | null> | null = null;
   #beforeFirstRender: (() => void) | undefined;
+  #beforeRender: (() => void) | undefined;
   readonly #beforeSourceCleanup: (() => void | Promise<void>) | undefined;
   #beforeSourceCleanupOperation: Promise<void> | null = null;
 
@@ -192,6 +207,7 @@ export class TerminalAppFacade<State, Root> {
     styleEnvironmentState: { value: Readonly<StyleEnvironment> } = { value: styleEnvironment },
     nativeObservationResolver?: (
       observation: NativeTerminalObservation,
+      witness?: NativeSshColorWitness,
     ) => Readonly<StyleEnvironment>,
   ) {
     this.#app = app;
@@ -231,6 +247,24 @@ export class TerminalAppFacade<State, Root> {
     callback?.();
   }
 
+  /** @internal */
+  setBeforeRender(callback: () => void): void {
+    if (this.#app.snapshot.state !== "new" || this.#beforeRender !== undefined) {
+      throw new TerminalAppError(
+        "SYTUI_APP_INVALID_STATE",
+        "a new terminal app facade without a render callback",
+        "render callback already configured or app already started",
+        "configure one render callback before starting the terminal app",
+      );
+    }
+    this.#beforeRender = callback;
+  }
+
+  /** @internal */
+  runBeforeRender(): void {
+    this.#beforeRender?.();
+  }
+
   get source(): TerminalAppSource<State, Root> {
     return this.#source;
   }
@@ -240,8 +274,11 @@ export class TerminalAppFacade<State, Root> {
     return this.#styleEnvironment;
   }
 
-  setNativeObservation(observation: NativeTerminalObservation): void {
-    const next = this.#nativeObservationResolver?.(observation);
+  setNativeObservation(
+    observation: NativeTerminalObservation,
+    witness?: NativeSshColorWitness,
+  ): void {
+    const next = this.#nativeObservationResolver?.(observation, witness);
     if (next === undefined) return;
     this.#styleEnvironment = next;
     this.#styleEnvironmentState.value = next;
@@ -477,10 +514,12 @@ export function createApp<State, Root>(
   const styleEnvironment = resolveStyleEnvironment(options);
   const styleEnvironmentState = { value: styleEnvironment };
   const beforeFirstRender = { callback: (): void => undefined };
+  const beforeRender = { callback: (): void => undefined };
   const app = createTerminalApp({
     ...appOptions,
     render: (context) => {
       beforeFirstRender.callback();
+      beforeRender.callback();
       const sourceContext: TerminalAppSourceRenderContext = {
         height: context.height,
         terminalViewport:
@@ -502,18 +541,23 @@ export function createApp<State, Root>(
     styleEnvironment,
     options.beforeSourceCleanup,
     styleEnvironmentState,
-    (nativeObservation) =>
-      resolveStyleEnvironment({
-        ...options,
-        environment: { ...options.environment, nativeObservation },
-      }),
+    (nativeObservation, witness) =>
+      resolveStyleEnvironment(
+        {
+          ...options,
+          environment: { ...options.environment, nativeObservation },
+        },
+        witness,
+      ),
   );
   beforeFirstRender.callback = () => facade.runBeforeFirstRender();
+  beforeRender.callback = () => facade.runBeforeRender();
   return facade;
 }
 
 function resolveStyleEnvironment<State, Root>(
   options: TerminalAppFacadeOptions<State, Root>,
+  witness?: NativeSshColorWitness,
 ): Readonly<StyleEnvironment> {
   const hostEnvironment = options.environment ?? {};
   const outputIsTTY = hostEnvironment.outputIsTTY ?? false;
@@ -522,7 +566,7 @@ function resolveStyleEnvironment<State, Root>(
     ...(options.mouseCapture === undefined ? {} : { mouseCapture: options.mouseCapture }),
   });
   const { nativeObservation, physicalColorDepth, conservativeNoColor, noColorAbsolute } =
-    resolveColorEnvironment(hostEnvironment, outputIsTTY, selection);
+    resolveColorEnvironment(hostEnvironment, outputIsTTY, selection, witness);
   const defaults: StyleEnvironment = Object.freeze({
     ascii: conservativeNoColor,
     colorDepth: conservativeNoColor ? "monochrome" : physicalColorDepth,
@@ -561,6 +605,7 @@ function resolveColorEnvironment(
   hostEnvironment: TerminalAppHostEnvironment,
   outputIsTTY: boolean,
   selection: PlatformProfileSelection,
+  witness?: NativeSshColorWitness,
 ): Readonly<{
   readonly nativeObservation: NativeTerminalObservation | undefined;
   readonly physicalColorDepth: NonNullable<StyleEnvironment["colorDepth"]>;
@@ -568,15 +613,19 @@ function resolveColorEnvironment(
   readonly noColorAbsolute: boolean;
 }> {
   const nativeObservation = hostEnvironment.nativeObservation;
-  const nativePhysical = nativeObservationIsTrusted(nativeObservation, hostEnvironment, selection);
+  const nativePhysical = nativeObservationIsTrusted(
+    nativeObservation,
+    hostEnvironment,
+    selection,
+    witness,
+  );
   const nativePhysicalOutput = nativePhysical && nativeObservation?.outputIsTerminal === true;
   const nativeHeadless =
     nativeObservation?.headless === true || (nativeObservation !== undefined && !nativePhysical);
   const noColorAbsolute = hostEnvironment.noColor === true;
-  const routeMatchedCapabilities = capabilityRouteMatches(
-    hostEnvironment.capabilities?.route,
-    selection.route,
-  );
+  const routeMatchedCapabilities =
+    capabilityRouteMatches(hostEnvironment.capabilities?.route, selection.route) &&
+    selection.route !== "ssh";
   const observedColorDepth = nativePhysical
     ? nativeObservation?.outputIsTerminal === true
       ? (nativeObservation.colorDepth ?? "monochrome")
@@ -587,7 +636,9 @@ function resolveColorEnvironment(
         ? colorDepthValue(hostEnvironment.capabilities?.colorDepth)
         : undefined;
   const routeColorDepth =
-    nativeHeadless || (selection.kind === "plain" && !nativePhysicalOutput)
+    nativeHeadless ||
+    selection.route === "ssh" ||
+    (selection.kind === "plain" && !nativePhysicalOutput)
       ? "monochrome"
       : termColorDepth(hostEnvironment.colorTerm, hostEnvironment.term);
   const physicalColorDepth = observedColorDepth ?? routeColorDepth;
@@ -609,6 +660,7 @@ function nativeObservationIsTrusted(
   observation: NativeTerminalObservation | undefined,
   environment: TerminalAppHostEnvironment,
   selection: PlatformProfileSelection,
+  witness?: NativeSshColorWitness,
 ): boolean {
   if (
     observation === undefined ||
@@ -616,9 +668,11 @@ function nativeObservationIsTrusted(
     environment.remote === true ||
     (selection.route === "ssh" &&
       (selection.kind !== "posix-tty" ||
+        selection.profile.kind !== "terminfo" ||
+        selection.profile.name.toLowerCase() !== "xterm-kitty" ||
         !observation.inputIsTerminal ||
         !observation.outputIsTerminal ||
-        !capabilityRouteMatches(environment.capabilities?.route, selection.route)))
+        !nativeSshColorProofMatches(observation, witness)))
   ) {
     return false;
   }
@@ -629,6 +683,63 @@ function nativeObservationIsTrusted(
     (dimensions === undefined ||
       (observation.columns === dimensions.columns && observation.rows === dimensions.rows))
   );
+}
+
+function nativeSshColorProofMatches(
+  observation: NativeTerminalObservation,
+  witness: NativeSshColorWitness | undefined,
+): boolean {
+  if (
+    witness === undefined ||
+    !isLoadedNativeSession(witness.session) ||
+    observation.colorDepth !== "truecolor" ||
+    observation.hostRoute !== witness.route ||
+    observation.hostRouteGeneration !== witness.routeGeneration ||
+    observation.hostRouteEpoch !== witness.epoch
+  )
+    return false;
+  try {
+    const current = witness.session.terminalObservation?.call(witness.session);
+    const graphics = witness.session.nativeVectorGraphicsEvidence?.call(witness.session);
+    const after = witness.session.terminalObservation?.call(witness.session);
+    if (
+      current === null ||
+      current === undefined ||
+      after === null ||
+      after === undefined ||
+      graphics === null ||
+      graphics === undefined
+    )
+      return false;
+    const fields = [
+      "route",
+      "columns",
+      "rows",
+      "colorDepth",
+      "inputIsTerminal",
+      "outputIsTerminal",
+      "headless",
+      "hostRoute",
+      "hostRouteGeneration",
+      "hostRouteEpoch",
+      "nativeSessionGeneration",
+      "nativeRouteGeneration",
+      "resizeGeneration",
+    ] as const;
+    return (
+      fields.every(
+        (field) => current[field] === observation[field] && after[field] === observation[field],
+      ) &&
+      graphics.route === witness.route &&
+      graphics.routeGeneration === witness.routeGeneration &&
+      graphics.epoch === witness.epoch &&
+      graphics.nativeSessionGeneration === observation.nativeSessionGeneration &&
+      graphics.nativeRouteGeneration === observation.nativeRouteGeneration &&
+      graphics.resizeGeneration === observation.resizeGeneration
+    );
+  } catch {
+    return false;
+  }
 }
 
 function termColorDepth(
