@@ -4,7 +4,9 @@ import {
   lstatSync,
   mkdirSync,
   readFileSync,
+  renameSync,
   symlinkSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { join } from "node:path";
@@ -32,7 +34,10 @@ describe("test-owned process probe cleanup", () => {
     const sibling = join(siblingRoot, `sytui-node-worker-${String(ownerPid)}-sibling`);
     const symlink = join(runtimeRoot, `sytui-node-worker-${String(ownerPid)}-symlink`);
     const symlinkTarget = join(siblingRoot, "symlink-target");
-    const quarantine = join(runtimeRoot, `sytui-node-worker-quarantine-${String(ownerPid)}-keep`);
+    const quarantine = join(
+      runtimeRoot,
+      `sytui-node-worker-quarantine-${String(ownerPid)}-start-keep`,
+    );
     for (const directory of [truncated, valid, foreign, sibling, symlinkTarget, quarantine]) {
       mkdirSync(directory);
       writeFileSync(join(directory, "sentinel"), directory);
@@ -63,14 +68,21 @@ describe("test-owned process probe cleanup", () => {
     const runtimeRoot = createTestOwnedRoot("sytui-probe-cleanup-valid-");
     const ownerPid = 2_000_000_000;
     const orphan = join(runtimeRoot, `sytui-node-worker-${String(ownerPid)}-orphan`);
-    const quarantine = join(runtimeRoot, `sytui-node-worker-quarantine-${String(ownerPid)}-orphan`);
+    const quarantine = join(
+      runtimeRoot,
+      `sytui-node-worker-quarantine-${String(ownerPid)}-start-orphan`,
+    );
     const active = join(runtimeRoot, `sytui-node-worker-${String(ownerPid)}-active`);
     const foreignQuarantine = join(
       runtimeRoot,
-      `sytui-node-worker-quarantine-${String(ownerPid + 1)}-foreign`,
+      `sytui-node-worker-quarantine-${String(ownerPid + 1)}-foreign-start`,
+    );
+    const legacyQuarantine = join(
+      runtimeRoot,
+      `sytui-node-worker-quarantine-${String(ownerPid)}-legacy`,
     );
     const sentinel = join(runtimeRoot, "sentinel");
-    for (const directory of [orphan, quarantine, active, foreignQuarantine]) {
+    for (const directory of [orphan, quarantine, active, foreignQuarantine, legacyQuarantine]) {
       mkdirSync(directory);
       writeFileSync(join(directory, "sentinel"), directory);
     }
@@ -82,7 +94,59 @@ describe("test-owned process probe cleanup", () => {
     expect(existsSync(quarantine)).toBe(false);
     expect(existsSync(active)).toBe(true);
     expect(existsSync(foreignQuarantine)).toBe(true);
+    expect(existsSync(legacyQuarantine)).toBe(true);
     expect(readFileSync(sentinel, "utf8")).toBe("preserved");
+  });
+
+  it("reclaims current-format quarantine after the orphan has moved", () => {
+    const runtimeRoot = createTestOwnedRoot("sytui-probe-cleanup-moved-");
+    const ownerPid = 2_000_000_000;
+    const missingOrphan = join(runtimeRoot, `sytui-node-worker-${String(ownerPid)}-moved`);
+    const quarantine = join(
+      runtimeRoot,
+      `sytui-node-worker-quarantine-${String(ownerPid)}-start-moved`,
+    );
+    mkdirSync(quarantine);
+    writeFileSync(join(quarantine, "sentinel"), "reclaim");
+
+    cleanupOversizedOrphan(missingOrphan, runtimeRoot, ownerPid);
+
+    expect(existsSync(missingOrphan)).toBe(false);
+    expect(existsSync(quarantine)).toBe(false);
+  });
+
+  it("keeps recursive cleanup anchored when the registered root path is swapped", () => {
+    const runtimeRoot = createTestOwnedRoot("sytui-probe-cleanup-swap-");
+    const replacementRoot = createTestOwnedRoot("sytui-probe-cleanup-replacement-");
+    const ownerPid = 2_000_000_000;
+    const orphanName = `sytui-node-worker-${String(ownerPid)}-orphan`;
+    const quarantineName = `sytui-node-worker-quarantine-${String(ownerPid)}-start-orphan`;
+    const orphan = join(runtimeRoot, orphanName);
+    const quarantine = join(runtimeRoot, quarantineName);
+    const replacementOrphan = join(replacementRoot, orphanName);
+    const replacementQuarantine = join(replacementRoot, quarantineName);
+    const movedRoot = join(replacementRoot, "moved-runtime-root");
+    for (const directory of [orphan, quarantine, replacementOrphan, replacementQuarantine]) {
+      mkdirSync(directory);
+      writeFileSync(join(directory, "sentinel"), directory);
+    }
+
+    try {
+      cleanupOversizedOrphan(orphan, runtimeRoot, ownerPid, () => {
+        renameSync(runtimeRoot, movedRoot);
+        symlinkSync(replacementRoot, runtimeRoot);
+      });
+
+      expect(existsSync(join(movedRoot, orphanName))).toBe(false);
+      expect(existsSync(join(movedRoot, quarantineName))).toBe(false);
+      expect(readFileSync(join(replacementOrphan, "sentinel"), "utf8")).toBe(replacementOrphan);
+      expect(readFileSync(join(replacementQuarantine, "sentinel"), "utf8")).toBe(
+        replacementQuarantine,
+      );
+    } finally {
+      unlinkSync(runtimeRoot);
+      renameSync(movedRoot, runtimeRoot);
+    }
   });
 
   it("waits for the complete path across stdout chunks", async () => {

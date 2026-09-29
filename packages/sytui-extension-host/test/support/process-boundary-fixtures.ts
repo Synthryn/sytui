@@ -1,15 +1,21 @@
-import type { spawn } from "node:child_process";
+import { spawnSync, type spawn } from "node:child_process";
 import {
   chmodSync,
+  closeSync,
+  constants,
   existsSync,
+  fstatSync,
   lstatSync,
   mkdtempSync,
+  openSync,
   readdirSync,
   realpathSync,
   rmSync,
+  type Stats,
 } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, isAbsolute, join } from "node:path";
+import { fileURLToPath } from "node:url";
 
 import {
   cleanupTestOwnedProbes,
@@ -17,11 +23,22 @@ import {
   PROCESS_PROBE_TIMEOUT_MS,
 } from "./process-probe.ts";
 
-const testOwnedRoots = new Set<string>();
+interface TestOwnedRootIdentity {
+  readonly device: number;
+  readonly inode: number;
+}
+
+const CLEANUP_SCRIPT = fileURLToPath(
+  new URL("../private-runtime-test-cleanup.py", import.meta.url),
+);
+const TEST_ROOT_OPEN_FLAGS =
+  constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
+const testOwnedRoots = new Map<string, TestOwnedRootIdentity>();
 
 export function createTestOwnedRoot(prefix: string): string {
   const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
-  testOwnedRoots.add(root);
+  const stats = lstatSync(root);
+  testOwnedRoots.set(root, { device: stats.dev, inode: stats.ino });
   return root;
 }
 
@@ -50,7 +67,7 @@ function makeTestRootRemovable(root: string): void {
 }
 
 function cleanupTestOwnedRoots(): void {
-  for (const root of testOwnedRoots) {
+  for (const root of testOwnedRoots.keys()) {
     if (existsSync(root)) makeTestRootRemovable(root);
     rmSync(root, { recursive: true, force: true });
     if (existsSync(root)) throw new Error(`test-owned temporary root remains: ${root}`);
@@ -159,59 +176,85 @@ export function cleanupOversizedOrphan(
   directory: string | null,
   runtimeRoot: string,
   expectedOwnerPid: number | undefined,
+  afterRootOpen?: () => void,
 ): void {
   if (
     directory === null ||
     expectedOwnerPid === undefined ||
     !Number.isSafeInteger(expectedOwnerPid) ||
-    expectedOwnerPid < 1 ||
-    !isCanonicalTestRuntimeRoot(runtimeRoot)
+    expectedOwnerPid < 1
   ) {
     return;
   }
   const ownerPid = String(expectedOwnerPid);
-  const match = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(basename(directory));
-  if (
-    match?.[1] !== ownerPid ||
-    !isDirectTestOwnedDirectory(directory, runtimeRoot, basename(directory))
-  ) {
+  const name = basename(directory);
+  const match = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(name);
+  if (match?.[1] !== ownerPid || !isAbsolute(directory) || directory !== join(runtimeRoot, name)) {
     return;
   }
-  rmSync(directory, { recursive: true, force: true });
-  for (const name of readdirSync(runtimeRoot)) {
-    const quarantineMatch = /^sytui-node-worker-quarantine-(\d+)-[A-Za-z0-9]+$/u.exec(name);
-    if (quarantineMatch?.[1] !== ownerPid) continue;
-    const quarantine = join(runtimeRoot, name);
-    if (isDirectTestOwnedDirectory(quarantine, runtimeRoot, name)) {
-      rmSync(quarantine, { recursive: true, force: true });
-    }
-  }
-}
-
-function isCanonicalTestRuntimeRoot(runtimeRoot: string): boolean {
-  if (!testOwnedRoots.has(runtimeRoot)) return false;
+  const root = openTestOwnedRuntimeRoot(runtimeRoot);
+  if (root === null) return;
   try {
-    const stats = lstatSync(runtimeRoot);
-    return (
-      stats.isDirectory() && !stats.isSymbolicLink() && realpathSync(runtimeRoot) === runtimeRoot
+    afterRootOpen?.();
+    const result = spawnSync(
+      "python3",
+      [
+        CLEANUP_SCRIPT,
+        "remove-owned-orphan",
+        name,
+        ownerPid,
+        String(root.device),
+        String(root.inode),
+      ],
+      {
+        encoding: "utf8",
+        stdio: ["ignore", "ignore", "pipe", root.descriptor],
+      },
     );
-  } catch {
-    return false;
+    if (result.error !== undefined) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(
+        `test-owned probe cleanup failed: ${result.stderr.trim() || String(result.status)}`,
+      );
+    }
+  } finally {
+    closeSync(root.descriptor);
   }
 }
 
-function isDirectTestOwnedDirectory(directory: string, runtimeRoot: string, name: string): boolean {
+function openTestOwnedRuntimeRoot(
+  runtimeRoot: string,
+): (TestOwnedRootIdentity & { readonly descriptor: number }) | null {
+  const expected = testOwnedRoots.get(runtimeRoot);
   if (
-    !isAbsolute(directory) ||
-    basename(directory) !== name ||
-    directory !== join(runtimeRoot, name)
+    expected === undefined ||
+    typeof constants.O_DIRECTORY !== "number" ||
+    typeof constants.O_NOFOLLOW !== "number"
   ) {
-    return false;
+    return null;
   }
+  let descriptor: number | undefined;
   try {
-    const stats = lstatSync(directory);
-    return stats.isDirectory() && !stats.isSymbolicLink() && realpathSync(directory) === directory;
+    const pathStats = lstatSync(runtimeRoot);
+    if (
+      !sameTestOwnedRoot(pathStats, expected) ||
+      pathStats.isSymbolicLink() ||
+      realpathSync(runtimeRoot) !== runtimeRoot
+    ) {
+      return null;
+    }
+    descriptor = openSync(runtimeRoot, TEST_ROOT_OPEN_FLAGS);
+    if (!sameTestOwnedRoot(fstatSync(descriptor), expected)) {
+      closeSync(descriptor);
+      return null;
+    }
+    return { ...expected, descriptor };
   } catch {
-    return false;
+    if (descriptor !== undefined) closeSync(descriptor);
+    return null;
   }
+}
+
+function sameTestOwnedRoot(stats: Stats, expected: TestOwnedRootIdentity): boolean {
+  return stats.isDirectory() && stats.dev === expected.device && stats.ino === expected.inode;
 }
