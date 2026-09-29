@@ -163,7 +163,9 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
       const controlled = this.#virtualizationController.resize(logicalViewportRows(this.list));
       if (!controlled.ok) return controllerFailure("virtualization.resize", controlled.error.code);
     }
-    return this.materializeAtCurrentController();
+    const synchronized = this.materializeAtCurrentController();
+    if (synchronized.ok) this.#rejection = undefined;
+    return synchronized;
   }
 
   update(source: VirtualListDataSource<Item>): VirtualListResult<VirtualListWindow<Item>> {
