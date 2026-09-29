@@ -294,10 +294,14 @@ describe("VirtualizedList", () => {
       overscan: 2,
     });
     const updates: bigint[] = [];
-    const unsubscribe = controller.subscribe((snapshot) => updates.push(snapshot.revision));
+    const subscriberRenders: SceneSnapshot[] = [];
     const model = createVirtualizedList({
       ...options(source(10_000, { key: 0, item: 0 })),
       controller,
+    });
+    const unsubscribe = controller.subscribe((snapshot) => {
+      updates.push(snapshot.revision);
+      subscriberRenders.push(projectSurfaceAt(model.render(), model.list.viewport));
     });
     const initial = requireValue(model.materialize());
     const controllerRevision = controller.snapshot.revision;
@@ -325,6 +329,13 @@ describe("VirtualizedList", () => {
       "1-4 of 10000",
     );
     expect(resumed.nodes.filter((node) => node.semantics?.role === "listitem")).toHaveLength(6);
+    expect(subscriberRenders).toHaveLength(1);
+    expect(
+      subscriberRenders[0]?.nodes.find((node) => node.semantics?.role === "list")?.semantics?.value,
+    ).toBe("1-4 of 10000");
+    expect(
+      subscriberRenders[0]?.nodes.filter((node) => node.semantics?.role === "listitem"),
+    ).toHaveLength(6);
 
     expect(model.resize({ columns: 40, rows: 513 })).toMatchObject({
       ok: false,
@@ -336,6 +347,28 @@ describe("VirtualizedList", () => {
     });
     expect(updates).toEqual([controllerRevision + 1n]);
     unsubscribe();
+  });
+
+  it("retains the rejected surface when a controller refuses the recovery resize", () => {
+    const controller = new VirtualizationController({
+      itemCount: 10_000,
+      viewportSize: 8,
+      overscan: 2,
+    });
+    const model = createVirtualizedList({
+      ...options(source(10_000, { key: 0, item: 0 })),
+      controller,
+    });
+
+    expect(model.resize({ columns: 80, rows: 513 })).toMatchObject({ ok: false });
+    expect(controller.dispose()).toMatchObject({ ok: true });
+    expect(model.resize({ columns: 40, rows: 4 })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_BOUNDARY_MALFORMED_VALUE" },
+    });
+    expect(model.render().props).toMatchObject({
+      semantics: { role: "status", value: "virtualized list update rejected" },
+    });
   });
 
   it("renders an actionable diagnostic after a controller rejects a source update", () => {

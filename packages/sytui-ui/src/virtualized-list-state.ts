@@ -159,12 +159,17 @@ class VirtualizedListModelImpl<Item> implements VirtualizedListModel<Item> {
     }
     const resized = this.list.resize(viewport);
     if (!resized.ok) return resized;
+    const rejection = this.#rejection;
+    this.#rejection = undefined;
     if (this.#virtualizationController !== undefined) {
       const controlled = this.#virtualizationController.resize(logicalViewportRows(this.list));
-      if (!controlled.ok) return controllerFailure("virtualization.resize", controlled.error.code);
+      if (!controlled.ok) {
+        this.#rejection = rejection;
+        return controllerFailure("virtualization.resize", controlled.error.code);
+      }
     }
     const synchronized = this.materializeAtCurrentController();
-    if (synchronized.ok) this.#rejection = undefined;
+    if (!synchronized.ok) this.#rejection = rejection;
     return synchronized;
   }
 
