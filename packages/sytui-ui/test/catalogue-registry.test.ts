@@ -8,6 +8,7 @@ import {
   COMPONENT_CATALOGUE_METADATA_HASH,
   COMPONENT_CATALOGUE_METADATA_REVISION,
 } from "@sytui/spec";
+import type { UIElement } from "@sytui/jsx";
 
 import {
   buildCatalogue,
@@ -31,6 +32,17 @@ function catalogueProps(name: string): readonly string[] {
   const entry = getCatalogueComponent(name);
   if (entry === undefined) throw new Error(`missing catalogue component ${name}`);
   return entry.props;
+}
+
+function exampleText(name: string): string {
+  const example = getCatalogueComponent(name)?.examples[0];
+  if (example === undefined) throw new Error(`missing catalogue example: ${name}`);
+  return textContent(example.render());
+}
+
+function textContent(element: UIElement): string {
+  const ownText = typeof element.props.text === "string" ? element.props.text : "";
+  return `${ownText}${element.children.map(textContent).join("")}`;
 }
 
 const HISTORICAL_CATALOGUE = JSON.parse(
@@ -192,6 +204,13 @@ describe("versioned component catalogue", () => {
         expect(typeof example.render().kind).toBe("string");
       }
     }
+  });
+
+  it("renders the published ResponsiveShell and Tooltip example text", () => {
+    const responsiveShellText = exampleText("ResponsiveShell");
+    expect(responsiveShellText).toContain("Navigation");
+    expect(responsiveShellText).toContain("Build dashboard");
+    expect(exampleText("Tooltip")).toContain("More details");
   });
 
   it("deep-freezes nested example arrays and objects", () => {

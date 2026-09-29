@@ -130,7 +130,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     "layout",
     ["columns", "sidebar", "children", "narrowMode"],
     layoutStates,
-    { columns: 80, sidebar: sampleText, children: sampleText },
+    { columns: 80, sidebar: Text({ text: "Navigation" }), children: "Build dashboard" },
     { columns: 80, sidebar: "Navigation", children: "Build dashboard" },
     [],
     undefined,
