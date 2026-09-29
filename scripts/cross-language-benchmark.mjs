@@ -2,6 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { isDeepStrictEqual } from "node:util";
 import {
   copyFileSync,
   existsSync,
@@ -156,6 +157,7 @@ function main() {
   });
   const rustCold = runRustWorker(
     rust.artifact,
+    rust.sha256,
     "--cold",
     batchPath,
     runDirectory,
@@ -165,6 +167,7 @@ function main() {
   );
   const rustWarm = runRustWorker(
     rust.artifact,
+    rust.sha256,
     "--warm",
     batchPath,
     runDirectory,
@@ -176,6 +179,11 @@ function main() {
   assertWorkerArtifact(nodeWarm, nodeBuild.artifact, "Node-API");
   assertWorkerArtifact(pythonCold, pythonBuild.extension, "Python wheel", "nativePath");
   assertWorkerArtifact(pythonWarm, pythonBuild.extension, "Python wheel", "nativePath");
+  const nodeRustParity = assertNodeRustParity(
+    nodeWarm.value.samples,
+    rustWarm.value.samples,
+    iterations,
+  );
 
   const results = {
     rust: workerResult(rustCold, rustWarm, rust.version, rust.artifact, rust.buildMs),
@@ -195,11 +203,10 @@ function main() {
     ),
     go: workerResult(goCold, goWarm, goBuild.version, goBinary, goBuild.buildMs),
   };
-  for (const language of ["node", "python", "go"]) {
-    const result = results[language];
-    result.warm.ratioToRust = {
-      p50: result.warm.p50Ns / results.rust.warm.p50Ns,
-      p95: result.warm.p95Ns / results.rust.warm.p95Ns,
+  if (iterations === DEFAULT_ITERATIONS) {
+    results.node.warm.ratioToRust = {
+      p50: results.node.warm.p50Ns / results.rust.warm.p50Ns,
+      p95: results.node.warm.p95Ns / results.rust.warm.p95Ns,
     };
   }
   const sourceRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
@@ -229,7 +236,7 @@ function main() {
       sampleCount: warmSamples.length,
     },
     profiles: {
-      rust: "Cargo release",
+      rust: "Cargo release; direct NativeSession headless API",
       node: "Cargo release",
       python: "Cargo release wheel",
       go: "Go default optimized build",
@@ -245,7 +252,7 @@ function main() {
     },
     boundary: {
       timed:
-        "Rust Runtime.submit_bytes, Node N-API commit, Python PyO3 submit, or Go cgo Submit through accepted receipt and completed commit event drain; Node includes waitForCommit",
+        "Node-to-Rust ratio: NativeSession commit, exact completion wait, event drain, and output-chunk drain; Node includes JavaScript/N-API dispatch. Python and Go timings are reported without a Rust ratio.",
       batches:
         "Node reconciles the two corpus fixtures once before timing; every worker verifies the exact decoded mount, update, and warmup bytes and transactions",
       reconciliation:
@@ -254,8 +261,16 @@ function main() {
       coldProcess:
         "reported separately; includes startup, runtime/session creation, scene mount, canonical mutation update, and teardown, not import-only time",
       ratio:
-        "raw warm binding/Rust p50/p95 ratios only; cold is one observation per adapter, with no cold quantiles or ratios",
+        "Node/Rust p50/p95 only after exact receipt, event, frame, output-byte, and output-chunk parity across all warm samples; emitted only for the canonical 40-sample run. Cold is one separate observation with no ratio.",
     },
+    nodeRustParity,
+    nodeRustRatio:
+      iterations === DEFAULT_ITERATIONS
+        ? { status: "emitted", sampleCount: iterations }
+        : {
+            status: "notEmitted",
+            reason: `Node-to-Rust ratio requires exactly ${DEFAULT_ITERATIONS} warm samples`,
+          },
     results,
   };
   writeFileSync(join(runDirectory, "summary.json"), JSON.stringify(report, null, 2) + "\n");
@@ -278,6 +293,8 @@ export function buildBatches(corpus, iterations) {
   const stages = [];
   const append = (stage, tree) => {
     const result = reconciler.reconcile(tree);
+    if (stage !== "initial" && result.encoded.byteLength !== 55)
+      throw new Error("canonical benchmark commits must remain 55 bytes");
     const transaction = result.batch.operations.at(-1)?.transaction;
     if (typeof transaction !== "bigint")
       throw new Error("canonical batch omitted its commit transaction");
@@ -335,6 +352,114 @@ export function validateWorkerOutput(value, language, expectedOperationsList, ex
       throw new Error(`${language} sample ${index} did not commit the expected batch`);
     }
   }
+}
+
+export function assertNodeRustParity(nodeSamples, rustSamples, expectedCount = DEFAULT_ITERATIONS) {
+  if (
+    !Array.isArray(nodeSamples) ||
+    !Array.isArray(rustSamples) ||
+    nodeSamples.length !== expectedCount ||
+    rustSamples.length !== expectedCount
+  ) {
+    throw new Error(`Node-to-Rust ratio requires exactly ${expectedCount} warm samples per path`);
+  }
+  for (const [index, node] of nodeSamples.entries()) {
+    const rust = rustSamples[index];
+    if (rust === undefined) throw new Error(`Rust sample ${index} is missing`);
+    for (const [language, sample] of [
+      ["Node", node],
+      ["Rust", rust],
+    ])
+      validateCommitSampleWitness(sample, language, index);
+    for (const field of [
+      "transaction",
+      "wireBytes",
+      "wireHex",
+      "receipt",
+      "event",
+      "frame",
+      "output",
+    ]) {
+      if (!isDeepStrictEqual(node[field], rust[field])) {
+        throw new Error(`Node/Rust sample ${index} ${field} mismatch`);
+      }
+    }
+  }
+  return { status: "exact", sampleCount: expectedCount };
+}
+
+function validateCommitSampleWitness(sample, language, index) {
+  const label = `${language} sample ${index}`;
+  if (typeof sample !== "object" || sample === null || typeof sample.transaction !== "string")
+    throw new Error(`${label} omitted its completed-commit witness`);
+  const transaction = sample.transaction;
+  const { receipt, event, frame, output } = sample;
+  if (
+    typeof receipt !== "object" ||
+    receipt === null ||
+    receipt.accepted !== true ||
+    receipt.transaction !== transaction ||
+    !Number.isInteger(receipt.queued) ||
+    typeof receipt.woke !== "boolean"
+  ) {
+    throw new Error(`${label} receipt is invalid`);
+  }
+  if (
+    typeof event !== "object" ||
+    event === null ||
+    event.kind !== "commit" ||
+    event.transaction !== transaction ||
+    !Number.isInteger(event.nodeCount)
+  ) {
+    throw new Error(`${label} event is invalid`);
+  }
+  if (
+    typeof frame !== "object" ||
+    frame === null ||
+    frame.transaction !== transaction ||
+    typeof frame.sessionGeneration !== "string" ||
+    typeof frame.sceneRevision !== "string" ||
+    typeof frame.rootEpoch !== "string" ||
+    !Number.isInteger(frame.columns) ||
+    !Number.isInteger(frame.rows) ||
+    typeof frame.frame !== "string" ||
+    typeof frame.nativeFrameHash !== "string" ||
+    typeof frame.unicodeProfile !== "string"
+  ) {
+    throw new Error(`${label} applied-frame witness is invalid`);
+  }
+  if (
+    typeof output !== "object" ||
+    output === null ||
+    output.transaction !== transaction ||
+    !Array.isArray(output.chunks) ||
+    !Number.isInteger(output.byteCount) ||
+    typeof output.bytesHex !== "string" ||
+    !/^(?:[\da-f]{2})*$/u.test(output.bytesHex) ||
+    output.byteCount !== output.bytesHex.length / 2
+  ) {
+    throw new Error(`${label} output witness is invalid`);
+  }
+  let bytesHex = "";
+  for (const chunk of output.chunks) {
+    if (
+      typeof chunk !== "object" ||
+      chunk === null ||
+      chunk.transaction !== transaction ||
+      !Number.isInteger(chunk.offset) ||
+      !Number.isInteger(chunk.total) ||
+      typeof chunk.frame !== "string" ||
+      typeof chunk.rootEpoch !== "string" ||
+      typeof chunk.bytesHex !== "string" ||
+      !/^(?:[\da-f]{2})*$/u.test(chunk.bytesHex) ||
+      chunk.offset + chunk.bytesHex.length / 2 > chunk.total
+    ) {
+      throw new Error(`${label} output chunk is invalid`);
+    }
+    bytesHex += chunk.bytesHex;
+  }
+  if (bytesHex !== output.bytesHex)
+    throw new Error(`${label} output chunks do not match output bytes`);
 }
 
 function scene(stimulus, textValue) {
@@ -405,6 +530,7 @@ function runWorker(
 
 function runRustWorker(
   binary,
+  artifactSha256,
   mode,
   batchPath,
   directory,
@@ -412,6 +538,7 @@ function runRustWorker(
   operations,
   expectedSamples,
 ) {
+  assertFileSha256(binary, artifactSha256, "Rust NativeSession worker");
   const run = timed(
     binary,
     [mode, batchPath],
@@ -419,6 +546,7 @@ function runRustWorker(
     process.env,
     iterations === 1 ? COLD_TIMEOUT_MS : WARM_TIMEOUT_MS,
   );
+  assertFileSha256(binary, artifactSha256, "Rust NativeSession worker");
   if (run.status !== 0)
     throw new Error(`Rust benchmark failed (${run.status}): ${run.stderr.trim().slice(0, 400)}`);
   const value = JSON.parse(run.stdout);
@@ -697,7 +825,7 @@ function buildRust(cargo, cargoTarget, directory, environment) {
       'edition = "2021"',
       "[workspace]",
       "[dependencies]",
-      `sytui-engine = { path = ${JSON.stringify(join(ROOT, "crates/sytui-engine"))} }`,
+      `sytui-native-session = { path = ${JSON.stringify(join(ROOT, "crates/sytui-native-session"))}, default-features = false }`,
       "",
     ].join("\n"),
   );
@@ -713,9 +841,13 @@ function buildRust(cargo, cargoTarget, directory, environment) {
   writeFileSync(join(directory, "rust-build.log"), result.stdout + result.stderr);
   if (result.status !== 0)
     throw new Error("Rust benchmark build failed: " + result.stderr.trim().slice(0, 400));
+  const artifact = join(cargoTarget, "release/sytui-language-overhead");
+  const sha256 = hashFile(artifact);
+  if (sha256 === null) throw new Error("Rust NativeSession worker artifact is missing");
   return {
     version: commandOutput("rustc", ["--version"], ROOT),
-    artifact: join(cargoTarget, "release/sytui-language-overhead"),
+    artifact,
+    sha256,
     buildMs,
   };
 }
