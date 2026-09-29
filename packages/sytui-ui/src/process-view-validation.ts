@@ -26,8 +26,13 @@ export function resolveOutputEntries(options: {
 }): NormalizedProcessOutput | undefined {
   if (options.entries !== undefined) return { entries: options.entries, omitted: false };
   if (options.output !== undefined) return normalizeOutput(options.output);
-  if (options.outputChunks !== undefined)
-    return normalizeOutputItems(options.outputChunks.map((chunk, index) => ({ chunk, index })));
+  if (options.outputChunks !== undefined) {
+    const start = retainedOutputStart(options.outputChunks.length);
+    const items = options.outputChunks
+      .slice(start)
+      .map((chunk, index) => ({ chunk, index: start + index }));
+    return normalizeOutputItems(items, start > 0);
+  }
   return undefined;
 }
 
@@ -40,8 +45,9 @@ export function outputCountFor(
 }
 
 export function normalizeOutput(output: readonly ProcessViewOutput[]): NormalizedProcessOutput {
+  const start = retainedOutputStart(output.length);
   const items: ProcessOutputItem[] = [];
-  for (let index = 0; index < output.length; index += 1) {
+  for (let index = start; index < output.length; index += 1) {
     const value = output[index];
     if (typeof value === "string") {
       items.push({
@@ -54,7 +60,7 @@ export function normalizeOutput(output: readonly ProcessViewOutput[]): Normalize
       items.push({ entry: value, index });
     }
   }
-  return normalizeOutputItems(items);
+  return normalizeOutputItems(items, start > 0);
 }
 
 interface ProcessOutputItem {
@@ -69,11 +75,14 @@ interface RetainedProcessOutputItem {
   omittedPrefix?: boolean;
 }
 
-function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedProcessOutput {
+function normalizeOutputItems(
+  items: readonly ProcessOutputItem[],
+  omittedPrefix: boolean,
+): NormalizedProcessOutput {
   const retained: RetainedProcessOutputItem[] = [];
   const omittedStreams = new Set<string>();
   let bytes = 0;
-  let omitted = false;
+  let omitted = omittedPrefix;
   for (let index = items.length - 1; index >= 0; index -= 1) {
     const item = items[index];
     if (item === undefined) {
@@ -168,6 +177,10 @@ function normalizeOutputItems(items: readonly ProcessOutputItem[]): NormalizedPr
     sourceIndices.splice(position, 0, index);
   }
   return Object.freeze({ entries: Object.freeze(entries), omitted });
+}
+
+function retainedOutputStart(length: number): number {
+  return Math.max(0, length - MAX_PROCESS_VIEW_OUTPUT_CHUNKS);
 }
 
 function utf8Suffix(bytes: Uint8Array, start: number): Uint8Array {
