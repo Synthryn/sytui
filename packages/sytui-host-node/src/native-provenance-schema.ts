@@ -15,6 +15,7 @@ interface CanonicalProvenanceSchema {
     readonly producer: string;
     readonly profiles: readonly string[];
     readonly cargo: Readonly<Record<string, unknown>>;
+    readonly cargoJobs: Readonly<{ readonly minimum: number; readonly maximum: number }>;
     readonly windowsMsvc: Readonly<WindowsMsvcConfiguration>;
     readonly darwinApple: Readonly<{
       readonly sdk: string;
@@ -72,6 +73,21 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function isCargoJobsPolicy(
+  value: unknown,
+): value is CanonicalProvenanceSchema["build"]["cargoJobs"] {
+  return (
+    isRecord(value) &&
+    Object.keys(value).toSorted().join(",") === "maximum,minimum" &&
+    typeof value.minimum === "number" &&
+    Number.isSafeInteger(value.minimum) &&
+    typeof value.maximum === "number" &&
+    Number.isSafeInteger(value.maximum) &&
+    value.minimum === 1 &&
+    value.maximum === 4
+  );
+}
+
 function isStringArray(value: unknown): value is readonly string[] {
   return Array.isArray(value) && value.every((entry) => typeof entry === "string");
 }
@@ -94,6 +110,7 @@ function isCanonicalBuildPolicy(value: unknown): value is CanonicalProvenanceSch
     typeof value.producer === "string" &&
     isStringArray(value.profiles) &&
     isRecord(value.cargo) &&
+    isCargoJobsPolicy(value.cargoJobs) &&
     isRecord(windowsMsvc) &&
     isRecord(windowsMsvc.codeSigning) &&
     typeof windowsMsvc.codeSigning.eku === "string" &&

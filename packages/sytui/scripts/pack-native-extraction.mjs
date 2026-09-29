@@ -175,8 +175,8 @@ function assertPackagedSchema(schema) {
     "native provenance schema",
   );
   if (
-    verified.schemaVersion !== "0.6" ||
-    verified.buildProvenanceSchemaVersion !== "0.5" ||
+    verified.schemaVersion !== nativeProvenanceSchema.schemaVersion ||
+    verified.buildProvenanceSchemaVersion !== nativeProvenanceSchema.buildProvenanceSchemaVersion ||
     typeof verified.packageName !== "string" ||
     typeof verified.crate !== "string" ||
     typeof verified.runtimeAbi !== "string" ||
@@ -195,7 +195,7 @@ function assertPackagedSchema(schema) {
   }
   const build = assertExactKeys(
     verified.build,
-    ["producer", "profiles", "cargo", "windowsMsvc", "darwinApple", "cargoArgs"],
+    ["producer", "profiles", "cargo", "windowsMsvc", "darwinApple", "cargoJobs", "cargoArgs"],
     "schema build policy",
   );
   if (
@@ -204,6 +204,19 @@ function assertPackagedSchema(schema) {
     build.profiles.length === 0
   ) {
     throw new Error("packed native provenance schema build policy is invalid");
+  }
+  const cargoJobs = assertExactKeys(
+    build.cargoJobs,
+    ["minimum", "maximum"],
+    "schema Cargo jobs policy",
+  );
+  if (
+    !Number.isSafeInteger(cargoJobs.minimum) ||
+    !Number.isSafeInteger(cargoJobs.maximum) ||
+    cargoJobs.minimum !== 1 ||
+    cargoJobs.maximum !== 4
+  ) {
+    throw new Error("packed native provenance schema Cargo jobs policy is invalid");
   }
   const cargo = assertExactKeys(
     build.cargo,

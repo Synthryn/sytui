@@ -43,11 +43,38 @@ interface BuildInputSchema {
       readonly [key: string]: unknown;
     }>;
     readonly cargoArgs: readonly string[];
+    readonly cargoJobs: Readonly<{ readonly minimum: number; readonly maximum: number }>;
     readonly windowsMsvc: Readonly<WindowsMsvcConfiguration>;
     readonly darwinApple: Readonly<DarwinAppleConfiguration>;
   }>;
   readonly fields: Readonly<Record<string, readonly string[]>>;
   readonly producerToolchains: Readonly<Record<string, JsonRecord>>;
+}
+
+function validCargoBuildArguments(
+  value: unknown,
+  target: string,
+  schema: BuildInputSchema,
+): boolean {
+  if (!Array.isArray(value)) return false;
+  const args: readonly unknown[] = value;
+  const expected = [...schema.build.cargoArgs, target];
+  if (JSON.stringify(args) === JSON.stringify(expected)) return true;
+  if (
+    args.length !== expected.length + 2 ||
+    !expected.every((argument, index) => args[index] === argument) ||
+    args[expected.length] !== "--jobs"
+  ) {
+    return false;
+  }
+  const jobs = args[expected.length + 1];
+  if (typeof jobs !== "string" || !/^[1-9][0-9]*$/u.test(jobs)) return false;
+  const parsed = Number(jobs);
+  return (
+    Number.isSafeInteger(parsed) &&
+    parsed >= schema.build.cargoJobs.minimum &&
+    parsed <= schema.build.cargoJobs.maximum
+  );
 }
 
 function pinnedProducerToolchain(
@@ -98,7 +125,7 @@ export function verifyBuildInputShape(
     !Array.isArray(value.cargoArgs) ||
     value.cargoArgs.length === 0 ||
     value.cargoArgs.some((argument) => typeof argument !== "string" || argument.length === 0) ||
-    JSON.stringify(value.cargoArgs) !== JSON.stringify([...schema.build.cargoArgs, value.target]) ||
+    !validCargoBuildArguments(value.cargoArgs, value.target, schema) ||
     !isRecord(cargo) ||
     !hasExactKeys(cargo, Object.keys(schema.build.cargo)) ||
     canonicalJson(cargo) !== canonicalJson(schema.build.cargo) ||

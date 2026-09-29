@@ -38,6 +38,8 @@ interface NativeArtifactConfig {
 }
 
 interface NativeProvenanceSchema {
+  readonly schemaVersion: string;
+  readonly buildProvenanceSchemaVersion: string;
   readonly producerToolchains: Readonly<Record<string, Readonly<Record<string, unknown>>>>;
   readonly build: Readonly<{
     readonly cargo: Readonly<{
@@ -46,6 +48,7 @@ interface NativeProvenanceSchema {
       readonly gnuTargetConfigurations: Readonly<Record<string, unknown>>;
       readonly targetConfigurations: Readonly<Record<string, unknown>>;
     }>;
+    readonly cargoJobs: Readonly<{ readonly minimum: number; readonly maximum: number }>;
     readonly cargoArgs: readonly string[];
   }>;
   readonly paths: Readonly<{
@@ -196,6 +199,8 @@ function builtArtifact(manifest: NativeBuildManifest): {
 describe("native artifact release matrix", () => {
   it("uses locked online crates.io resolution without repository vendoring", () => {
     const schema = readProvenanceSchema();
+    expect(schema.schemaVersion).toBe("0.7");
+    expect(schema.buildProvenanceSchemaVersion).toBe("0.6");
     expect(schema.build.cargo).toMatchObject({
       offline: false,
       source: "crates.io",
@@ -251,6 +256,7 @@ describe("native artifact release matrix", () => {
       "sytui-napi",
       "--target",
     ]);
+    expect(schema.build.cargoJobs).toEqual({ minimum: 1, maximum: 4 });
     expect(Object.keys(schema.producerToolchains)).toEqual(
       readConfig().cells.map(({ target }) => target),
     );
@@ -323,6 +329,45 @@ describe("native artifact release matrix", () => {
     });
     expect(result.status).toBe(1);
     expect(`${result.stdout}\n${result.stderr}`).toContain("SYTUI_NATIVE_CELL_UNSUPPORTED");
+  });
+
+  it.each(["0", "5", "1.5", "01", "not-a-number"])(
+    "rejects Cargo job count %s before invoking cargo",
+    (jobs) => {
+      const result = spawnSync(process.execPath, [BUILD_SCRIPT, "--cargo-jobs", jobs], {
+        cwd: PACKAGE_ROOT,
+        env: process.env,
+        encoding: "utf8",
+      });
+      expect(result.status).toBe(1);
+      expect(`${result.stdout}\n${result.stderr}`).toContain(
+        "SYTUI_NATIVE_BUILD_INPUT_INVALID: --cargo-jobs must be an integer from 1 through 4",
+      );
+    },
+  );
+
+  it("keeps the reproducibility flag compatible with Cargo job validation", () => {
+    const result = spawnSync(
+      process.execPath,
+      [BUILD_SCRIPT, "--verify-reproducible", "--cargo-jobs", "5"],
+      { cwd: PACKAGE_ROOT, env: process.env, encoding: "utf8" },
+    );
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}\n${result.stderr}`).toContain(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID: --cargo-jobs must be an integer from 1 through 4",
+    );
+  });
+
+  it("rejects ambient Cargo job configuration", () => {
+    const result = spawnSync(process.execPath, [BUILD_SCRIPT], {
+      cwd: PACKAGE_ROOT,
+      env: { ...process.env, CARGO_BUILD_JOBS: "1" },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}\n${result.stderr}`).toContain(
+      "CARGO_BUILD_JOBS is not allowed for a reproducible native build",
+    );
   });
 
   it.skipIf(!existsSync(join(PACKAGE_ROOT, "dist", "native", "manifest.json")))(
