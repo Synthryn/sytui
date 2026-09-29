@@ -259,6 +259,69 @@ fn replacement_rejects_bounds_atomically() {
 }
 
 #[test]
+fn rounded_mask_replacement_rejects_oversized_input_before_index_validation() {
+    let mut index = HitTestIndex::with_max_regions(1);
+    index
+        .replace(&[region(handle(1, 1), InteractionRect::new(0, 0, 1, 1))])
+        .expect("initial region");
+    let mask = CrossPlaneClipMask::from_binary_data(PaintRect::new(0, 0, 1, 1), 1, 1, &[u8::MAX])
+        .expect("mask");
+
+    let error = index
+        .replace_rounded_masks(&[(0, mask.clone()), (1, mask)])
+        .expect_err("oversized replacements are rejected");
+
+    assert_eq!(error.message(), "rounded hit mask limit exceeded: at most 1 replacements");
+    assert_eq!(index.region_count(), 1);
+    assert_eq!(index.hit_test(0, 0).expect("old hit").expect("target").target(), handle(1, 1));
+}
+
+#[test]
+fn rounded_mask_duplicate_error_precedes_absent_region_error() {
+    let mut index = HitTestIndex::with_max_regions(2);
+    index
+        .replace(&[region(handle(1, 1), InteractionRect::new(0, 0, 1, 1))])
+        .expect("initial region");
+    let mask = CrossPlaneClipMask::from_binary_data(PaintRect::new(0, 0, 1, 1), 1, 1, &[u8::MAX])
+        .expect("mask");
+
+    let error = index
+        .replace_rounded_masks(&[(usize::MAX, mask.clone()), (usize::MAX, mask)])
+        .expect_err("duplicate indices are rejected first");
+
+    assert_eq!(error.message(), "rounded hit mask regions must be unique");
+}
+
+#[test]
+fn rounded_mask_replacement_rejects_absent_regions_atomically() {
+    let target = handle(1, 1);
+    let mut index = HitTestIndex::with_max_regions(2);
+    index.replace(&[region(target, InteractionRect::new(0, 0, 1, 1))]).expect("initial region");
+    let mask =
+        CrossPlaneClipMask::from_binary_data(PaintRect::new(0, 0, 1, 1), 1, 1, &[0]).expect("mask");
+
+    let error = index.replace_rounded_masks(&[(1, mask)]).expect_err("absent region is rejected");
+
+    assert_eq!(error.message(), "rounded hit mask region is absent from the retained index");
+    assert_eq!(index.hit_test(0, 0).expect("old hit").expect("target").target(), target);
+}
+
+#[test]
+fn rounded_mask_replacement_preserves_hit_coverage() {
+    let target = handle(1, 1);
+    let mut index = HitTestIndex::new();
+    index.replace(&[region(target, InteractionRect::new(0, 0, 2, 1))]).expect("initial region");
+    let mask =
+        CrossPlaneClipMask::from_binary_data(PaintRect::new(0, 0, 2, 1), 1, 1, &[u8::MAX, 0])
+            .expect("mask");
+
+    assert!(index.replace_rounded_masks(&[(0, mask)]).expect("mask replacement"));
+
+    assert_eq!(index.hit_test(0, 0).expect("retained hit").expect("target").target(), target);
+    assert!(index.hit_test(1, 0).expect("clipped hit").is_none());
+}
+
+#[test]
 fn engine_rejects_stale_regions_and_releases_capture_on_delete_and_reuse() {
     let (mut engine, root, first, _second) = tree();
     let mut first_region = region(first, InteractionRect::new(0, 0, 3, 3));
