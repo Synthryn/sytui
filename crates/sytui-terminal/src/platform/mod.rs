@@ -283,10 +283,44 @@ const TERMINFO_QUERY_REAP_TIMEOUT_MICROS: u64 = 100_000;
 #[cfg(unix)]
 const SYSTEM_TPUT_PATH: &str = "/usr/bin/tput";
 #[cfg(unix)]
-static TERMINFO_REAPER_ACTIVE: AtomicBool = AtomicBool::new(false);
+static TERMINFO_REAPER_OWNER: AtomicU64 = AtomicU64::new(0);
+#[cfg(unix)]
+static TERMINFO_REAPER_EPOCH: AtomicU64 = AtomicU64::new(0);
 
 #[cfg(unix)]
-struct TerminfoReaper(mpsc::SyncSender<Child>);
+struct TerminfoReaper {
+    sender: mpsc::SyncSender<Child>,
+    token: u64,
+    transferred: bool,
+}
+
+#[cfg(unix)]
+impl TerminfoReaper {
+    fn transfer(mut self, child: Child) {
+        match self.sender.send(child) {
+            Ok(()) => self.transferred = true,
+            Err(mpsc::SendError(mut child)) => {
+                // A reaper that unexpectedly vanished cannot safely abandon its child.
+                let _ = child.kill();
+                reap_terminfo_child(child);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for TerminfoReaper {
+    fn drop(&mut self) {
+        if !self.transferred {
+            release_terminfo_reaper_slot(self.token);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn release_terminfo_reaper_slot(token: u64) {
+    let _ = TERMINFO_REAPER_OWNER.compare_exchange(token, 0, Ordering::AcqRel, Ordering::Acquire);
+}
 
 #[cfg(unix)]
 fn prepare_terminfo_reaper() -> Option<TerminfoReaper> {
@@ -295,11 +329,15 @@ fn prepare_terminfo_reaper() -> Option<TerminfoReaper> {
 
 #[cfg(unix)]
 fn prepare_terminfo_reaper_with(
-    before_reap: impl FnOnce() + Send + 'static,
+    before_reaper: impl FnOnce() + Send + 'static,
 ) -> Option<TerminfoReaper> {
     // ponytail: one outstanding probe bounds stalled children and waiters; raise only if concurrent physical opens matter.
-    if TERMINFO_REAPER_ACTIVE
-        .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
+    let token = TERMINFO_REAPER_EPOCH
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |epoch| epoch.checked_add(1))
+        .ok()?
+        .checked_add(1)?;
+    if TERMINFO_REAPER_OWNER
+        .compare_exchange(0, token, Ordering::AcqRel, Ordering::Acquire)
         .is_err()
     {
         return None;
@@ -308,18 +346,19 @@ fn prepare_terminfo_reaper_with(
     if thread::Builder::new()
         .name("sytui-terminfo-reaper".into())
         .spawn(move || {
-            if let Ok(child) = receiver.recv() {
-                before_reap();
+            let handoff = receiver.recv();
+            before_reaper();
+            if let Ok(child) = handoff {
                 reap_terminfo_child(child);
             }
-            TERMINFO_REAPER_ACTIVE.store(false, Ordering::Release);
+            release_terminfo_reaper_slot(token);
         })
         .is_err()
     {
-        TERMINFO_REAPER_ACTIVE.store(false, Ordering::Release);
+        release_terminfo_reaper_slot(token);
         return None;
     }
-    Some(TerminfoReaper(sender))
+    Some(TerminfoReaper { sender, token, transferred: false })
 }
 
 #[cfg(unix)]
@@ -428,9 +467,14 @@ fn terminfo_query_with(
 
     let _ = child.kill();
     let kill_started = clock.now_micros();
+    let mut child_reaped = false;
     loop {
         match poll(&mut child) {
-            Ok(Some(_)) | Err(_) => break,
+            Ok(Some(_)) => {
+                child_reaped = true;
+                break;
+            }
+            Err(_) => break,
             Ok(None) => {}
         }
 
@@ -441,10 +485,8 @@ fn terminfo_query_with(
         }
         wait(remaining.min(TERMINFO_QUERY_POLL_INTERVAL_MICROS));
     }
-    if let Err(mpsc::SendError(mut child)) = reaper.0.send(child) {
-        // A reaper that unexpectedly vanished cannot safely abandon its child.
-        let _ = child.kill();
-        reap_terminfo_child(child);
+    if !child_reaped {
+        reaper.transfer(child);
     }
     false
 }
@@ -503,6 +545,8 @@ mod tests {
     #[cfg(unix)]
     use std::process::{Child, Command, Stdio};
     #[cfg(unix)]
+    use std::sync::atomic::Ordering;
+    #[cfg(unix)]
     use std::sync::mpsc;
     use std::sync::{Arc, Barrier, Mutex};
     use std::thread;
@@ -511,8 +555,8 @@ mod tests {
 
     #[cfg(unix)]
     use super::{
-        TERMINFO_QUERY_REAP_TIMEOUT_MICROS, TERMINFO_REAPER_ACTIVE, prepare_terminfo_reaper,
-        prepare_terminfo_reaper_with, terminfo_query_with,
+        TERMINFO_QUERY_REAP_TIMEOUT_MICROS, TERMINFO_REAPER_OWNER, prepare_terminfo_reaper,
+        prepare_terminfo_reaper_with, release_terminfo_reaper_slot, terminfo_query_with,
     };
     use super::{
         TerminalAdapterError, TerminalEnvironment, TerminalObservation, TerminalOwnershipLease,
@@ -587,7 +631,7 @@ mod tests {
     #[expect(clippy::disallowed_methods, reason = "The test bounds background reaper completion.")]
     fn wait_for_reaper_slot() {
         let deadline = Instant::now() + Duration::from_secs(2);
-        while TERMINFO_REAPER_ACTIVE.load(std::sync::atomic::Ordering::Acquire) {
+        while TERMINFO_REAPER_OWNER.load(Ordering::Acquire) != 0 {
             assert!(Instant::now() < deadline, "terminfo reaper did not finish");
             thread::yield_now();
         }
@@ -613,16 +657,13 @@ mod tests {
         ));
         assert!(!invalid_name_spawned);
         assert!(!fake_clock_query("xterm-kitty", 1_000_000, |_| None).0);
-        wait_for_reaper_slot();
 
         assert!(
             fake_clock_query("xterm-kitty", 1_000_000, |_| { completed_shell_child("exit 0") }).0
         );
-        wait_for_reaper_slot();
         assert!(
             !fake_clock_query("xterm-kitty", 1_000_000, |_| { completed_shell_child("exit 1") }).0
         );
-        wait_for_reaper_slot();
 
         let (timed_out, elapsed) =
             fake_clock_query("xterm-kitty", 20_000, |_| shell_child("while :; do printf x; done"));
@@ -630,6 +671,65 @@ mod tests {
         assert!(elapsed >= 20_000);
         assert!(elapsed <= 20_000 + TERMINFO_QUERY_REAP_TIMEOUT_MICROS);
         wait_for_reaper_slot();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_rapid_reopen_keeps_new_slot_when_old_reaper_exits() {
+        let _guard = TERMINFO_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        wait_for_reaper_slot();
+        let clock = FakeClock::default();
+        let (ready_sender, ready_receiver) = mpsc::channel();
+        let (release_sender, release_receiver) = mpsc::channel();
+        let old_token = Cell::new(0);
+        assert!(terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            20_000,
+            |_| {},
+            Child::try_wait,
+            || {
+                let reaper = prepare_terminfo_reaper_with(move || {
+                    ready_sender.send(()).expect("old reaper ready");
+                    release_receiver.recv().expect("old reaper released");
+                })?;
+                old_token.set(reaper.token);
+                Some(reaper)
+            },
+            |_| completed_shell_child("exit 0"),
+        ));
+        ready_receiver.recv_timeout(Duration::from_secs(2)).expect("old reaper waiting");
+
+        assert!(fake_clock_query("xterm-kitty", 20_000, |_| completed_shell_child("exit 0")).0);
+        let current = prepare_terminfo_reaper().expect("new slot after synchronous reap");
+        release_terminfo_reaper_slot(old_token.get());
+        assert_eq!(TERMINFO_REAPER_OWNER.load(Ordering::Acquire), current.token);
+        release_sender.send(()).expect("release old reaper");
+        drop(current);
+        wait_for_reaper_slot();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_reaped_after_bounded_kill_reopens_without_wait() {
+        let _guard = TERMINFO_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        wait_for_reaper_slot();
+        let clock = FakeClock::default();
+        let mut polls = 0;
+        assert!(!terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            0,
+            |_| {},
+            |child| {
+                polls += 1;
+                if polls == 1 { Ok(None) } else { child.try_wait() }
+            },
+            prepare_terminfo_reaper,
+            |_| completed_shell_child("exit 0"),
+        ));
+        assert_eq!(polls, 2);
+        assert!(fake_clock_query("xterm-kitty", 20_000, |_| completed_shell_child("exit 0")).0);
     }
 
     #[cfg(unix)]
