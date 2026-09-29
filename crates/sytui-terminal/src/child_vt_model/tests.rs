@@ -7,6 +7,61 @@ fn model(columns: usize, rows: usize) -> ChildVtModel {
 }
 
 #[test]
+fn split_combining_mark_attaches_to_wrap_pending_cell_before_next_wrap() {
+    let mut model = model(2, 2);
+    model.apply(ChildVtOperation::Text("ab".into())).expect("text");
+    assert!(model.active_screen().wrap_pending);
+
+    model.apply(ChildVtOperation::Text("\u{301}".into())).expect("combining mark");
+    assert_eq!(model.text_at(0, 0), Some("a"));
+    assert_eq!(model.text_at(0, 1), Some("b\u{301}"));
+    assert!(model.active_screen().wrap_pending);
+
+    model.apply(ChildVtOperation::Text("c".into())).expect("next spacing character");
+    assert_eq!(model.text_at(1, 0), Some("c"));
+    assert_eq!(model.text_at(0, 1), Some("b\u{301}"));
+}
+
+#[test]
+fn same_feed_combining_mark_stays_with_its_spacing_character() {
+    let mut model = model(2, 2);
+    model.apply(ChildVtOperation::Text("ab\u{301}".into())).expect("text");
+
+    assert_eq!(model.text_at(0, 0), Some("a"));
+    assert_eq!(model.text_at(0, 1), Some("b\u{301}"));
+    assert!(model.active_screen().wrap_pending);
+}
+
+#[test]
+fn combining_marks_handle_single_column_and_wide_wrap_pending_cells() {
+    let mut single_column = model(1, 2);
+    single_column.apply(ChildVtOperation::Text("\u{301}".into())).expect("leading combining mark");
+    assert_eq!(single_column.text_at(0, 0), None);
+    assert!(!single_column.active_screen().wrap_pending);
+
+    single_column.apply(ChildVtOperation::Text("a".into())).expect("single-column text");
+    single_column
+        .apply(ChildVtOperation::Text("\u{301}".into()))
+        .expect("single-column combining mark");
+    assert_eq!(single_column.text_at(0, 0), Some("a\u{301}"));
+    assert!(single_column.active_screen().wrap_pending);
+    single_column.apply(ChildVtOperation::Text("b".into())).expect("single-column wrap");
+    assert_eq!(single_column.text_at(1, 0), Some("b"));
+
+    let mut wide = model(2, 2);
+    wide.apply(ChildVtOperation::Text("界".into())).expect("wide text");
+    wide.apply(ChildVtOperation::Text("\u{301}".into())).expect("wide combining mark");
+    assert_eq!(wide.text_at(0, 0), Some("界\u{301}"));
+    assert_eq!(
+        wide.cell(0, 1).expect("wide continuation").role(),
+        ChildVtCellRole::Continuation { head_column: 0 }
+    );
+    assert!(wide.active_screen().wrap_pending);
+    wide.apply(ChildVtOperation::Text("c".into())).expect("wide wrap");
+    assert_eq!(wide.text_at(1, 0), Some("c"));
+}
+
+#[test]
 fn grapheme_width_and_continuation_are_atomic_at_right_edge() {
     let mut model = model(4, 2);
     model.apply(ChildVtOperation::Text("e\u{301}界👩‍💻".into())).expect("text");

@@ -288,11 +288,15 @@ impl ChildVtModel {
     }
 
     fn append_combining(&mut self, grapheme: &str) {
-        if self.active_screen().cursor_column == 0 {
+        let screen = self.active_screen();
+        let row = screen.cursor_row;
+        let column = if screen.wrap_pending {
+            screen.cursor_column
+        } else if screen.cursor_column > 0 {
+            screen.cursor_column - 1
+        } else {
             return;
-        }
-        let row = self.active_screen().cursor_row;
-        let column = self.active_screen().cursor_column - 1;
+        };
         let Some(head_column) = self.span_start(row, column) else { return };
         let index = row * self.columns() + head_column;
         let screen = self.active_mut();
