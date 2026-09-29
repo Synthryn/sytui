@@ -39,6 +39,12 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   inputIsTerminal: false,
   outputIsTerminal: false,
   headless: true,
+  hostRoute: null,
+  hostRouteGeneration: null,
+  hostRouteEpoch: null,
+  nativeSessionGeneration: "0",
+  nativeRouteGeneration: "unknown",
+  resizeGeneration: "0",
 });
 
 export interface PublicNativeSessionConfiguration {
@@ -139,6 +145,12 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       inputIsTerminal: true,
       outputIsTerminal: true,
       headless: false,
+      hostRoute: null,
+      hostRouteGeneration: null,
+      hostRouteEpoch: null,
+      nativeSessionGeneration: "0",
+      nativeRouteGeneration: "unknown",
+      resizeGeneration: "0",
     });
   }
   const value = observation.call(session);

@@ -226,6 +226,66 @@ fn vector_graphics_evidence_tracks_host_witness_and_native_freshness_separately(
 }
 
 #[test]
+fn terminal_observation_keeps_its_route_and_resize_stamp_coherent() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    let initial_generation = terminal.probe_generation();
+    let initial = terminal.observation();
+    assert!(initial.headless);
+    assert_eq!(initial.color_depth, None);
+    assert!(!initial.input_is_terminal);
+    assert!(!initial.output_is_terminal);
+    assert_eq!(initial.native_session_generation, initial_generation.session().to_string());
+    assert_eq!(initial.native_route_generation, initial_generation.route());
+    assert_eq!(initial.resize_generation, "0");
+    assert_eq!(initial.host_route, None);
+    assert_eq!(initial.host_route_generation, None);
+    assert_eq!(initial.host_route_epoch, None);
+
+    let first = host_route_witness("host-route-a", "host-generation-a", "host-epoch-a");
+    terminal
+        .bind_host_route_witness(Some(first.clone()), &initial_generation)
+        .expect("bind first host route");
+    let bound = terminal.observation();
+    assert_eq!(bound.host_route.as_deref(), Some(first.route.as_str()));
+    assert_eq!(bound.host_route_generation.as_deref(), Some(first.route_generation.as_str()));
+    assert_eq!(bound.host_route_epoch.as_deref(), Some(first.epoch.as_str()));
+    assert_eq!(bound.native_session_generation, terminal.probe_generation().session().to_string());
+    assert_eq!(bound.native_route_generation, terminal.probe_generation().route());
+    assert_eq!(bound.resize_generation, "0");
+
+    terminal.resize(20, 8).expect("resize");
+    let resized = terminal.observation();
+    assert_eq!((resized.columns, resized.rows), (20, 8));
+    assert_eq!(resized.host_route.as_deref(), Some(first.route.as_str()));
+    assert_eq!(resized.host_route_generation.as_deref(), Some(first.route_generation.as_str()));
+    assert_eq!(resized.host_route_epoch.as_deref(), Some(first.epoch.as_str()));
+    assert_eq!(
+        resized.native_session_generation,
+        terminal.probe_generation().session().to_string()
+    );
+    assert_eq!(resized.native_route_generation, terminal.probe_generation().route());
+    assert_eq!(resized.resize_generation, "1");
+
+    let second = host_route_witness("host-route-b", "host-generation-b", "host-epoch-b");
+    let generation =
+        ProbeGeneration::new(terminal.probe_generation().session(), "native-graphics-2")
+            .expect("replacement route generation");
+    terminal
+        .bind_host_route_witness(Some(second.clone()), &generation)
+        .expect("bind replacement host route");
+    let rebound = terminal.observation();
+    assert_eq!(rebound.host_route.as_deref(), Some(second.route.as_str()));
+    assert_eq!(rebound.host_route_generation.as_deref(), Some(second.route_generation.as_str()));
+    assert_eq!(rebound.host_route_epoch.as_deref(), Some(second.epoch.as_str()));
+    assert_eq!(rebound.native_session_generation, generation.session().to_string());
+    assert_eq!(rebound.native_route_generation, generation.route());
+    assert_eq!(rebound.resize_generation, "1");
+    assert_eq!((rebound.columns, rebound.rows), (20, 8));
+}
+
+#[test]
 fn host_route_rebind_uses_monotonic_native_probe_time() {
     use sytui_terminal::ProbeGeneration;
 

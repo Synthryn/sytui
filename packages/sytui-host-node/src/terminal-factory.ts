@@ -34,6 +34,10 @@ import {
   validateScreenConfiguration,
 } from "./terminal-assembly-validation.ts";
 
+const MAX_NATIVE_OBSERVATION_FIELD_BYTES = 128;
+const NATIVE_OBSERVATION_ENCODER = new TextEncoder();
+const UINT64_MAX = 18_446_744_073_709_551_615n;
+
 export type {
   NodeTerminalApp,
   NodeTerminalAppAdvancedAssembly,
@@ -298,6 +302,9 @@ function isNativeTerminalObservation(value: unknown): boolean {
   const columns = observation.columns;
   const rows = observation.rows;
   const colorDepth = observation.colorDepth;
+  const hostRoute = observation.hostRoute;
+  const hostRouteGeneration = observation.hostRouteGeneration;
+  const hostRouteEpoch = observation.hostRouteEpoch;
   return (
     typeof observation.route === "string" &&
     typeof columns === "number" &&
@@ -313,8 +320,39 @@ function isNativeTerminalObservation(value: unknown): boolean {
       colorDepth === "truecolor") &&
     typeof observation.inputIsTerminal === "boolean" &&
     typeof observation.outputIsTerminal === "boolean" &&
-    typeof observation.headless === "boolean"
+    typeof observation.headless === "boolean" &&
+    ((hostRoute === null && hostRouteGeneration === null && hostRouteEpoch === null) ||
+      (isNativeObservationField(hostRoute) &&
+        isNativeObservationField(hostRouteGeneration) &&
+        isNativeObservationField(hostRouteEpoch))) &&
+    isCanonicalUint64(observation.nativeSessionGeneration) &&
+    isNativeObservationField(observation.nativeRouteGeneration) &&
+    isCanonicalUint64(observation.resizeGeneration)
   );
+}
+
+function isNativeObservationField(value: unknown): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    NATIVE_OBSERVATION_ENCODER.encode(value).byteLength > MAX_NATIVE_OBSERVATION_FIELD_BYTES
+  ) {
+    return false;
+  }
+  for (const character of value) {
+    const code = character.codePointAt(0);
+    if (code === undefined || code <= 0x1f || code === 0x7f) return false;
+  }
+  return true;
+}
+
+function isCanonicalUint64(value: unknown): value is string {
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
+  try {
+    return BigInt(value) <= UINT64_MAX;
+  } catch {
+    return false;
+  }
 }
 
 function conservativeHostEnvironment(

@@ -5,6 +5,8 @@ import type { NativeSessionConstructor, NativeSessionValue } from "../src/native
 import type { NativeSessionHandle } from "../src/native-public-types.ts";
 
 interface NativeGraphicsMethods {
+  readonly terminal_observation?: (...args: readonly unknown[]) => unknown;
+  readonly terminalObservation?: (...args: readonly unknown[]) => unknown;
   readonly bind_host_route_witness?: (...args: readonly unknown[]) => unknown;
   readonly bindHostRouteWitness?: (...args: readonly unknown[]) => unknown;
   readonly native_vector_graphics_evidence?: (...args: readonly unknown[]) => unknown;
@@ -23,6 +25,8 @@ type NativeGraphicsMethodDescriptors = Partial<
   Record<NativeGraphicsMethodName, NativeGraphicsMethodDescriptor>
 >;
 const NATIVE_GRAPHICS_METHOD_NAMES = [
+  "terminal_observation",
+  "terminalObservation",
   "bind_host_route_witness",
   "bindHostRouteWitness",
   "native_vector_graphics_evidence",
@@ -34,6 +38,21 @@ const vectorEvidence = Object.freeze({
   ...routeWitness,
   nativeSessionGeneration: "8",
   nativeRouteGeneration: "direct",
+  resizeGeneration: "3",
+});
+const terminalObservation = Object.freeze({
+  route: "posix",
+  columns: 80,
+  rows: 24,
+  colorDepth: "truecolor",
+  inputIsTerminal: true,
+  outputIsTerminal: true,
+  headless: false,
+  hostRoute: "ssh",
+  hostRouteGeneration: "host-generation-a",
+  hostRouteEpoch: "host-epoch-a",
+  nativeSessionGeneration: "8",
+  nativeRouteGeneration: "native-graphics-1",
   resizeGeneration: "3",
 });
 
@@ -211,6 +230,65 @@ describe("native vector graphics evidence adapter", () => {
       ),
     ).toThrow(NativeLoaderError);
     expect(getterCalls).toBe(0);
+  });
+});
+
+describe("native terminal observation adapter", () => {
+  it("preserves terminal facts with one validated session, route and resize stamp", () => {
+    const session = loadedSession({ terminal_observation: () => terminalObservation });
+
+    const observation = session.terminalObservation?.();
+
+    expect(observation).toEqual(terminalObservation);
+    expect(observation).not.toBe(terminalObservation);
+    expect(Object.isFrozen(observation)).toBe(true);
+  });
+
+  it("preserves unknown headless observations", () => {
+    const observation = Object.freeze({
+      ...terminalObservation,
+      route: "headless",
+      colorDepth: null,
+      inputIsTerminal: false,
+      outputIsTerminal: false,
+      headless: true,
+      hostRoute: null,
+      hostRouteGeneration: null,
+      hostRouteEpoch: null,
+      nativeSessionGeneration: "0",
+      nativeRouteGeneration: "unknown",
+      resizeGeneration: "0",
+    });
+    const session = loadedSession({ terminalObservation: () => observation });
+
+    expect(session.terminalObservation?.()).toEqual(observation);
+  });
+
+  it("rejects malformed route stamps and noncanonical generation integers", () => {
+    for (const malformed of [
+      { ...terminalObservation, nativeSessionGeneration: "08" },
+      { ...terminalObservation, resizeGeneration: "18446744073709551616" },
+      { ...terminalObservation, hostRouteEpoch: null },
+    ]) {
+      const session = loadedSession({ terminalObservation: () => malformed });
+      expect(() => session.terminalObservation?.()).toThrow(NativeLoaderError);
+    }
+  });
+
+  it("rejects observation accessors without evaluating them", () => {
+    let generationRead = false;
+    const accessorObservation = Object.defineProperty(
+      { ...terminalObservation },
+      "resizeGeneration",
+      {
+        enumerable: true,
+        get: () => ((generationRead = true), "3"),
+      },
+    );
+    const session = loadedSession({ terminalObservation: () => accessorObservation });
+
+    expect(() => session.terminalObservation?.()).toThrow(NativeLoaderError);
+    expect(generationRead).toBe(false);
   });
 });
 

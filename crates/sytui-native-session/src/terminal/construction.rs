@@ -493,6 +493,7 @@ impl NativeTerminal {
 
     pub(crate) fn observation(&self) -> NativeTerminalObservation {
         let size = self.session_size();
+        let generation = self.probe_generation();
         let (color_depth, input_is_terminal, output_is_terminal, route) = match &self.backend {
             NativeTerminalBackend::Physical { .. } => (
                 Some(match self.capabilities().color_depth {
@@ -515,6 +516,15 @@ impl NativeTerminal {
             input_is_terminal,
             output_is_terminal,
             headless: self.is_headless(),
+            host_route: self.host_route_witness.as_ref().map(|witness| witness.route.clone()),
+            host_route_generation: self
+                .host_route_witness
+                .as_ref()
+                .map(|witness| witness.route_generation.clone()),
+            host_route_epoch: self.host_route_witness.as_ref().map(|witness| witness.epoch.clone()),
+            native_session_generation: generation.session().to_string(),
+            native_route_generation: generation.route().to_owned(),
+            resize_generation: self.resize_generation.to_string(),
         }
     }
 

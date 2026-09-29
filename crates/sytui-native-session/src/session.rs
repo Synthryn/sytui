@@ -687,6 +687,22 @@ mod viewport_tests {
         (NativeSession::with_event_limit_and_wake_hook(8, wake_hook), worker_panic)
     }
 
+    #[track_caller]
+    fn wait_for_ready_input(session: &NativeSession) {
+        let mut completed = false;
+        for _ in 0..100_000 {
+            if session.pending_ready_input_events_handle().assert_value("ready input query") > 0 {
+                let _ = session
+                    .drain_input_events_with_provenance_handle(u32::MAX)
+                    .assert_value("ready input drain");
+                completed = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(completed, "native worker did not publish resize completion");
+    }
+
     fn root_batch(transaction: u64) -> Vec<u8> {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
@@ -1835,6 +1851,94 @@ mod viewport_tests {
         );
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn terminal_observation_stays_on_completed_stamp_while_route_and_resize_are_queued() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::HostRouteBinding,
+            WorkerPanicPoint::DuringWake,
+        );
+        let initial = session
+            .terminal_observation_handle()
+            .expect("initial observation")
+            .expect("worker observation");
+        assert!(initial.headless);
+        assert_eq!(initial.color_depth, None);
+        assert!(!initial.input_is_terminal);
+        assert!(!initial.output_is_terminal);
+        assert_eq!(initial.host_route, None);
+        assert_eq!(initial.host_route_generation, None);
+        assert_eq!(initial.host_route_epoch, None);
+
+        let witness = NativeHostRouteWitness {
+            route: String::from("ssh"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        };
+        assert!(
+            session
+                .bind_host_route_witness_handle(Some(witness.clone()))
+                .expect("route binding admitted")
+        );
+        hook.entered.wait();
+        session.resize_handle(40, 10).expect("resize admitted behind route binding");
+
+        let queued = session
+            .terminal_observation_handle()
+            .expect("queued observation")
+            .expect("last completed observation");
+        assert_eq!(queued.columns, initial.columns);
+        assert_eq!(queued.rows, initial.rows);
+        assert_eq!(queued.host_route, initial.host_route);
+        assert_eq!(queued.host_route_generation, initial.host_route_generation);
+        assert_eq!(queued.host_route_epoch, initial.host_route_epoch);
+        assert_eq!(queued.native_session_generation, initial.native_session_generation);
+        assert_eq!(queued.native_route_generation, initial.native_route_generation);
+        assert_eq!(queued.resize_generation, initial.resize_generation);
+        {
+            let state = session.state.lock().expect("session state");
+            assert_eq!(state.host_route_witness, Some(witness.clone()));
+            assert_eq!((state.frame_columns, state.frame_rows), (40, 10));
+        }
+
+        hook.release.wait();
+        wait_for_ready_input(&session);
+        let current = session
+            .terminal_observation_handle()
+            .expect("current observation")
+            .expect("current worker observation");
+        let state = session.state.lock().expect("session state");
+        assert_eq!((current.columns, current.rows), (40, 10));
+        assert_eq!(current.host_route.as_deref(), Some(witness.route.as_str()));
+        assert_eq!(
+            current.host_route_generation.as_deref(),
+            Some(witness.route_generation.as_str())
+        );
+        assert_eq!(current.host_route_epoch.as_deref(), Some(witness.epoch.as_str()));
+        assert_eq!(
+            current.native_session_generation,
+            state.input_parser.session_generation().to_string()
+        );
+        assert_eq!(current.native_route_generation, state.input_parser.route_generation());
+        assert_eq!(current.resize_generation, "1");
+        assert!(current.headless);
+        assert_eq!(current.color_depth, None);
+        assert!(!current.input_is_terminal);
+        assert!(!current.output_is_terminal);
+        drop(state);
+
+        let replacement = NativeSession::new_headless_handle();
+        let replacement_observation = replacement
+            .terminal_observation_handle()
+            .expect("replacement observation")
+            .expect("replacement worker observation");
+        assert_eq!(replacement_observation.host_route, None);
+        assert_eq!(replacement_observation.resize_generation, "0");
+        assert!(replacement_observation.headless);
+        session.dispose_handle().expect("dispose original session");
+        replacement.dispose_handle().expect("dispose replacement session");
+    }
+
     #[test]
     fn repeated_host_witness_rebind_does_not_republish_the_first_native_generation() {
         let hook = RenderDelayHook::new();
@@ -1896,6 +2000,8 @@ mod viewport_tests {
             std::thread::yield_now();
         }
         assert!(bindings_settled, "host route bindings did not settle");
+        let final_generation = mark_test_terminal_physical(&session);
+        assert_eq!(final_generation.route(), "native-graphics-3");
 
         let evidence = session
             .native_vector_graphics_evidence_handle()

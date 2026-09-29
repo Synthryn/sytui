@@ -641,6 +641,12 @@ mod graphics_evidence_tests {
             input_is_terminal: true,
             output_is_terminal: true,
             headless,
+            host_route: None,
+            host_route_generation: None,
+            host_route_epoch: None,
+            native_session_generation: String::from("4"),
+            native_route_generation: String::from("native-graphics-1"),
+            resize_generation: String::from("3"),
         });
         state
     }

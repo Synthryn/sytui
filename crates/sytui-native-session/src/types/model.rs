@@ -1,7 +1,7 @@
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
-/// Immutable terminal facts captured before the native session admits frames.
+/// Generation-stamped native terminal facts from one session, route and viewport.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTerminalObservation {
@@ -12,6 +12,12 @@ pub struct NativeTerminalObservation {
     pub input_is_terminal: bool,
     pub output_is_terminal: bool,
     pub headless: bool,
+    pub host_route: Option<String>,
+    pub host_route_generation: Option<String>,
+    pub host_route_epoch: Option<String>,
+    pub native_session_generation: String,
+    pub native_route_generation: String,
+    pub resize_generation: String,
 }
 
 /// One route-scoped capability observation carried across the native boundary.
