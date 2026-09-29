@@ -144,17 +144,16 @@ function allocateFlex(
     0,
   );
   let allocated = 0;
-  const fractions: { readonly id: string; readonly fraction: number }[] = [];
+  const fractions: { readonly id: string; readonly index: number; readonly fraction: number }[] =
+    [];
   for (const column of columns) {
     const exact = (available * boundedFlex(column.flex)) / totalWeight;
     const whole = Math.max(column.minWidth, Math.floor(exact));
     result.set(column.id, Math.min(column.maxWidth, whole));
     allocated += result.get(column.id) ?? 0;
-    fractions.push({ id: column.id, fraction: exact - Math.floor(exact) });
+    fractions.push({ id: column.id, index: column.index, fraction: exact - Math.floor(exact) });
   }
-  fractions.sort(
-    (left, right) => right.fraction - left.fraction || left.id.localeCompare(right.id),
-  );
+  fractions.sort((left, right) => right.fraction - left.fraction || left.index - right.index);
   let remaining = Math.max(0, available - allocated);
   while (remaining > 0 && fractions.length > 0) {
     let changed = false;

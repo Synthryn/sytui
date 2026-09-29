@@ -129,6 +129,25 @@ describe("DataGrid column state", () => {
     ]);
   });
 
+  it("allocates equal flex remainders in column order for ASCII, case, and Unicode IDs", () => {
+    const ascii = resolveDataGridColumns(
+      ["a", "b", "c", "d"].map((id) => ({ id, label: id, width: "flex" as const })),
+      { viewportColumns: 10 },
+    );
+    expect(ascii.map((column) => column.resolvedWidth)).toEqual([3, 3, 2, 2]);
+
+    const unicodeColumns: readonly DataGridColumnDefinition[] = [
+      { id: "ä", label: "Unicode", width: "flex" },
+      { id: "A", label: "Uppercase", width: "flex" },
+      { id: "z", label: "Last ASCII", width: "flex" },
+      { id: "a", label: "Lowercase", width: "flex" },
+    ];
+    const resolved = resolveDataGridColumns(unicodeColumns, { viewportColumns: 10 });
+
+    expect(resolved.map((column) => column.resolvedWidth)).toEqual([3, 3, 2, 2]);
+    expect(resolveDataGridColumns(unicodeColumns, { viewportColumns: 10 })).toEqual(resolved);
+  });
+
   it("retains uncontrolled resize state through pointer, keyboard, and data refresh", () => {
     const model = createDataGridColumnModel({
       columns,
