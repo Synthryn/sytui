@@ -1,8 +1,11 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { assertCleanReleaseSource, runReleaseCheck } from "./release-check.mjs";
+import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import {
   assertDependencyEdges,
   npmDependencyGraph,
@@ -122,4 +125,37 @@ void test("synthetic disallowed npm and Rust edges fail without creating cycles"
     () => assertDependencyEdges("Rust", rust, POLICY.rust),
     /disallowed edge: sytui-secure-publish -> sytui-protocol/u,
   );
+});
+
+void test("private release fails before dry-run success on a dependency policy mismatch", () => {
+  const root = writeMinimalReleaseFixture();
+  const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
+  const source = assertCleanReleaseSource(root);
+  const labels = [];
+  try {
+    assert.throws(
+      () =>
+        runReleaseCheck({
+          root,
+          publishDryRun: true,
+          temporaryRoot,
+          execute(_command, args, commandRoot, label) {
+            labels.push(label);
+            assert.equal(commandRoot, root);
+            assert.equal(assertCleanReleaseSource(commandRoot).revision, source.revision);
+            if (label === "check:dependencies") {
+              assert.deepEqual(args, ["run", "check:dependencies"]);
+              const npm = structuredClone(POLICY.npm);
+              npm["@sytui/extension-sdk"].push("@sytui/ui");
+              assertDependencyEdges("npm", npm, POLICY.npm);
+            }
+          },
+        }),
+      /disallowed edge: @sytui\/extension-sdk -> @sytui\/ui/u,
+    );
+    assert.deepEqual(labels, ["native provenance", "check:dependencies"]);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+    rmSync(temporaryRoot, { force: true, recursive: true });
+  }
 });
