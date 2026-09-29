@@ -28,10 +28,13 @@ import {
 import * as windowsProducerTools from "../../../scripts/windows-producer.mjs";
 import { createNativeAggregateHelpers } from "./native-aggregate.mjs";
 import {
+  assertNativeArtifactHasNoProducerPaths,
   authenticateGnuProducerClosure,
   authenticateDarwinProducer,
   authenticateMuslLinkerClosure,
   inspectNativeArtifact,
+  nativeCargoBuildArguments,
+  parseCargoJobs,
 } from "./native-producer.mjs";
 import {
   assertNativeDependencyInventory,
@@ -737,11 +740,12 @@ function runCargoBuild(
   windowsProducer,
   gnuProducer,
   darwinProducer,
+  cargoJobs,
 ) {
   windowsProducer?.assertUnchanged();
   darwinProducer?.assertUnchanged();
   const linkAudit = windowsProducer?.prepareLinkAudit(targetRoot);
-  const args = ["build", "--locked", "--package", CONFIG.crate, "--target", cell.target];
+  const args = nativeCargoBuildArguments(cell.target, cargoJobs);
   if (PROFILE === "release") args.push("--release");
   const environment = buildEnvironment(
     targetRoot,
@@ -791,25 +795,9 @@ function runCargoBuild(
   return sourcePath;
 }
 
-export function assertNativeArtifactHasNoProducerPaths(artifactPath, pathRemaps) {
-  const artifact = readFileSync(artifactPath);
-  for (const { path, logical } of pathRemaps) {
-    for (const spelling of new Set([path, packagePath(path)])) {
-      if (spelling === logical) continue;
-      if (
-        artifact.includes(Buffer.from(spelling)) ||
-        artifact.includes(Buffer.from(spelling, "utf16le"))
-      ) {
-        fail(
-          "SYTUI_NATIVE_PATH_LEAK",
-          `native artifact contains producer path mapped to ${logical}`,
-        );
-      }
-    }
-  }
-}
+export { assertNativeArtifactHasNoProducerPaths };
 
-function nativeBuildInputs(cell, toolchain, windowsProducer, darwinProducer) {
+function nativeBuildInputs(cell, toolchain, windowsProducer, darwinProducer, cargoJobs) {
   return Object.freeze({
     producer: provenanceSchema.build.producer,
     profile: PROFILE,
@@ -817,7 +805,7 @@ function nativeBuildInputs(cell, toolchain, windowsProducer, darwinProducer) {
     incremental: false,
     target: cell.target,
     cargoPackage: CONFIG.crate,
-    cargoArgs: [...provenanceSchema.build.cargoArgs, cell.target],
+    cargoArgs: nativeCargoBuildArguments(cell.target, cargoJobs),
     cargo: Object.freeze({ ...provenanceSchema.build.cargo }),
     toolchain,
     linker:
@@ -878,6 +866,7 @@ function verifyRebuild(
   windowsProducer,
   gnuProducer,
   darwinProducer,
+  cargoJobs,
 ) {
   if (!VERIFY_REPRODUCIBLE) return Object.freeze({ checked: false, sha256: null });
   const firstRoot = mkdtempSync(join(tmpdir(), "sytui-native-rebuild-a-"));
@@ -891,6 +880,7 @@ function verifyRebuild(
       windowsProducer,
       gnuProducer,
       darwinProducer,
+      cargoJobs,
     );
     const second = runCargoBuild(
       cell,
@@ -900,6 +890,7 @@ function verifyRebuild(
       windowsProducer,
       gnuProducer,
       darwinProducer,
+      cargoJobs,
     );
     const firstDigest = sha256(first);
     const secondDigest = sha256(second);
@@ -1102,7 +1093,7 @@ export {
   verifyCompatibilityAttestation,
 };
 
-function runAuthenticatedBuild(cell, toolchain) {
+function runAuthenticatedBuild(cell, toolchain, cargoJobs) {
   const targetRoot = cargoTargetRoot();
   const muslClosure = authenticateMuslLinkerClosure(cell);
   const gnuProducer = authenticateGnuProducerClosure(cell);
@@ -1149,6 +1140,7 @@ function runAuthenticatedBuild(cell, toolchain) {
       windowsProducer,
       gnuProducer,
       darwinProducer,
+      cargoJobs,
     );
     assertNativeArtifactHasNoProducerPaths(sourcePath, pathRemaps);
     const { symbol, glibc } = inspectNativeArtifact({
@@ -1168,6 +1160,7 @@ function runAuthenticatedBuild(cell, toolchain) {
       windowsProducer,
       gnuProducer,
       darwinProducer,
+      cargoJobs,
     );
     authenticateMuslLinkerClosure(cell);
     authenticateGnuProducerClosure(cell);
@@ -1177,7 +1170,13 @@ function runAuthenticatedBuild(cell, toolchain) {
     mkdirSync(dirname(destination), { recursive: true });
     copyFileSync(sourcePath, destination);
     const load = loadCheck(destination, cell);
-    const buildInputs = nativeBuildInputs(cell, producerIdentity, windowsProducer, darwinProducer);
+    const buildInputs = nativeBuildInputs(
+      cell,
+      producerIdentity,
+      windowsProducer,
+      darwinProducer,
+      cargoJobs,
+    );
     writeMetadata(cell, destination, symbol, rebuild, load, buildInputs, toolchain, glibc);
     const attestationPath = join(PACKAGE_ROOT, cell.attestation);
     createNativeArtifactAttestation({
@@ -1204,15 +1203,16 @@ function runAuthenticatedBuild(cell, toolchain) {
   }
 }
 
-export function runBuild() {
+export function runBuild(arguments_ = process.argv.slice(2)) {
   assertNativeProducerRuntime();
+  const cargoJobs = parseCargoJobs(arguments_);
   const cell = resolveCell();
   assertHermeticBuildEnvironment();
   const installedToolchain = resolvePinnedReleaseToolchain(REPOSITORY_ROOT, cell.target);
   assertPinnedProducerCommands(installedToolchain, process.env);
   const toolchain = snapshotPinnedReleaseToolchain(installedToolchain);
   try {
-    return runAuthenticatedBuild(cell, toolchain);
+    return runAuthenticatedBuild(cell, toolchain, cargoJobs);
   } finally {
     toolchain.cleanup();
   }

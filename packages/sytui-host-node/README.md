@@ -113,6 +113,17 @@ npm run check:rust
 Native development may access the Cargo registry. The package does not require
 a checked-in dependency source tree for its build.
 
+For clean-source builds on memory-constrained machines, pass an explicit low
+Cargo job limit:
+
+```sh
+npm run build:native -- --cargo-jobs 1
+```
+
+The option accepts `1` through `4`; omitting it keeps Cargo's default. The
+selected count is recorded in build provenance. Ambient `CARGO_BUILD_JOBS`
+remains rejected.
+
 ## Node and Bun runtime proof
 
 `npm run runtime:smoke` packs the host, core, and spec packages, installs those

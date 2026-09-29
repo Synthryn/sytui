@@ -22,6 +22,34 @@ function fail(code, message) {
   throw new Error(`${code}: ${message}`);
 }
 
+export function parseCargoJobs(arguments_) {
+  let cargoJobs = null;
+  for (let index = 0; index < arguments_.length; index += 1) {
+    if (arguments_[index] === "--verify-reproducible") continue;
+    if (arguments_[index] !== "--cargo-jobs" || cargoJobs !== null) {
+      fail("SYTUI_NATIVE_BUILD_INPUT_INVALID", "unknown or duplicate native producer arguments");
+    }
+    const value = arguments_[index + 1];
+    const policy = provenanceSchema.build.cargoJobs;
+    const parsed = typeof value === "string" && /^[1-9][0-9]*$/u.test(value) ? Number(value) : NaN;
+    if (!Number.isSafeInteger(parsed) || parsed < policy.minimum || parsed > policy.maximum) {
+      fail(
+        "SYTUI_NATIVE_BUILD_INPUT_INVALID",
+        `--cargo-jobs must be an integer from ${policy.minimum} through ${policy.maximum}`,
+      );
+    }
+    cargoJobs = parsed;
+    index += 1;
+  }
+  return cargoJobs;
+}
+
+export function nativeCargoBuildArguments(target, cargoJobs) {
+  const args = [...provenanceSchema.build.cargoArgs, target];
+  if (cargoJobs !== null) args.push("--jobs", String(cargoJobs));
+  return args;
+}
+
 function sha256(path) {
   return createHash("sha256").update(readFileSync(path)).digest("hex");
 }
@@ -623,6 +651,24 @@ export function maximumRequiredGlibcVersion(output) {
   return versions
     .toSorted((left, right) => compareVersions(versionParts(left), versionParts(right)))
     .at(-1);
+}
+
+export function assertNativeArtifactHasNoProducerPaths(artifactPath, pathRemaps) {
+  const artifact = readFileSync(artifactPath);
+  for (const { path, logical } of pathRemaps) {
+    for (const spelling of new Set([path, path.replaceAll("\\", "/")])) {
+      if (spelling === logical) continue;
+      if (
+        artifact.includes(Buffer.from(spelling)) ||
+        artifact.includes(Buffer.from(spelling, "utf16le"))
+      ) {
+        fail(
+          "SYTUI_NATIVE_PATH_LEAK",
+          `native artifact contains producer path mapped to ${logical}`,
+        );
+      }
+    }
+  }
 }
 
 function glibcRequirementCheck(artifactPath, cell, gnuProducer) {

@@ -1352,6 +1352,23 @@ describe("host native loader", () => {
     }
   });
 
+  it("records only bounded Cargo job overrides in build provenance", () => {
+    const valid = validAttestationFixture();
+    const build = nestedRecord(valid, "build");
+    const target = fixtureString(build, "target");
+    const baseCargoArgs = [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, target];
+    build.cargoArgs = [...baseCargoArgs, "--jobs", "1"];
+    expect(() => assertNativeAttestationShape(valid, "fixture", testArtifactFailure)).not.toThrow();
+
+    for (const jobs of ["0", "5", "01", "1.5", "9007199254740992"]) {
+      const mutated = cloneRecord(valid);
+      nestedRecord(mutated, "build").cargoArgs = [...baseCargoArgs, "--jobs", jobs];
+      expect(() =>
+        assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
+      ).toThrowError(/attestation build inputs/u);
+    }
+  });
+
   it("rejects consistent substituted producer identities", () => {
     const attestation = validAttestationFixture();
     const provenance = validProvenanceCellFixture();
