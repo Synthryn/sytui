@@ -92,10 +92,10 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
     label = "application",
     navbar,
     navbarLabel = "navigation",
-    softCommandBar,
-    softCommandBarLabel = "commands",
-    commandBar,
-    commandBarLabel,
+    softCommandBar: _softCommandBar,
+    softCommandBarLabel: _softCommandBarLabel,
+    commandBar: _commandBar,
+    commandBarLabel: _commandBarLabel,
     legend,
     legendLabel = "shortcuts",
     sidebar,
@@ -119,24 +119,24 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
   // At one or two rows, preserving the application body is more useful than
   // mounting a navigation drawer whose own toggle would consume that row.
   const compactBodyOnly = compact && safeRows <= 2;
-  const actionBar = softCommandBar ?? commandBar;
-  const actionBarLabel =
-    softCommandBar === undefined ? (commandBarLabel ?? "commands") : softCommandBarLabel;
-  const safeSidebarWidth = Math.min(safeColumns, boundedSidebarWidth(sidebarWidth));
-  const navigationWidth =
-    narrow && sidebarNarrowMode === "drawer"
-      ? narrowDrawerWidth(safeColumns, safeSidebarWidth)
-      : safeSidebarWidth;
   const navigation = compactBodyOnly
     ? undefined
-    : createNavigation(sidebar, sidebarLabel, navigationWidth, id);
+    : createNavigation(
+        sidebar,
+        sidebarLabel,
+        safeColumns,
+        sidebarWidth,
+        narrow,
+        sidebarNarrowMode,
+        id,
+      );
   const content = Panel({
     id: suffixedId(id, "content"),
     label: contentLabel,
     children,
     style: { layout: { width: FILL_FRACTION, height: FILL_FRACTION } },
   });
-  const commandBarElement = createCommandBar(actionBar, actionBarLabel, id);
+  const commandBarElement = createShellCommandBar(props, id);
   const legendElement = createLegend(legend, legendLabel, id);
   const body = createShellBody({
     id,
@@ -206,6 +206,15 @@ function renderAppShell(props: AppShellProps & { readonly columns: number }): UI
   });
 }
 
+function createShellCommandBar(props: AppShellProps, id: UIKey | undefined): UIElement | undefined {
+  const children = props.softCommandBar ?? props.commandBar;
+  const label =
+    props.softCommandBar === undefined
+      ? (props.commandBarLabel ?? "commands")
+      : (props.softCommandBarLabel ?? "commands");
+  return createCommandBar(children, label, id);
+}
+
 function createStatusFooter(statusBar: UIChild, id: UIKey | undefined, label: string): UIElement {
   if (!isStatusElement(statusBar)) {
     return StatusBar({ id: suffixedId(id, "status"), label, children: statusBar });
@@ -243,12 +252,27 @@ function isPropRecord(value: unknown): value is Readonly<Record<string, unknown>
 function createNavigation(
   sidebar: UIChild | undefined,
   label: string,
-  width: number,
+  columns: number,
+  sidebarWidth: number,
+  narrow: boolean,
+  narrowMode: "drawer" | "stack",
   id: UIKey | undefined,
 ): UIElement | undefined {
-  return sidebar === undefined
-    ? undefined
-    : Sidebar({ id: suffixedId(id, "sidebar"), label, width, children: sidebar });
+  if (sidebar === undefined) return undefined;
+  const safeWidth = Math.min(columns, boundedSidebarWidth(sidebarWidth));
+  const drawer = narrow && narrowMode === "drawer";
+  return Sidebar({
+    id: suffixedId(id, "sidebar"),
+    label,
+    width: drawer ? narrowDrawerWidth(columns, safeWidth) : safeWidth,
+    ...(drawer
+      ? {
+          className: "bg-surface",
+          style: { layout: { height: { kind: "percent", basisPoints: 10_000 } } },
+        }
+      : {}),
+    children: sidebar,
+  });
 }
 
 function createCommandBar(
@@ -491,6 +515,7 @@ function narrowDrawerBody(options: {
     label: options.label,
     description: `${options.label} navigation`,
     open: options.open,
+    transparent: true,
     role: "menu",
     layer: "modal",
     dismissible: true,
