@@ -14,7 +14,7 @@ use crate::cell_lowering::{
     CellOmissionReason,
 };
 use crate::style_ir::CellOpacityFallback;
-use crate::{PaintIR, PixelGeometryIdentity};
+use crate::{GraphicsFramePlacement, PaintIR, PixelGeometryIdentity};
 
 /// Backend planning interface implemented by engine and test backends.
 pub trait RendererBackend {
@@ -382,10 +382,6 @@ fn cell_node_artifact(node: &CellLoweredNode) -> CellNodeArtifact {
     }
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "One pass keeps feature-gated placement and cleanup decisions atomic."
-)]
 fn lower_graphics(
     input: &RendererInput<'_>,
     selected: RendererBackendKind,
@@ -400,6 +396,8 @@ fn lower_graphics(
         RendererCapabilityVector::supported(input.capabilities.session_generation())
     };
     let session_generation = input.capabilities.session_generation();
+    let cleanup_supported =
+        profile.supports(RendererCapabilityFeature::Cleanup, session_generation);
     let visible_placements =
         input.graphics.placements().iter().filter(|placement| placement.is_visible()).count();
     let mut admitted_visible = 0_usize;
@@ -411,13 +409,7 @@ fn lower_graphics(
         };
         let admitted = input.graphics.admits_placement_source_order(source_order);
         if !admitted {
-            if profile.supports(RendererCapabilityFeature::Cleanup, session_generation) {
-                placement_commands.push(RendererPlacementCommand::Retire {
-                    id: placement.id(),
-                    resource: placement.resource(),
-                    source_order,
-                });
-            }
+            retire_placement(*placement, cleanup_supported, placement_commands)?;
             if !matches!(node.outcome, RendererNodeOutcome::Unsupported { .. }) {
                 node.outcome = RendererNodeOutcome::Fallback {
                     target: RendererBackendKind::Cell,
@@ -434,13 +426,7 @@ fn lower_graphics(
             continue;
         }
         if !placement.is_visible() {
-            if profile.supports(RendererCapabilityFeature::Cleanup, session_generation) {
-                placement_commands.push(RendererPlacementCommand::Retire {
-                    id: placement.id(),
-                    resource: placement.resource(),
-                    source_order,
-                });
-            }
+            retire_placement(*placement, cleanup_supported, placement_commands)?;
             continue;
         }
         let geometry = input.graphics.geometry();
@@ -462,8 +448,10 @@ fn lower_graphics(
                 && !profile.supports(RendererCapabilityFeature::Offset, session_generation))
             || (placement.z_index() != 0
                 && !profile.supports(RendererCapabilityFeature::ZOrder, session_generation))
-            || !profile.supports(RendererCapabilityFeature::TextCoexistence, session_generation);
+            || !profile.supports(RendererCapabilityFeature::TextCoexistence, session_generation)
+            || !cleanup_supported;
         if feature_missing {
+            retire_placement(*placement, cleanup_supported, placement_commands)?;
             node.outcome = RendererNodeOutcome::Fallback {
                 target: RendererBackendKind::Cell,
                 reason: RendererFallbackReason::PromotionFallback,
@@ -499,6 +487,24 @@ fn lower_graphics(
         node.outcome = RendererNodeOutcome::Graphics;
         admitted_visible = admitted_visible.saturating_add(1);
     }
+    Ok(())
+}
+
+fn retire_placement(
+    placement: GraphicsFramePlacement,
+    cleanup_supported: bool,
+    placement_commands: &mut Vec<RendererPlacementCommand>,
+) -> Result<(), RendererBackendError> {
+    if !cleanup_supported {
+        return Err(RendererBackendError::invalid(
+            "renderer placement fallback requires current Cleanup capability support",
+        ));
+    }
+    placement_commands.push(RendererPlacementCommand::Retire {
+        id: placement.id(),
+        resource: placement.resource(),
+        source_order: placement.source_order(),
+    });
     Ok(())
 }
 
