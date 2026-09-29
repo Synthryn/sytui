@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Badge component.
+Add a compact count, status, or label beside the item it describes.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

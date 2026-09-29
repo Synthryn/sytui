@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Menu component.
+Offer a labeled set of actions or choices that users can navigate and select.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

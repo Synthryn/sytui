@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Keymap component.
+Search and inspect the commands and key bindings available to the application.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

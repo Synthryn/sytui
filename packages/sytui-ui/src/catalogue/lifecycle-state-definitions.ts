@@ -36,7 +36,6 @@ export const MEDIA_STATE_DEFINITIONS: readonly CatalogueDefinition[] = [
     mediaImplementation,
     "Media",
     "content",
-    "Media component.",
     MEDIA_PROPS,
     MEDIA_STATES,
     [
@@ -88,7 +87,6 @@ export const MEDIA_STATE_DEFINITIONS: readonly CatalogueDefinition[] = [
     imageImplementation,
     "Image",
     "content",
-    "Image component.",
     MEDIA_PROPS,
     MEDIA_STATES,
     [
@@ -151,7 +149,6 @@ export const STATUS_STATE_DEFINITION: CatalogueDefinition = definition(
   StatusState,
   "StatusState",
   "feedback",
-  "StatusState component.",
   STATUS_STATE_PROPS,
   STATUS_STATE_STATES,
   [

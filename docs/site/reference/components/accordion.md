@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Accordion component.
+Let readers expand only the sections they need from a compact set of content.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

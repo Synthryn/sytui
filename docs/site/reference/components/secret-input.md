@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-SecretInput component.
+Accept sensitive text while controlling when it is revealed and whether it can be copied.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

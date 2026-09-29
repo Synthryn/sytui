@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Composer component.
+Draft and submit a message while showing the current sending or availability state.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

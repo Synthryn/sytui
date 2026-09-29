@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-FailureState component.
+Explain that content could not be loaded and show the available recovery guidance.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

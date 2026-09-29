@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Sparkline component.
+Summarize a numeric series as a compact trend that fits beside related data.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

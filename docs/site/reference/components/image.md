@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Image component.
+Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

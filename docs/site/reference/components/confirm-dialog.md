@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ConfirmDialog component.
+Ask for a deliberate confirmation before continuing with a consequential action.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

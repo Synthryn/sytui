@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Overlay component.
+Place a child surface above the current layout at a chosen stacking layer.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

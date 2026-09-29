@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CenteredStage component.
+Keep a focused piece of content centered and within a readable maximum width.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

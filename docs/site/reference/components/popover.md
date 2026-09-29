@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Popover component.
+Reveal a small contextual surface while keeping the surrounding screen in view.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `overlays`
 
 ## Aliases

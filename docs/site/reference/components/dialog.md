@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Dialog component.
+Bring temporary content or a decision into focus above the current screen.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `overlays`
 
 ## Aliases

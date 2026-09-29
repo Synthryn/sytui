@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-PromptHistory component.
+Recall an earlier prompt without leaving the active composition flow.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CompactActions component.
+Keep a group of actions in a small footprint and reveal the full set when needed.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

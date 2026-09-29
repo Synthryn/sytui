@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DataGrid component.
+Browse large, labeled records with column sizing, sorting, filtering, and loading or empty states.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `data`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CommandPalette component.
+Find and run an available command from a searchable, keyboard-driven overlay.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

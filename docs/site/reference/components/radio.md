@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Radio component.
+Choose one value from a set of mutually exclusive options.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

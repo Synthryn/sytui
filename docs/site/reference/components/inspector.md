@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Inspector component.
+Present structured values as labeled details, grouped into scannable sections.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

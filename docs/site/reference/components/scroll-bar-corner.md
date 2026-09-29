@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ScrollBarCorner component.
+Fill the junction where horizontal and vertical scroll bars meet.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

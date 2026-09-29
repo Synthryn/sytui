@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Toast component.
+Announce a brief status update without interrupting the current task.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

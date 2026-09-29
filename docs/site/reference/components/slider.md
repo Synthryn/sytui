@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Slider component.
+Choose a numeric value along a bounded range using keyboard-friendly increments.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

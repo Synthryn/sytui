@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DocumentEditor component.
+Edit a document through a controller-backed view with cursor, viewport, and selection state.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `data`
 
 ## Aliases

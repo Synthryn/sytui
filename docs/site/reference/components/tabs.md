@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Tabs component.
+Switch among related panels while keeping their shared context on screen.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

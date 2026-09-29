@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ResponsiveShell component.
+Keep navigation and page content usable by switching layout when terminal width is tight.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

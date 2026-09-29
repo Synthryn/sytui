@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-KeyboardLegend component.
+List the shortcuts relevant to the current screen, with room for command inspection.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

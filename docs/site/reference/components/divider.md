@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Divider component.
+Separate adjacent content with a horizontal or vertical rule.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

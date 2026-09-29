@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Spacer component.
+Use leftover layout space to push neighboring content apart.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

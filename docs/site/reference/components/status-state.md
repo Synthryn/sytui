@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StatusState component.
+Use one consistent region to present empty, loading, and failure outcomes for content.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

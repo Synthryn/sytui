@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Combobox component.
+Search or enter a value while choosing from matching options, including asynchronous results.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

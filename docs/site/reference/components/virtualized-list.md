@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-VirtualizedList component.
+Render only the visible window of a large collection while retaining item selection.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `data`
 
 ## Aliases

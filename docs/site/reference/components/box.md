@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Box component.
+Group related content inside a named region that can be styled as one surface.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

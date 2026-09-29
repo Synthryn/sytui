@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Meter component.
+Show progress toward a known measurement such as storage use or a quota.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

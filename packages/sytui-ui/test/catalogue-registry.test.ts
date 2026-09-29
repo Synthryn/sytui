@@ -76,6 +76,17 @@ function expectRecord(value: unknown): asserts value is Record<string, unknown> 
 }
 
 describe("versioned component catalogue", () => {
+  it("publishes distinct, human-use descriptions instead of tautological labels", () => {
+    const descriptions = new Set<string>();
+    for (const { name, description } of CATALOGUE) {
+      expect(description).not.toBe(`${name} component.`);
+      expect(description.length).toBeGreaterThan(30);
+      expect(descriptions.has(description)).toBe(false);
+      descriptions.add(description);
+    }
+    expect(descriptions.size).toBe(CATALOGUE.length);
+  });
+
   it("keeps the generated Drawer reference sourced from its public props", () => {
     expect(catalogueProps("Drawer")).toEqual(DRAWER_PROPS);
   });

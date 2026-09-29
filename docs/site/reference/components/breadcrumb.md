@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Breadcrumb component.
+Show the route from a parent location to the current page and let users revisit earlier steps.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

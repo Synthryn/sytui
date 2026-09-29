@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-LogViewer component.
+Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

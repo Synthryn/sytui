@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-SplitPane component.
+Divide a workspace into panes that users can resize to suit the task.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

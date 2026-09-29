@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DataGridColumnHeader component.
+Label one data-grid column and expose its resize handle when the layout allows it.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `data`
 
 ## Aliases

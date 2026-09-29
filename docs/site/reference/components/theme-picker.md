@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ThemePicker component.
+Browse available themes and apply one to the current interface.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

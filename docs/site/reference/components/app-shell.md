@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-AppShell component.
+Frame an application with its shared navigation and working area at the current terminal size.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

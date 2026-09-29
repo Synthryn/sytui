@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ScrollArea component.
+Give oversized content a viewport with independent horizontal and vertical offsets.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

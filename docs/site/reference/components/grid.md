@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Grid component.
+Place children in a two-dimensional layout that can adapt its visible rows and columns to the viewport.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Select component.
+Choose one or more values from a navigable list, with optional filtering and loading states.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

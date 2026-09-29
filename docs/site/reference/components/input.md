@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Input component.
+Collect short or multiline text with a visible cursor, selection, and optional validation feedback.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ContextMenu component.
+Open actions next to the item they apply to, with keyboard navigation and selection.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

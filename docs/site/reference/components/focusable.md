@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Focusable component.
+Make a content region a deliberate stop in keyboard focus and navigation.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

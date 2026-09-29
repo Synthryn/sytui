@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Form component.
+Group related controls as one form with a shared accessible label.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Markdown component.
+Render Markdown as terminal content, including incrementally arriving source when needed.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

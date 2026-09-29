@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ApprovalQueue component.
+Review pending agent requests together, with a concise empty state when none need attention.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases
