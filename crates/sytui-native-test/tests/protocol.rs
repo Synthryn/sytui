@@ -497,10 +497,118 @@ fn readiness_receipt_attests_polling_publication_and_drain_counts() -> TestResul
 }
 
 #[test]
+fn awaited_commit_rejects_probe_activation_while_unprobed_commit_is_pending() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(
+        helper.request(
+            "unprobed-commit",
+            "commit.submit",
+            json!({
+                "bytes": interactive_batch()?,
+                "context": {
+                    "sessionGeneration": "1",
+                    "sceneRevision": "1",
+                    "rootEpoch": "1",
+                    "columns": 80,
+                    "rows": 24,
+                },
+            }),
+        )?["ok"],
+        true
+    );
+    let _ = wait_for_applied(&mut helper, "unprobed-frame", "1")?;
+    let before = helper.request("before-rejected-await", "status", json!({}))?;
+    assert_eq!(before["result"]["pendingEvents"], 1);
+
+    let rejected = helper.request(
+        "rejected-await",
+        "commit.submit",
+        json!({ "awaitCompletion": true, "bytes": [] }),
+    )?;
+    assert_eq!(rejected["ok"], false);
+    assert_eq!(
+        rejected["error"]["message"],
+        "completion probe cannot start while native commits are pending"
+    );
+    let after = helper.request("after-rejected-await", "status", json!({}))?;
+    assert_eq!(after["result"]["pendingEvents"], before["result"]["pendingEvents"]);
+    assert_eq!(after["result"]["pendingOutputBytes"], before["result"]["pendingOutputBytes"]);
+
+    let mut drained = Value::Null;
+    for attempt in 0..256 {
+        drained = helper.request(
+            &format!("unprobed-events-{attempt}"),
+            "evidence.events",
+            json!({ "maximum": 1 }),
+        )?;
+        if drained["result"].as_array().is_some_and(|events| !events.is_empty()) {
+            break;
+        }
+        std::thread::yield_now();
+    }
+    assert_eq!(drained["ok"], true, "{drained}");
+    assert_eq!(drained["result"].as_array().map(Vec::len), Some(1));
+    assert_eq!(drained["result"][0]["transaction"], "1");
+    Ok(())
+}
+
+#[test]
+fn mixed_nonawaited_then_awaited_commit_succeeds_after_unprobed_work_is_drained() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    assert_eq!(
+        helper.request(
+            "unprobed-commit",
+            "commit.submit",
+            json!({
+                "bytes": interactive_batch()?,
+                "context": {
+                    "sessionGeneration": "1",
+                    "sceneRevision": "1",
+                    "rootEpoch": "1",
+                    "columns": 80,
+                    "rows": 24,
+                },
+            }),
+        )?["ok"],
+        true
+    );
+    let _ = wait_for_applied(&mut helper, "unprobed-frame", "1")?;
+    let captured = helper.flush()?;
+    assert_eq!(captured["ok"], true);
+    let drained = helper.request("unprobed-drained", "status", json!({}))?;
+    assert_eq!(drained["result"]["pendingEvents"], 0);
+    assert_eq!(drained["result"]["pendingOutputBytes"], 0);
+
+    let awaited = helper.request(
+        "awaited-commit",
+        "commit.submit",
+        json!({
+            "awaitCompletion": true,
+            "bytes": commit_batch(2)?,
+            "context": {
+                "sessionGeneration": "1",
+                "sceneRevision": "2",
+                "rootEpoch": "1",
+                "columns": 80,
+                "rows": 24,
+            },
+        }),
+    )?;
+    assert_eq!(awaited["ok"], true, "{awaited}");
+    assert_eq!(awaited["result"]["acknowledgement"]["transaction"], "2");
+    assert_eq!(awaited["result"]["event"]["transaction"], "2");
+    let drained = helper.request("awaited-drained", "status", json!({}))?;
+    assert_eq!(drained["result"]["pendingEvents"], 0);
+    assert_eq!(drained["result"]["pendingOutputBytes"], 0);
+    Ok(())
+}
+
+#[test]
 fn compact_completion_handles_1000_by_100_frames_and_preserves_retry_integrity() -> TestResult {
     let (mut helper, _) = Helper::spawn()?;
     assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
-    assert_eq!(helper.request("probe", "evidence.receipt", json!({}))?["ok"], true);
 
     let compact = helper.request(
         "large-compact",
@@ -519,6 +627,11 @@ fn compact_completion_handles_1000_by_100_frames_and_preserves_retry_integrity()
         }),
     )?;
     assert_eq!(compact["ok"], true, "{compact}");
+    assert_eq!(compact["result"]["acknowledgement"]["transaction"], "1");
+    assert_eq!(compact["result"]["readiness"]["transaction"], "1");
+    assert_eq!(compact["result"]["readiness"]["drainBatchCount"], 1);
+    assert_eq!(compact["result"]["readiness"]["drainEventCount"], 1);
+    assert!(compact["result"]["workerPhases"].is_object());
     assert!(
         compact["result"]["event"]["applied"]["geometry"]["placementCount"]
             .as_u64()
@@ -548,6 +661,47 @@ fn compact_completion_handles_1000_by_100_frames_and_preserves_retry_integrity()
     let retry_drained = helper.request("large-retry-drained", "status", json!({}))?;
     assert_eq!(retry_drained["result"]["pendingEvents"], 0);
     assert_eq!(retry_drained["result"]["pendingOutputBytes"], 0);
+    Ok(())
+}
+
+#[test]
+fn awaited_commit_options_are_validated_before_acceptance() -> TestResult {
+    let (mut helper, _) = Helper::spawn()?;
+    assert_eq!(helper.request("create", "create", json!({}))?["ok"], true);
+    let bytes = interactive_batch()?;
+    let context = json!({
+        "sessionGeneration": "1",
+        "sceneRevision": "1",
+        "rootEpoch": "1",
+        "columns": 80,
+        "rows": 24,
+    });
+
+    for (request_id, options) in [
+        ("bad-await", json!({ "awaitCompletion": "true" })),
+        ("bad-compact", json!({ "awaitCompletion": true, "compactEvidence": "true" })),
+        ("conflicting-await-alias", json!({ "awaitCompletion": true, "await_completion": false })),
+    ] {
+        let mut payload = options.as_object().cloned().expect("options object");
+        payload.insert("bytes".to_owned(), json!(bytes));
+        payload.insert("context".to_owned(), context.clone());
+        let response = helper.request(request_id, "commit.submit", Value::Object(payload))?;
+        assert_eq!(response["ok"], false, "{response}");
+        let status = helper.request(&format!("{request_id}-status"), "status", json!({}))?;
+        assert_eq!(status["result"]["pendingEvents"], 0);
+        assert_eq!(status["result"]["pendingOutputBytes"], 0);
+    }
+
+    let accepted = helper.request(
+        "valid-await",
+        "commit.submit",
+        json!({ "awaitCompletion": true, "bytes": bytes, "context": context }),
+    )?;
+    assert_eq!(accepted["ok"], true, "{accepted}");
+    assert_eq!(accepted["result"]["acknowledgement"]["transaction"], "1");
+    let status = helper.request("valid-await-status", "status", json!({}))?;
+    assert_eq!(status["result"]["pendingEvents"], 0);
+    assert_eq!(status["result"]["pendingOutputBytes"], 0);
     Ok(())
 }
 

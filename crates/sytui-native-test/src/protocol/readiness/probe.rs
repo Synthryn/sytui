@@ -7,9 +7,14 @@ use super::super::{
 impl ReadinessProbe {
     pub(crate) fn enable(&mut self, session: &NativeSession) -> Result<(), RequestError> {
         if !self.enabled {
-            self.enabled = true;
+            if session.pending_events_handle().map_err(map_binding)? > 0 {
+                return Err(RequestError::state(
+                    "completion probe cannot start while native commits are pending",
+                ));
+            }
             let clock = session.enable_ready_publication_probe_handle().map_err(map_binding)?;
             self.clock = Some(ReadinessClock::new(clock));
+            self.enabled = true;
         }
         Ok(())
     }
