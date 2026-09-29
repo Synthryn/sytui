@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.38",
+  "revision": "0.39",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "ea90a700a9776eae38484a95a1eda7537e546c3b0f0cec160d8d2132a2e65a35",
+  "hash": "c3bfeb7f83da1e93814ba151b9dd4c76d27ec522a4ea2f132646b873f3186bf1",
   "components": [
     {
       "name": "Accordion",
@@ -15,7 +15,7 @@
       "parts": ["root", "item"],
       "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
       "events": ["select"],
-      "semantics": ["status"],
+      "semantics": ["region", "button"],
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
@@ -1052,7 +1052,7 @@
       "parts": ["root"],
       "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
       "events": ["update"],
-      "semantics": ["status"],
+      "semantics": ["separator"],
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
@@ -2013,7 +2013,7 @@
       "parts": ["root"],
       "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
       "events": ["change", "update"],
-      "semantics": ["status"],
+      "semantics": ["progressbar"],
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]
@@ -2100,7 +2100,7 @@
       "parts": ["root"],
       "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
       "events": [],
-      "semantics": ["status"],
+      "semantics": ["toolbar", "button"],
       "recipes": {
         "default": null,
         "precedence": ["defaultRecipe", "className", "style", "partStyles"]

@@ -497,7 +497,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         parts: &["root"],
         data_attributes: &["data-part", "data-state", "data-loading", "data-failure"],
         events: &["change", "update"],
-        semantics: &["status"],
+        semantics: &["progressbar"],
         recipes: ComponentCatalogueRecipes {
             default: None,
             precedence: &["defaultRecipe", "className", "style", "partStyles"],
@@ -575,7 +575,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         parts: &["root"],
         data_attributes: &["data-part", "data-state", "data-selected", "data-empty"],
         events: &[],
-        semantics: &["status"],
+        semantics: &["toolbar", "button"],
         recipes: ComponentCatalogueRecipes {
             default: None,
             precedence: &["defaultRecipe", "className", "style", "partStyles"],

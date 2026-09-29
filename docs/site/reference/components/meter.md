@@ -6,7 +6,7 @@
 
 Meter component.
 
-- **Catalogue revision:** `0.38`
+- **Catalogue revision:** `0.39`
 - **Group:** `feedback`
 
 ## Aliases
@@ -52,7 +52,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## Semantics
 
-- `status`
+- `progressbar`
 
 ## Recipes
 
