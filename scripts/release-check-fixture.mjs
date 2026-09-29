@@ -174,6 +174,11 @@ export function writeMinimalReleaseFixture() {
     join(fixture, "packages/sytui/release-metadata.json"),
   );
   mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
+  const unicodeData = join(fixture, "spec/sytui/unicode");
+  mkdirSync(unicodeData, { recursive: true });
+  for (const file of ["LineBreak-17.0.0.txt", "UNICODE-LICENSE.txt"]) {
+    cpSync(join(ROOT, "spec/sytui/unicode", file), join(unicodeData, file));
+  }
   for (const file of [
     "tailwind-compat.json",
     "tailwind-compat-0.5.json",
