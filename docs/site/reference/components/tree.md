@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Tree component.
+Navigate hierarchical items while preserving their parent-child relationships.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

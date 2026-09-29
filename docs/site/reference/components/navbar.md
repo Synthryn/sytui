@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Navbar component.
+Arrange shared navigation or actions across the top of an application view.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

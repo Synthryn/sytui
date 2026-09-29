@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Table component.
+Read rows and columns in a bounded viewport with optional sticky headers and columns.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

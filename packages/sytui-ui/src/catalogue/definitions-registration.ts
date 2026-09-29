@@ -103,7 +103,6 @@ const SPACER_DEFINITION = definition(
   Spacer,
   "Spacer",
   "layout",
-  "Spacer component.",
   SPACER_PROPS,
   ["default"],
   [example(Spacer, "Spacer", '<Spacer className="grow" />', SPACER_EXAMPLE)],

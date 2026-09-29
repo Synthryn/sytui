@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ProcessView component.
+Inspect a process session alongside its output and lifecycle state.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

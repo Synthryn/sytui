@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Button component.
+Offer a clearly labeled action that users can focus, activate, or disable.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

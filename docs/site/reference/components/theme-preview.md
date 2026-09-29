@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ThemePreview component.
+Preview a theme against the active terminal environment before choosing it.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

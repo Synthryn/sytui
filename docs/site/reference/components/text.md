@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Text component.
+Render short copy with a semantic tone or text treatment appropriate to its role.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-PromptCompletion component.
+Offer matching completions as a user types a prompt.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases

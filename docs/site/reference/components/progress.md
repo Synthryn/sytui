@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Progress component.
+Communicate how much of a task is complete, or that its duration is not yet known.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

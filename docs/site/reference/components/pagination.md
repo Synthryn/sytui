@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Pagination component.
+Move through a multi-page result set and expose the current page and available range.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

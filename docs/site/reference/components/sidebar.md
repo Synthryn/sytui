@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Sidebar component.
+Keep secondary navigation alongside the main view, with an expandable width.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

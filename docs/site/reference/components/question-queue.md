@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-QuestionQueue component.
+Track agent questions awaiting an answer alongside questions already handled.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases

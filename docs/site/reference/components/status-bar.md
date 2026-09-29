@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StatusBar component.
+Keep concise status information and common actions visible along an application edge.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

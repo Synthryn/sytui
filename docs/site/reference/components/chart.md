@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Chart component.
+Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

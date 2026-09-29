@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-PromptTools component.
+Bring prompt completion and history controls together beside a prompt editor.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases

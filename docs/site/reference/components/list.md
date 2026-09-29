@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-List component.
+Present a collection as individually selectable items with keyboard navigation.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

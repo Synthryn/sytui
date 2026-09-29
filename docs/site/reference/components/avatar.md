@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Avatar component.
+Identify a person with an image or a readable initials fallback, plus optional status markers.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

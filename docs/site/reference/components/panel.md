@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Panel component.
+Give a related set of content a labeled surface within the page.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Column component.
+Arrange child content vertically with a consistent gap between items.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

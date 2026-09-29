@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StructuredToolParts component.
+Follow the named parts of a structured tool call as they stream into view.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases

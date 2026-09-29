@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Stack component.
+Arrange child surfaces along a chosen direction with a shared gap.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

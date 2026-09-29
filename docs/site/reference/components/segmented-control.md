@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-SegmentedControl component.
+Switch between a small set of related modes without opening a separate menu.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

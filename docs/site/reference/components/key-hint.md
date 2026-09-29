@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-KeyHint component.
+Show a command's shortcut and whether that shortcut is available in the current environment.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `navigation`
 
 ## Aliases

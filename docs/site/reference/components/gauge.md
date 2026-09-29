@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Gauge component.
+Show where a value sits within a bounded range, with optional thresholds and a readable summary.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

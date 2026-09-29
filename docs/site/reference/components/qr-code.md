@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-QRCode component.
+Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases

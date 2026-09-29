@@ -15,7 +15,6 @@ export function s16FollowupDefinitions(
       Avatar,
       "Avatar",
       "content",
-      "Avatar component.",
       AVATAR_PROPS,
       contentStates,
       [

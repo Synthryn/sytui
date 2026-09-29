@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-WhichKey component.
+Show valid follow-up shortcuts after a key prefix has been entered.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `agent`
 
 ## Aliases

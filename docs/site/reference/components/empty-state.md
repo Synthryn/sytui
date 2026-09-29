@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-EmptyState component.
+Explain why a collection has no content and point readers toward a useful next step.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `feedback`
 
 ## Aliases

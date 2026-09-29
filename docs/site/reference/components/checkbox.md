@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Checkbox component.
+Let users independently turn an option on, off, or into an indeterminate state.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

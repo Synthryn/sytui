@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Switch component.
+Turn a setting on or off when the change takes effect immediately.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

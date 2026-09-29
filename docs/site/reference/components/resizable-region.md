@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ResizableRegion component.
+Let users resize one side of a region while respecting its minimum and maximum size.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `layout`
 
 ## Aliases

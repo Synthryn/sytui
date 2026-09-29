@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-FormField component.
+Pair a control with its label, instructions, and current validation feedback.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `forms`
 
 ## Aliases

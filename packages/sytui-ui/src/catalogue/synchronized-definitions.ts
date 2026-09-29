@@ -82,7 +82,6 @@ export function synchronizedDefinitions(
       DataGrid,
       "DataGrid",
       "data",
-      "DataGrid component.",
       DATA_GRID_PROPS,
       DATA_GRID_STATES,
       [
@@ -148,7 +147,6 @@ void queryResource.request();
       DataGridColumnHeader,
       "DataGridColumnHeader",
       "data",
-      "DataGridColumnHeader component.",
       DATA_GRID_COLUMN_HEADER_PROPS,
       DATA_GRID_COLUMN_HEADER_STATES,
       [

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-RichText component.
+Render styled text runs while retaining selection and search highlighting.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.40`
 - **Group:** `content`
 
 ## Aliases
