@@ -129,8 +129,21 @@ pub(crate) fn execute_resize(
     }
     runtime.frame_columns = columns;
     runtime.frame_rows = rows;
+    publish_terminal_observation(state, runtime);
     refresh_native_graphics_evidence(state, runtime);
     publish_input_event(state, signal, notifier, pending, WorkerOperationKind::Resize);
+}
+
+pub(crate) fn publish_terminal_observation(
+    state: &Arc<Mutex<SessionState>>,
+    runtime: &WorkerRuntime,
+) {
+    let observation = runtime.terminal.observation();
+    if let Ok(mut guard) = state.lock() {
+        if !guard.disposed {
+            guard.terminal_observation = Some(observation);
+        }
+    }
 }
 
 pub(crate) fn refresh_native_graphics_evidence(

@@ -59,6 +59,12 @@ const physicalObservation: NativeTerminalObservation = {
   inputIsTerminal: true,
   outputIsTerminal: true,
   headless: false,
+  hostRoute: null,
+  hostRouteGeneration: null,
+  hostRouteEpoch: null,
+  nativeSessionGeneration: "1",
+  nativeRouteGeneration: "direct",
+  resizeGeneration: "0",
 };
 
 function interactionHost(): InputInteractionHost {

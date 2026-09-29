@@ -112,6 +112,18 @@ const physicalObservation = {
   inputIsTerminal: true,
   outputIsTerminal: true,
   headless: false,
+  hostRoute: null,
+  hostRouteGeneration: null,
+  hostRouteEpoch: null,
+  nativeSessionGeneration: "1",
+  nativeRouteGeneration: "direct",
+  resizeGeneration: "0",
+} as const;
+const callerForgedSshObservation = {
+  ...physicalObservation,
+  hostRoute: "ssh",
+  hostRouteGeneration: "host-generation-a",
+  hostRouteEpoch: "host-epoch-a",
 } as const;
 
 describe("effective color capability", () => {
@@ -182,7 +194,7 @@ describe("effective color capability", () => {
     runtime.app.dispose();
   });
 
-  it("keeps SSH native observations conservative without a trusted route witness", () => {
+  it("keeps caller-supplied SSH route stamps conservative", () => {
     const runtime = createColorApp({
       inputIsTTY: true,
       noColor: false,
@@ -192,7 +204,7 @@ describe("effective color capability", () => {
       remote: false,
       route: "ssh",
       term: "xterm-256color",
-      nativeObservation: physicalObservation,
+      nativeObservation: callerForgedSshObservation,
     });
 
     expect(runtime.app.styleEnvironment).toMatchObject({
@@ -201,6 +213,33 @@ describe("effective color capability", () => {
       noColor: true,
     });
     runtime.app.dispose();
+  });
+
+  it("rejects caller-provided physical observations with invalid generation stamps", () => {
+    for (const nativeObservation of [
+      { ...physicalObservation, nativeSessionGeneration: "08" },
+      { ...physicalObservation, resizeGeneration: "18446744073709551616" },
+      { ...physicalObservation, hostRoute: "ssh" },
+    ]) {
+      const runtime = createColorApp({
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: "linux",
+        rawModeAvailable: true,
+        remote: false,
+        route: "direct",
+        term: "xterm-256color",
+        nativeObservation,
+      });
+
+      expect(runtime.app.styleEnvironment).toMatchObject({
+        ascii: true,
+        colorDepth: "monochrome",
+        noColor: true,
+      });
+      runtime.app.dispose();
+    }
   });
 
   it("keeps a native observation conservative when its viewport is stale", () => {
@@ -301,6 +340,12 @@ describe("effective color capability", () => {
           inputIsTerminal: false,
           outputIsTerminal: false,
           headless: true,
+          hostRoute: null,
+          hostRouteGeneration: null,
+          hostRouteEpoch: null,
+          nativeSessionGeneration: "0",
+          nativeRouteGeneration: "unknown",
+          resizeGeneration: "0",
         },
       },
       renderRoot: () => frame(),

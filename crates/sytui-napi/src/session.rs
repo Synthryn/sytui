@@ -923,11 +923,10 @@ impl NativeSession {
         self.inner.last_applied_commit_handle().map_err(Into::into)
     }
 
-    /// Returns immutable terminal facts captured before the first frame.
+    /// Returns one terminal sample stamped with its current native session, route and resize generations.
     ///
     /// Headless sessions return a headless observation without color proof;
-    /// physical sessions return the platform-owned color depth instead of an
-    /// ambient host hint.
+    /// physical sessions return the platform-owned color depth instead of an ambient host hint.
     #[napi]
     pub fn terminal_observation(&self) -> napi::Result<Option<NativeTerminalObservation>> {
         self.inner.terminal_observation_handle().map_err(Into::into)

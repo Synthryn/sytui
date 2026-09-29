@@ -55,6 +55,7 @@ import type {
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
 import { nativeCellOpacityCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
+import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -597,52 +598,6 @@ function nativeMouseModeLeasePromise(
       );
     }
     return undefined;
-  });
-}
-
-function nativeTerminalObservation(
-  value: unknown,
-  artifactPath: string,
-  invalidArtifact: NativeArtifactFailure,
-): NativeTerminalObservation | null {
-  if (value === null) return null;
-  if (!isRecord(value)) {
-    throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
-  }
-  const route = value.route;
-  const columns = value.columns;
-  const rows = value.rows;
-  const colorDepth = value.colorDepth;
-  const inputIsTerminal = value.inputIsTerminal;
-  const outputIsTerminal = value.outputIsTerminal;
-  const headless = value.headless;
-  if (
-    typeof route !== "string" ||
-    route.length === 0 ||
-    !isSafeCount(columns) ||
-    !isSafeCount(rows) ||
-    (colorDepth !== null &&
-      colorDepth !== "monochrome" &&
-      colorDepth !== "ansi16" &&
-      colorDepth !== "ansi256" &&
-      colorDepth !== "truecolor") ||
-    typeof inputIsTerminal !== "boolean" ||
-    typeof outputIsTerminal !== "boolean" ||
-    typeof headless !== "boolean"
-  ) {
-    throw invalidArtifact(
-      "the artifact returned malformed terminal observation fields",
-      artifactPath,
-    );
-  }
-  return Object.freeze({
-    route,
-    columns,
-    rows,
-    colorDepth,
-    inputIsTerminal,
-    outputIsTerminal,
-    headless,
   });
 }
 

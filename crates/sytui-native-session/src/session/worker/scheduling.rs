@@ -11,7 +11,9 @@ use super::super::types::{
 };
 use super::commit::execute_commit;
 use super::dispatch::WakeNotifier;
-use super::input::{execute_input, execute_resize, refresh_native_graphics_evidence};
+use super::input::{
+    execute_input, execute_resize, publish_terminal_observation, refresh_native_graphics_evidence,
+};
 use super::outcome::{
     WorkerOutcome, fail_mouse_mode_lease_held, finish_host_route_binding, finish_mouse_mode_lease,
     publish_input_worker_failure, publish_worker_outcome,
@@ -258,6 +260,7 @@ pub(crate) fn worker_loop(
                     );
                     return;
                 }
+                publish_terminal_observation(state, &runtime);
             }
             PendingWork::MouseModeLease { completion, resident_bytes, .. } => {
                 let error = BindingError::internal(

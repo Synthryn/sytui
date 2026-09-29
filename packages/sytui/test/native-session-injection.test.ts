@@ -27,6 +27,12 @@ function physicalNativeSession(
         inputIsTerminal: true,
         outputIsTerminal: true,
         headless: false,
+        hostRoute: null,
+        hostRouteGeneration: null,
+        hostRouteEpoch: null,
+        nativeSessionGeneration: "1",
+        nativeRouteGeneration: "direct",
+        resizeGeneration: "0",
       };
     },
   });
@@ -62,6 +68,45 @@ describe("public native session injection", () => {
     expect(() => resolvePublicNativeSession(session)).toThrow(
       "native session injection was rejected",
     );
+  });
+
+  it("keeps missing observation generations unknown and rejects them for SSH trust", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const configuration = resolvePublicNativeSession(session);
+    expect(configuration.observation).toMatchObject({
+      route: "native",
+      hostRoute: null,
+      hostRouteGeneration: null,
+      hostRouteEpoch: null,
+      nativeSessionGeneration: "0",
+      nativeRouteGeneration: "unknown",
+      resizeGeneration: "0",
+    });
+
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: session,
+        remote: false,
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          route: "ssh",
+          term: "xterm-256color",
+        },
+      }),
+    });
+
+    await app.start();
+    await app.whenIdle();
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    await app.close();
   });
 
   it("creates and owns at most one factory session", () => {
@@ -101,6 +146,12 @@ describe("public native session injection", () => {
         inputIsTerminal: true,
         outputIsTerminal: true,
         headless: false,
+        hostRoute: null,
+        hostRouteGeneration: null,
+        hostRouteEpoch: null,
+        nativeSessionGeneration: "1",
+        nativeRouteGeneration: "direct",
+        resizeGeneration: "0",
       }),
     });
     registerLoadedNativeSession(session);
