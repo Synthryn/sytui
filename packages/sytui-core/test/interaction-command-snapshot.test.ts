@@ -17,6 +17,12 @@ function requireDefined<Value>(value: Value | undefined): Value {
   return value;
 }
 
+function malformedSchemaDefinition(id: string, schema: unknown): CommandDefinition {
+  const definition = { id, title: id, source: "application" } satisfies CommandDefinition;
+  Object.defineProperty(definition, "argumentSchema", { value: schema, enumerable: true });
+  return definition;
+}
+
 describe("CommandRegistry definition snapshots", () => {
   it("isolates nested definitions until an explicit replace and preserves callback and key semantics", () => {
     const stroke = { key: "ArrowDown", modifiers: ["control"] };
@@ -100,5 +106,118 @@ describe("CommandRegistry definition snapshots", () => {
         context,
       ).ok,
     ).toBe(true);
+  });
+
+  it("uses one capture of getter-backed routes and schemas for registration and dispatch", () => {
+    const keyboardRouteA: NonNullable<CommandDefinition["keyboardRoutes"]> = [
+      { keys: [{ key: "a" }] },
+    ];
+    const keyboardRouteB: NonNullable<CommandDefinition["keyboardRoutes"]> = [
+      { keys: [{ key: "b" }] },
+    ];
+    const pointerRouteA: NonNullable<CommandDefinition["pointerRoutes"]> = [
+      { gesture: "activate", button: "primary" },
+    ];
+    const pointerRouteB: NonNullable<CommandDefinition["pointerRoutes"]> = [
+      { gesture: "context", button: "secondary" },
+    ];
+    const schemaA: NonNullable<CommandDefinition["argumentSchema"]> = {
+      fields: [{ name: "first", kind: "string", required: false, enumValues: ["one"] }],
+    };
+    const schemaB: NonNullable<CommandDefinition["argumentSchema"]> = {
+      fields: [{ name: "second", kind: "string", required: false, enumValues: ["two"] }],
+    };
+    const keyboardRoutesByRead = [keyboardRouteA, keyboardRouteB, keyboardRouteB];
+    const pointerRoutesByRead = [pointerRouteA, pointerRouteB, pointerRouteB];
+    const schemasByRead = [schemaA, schemaB, schemaB];
+    let keyboardRouteReads = 0;
+    let pointerRouteReads = 0;
+    let schemaReads = 0;
+    const definition = {
+      id: "getter.routes",
+      title: "Getter routes",
+      source: "application",
+      get keyboardRoutes() {
+        keyboardRouteReads += 1;
+        return keyboardRoutesByRead.shift();
+      },
+      get pointerRoutes() {
+        pointerRouteReads += 1;
+        return pointerRoutesByRead.shift();
+      },
+      get argumentSchema() {
+        schemaReads += 1;
+        return schemasByRead.shift();
+      },
+    } satisfies CommandDefinition;
+    const registry = new CommandRegistry();
+
+    expect(registry.register(definition).ok).toBe(true);
+    expect(keyboardRouteReads).toBe(1);
+    expect(pointerRouteReads).toBe(1);
+    expect(schemaReads).toBe(1);
+    expect(registry.get("getter.routes")?.keyboardRoutes).toEqual(keyboardRouteA);
+    expect(registry.get("getter.routes")?.pointerRoutes).toEqual(pointerRouteA);
+    expect(registry.get("getter.routes")?.argumentSchema).toEqual(schemaA);
+    expect(
+      registry.dispatch({ kind: "keyboard", sequence: [{ key: "a" }] }, keyboardContext).ok,
+    ).toBe(true);
+    expect(
+      registry.dispatch({ kind: "keyboard", sequence: [{ key: "b" }] }, keyboardContext).ok,
+    ).toBe(false);
+    expect(
+      registry.dispatch(
+        { kind: "pointer", gesture: "activate", button: "primary" },
+        { ...context, inputRoute: "pointer" },
+      ).ok,
+    ).toBe(true);
+    expect(
+      registry.dispatch(
+        { kind: "pointer", gesture: "context", button: "secondary" },
+        { ...context, inputRoute: "pointer" },
+      ).ok,
+    ).toBe(false);
+    expect(
+      registry.dispatch(
+        { kind: "programmatic", commandId: "getter.routes", arguments: { first: "one" } },
+        context,
+      ).ok,
+    ).toBe(true);
+    expect(
+      registry.dispatch(
+        { kind: "programmatic", commandId: "getter.routes", arguments: { second: "two" } },
+        context,
+      ).ok,
+    ).toBe(false);
+    expect(keyboardRouteReads).toBe(1);
+    expect(pointerRouteReads).toBe(1);
+    expect(schemaReads).toBe(1);
+  });
+
+  it.each([
+    ["non-array fields", "bad.fields", { fields: null }],
+    [
+      "non-iterable enum values",
+      "bad.enum",
+      { fields: [{ name: "mode", kind: "string", required: false, enumValues: 42 }] },
+    ],
+  ])("returns invalid results for %s before cloning", (_description, id, schema) => {
+    const definition = malformedSchemaDefinition(id, schema);
+    const registry = new CommandRegistry();
+    expect(
+      registry.register({ id: "stable.route", title: "Stable", source: "application" }).ok,
+    ).toBe(true);
+    const revision = registry.revision;
+
+    expect(registry.register(definition)).toMatchObject({
+      ok: false,
+      error: { code: "interaction-command-invalid" },
+    });
+    expect(registry.replace([definition])).toMatchObject({
+      ok: false,
+      error: { code: "interaction-command-invalid" },
+    });
+    expect(registry.revision).toBe(revision);
+    expect(registry.get("stable.route")?.title).toBe("Stable");
   });
 });
