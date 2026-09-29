@@ -430,6 +430,7 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
   let witness: NativeVectorGraphicsWitness | null = null;
   let proof: unknown = null;
   let invalidateOnResize = false;
+  let resizeGeneration = 0;
   const mouseLeases: ("acquire" | "release")[] = [];
   let mouseRestoreStatus: "ConfirmedRestored" | "Unknown" = "ConfirmedRestored";
   const resize = session.resize.bind(session);
@@ -443,6 +444,12 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
         inputIsTerminal: true,
         outputIsTerminal: true,
         headless: false,
+        hostRoute: witness?.route ?? null,
+        hostRouteGeneration: witness?.routeGeneration ?? null,
+        hostRouteEpoch: witness?.epoch ?? null,
+        nativeSessionGeneration: "1",
+        nativeRouteGeneration: witness === null ? "direct" : "native-graphics-1",
+        resizeGeneration: String(resizeGeneration),
       }),
     },
     bindHostRouteWitness: {
@@ -469,7 +476,9 @@ function nativeVectorGraphicsSession(withMouseLease = false): Readonly<{
     resize: {
       value: (columns: number, rows: number) => {
         if (invalidateOnResize) proof = null;
-        return resize(columns, rows);
+        const result = resize(columns, rows);
+        resizeGeneration += 1;
+        return result;
       },
     },
   });
