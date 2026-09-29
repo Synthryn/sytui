@@ -265,8 +265,14 @@ impl StyleBundleTokenProvenance {
     where
         I: IntoIterator<Item = ByteSpan>,
     {
-        let prefixes = prefixes.into_iter().collect::<Vec<_>>();
-        let value = Self { token, body, prefixes };
+        let mut collected_prefixes = Vec::with_capacity(crate::MAX_VARIANT_PREFIXES);
+        for prefix in prefixes {
+            if collected_prefixes.len() == crate::MAX_VARIANT_PREFIXES {
+                return Err(StyleBundleError::limit("style bundle prefix count exceeds its limit"));
+            }
+            collected_prefixes.push(prefix);
+        }
+        let value = Self { token, body, prefixes: collected_prefixes };
         value.validate()?;
         Ok(value)
     }
@@ -591,5 +597,52 @@ impl StyleBundleProgram {
     /// Return the declaration count.
     pub fn len(&self) -> usize {
         self.declarations.len()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{ByteSpan, StyleBundleErrorKind, StyleBundleTokenProvenance};
+    use std::cell::Cell;
+
+    #[test]
+    fn token_provenance_preserves_ordered_prefix_spans() {
+        let prefixes = [
+            ByteSpan::new(2, 4).expect("span"),
+            ByteSpan::new(5, 7).expect("span"),
+            ByteSpan::new(8, 11).expect("span"),
+        ];
+        let provenance = StyleBundleTokenProvenance::new(
+            ByteSpan::new(2, 16).expect("token span"),
+            ByteSpan::new(12, 16).expect("body span"),
+            prefixes,
+        )
+        .expect("valid provenance");
+
+        assert_eq!(provenance.prefixes(), prefixes);
+    }
+
+    #[test]
+    fn token_provenance_stops_at_the_first_prefix_over_limit() {
+        let yielded = Cell::new(0);
+        let too_many = std::iter::from_fn(|| {
+            let count = yielded.get();
+            if count == crate::MAX_VARIANT_PREFIXES + 8 {
+                return None;
+            }
+            yielded.set(count + 1);
+            Some(ByteSpan::new(0, 1).expect("prefix span"))
+        });
+
+        let error = StyleBundleTokenProvenance::new(
+            ByteSpan::new(0, 64).expect("token span"),
+            ByteSpan::new(32, 64).expect("body span"),
+            too_many,
+        )
+        .expect_err("prefix count must be bounded");
+
+        assert_eq!(yielded.get(), crate::MAX_VARIANT_PREFIXES + 1);
+        assert_eq!(error.kind(), StyleBundleErrorKind::LimitExceeded);
+        assert_eq!(error.message(), "style bundle prefix count exceeds its limit");
     }
 }
