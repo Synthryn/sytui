@@ -56,6 +56,71 @@ fn custom_utilities_and_variants_use_the_canonical_compiler() {
 }
 
 #[test]
+fn custom_utilities_and_nested_aliases_validate_variant_prefixes() {
+    let mut extensions = extensions();
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("nested-brand", "brand-red"))
+        .expect("nested utility alias");
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("color-card", "p-2 brand-red"))
+        .expect("ordered utility alias");
+
+    for (source, kind) in [
+        ("p-1 unknown:brand-red", StyleValueCompileErrorKind::InvalidVariant),
+        ("p-1 placeholder:brand-red", StyleValueCompileErrorKind::UnsupportedProperty),
+        ("p-1 unknown:nested-brand", StyleValueCompileErrorKind::InvalidVariant),
+        ("p-1 placeholder:nested-brand", StyleValueCompileErrorKind::UnsupportedProperty),
+    ] {
+        let parsed = sytui_engine::tokenize_utility_list(source).expect("source token");
+        let prefix_span = parsed.tokens()[1].prefixes()[0].span();
+        let error = compile_style_source_with_extensions(catalog(), &extensions, source)
+            .expect_err("invalid custom utility prefix");
+        assert_eq!(error.kind(), kind, "{source}");
+        assert_eq!(error.span(), prefix_span, "{source}");
+    }
+
+    let source = "touch:color-card";
+    let parsed = sytui_engine::tokenize_utility_list(source).expect("source token");
+    let prefix_span = parsed.tokens()[0].prefixes()[0].span();
+    let compilation = compile_style_source_with_extensions(catalog(), &extensions, source)
+        .expect("valid custom prefix on alias");
+    assert_eq!(compilation.len(), 2);
+    assert_eq!(
+        compilation.declarations()[0].value().static_value(),
+        Some(&StyleValue::Length(sytui_engine::LayoutLength::fixed(2)))
+    );
+    assert_eq!(
+        compilation.declarations()[1].value().static_value(),
+        Some(&StyleValue::Color(sytui_engine::PaintColor::rgb(128, 0, 0)))
+    );
+    assert!(
+        compilation
+            .declarations()
+            .iter()
+            .all(|declaration| declaration.provenance().prefixes() == [prefix_span])
+    );
+}
+
+#[test]
+fn nested_alias_variant_errors_point_to_the_original_alias_token() {
+    let mut extensions = extensions();
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("bad-prefixed-brand", "unknown:brand-red"))
+        .expect("invalid-prefix alias");
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("nested-bad-brand", "bad-prefixed-brand"))
+        .expect("nested alias");
+
+    let source = "p-1 nested-bad-brand";
+    let parsed = sytui_engine::tokenize_utility_list(source).expect("source token");
+    let alias_span = parsed.tokens()[1].span();
+    let error = compile_style_source_with_extensions(catalog(), &extensions, source)
+        .expect_err("nested alias contains invalid prefix");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant);
+    assert_eq!(error.span(), alias_span);
+}
+
+#[test]
 fn inactive_or_unsupported_variants_still_validate_their_body() {
     let initial_extensions = extensions();
     let invalid_body =
