@@ -197,6 +197,21 @@ impl Default for DisposalGate {
 }
 
 impl DisposalGate {
+    /// Hold the admission gate while a synchronous operation mutates session-owned state.
+    ///
+    /// The guard serializes the operation with the transition from `Open` to `Closing`.
+    #[cfg(feature = "napi")]
+    pub(crate) fn lock_open(&self) -> BindingResult<std::sync::MutexGuard<'_, DisposalState>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
+        if !matches!(state.phase, DisposalPhase::Open) {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state)
+    }
+
     pub(crate) fn run<F>(&self, cleanup: F) -> BindingResult<()>
     where
         F: FnOnce() -> BindingResult<()>,
