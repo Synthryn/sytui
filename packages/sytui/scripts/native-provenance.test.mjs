@@ -896,10 +896,7 @@ function assertAggregateProvenanceMutations({
   alternateCell.build.target = alternateConfigCell.target;
   alternateCell.build.linker = fixtureWindowsLinker(provenanceSchema, alternateConfigCell.target);
   alternateCell.build.toolchain = provenanceSchema.producerToolchains[alternateConfigCell.target];
-  alternateCell.build.cargoArgs = [
-    ...singleCell.build.cargoArgs.slice(0, -1),
-    alternateConfigCell.target,
-  ];
+  alternateCell.build.cargoArgs = [...provenanceSchema.build.cargoArgs, alternateConfigCell.target];
   alternateCell.input.artifact.path = alternateConfigCell.artifact;
   alternateCell.input.artifact.sha256 = alternateCell.artifact.sha256;
   alternateCell.input.attestation.path = alternateConfigCell.attestation;
@@ -1002,7 +999,7 @@ function assertAggregateProvenanceMutations({
   }
 }
 
-test("native artifact attestation rejects altered bytes and notice text before packing", () => {
+test("native artifact attestation binds Cargo jobs and rejects altered bytes and notice text", () => {
   const fixture = createCommittedSourceFixture("sytui-provenance-attestation-fixture");
   const fixtureHostRoot = join(fixture, "packages/sytui-host-node");
   const nativeDistRoot = join(fixtureHostRoot, "dist/native");
@@ -1035,7 +1032,7 @@ test("native artifact attestation rejects altered bytes and notice text before p
       incremental: false,
       target: target.triple,
       cargoPackage: "sytui-napi",
-      cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple],
+      cargoArgs: [...provenanceSchema.build.cargoArgs, target.triple, "--jobs", "1"],
       cargo: { ...provenanceSchema.build.cargo },
       toolchain: pinnedReleaseToolchainIdentity(fixture, target.triple),
       linker: fixtureWindowsLinker(provenanceSchema, target.triple),
