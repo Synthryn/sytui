@@ -128,6 +128,34 @@ assert.equal(typeof host.createNativeOrchestrator, "function");
 const sessions = [host.createNativeSession({ headless: true }), binding.create({ headless: true })];
 for (const session of sessions) {
   assert.equal(session.isDisposed(), false);
+  const observation = session.terminalObservation();
+  assert.deepEqual(Object.keys(observation).sort(), [
+    "route",
+    "columns",
+    "rows",
+    "colorDepth",
+    "inputIsTerminal",
+    "outputIsTerminal",
+    "headless",
+    "hostRoute",
+    "hostRouteGeneration",
+    "hostRouteEpoch",
+    "nativeSessionGeneration",
+    "nativeRouteGeneration",
+    "resizeGeneration",
+  ].sort());
+  assert.equal(observation.headless, true);
+  assert.equal(observation.colorDepth, null);
+  assert.equal(observation.inputIsTerminal, false);
+  assert.equal(observation.outputIsTerminal, false);
+  assert.equal(observation.hostRoute, null);
+  assert.equal(observation.hostRouteGeneration, null);
+  assert.equal(observation.hostRouteEpoch, null);
+  assert.match(observation.nativeSessionGeneration, /^(0|[1-9]\d{0,19})$/u);
+  assert.ok(BigInt(observation.nativeSessionGeneration) <= 18_446_744_073_709_551_615n);
+  assert.equal(typeof observation.nativeRouteGeneration, "string");
+  assert.ok(observation.nativeRouteGeneration.length > 0);
+  assert.equal(observation.resizeGeneration, "0");
   session.dispose();
   assert.equal(session.isDisposed(), true);
   session.dispose();

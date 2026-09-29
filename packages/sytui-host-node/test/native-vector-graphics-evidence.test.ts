@@ -246,22 +246,25 @@ describe("native terminal observation adapter", () => {
 
   it("preserves unknown headless observations", () => {
     const observation = Object.freeze({
-      ...terminalObservation,
       route: "headless",
-      colorDepth: null,
+      columns: 80,
+      rows: 24,
       inputIsTerminal: false,
       outputIsTerminal: false,
       headless: true,
-      hostRoute: null,
-      hostRouteGeneration: null,
-      hostRouteEpoch: null,
       nativeSessionGeneration: "0",
-      nativeRouteGeneration: "unknown",
+      nativeRouteGeneration: "0",
       resizeGeneration: "0",
     });
     const session = loadedSession({ terminalObservation: () => observation });
 
-    expect(session.terminalObservation?.()).toEqual(observation);
+    expect(session.terminalObservation?.()).toEqual({
+      ...observation,
+      colorDepth: null,
+      hostRoute: null,
+      hostRouteGeneration: null,
+      hostRouteEpoch: null,
+    });
   });
 
   it("rejects malformed route stamps and noncanonical generation integers", () => {

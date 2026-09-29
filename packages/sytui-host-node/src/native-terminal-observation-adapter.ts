@@ -16,28 +16,29 @@ export function nativeTerminalObservation(
   invalidArtifact: NativeArtifactFailure,
 ): NativeTerminalObservation | null {
   if (value === null) return null;
-  const keys = [
+  if (!isNativeRecord(value)) {
+    throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
+  }
+  const requiredKeys = [
     "route",
     "columns",
     "rows",
-    "colorDepth",
     "inputIsTerminal",
     "outputIsTerminal",
     "headless",
-    "hostRoute",
-    "hostRouteGeneration",
-    "hostRouteEpoch",
     "nativeSessionGeneration",
     "nativeRouteGeneration",
     "resizeGeneration",
   ];
-  if (!isNativeRecord(value) || !hasExactOwnDataProperties(value, keys)) {
+  const nullableKeys = ["colorDepth", "hostRoute", "hostRouteGeneration", "hostRouteEpoch"];
+  const keys = [...requiredKeys, ...nullableKeys.filter((key) => Object.hasOwn(value, key))];
+  if (!hasExactOwnDataProperties(value, keys)) {
     throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
   }
   const route = value.route;
   const columns = value.columns;
   const rows = value.rows;
-  const colorDepth = value.colorDepth;
+  const colorDepth = value.colorDepth ?? null;
   const inputIsTerminal = value.inputIsTerminal;
   const outputIsTerminal = value.outputIsTerminal;
   const headless = value.headless;
@@ -47,7 +48,7 @@ export function nativeTerminalObservation(
   const nativeSessionGeneration = value.nativeSessionGeneration;
   const nativeRouteGeneration = value.nativeRouteGeneration;
   const resizeGeneration = value.resizeGeneration;
-  const hostRouteStamp = [hostRoute, hostRouteGeneration, hostRouteEpoch] as const;
+  const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
     typeof route !== "string" ||
     route.length === 0 ||
@@ -61,7 +62,7 @@ export function nativeTerminalObservation(
     typeof inputIsTerminal !== "boolean" ||
     typeof outputIsTerminal !== "boolean" ||
     typeof headless !== "boolean" ||
-    !isNativeHostRouteStamp(hostRouteStamp) ||
+    hostRouteStamp === null ||
     !isCanonicalUint64(nativeSessionGeneration) ||
     !isNativeField(nativeRouteGeneration) ||
     !isCanonicalUint64(resizeGeneration)
@@ -107,13 +108,17 @@ function isNativeField(value: unknown): value is string {
   return true;
 }
 
-function isNativeHostRouteStamp(
+function normalizeHostRouteStamp(
   value: readonly [unknown, unknown, unknown],
-): value is readonly [string | null, string | null, string | null] {
-  return (
-    (value[0] === null && value[1] === null && value[2] === null) ||
-    (isNativeField(value[0]) && isNativeField(value[1]) && isNativeField(value[2]))
-  );
+): readonly [string | null, string | null, string | null] | null {
+  const [route, generation, epoch] = value;
+  if ([route, generation, epoch].every((field) => field === null || field === undefined)) {
+    return [null, null, null];
+  }
+  if (isNativeField(route) && isNativeField(generation) && isNativeField(epoch)) {
+    return [route, generation, epoch];
+  }
+  return null;
 }
 
 function isCanonicalUint64(value: unknown): value is string {
