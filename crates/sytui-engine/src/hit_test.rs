@@ -380,20 +380,42 @@ impl HitTestIndex {
     ///
     /// # Errors
     ///
-    /// Returns an error when a region is duplicated, absent, or invalid.
+    /// Returns an error when the replacement exceeds the region bound, a
+    /// region is duplicated or absent, or a mask is invalid.
     pub fn replace_rounded_masks(
         &mut self,
         masks: &[(usize, crate::CrossPlaneClipMask)],
     ) -> EngineResult<bool> {
-        let mut by_region = BTreeMap::new();
+        if masks.len() > self.max_regions {
+            return Err(EngineError::invalid_input(format!(
+                "rounded hit mask limit exceeded: at most {} replacements",
+                self.max_regions
+            )));
+        }
+
+        let mut by_region = Vec::with_capacity(masks.len());
         for (index, mask) in masks {
-            if by_region.insert(*index, mask).is_some() {
-                return Err(EngineError::invalid_input("rounded hit mask regions must be unique"));
-            }
+            by_region.push((*index, mask));
         }
         if by_region.is_empty() {
             return Ok(true);
         }
+
+        by_region.sort_unstable_by_key(|(index, _)| *index);
+        if by_region.windows(2).any(|pair| pair[0].0 == pair[1].0) {
+            return Err(EngineError::invalid_input("rounded hit mask regions must be unique"));
+        }
+        if by_region.iter().any(|(index, _)| *index >= self.regions.len()) {
+            return Err(EngineError::invalid_input(
+                "rounded hit mask region is absent from the retained index",
+            ));
+        }
+        for (_, mask) in &by_region {
+            mask.bounds().validate().map_err(|error| {
+                EngineError::invalid_input(format!("rounded hit mask is invalid: {error}"))
+            })?;
+        }
+
         let mut regions = self.regions.clone();
         for (index, mask) in by_region {
             let Some(region) = regions.get_mut(index) else {
@@ -403,7 +425,9 @@ impl HitTestIndex {
             };
             region.rounded_mask = Some(mask.clone());
         }
-        self.replace(&regions)
+        self.regions = regions;
+        self.prune_captures();
+        Ok(true)
     }
 
     /// Returns the active modal scope, if a modal surface gates background UI.
