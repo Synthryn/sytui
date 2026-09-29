@@ -6,6 +6,7 @@ import {
   type CommandInput,
   type CommandInvocation,
   type InteractionResult,
+  type KeyBinding,
   type KeyStroke,
   type PointerEventMetadata,
   type StoredCommand,
@@ -19,6 +20,61 @@ export interface CommandLegendEntry {
   readonly disabled: boolean;
 }
 
+function freezeKeyStrokes(strokes: readonly KeyStroke[]): readonly KeyStroke[] {
+  return Object.freeze(
+    strokes.map((stroke) =>
+      Object.freeze({
+        ...stroke,
+        ...(stroke.modifiers === undefined
+          ? {}
+          : { modifiers: Object.freeze([...stroke.modifiers]) }),
+      }),
+    ),
+  );
+}
+
+function freezeKeyBinding(binding: KeyBinding): KeyBinding {
+  return Object.freeze({
+    ...binding,
+    ...(binding.keys === undefined ? {} : { keys: freezeKeyStrokes(binding.keys) }),
+    ...(binding.sequence === undefined ? {} : { sequence: freezeKeyStrokes(binding.sequence) }),
+  });
+}
+
+export function snapshotCommandDefinition(definition: CommandDefinition): CommandDefinition {
+  return Object.freeze({
+    ...definition,
+    ...(definition.argumentSchema === undefined
+      ? {}
+      : {
+          argumentSchema: Object.freeze({
+            fields: Object.freeze(
+              definition.argumentSchema.fields.map((field) =>
+                Object.freeze({
+                  ...field,
+                  ...(field.enumValues === undefined
+                    ? {}
+                    : { enumValues: Object.freeze([...field.enumValues]) }),
+                }),
+              ),
+            ),
+          }),
+        }),
+    ...(definition.keyboardRoutes === undefined
+      ? {}
+      : {
+          keyboardRoutes: Object.freeze(definition.keyboardRoutes.map(freezeKeyBinding)),
+        }),
+    ...(definition.pointerRoutes === undefined
+      ? {}
+      : {
+          pointerRoutes: Object.freeze(
+            definition.pointerRoutes.map((binding) => Object.freeze({ ...binding })),
+          ),
+        }),
+  });
+}
+
 export function freezeStoredCommand(
   definition: CommandDefinition,
   keyboard: string[],
@@ -26,23 +82,7 @@ export function freezeStoredCommand(
   pointer: string[],
 ): StoredCommand {
   return Object.freeze({
-    definition: Object.freeze({
-      ...definition,
-      ...(definition.keyboardRoutes === undefined
-        ? {}
-        : {
-            keyboardRoutes: Object.freeze(
-              definition.keyboardRoutes.map((binding) => Object.freeze({ ...binding })),
-            ),
-          }),
-      ...(definition.pointerRoutes === undefined
-        ? {}
-        : {
-            pointerRoutes: Object.freeze(
-              definition.pointerRoutes.map((binding) => Object.freeze({ ...binding })),
-            ),
-          }),
-    }),
+    definition: snapshotCommandDefinition(definition),
     keyboard: Object.freeze(keyboard),
     keyboardSequences: Object.freeze(keyboardSequences.map((sequence) => Object.freeze(sequence))),
     pointer: Object.freeze(pointer),

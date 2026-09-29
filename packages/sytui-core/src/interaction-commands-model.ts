@@ -24,6 +24,7 @@ import {
 import {
   createCommandLegend,
   freezeStoredCommand,
+  snapshotCommandDefinition,
   type CommandLegendEntry,
 } from "./interaction-commands-serialization.ts";
 
@@ -203,7 +204,8 @@ export class CommandRegistryModel {
   }
 
   get(commandId: string): CommandDefinition | undefined {
-    return this.#commands.get(commandId)?.definition;
+    const definition = this.#commands.get(commandId)?.definition;
+    return definition === undefined ? undefined : snapshotCommandDefinition(definition);
   }
 
   list(): readonly CommandDefinition[] {
@@ -219,7 +221,7 @@ export class CommandRegistryModel {
       }
       definitions.splice(index, 0, stored.definition);
     }
-    return Object.freeze(definitions);
+    return Object.freeze(definitions.map(snapshotCommandDefinition));
   }
 
   legend(): readonly CommandLegendEntry[] {
