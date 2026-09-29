@@ -12,6 +12,7 @@ import {
   ProcessView,
   PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
 } from "../src/process-view.ts";
+import { normalizeOutput } from "../src/process-view-validation.ts";
 import { LogViewer, LogViewerController } from "../src/log-viewer.ts";
 import { renderNative, semanticRole } from "./helpers.ts";
 
@@ -309,6 +310,22 @@ describe("ProcessView", () => {
 
     expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
     expect(textOf(view)).not.toContain("�");
+  });
+
+  it("drops orphaned UTF-8 continuations at the retained-history boundary", () => {
+    const output: ProcessSessionOutputChunk[] = Array.from(
+      { length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS + 1 },
+      () => ({ generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x78]) }),
+    );
+    output[0] = { generation: 1n, stream: "stdout", bytes: new Uint8Array([0xf0]) };
+    output[1] = { generation: 1n, stream: "stdout", bytes: new Uint8Array([0x9f]) };
+    const normalized = normalizeOutput(output);
+
+    expect(normalized.omitted).toBe(true);
+    expect(normalized.entries).toHaveLength(MAX_PROCESS_VIEW_OUTPUT_CHUNKS - 1);
+    expect(normalized.entries[0]?.message).toBe("x");
+    expect(normalized.entries.some((entry) => entry.message?.includes("�"))).toBe(false);
+    expect(normalized.entries.at(-1)?.message).toBe("x");
   });
 
   it("drops split continuation prefixes at a byte-limit boundary", () => {

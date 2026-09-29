@@ -140,6 +140,7 @@ function normalizeOutputItems(
     const chunk = item.item.chunk;
     if (chunk === undefined || item.bytes === undefined) continue;
     const streamKey = `${chunk.generation.toString(10)}:${chunk.stream}`;
+    markOmittedStream(omittedStreams, streamKey, omittedPrefix);
     if (item.omittedPrefix || (omittedStreams.has(streamKey) && !decoders.has(streamKey)))
       discardingStreams.add(streamKey);
     const discarding = discardingStreams.has(streamKey);
@@ -199,6 +200,10 @@ function outputChunkEntry(
     level: chunk.stream === "stderr" ? "error" : "info",
     stream: chunk.stream,
   };
+}
+
+function markOmittedStream(streams: Set<string>, key: string, prefixOmitted: boolean): void {
+  if (prefixOmitted) streams.add(key);
 }
 
 function isOutputChunk(value: ProcessViewOutput): value is ProcessSessionOutputChunk {
