@@ -27,8 +27,8 @@ use crate::{
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
     LayoutOverlay, LayoutRequest, LayoutResult, LayoutScrollIntent, LayoutViewport,
     LayoutVisibleChildAnchor, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
-    PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache, RenderCacheKey,
-    RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
+    NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
+    RenderCacheKey, RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
     StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext, StyleProgram,
     StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
 };

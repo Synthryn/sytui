@@ -3,7 +3,7 @@
 use std::collections::BTreeSet;
 use std::sync::{Arc, Mutex};
 
-use sytui_engine::{Engine, NodeKind};
+use sytui_engine::{Engine, NodeKind, NodeSnapshotRef};
 use sytui_frontend::DispatchOutcome;
 use sytui_protocol::{
     BoundedText, EventSequence, HostHandle, SemanticRole, semantic_property_bool,
@@ -50,13 +50,11 @@ pub(super) fn authority_snapshot(
     context: &CommitContext,
     focused_node: Option<HostHandle>,
 ) -> BindingResult<NativeAuthoritySnapshot> {
+    let semantic_handles = preflight_authority_snapshot(engine, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES)?;
     let mut handles = Vec::new();
     for root in engine.roots() {
         collect_scene_handles(engine, root, &mut handles)?;
     }
-    let semantic_handles = semantic_scene_handles(engine, &handles)?;
-    let projected_text_bytes = projected_authority_snapshot_text_bytes(engine, &handles)?;
-    ensure_authority_snapshot_text_budget(projected_text_bytes)?;
     let root_id = engine.roots().first().map(|root| root.node().get().to_string());
     let mut nodes = Vec::with_capacity(handles.len());
     let mut classes = Vec::new();
@@ -133,7 +131,10 @@ pub(super) fn authority_snapshot(
         input: None,
         events: Vec::new(),
     };
-    ensure_authority_snapshot_text_budget(authority_snapshot_text_bytes(&snapshot)?)?;
+    ensure_authority_snapshot_text_budget(
+        authority_snapshot_text_bytes(&snapshot)?,
+        MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES,
+    )?;
     Ok(snapshot)
 }
 
@@ -145,6 +146,9 @@ pub(super) fn authority_snapshot_text_bytes(
         if let Some(text) = node.text.as_ref() {
             add_snapshot_text(&mut total, text)?;
         }
+    }
+    for class in &snapshot.style.classes {
+        add_snapshot_text(&mut total, class)?;
     }
     for node in &snapshot.semantic_snapshot.nodes {
         add_optional_snapshot_text(&mut total, node.description.as_ref())?;
@@ -174,76 +178,93 @@ fn add_optional_snapshot_text(total: &mut usize, value: Option<&String>) -> Bind
     Ok(())
 }
 
-fn ensure_authority_snapshot_text_budget(bytes: usize) -> BindingResult<()> {
-    if bytes > MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES {
+fn ensure_authority_snapshot_text_budget(bytes: usize, maximum_bytes: usize) -> BindingResult<()> {
+    if bytes > maximum_bytes {
         return Err(BindingError::invalid_state(format!(
-            "native authority snapshot text exceeds resident byte limit ({bytes} > {MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES})"
+            "native authority snapshot text exceeds resident byte limit ({bytes} > {maximum_bytes})"
         )));
     }
     Ok(())
 }
 
-fn semantic_scene_handles(engine: &Engine, handles: &[HostHandle]) -> BindingResult<BTreeSet<u64>> {
+fn preflight_authority_snapshot(
+    engine: &Engine,
+    maximum_bytes: usize,
+) -> BindingResult<BTreeSet<u64>> {
+    let mut total = 0;
     let mut semantic_handles = BTreeSet::new();
-    for handle in handles {
-        let node = engine.node(*handle).map_err(|error| {
-            BindingError::internal(format!("native semantic node failed: {error}"))
+    let mut failure = None;
+    engine
+        .visit_scene(|node| {
+            match projected_node_text_bytes(node, &mut total, &mut semantic_handles, maximum_bytes)
+            {
+                Ok(()) => true,
+                Err(error) => {
+                    failure = Some(error);
+                    false
+                }
+            }
+        })
+        .map_err(|error| {
+            BindingError::internal(format!("native scene text preflight failed: {error}"))
         })?;
-        if semantic_role_ref(node.properties()).is_some() {
-            semantic_handles.insert(handle.node().get());
-        }
+    if let Some(error) = failure {
+        return Err(error);
     }
     Ok(semantic_handles)
 }
 
-fn projected_authority_snapshot_text_bytes(
-    engine: &Engine,
-    handles: &[HostHandle],
-) -> BindingResult<usize> {
-    let mut total = 0;
-    for handle in handles {
-        let node = engine.node(*handle).map_err(|error| {
-            BindingError::internal(format!("native scene snapshot failed: {error}"))
-        })?;
-        if let Some(text) = node.text() {
-            add_snapshot_text_len(&mut total, text)?;
-        }
-        let Some(role) = semantic_role_ref(node.properties()) else { continue };
-        let text = node.text().unwrap_or_default();
-        let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
-        let explicit_name =
-            semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
-        let name = if redacted {
-            explicit_name.unwrap_or_else(|| role.as_str())
-        } else {
-            explicit_name
-                .or_else(|| (!text.is_empty()).then_some(text))
-                .unwrap_or_else(|| role.as_str())
-        };
-        add_snapshot_text_len(&mut total, name)?;
-        if let Some(description) =
-            semantic_property_text_ref(node.properties(), &["semanticDescription", "description"])
-                .filter(|_| !redacted)
-        {
-            add_snapshot_text_len(&mut total, description)?;
-        }
-        let value = semantic_property_text_ref(node.properties(), &["semanticValue", "value"])
-            .filter(|_| !redacted);
-        if let Some(value) = value {
-            add_snapshot_text_len(&mut total, value)?;
-        }
-        if !redacted {
-            add_snapshot_text_len(&mut total, value.unwrap_or(name))?;
-        }
+fn projected_node_text_bytes(
+    node: NodeSnapshotRef<'_>,
+    total: &mut usize,
+    semantic_handles: &mut BTreeSet<u64>,
+    maximum_bytes: usize,
+) -> BindingResult<()> {
+    for class in node.class_source().split_whitespace() {
+        add_snapshot_text_len(total, class, maximum_bytes)?;
     }
-    Ok(total)
+    if let Some(text) = node.text() {
+        add_snapshot_text_len(total, text, maximum_bytes)?;
+    }
+    let Some(role) = semantic_role_ref(node.properties()) else { return Ok(()) };
+    semantic_handles.insert(node.handle().node().get());
+    let text = node.text().unwrap_or_default();
+    let redacted = semantic_property_bool(node.properties(), "semanticSensitive");
+    let explicit_name = semantic_property_text_ref(node.properties(), &["semanticName", "label"]);
+    let name = if redacted {
+        explicit_name.unwrap_or_else(|| role.as_str())
+    } else {
+        explicit_name
+            .or_else(|| (!text.is_empty()).then_some(text))
+            .unwrap_or_else(|| role.as_str())
+    };
+    add_snapshot_text_len(total, name, maximum_bytes)?;
+    if let Some(description) =
+        semantic_property_text_ref(node.properties(), &["semanticDescription", "description"])
+            .filter(|_| !redacted)
+    {
+        add_snapshot_text_len(total, description, maximum_bytes)?;
+    }
+    let value = semantic_property_text_ref(node.properties(), &["semanticValue", "value"])
+        .filter(|_| !redacted);
+    if let Some(value) = value {
+        add_snapshot_text_len(total, value, maximum_bytes)?;
+    }
+    if !redacted {
+        add_snapshot_text_len(total, value.unwrap_or(name), maximum_bytes)?;
+    }
+    Ok(())
 }
 
-fn add_snapshot_text_len(total: &mut usize, value: &str) -> BindingResult<()> {
+fn add_snapshot_text_len(
+    total: &mut usize,
+    value: &str,
+    maximum_bytes: usize,
+) -> BindingResult<()> {
     *total = total.checked_add(value.len()).ok_or_else(|| {
         BindingError::internal("native authority snapshot text accounting overflowed")
     })?;
-    Ok(())
+    ensure_authority_snapshot_text_budget(*total, maximum_bytes)
 }
 
 fn semantic_property_text_ref<'a>(
@@ -629,6 +650,7 @@ mod tests {
                     name: bounded_text("overflow"),
                     value: PropertyValue::Text(bounded_text("hidden")),
                 },
+                Mutation::SetStyleClasses { handle: clipped, source: bounded_text("p-1 p-1") },
                 Mutation::Append { parent: root, child: clipped },
             ],
             1,
@@ -655,12 +677,46 @@ mod tests {
         engine
     }
 
+    fn class_heavy_scene(class_nodes: usize) -> Engine {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        apply(&mut engine, vec![Mutation::CreateRoot { handle: root }], 1);
+
+        let source = std::iter::repeat_n("p-1", 256).collect::<Vec<_>>().join(" ");
+        let classes = bounded_text(&source);
+        let ids = (2..2 + class_nodes as u64).collect::<Vec<_>>();
+        for (batch_index, chunk) in ids.chunks(24).enumerate() {
+            let mut operations = Vec::with_capacity(chunk.len() * 3);
+            for id in chunk {
+                let child = handle(*id);
+                operations.extend([
+                    Mutation::CreateView { handle: child, parent: root },
+                    Mutation::SetStyleClasses { handle: child, source: classes.clone() },
+                    Mutation::Append { parent: root, child },
+                ]);
+            }
+            apply(&mut engine, operations, batch_index as u64 + 2);
+        }
+        engine
+    }
+
     #[test]
     fn aggregate_clipped_text_is_rejected_before_snapshot_construction() {
         let engine = clipped_scene(22);
 
         let error = authority_snapshot(&engine, 3, &CommitContext::default(), None)
             .expect_err("aggregate snapshot text exceeds its budget");
+
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert!(error.message().contains("native authority snapshot text exceeds"));
+    }
+
+    #[test]
+    fn repeated_class_tokens_are_charged_per_retained_occurrence() {
+        let engine = class_heavy_scene(2);
+
+        let error = preflight_authority_snapshot(&engine, 1_000)
+            .expect_err("repeated class strings exceed the snapshot budget");
 
         assert_eq!(error.kind(), BindingErrorKind::InvalidState);
         assert!(error.message().contains("native authority snapshot text exceeds"));
@@ -674,7 +730,8 @@ mod tests {
             .expect("bounded snapshot");
         let text_bytes = authority_snapshot_text_bytes(&snapshot).expect("text accounting");
 
-        assert_eq!(text_bytes, MAX_TEXT_BYTES as usize * 3);
+        assert_eq!(text_bytes, MAX_TEXT_BYTES as usize * 3 + 6);
+        assert_eq!(snapshot.style.classes, ["p-1", "p-1"]);
         assert!(text_bytes <= MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES);
     }
 }
