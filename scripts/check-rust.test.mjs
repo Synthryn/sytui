@@ -1,6 +1,9 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runRustChecks } from "./check-rust.mjs";
+import * as lineBreakTableTests from "./generate-linebreak-tables.test.mjs";
+
+void lineBreakTableTests;
 
 void test("runs the locked Rust gate without shell quoting on Windows and POSIX", () => {
   for (const [platform, command] of [
