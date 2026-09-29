@@ -6,7 +6,7 @@
 
 Input component.
 
-- **Catalogue revision:** `0.38`
+- **Catalogue revision:** `0.39`
 - **Group:** `forms`
 
 ## Aliases
