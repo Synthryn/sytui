@@ -102,6 +102,25 @@ fn custom_utilities_and_nested_aliases_validate_variant_prefixes() {
 }
 
 #[test]
+fn nested_alias_variant_errors_point_to_the_original_alias_token() {
+    let mut extensions = extensions();
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("bad-prefixed-brand", "unknown:brand-red"))
+        .expect("invalid-prefix alias");
+    extensions
+        .register_utility(StyleUtilityDefinition::alias("nested-bad-brand", "bad-prefixed-brand"))
+        .expect("nested alias");
+
+    let source = "p-1 nested-bad-brand";
+    let parsed = sytui_engine::tokenize_utility_list(source).expect("source token");
+    let alias_span = parsed.tokens()[1].span();
+    let error = compile_style_source_with_extensions(catalog(), &extensions, source)
+        .expect_err("nested alias contains invalid prefix");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant);
+    assert_eq!(error.span(), alias_span);
+}
+
+#[test]
 fn inactive_or_unsupported_variants_still_validate_their_body() {
     let initial_extensions = extensions();
     let invalid_body =

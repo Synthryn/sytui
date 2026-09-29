@@ -1,7 +1,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{
-    ParsedUtilityList, StyleCatalog, StyleCatalogEntry, StyleExtensionIdentity,
+    ByteSpan, ParsedUtilityList, StyleCatalog, StyleCatalogEntry, StyleExtensionIdentity,
     StyleExtensionRegistry, StylePropertyId, UtilityToken,
 };
 
@@ -89,7 +89,8 @@ impl<'a> StyleValueCompiler<'a> {
         self.validate_extensions(token.body_span())?;
         let slot_start = self.slots.len();
         let mut declarations = Vec::new();
-        let result = self.compile_token_expanded(token, &mut Vec::new(), &mut declarations, false);
+        let result =
+            self.compile_token_expanded(token, &mut Vec::new(), None, &mut declarations, false);
         let result = result.and_then(|()| {
             if declarations.len() == 1 {
                 Ok(declarations.remove(0))
@@ -144,7 +145,8 @@ impl<'a> StyleValueCompiler<'a> {
             }
             let declaration_start = declarations.len();
             let token_slot_start = self.slots.len();
-            match self.compile_token_expanded(token, &mut Vec::new(), &mut declarations, true) {
+            match self.compile_token_expanded(token, &mut Vec::new(), None, &mut declarations, true)
+            {
                 Ok(()) => {}
                 Err(error) => {
                     self.slots.truncate(slot_start);
@@ -198,6 +200,7 @@ impl<'a> StyleValueCompiler<'a> {
         &mut self,
         token: &UtilityToken,
         stack: &mut Vec<String>,
+        alias_origin_span: Option<ByteSpan>,
         declarations: &mut Vec<CompiledStyleDeclaration>,
         // Single-token callers retain their one-declaration API; list
         // compilation expands uniform borders for cascade consumers.
@@ -209,7 +212,7 @@ impl<'a> StyleValueCompiler<'a> {
                 .resolve_utility(self.catalog, &body)
                 .map_err(|error| extension_error(&error, token.body_span(), None, &body))?
             {
-                self.validate_variants(token)?;
+                self.validate_variants(token, alias_origin_span)?;
                 if let Some(expansion) = resolved.expansion {
                     if stack.len() >= crate::MAX_STYLE_EXTENSION_RECURSION
                         || stack.iter().any(|item| item == &body)
@@ -222,6 +225,8 @@ impl<'a> StyleValueCompiler<'a> {
                             "custom utility alias graph contains a cycle",
                         ));
                     }
+                    // Synthetic expansion variants report at the source alias.
+                    let alias_origin_span = alias_origin_span.unwrap_or(token.span());
                     stack.push(body);
                     let parsed = crate::tokenize_utility_list(&expansion).map_err(|error| {
                         compile_error(
@@ -246,6 +251,7 @@ impl<'a> StyleValueCompiler<'a> {
                         self.compile_token_expanded(
                             &child,
                             stack,
+                            Some(alias_origin_span),
                             declarations,
                             expand_uniform_border_width,
                         )?;
@@ -281,7 +287,7 @@ impl<'a> StyleValueCompiler<'a> {
                 return Ok(());
             }
         }
-        self.validate_variants(token)?;
+        self.validate_variants(token, alias_origin_span)?;
         if let Some(property) = unsupported_utility_property(&body) {
             return Err(compile_error(
                 StyleValueCompileErrorKind::UnsupportedProperty,
@@ -391,7 +397,7 @@ impl<'a> StyleValueCompiler<'a> {
             };
             compile_error(kind, token.body_span(), None, &body, detail)
         })?;
-        self.validate_variants(token)?;
+        self.validate_variants(token, alias_origin_span)?;
         self.push_property_declarations(
             token,
             spec.property,
