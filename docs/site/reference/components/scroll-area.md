@@ -6,7 +6,7 @@
 
 Give oversized content a viewport with independent horizontal and vertical offsets.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -65,10 +65,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ScrollArea />
-```
-
-Props:
-
-```json
-{}
 ```

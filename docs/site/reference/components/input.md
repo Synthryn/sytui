@@ -6,7 +6,7 @@
 
 Collect short or multiline text with a visible cursor, selection, and optional validation feedback.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -93,21 +93,4 @@ const inputExample = [
     value="release"
   />,
 ];
-```
-
-Props:
-
-```json
-{
-  "className": "bg-surface border-border",
-  "controller": "TextInputController",
-  "label": "search query",
-  "partStyles": {
-    "input": {
-      "className": "focus:underline"
-    }
-  },
-  "placeholder": "Search builds",
-  "value": "release"
-}
 ```

@@ -6,7 +6,7 @@
 
 Announce a brief status update without interrupting the current task.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -83,10 +83,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Toast />
-```
-
-Props:
-
-```json
-{}
 ```

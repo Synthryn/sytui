@@ -6,7 +6,7 @@
 
 Arrange shared navigation or actions across the top of an application view.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -60,10 +60,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Navbar />
-```
-
-Props:
-
-```json
-{}
 ```

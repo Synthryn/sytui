@@ -6,7 +6,7 @@
 
 Render Markdown as terminal content, including incrementally arriving source when needed.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -97,10 +97,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Markdown />
-```
-
-Props:
-
-```json
-{}
 ```

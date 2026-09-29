@@ -6,7 +6,7 @@
 
 Search or enter a value while choosing from matching options, including asynchronous results.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -99,13 +99,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Combobox items={[]} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "items": [],
-  "columns": 80
-}
 ```

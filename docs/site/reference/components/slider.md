@@ -6,7 +6,7 @@
 
 Choose a numeric value along a bounded range using keyboard-friendly increments.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -86,10 +86,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Slider />
-```
-
-Props:
-
-```json
-{}
 ```

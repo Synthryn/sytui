@@ -6,7 +6,7 @@
 
 Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -85,13 +85,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <LogViewer entries={[]} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "entries": [],
-  "columns": 80
-}
 ```

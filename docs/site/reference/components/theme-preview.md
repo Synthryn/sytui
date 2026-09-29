@@ -6,7 +6,7 @@
 
 Preview a theme against the active terminal environment before choosing it.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -63,18 +63,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 <ThemePreview
   theme={{ id: "example", mode: "dark", colorDepth: "ansi16", tokens: {}, glyphs: {} }}
 />
-```
-
-Props:
-
-```json
-{
-  "theme": {
-    "id": "example",
-    "mode": "dark",
-    "colorDepth": "ansi16",
-    "tokens": {},
-    "glyphs": {}
-  }
-}
 ```

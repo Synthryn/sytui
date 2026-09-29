@@ -6,7 +6,7 @@
 
 Render styled text runs while retaining selection and search highlighting.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -70,16 +70,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <RichText runs={[{ text: "Example" }]} />
-```
-
-Props:
-
-```json
-{
-  "runs": [
-    {
-      "text": "Example"
-    }
-  ]
-}
 ```

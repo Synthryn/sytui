@@ -6,7 +6,7 @@
 
 Let users independently turn an option on, off, or into an indeterminate state.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -72,10 +72,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Checkbox />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -6,7 +6,7 @@
 
 Group related controls as one form with a shared accessible label.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -67,10 +67,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Form />
-```
-
-Props:
-
-```json
-{}
 ```

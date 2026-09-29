@@ -6,7 +6,7 @@
 
 Show a media resource within terminal-cell bounds while preserving a useful text fallback.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -83,19 +83,6 @@ See the [Media source and lease handoff cookbook](../../guides/opentui-migration
 <Media alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />
 ```
 
-Props:
-
-```json
-{
-  "alt": "Build preview",
-  "bounds": {
-    "columns": 8,
-    "rows": 3
-  },
-  "fallback": "No preview"
-}
-```
-
 ### Loading preview
 
 ```tsx
@@ -107,20 +94,6 @@ Props:
 />
 ```
 
-Props:
-
-```json
-{
-  "alt": "Build preview",
-  "bounds": {
-    "columns": 8,
-    "rows": 3
-  },
-  "loading": true,
-  "loadingLabel": "Loading preview..."
-}
-```
-
 ### Failed preview
 
 ```tsx
@@ -130,18 +103,4 @@ Props:
   error="decoder unavailable"
   errorLabel="Preview unavailable"
 />
-```
-
-Props:
-
-```json
-{
-  "alt": "Build preview",
-  "bounds": {
-    "columns": 8,
-    "rows": 3
-  },
-  "error": "decoder unavailable",
-  "errorLabel": "Preview unavailable"
-}
 ```

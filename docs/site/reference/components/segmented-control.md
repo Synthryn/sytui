@@ -6,7 +6,7 @@
 
 Switch between a small set of related modes without opening a separate menu.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -64,12 +64,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <SegmentedControl items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

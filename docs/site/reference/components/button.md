@@ -6,7 +6,7 @@
 
 Offer a clearly labeled action that users can focus, activate, or disable.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -77,20 +77,4 @@ See the [Keyboard, pointer, and responsive styling cookbook](../../guides/keyboa
 >
   Run build
 </Button>
-```
-
-Props:
-
-```json
-{
-  "children": "Run build",
-  "className": "focus:underline",
-  "commandId": "build.run",
-  "label": "run build",
-  "partStyles": {
-    "content": {
-      "className": "bold"
-    }
-  }
-}
 ```

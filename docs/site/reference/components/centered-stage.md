@@ -6,7 +6,7 @@
 
 Keep a focused piece of content centered and within a readable maximum width.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -60,10 +60,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <CenteredStage />
-```
-
-Props:
-
-```json
-{}
 ```

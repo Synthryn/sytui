@@ -6,7 +6,7 @@
 
 Fill the junction where horizontal and vertical scroll bars meet.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -53,10 +53,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ScrollBarCorner />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -6,7 +6,7 @@
 
 Move through a multi-page result set and expose the current page and available range.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -68,14 +68,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Pagination page={1} pageCount={1} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "page": 1,
-  "pageCount": 1,
-  "columns": 80
-}
 ```

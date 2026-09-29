@@ -6,7 +6,7 @@
 
 Render short copy with a semantic tone or text treatment appropriate to its role.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -63,10 +63,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Text />
-```
-
-Props:
-
-```json
-{}
 ```

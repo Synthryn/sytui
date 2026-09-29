@@ -6,7 +6,7 @@
 
 Review changes between two versions of text in a compact, line-oriented view.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -86,10 +86,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Diff />
-```
-
-Props:
-
-```json
-{}
 ```

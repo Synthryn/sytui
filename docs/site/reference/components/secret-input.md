@@ -6,7 +6,7 @@
 
 Accept sensitive text while controlling when it is revealed and whether it can be copied.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -79,10 +79,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <SecretInput />
-```
-
-Props:
-
-```json
-{}
 ```

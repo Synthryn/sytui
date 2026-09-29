@@ -431,8 +431,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "FormField",
-            source: "<FormField label={\"Name\"} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
-            props: "{\"label\":\"Name\",\"children\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}}",
+            source: "<FormField label=\"Name\">\n  <Text text=\"Example\" />\n</FormField>",
+            props: "{\"label\":\"Name\",\"children\":\"Example\"}",
         }],
     },
     ComponentCatalogueMetadata {
@@ -506,8 +506,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Grid",
-            source: "<Grid label={\"grid\"} columns={[8,8]} rows={[1]} viewportColumns={20} children={[{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]},{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]}]} />",
-            props: "{\"label\":\"grid\",\"columns\":[8,8],\"rows\":[1],\"viewportColumns\":20,\"children\":[{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]},{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]}]}",
+            source: "<Grid label=\"grid\" columns={[8, 8]} rows={[1]} viewportColumns={20}>\n  <Text text=\"Grid\" />\n  <Text text=\"Grid\" />\n</Grid>",
+            props: "{\"label\":\"grid\",\"columns\":[8,8],\"rows\":[1],\"viewportColumns\":20,\"children\":[\"Grid\",\"Grid\"]}",
         }],
     },
 ];

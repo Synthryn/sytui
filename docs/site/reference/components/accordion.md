@@ -6,7 +6,7 @@
 
 Let readers expand only the sections they need from a compact set of content.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -63,12 +63,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Accordion items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

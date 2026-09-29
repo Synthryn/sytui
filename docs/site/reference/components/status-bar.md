@@ -6,7 +6,7 @@
 
 Keep concise status information and common actions visible along an application edge.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -76,10 +76,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <StatusBar />
-```
-
-Props:
-
-```json
-{}
 ```

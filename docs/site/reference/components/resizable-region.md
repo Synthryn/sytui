@@ -6,7 +6,7 @@
 
 Let users resize one side of a region while respecting its minimum and maximum size.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -97,10 +97,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ResizableRegion />
-```
-
-Props:
-
-```json
-{}
 ```

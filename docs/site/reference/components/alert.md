@@ -6,7 +6,7 @@
 
 Keep an important status message visible in context, distinguished by its severity.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -69,10 +69,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Alert />
-```
-
-Props:
-
-```json
-{}
 ```

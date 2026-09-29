@@ -6,7 +6,7 @@
 
 Draft and submit a message while showing the current sending or availability state.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -106,22 +106,4 @@ const composerExample = [
     value="Review the latest build"
   />,
 ];
-```
-
-Props:
-
-```json
-{
-  "className": "bg-surface border-border",
-  "controller": "TextInputController",
-  "label": "assistant message",
-  "partStyles": {
-    "editor": {
-      "className": "focus:underline"
-    }
-  },
-  "placeholder": "Ask about this build",
-  "submitCommandId": "message.send",
-  "value": "Review the latest build"
-}
 ```

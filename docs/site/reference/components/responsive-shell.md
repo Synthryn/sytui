@@ -6,7 +6,7 @@
 
 Keep navigation and page content usable by switching layout when terminal width is tight.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -72,35 +72,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### ResponsiveShell
 
 ```tsx
-<ResponsiveShell
-  columns={80}
-  sidebar={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
-  children={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
-/>
-```
-
-Props:
-
-```json
-{
-  "columns": 80,
-  "sidebar": {
-    "kind": "text",
-    "key": null,
-    "props": {
-      "text": "Example",
-      "selectable": true
-    },
-    "children": []
-  },
-  "children": {
-    "kind": "text",
-    "key": null,
-    "props": {
-      "text": "Example",
-      "selectable": true
-    },
-    "children": []
-  }
-}
+<ResponsiveShell columns={80} sidebar={<Text text="Navigation" />}>
+  Build dashboard
+</ResponsiveShell>
 ```

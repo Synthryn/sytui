@@ -6,7 +6,7 @@
 
 Use one consistent region to present empty, loading, and failure outcomes for content.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -72,31 +72,10 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 />
 ```
 
-Props:
-
-```json
-{
-  "kind": "empty",
-  "label": "Job results",
-  "message": "No matching jobs",
-  "description": "Try removing filters"
-}
-```
-
 ### Loading results
 
 ```tsx
 <StatusState kind="loading" label="Job results" message="Loading jobs..." />
-```
-
-Props:
-
-```json
-{
-  "kind": "loading",
-  "label": "Job results",
-  "message": "Loading jobs..."
-}
 ```
 
 ### Failed results
@@ -108,15 +87,4 @@ Props:
   message="Jobs unavailable"
   description="Retry the request"
 />
-```
-
-Props:
-
-```json
-{
-  "kind": "failure",
-  "label": "Job results",
-  "message": "Jobs unavailable",
-  "description": "Retry the request"
-}
 ```

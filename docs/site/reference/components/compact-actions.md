@@ -6,7 +6,7 @@
 
 Keep a group of actions in a small footprint and reveal the full set when needed.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -85,21 +85,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
   rows={8}
   items={[{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }]}
 />
-```
-
-Props:
-
-```json
-{
-  "columns": 80,
-  "rows": 8,
-  "items": [
-    {
-      "id": "build",
-      "label": "Build",
-      "commandId": "project.build",
-      "keys": ["b"]
-    }
-  ]
-}
 ```

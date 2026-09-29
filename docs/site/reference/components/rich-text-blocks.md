@@ -6,7 +6,7 @@
 
 Display a sequence of rich text blocks as one readable document or list.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -74,13 +74,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <RichTextBlocks blocks={[]} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "blocks": [],
-  "columns": 80
-}
 ```

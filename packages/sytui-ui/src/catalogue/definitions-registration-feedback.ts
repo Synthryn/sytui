@@ -200,6 +200,12 @@ export const feedbackDefinitions: readonly CatalogueDefinition[] = [
     ["content", "label", "open", "controller", "reducedMotion", "children"],
     interactiveStates,
     { id: "tooltip-example", content: "Help", open: true, children: sampleText },
-    { id: "tooltip-example", content: "Help", open: true, children: structuredClone(sampleText) },
+    { id: "tooltip-example", content: "Help", open: true, children: "More details" },
+    [],
+    undefined,
+    undefined,
+    `<Tooltip id="tooltip-example" content="Help" open>
+  More details
+</Tooltip>`,
   ),
 ];

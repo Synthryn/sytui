@@ -6,7 +6,7 @@
 
 Bring a focused panel in from an edge for a temporary task or detail view.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `overlays`
 
 ## Aliases
@@ -89,10 +89,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Sheet />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -6,7 +6,7 @@
 
 Explain that content could not be loaded and show the available recovery guidance.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -60,12 +60,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <FailureState message={"Unavailable"} />
-```
-
-Props:
-
-```json
-{
-  "message": "Unavailable"
-}
 ```

@@ -6,7 +6,7 @@
 
 Show the route from a parent location to the current page and let users revisit earlier steps.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -65,18 +65,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Breadcrumb items={[{ id: "home", label: "Home", current: true }]} />
-```
-
-Props:
-
-```json
-{
-  "items": [
-    {
-      "id": "home",
-      "label": "Home",
-      "current": true
-    }
-  ]
-}
 ```
