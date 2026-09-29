@@ -209,6 +209,7 @@ impl<'a> StyleValueCompiler<'a> {
                 .resolve_utility(self.catalog, &body)
                 .map_err(|error| extension_error(&error, token.body_span(), None, &body))?
             {
+                self.validate_variants(token)?;
                 if let Some(expansion) = resolved.expansion {
                     if stack.len() >= crate::MAX_STYLE_EXTENSION_RECURSION
                         || stack.iter().any(|item| item == &body)
