@@ -140,7 +140,7 @@ function paginationControls(options: PaginationControlsOptions): readonly UIElem
     "previous page",
     options.previousCommandId,
     options.disabled || options.safePage === 1,
-    ["ArrowLeft", "PageDown"],
+    ["ArrowLeft", "PageUp"],
   );
   for (const token of options.tokens) {
     if (token === "ellipsis") {
@@ -162,7 +162,7 @@ function paginationControls(options: PaginationControlsOptions): readonly UIElem
     "next page",
     options.nextCommandId,
     options.disabled || options.safePage === options.safePageCount,
-    ["ArrowRight", "PageUp"],
+    ["ArrowRight", "PageDown"],
   );
   if (options.showEdges) {
     push(
