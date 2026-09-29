@@ -365,6 +365,13 @@ mod tests {
         panic!("commit did not complete")
     }
 
+    fn empty_session_server() -> Server {
+        let identity = BuildIdentity::load().expect("test executable identity");
+        let mut server = Server::new(identity);
+        server.session = Some(NativeSession::new_headless_handle());
+        server
+    }
+
     fn interactive_server() -> Server {
         let session = SessionId::new(1).expect("session");
         let generation = NodeGeneration::new(1).expect("generation");
@@ -408,7 +415,7 @@ mod tests {
 
     #[test]
     fn readiness_probe_preflights_bounded_receipt_residency() {
-        let server = pending_server();
+        let server = empty_session_server();
         let mut probe = ReadinessProbe::default();
         assert!(probe.preflight_admit().is_ok());
         probe.enable(server.session_ref().expect("session")).expect("enable readiness probe");
@@ -423,7 +430,7 @@ mod tests {
 
     #[test]
     fn readiness_ack_rejects_a_range_above_the_bounded_page() {
-        let server = pending_server();
+        let server = empty_session_server();
         let mut probe = ReadinessProbe::default();
         probe.enable(server.session_ref().expect("session")).expect("enable readiness probe");
         for index in 0..=MAX_DRAIN {
