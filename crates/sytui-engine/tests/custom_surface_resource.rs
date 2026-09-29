@@ -358,6 +358,99 @@ fn cell_output_must_stay_inside_visible_node_bounds() -> Result<(), Box<dyn Erro
 }
 
 #[test]
+fn disjoint_and_edge_clipped_cells_have_no_output_or_damage() -> Result<(), Box<dyn Error>> {
+    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let bounds = PaintRect::new(0, 0, 2, 1);
+    let mut request = render_input(2, 1);
+    request.cells.push(sytui_engine::CustomSurfaceCellInput {
+        column: 0,
+        row: 0,
+        text: String::from("a"),
+        text_utf16: vec![u16::from(b'a')],
+        style: None,
+        semantic_owner: None,
+        hit_owner: None,
+    });
+    let output = sytui_engine::render_custom_surface(request)?;
+
+    for (generation, clip) in
+        [PaintRect::new(2, 0, 1, 1), PaintRect::new(3, 0, 1, 1)].into_iter().enumerate()
+    {
+        let node = registry.node(
+            "demo.surface",
+            CURRENT_CUSTOM_PAINT_REVISION,
+            CustomPaintPayload::Solid { color: PaintColor::rgb(1, 2, 3) },
+            bounds,
+            Some(clip),
+            bounds,
+            CustomPaintSemantics::with_role(CustomPaintSemanticRole::Graphic, "demo")?,
+        )?;
+        let surface = CustomSurfaceLedger::new().admit_cell_surface(
+            &node,
+            CustomCellSurfaceInput::new(
+                PaintResourceRef::cell_surface(24, u64::try_from(generation + 1)?)?,
+                bounds,
+                bounds,
+                output.clone(),
+                semantic()?,
+            ),
+        )?;
+
+        assert_eq!(node.visible_bounds(), None);
+        assert!(surface.output().cells.is_empty());
+        assert!(surface.output().runs.is_empty());
+        assert!(surface.output().spans.is_empty());
+        assert!(surface.damage_regions().is_empty());
+    }
+    Ok(())
+}
+
+#[test]
+fn partially_clipped_cells_preserve_visible_output_and_damage() -> Result<(), Box<dyn Error>> {
+    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let bounds = PaintRect::new(0, 0, 2, 1);
+    let node = registry.node(
+        "demo.surface",
+        CURRENT_CUSTOM_PAINT_REVISION,
+        CustomPaintPayload::Solid { color: PaintColor::rgb(1, 2, 3) },
+        bounds,
+        Some(PaintRect::new(1, 0, 1, 1)),
+        bounds,
+        CustomPaintSemantics::with_role(CustomPaintSemanticRole::Graphic, "demo")?,
+    )?;
+    let mut request = render_input(2, 1);
+    request.cells.push(sytui_engine::CustomSurfaceCellInput {
+        column: 1,
+        row: 0,
+        text: String::from("b"),
+        text_utf16: vec![u16::from(b'b')],
+        style: None,
+        semantic_owner: None,
+        hit_owner: None,
+    });
+    let output = sytui_engine::render_custom_surface(request)?;
+    let surface = CustomSurfaceLedger::new().admit_cell_surface(
+        &node,
+        CustomCellSurfaceInput::new(
+            PaintResourceRef::cell_surface(25, 1)?,
+            bounds,
+            bounds,
+            output.clone(),
+            semantic()?,
+        ),
+    )?;
+
+    assert_eq!(node.visible_bounds(), Some(PaintRect::new(1, 0, 1, 1)));
+    assert_eq!(surface.output(), &output);
+    assert_eq!(surface.damage_regions(), vec![bounds]);
+    Ok(())
+}
+
+#[test]
 fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback()
 -> Result<(), Box<dyn Error>> {
     let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
@@ -425,6 +518,88 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
         )
         .expect_err("stale geometry must reject");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::StaleIdentity);
+    Ok(())
+}
+
+#[test]
+fn disjoint_and_edge_clipped_rasters_have_no_visible_placement_or_damage()
+-> Result<(), Box<dyn Error>> {
+    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let bounds = PaintRect::new(0, 0, 2, 1);
+    let budget = GraphicsBudget::default();
+
+    for (generation, clip) in
+        [PaintRect::new(2, 0, 1, 1), PaintRect::new(3, 0, 1, 1)].into_iter().enumerate()
+    {
+        let node = registry.node(
+            "demo.surface",
+            CURRENT_CUSTOM_PAINT_REVISION,
+            CustomPaintPayload::Solid { color: PaintColor::rgb(1, 2, 3) },
+            bounds,
+            Some(clip),
+            bounds,
+            CustomPaintSemantics::with_role(CustomPaintSemanticRole::Graphic, "demo")?,
+        )?;
+        let (mut plan, capabilities, _) = scoped_plan(&node, budget)?;
+        let admission = CustomSurfaceLedger::new().admit_raster_surface(
+            &node,
+            raster_input(
+                PaintResourceRef::image(26, u64::try_from(generation + 1)?)?,
+                bounds,
+                CustomSurfaceUpdateRate::default(),
+                0,
+            )?,
+            &mut plan,
+            &capabilities,
+        )?;
+
+        assert!(admission.is_raster());
+        assert_eq!(node.visible_bounds(), None);
+        assert_eq!(plan.placements().len(), 1);
+        assert_eq!(plan.placements()[0].visible_destination(), None);
+        assert!(plan.damage().is_empty());
+        assert!(plan.damage_plan().is_some_and(|damage| damage.is_noop()));
+        assert!(plan.is_noop());
+    }
+    Ok(())
+}
+
+#[test]
+fn partially_clipped_raster_preserves_projected_visibility_and_damage() -> Result<(), Box<dyn Error>>
+{
+    let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    )))?;
+    let bounds = PaintRect::new(0, 0, 2, 1);
+    let node = registry.node(
+        "demo.surface",
+        CURRENT_CUSTOM_PAINT_REVISION,
+        CustomPaintPayload::Solid { color: PaintColor::rgb(1, 2, 3) },
+        bounds,
+        Some(PaintRect::new(1, 0, 1, 1)),
+        bounds,
+        CustomPaintSemantics::with_role(CustomPaintSemanticRole::Graphic, "demo")?,
+    )?;
+    let (mut plan, capabilities, _) = scoped_plan(&node, GraphicsBudget::default())?;
+    let admission = CustomSurfaceLedger::new().admit_raster_surface(
+        &node,
+        raster_input(
+            PaintResourceRef::image(27, 1)?,
+            bounds,
+            CustomSurfaceUpdateRate::default(),
+            0,
+        )?,
+        &mut plan,
+        &capabilities,
+    )?;
+
+    assert!(admission.is_raster());
+    assert_eq!(node.visible_bounds(), Some(PaintRect::new(1, 0, 1, 1)));
+    assert_eq!(plan.placements()[0].visible_destination(), Some(PaintRect::new(8, 0, 8, 16)));
+    assert!(!plan.damage().is_empty());
+    assert!(plan.damage_plan().is_some_and(|damage| !damage.is_noop()));
     Ok(())
 }
 
