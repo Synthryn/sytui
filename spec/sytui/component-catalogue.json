@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.40",
+  "revision": "0.41",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "6794fe35a188bc62cb99342e300cc57f5ba4dcf35064725693c2f57a245b21ce",
+  "hash": "17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f",
   "components": [
     {
       "name": "Accordion",
@@ -1315,17 +1315,9 @@
           "id": "default",
           "props": {
             "label": "Name",
-            "children": {
-              "kind": "text",
-              "key": null,
-              "props": {
-                "text": "Example",
-                "selectable": true
-              },
-              "children": []
-            }
+            "children": "Example"
           },
-          "source": "<FormField label={\"Name\"} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
+          "source": "<FormField label=\"Name\">\n  <Text text=\"Example\" />\n</FormField>",
           "title": "FormField"
         }
       ]
@@ -1408,28 +1400,9 @@
             "columns": [8, 8],
             "rows": [1],
             "viewportColumns": 20,
-            "children": [
-              {
-                "kind": "text",
-                "key": null,
-                "props": {
-                  "text": "Grid",
-                  "selectable": true
-                },
-                "children": []
-              },
-              {
-                "kind": "text",
-                "key": null,
-                "props": {
-                  "text": "Grid",
-                  "selectable": true
-                },
-                "children": []
-              }
-            ]
+            "children": ["Grid", "Grid"]
           },
-          "source": "<Grid label={\"grid\"} columns={[8,8]} rows={[1]} viewportColumns={20} children={[{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]},{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Grid\",\"selectable\":true},\"children\":[]}]} />",
+          "source": "<Grid label=\"grid\" columns={[8, 8]} rows={[1]} viewportColumns={20}>\n  <Text text=\"Grid\" />\n  <Text text=\"Grid\" />\n</Grid>",
           "title": "Grid"
         }
       ]
@@ -2548,26 +2521,10 @@
           "id": "default",
           "props": {
             "columns": 80,
-            "sidebar": {
-              "kind": "text",
-              "key": null,
-              "props": {
-                "text": "Example",
-                "selectable": true
-              },
-              "children": []
-            },
-            "children": {
-              "kind": "text",
-              "key": null,
-              "props": {
-                "text": "Example",
-                "selectable": true
-              },
-              "children": []
-            }
+            "sidebar": "Navigation",
+            "children": "Build dashboard"
           },
-          "source": "<ResponsiveShell columns={80} sidebar={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
+          "source": "<ResponsiveShell columns={80} sidebar={<Text text=\"Navigation\" />}>\n  Build dashboard\n</ResponsiveShell>",
           "title": "ResponsiveShell"
         }
       ]
@@ -3565,17 +3522,9 @@
             "id": "tooltip-example",
             "content": "Help",
             "open": true,
-            "children": {
-              "kind": "text",
-              "key": null,
-              "props": {
-                "text": "Example",
-                "selectable": true
-              },
-              "children": []
-            }
+            "children": "More details"
           },
-          "source": "<Tooltip id={\"tooltip-example\"} content={\"Help\"} open={true} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
+          "source": "<Tooltip id=\"tooltip-example\" content=\"Help\" open>\n  More details\n</Tooltip>",
           "title": "Tooltip"
         }
       ]

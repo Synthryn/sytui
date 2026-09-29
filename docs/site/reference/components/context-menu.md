@@ -6,7 +6,7 @@
 
 Open actions next to the item they apply to, with keyboard navigation and selection.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -73,12 +73,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ContextMenu items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

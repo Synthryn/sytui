@@ -6,7 +6,7 @@
 
 Follow the named parts of a structured tool call as they stream into view.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -66,10 +66,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <StructuredToolParts />
-```
-
-Props:
-
-```json
-{}
 ```

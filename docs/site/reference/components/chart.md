@@ -6,7 +6,7 @@
 
 Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -108,10 +108,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Chart />
-```
-
-Props:
-
-```json
-{}
 ```

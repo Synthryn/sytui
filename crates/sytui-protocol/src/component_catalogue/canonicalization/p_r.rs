@@ -389,8 +389,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "ResponsiveShell",
-            source: "<ResponsiveShell columns={80} sidebar={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
-            props: "{\"columns\":80,\"sidebar\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]},\"children\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}}",
+            source: "<ResponsiveShell columns={80} sidebar={<Text text=\"Navigation\" />}>\n  Build dashboard\n</ResponsiveShell>",
+            props: "{\"columns\":80,\"sidebar\":\"Navigation\",\"children\":\"Build dashboard\"}",
         }],
     },
     ComponentCatalogueMetadata {

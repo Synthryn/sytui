@@ -6,7 +6,7 @@
 
 Find and run an available command from a searchable, keyboard-driven overlay.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -101,10 +101,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <CommandPalette />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -22,12 +22,7 @@ import {
   STATE_HELPER_PROPS,
 } from "./public-props.ts";
 import { STATUS_BAR_PROPS } from "./s16-props.ts";
-import {
-  collectionStates,
-  feedbackStates,
-  interactiveStates,
-  sampleText,
-} from "./definitions-model.ts";
+import { collectionStates, feedbackStates, interactiveStates } from "./definitions-model.ts";
 import { STATUS_STATE_DEFINITION } from "./lifecycle-state-definitions.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 
@@ -199,7 +194,13 @@ export const feedbackDefinitions: readonly CatalogueDefinition[] = [
     "feedback",
     ["content", "label", "open", "controller", "reducedMotion", "children"],
     interactiveStates,
-    { id: "tooltip-example", content: "Help", open: true, children: sampleText },
-    { id: "tooltip-example", content: "Help", open: true, children: structuredClone(sampleText) },
+    { id: "tooltip-example", content: "Help", open: true, children: "More details" },
+    { id: "tooltip-example", content: "Help", open: true, children: "More details" },
+    [],
+    undefined,
+    undefined,
+    `<Tooltip id="tooltip-example" content="Help" open>
+  More details
+</Tooltip>`,
   ),
 ];

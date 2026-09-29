@@ -6,7 +6,7 @@
 
 Ask for a deliberate confirmation before continuing with a consequential action.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -85,10 +85,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ConfirmDialog />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -6,7 +6,7 @@
 
 Place a child surface above the current layout at a chosen stacking layer.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -65,10 +65,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Overlay />
-```
-
-Props:
-
-```json
-{}
 ```

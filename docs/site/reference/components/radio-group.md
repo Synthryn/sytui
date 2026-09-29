@@ -6,7 +6,7 @@
 
 Present related mutually exclusive choices together with a single current selection.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -77,12 +77,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <RadioGroup items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

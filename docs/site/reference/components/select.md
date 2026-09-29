@@ -6,7 +6,7 @@
 
 Choose one or more values from a navigable list, with optional filtering and loading states.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -99,12 +99,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Select items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

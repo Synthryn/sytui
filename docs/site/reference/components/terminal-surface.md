@@ -6,7 +6,7 @@
 
 Embed a terminal session with its live frame, scrollback, and exit or error state.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -90,14 +90,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <TerminalSurface state={"closed"} columns={80} rows={24} />
-```
-
-Props:
-
-```json
-{
-  "state": "closed",
-  "columns": 80,
-  "rows": 24
-}
 ```

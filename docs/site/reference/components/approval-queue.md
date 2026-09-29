@@ -6,7 +6,7 @@
 
 Review pending agent requests together, with a concise empty state when none need attention.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -64,10 +64,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ApprovalQueue />
-```
-
-Props:
-
-```json
-{}
 ```

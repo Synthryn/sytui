@@ -6,7 +6,7 @@
 
 Edit a document through a controller-backed view with cursor, viewport, and selection state.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -72,12 +72,4 @@ import { DocumentEditorController } from "sytui/ui";
 const controller = new DocumentEditorController("Example document");
 
 <DocumentEditor controller={controller} />;
-```
-
-Props:
-
-```json
-{
-  "controller": "DocumentEditorController"
-}
 ```

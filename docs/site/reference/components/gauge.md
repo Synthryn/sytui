@@ -6,7 +6,7 @@
 
 Show where a value sits within a bounded range, with optional thresholds and a readable summary.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -73,10 +73,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Gauge />
-```
-
-Props:
-
-```json
-{}
 ```

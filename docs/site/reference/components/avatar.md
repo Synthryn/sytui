@@ -6,7 +6,7 @@
 
 Identify a person with an image or a readable initials fallback, plus optional status markers.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -90,31 +90,10 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 <Avatar alt="Alex Kim" initials="AK" size={2} />
 ```
 
-Props:
-
-```json
-{
-  "alt": "Alex Kim",
-  "initials": "AK",
-  "size": 2
-}
-```
-
 ### Loading profile
 
 ```tsx
 <Avatar alt="Alex Kim" loading={true} loadingLabel="Loading profile..." size={2} />
-```
-
-Props:
-
-```json
-{
-  "alt": "Alex Kim",
-  "loading": true,
-  "loadingLabel": "Loading profile...",
-  "size": 2
-}
 ```
 
 ### Unavailable profile
@@ -126,15 +105,4 @@ Props:
   errorLabel="Profile image unavailable"
   size={2}
 />
-```
-
-Props:
-
-```json
-{
-  "alt": "Alex Kim",
-  "error": "image decoder unavailable",
-  "errorLabel": "Profile image unavailable",
-  "size": 2
-}
 ```

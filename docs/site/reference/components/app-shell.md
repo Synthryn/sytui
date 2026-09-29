@@ -6,7 +6,7 @@
 
 Frame an application with its shared navigation and working area at the current terminal size.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -87,16 +87,4 @@ See the [Responsive layout cookbook](../../guides/responsive-layout.md) for a co
 <AppShell className="bg-canvas" columns={80} label="build dashboard" rows={24}>
   Build dashboard
 </AppShell>
-```
-
-Props:
-
-```json
-{
-  "children": "Build dashboard",
-  "className": "bg-canvas",
-  "columns": 80,
-  "label": "build dashboard",
-  "rows": 24
-}
 ```

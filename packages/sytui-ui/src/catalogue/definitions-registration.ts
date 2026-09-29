@@ -130,8 +130,14 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     "layout",
     ["columns", "sidebar", "children", "narrowMode"],
     layoutStates,
-    { columns: 80, sidebar: sampleText, children: sampleText },
-    { columns: 80, sidebar: structuredClone(sampleText), children: structuredClone(sampleText) },
+    { columns: 80, sidebar: Text({ text: "Navigation" }), children: "Build dashboard" },
+    { columns: 80, sidebar: "Navigation", children: "Build dashboard" },
+    [],
+    undefined,
+    undefined,
+    `<ResponsiveShell columns={80} sidebar={<Text text="Navigation" />}>
+  Build dashboard
+</ResponsiveShell>`,
   ),
   component(
     Stack,
@@ -395,7 +401,13 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ],
     interactiveStates,
     { label: "Name", children: sampleText },
-    { label: "Name", children: structuredClone(sampleText) },
+    { label: "Name", children: "Example" },
+    [],
+    undefined,
+    undefined,
+    `<FormField label="Name">
+  <Text text="Example" />
+</FormField>`,
   ),
   component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",

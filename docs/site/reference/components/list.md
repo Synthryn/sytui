@@ -6,7 +6,7 @@
 
 Present a collection as individually selectable items with keyboard navigation.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -71,12 +71,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <List items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

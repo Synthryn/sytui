@@ -370,8 +370,8 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
         examples: &[ComponentCatalogueExample {
             id: "default",
             title: "Tooltip",
-            source: "<Tooltip id={\"tooltip-example\"} content={\"Help\"} open={true} children={{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}} />",
-            props: "{\"id\":\"tooltip-example\",\"content\":\"Help\",\"open\":true,\"children\":{\"kind\":\"text\",\"key\":null,\"props\":{\"text\":\"Example\",\"selectable\":true},\"children\":[]}}",
+            source: "<Tooltip id=\"tooltip-example\" content=\"Help\" open>\n  More details\n</Tooltip>",
+            props: "{\"id\":\"tooltip-example\",\"content\":\"Help\",\"open\":true,\"children\":\"More details\"}",
         }],
     },
     ComponentCatalogueMetadata {

@@ -6,7 +6,7 @@
 
 Turn a setting on or off when the change takes effect immediately.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -75,10 +75,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Switch />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -6,7 +6,7 @@
 
 List the shortcuts relevant to the current screen, with room for command inspection.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -68,10 +68,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <KeyboardLegend />
-```
-
-Props:
-
-```json
-{}
 ```

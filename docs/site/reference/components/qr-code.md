@@ -6,7 +6,7 @@
 
 Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -63,13 +63,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <QRCode content={"https://sytui.dev"} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "content": "https://sytui.dev",
-  "columns": 80
-}
 ```

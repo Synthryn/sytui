@@ -6,7 +6,7 @@
 
 Recall an earlier prompt without leaving the active composition flow.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -68,10 +68,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <PromptHistory />
-```
-
-Props:
-
-```json
-{}
 ```

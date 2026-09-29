@@ -6,7 +6,7 @@
 
 Switch among related panels while keeping their shared context on screen.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -72,13 +72,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Tabs items={[]} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "items": [],
-  "columns": 80
-}
 ```

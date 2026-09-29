@@ -6,7 +6,7 @@
 
 Choose one value from a set of mutually exclusive options.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -67,10 +67,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Radio />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -6,7 +6,7 @@
 
 Keep several active notifications together and manage their limited screen space.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -78,10 +78,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ToastStack />
-```
-
-Props:
-
-```json
-{}
 ```

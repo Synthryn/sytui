@@ -6,7 +6,7 @@
 
 Place children in a two-dimensional layout that can adapt its visible rows and columns to the viewport.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -71,45 +71,8 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### Grid
 
 ```tsx
-<Grid
-  label={"grid"}
-  columns={[8, 8]}
-  rows={[1]}
-  viewportColumns={20}
-  children={[
-    { kind: "text", key: null, props: { text: "Grid", selectable: true }, children: [] },
-    { kind: "text", key: null, props: { text: "Grid", selectable: true }, children: [] },
-  ]}
-/>
-```
-
-Props:
-
-```json
-{
-  "label": "grid",
-  "columns": [8, 8],
-  "rows": [1],
-  "viewportColumns": 20,
-  "children": [
-    {
-      "kind": "text",
-      "key": null,
-      "props": {
-        "text": "Grid",
-        "selectable": true
-      },
-      "children": []
-    },
-    {
-      "kind": "text",
-      "key": null,
-      "props": {
-        "text": "Grid",
-        "selectable": true
-      },
-      "children": []
-    }
-  ]
-}
+<Grid label="grid" columns={[8, 8]} rows={[1]} viewportColumns={20}>
+  <Text text="Grid" />
+  <Text text="Grid" />
+</Grid>
 ```

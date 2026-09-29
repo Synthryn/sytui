@@ -6,7 +6,7 @@
 
 Read rows and columns in a bounded viewport with optional sticky headers and columns.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -92,15 +92,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Table columns={[]} rows={[]} viewportColumns={80} viewportRows={24} />
-```
-
-Props:
-
-```json
-{
-  "columns": [],
-  "rows": [],
-  "viewportColumns": 80,
-  "viewportRows": 24
-}
 ```

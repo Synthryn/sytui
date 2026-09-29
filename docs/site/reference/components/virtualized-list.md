@@ -6,7 +6,7 @@
 
 Render only the visible window of a large collection while retaining item selection.
 
-- **Catalogue revision:** `0.40`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -81,17 +81,4 @@ const source = { count: 1, getKey: () => "one", getItem: () => "one" };
   viewport={{ columns: 80, rows: 8 }}
   renderItem={(value: string) => value}
 />;
-```
-
-Props:
-
-```json
-{
-  "source": "virtual source",
-  "viewport": {
-    "columns": 80,
-    "rows": 8
-  },
-  "renderItem": "(value: string) => value"
-}
 ```
