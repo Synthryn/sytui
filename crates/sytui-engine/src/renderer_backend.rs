@@ -50,6 +50,33 @@ mod tests {
             .map_err(|error| RendererBackendError::invalid(error.to_string()))
     }
 
+    fn two_image_paint(reference: PaintResourceRef) -> Result<PaintIR, RendererBackendError> {
+        PaintIR::from_nodes(vec![
+            PaintNode::image(reference, PaintRect::new(0, 0, 2, 2)),
+            PaintNode::image(reference, PaintRect::new(8, 0, 2, 2)),
+        ])
+        .map_err(|error| RendererBackendError::invalid(error.to_string()))
+    }
+
+    fn two_image_graphics(
+        geometry: &PixelGeometry,
+        reference: PaintResourceRef,
+        resource: GraphicsFrameResource,
+    ) -> Result<GraphicsFramePlan, RendererBackendError> {
+        let mut graphics = GraphicsFramePlan::for_geometry(geometry);
+        graphics.push_resource(resource)?;
+        graphics.push_placement(
+            GraphicsFramePlacement::new(9, reference, PaintRect::new(0, 0, 2, 2))
+                .with_visible_destination(Some(PaintRect::new(1, 0, 1, 2)))
+                .with_source_order(0),
+        )?;
+        graphics.push_placement(
+            GraphicsFramePlacement::new(10, reference, PaintRect::new(8, 0, 2, 2))
+                .with_source_order(1),
+        )?;
+        Ok(graphics)
+    }
+
     fn geometry(
         session: u64,
         route: &str,
@@ -203,36 +230,41 @@ mod tests {
     }
 
     #[test]
-    fn missing_crop_only_drops_the_crop_dependent_placement() -> Result<(), RendererBackendError> {
+    fn crop_fallback_retires_only_the_previous_owned_placement() -> Result<(), RendererBackendError>
+    {
         let (reference, resource) = image_resource()?;
-        let paint = PaintIR::from_nodes(vec![
-            PaintNode::image(reference, PaintRect::new(0, 0, 2, 2)),
-            PaintNode::image(reference, PaintRect::new(4, 0, 2, 2)),
-        ])
-        .map_err(|error| RendererBackendError::invalid(error.to_string()))?;
+        let paint = two_image_paint(reference)?;
         let geometry = geometry(7, "kitty", 1, 10)?;
-        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
-        graphics.push_resource(resource)?;
-        graphics.push_placement(
-            GraphicsFramePlacement::new(9, reference, PaintRect::new(0, 0, 2, 2))
-                .with_visible_destination(Some(PaintRect::new(1, 0, 1, 2)))
-                .with_source_order(0),
-        )?;
-        graphics.push_placement(
-            GraphicsFramePlacement::new(10, reference, PaintRect::new(4, 0, 2, 2))
-                .with_source_order(1),
-        )?;
+        let first_graphics = two_image_graphics(&geometry, reference, resource.clone())?;
+        let first_capabilities = kitty_capabilities(&geometry);
+        let first_plan = KittyGraphicsBackend.plan(&RendererInput::new(
+            &paint,
+            &first_graphics,
+            &first_capabilities,
+        ))?;
+        assert!(matches!(
+            first_plan.placement_commands(),
+            [
+                RendererPlacementCommand::Place { placement: first },
+                RendererPlacementCommand::Place { placement: second },
+            ] if first.id() == 9 && second.id() == 10
+        ));
+
+        let graphics = two_image_graphics(&geometry, reference, resource)?;
         let profile = RendererCapabilityVector::supported(7)
-            .with(RendererCapabilityFeature::Crop, RendererCapabilityEvidence::unknown(7));
+            .with(RendererCapabilityFeature::Crop, RendererCapabilityEvidence::unsupported(7));
         let capabilities = kitty_capabilities(&geometry).with_kitty_profile(profile);
         let plan =
             KittyGraphicsBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
 
         assert_eq!(plan.selected_backend(), RendererBackendKind::KittyGraphics);
-        assert_eq!(plan.placement_commands().len(), 1);
+        assert!(plan.requires_graphics_cleanup());
         assert!(matches!(
-            plan.placement_commands()[0],
-            RendererPlacementCommand::Place { placement } if placement.source_order() == 1
+            plan.placement_commands(),
+            [
+                RendererPlacementCommand::Retire { id: 9, resource: retired, source_order: 0 },
+                RendererPlacementCommand::Place { placement },
+            ] if *retired == reference && placement.id() == 10
         ));
         assert_eq!(
             plan.node_result(0).map(RendererNodeResult::outcome),
@@ -240,6 +272,44 @@ mod tests {
                 target: RendererBackendKind::Cell,
                 reason: RendererFallbackReason::PromotionFallback,
             })
+        );
+        assert_eq!(
+            plan.node_result(1).map(RendererNodeResult::outcome),
+            Some(RendererNodeOutcome::Graphics)
+        );
+        Ok(())
+    }
+
+    #[test]
+    fn unsupported_cleanup_rejects_the_frame_without_mutating_owned_placements()
+    -> Result<(), RendererBackendError> {
+        let (reference, resource) = image_resource()?;
+        let paint = two_image_paint(reference)?;
+        let geometry = geometry(7, "kitty", 1, 10)?;
+        let first_graphics = two_image_graphics(&geometry, reference, resource.clone())?;
+        let first_plan = KittyGraphicsBackend.plan(&RendererInput::new(
+            &paint,
+            &first_graphics,
+            &kitty_capabilities(&geometry),
+        ))?;
+        assert_eq!(first_plan.placement_commands().len(), 2);
+
+        let graphics = two_image_graphics(&geometry, reference, resource)?;
+        let profile = RendererCapabilityVector::supported(7)
+            .with(RendererCapabilityFeature::Cleanup, RendererCapabilityEvidence::unsupported(7));
+        let capabilities = kitty_capabilities(&geometry).with_kitty_profile(profile);
+        let error = KittyGraphicsBackend
+            .plan(&RendererInput::new(&paint, &graphics, &capabilities))
+            .expect_err("must not publish cells while an owned image cannot be retired");
+
+        assert_eq!(error.kind(), RendererBackendErrorKind::InvalidInput);
+        assert_eq!(
+            error.message(),
+            "renderer placement fallback requires current Cleanup capability support"
+        );
+        assert_eq!(
+            graphics.placements().iter().map(|placement| placement.id()).collect::<Vec<_>>(),
+            [9, 10]
         );
         Ok(())
     }
@@ -264,6 +334,7 @@ mod tests {
         assert_eq!(plan.selected_backend(), RendererBackendKind::KittyGraphics);
         assert_eq!(plan.resource_requests().len(), 1);
         assert_eq!(plan.resource_requests()[0].dimensions(), Some((2, 2)));
+        assert!(!plan.requires_graphics_cleanup());
         assert!(matches!(
             plan.placement_commands(),
             [RendererPlacementCommand::Place { placement }] if placement.id() == 9
