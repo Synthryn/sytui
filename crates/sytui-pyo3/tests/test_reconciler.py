@@ -9,6 +9,7 @@ from sytui_reconciler import (
     State,
     command_event_batch,
     component,
+    create_component_reconciler,
     focus_event_batch,
     input,
     key_event_batch,
@@ -75,6 +76,24 @@ class _Session:
 
 
 class ReconcilerTests(unittest.TestCase):
+    def test_explicit_zero_session_id_is_rejected_by_constructor_and_factory(self):
+        for session in (None, _Session()):
+            for create in (Reconciler, create_component_reconciler):
+                with self.subTest(session=session is not None, create=create.__name__):
+                    with self.assertRaisesRegex(ReconcilerError, "session id must be a non-zero uint64"):
+                        create(session=session, session_id=0)
+
+    def test_omitted_and_positive_session_ids_keep_their_existing_behavior(self):
+        cases = (
+            (Reconciler(), 1),
+            (Reconciler(_Session()), 7),
+            (Reconciler(session_id=9), 9),
+            (Reconciler(_Session(), session_id=9), 9),
+        )
+        for reconciler, expected in cases:
+            with self.subTest(expected=expected):
+                self.assertEqual(reconciler.reconcile(text("A")).handles["root"].session, expected)
+
     def test_keyed_updates_reuse_handles_and_submit_coarse_batches(self):
         session = _Session()
         reconciler = Reconciler(session)
