@@ -1,3 +1,6 @@
+// Generated from Unicode 17.0.0 LineBreak.txt (SHA-256
+// e6a18fa91f8f6a6f8e534b1d3f128c21ada45bfe152eb6b1bcc5e15fd8ac92e6).
+// Unicode, Inc. data; see spec/sytui/unicode/UNICODE-LICENSE.txt.
 use super::break_types::BreakClass;
 
 pub(super) const LINE_BREAK_RANGES_1: &[(u32, u32, BreakClass)] = &[

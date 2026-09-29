@@ -256,6 +256,20 @@ function canonicalAssetPath(name, asset) {
     : asset.canonicalPath;
 }
 
+export function assertPackedLegalAssets(name, tarball, environment) {
+  for (const asset of LEGAL_ASSETS) {
+    const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {
+      cwd: REPOSITORY_ROOT,
+      env: environment,
+      label: `reading packed ${asset.path} for ${name}`,
+    });
+    const canonical = readFileSync(canonicalAssetPath(name, asset), "utf8");
+    if (packed !== canonical) {
+      throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
+    }
+  }
+}
+
 export function assertPackedArchive(
   name,
   sourceManifest,
@@ -314,17 +328,7 @@ export function assertPackedArchive(
   const manifest = packedMetadata(tarball, name, environment);
   assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);
-  for (const asset of LEGAL_ASSETS) {
-    const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {
-      cwd: REPOSITORY_ROOT,
-      env: environment,
-      label: `reading packed ${asset.path} for ${name}`,
-    });
-    const canonical = readFileSync(canonicalAssetPath(name, asset), "utf8");
-    if (packed !== canonical) {
-      throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
-    }
-  }
+  assertPackedLegalAssets(name, tarball, environment);
   if (name === "@sytui/host-node") {
     assertPackedNativeProvenance(tarball, environment, { requireAggregate });
   }

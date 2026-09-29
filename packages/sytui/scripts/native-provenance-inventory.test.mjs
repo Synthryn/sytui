@@ -7,12 +7,14 @@ import {
   assertNativeDependencyInventory,
   generateNativeDependencyInventory,
   nativeProducerTargets,
+  renderNativeNotice,
 } from "./native-provenance-inventory.mjs";
 
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
 const HOST_ROOT = join(REPOSITORY_ROOT, "packages/sytui-host-node");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
+const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-LICENSE.txt");
 
 test("native notices enumerate the locked closure with exact per-crate files", () => {
   const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
@@ -29,6 +31,25 @@ test("native notices enumerate the locked closure with exact per-crate files", (
   }
   assert.doesNotMatch(notice, /\b(?:Pi|PyTUI)\b/u);
   assert.doesNotThrow(() => assertNativeDependencyInventory());
+});
+
+test("native notices retain the pinned Unicode line-break source and license", () => {
+  const inventory = JSON.parse(readFileSync(INVENTORY_PATH, "utf8"));
+  const notice = readFileSync(NOTICE_PATH, "utf8");
+  const unicodeLicense = readFileSync(UNICODE_LICENSE_PATH, "utf8").trimEnd();
+  assert.equal(notice, renderNativeNotice(inventory));
+  assert.equal(readFileSync(join(HOST_ROOT, "THIRD-PARTY-NOTICES"), "utf8"), notice);
+  assert.match(notice, /## Unicode 17\.0\.0 line-break data/u);
+  assert.match(notice, /Copyright © 2025 Unicode®, Inc\./u);
+  assert.match(
+    notice,
+    /Source: https:\/\/www\.unicode\.org\/Public\/17\.0\.0\/ucd\/LineBreak\.txt/u,
+  );
+  assert.match(
+    notice,
+    /Source SHA-256: e6a18fa91f8f6a6f8e534b1d3f128c21ada45bfe152eb6b1bcc5e15fd8ac92e6/u,
+  );
+  assert.ok(notice.includes(unicodeLicense));
 });
 
 test("native inventory excludes workspace and producer dev-only feature activation", () => {

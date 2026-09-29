@@ -17,7 +17,12 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { addBunWorkerProvenance, assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
+import {
+  addBunWorkerProvenance,
+  assertLegalAssets,
+  assertPackedArchive,
+  assertPackedLegalAssets,
+} from "./pack-check.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
 import {
@@ -132,6 +137,34 @@ test("checks source and native package notices against their canonical files", (
   for (const directory of [sourceDirectory, nativeDirectory]) {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+  }
+});
+
+test("packed native legal assets include the canonical Unicode data attribution", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-unicode-notice-"));
+  const nativeNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"), "utf8");
+  const unicodeSection = nativeNotice.indexOf("\n## Unicode 17.0.0 line-break data\n");
+  assert.notEqual(unicodeSection, -1);
+  try {
+    const validDirectory = join(temporaryDirectory, "valid");
+    mkdirSync(validDirectory);
+    writePackedSourceFixture(validDirectory, nativeNotice);
+    const validTarball = packFixture(validDirectory);
+    assert.doesNotThrow(() =>
+      assertPackedLegalAssets("@sytui/host-node", validTarball, process.env),
+    );
+
+    const missingDirectory = join(temporaryDirectory, "missing-unicode-notice");
+    mkdirSync(missingDirectory);
+    const noticeWithoutUnicode = `${nativeNotice.slice(0, unicodeSection).trimEnd()}\n`;
+    writePackedSourceFixture(missingDirectory, noticeWithoutUnicode);
+    const missingTarball = packFixture(missingDirectory);
+    assert.throws(
+      () => assertPackedLegalAssets("@sytui/host-node", missingTarball, process.env),
+      /packed @sytui\/host-node THIRD-PARTY-NOTICES differs from canonical attribution/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 });
 
