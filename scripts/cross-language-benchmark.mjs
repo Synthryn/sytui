@@ -2,19 +2,20 @@
 
 import { createHash } from "node:crypto";
 import { spawnSync } from "node:child_process";
+import { isDeepStrictEqual } from "node:util";
 import {
   copyFileSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   readdirSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createElement, IncrementalComponentReconciler } from "@sytui/jsx";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CORPUS_PATH = join(ROOT, "spec", "sytui", "cross-language-corpus.json");
@@ -23,16 +24,24 @@ const DEFAULT_ITERATIONS = 40;
 const COLD_TIMEOUT_MS = 60_000;
 const WARM_TIMEOUT_MS = 120_000;
 const BUILD_TIMEOUT_MS = 600_000;
+const GENERATED_JS_ENTRIES = [
+  ["@sytui/jsx", "packages/sytui-jsx/dist/index.js"],
+  ["@sytui/core", "packages/sytui-core/dist/index.js"],
+  ["@sytui/spec", "packages/sytui-spec/dist/index.js"],
+];
+const GENERATED_JS_DIRECTORIES = [
+  "packages/sytui-jsx/dist",
+  "packages/sytui-core/dist",
+  "packages/sytui-spec/dist",
+];
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === SCRIPT_PATH) {
-  try {
-    main();
-  } catch (error) {
+  void main().catch((error) => {
     process.stderr.write(
       `language benchmark failed: ${error instanceof Error ? error.message : String(error)}\n`,
     );
     process.exitCode = 1;
-  }
+  });
 }
 
 export function percentile(values, fraction) {
@@ -59,15 +68,17 @@ export function summarizeSamples(samples) {
   };
 }
 
-function main() {
+async function main() {
   const iterations = parseIterations(process.argv[2]);
   if (!process.version.startsWith("v22."))
     throw new Error("run with the repository Node 22 toolchain");
+  const sourceRevision = readCleanSourceRevision();
+  const generatedJavaScriptHash = prepareGeneratedJavaScript(sourceRevision);
   const temporaryRoot = process.platform === "darwin" ? "/private/tmp" : tmpdir();
   if (!existsSync(temporaryRoot)) throw new Error("benchmark temporary directory is unavailable");
   const corpus = JSON.parse(readFileSync(CORPUS_PATH, "utf8"));
   const runDirectory = mkdtempSync(join(temporaryRoot, "sytui-language-overhead-"));
-  const batches = buildBatches(corpus, iterations);
+  const batches = await buildBatches(corpus, iterations);
   const batchPath = join(runDirectory, "batches.tsv");
   writeFileSync(
     batchPath,
@@ -156,6 +167,7 @@ function main() {
   });
   const rustCold = runRustWorker(
     rust.artifact,
+    rust.sha256,
     "--cold",
     batchPath,
     runDirectory,
@@ -165,6 +177,7 @@ function main() {
   );
   const rustWarm = runRustWorker(
     rust.artifact,
+    rust.sha256,
     "--warm",
     batchPath,
     runDirectory,
@@ -176,6 +189,12 @@ function main() {
   assertWorkerArtifact(nodeWarm, nodeBuild.artifact, "Node-API");
   assertWorkerArtifact(pythonCold, pythonBuild.extension, "Python wheel", "nativePath");
   assertWorkerArtifact(pythonWarm, pythonBuild.extension, "Python wheel", "nativePath");
+  assertBenchmarkInputsUnchanged(sourceRevision, generatedJavaScriptHash);
+  const nodeRustParity = assertNodeRustParity(
+    nodeWarm.value.samples,
+    rustWarm.value.samples,
+    warmSamples,
+  );
 
   const results = {
     rust: workerResult(rustCold, rustWarm, rust.version, rust.artifact, rust.buildMs),
@@ -195,17 +214,16 @@ function main() {
     ),
     go: workerResult(goCold, goWarm, goBuild.version, goBinary, goBuild.buildMs),
   };
-  for (const language of ["node", "python", "go"]) {
-    const result = results[language];
-    result.warm.ratioToRust = {
-      p50: result.warm.p50Ns / results.rust.warm.p50Ns,
-      p95: result.warm.p95Ns / results.rust.warm.p95Ns,
+  if (iterations === DEFAULT_ITERATIONS) {
+    results.node.warm.ratioToRust = {
+      p50: results.node.warm.p50Ns / results.rust.warm.p50Ns,
+      p95: results.node.warm.p95Ns / results.rust.warm.p95Ns,
     };
   }
-  const sourceRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
   const report = {
     schema: "sytui.language-overhead.benchmark",
     sourceRevision,
+    generatedJavaScript: { status: "unchanged", sha256: generatedJavaScriptHash },
     corpus: { authority: corpus.authority, sha256: hashFile(CORPUS_PATH) },
     toolchains: {
       node: process.version,
@@ -229,7 +247,7 @@ function main() {
       sampleCount: warmSamples.length,
     },
     profiles: {
-      rust: "Cargo release",
+      rust: "Cargo release; direct NativeSession headless API",
       node: "Cargo release",
       python: "Cargo release wheel",
       go: "Go default optimized build",
@@ -245,7 +263,7 @@ function main() {
     },
     boundary: {
       timed:
-        "Rust Runtime.submit_bytes, Node N-API commit, Python PyO3 submit, or Go cgo Submit through accepted receipt and completed commit event drain; Node includes waitForCommit",
+        "Node-to-Rust ratio: NativeSession commit, exact completion wait, event drain, and output-chunk drain; Node includes JavaScript/N-API dispatch. Python and Go timings are reported without a Rust ratio.",
       batches:
         "Node reconciles the two corpus fixtures once before timing; every worker verifies the exact decoded mount, update, and warmup bytes and transactions",
       reconciliation:
@@ -254,15 +272,24 @@ function main() {
       coldProcess:
         "reported separately; includes startup, runtime/session creation, scene mount, canonical mutation update, and teardown, not import-only time",
       ratio:
-        "raw warm binding/Rust p50/p95 ratios only; cold is one observation per adapter, with no cold quantiles or ratios",
+        "Node/Rust p50/p95 only after exact receipt, event, frame, output-byte, and output-chunk parity across all warm samples; emitted only for the canonical 40-sample run. Cold is one separate observation with no ratio.",
     },
+    nodeRustParity,
+    nodeRustRatio:
+      iterations === DEFAULT_ITERATIONS
+        ? { status: "emitted", sampleCount: iterations }
+        : {
+            status: "notEmitted",
+            reason: `Node-to-Rust ratio requires exactly ${DEFAULT_ITERATIONS} warm samples`,
+          },
     results,
   };
   writeFileSync(join(runDirectory, "summary.json"), JSON.stringify(report, null, 2) + "\n");
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 
-export function buildBatches(corpus, iterations) {
+export async function buildBatches(corpus, iterations) {
+  const { createElement, IncrementalComponentReconciler } = await import("@sytui/jsx");
   const initial = corpus.fixtures.find(({ fixtureId }) => fixtureId === "scene-mount");
   const update = corpus.fixtures.find(({ fixtureId }) => fixtureId === "mutation-update");
   if (initial === undefined || update === undefined || update.stimulus.nextText !== "updated") {
@@ -276,8 +303,10 @@ export function buildBatches(corpus, iterations) {
   }
   const reconciler = new IncrementalComponentReconciler({ styleRuntime: "rust", session: 1n });
   const stages = [];
-  const append = (stage, tree) => {
+  const append = (stage, tree, expectedText) => {
     const result = reconciler.reconcile(tree);
+    if (stage !== "initial" && result.encoded.byteLength !== 55)
+      throw new Error("canonical benchmark commits must remain 55 bytes");
     const transaction = result.batch.operations.at(-1)?.transaction;
     if (typeof transaction !== "bigint")
       throw new Error("canonical batch omitted its commit transaction");
@@ -285,14 +314,24 @@ export function buildBatches(corpus, iterations) {
       stage,
       transaction: transaction.toString(),
       hex: Buffer.from(result.encoded).toString("hex"),
+      expectedOutputHex: Buffer.from(expectedText, "utf8").toString("hex"),
     });
   };
-  append("initial", scene(stimulus, defaults.text));
-  append("canonical", scene(updateStimulus, update.stimulus.nextText));
-  for (let index = 0; index < 5; index += 1)
-    append("warmup", scene(defaults, index % 2 === 0 ? "stale!!" : "updated"));
-  for (let index = 0; index < iterations; index += 1)
-    append("sample", scene(defaults, index % 2 === 0 ? "updated" : "stale!!"));
+  const buildScene = (value, text) => scene(value, text, createElement);
+  append("initial", buildScene(stimulus, defaults.text), defaults.text);
+  append(
+    "canonical",
+    buildScene(updateStimulus, update.stimulus.nextText),
+    update.stimulus.nextText,
+  );
+  for (let index = 0; index < 5; index += 1) {
+    const text = index % 2 === 0 ? "stale!!" : "updated";
+    append("warmup", buildScene(defaults, text), text);
+  }
+  for (let index = 0; index < iterations; index += 1) {
+    const text = index % 2 === 0 ? "updated" : "stale!!";
+    append("sample", buildScene(defaults, text), text);
+  }
   return stages;
 }
 
@@ -337,7 +376,201 @@ export function validateWorkerOutput(value, language, expectedOperationsList, ex
   }
 }
 
-function scene(stimulus, textValue) {
+export function assertNodeRustParity(nodeSamples, rustSamples, expectedSamples) {
+  if (!Array.isArray(expectedSamples))
+    throw new Error("Node-to-Rust ratio has no canonical expected samples");
+  const expectedCount = expectedSamples.length;
+  if (
+    !Array.isArray(nodeSamples) ||
+    !Array.isArray(rustSamples) ||
+    nodeSamples.length !== expectedCount ||
+    rustSamples.length !== expectedCount
+  ) {
+    throw new Error(`Node-to-Rust ratio requires exactly ${expectedCount} warm samples per path`);
+  }
+  for (const [index, node] of nodeSamples.entries()) {
+    const rust = rustSamples[index];
+    const expected = expectedSamples[index];
+    if (rust === undefined) throw new Error(`Rust sample ${index} is missing`);
+    if (expected === undefined || expected.stage !== "sample")
+      throw new Error(`Node/Rust sample ${index} has no canonical expected batch`);
+    if (
+      node.transaction !== expected.transaction ||
+      node.wireBytes !== expected.hex.length / 2 ||
+      node.wireHex !== expected.hex
+    ) {
+      throw new Error(`Node/Rust sample ${index} does not match its canonical batch`);
+    }
+    for (const [language, sample] of [
+      ["Node", node],
+      ["Rust", rust],
+    ])
+      validateCommitSampleWitness(sample, language, index, expected.expectedOutputHex);
+    for (const field of [
+      "transaction",
+      "wireBytes",
+      "wireHex",
+      "receipt",
+      "event",
+      "frame",
+      "output",
+    ]) {
+      if (!isDeepStrictEqual(node[field], rust[field])) {
+        throw new Error(`Node/Rust sample ${index} ${field} mismatch`);
+      }
+    }
+  }
+  return { status: "exact", sampleCount: expectedCount };
+}
+
+export function assertCleanSourceRevision(expectedRevision, currentRevision, status) {
+  if (!/^[0-9a-f]{40}$/u.test(expectedRevision) || expectedRevision !== currentRevision)
+    throw new Error("source revision changed during benchmark");
+  if (status !== "") throw new Error("benchmark source tree is dirty");
+  return expectedRevision;
+}
+
+export function hashGeneratedJavaScript(sourceRoot = ROOT) {
+  const files = GENERATED_JS_DIRECTORIES.flatMap((directory) =>
+    collectJavaScriptFiles(join(sourceRoot, directory)),
+  ).toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  if (files.length === 0) throw new Error("generated JavaScript inputs are missing");
+  const hash = createHash("sha256");
+  for (const file of files) {
+    hash
+      .update(relative(sourceRoot, file).split(sep).join("/"))
+      .update("\0")
+      .update(readFileSync(file))
+      .update("\0");
+  }
+  return hash.digest("hex");
+}
+
+export function assertGeneratedJavaScriptPackagesResolved() {
+  for (const [name, entry] of GENERATED_JS_ENTRIES) {
+    const resolvedEntry = realpathSync(fileURLToPath(import.meta.resolve(name)));
+    if (resolvedEntry !== realpathSync(join(ROOT, entry)))
+      throw new Error(`${name} did not resolve to its generated source package`);
+  }
+}
+
+export function assertGeneratedJavaScriptUnchanged(expectedHash, currentHash) {
+  if (expectedHash !== currentHash)
+    throw new Error("generated JavaScript changed during benchmark");
+}
+
+function collectJavaScriptFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return collectJavaScriptFiles(path);
+    return entry.isFile() && entry.name.endsWith(".js") ? [path] : [];
+  });
+}
+
+function prepareGeneratedJavaScript(sourceRevision) {
+  runChecked(
+    "npm",
+    ["run", "build:typescript"],
+    ROOT,
+    {},
+    BUILD_TIMEOUT_MS,
+    "TypeScript package build",
+  );
+  readCleanSourceRevision(sourceRevision);
+  assertGeneratedJavaScriptPackagesResolved();
+  return hashGeneratedJavaScript();
+}
+
+function assertBenchmarkInputsUnchanged(sourceRevision, generatedJavaScriptHash) {
+  readCleanSourceRevision(sourceRevision);
+  assertGeneratedJavaScriptPackagesResolved();
+  assertGeneratedJavaScriptUnchanged(generatedJavaScriptHash, hashGeneratedJavaScript());
+}
+
+function readCleanSourceRevision(expectedRevision) {
+  const currentRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
+  return assertCleanSourceRevision(
+    expectedRevision ?? currentRevision,
+    currentRevision,
+    commandOutput("git", ["status", "--porcelain", "--untracked-files=all"], ROOT),
+  );
+}
+
+function validateCommitSampleWitness(sample, language, index, expectedOutputHex) {
+  const label = `${language} sample ${index}`;
+  if (typeof sample !== "object" || sample === null || typeof sample.transaction !== "string")
+    throw new Error(`${label} omitted its completed-commit witness`);
+  const transaction = sample.transaction;
+  const { receipt, event, frame, output } = sample;
+  if (
+    typeof receipt !== "object" ||
+    receipt === null ||
+    receipt.accepted !== true ||
+    receipt.transaction !== transaction ||
+    !Number.isInteger(receipt.queued) ||
+    typeof receipt.woke !== "boolean"
+  ) {
+    throw new Error(`${label} receipt is invalid`);
+  }
+  if (
+    typeof event !== "object" ||
+    event === null ||
+    event.kind !== "commit" ||
+    event.transaction !== transaction ||
+    !Number.isInteger(event.nodeCount)
+  ) {
+    throw new Error(`${label} event is invalid`);
+  }
+  if (
+    typeof frame !== "object" ||
+    frame === null ||
+    frame.transaction !== transaction ||
+    typeof frame.sessionGeneration !== "string" ||
+    typeof frame.sceneRevision !== "string" ||
+    typeof frame.rootEpoch !== "string" ||
+    !Number.isInteger(frame.columns) ||
+    !Number.isInteger(frame.rows) ||
+    typeof frame.frame !== "string" ||
+    typeof frame.nativeFrameHash !== "string" ||
+    typeof frame.unicodeProfile !== "string"
+  ) {
+    throw new Error(`${label} applied-frame witness is invalid`);
+  }
+  if (
+    typeof output !== "object" ||
+    output === null ||
+    output.transaction !== transaction ||
+    !/^(?:[\da-f]{2}){7}$/u.test(expectedOutputHex) ||
+    !Array.isArray(output.chunks) ||
+    output.chunks.length !== 1 ||
+    output.byteCount !== 7 ||
+    output.bytesHex !== expectedOutputHex
+  ) {
+    throw new Error(`${label} output did not match canonical seven-byte output`);
+  }
+  let bytesHex = "";
+  for (const chunk of output.chunks) {
+    if (
+      typeof chunk !== "object" ||
+      chunk === null ||
+      chunk.transaction !== transaction ||
+      chunk.offset !== 0 ||
+      chunk.total !== 7 ||
+      typeof chunk.frame !== "string" ||
+      typeof chunk.rootEpoch !== "string" ||
+      chunk.frame !== frame.frame ||
+      chunk.rootEpoch !== frame.rootEpoch ||
+      chunk.bytesHex !== expectedOutputHex
+    ) {
+      throw new Error(`${label} output chunk did not match canonical seven-byte output`);
+    }
+    bytesHex += chunk.bytesHex;
+  }
+  if (bytesHex !== output.bytesHex)
+    throw new Error(`${label} output chunks do not match output bytes`);
+}
+
+function scene(stimulus, textValue, createElement) {
   const child = stimulus.scene.children[0];
   return createElement(
     "view",
@@ -405,6 +638,7 @@ function runWorker(
 
 function runRustWorker(
   binary,
+  artifactSha256,
   mode,
   batchPath,
   directory,
@@ -412,6 +646,7 @@ function runRustWorker(
   operations,
   expectedSamples,
 ) {
+  assertFileSha256(binary, artifactSha256, "Rust NativeSession worker");
   const run = timed(
     binary,
     [mode, batchPath],
@@ -419,6 +654,7 @@ function runRustWorker(
     process.env,
     iterations === 1 ? COLD_TIMEOUT_MS : WARM_TIMEOUT_MS,
   );
+  assertFileSha256(binary, artifactSha256, "Rust NativeSession worker");
   if (run.status !== 0)
     throw new Error(`Rust benchmark failed (${run.status}): ${run.stderr.trim().slice(0, 400)}`);
   const value = JSON.parse(run.stdout);
@@ -697,7 +933,7 @@ function buildRust(cargo, cargoTarget, directory, environment) {
       'edition = "2021"',
       "[workspace]",
       "[dependencies]",
-      `sytui-engine = { path = ${JSON.stringify(join(ROOT, "crates/sytui-engine"))} }`,
+      `sytui-native-session = { path = ${JSON.stringify(join(ROOT, "crates/sytui-native-session"))}, default-features = false }`,
       "",
     ].join("\n"),
   );
@@ -713,9 +949,13 @@ function buildRust(cargo, cargoTarget, directory, environment) {
   writeFileSync(join(directory, "rust-build.log"), result.stdout + result.stderr);
   if (result.status !== 0)
     throw new Error("Rust benchmark build failed: " + result.stderr.trim().slice(0, 400));
+  const artifact = join(cargoTarget, "release/sytui-language-overhead");
+  const sha256 = hashFile(artifact);
+  if (sha256 === null) throw new Error("Rust NativeSession worker artifact is missing");
   return {
     version: commandOutput("rustc", ["--version"], ROOT),
-    artifact: join(cargoTarget, "release/sytui-language-overhead"),
+    artifact,
+    sha256,
     buildMs,
   };
 }

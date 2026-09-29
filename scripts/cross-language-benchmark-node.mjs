@@ -56,22 +56,37 @@ function one(stage) {
 }
 
 function complete(item) {
-  const receipt = native.commit(item.bytes);
-  if (receipt.accepted !== true || receipt.transaction !== item.transaction)
-    throw new Error("Node commit receipt mismatch");
-  const waitForCommit = native.waitForCommit ?? native.wait_for_commit;
-  if (typeof waitForCommit !== "function" || waitForCommit.call(native, item.transaction) !== true)
-    throw new Error("Node commit did not complete");
-  const events = native.drainEvents(1);
-  if (events.length !== 1 || events[0]?.transaction !== item.transaction)
-    throw new Error("Node commit event mismatch");
+  settle(item);
   operations.push(operation(item));
 }
 
 function measure(item) {
   const start = process.hrtime();
+  const completed = settle(item);
+  const elapsedNs = elapsedNanoseconds(start);
+  operations.push(operation(item));
+  return {
+    transaction: item.transaction,
+    elapsedNs,
+    submitNs: completed.submitNs,
+    waitNs: completed.waitNs,
+    drainNs: completed.drainNs,
+    eventDrainNs: completed.eventDrainNs,
+    outputDrainNs: completed.outputDrainNs,
+    wireBytes: item.bytes.byteLength,
+    wireHex: item.bytes.toString("hex"),
+    receipt: completed.receipt,
+    event: completed.event,
+    frame: completed.frame,
+    output: completed.output,
+    error: null,
+  };
+}
+
+function settle(item) {
+  const submitStart = process.hrtime();
   const receipt = native.commit(item.bytes);
-  const submitNs = elapsedNanoseconds(start);
+  const submitNs = elapsedNanoseconds(submitStart);
   if (receipt.accepted !== true || receipt.transaction !== item.transaction)
     throw new Error("Node commit receipt mismatch");
   const waitStart = process.hrtime();
@@ -79,22 +94,84 @@ function measure(item) {
   if (typeof waitForCommit !== "function" || waitForCommit.call(native, item.transaction) !== true)
     throw new Error("Node commit did not complete");
   const waitNs = elapsedNanoseconds(waitStart);
-  const drainStart = process.hrtime();
+  const eventDrainStart = process.hrtime();
   const events = native.drainEvents(1);
-  const drainNs = elapsedNanoseconds(drainStart);
-  const elapsedNs = elapsedNanoseconds(start);
+  const eventDrainNs = elapsedNanoseconds(eventDrainStart);
   if (events.length !== 1 || events[0]?.transaction !== item.transaction)
     throw new Error("Node commit event mismatch");
-  operations.push(operation(item));
+  const event = events[0];
+  const frame = appliedFrame(event, item.transaction);
+  const outputDrainStart = process.hrtime();
+  const drainOutput = native.drainOutputWithProvenance ?? native.drain_output_with_provenance;
+  if (typeof drainOutput !== "function") throw new Error("Node output-chunk drain is unavailable");
+  const chunks = [];
+  let bytesHex = "";
+  while (true) {
+    const chunk = drainOutput.call(native, 0xffff_ffff);
+    if (chunk === undefined || chunk === null) break;
+    if (chunk.transaction !== item.transaction || chunk.frame !== frame.frame)
+      throw new Error("Node commit output provenance mismatch");
+    const chunkBytes = Buffer.from(chunk.bytes).toString("hex");
+    chunks.push({
+      transaction: chunk.transaction,
+      offset: chunk.offset,
+      total: chunk.total,
+      frame: chunk.frame,
+      rootEpoch: chunk.rootEpoch,
+      bytesHex: chunkBytes,
+    });
+    bytesHex += chunkBytes;
+  }
+  const outputDrainNs = elapsedNanoseconds(outputDrainStart);
+  const eventWitness = {
+    kind: event.kind,
+    transaction: event.transaction,
+    nodeCount: event.nodeCount,
+  };
   return {
-    transaction: item.transaction,
-    elapsedNs,
+    receipt: {
+      accepted: receipt.accepted,
+      transaction: receipt.transaction,
+      queued: receipt.queued,
+      woke: receipt.woke,
+    },
+    event: eventWitness,
+    frame,
+    output: {
+      chunks,
+      transaction: item.transaction,
+      byteCount: bytesHex.length / 2,
+      bytesHex,
+    },
     submitNs,
     waitNs,
-    drainNs,
-    wireBytes: item.bytes.byteLength,
-    wireHex: item.bytes.toString("hex"),
-    error: null,
+    eventDrainNs,
+    outputDrainNs,
+    drainNs: eventDrainNs + outputDrainNs,
+  };
+}
+
+function appliedFrame(event, transaction) {
+  const applied = event.applied;
+  const nativeFrame = applied?.nativeFrame;
+  if (
+    applied === undefined ||
+    applied.transaction !== transaction ||
+    nativeFrame === undefined ||
+    typeof nativeFrame.frameHash !== "string"
+  ) {
+    throw new Error("Node commit applied-frame witness is unavailable");
+  }
+  return {
+    transaction: applied.transaction,
+    sessionGeneration: applied.sessionGeneration,
+    sceneRevision: applied.sceneRevision,
+    rootEpoch: applied.rootEpoch,
+    columns: applied.columns,
+    rows: applied.rows,
+    frame: applied.frame,
+    nativeFrameHash: nativeFrame.frameHash,
+    unicodeProfile: nativeFrame.unicodeProfile,
   };
 }
 
