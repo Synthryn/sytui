@@ -5,8 +5,8 @@ use crate::{GridPlan, MAX_LAYOUT_DIMENSION};
 use super::model::{
     AxisSpec, GridNamedArea, GridNamedAreas, GridPlacementError, GridPlacementItem,
     GridPlacementLimits, GridPlacementLine, ItemSpec, MAX_GRID_IMPLICIT_TRACKS,
-    MAX_GRID_NAMED_AREAS, MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN,
-    MAX_GRID_PLACEMENT_TRACKS,
+    MAX_GRID_NAMED_AREA_TOKEN_BYTES, MAX_GRID_NAMED_AREA_TOTAL_BYTES, MAX_GRID_NAMED_AREAS,
+    MAX_GRID_PLACEMENT_ITEMS, MAX_GRID_PLACEMENT_SPAN, MAX_GRID_PLACEMENT_TRACKS,
 };
 
 fn collect_named_area_rows<R, I, S>(rows: R) -> Result<Vec<Vec<String>>, GridPlacementError>
@@ -16,6 +16,7 @@ where
     S: AsRef<str>,
 {
     let mut cells = Vec::new();
+    let mut total_bytes = 0_usize;
     for row in rows {
         let mut iterator = row.into_iter();
         let (lower, upper) = iterator.size_hint();
@@ -33,10 +34,23 @@ where
                 exhausted = true;
                 break;
             };
-            let cell = cell.as_ref().to_owned();
-            if cell.is_empty() {
+            let name = cell.as_ref();
+            if name.is_empty() {
                 return Err(GridPlacementError::invalid("grid named-area names must not be empty"));
             }
+            if name.len() > MAX_GRID_NAMED_AREA_TOKEN_BYTES {
+                return Err(GridPlacementError::limit(format!(
+                    "grid named-area token exceeds maximum {MAX_GRID_NAMED_AREA_TOKEN_BYTES} bytes"
+                )));
+            }
+            total_bytes = total_bytes
+                .checked_add(name.len())
+                .filter(|bytes| *bytes <= MAX_GRID_NAMED_AREA_TOTAL_BYTES)
+                .ok_or_else(|| {
+                    GridPlacementError::limit(format!(
+                        "grid named-area tokens exceed maximum {MAX_GRID_NAMED_AREA_TOTAL_BYTES} bytes"
+                    ))
+                })?;
             row.push(cell);
         }
         // An unknown upper bound needs one probe to distinguish exactly the
@@ -63,15 +77,19 @@ where
             )));
         }
     }
-    Ok(cells)
+    Ok(cells
+        .into_iter()
+        .map(|row| row.into_iter().map(|cell| cell.as_ref().to_owned()).collect())
+        .collect())
 }
 
 impl GridNamedAreas {
     /// Validate and retain a named-area matrix.
     ///
     /// Rows must be non-empty and rectangular.  `.` denotes an empty cell;
-    /// every other token must form one complete rectangle.  Dimensions and
-    /// area count are bounded before the retained matrix is built.
+    /// every other token must form one complete rectangle. Dimensions and
+    /// UTF-8 token bytes are bounded before names are cloned into the retained
+    /// matrix; area count is bounded during shape validation.
     ///
     /// # Errors
     ///
@@ -453,4 +471,42 @@ fn validate_axis_range(
         )));
     }
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::GridPlacementErrorKind;
+
+    #[test]
+    fn grid_placement_rejects_oversized_borrowed_named_area_tokens() {
+        let name = "x".repeat(MAX_GRID_NAMED_AREA_TOKEN_BYTES + 1);
+        let error = GridNamedAreas::new([[name.as_str()]]).err();
+
+        assert_eq!(error.map(|error| error.kind()), Some(GridPlacementErrorKind::LimitExceeded));
+    }
+
+    #[test]
+    fn grid_placement_rejects_aggregate_borrowed_named_area_bytes() {
+        let cells = MAX_GRID_PLACEMENT_TRACKS * MAX_GRID_PLACEMENT_TRACKS;
+        let name_bytes = (MAX_GRID_NAMED_AREA_TOTAL_BYTES / cells) + 1;
+        let name = "x".repeat(name_bytes);
+        let row = vec![name.as_str(); MAX_GRID_PLACEMENT_TRACKS];
+        let rows = vec![row; MAX_GRID_PLACEMENT_TRACKS];
+        let error = GridNamedAreas::new(rows).err();
+
+        assert_eq!(error.map(|error| error.kind()), Some(GridPlacementErrorKind::LimitExceeded));
+    }
+
+    #[test]
+    fn grid_placement_keeps_a_full_64_by_64_named_area_template() {
+        let cells = MAX_GRID_PLACEMENT_TRACKS * MAX_GRID_PLACEMENT_TRACKS;
+        let name_bytes = MAX_GRID_NAMED_AREA_TOTAL_BYTES / cells;
+        let name = "x".repeat(name_bytes);
+        let row = vec![name.as_str(); MAX_GRID_PLACEMENT_TRACKS];
+        let rows = vec![row; MAX_GRID_PLACEMENT_TRACKS];
+        let areas = GridNamedAreas::new(rows);
+
+        assert_eq!(areas.map(|areas| (areas.row_count(), areas.column_count())), Ok((64, 64)));
+    }
 }
