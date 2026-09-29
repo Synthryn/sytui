@@ -249,7 +249,25 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
     if server.readiness_ack.is_some() {
         return Err(RequestError::state("readiness acknowledgement is in progress"));
     }
-    let session = server.session_ref()?;
+    let session = server
+        .session
+        .as_ref()
+        .ok_or_else(|| RequestError::state("operation requires an active session"))?;
+    for (primary, alias) in
+        [("awaitCompletion", "await_completion"), ("compactEvidence", "compact_evidence")]
+    {
+        if request.value.contains_key(primary) && request.value.contains_key(alias) {
+            return Err(RequestError::invalid(format!("{primary} aliases are mutually exclusive")));
+        }
+    }
+    let await_completion =
+        optional_bool_alias(&request.value, "awaitCompletion", "await_completion")?
+            .unwrap_or(false);
+    let compact = optional_bool_alias(&request.value, "compactEvidence", "compact_evidence")?
+        .unwrap_or(false);
+    if compact && !await_completion {
+        return Err(RequestError::invalid("compactEvidence requires awaitCompletion"));
+    }
     let bytes = decode_bytes(
         request
             .value
@@ -258,6 +276,13 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
             .ok_or_else(|| RequestError::invalid("commit bytes are missing"))?,
         MAX_BATCH_BYTES as usize,
     )?;
+    let context = request.value.get("context").map(parse_context).transpose()?;
+    let maximum = json!({ "accepted": false, "transaction": u64::MAX.to_string(), "queued": false, "woke": false });
+    preflight_response(&request.id, &maximum)?;
+
+    if await_completion {
+        server.readiness_probe.enable(session)?;
+    }
     let readiness_enabled = server.readiness_probe.enabled();
     server.readiness_probe.preflight_admit()?;
     let ready_baseline = if readiness_enabled {
@@ -266,10 +291,8 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
         None
     };
     let submitted_at_micros = readiness_enabled.then(|| server.readiness_probe.now_micros());
-    let maximum = json!({ "accepted": false, "transaction": u64::MAX.to_string(), "queued": false, "woke": false });
-    preflight_response(&request.id, &maximum)?;
-    let acknowledgement = if let Some(context) = request.value.get("context") {
-        session.commit_with_context_handle(&bytes, parse_context(context)?).map_err(map_binding)?
+    let acknowledgement = if let Some(context) = context {
+        session.commit_with_context_handle(&bytes, context).map_err(map_binding)?
     } else {
         session.commit_handle(&bytes).map_err(map_binding)?
     };
@@ -280,12 +303,7 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
             submitted_at_micros.unwrap_or(0),
         );
     }
-    let await_completion =
-        optional_bool_alias(&request.value, "awaitCompletion", "await_completion")?
-            .unwrap_or(false);
     if await_completion {
-        let compact = optional_bool_alias(&request.value, "compactEvidence", "compact_evidence")?
-            .unwrap_or(false);
         return await_commit_completion(server, &request.id, &acknowledgement, compact);
     }
     Ok(commit_ack_json(&acknowledgement))
@@ -304,7 +322,6 @@ pub(crate) fn await_commit_completion(
         .session
         .as_ref()
         .ok_or_else(|| RequestError::state("operation requires an active session"))?;
-    server.readiness_probe.enable(session)?;
     if !session
         .wait_for_commit_with_timeout_handle(
             &acknowledgement.transaction,
