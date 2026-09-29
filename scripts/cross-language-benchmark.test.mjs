@@ -15,7 +15,7 @@ const corpus = JSON.parse(
   readFileSync(new URL("../spec/sytui/cross-language-corpus.json", import.meta.url), "utf8"),
 );
 
-test("two-node mount/update corpus batches are deterministic", () => {
+void test("two-node mount/update corpus batches are deterministic", () => {
   const first = buildBatches(corpus, 10);
   assert.deepEqual(buildBatches(corpus, 10), first);
   assert.equal(first.length, 17);
@@ -30,13 +30,13 @@ test("two-node mount/update corpus batches are deterministic", () => {
   assert.notEqual(first[0]?.hex, first[1]?.hex);
 });
 
-test("benchmark percentiles use nearest-rank p50/p95", () => {
+void test("benchmark percentiles use nearest-rank p50/p95", () => {
   assert.equal(percentile([30, 10, 20], 0.5), 20);
   assert.equal(percentile([30, 10, 20], 0.95), 30);
   assert.throws(() => percentile([], 0.5), /needs samples/u);
 });
 
-test("summary reports commit latency, wire size, throughput, and failures", () => {
+void test("summary reports commit latency, wire size, throughput, and failures", () => {
   const result = summarizeSamples([
     { elapsedNs: 10, wireBytes: 8, error: null },
     { elapsedNs: 20, wireBytes: 9, error: "rejected" },
@@ -53,7 +53,7 @@ test("summary reports commit latency, wire size, throughput, and failures", () =
   });
 });
 
-test("worker evidence must match every decoded batch and measured update", () => {
+void test("worker evidence must match every decoded batch and measured update", () => {
   const batches = [
     { stage: "initial", transaction: "1", hex: "0102" },
     { stage: "canonical", transaction: "2", hex: "0304" },
@@ -100,7 +100,7 @@ test("worker evidence must match every decoded batch and measured update", () =>
   );
 });
 
-test("Go C ABI load proof isolates loader variables and requires the exact observed artifact", () => {
+void test("Go C ABI load proof isolates loader variables and requires the exact observed artifact", () => {
   const artifact = "/tmp/sytui-language-overhead/cabi/libsytui_cabi.so";
   const environment = isolatedGoEnvironment(
     {
