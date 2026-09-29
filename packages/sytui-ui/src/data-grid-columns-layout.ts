@@ -153,7 +153,11 @@ function allocateFlex(
     allocated += result.get(column.id) ?? 0;
     fractions.push({ id: column.id, index: column.index, fraction: exact - Math.floor(exact) });
   }
-  fractions.sort((left, right) => right.fraction - left.fraction || left.index - right.index);
+  fractions.sort(
+    (left, right) =>
+      right.fraction - left.fraction ||
+      (left.id < right.id ? -1 : left.id > right.id ? 1 : left.index - right.index),
+  );
   let remaining = Math.max(0, available - allocated);
   while (remaining > 0 && fractions.length > 0) {
     let changed = false;

@@ -129,12 +129,18 @@ describe("DataGrid column state", () => {
     ]);
   });
 
-  it("allocates equal flex remainders in column order for ASCII, case, and Unicode IDs", () => {
+  it("allocates equal flex remainders by locale-independent column IDs", () => {
     const ascii = resolveDataGridColumns(
       ["a", "b", "c", "d"].map((id) => ({ id, label: id, width: "flex" as const })),
       { viewportColumns: 10 },
     );
     expect(ascii.map((column) => column.resolvedWidth)).toEqual([3, 3, 2, 2]);
+
+    const unsortedAscii = resolveDataGridColumns(
+      ["b", "a"].map((id) => ({ id, label: id, width: "flex" as const })),
+      { viewportColumns: 5 },
+    );
+    expect(unsortedAscii.map((column) => column.resolvedWidth)).toEqual([2, 3]);
 
     const unicodeColumns: readonly DataGridColumnDefinition[] = [
       { id: "ä", label: "Unicode", width: "flex" },
@@ -144,7 +150,7 @@ describe("DataGrid column state", () => {
     ];
     const resolved = resolveDataGridColumns(unicodeColumns, { viewportColumns: 10 });
 
-    expect(resolved.map((column) => column.resolvedWidth)).toEqual([3, 3, 2, 2]);
+    expect(resolved.map((column) => column.resolvedWidth)).toEqual([2, 3, 2, 3]);
     expect(resolveDataGridColumns(unicodeColumns, { viewportColumns: 10 })).toEqual(resolved);
   });
 
