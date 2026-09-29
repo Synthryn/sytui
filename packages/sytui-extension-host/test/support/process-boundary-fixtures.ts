@@ -1,7 +1,15 @@
 import type { spawn } from "node:child_process";
-import { chmodSync, existsSync, mkdtempSync, readdirSync, rmSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
-import { basename, join } from "node:path";
+import { basename, isAbsolute, join } from "node:path";
 
 import {
   cleanupTestOwnedProbes,
@@ -12,7 +20,7 @@ import {
 const testOwnedRoots = new Set<string>();
 
 export function createTestOwnedRoot(prefix: string): string {
-  const root = mkdtempSync(join(tmpdir(), prefix));
+  const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
   testOwnedRoots.add(root);
   return root;
 }
@@ -101,6 +109,7 @@ export function readProbePath(
 ): Promise<string> {
   return new Promise((resolve, reject) => {
     let settled = false;
+    let stdout = "";
     let stderr = "";
     child.stderr?.setEncoding("utf8");
     child.stderr?.on("data", (chunk: string) => {
@@ -117,13 +126,22 @@ export function readProbePath(
       PROCESS_PROBE_TIMEOUT_MS,
     );
     child.stdout?.setEncoding("utf8");
-    child.stdout?.once("data", (chunk: string) => finish(() => resolve(chunk.trim())));
+    child.stdout?.on("data", (chunk: string) => {
+      stdout += chunk;
+      const lineEnd = stdout.indexOf("\n");
+      if (lineEnd === -1) return;
+      const line = stdout.slice(0, lineEnd).replace(/\r$/u, "");
+      finish(() => {
+        if (line.length === 0) reject(new Error(`${timeoutMessage} published an empty path`));
+        else resolve(line);
+      });
+    });
     child.once("error", (cause) => finish(() => reject(cause)));
     child.once("close", (status, signal) =>
       finish(() =>
         reject(
           new Error(
-            `${timeoutMessage} exited before publishing a path (status=${String(status)}, signal=${String(signal)}, stderr=${JSON.stringify(stderr.slice(-4_096))})`,
+            `${timeoutMessage} exited before publishing a complete path (status=${String(status)}, signal=${String(signal)}, stderr=${JSON.stringify(stderr.slice(-4_096))})`,
           ),
         ),
       ),
@@ -137,12 +155,63 @@ export function requirePrivateRuntimeOwnerPid(directory: string): string {
   return match[1];
 }
 
-export function cleanupOversizedOrphan(directory: string | null, runtimeRoot: string): void {
-  if (directory === null) return;
+export function cleanupOversizedOrphan(
+  directory: string | null,
+  runtimeRoot: string,
+  expectedOwnerPid: number | undefined,
+): void {
+  if (
+    directory === null ||
+    expectedOwnerPid === undefined ||
+    !Number.isSafeInteger(expectedOwnerPid) ||
+    expectedOwnerPid < 1 ||
+    !isCanonicalTestRuntimeRoot(runtimeRoot)
+  ) {
+    return;
+  }
+  const ownerPid = String(expectedOwnerPid);
+  const match = /^sytui-node-worker-(\d+)-[A-Za-z0-9]+$/u.exec(basename(directory));
+  if (
+    match?.[1] !== ownerPid ||
+    !isDirectTestOwnedDirectory(directory, runtimeRoot, basename(directory))
+  ) {
+    return;
+  }
   rmSync(directory, { recursive: true, force: true });
-  const ownerPid = requirePrivateRuntimeOwnerPid(directory);
   for (const name of readdirSync(runtimeRoot)) {
-    if (name.startsWith(`sytui-node-worker-quarantine-${ownerPid}-`))
-      rmSync(join(runtimeRoot, name), { recursive: true, force: true });
+    const quarantineMatch = /^sytui-node-worker-quarantine-(\d+)-[A-Za-z0-9]+$/u.exec(name);
+    if (quarantineMatch?.[1] !== ownerPid) continue;
+    const quarantine = join(runtimeRoot, name);
+    if (isDirectTestOwnedDirectory(quarantine, runtimeRoot, name)) {
+      rmSync(quarantine, { recursive: true, force: true });
+    }
+  }
+}
+
+function isCanonicalTestRuntimeRoot(runtimeRoot: string): boolean {
+  if (!testOwnedRoots.has(runtimeRoot)) return false;
+  try {
+    const stats = lstatSync(runtimeRoot);
+    return (
+      stats.isDirectory() && !stats.isSymbolicLink() && realpathSync(runtimeRoot) === runtimeRoot
+    );
+  } catch {
+    return false;
+  }
+}
+
+function isDirectTestOwnedDirectory(directory: string, runtimeRoot: string, name: string): boolean {
+  if (
+    !isAbsolute(directory) ||
+    basename(directory) !== name ||
+    directory !== join(runtimeRoot, name)
+  ) {
+    return false;
+  }
+  try {
+    const stats = lstatSync(directory);
+    return stats.isDirectory() && !stats.isSymbolicLink() && realpathSync(directory) === directory;
+  } catch {
+    return false;
   }
 }

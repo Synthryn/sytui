@@ -1663,7 +1663,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
             "const lease = createPrivateRuntimeLease();",
             "if (lease === null) process.exit(71);",
             `for (let index = 0; index < ${String(OVERSIZED_RUNTIME_ENTRY_COUNT)}; index += 1) writeFileSync(lease.directory + '/entry-' + String(index), 'x');`,
-            "process.stdout.write(lease.directory);",
+            "process.stdout.write(`${lease.directory}\\n`);",
             "setInterval(() => undefined, 1_000);",
           ].join("\n");
           const orphan = registerTestOwnedProbe(
@@ -1696,7 +1696,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
               `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
               "const lease = createPrivateRuntimeLease();",
               "if (lease === null) process.exit(71);",
-              "process.stdout.write(lease.directory);",
+              "process.stdout.write(`${lease.directory}\\n`);",
               "setInterval(() => undefined, 1_000);",
             ].join("\n");
             later = registerTestOwnedProbe(
@@ -1757,8 +1757,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
           } finally {
             await terminateProbe(orphan);
             await terminateOptionalProbe(later);
-            cleanupOversizedOrphan(orphanDirectory, runtimeRoot);
-            cleanupOversizedOrphan(laterDirectory, runtimeRoot);
+            cleanupOversizedOrphan(orphanDirectory, runtimeRoot, orphan.pid);
+            cleanupOversizedOrphan(laterDirectory, runtimeRoot, later?.pid);
             rmSync(runtimeRoot, { recursive: true, force: true });
           }
         },
@@ -1816,7 +1816,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
             "  if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);",
             "  snapshots.push({ moved: result.quarantine?.payloadMoved ?? false, removed: result.removed, quarantine: result.quarantine !== null, budgetWork: budget.work });",
             "}",
-            "process.stdout.write(JSON.stringify(snapshots));",
+            "process.stdout.write(JSON.stringify(snapshots) + '\\n');",
             "setInterval(() => undefined, 1_000);",
           ].join("\n");
           const host = registerTestOwnedProbe(
