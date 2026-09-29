@@ -29,6 +29,7 @@ for (const [surface, module, names] of [
   ["questions", takeoverUi, ["QuestionQueue", "QuestionQueueController"]],
   ["notifications", takeoverUi, ["Toast", "ToastStack", "StatusState"]],
   ["editor", takeoverUi, ["Editor", "DocumentEditor", "Input", "Composer"]],
+  ["form", takeoverUi, ["FormField"]],
   ["failure", takeoverFacade, ["SytuiAppError"]],
   ["failure", takeoverUi, ["FailureState"]],
   ["images", takeoverUi, ["Image", "Media"]],
@@ -540,6 +541,70 @@ assert.equal(takeoverApp.snapshot.state, "active");
 const takeoverClose = await takeoverApp.close();
 assert.equal(takeoverClose.outcome, "closed");
 assert.equal(takeoverApp.snapshot.state, "closed");
+
+const firstFormController = new takeoverUi.TextInputController();
+const secondFormController = new takeoverUi.TextInputController();
+const firstFormRef = takeoverFacade.createInputRef(firstFormController);
+const secondFormRef = takeoverFacade.createInputRef(secondFormController);
+const formInput = new PackedInput();
+const formOutput = new PackedOutput();
+let formRenders = 0;
+const formSource = takeoverFacade.createAppSource({
+  initialState: null,
+  render: () => {
+    formRenders += 1;
+    return takeoverUi.FormField({
+      label: "packed fields",
+      children: [
+        firstFormRef.attach(takeoverUi.Input({ controller: firstFormController, label: "first" })),
+        secondFormRef.attach(takeoverUi.Input({ controller: secondFormController, label: "second" })),
+      ],
+    });
+  },
+});
+const formApp = takeoverFacade.createApp({
+  advanced: {
+    environment: {
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      term: "xterm-256color",
+    },
+    input: formInput,
+    interrupts: { enabled: false },
+    output: formOutput,
+    rawMode: true,
+  },
+  source: formSource,
+});
+assert.equal((await formApp.start()).state, "active");
+assert.equal(firstFormController.snapshot.focused, true);
+assert.equal(secondFormController.snapshot.focused, false);
+const formRendersBeforeEdit = formRenders;
+const firstFormText = await formApp.interaction.dispatchAsync({ routeGeneration: "1", text: "a", type: "text" });
+assert.equal(firstFormText.ok, true);
+assert.equal(firstFormText.value.handled, true);
+await formApp.whenIdle();
+assert.equal(firstFormController.snapshot.value, "a");
+assert.equal(secondFormController.snapshot.value, "");
+assert.ok(formRenders > formRendersBeforeEdit, "attached FormField callback did not rerender");
+const formTab = await formApp.interaction.dispatchAsync({ key: "tab", modifiers: [], routeGeneration: "1", type: "key" });
+assert.equal(formTab.ok, true);
+assert.equal(formTab.value.handled, true);
+await formApp.invalidate();
+assert.equal(firstFormController.snapshot.focused, false);
+assert.equal(secondFormController.snapshot.focused, true);
+const secondFormText = await formApp.interaction.dispatchAsync({ routeGeneration: "1", text: "b", type: "text" });
+assert.equal(secondFormText.ok, true);
+assert.equal(secondFormText.value.handled, true);
+await formApp.whenIdle();
+assert.equal(firstFormController.snapshot.value, "a");
+assert.equal(secondFormController.snapshot.value, "b");
+assert.equal((await formApp.close()).outcome, "closed");
+assert.equal(firstFormController.dispose().ok, true);
+assert.equal(secondFormController.dispose().ok, true);
 
 for (const viewport of [
   { columns: 120, rows: 32 },
