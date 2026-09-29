@@ -9,13 +9,13 @@ import {
   mkdirSync,
   mkdtempSync,
   readFileSync,
+  realpathSync,
   readdirSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join, resolve } from "node:path";
+import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
-import { createElement, IncrementalComponentReconciler } from "@sytui/jsx";
 
 const ROOT = resolve(fileURLToPath(new URL("..", import.meta.url)));
 const CORPUS_PATH = join(ROOT, "spec", "sytui", "cross-language-corpus.json");
@@ -24,16 +24,24 @@ const DEFAULT_ITERATIONS = 40;
 const COLD_TIMEOUT_MS = 60_000;
 const WARM_TIMEOUT_MS = 120_000;
 const BUILD_TIMEOUT_MS = 600_000;
+const GENERATED_JS_ENTRIES = [
+  ["@sytui/jsx", "packages/sytui-jsx/dist/index.js"],
+  ["@sytui/core", "packages/sytui-core/dist/index.js"],
+  ["@sytui/spec", "packages/sytui-spec/dist/index.js"],
+];
+const GENERATED_JS_DIRECTORIES = [
+  "packages/sytui-jsx/dist",
+  "packages/sytui-core/dist",
+  "packages/sytui-spec/dist",
+];
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === SCRIPT_PATH) {
-  try {
-    main();
-  } catch (error) {
+  void main().catch((error) => {
     process.stderr.write(
       `language benchmark failed: ${error instanceof Error ? error.message : String(error)}\n`,
     );
     process.exitCode = 1;
-  }
+  });
 }
 
 export function percentile(values, fraction) {
@@ -60,16 +68,17 @@ export function summarizeSamples(samples) {
   };
 }
 
-function main() {
+async function main() {
   const iterations = parseIterations(process.argv[2]);
   if (!process.version.startsWith("v22."))
     throw new Error("run with the repository Node 22 toolchain");
   const sourceRevision = readCleanSourceRevision();
+  const generatedJavaScriptHash = prepareGeneratedJavaScript(sourceRevision);
   const temporaryRoot = process.platform === "darwin" ? "/private/tmp" : tmpdir();
   if (!existsSync(temporaryRoot)) throw new Error("benchmark temporary directory is unavailable");
   const corpus = JSON.parse(readFileSync(CORPUS_PATH, "utf8"));
   const runDirectory = mkdtempSync(join(temporaryRoot, "sytui-language-overhead-"));
-  const batches = buildBatches(corpus, iterations);
+  const batches = await buildBatches(corpus, iterations);
   const batchPath = join(runDirectory, "batches.tsv");
   writeFileSync(
     batchPath,
@@ -180,7 +189,7 @@ function main() {
   assertWorkerArtifact(nodeWarm, nodeBuild.artifact, "Node-API");
   assertWorkerArtifact(pythonCold, pythonBuild.extension, "Python wheel", "nativePath");
   assertWorkerArtifact(pythonWarm, pythonBuild.extension, "Python wheel", "nativePath");
-  readCleanSourceRevision(sourceRevision);
+  assertBenchmarkInputsUnchanged(sourceRevision, generatedJavaScriptHash);
   const nodeRustParity = assertNodeRustParity(
     nodeWarm.value.samples,
     rustWarm.value.samples,
@@ -214,6 +223,7 @@ function main() {
   const report = {
     schema: "sytui.language-overhead.benchmark",
     sourceRevision,
+    generatedJavaScript: { status: "unchanged", sha256: generatedJavaScriptHash },
     corpus: { authority: corpus.authority, sha256: hashFile(CORPUS_PATH) },
     toolchains: {
       node: process.version,
@@ -278,7 +288,8 @@ function main() {
   process.stdout.write(JSON.stringify(report, null, 2) + "\n");
 }
 
-export function buildBatches(corpus, iterations) {
+export async function buildBatches(corpus, iterations) {
+  const { createElement, IncrementalComponentReconciler } = await import("@sytui/jsx");
   const initial = corpus.fixtures.find(({ fixtureId }) => fixtureId === "scene-mount");
   const update = corpus.fixtures.find(({ fixtureId }) => fixtureId === "mutation-update");
   if (initial === undefined || update === undefined || update.stimulus.nextText !== "updated") {
@@ -306,15 +317,20 @@ export function buildBatches(corpus, iterations) {
       expectedOutputHex: Buffer.from(expectedText, "utf8").toString("hex"),
     });
   };
-  append("initial", scene(stimulus, defaults.text), defaults.text);
-  append("canonical", scene(updateStimulus, update.stimulus.nextText), update.stimulus.nextText);
+  const buildScene = (value, text) => scene(value, text, createElement);
+  append("initial", buildScene(stimulus, defaults.text), defaults.text);
+  append(
+    "canonical",
+    buildScene(updateStimulus, update.stimulus.nextText),
+    update.stimulus.nextText,
+  );
   for (let index = 0; index < 5; index += 1) {
     const text = index % 2 === 0 ? "stale!!" : "updated";
-    append("warmup", scene(defaults, text), text);
+    append("warmup", buildScene(defaults, text), text);
   }
   for (let index = 0; index < iterations; index += 1) {
     const text = index % 2 === 0 ? "updated" : "stale!!";
-    append("sample", scene(defaults, text), text);
+    append("sample", buildScene(defaults, text), text);
   }
   return stages;
 }
@@ -414,6 +430,63 @@ export function assertCleanSourceRevision(expectedRevision, currentRevision, sta
   return expectedRevision;
 }
 
+export function hashGeneratedJavaScript(sourceRoot = ROOT) {
+  const files = GENERATED_JS_DIRECTORIES.flatMap((directory) =>
+    collectJavaScriptFiles(join(sourceRoot, directory)),
+  ).toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0));
+  if (files.length === 0) throw new Error("generated JavaScript inputs are missing");
+  const hash = createHash("sha256");
+  for (const file of files) {
+    hash
+      .update(relative(sourceRoot, file).split(sep).join("/"))
+      .update("\0")
+      .update(readFileSync(file))
+      .update("\0");
+  }
+  return hash.digest("hex");
+}
+
+export function assertGeneratedJavaScriptPackagesResolved() {
+  for (const [name, entry] of GENERATED_JS_ENTRIES) {
+    const resolvedEntry = realpathSync(fileURLToPath(import.meta.resolve(name)));
+    if (resolvedEntry !== realpathSync(join(ROOT, entry)))
+      throw new Error(`${name} did not resolve to its generated source package`);
+  }
+}
+
+export function assertGeneratedJavaScriptUnchanged(expectedHash, currentHash) {
+  if (expectedHash !== currentHash)
+    throw new Error("generated JavaScript changed during benchmark");
+}
+
+function collectJavaScriptFiles(directory) {
+  return readdirSync(directory, { withFileTypes: true }).flatMap((entry) => {
+    const path = join(directory, entry.name);
+    if (entry.isDirectory()) return collectJavaScriptFiles(path);
+    return entry.isFile() && entry.name.endsWith(".js") ? [path] : [];
+  });
+}
+
+function prepareGeneratedJavaScript(sourceRevision) {
+  runChecked(
+    "npm",
+    ["run", "build:typescript"],
+    ROOT,
+    {},
+    BUILD_TIMEOUT_MS,
+    "TypeScript package build",
+  );
+  readCleanSourceRevision(sourceRevision);
+  assertGeneratedJavaScriptPackagesResolved();
+  return hashGeneratedJavaScript();
+}
+
+function assertBenchmarkInputsUnchanged(sourceRevision, generatedJavaScriptHash) {
+  readCleanSourceRevision(sourceRevision);
+  assertGeneratedJavaScriptPackagesResolved();
+  assertGeneratedJavaScriptUnchanged(generatedJavaScriptHash, hashGeneratedJavaScript());
+}
+
 function readCleanSourceRevision(expectedRevision) {
   const currentRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
   return assertCleanSourceRevision(
@@ -497,7 +570,7 @@ function validateCommitSampleWitness(sample, language, index, expectedOutputHex)
     throw new Error(`${label} output chunks do not match output bytes`);
 }
 
-function scene(stimulus, textValue) {
+function scene(stimulus, textValue, createElement) {
   const child = stimulus.scene.children[0];
   return createElement(
     "view",

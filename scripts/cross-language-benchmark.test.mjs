@@ -1,11 +1,16 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import test from "node:test";
 import {
   buildBatches,
   assertCleanSourceRevision,
+  assertGeneratedJavaScriptPackagesResolved,
+  assertGeneratedJavaScriptUnchanged,
   assertNodeRustParity,
   expectedOperations,
+  hashGeneratedJavaScript,
   isolatedGoEnvironment,
   observedLoadedArtifact,
   percentile,
@@ -58,9 +63,9 @@ function paritySample({ transaction, hex, expectedOutputHex }, index) {
   };
 }
 
-void test("two-node mount/update corpus batches are deterministic", () => {
-  const first = buildBatches(corpus, 10);
-  assert.deepEqual(buildBatches(corpus, 10), first);
+void test("two-node mount/update corpus batches are deterministic", async () => {
+  const first = await buildBatches(corpus, 10);
+  assert.deepEqual(await buildBatches(corpus, 10), first);
   assert.equal(first.length, 17);
   assert.deepEqual(
     first.slice(0, 2).map(({ stage }) => stage),
@@ -144,8 +149,10 @@ void test("worker evidence must match every decoded batch and measured update", 
   );
 });
 
-void test("Node-to-Rust ratio requires exact receipt, event, frame, and output parity for 40 samples", () => {
-  const expectedSamples = buildBatches(corpus, 40).filter(({ stage }) => stage === "sample");
+void test("Node-to-Rust ratio requires exact receipt, event, frame, and output parity for 40 samples", async () => {
+  const expectedSamples = (await buildBatches(corpus, 40)).filter(
+    ({ stage }) => stage === "sample",
+  );
   const node = expectedSamples.map(paritySample);
   const rust = structuredClone(node);
 
@@ -223,6 +230,38 @@ void test("source revision evidence rejects dirty or changed source trees", () =
     () => assertCleanSourceRevision(revision, "b".repeat(40), ""),
     /source revision changed/u,
   );
+});
+
+void test("generated JavaScript hash is stable and rejects changed ignored distribution output", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-benchmark-js-inputs-"));
+  const directories = [
+    "packages/sytui-jsx/dist",
+    "packages/sytui-core/dist",
+    "packages/sytui-spec/dist",
+  ];
+  assert.doesNotThrow(() => assertGeneratedJavaScriptPackagesResolved());
+  try {
+    for (const [index, directory] of directories.entries()) {
+      const path = join(root, directory);
+      mkdirSync(path, { recursive: true });
+      writeFileSync(join(path, "index.js"), `export const packageIndex = ${index};\n`);
+    }
+    const loadedHash = hashGeneratedJavaScript(root);
+    assert.equal(hashGeneratedJavaScript(root), loadedHash);
+    assert.doesNotThrow(() =>
+      assertGeneratedJavaScriptUnchanged(loadedHash, hashGeneratedJavaScript(root)),
+    );
+
+    writeFileSync(join(root, directories[0], "index.js"), "export const stale = true;\n");
+    const changedHash = hashGeneratedJavaScript(root);
+    assert.notEqual(changedHash, loadedHash);
+    assert.throws(
+      () => assertGeneratedJavaScriptUnchanged(loadedHash, changedHash),
+      /generated JavaScript changed/u,
+    );
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
 });
 
 void test("Go C ABI load proof isolates loader variables and requires the exact observed artifact", () => {
