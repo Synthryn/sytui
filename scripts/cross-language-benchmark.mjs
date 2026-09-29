@@ -64,6 +64,7 @@ function main() {
   const iterations = parseIterations(process.argv[2]);
   if (!process.version.startsWith("v22."))
     throw new Error("run with the repository Node 22 toolchain");
+  const sourceRevision = readCleanSourceRevision();
   const temporaryRoot = process.platform === "darwin" ? "/private/tmp" : tmpdir();
   if (!existsSync(temporaryRoot)) throw new Error("benchmark temporary directory is unavailable");
   const corpus = JSON.parse(readFileSync(CORPUS_PATH, "utf8"));
@@ -179,10 +180,11 @@ function main() {
   assertWorkerArtifact(nodeWarm, nodeBuild.artifact, "Node-API");
   assertWorkerArtifact(pythonCold, pythonBuild.extension, "Python wheel", "nativePath");
   assertWorkerArtifact(pythonWarm, pythonBuild.extension, "Python wheel", "nativePath");
+  readCleanSourceRevision(sourceRevision);
   const nodeRustParity = assertNodeRustParity(
     nodeWarm.value.samples,
     rustWarm.value.samples,
-    iterations,
+    warmSamples,
   );
 
   const results = {
@@ -209,7 +211,6 @@ function main() {
       p95: results.node.warm.p95Ns / results.rust.warm.p95Ns,
     };
   }
-  const sourceRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
   const report = {
     schema: "sytui.language-overhead.benchmark",
     sourceRevision,
@@ -291,7 +292,7 @@ export function buildBatches(corpus, iterations) {
   }
   const reconciler = new IncrementalComponentReconciler({ styleRuntime: "rust", session: 1n });
   const stages = [];
-  const append = (stage, tree) => {
+  const append = (stage, tree, expectedText) => {
     const result = reconciler.reconcile(tree);
     if (stage !== "initial" && result.encoded.byteLength !== 55)
       throw new Error("canonical benchmark commits must remain 55 bytes");
@@ -302,14 +303,19 @@ export function buildBatches(corpus, iterations) {
       stage,
       transaction: transaction.toString(),
       hex: Buffer.from(result.encoded).toString("hex"),
+      expectedOutputHex: Buffer.from(expectedText, "utf8").toString("hex"),
     });
   };
-  append("initial", scene(stimulus, defaults.text));
-  append("canonical", scene(updateStimulus, update.stimulus.nextText));
-  for (let index = 0; index < 5; index += 1)
-    append("warmup", scene(defaults, index % 2 === 0 ? "stale!!" : "updated"));
-  for (let index = 0; index < iterations; index += 1)
-    append("sample", scene(defaults, index % 2 === 0 ? "updated" : "stale!!"));
+  append("initial", scene(stimulus, defaults.text), defaults.text);
+  append("canonical", scene(updateStimulus, update.stimulus.nextText), update.stimulus.nextText);
+  for (let index = 0; index < 5; index += 1) {
+    const text = index % 2 === 0 ? "stale!!" : "updated";
+    append("warmup", scene(defaults, text), text);
+  }
+  for (let index = 0; index < iterations; index += 1) {
+    const text = index % 2 === 0 ? "updated" : "stale!!";
+    append("sample", scene(defaults, text), text);
+  }
   return stages;
 }
 
@@ -354,7 +360,10 @@ export function validateWorkerOutput(value, language, expectedOperationsList, ex
   }
 }
 
-export function assertNodeRustParity(nodeSamples, rustSamples, expectedCount = DEFAULT_ITERATIONS) {
+export function assertNodeRustParity(nodeSamples, rustSamples, expectedSamples) {
+  if (!Array.isArray(expectedSamples))
+    throw new Error("Node-to-Rust ratio has no canonical expected samples");
+  const expectedCount = expectedSamples.length;
   if (
     !Array.isArray(nodeSamples) ||
     !Array.isArray(rustSamples) ||
@@ -365,12 +374,22 @@ export function assertNodeRustParity(nodeSamples, rustSamples, expectedCount = D
   }
   for (const [index, node] of nodeSamples.entries()) {
     const rust = rustSamples[index];
+    const expected = expectedSamples[index];
     if (rust === undefined) throw new Error(`Rust sample ${index} is missing`);
+    if (expected === undefined || expected.stage !== "sample")
+      throw new Error(`Node/Rust sample ${index} has no canonical expected batch`);
+    if (
+      node.transaction !== expected.transaction ||
+      node.wireBytes !== expected.hex.length / 2 ||
+      node.wireHex !== expected.hex
+    ) {
+      throw new Error(`Node/Rust sample ${index} does not match its canonical batch`);
+    }
     for (const [language, sample] of [
       ["Node", node],
       ["Rust", rust],
     ])
-      validateCommitSampleWitness(sample, language, index);
+      validateCommitSampleWitness(sample, language, index, expected.expectedOutputHex);
     for (const field of [
       "transaction",
       "wireBytes",
@@ -388,7 +407,23 @@ export function assertNodeRustParity(nodeSamples, rustSamples, expectedCount = D
   return { status: "exact", sampleCount: expectedCount };
 }
 
-function validateCommitSampleWitness(sample, language, index) {
+export function assertCleanSourceRevision(expectedRevision, currentRevision, status) {
+  if (!/^[0-9a-f]{40}$/u.test(expectedRevision) || expectedRevision !== currentRevision)
+    throw new Error("source revision changed during benchmark");
+  if (status !== "") throw new Error("benchmark source tree is dirty");
+  return expectedRevision;
+}
+
+function readCleanSourceRevision(expectedRevision) {
+  const currentRevision = commandOutput("git", ["rev-parse", "HEAD"], ROOT);
+  return assertCleanSourceRevision(
+    expectedRevision ?? currentRevision,
+    currentRevision,
+    commandOutput("git", ["status", "--porcelain", "--untracked-files=all"], ROOT),
+  );
+}
+
+function validateCommitSampleWitness(sample, language, index, expectedOutputHex) {
   const label = `${language} sample ${index}`;
   if (typeof sample !== "object" || sample === null || typeof sample.transaction !== "string")
     throw new Error(`${label} omitted its completed-commit witness`);
@@ -432,13 +467,13 @@ function validateCommitSampleWitness(sample, language, index) {
     typeof output !== "object" ||
     output === null ||
     output.transaction !== transaction ||
+    !/^(?:[\da-f]{2}){7}$/u.test(expectedOutputHex) ||
     !Array.isArray(output.chunks) ||
-    !Number.isInteger(output.byteCount) ||
-    typeof output.bytesHex !== "string" ||
-    !/^(?:[\da-f]{2})*$/u.test(output.bytesHex) ||
-    output.byteCount !== output.bytesHex.length / 2
+    output.chunks.length !== 1 ||
+    output.byteCount !== 7 ||
+    output.bytesHex !== expectedOutputHex
   ) {
-    throw new Error(`${label} output witness is invalid`);
+    throw new Error(`${label} output did not match canonical seven-byte output`);
   }
   let bytesHex = "";
   for (const chunk of output.chunks) {
@@ -446,15 +481,15 @@ function validateCommitSampleWitness(sample, language, index) {
       typeof chunk !== "object" ||
       chunk === null ||
       chunk.transaction !== transaction ||
-      !Number.isInteger(chunk.offset) ||
-      !Number.isInteger(chunk.total) ||
+      chunk.offset !== 0 ||
+      chunk.total !== 7 ||
       typeof chunk.frame !== "string" ||
       typeof chunk.rootEpoch !== "string" ||
-      typeof chunk.bytesHex !== "string" ||
-      !/^(?:[\da-f]{2})*$/u.test(chunk.bytesHex) ||
-      chunk.offset + chunk.bytesHex.length / 2 > chunk.total
+      chunk.frame !== frame.frame ||
+      chunk.rootEpoch !== frame.rootEpoch ||
+      chunk.bytesHex !== expectedOutputHex
     ) {
-      throw new Error(`${label} output chunk is invalid`);
+      throw new Error(`${label} output chunk did not match canonical seven-byte output`);
     }
     bytesHex += chunk.bytesHex;
   }
