@@ -907,6 +907,7 @@ function runCommand(command, args, root, label, environment) {
 }
 
 const GATE_STEPS = Object.freeze([
+  Object.freeze({ label: "check:dependencies", args: ["run", "check:dependencies"] }),
   Object.freeze({
     label: "check:retained-host-removal",
     args: ["run", "check:retained-host-removal"],
