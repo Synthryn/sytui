@@ -68,6 +68,7 @@ for (const profile of [
     testOptionsFor("app-" + profile.name),
     async () => {
       const capture = await runProbe(profile.noColor);
+      saveEvidence(capture, profile.name);
       const { openReceipt } = capture;
       assert.equal(capture.exitCode, 0);
       assert.equal(capture.signal, 0);
@@ -125,7 +126,6 @@ for (const profile of [
         assert.ok(capture.rawTranscript.includes(`\u001b[${mode}h`), `DEC ${mode} enable missing`);
         assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`), `DEC ${mode} restore missing`);
       }
-      saveEvidence(capture, profile.name);
     },
   );
 }
