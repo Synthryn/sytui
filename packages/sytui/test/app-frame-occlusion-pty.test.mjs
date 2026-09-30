@@ -115,7 +115,7 @@ for (const profile of [
       assert.match(visibleScreen, /Overview|Services/u);
       assert.match(openReceipt.app.open.nativeFrame.text, /Overview|Services/u);
       assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
-      const targetPaint = physicalPaintAtAddressedCell(capture.openRawPrefix, TARGET);
+      const targetPaint = physicalPaintAtCell(capture.openRawPrefix, TARGET);
       assert.ok(targetPaint !== null, "physical output did not paint the overlay target");
       assert.equal(targetPaint.background, profile.physicalBackground);
       assert.equal(targetPaint.character, capture.openScreen[TARGET.row]?.[TARGET.column]);
@@ -225,6 +225,7 @@ test(
   testOptionsFor("unknown-cursor"),
   async () => {
     const capture = await runProbe(false, "unknown");
+    saveEvidence(capture, "unknown-cursor");
     assert.equal(capture.exitCode, 0);
     assert.equal(capture.signal, 0);
     assert.equal(capture.openReceipt, null);
@@ -259,7 +260,6 @@ test(
       const restored = capture.rawTranscript.includes(`\u001b[${mode}l`);
       assert.equal(enabled, restored, `DEC ${mode} must be restored if startup enabled it`);
     }
-    saveEvidence(capture, "unknown-cursor");
   },
 );
 
@@ -446,12 +446,13 @@ function findSummaryError(value, code) {
   return null;
 }
 
-function physicalPaintAtAddressedCell(transcript, target) {
+function physicalPaintAtCell(transcript, target) {
   if (transcript.length > MAX_TRANSCRIPT_LENGTH) return null;
   let background = "default";
-  let targetAddressed = false;
   let targetPaint = null;
   let targetWrites = 0;
+  let row = 0;
+  let column = 0;
   for (let index = 0; index < transcript.length;) {
     if (transcript[index] === "\u001b") {
       const next = transcript[index + 1];
@@ -468,12 +469,14 @@ function physicalPaintAtAddressedCell(transcript, target) {
         if (final === "m") {
           background = backgroundFromSgr(body, background);
         } else if (final === "H" || final === "f") {
-          const [row = "1", column = "1"] = body.split(";");
-          targetAddressed =
-            Number.parseInt(row, 10) - 1 === target.row &&
-            Number.parseInt(column, 10) - 1 === target.column;
+          const [rowParameter = "1", columnParameter = "1"] = body.split(";");
+          const nextRow = Number.parseInt(rowParameter, 10);
+          const nextColumn = Number.parseInt(columnParameter, 10);
+          row = Number.isFinite(nextRow) ? Math.max(0, nextRow - 1) : 0;
+          column = Number.isFinite(nextColumn) ? Math.max(0, nextColumn - 1) : 0;
         } else {
-          targetAddressed = false;
+          row = cursorRowAfterCsi(final, body, row);
+          column = cursorColumnAfterCsi(final, body, column);
         }
         index = end + 1;
         continue;
@@ -489,18 +492,68 @@ function physicalPaintAtAddressedCell(transcript, target) {
     const codePoint = transcript.codePointAt(index);
     if (codePoint === undefined) break;
     const character = String.fromCodePoint(codePoint);
-    if (codePoint >= 0x20 && codePoint !== 0x7f) {
-      if (targetAddressed) {
+    if (character === "\r") {
+      column = 0;
+    } else if (character === "\n") {
+      row = Math.min(ROWS - 1, row + 1);
+      column = 0;
+    } else if (character === "\b") {
+      column = Math.max(0, column - 1);
+    } else if (character === "\t") {
+      column = Math.min(COLUMNS - 1, column + (8 - (column % 8)));
+    } else if (codePoint >= 0x20 && codePoint !== 0x7f) {
+      if (column >= COLUMNS) {
+        column = 0;
+        row = Math.min(ROWS - 1, row + 1);
+      }
+      const width = terminalCellWidth(character);
+      if (
+        row === target.row &&
+        (column === target.column || (width === 2 && column + 1 === target.column))
+      ) {
         targetPaint = { background, character };
         targetWrites += 1;
       }
-      targetAddressed = false;
-    } else {
-      targetAddressed = false;
+      column += width;
     }
     index += character.length;
   }
   return targetPaint === null ? null : { ...targetPaint, writes: targetWrites };
+}
+
+function cursorRowAfterCsi(final, parameters, row) {
+  const amount = Math.max(1, Number.parseInt(parameters.split(";")[0] ?? "1", 10) || 1);
+  if (final === "A") return Math.max(0, row - amount);
+  if (final === "B" || final === "E") return Math.min(ROWS - 1, row + amount);
+  if (final === "F") return Math.max(0, row - amount);
+  if (final === "d") return Math.max(0, amount - 1);
+  return row;
+}
+
+function cursorColumnAfterCsi(final, parameters, column) {
+  const amount = Math.max(1, Number.parseInt(parameters.split(";")[0] ?? "1", 10) || 1);
+  if (final === "C") return Math.min(COLUMNS - 1, column + amount);
+  if (final === "D") return Math.max(0, column - amount);
+  if (final === "G" || final === "`") return Math.max(0, amount - 1);
+  if (final === "E" || final === "F") return 0;
+  return column;
+}
+
+function terminalCellWidth(character) {
+  const codePoint = character.codePointAt(0) ?? 0;
+  return codePoint >= 0x1100 &&
+    (codePoint <= 0x115f ||
+      codePoint === 0x2329 ||
+      codePoint === 0x232a ||
+      (codePoint >= 0x2e80 && codePoint <= 0xa4cf) ||
+      (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
+      (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
+      (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
+      (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
+      (codePoint >= 0xff01 && codePoint <= 0xff60) ||
+      (codePoint >= 0xffe0 && codePoint <= 0xffe6))
+    ? 2
+    : 1;
 }
 
 function backgroundFromSgr(parameters, current) {
