@@ -11,6 +11,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@sytui\/core\/_private\/native-background-trace$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-core/src/native-background-trace-private.ts", import.meta.url),
+        ),
+      },
+      {
         find: /^@sytui\/core\/_private\/custom-surface$/u,
         replacement: fileURLToPath(
           new URL("../sytui-core/src/custom-surface-private.ts", import.meta.url),
