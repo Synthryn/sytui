@@ -114,6 +114,16 @@ describe("semantic native projection", () => {
     expect(native.props.style).not.toHaveProperty("paint.background");
   });
 
+  it("lowers each authored color channel without adding its omitted counterpart", () => {
+    const foregroundOnly = projectNativeTree(View({ style: { paint: { foreground: "danger" } } }));
+    expect(foregroundOnly.props.style).toMatchObject({ paint: { foreground: "red" } });
+    expect(foregroundOnly.props.style).not.toHaveProperty("paint.background");
+
+    const backgroundOnly = projectNativeTree(View({ style: { paint: { background: "danger" } } }));
+    expect(backgroundOnly.props.style).toMatchObject({ paint: { background: "red" } });
+    expect(backgroundOnly.props.style).not.toHaveProperty("paint.foreground");
+  });
+
   it("keeps an unstyled popover transparent when its parent has no background", () => {
     const projected = project(
       View({
