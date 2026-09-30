@@ -69,10 +69,82 @@ describe("resolved JSX style retention", () => {
       style: { paint: { background: "default" } },
       text: "explicit",
     });
+    const explicitInherit = createElement("text", {
+      className: "bold",
+      style: { paint: { background: "inherit" } },
+      text: "inherited",
+    });
 
     expect(styleValue(retention.resolveForHost(unrelatedClass), "background")).toBeUndefined();
-    expect(styleValue(retention.resolveForHost(defaultClass), "background")).toBeUndefined();
+    expect(styleValue(retention.resolveForHost(defaultClass), "background")).toBe("default");
     expect(styleValue(retention.resolveForHost(explicitDefault), "background")).toBe("default");
+    expect(styleValue(retention.resolveForHost(explicitInherit), "background")).toBe("inherit");
+  });
+
+  it("retains recipe background provenance without promoting unrelated recipe defaults", () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "style-retention-background-provenance",
+      recipes: {
+        ...DEFAULT_THEME.recipes,
+        "text-only": { base: { paint: { emphasis: ["bold"] } } },
+        "opaque-default": { base: { paint: { background: "default" } } },
+        surface: { base: { paint: { background: "surface" } } },
+      },
+    };
+    const retention = new StyleRetention({ theme, styleEnvironment: { noColor: true } });
+
+    expect(
+      styleValue(
+        retention.resolveForHost(
+          createElement("text", { style: { recipe: "text-only" }, text: "transparent" }),
+        ),
+        "background",
+      ),
+    ).toBeUndefined();
+    expect(
+      styleValue(
+        retention.resolveForHost(
+          createElement("text", { style: { recipe: "opaque-default" }, text: "default" }),
+        ),
+        "background",
+      ),
+    ).toBe("default");
+    expect(
+      styleValue(
+        retention.resolveForHost(
+          createElement("text", { style: { recipe: "surface" }, text: "monochrome" }),
+        ),
+        "background",
+      ),
+    ).toBe("default");
+  });
+
+  it("rejects ambiguous applied background metadata with an actionable remedy", () => {
+    const theme: StyleTheme = {
+      ...DEFAULT_THEME,
+      id: "style-retention-ambiguous-background",
+      recipes: {
+        ...DEFAULT_THEME.recipes,
+        ambiguous: {
+          variants: [
+            { when: { conditions: ["inactive"] }, style: { paint: { background: "surface" } } },
+          ],
+          compoundVariants: [
+            { when: { conditions: ["active"] }, style: { paint: { background: "default" } } },
+          ],
+        },
+      },
+    };
+    const retention = new StyleRetention({ theme, styleEnvironment: { noColor: true } });
+    const element = createElement("text", {
+      style: { recipe: "ambiguous", conditions: ["active"] },
+      text: "ambiguous",
+    });
+
+    expect(() => retention.resolveForHost(element)).toThrowError(
+      /assign unique names to every recipe variant and compound variant/u,
+    );
   });
 
   it("applies theme recipes, utilities, and explicit style in cascade order", () => {

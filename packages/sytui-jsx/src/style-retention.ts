@@ -1,4 +1,5 @@
 import {
+  DEFAULT_THEME,
   createStyleCompiler,
   type StyleCompilation,
   type StyleCompiler,
@@ -11,6 +12,11 @@ import {
 import type { LengthValue } from "@sytui/spec";
 
 import { compileUIStyleCompilation, type UIElement, type UIPropValue } from "./types.ts";
+import {
+  createNativeBackgroundIntentResolver,
+  type NativeBackgroundIntent,
+  type NativeBackgroundIntentResolver,
+} from "./semantic-native-style.ts";
 import { isNativeDefaultStyle } from "./mutation-batching.ts";
 import type { SlicePropertyValue } from "./mutation-slice.ts";
 
@@ -36,7 +42,9 @@ export class StyleRetention {
   readonly #theme: StyleTheme | undefined;
   readonly #styleEnvironment: StyleEnvironment | undefined;
   readonly #maxCacheEntries: number;
+  readonly #resolveNativeBackgroundIntent: NativeBackgroundIntentResolver;
   readonly #cache = new Map<string, ReadonlyMap<string, SlicePropertyValue>>();
+  readonly #backgroundIntents = new Map<string, NativeBackgroundIntent | null>();
   readonly #motion = new Map<string, MotionCompilation | null>();
 
   constructor(options: StyleRetentionOptions = {}) {
@@ -51,6 +59,9 @@ export class StyleRetention {
     this.#maxCacheEntries = maxCacheEntries;
     this.#theme = options.theme;
     this.#styleEnvironment = options.styleEnvironment;
+    this.#resolveNativeBackgroundIntent = createNativeBackgroundIntentResolver(
+      options.theme ?? DEFAULT_THEME,
+    );
     this.#compiler = createStyleCompiler({
       maxCacheEntries,
       ...(options.theme === undefined ? {} : { theme: options.theme }),
@@ -113,10 +124,15 @@ export class StyleRetention {
       throw new StyleRetentionError("style compilation returned no resolved state");
     }
     const resolved = stylePropertyMap(compilation, style);
+    this.#backgroundIntents.set(
+      key,
+      this.#resolveNativeBackgroundIntent(style, compilation) ?? null,
+    );
     if (this.#cache.size >= this.#maxCacheEntries) {
       const oldest = this.#cache.keys().next().value;
       if (oldest !== undefined) {
         this.#cache.delete(oldest);
+        this.#backgroundIntents.delete(oldest);
         this.#motion.delete(oldest);
       }
     }
@@ -144,17 +160,13 @@ export class StyleRetention {
   ): ReadonlyMap<string, SlicePropertyValue> {
     const resolved = this.resolve(element, state, includeClassName);
     const authored = authoredStyleKeys(element, includeClassName);
-    const className = includeClassName ? element.props.className : undefined;
-    const classNameCompilesNatively = typeof className === "string" && className.length > 0;
-    const preserveDefaultBackground = hasStyleBackgroundAuthoring(element.props.style);
+    const backgroundIntent =
+      this.#backgroundIntents.get(this.cacheKey(element, state, includeClassName)) ?? undefined;
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
-      if (
-        classNameCompilesNatively &&
-        !preserveDefaultBackground &&
-        name === "background" &&
-        isNativeDefaultStyle(name, value)
-      ) {
+      if (name === "background" && isNativeDefaultStyle(name, value)) {
+        if (backgroundIntent === undefined) continue;
+        compact.set(name, backgroundIntent === "default" ? value : textValue(backgroundIntent));
         continue;
       }
       if (!isNativeDefaultStyle(name, value) || authored.all || authored.keys.has(name)) {
@@ -166,6 +178,7 @@ export class StyleRetention {
 
   clear(): void {
     this.#cache.clear();
+    this.#backgroundIntents.clear();
     this.#motion.clear();
     this.#compiler.clear();
   }
@@ -264,19 +277,6 @@ function authoredBorderWidth(sourceStyle: UIPropValue | undefined): boolean {
       "borderBottomWidth",
       "borderLeftWidth",
     ].some((name) => paint[name] !== undefined)
-  );
-}
-
-function hasStyleBackgroundAuthoring(value: UIPropValue | undefined): boolean {
-  const style = propertyRecord(value);
-  if (style === null) return false;
-  const paint = propertyRecord(style.paint);
-  return (
-    paint?.background !== undefined ||
-    style.utilities !== undefined ||
-    style.recipe !== undefined ||
-    style.variant !== undefined ||
-    style.conditions !== undefined
   );
 }
 

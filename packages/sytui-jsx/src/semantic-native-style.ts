@@ -1,10 +1,139 @@
-import { resolveThemePaint, type CompiledDeclaredStyle, type StyleRichPaintIR } from "@sytui/core";
+import {
+  resolveThemePaint,
+  type CompiledDeclaredStyle,
+  type StyleCompilation,
+  type StyleRichPaintIR,
+  type StyleTheme,
+} from "@sytui/core";
 import type { DeclaredStyle } from "@sytui/spec";
 
 import { borderWidthsForNative } from "./style-rich.ts";
 import { recordValue } from "./semantic-values.ts";
 import type { SemanticNativePresentation } from "./semantic-native-source.ts";
+import { UIStyleInputError } from "./types-style.ts";
 import type { UIPropValue } from "./types.ts";
+
+export type NativeBackgroundIntent = "default" | "inherit" | "transparent";
+export type NativeBackgroundIntentResolver = (
+  sourceStyle: UIPropValue | undefined,
+  compilation: StyleCompilation,
+) => NativeBackgroundIntent | undefined;
+
+/** Preserve authored fill intent before semantic lowering materializes defaults. */
+export function createNativeBackgroundIntentResolver(
+  theme: StyleTheme,
+): NativeBackgroundIntentResolver {
+  const recipeBackgrounds = new Map(
+    Object.entries(theme.recipes ?? {}).map(([name, recipe]) => [
+      name,
+      recipeBackgroundMetadata(recipe),
+    ]),
+  );
+  const backgroundUtilities = new Set([
+    "bg-default",
+    "bg-inherit",
+    "bg-transparent",
+    ...Object.keys(theme.tokens).map((token) => `bg-${token}`),
+    ...Object.keys(theme.tokenAliases ?? {}).map((token) => `bg-${token}`),
+  ]);
+
+  return (sourceStyle, compilation) => {
+    const style = recordValue(sourceStyle);
+    const paint = recordValue(style?.paint);
+    const inlineBackground = typeof paint?.background === "string" ? paint.background : null;
+    const resolvedBackground = compilation.style.paint.background;
+    if (inlineBackground !== null) {
+      return authorValueIntent(inlineBackground, resolvedBackground);
+    }
+
+    if (compilation.utilities.some((utility) => backgroundUtilities.has(utility))) {
+      return authorValueIntent(resolvedBackground, resolvedBackground);
+    }
+
+    const variantPaint = recordValue(recordValue(style?.variant)?.paint);
+    const componentVariantBackground =
+      typeof variantPaint?.background === "string" ? variantPaint.background : null;
+    if (componentVariantBackground !== null) {
+      return authorValueIntent(componentVariantBackground, resolvedBackground);
+    }
+
+    const recipeName = typeof style?.recipe === "string" ? style.recipe : null;
+    if (recipeName === null) return undefined;
+    const recipe = recipeBackgrounds.get(recipeName);
+    if (recipe === undefined) return undefined;
+
+    let intent =
+      recipe.baseBackground === undefined
+        ? undefined
+        : authorValueIntent(recipe.baseBackground, resolvedBackground);
+    for (const identity of compilation.appliedVariants) {
+      if (recipe.ambiguousBackgrounds.has(identity)) {
+        throw new UIStyleInputError({
+          code: "style-compilation-failed",
+          path: "style.recipe",
+          expected: "unambiguous applied recipe background metadata",
+          received: `${recipeName} variant identity ${identity}`,
+          remedy:
+            "assign unique names to every recipe variant and compound variant, or set an explicit inline style.paint.background",
+        });
+      }
+      const background = recipe.variantBackgrounds.get(identity);
+      if (background !== undefined) {
+        intent = authorValueIntent(background, resolvedBackground) ?? intent;
+      }
+    }
+    return intent;
+  };
+}
+
+interface NativeBackgroundRecipeMetadata {
+  readonly baseBackground: string | undefined;
+  readonly variantBackgrounds: ReadonlyMap<string, string>;
+  readonly ambiguousBackgrounds: ReadonlySet<string>;
+}
+
+function recipeBackgroundMetadata(
+  recipe: NonNullable<StyleTheme["recipes"]>[string],
+): NativeBackgroundRecipeMetadata {
+  const candidates = [
+    ...(recipe.variants ?? []).map((variant, index) => ({
+      identity: variant.name ?? String(index),
+      background: variant.style.paint?.background,
+    })),
+    ...(recipe.compoundVariants ?? []).map((variant, index) => ({
+      identity: variant.name ?? String(index),
+      background: variant.style.paint?.background,
+    })),
+  ];
+  const counts = new Map<string, number>();
+  for (const candidate of candidates) {
+    counts.set(candidate.identity, (counts.get(candidate.identity) ?? 0) + 1);
+  }
+  const variantBackgrounds = new Map<string, string>();
+  const ambiguousBackgrounds = new Set<string>();
+  for (const candidate of candidates) {
+    if (typeof candidate.background !== "string") continue;
+    if (counts.get(candidate.identity) === 1) {
+      variantBackgrounds.set(candidate.identity, candidate.background);
+    } else {
+      ambiguousBackgrounds.add(candidate.identity);
+    }
+  }
+  const baseBackground = recipe.base?.paint?.background;
+  return Object.freeze({
+    baseBackground: typeof baseBackground === "string" ? baseBackground : undefined,
+    variantBackgrounds,
+    ambiguousBackgrounds,
+  });
+}
+
+function authorValueIntent(
+  value: string,
+  resolvedBackground: string,
+): NativeBackgroundIntent | undefined {
+  if (value === "inherit" || value === "transparent") return value;
+  return resolvedBackground === "default" ? "default" : undefined;
+}
 
 export function lowerNativeStyle(
   value: UIPropValue | undefined,
@@ -52,10 +181,17 @@ export function sceneStyleFor(style: CompiledDeclaredStyle): DeclaredStyle {
 export function styleForNative(
   style: CompiledDeclaredStyle,
   richPaint?: StyleRichPaintIR,
+  backgroundIntent?: NativeBackgroundIntent,
 ): UIPropValue {
+  const background =
+    backgroundIntent === "inherit" || backgroundIntent === "transparent"
+      ? backgroundIntent
+      : style.paint.background;
   const paint = {
     foreground: style.paint.foreground,
-    background: style.paint.background,
+    ...(backgroundIntent !== undefined || style.paint.background !== "default"
+      ? { background }
+      : {}),
     emphasis: Object.freeze([...style.paint.emphasis]),
     ...(richPaint === undefined
       ? {}

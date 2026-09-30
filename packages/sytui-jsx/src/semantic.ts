@@ -39,6 +39,11 @@ import {
 } from "./types.ts";
 import { createRenderContext, nativeAdmissionFor } from "./native-admission.ts";
 import {
+  createNativeBackgroundIntentResolver,
+  type NativeBackgroundIntent,
+  type NativeBackgroundIntentResolver,
+} from "./semantic-native-style.ts";
+import {
   nativeElementForDraft,
   nativeElementForHostIdentity,
   sceneStyleFor,
@@ -119,6 +124,7 @@ interface ProjectionState {
   readonly options: SemanticProjectionOptions;
   readonly renderContext: RenderContext;
   readonly styleCompiler: StyleCompiler;
+  readonly resolveNativeBackgroundIntent: NativeBackgroundIntentResolver;
   readonly utilityAliases: Readonly<Record<string, string>>;
   readonly drafts: NodeDraft[];
   readonly draftsByHostIdentity: Map<string, NodeDraft>;
@@ -142,6 +148,7 @@ type DeclaredStyleResolution = readonly [
   RichPaint | undefined,
   readonly StyleLayoutApproximationEvidence[],
   StyleState,
+  NativeBackgroundIntent | undefined,
 ];
 
 const DEFAULT_STYLE: CompiledDeclaredStyle = Object.freeze({
@@ -190,6 +197,9 @@ export function lowerSemanticTreeWithMetadata(
         options.theme === undefined
           ? createStyleCompiler()
           : createStyleCompiler({ theme: options.theme }),
+      resolveNativeBackgroundIntent: createNativeBackgroundIntentResolver(
+        options.theme ?? DEFAULT_THEME,
+      ),
       utilityAliases: Object.freeze({
         ...(options.theme?.utilityAliases ?? DEFAULT_THEME.utilityAliases),
       }),
@@ -436,6 +446,7 @@ function walkResolvedElement(
     state.options.focusedNodeId === undefined ? undefined : focused,
     resolvedStyle[1],
     motionClassNameFor(element, resolvedStyle[3], state.utilityAliases),
+    resolvedStyle[4],
   );
   return id;
 }
@@ -616,14 +627,22 @@ function declaredStyle(
     checked: semanticStateBoolean(element, "checked") ?? committed?.checked ?? false,
   });
   const resolved = hasStatefulStyle(styleState) ? compile(styleState) : baseline;
-  if (resolved === undefined) return [DEFAULT_STYLE, undefined, Object.freeze([]), styleState];
+  if (resolved === undefined) {
+    return [DEFAULT_STYLE, undefined, Object.freeze([]), styleState, undefined];
+  }
   const style = styleState.disabled
     ? Object.freeze({
         ...resolved.style,
         interaction: Object.freeze({ ...resolved.style.interaction, disabled: true }),
       })
     : resolved.style;
-  return [style, resolved.richPaint, resolved.layoutApproximations, styleState];
+  return [
+    style,
+    resolved.richPaint,
+    resolved.layoutApproximations,
+    styleState,
+    state.resolveNativeBackgroundIntent(element.props.style, resolved),
+  ];
 }
 
 const hasStatefulStyle = (state: StyleState): boolean =>
