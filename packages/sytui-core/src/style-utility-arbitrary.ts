@@ -5,8 +5,10 @@ import {
   applySupported,
   unsupportedDiagnostic,
   unsupportedError,
+  unsupportedImportantDiagnostic,
 } from "./style-utility-arbitrary-application.ts";
-import { parseArbitraryUtility } from "./style-utility-arbitrary-parser.ts";
+import { parseArbitraryUtility, stripImportantMarker } from "./style-utility-arbitrary-parser.ts";
+import { validateUtilityToken } from "./style-validation.ts";
 import {
   type ArbitraryUtilityClassification,
   type ArbitraryUtilityDiagnostic,
@@ -35,7 +37,7 @@ export { parseArbitraryUtility };
 export function classifyArbitraryUtility(token: string): ArbitraryUtilityClassification | null {
   const parsed = parseArbitraryUtility(token);
   if (parsed === null) return null;
-  if (parsed.customProperty || !isSupportedProperty(parsed.property)) {
+  if (parsed.important || parsed.customProperty || !isSupportedProperty(parsed.property)) {
     return Object.freeze({
       kind: "unsupported" as const,
       parsed,
@@ -51,6 +53,7 @@ export function applyArbitraryUtility(
   token: string,
   _theme?: ResolvedTheme,
 ): boolean {
+  rejectImportantTextColor(token);
   if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
   if (classification === null) return false;
@@ -64,6 +67,7 @@ export function applyArbitraryUtility(
 
 /** Validate one arbitrary utility before a state/variant predicate can skip it. */
 export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme): boolean {
+  rejectImportantTextColor(token);
   if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
   if (classification === null) return false;
@@ -71,6 +75,14 @@ export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme):
     throw unsupportedError(classification.diagnostic);
   }
   return true;
+}
+
+function rejectImportantTextColor(token: string): void {
+  validateUtilityToken(token);
+  if (!token.includes("!")) return;
+  const marker = stripImportantMarker(token);
+  if (!marker.important || parseTailwindTextColor(marker.source) === null) return;
+  throw unsupportedError(unsupportedImportantDiagnostic("color", token));
 }
 
 function parseTailwindTextColor(token: string) {

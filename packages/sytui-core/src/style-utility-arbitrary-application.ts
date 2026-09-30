@@ -173,6 +173,9 @@ function applyPointerEvents(target: MutableStyle, parsed: ParsedArbitraryUtility
 }
 
 export function unsupportedDiagnostic(parsed: ParsedArbitraryUtility): ArbitraryUtilityDiagnostic {
+  if (parsed.important && !parsed.customProperty && isSupportedProperty(parsed.property)) {
+    return unsupportedImportantDiagnostic(parsed.property, parsed.raw);
+  }
   return Object.freeze({
     code: ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
     kind: "unsupported" as const,
@@ -185,10 +188,27 @@ export function unsupportedDiagnostic(parsed: ParsedArbitraryUtility): Arbitrary
   });
 }
 
+export function unsupportedImportantDiagnostic(
+  property: string,
+  utility: string,
+): ArbitraryUtilityDiagnostic {
+  return Object.freeze({
+    code: ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
+    kind: "unsupported" as const,
+    property,
+    utility,
+    reason: "arbitrary important modifiers have no retained StyleIR cascade priority",
+    remedy:
+      "remove the important modifier or express priority through a supported CSS cascade declaration",
+  });
+}
+
 export function unsupportedError(diagnostic: ArbitraryUtilityDiagnostic): StyleInputError {
   return new StyleInputError(
     ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
-    `a typed StyleIR ${diagnostic.property} property`,
+    diagnostic.reason.startsWith("arbitrary important modifiers")
+      ? "an arbitrary utility without an important modifier"
+      : `a typed StyleIR ${diagnostic.property} property`,
     `${diagnostic.property}: ${diagnostic.utility}; ${diagnostic.reason}`,
     diagnostic.remedy,
   );
