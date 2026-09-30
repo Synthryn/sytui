@@ -51,16 +51,16 @@ for (const profile of [
     noColor: false,
     colorDepth: "truecolor",
     cellBackground: "truecolor:121722",
-    foregroundSequence: "\u001b[38;2;",
-    hasForegroundColor: true,
+    backgroundSequence: "\u001b[48;2;",
+    hasBackgroundColor: true,
   },
   {
     name: "NO_COLOR",
     noColor: true,
     colorDepth: "monochrome",
     cellBackground: "default",
-    foregroundSequence: "\u001b[38;",
-    hasForegroundColor: false,
+    backgroundSequence: "\u001b[48;",
+    hasBackgroundColor: false,
   },
 ]) {
   test(
@@ -117,8 +117,8 @@ for (const profile of [
       assert.match(openReceipt.app.open.nativeFrame.text, /Overview|Services/u);
       assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
       assert.equal(
-        capture.openRawPrefix.includes(profile.foregroundSequence),
-        profile.hasForegroundColor,
+        capture.openRawPrefix.includes(profile.backgroundSequence),
+        profile.hasBackgroundColor,
       );
 
       for (const mode of ["?1002", "?1006"]) {
@@ -156,8 +156,9 @@ function assertTruecolorConditionalBackgroundRejected(capture) {
   assert.ok(rejection !== null, "unsupported truecolor mono class was not rejected");
   assert.ok(capture.closedReceipt !== null, "render-failure cleanup was not observed");
   assert.equal(rejection.operation, "app.whenIdle");
+  assert.equal(rejection.preflight.ok, false);
+  assert.equal(rejection.preflight.error.code, "SYTUI_SCHEMA_VALIDATION_FAILED");
   assert.equal(rejection.error.code, "SYTUI_APP_RENDER_FAILURE");
-  assert.equal(rejection.error.message, "SYTUI_SCHEMA_VALIDATION_FAILED");
   assert.equal(rejection.sourceState.open, true);
   assert.equal(rejection.beforeUpdateAppliedCommit.transaction, "1");
   assert.equal(
@@ -194,6 +195,7 @@ function assertNoColorConditionalBackground(capture) {
     assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`));
   }
   assert.equal(receipt.probeKind, "conditional-background");
+  assert.equal(receipt.preflight.ok, true);
   assert.equal(receipt.conditionalBackgroundActive, true);
   assert.equal(receipt.conditionalUtility, "bg-surface");
   assert.deepEqual(receipt.target, { column: 7, row: 0 });

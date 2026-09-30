@@ -1,11 +1,13 @@
 import process from "node:process";
 
+import { lowerSemanticTreeWithMetadata } from "@sytui/jsx";
 import { createNativeSession } from "@sytui/host-node";
 import { createApp } from "sytui";
 import {
   APP_FRAME_OCCLUSION_THEME,
   APP_FRAME_OCCLUSION_VIEWPORT,
   createConditionalBackgroundSource,
+  createConditionalBackgroundRoot,
   createAppFrameOcclusionSource,
 } from "./fixtures/app-frame-occlusion.ts";
 import { testRender } from "@sytui/testing";
@@ -102,16 +104,47 @@ try {
       rows: process.stdout.rows,
       term: process.env.TERM ?? null,
     };
+    let conditionalPreflight;
     if (conditionalProbe) {
+      const nextRevision = BigInt(appInitial.sceneRevision) + 1n;
+      const preflight = lowerSemanticTreeWithMetadata(
+        createConditionalBackgroundRoot(true, conditionalUtility),
+        {
+          baseRevision: BigInt(appInitial.sceneRevision),
+          revision: nextRevision,
+          sessionGeneration: BigInt(appInitial.sessionGeneration),
+          theme: APP_FRAME_OCCLUSION_THEME,
+          styleEnvironment: appStyleEnvironment,
+          viewport: APP_FRAME_OCCLUSION_VIEWPORT,
+        },
+      );
+      conditionalPreflight = preflight.ok
+        ? { ok: true }
+        : {
+            ok: false,
+            error: {
+              code: preflight.error.code,
+              expected: preflight.error.expected,
+              path: preflight.error.path,
+              received: preflight.error.received,
+              remedy: preflight.error.remedy,
+            },
+          };
+      if (noColor && !conditionalPreflight.ok) {
+        throw new Error("monochrome semantic preflight rejected the conditional background");
+      }
+      if (!noColor && conditionalPreflight.ok) {
+        throw new Error("public semantic preflight disagrees with the conditional profile");
+      }
       source.updateState((state) => ({ ...state, open: true }));
       try {
         await app.whenIdle();
       } catch (cause) {
         if (
           !noColor &&
+          !conditionalPreflight.ok &&
           cause instanceof Error &&
-          cause.code === "SYTUI_APP_RENDER_FAILURE" &&
-          cause.message === "SYTUI_SCHEMA_VALIDATION_FAILED"
+          cause.code === "SYTUI_APP_RENDER_FAILURE"
         ) {
           const applied = session.lastAppliedCommit?.() ?? null;
           rejectedReceipt = {
@@ -119,6 +152,7 @@ try {
             operation: "app.whenIdle",
             probeKind,
             conditionalUtility,
+            preflight: conditionalPreflight,
             error: failureSummary(cause),
             appSnapshot: app.snapshot,
             nativeDiagnostics: session.diagnostics?.call(session) ?? null,
@@ -144,6 +178,7 @@ try {
           stage: "open",
           probeKind,
           conditionalUtility,
+          preflight: conditionalPreflight,
           conditionalBackgroundActive: noColor,
           viewport: APP_FRAME_OCCLUSION_VIEWPORT,
           target: TARGET,

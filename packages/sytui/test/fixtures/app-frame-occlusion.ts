@@ -1,5 +1,5 @@
 import { createAppSource, type SytuiAppSource } from "sytui";
-import { Text as NativeText, View } from "@sytui/jsx";
+import { Text as NativeText, View, type UIElement } from "@sytui/jsx";
 import {
   AppShell,
   Button,
@@ -87,41 +87,44 @@ export function createConditionalBackgroundSource(
 ): SytuiAppSource<{ readonly open: boolean }> {
   return createAppSource({
     initialState: { open: false },
-    render: (state) =>
-      View({
+    render: (state) => createConditionalBackgroundRoot(state.open, utility),
+  });
+}
+
+export function createConditionalBackgroundRoot(open: boolean, utility: string): UIElement {
+  return View({
+    style: {
+      layout: {
+        height: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.rows },
+        width: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.columns },
+      },
+      paint: { background: "surface" },
+    },
+    children: [
+      NativeText({
+        text: APP_FRAME_OCCLUSION_SENTINEL,
         style: {
           layout: {
-            height: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.rows },
+            height: { kind: "cells", value: 1 },
             width: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.columns },
           },
-          paint: { background: "surface" },
         },
-        children: [
-          NativeText({
-            text: APP_FRAME_OCCLUSION_SENTINEL,
-            style: {
-              layout: {
-                height: { kind: "cells", value: 1 },
-                width: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.columns },
-              },
-            },
-          }),
-          Popover({
-            columns: APP_FRAME_OCCLUSION_VIEWPORT.columns,
-            open: state.open,
-            transparent: true,
-            placementColumn: 0,
-            placementRow: 0,
-            ...(state.open ? { className: `bold mono:${utility}` } : {}),
-            style: {
-              layout: {
-                height: { kind: "cells", value: 1 },
-                width: { kind: "cells", value: APP_FRAME_OCCLUSION_SENTINEL.length },
-              },
-            },
-            children: NativeText({ text: "OPEN" }),
-          }),
-        ],
       }),
+      Popover({
+        columns: APP_FRAME_OCCLUSION_VIEWPORT.columns,
+        open,
+        transparent: true,
+        placementColumn: 0,
+        placementRow: 0,
+        ...(open ? { className: `bold mono:${utility}` } : {}),
+        style: {
+          layout: {
+            height: { kind: "cells", value: 1 },
+            width: { kind: "cells", value: APP_FRAME_OCCLUSION_SENTINEL.length },
+          },
+        },
+        children: NativeText({ text: "OPEN" }),
+      }),
+    ],
   });
 }
