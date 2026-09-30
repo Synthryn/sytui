@@ -8,6 +8,7 @@ import {
   unsupportedImportantDiagnostic,
 } from "./style-utility-arbitrary-application.ts";
 import { parseArbitraryUtility, stripImportantMarker } from "./style-utility-arbitrary-parser.ts";
+import { validateUtilityToken } from "./style-validation.ts";
 import {
   type ArbitraryUtilityClassification,
   type ArbitraryUtilityDiagnostic,
@@ -77,6 +78,7 @@ export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme):
 }
 
 function rejectImportantTextColor(token: string): void {
+  validateUtilityToken(token);
   if (!token.includes("!")) return;
   const marker = stripImportantMarker(token);
   if (!marker.important || parseTailwindTextColor(marker.source) === null) return;

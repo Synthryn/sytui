@@ -90,6 +90,17 @@ test("compiled core entrypoint exposes arbitrary utility parsing", () => {
   assert.equal(parsed?.value.kind, "color");
 });
 
+test("arbitrary utility entrypoints reject non-string JavaScript input explicitly", () => {
+  for (const token of [null, {}, 1]) {
+    assert.throws(() => core.validateArbitraryUtility(token), {
+      code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    });
+    assert.throws(() => core.applyArbitraryUtility({}, token), {
+      code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    });
+  }
+});
+
 test("compiled core entrypoint does not expose the removed retained host", () => {
   for (const name of REMOVED_RETAINED_HOST_EXPORTS) {
     assert.equal(name in core, false, `removed @sytui/core export is still public: ${name}`);
