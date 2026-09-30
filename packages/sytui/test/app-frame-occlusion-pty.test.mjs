@@ -234,6 +234,7 @@ test(
     const cursorFailure = findSummaryError(
       capture.rejectedReceipt.error,
       "SYTUI_APP_WRITE_FAILURE",
+      "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
     );
     assert.deepEqual(cursorFailure, {
       code: "SYTUI_APP_WRITE_FAILURE",
@@ -435,12 +436,12 @@ function testOptionsFor(name) {
   });
 }
 
-function findSummaryError(value, code) {
+function findSummaryError(value, code, remedy) {
   if (value === null || typeof value !== "object") return null;
-  if (value.code === code) return value;
+  if (value.code === code && value.remedy === remedy) return value;
   if (!Array.isArray(value.members)) return null;
   for (const member of value.members) {
-    const found = findSummaryError(member, code);
+    const found = findSummaryError(member, code, remedy);
     if (found !== null) return found;
   }
   return null;

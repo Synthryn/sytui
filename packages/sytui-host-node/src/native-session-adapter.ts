@@ -719,7 +719,7 @@ export function nativeRequiredSessionMethods(
       receiverGuard,
       (maximum) =>
         nativeSemanticEvents(
-          nativeCellOpacityCall(() => drainEvents.call(value, maximum)),
+          nativeOutputCommitCall(() => drainEvents.call(value, maximum)),
           artifactPath,
           invalidArtifact,
         ),

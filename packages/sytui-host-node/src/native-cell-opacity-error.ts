@@ -2,7 +2,8 @@ const OWNED_NATIVE_CELL_OPACITY_ERRORS = new WeakMap<object, symbol>();
 const OWNED_NATIVE_CURSOR_CAPABILITY_ERRORS = new WeakSet<object>();
 const NATIVE_CELL_OPACITY_MARKER =
   "SYTUI_STYLE_UNSUPPORTED_PROPERTY: opacity below 100% cannot be represented by ANSI cells";
-const NATIVE_CURSOR_CAPABILITY_MARKER = "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED:";
+const NATIVE_CURSOR_CAPABILITY_MARKER =
+  "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED:";
 
 export interface NativeCellOpacityError extends Error {
   readonly code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
@@ -47,7 +48,7 @@ export function nativeCellOpacityError(value: unknown): NativeCellOpacityError |
 /** Map the stable cursor-admission marker only at a loaded native commit call. */
 function nativeCursorCapabilityError(value: unknown): NativeCursorCapabilityError | null {
   const message = ownMessage(value);
-  return message?.includes(NATIVE_CURSOR_CAPABILITY_MARKER) === true
+  return message?.startsWith(NATIVE_CURSOR_CAPABILITY_MARKER) === true
     ? new OwnedNativeCursorCapabilityError()
     : null;
 }
