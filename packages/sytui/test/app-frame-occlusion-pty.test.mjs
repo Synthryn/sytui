@@ -181,6 +181,28 @@ for (const profile of [
         { columns: openReceipt.app.open.columns, rows: openReceipt.app.open.rows },
         { columns: COLUMNS, rows: ROWS },
       );
+      assert.deepEqual(openReceipt.interactionEvidence.keyboardActivations, [
+        "overview",
+        "services",
+      ]);
+      assert.deepEqual(openReceipt.interactionEvidence.pointerActivations, [
+        "overview",
+        "services",
+      ]);
+      assert.equal(openReceipt.interactionEvidence.keyboardFocusRestored, true);
+      assert.deepEqual(
+        openReceipt.interactionEvidence.keyboardFocusTargets.map(({ name }) => name),
+        ["overview", "services"],
+      );
+      assert.ok(
+        openReceipt.interactionEvidence.keyboardFocusTargets.every(
+          ({ targetNodeId, focusedNodeId }) => targetNodeId === focusedNodeId,
+        ),
+      );
+      assert.notEqual(
+        openReceipt.interactionEvidence.keyboardFocusTargets[0]?.targetNodeId,
+        openReceipt.interactionEvidence.keyboardFocusTargets[1]?.targetNodeId,
+      );
       assert.notEqual(openReceipt.app.initial.sceneRevision, openReceipt.app.open.sceneRevision);
       assert.equal(openReceipt.app.resized.nativeFrame.rowText.startsWith(SENTINEL), true);
       assert.equal(openReceipt.component.initial.rowText.startsWith(SENTINEL), true);
@@ -198,6 +220,17 @@ for (const profile of [
       assert.equal(visibleScreen.includes(SENTINEL), false);
       assert.match(visibleScreen, /Overview|Services/u);
       assert.match(openReceipt.app.open.nativeFrame.text, /Overview|Services/u);
+      assert.equal(capture.closedReceipt.state.drawerOpen, false);
+      assert.equal(capture.closedReceipt.focusRestored, true);
+      assert.equal(
+        capture.closedReceipt.openSectionsNodeId,
+        openReceipt.interactionEvidence.openSectionsNodeId,
+      );
+      assert.deepEqual(
+        { columns: capture.closedReceipt.app.columns, rows: capture.closedReceipt.app.rows },
+        { columns: COLUMNS, rows: ROWS },
+      );
+      assert.equal(capture.closedReceipt.app.nativeFrame.rowText.startsWith(SENTINEL), true);
       assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
       const targetPaint = physicalPaintAtCell(capture.openRawPrefix, TARGET);
       assert.ok(targetPaint !== null, "physical output did not paint the overlay target");

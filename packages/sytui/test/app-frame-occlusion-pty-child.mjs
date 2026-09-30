@@ -33,9 +33,27 @@ const source = conditionalProbe
   ? createConditionalBackgroundSource(conditionalUtility)
   : createAppFrameOcclusionSource();
 const session = createNativeSession({ headless: false });
+const navigationActivations = [];
+const actions = conditionalProbe
+  ? undefined
+  : {
+      "navigation.toggle": () => {
+        source.updateState((state) => ({ ...state, drawerOpen: !state.drawerOpen }));
+      },
+      "navigation.close": () => {
+        source.updateState((state) => ({ ...state, drawerOpen: false }));
+      },
+      overview: () => {
+        navigationActivations.push("overview");
+      },
+      services: () => {
+        navigationActivations.push("services");
+      },
+    };
 let component;
 let rejectedReceipt = null;
 let beforeUpdateAppliedCommit = null;
+let finalCloseEvidence = null;
 const environment = {
   dimensions: initialViewport,
   inputIsTTY: true,
@@ -60,6 +78,7 @@ const app = createApp({
   source,
   theme: APP_FRAME_OCCLUSION_THEME,
   render: { defaultViewport: initialViewport },
+  ...(actions === undefined ? {} : { actions }),
 });
 const beforeStartRouteContext = publicRouteContext();
 
@@ -245,21 +264,61 @@ try {
       });
       const componentInitial = component.output.frame;
       const componentAppliedInitial = component.output.native.applied;
-      source.updateState((state) => ({ ...state, drawerOpen: true }));
-      let idle;
-      try {
-        idle = await component.idle();
-      } catch (cause) {
-        writeFailureReceipt("component.idle", cause);
-        throw cause;
+      if (!startWide) throw new Error("AppShell PTY probe did not start at 80x24");
+      const openSections = await focusAccessibilityTarget("button", "open sections");
+      const openSectionsId = BigInt(openSections.id);
+      await dispatchAppKey("Enter");
+      if (!source.getSnapshot().drawerOpen) {
+        throw new Error("keyboard activation did not open the AppShell drawer");
       }
-      if (!idle.ok) throw new Error(`component renderer did not settle: ${idle.error.code}`);
-      try {
-        await app.whenIdle();
-      } catch (cause) {
-        writeFailureReceipt("app.whenIdle", cause);
-        throw cause;
+      const keyboardFocusTargets = [];
+      const keyboardOverview = await focusAccessibilityTarget("button", "overview");
+      keyboardFocusTargets.push({
+        focusedNodeId: app.interaction.snapshot.focusedNodeId?.toString() ?? null,
+        name: "overview",
+        targetNodeId: keyboardOverview.id,
+      });
+      await dispatchAppKey("Enter");
+      const keyboardServices = await focusAccessibilityTarget("button", "services");
+      keyboardFocusTargets.push({
+        focusedNodeId: app.interaction.snapshot.focusedNodeId?.toString() ?? null,
+        name: "services",
+        targetNodeId: keyboardServices.id,
+      });
+      await dispatchAppKey("Enter");
+      const keyboardActivations = [...navigationActivations];
+      await dispatchAppKey("Escape");
+      const keyboardFocusRestored = app.interaction.snapshot.focusedNodeId === openSectionsId;
+      if (source.getSnapshot().drawerOpen || !keyboardFocusRestored) {
+        throw new Error("keyboard drawer dismissal did not restore the open-sections focus");
       }
+
+      await clickAccessibilityTarget("button", "open sections");
+      if (!source.getSnapshot().drawerOpen) {
+        throw new Error("pointer activation did not open the AppShell drawer");
+      }
+      const pointerFocusTargets = [];
+      const pointerOverview = await clickAccessibilityTarget("button", "overview");
+      pointerFocusTargets.push({
+        focusedNodeId: app.interaction.snapshot.focusedNodeId?.toString() ?? null,
+        name: "overview",
+        targetNodeId: pointerOverview.id,
+      });
+      const pointerServices = await clickAccessibilityTarget("button", "services");
+      pointerFocusTargets.push({
+        focusedNodeId: app.interaction.snapshot.focusedNodeId?.toString() ?? null,
+        name: "services",
+        targetNodeId: pointerServices.id,
+      });
+      const pointerActivations = navigationActivations.slice(keyboardActivations.length);
+      const interactionEvidence = {
+        keyboardActivations,
+        keyboardFocusTargets,
+        keyboardFocusRestored,
+        openSectionsNodeId: openSectionsId.toString(),
+        pointerActivations,
+        pointerFocusTargets,
+      };
 
       const componentFrame = component.output.frame;
       const componentAppliedOpen = component.output.native.applied;
@@ -282,6 +341,7 @@ try {
         },
         routeBinding,
         artifactIdentity: compactArtifactIdentity(session.artifactIdentity),
+        interactionEvidence,
         component: {
           initial: compactCellFrame(componentInitial),
           nativeAppliedInitial: compactAppliedCommit(componentAppliedInitial),
@@ -303,6 +363,17 @@ try {
 
       process.stdout.write(`${OSC_PREFIX}${JSON.stringify(receipt)}${OSC_SUFFIX}`);
       await waitForContinue();
+      await dispatchAppKey("Escape");
+      const finalFocusRestored = app.interaction.snapshot.focusedNodeId === openSectionsId;
+      if (source.getSnapshot().drawerOpen || !finalFocusRestored) {
+        throw new Error("final drawer dismissal did not restore the open-sections focus");
+      }
+      finalCloseEvidence = {
+        app: compactAppliedCommit(appliedCommit(session)),
+        focusRestored: finalFocusRestored,
+        openSectionsNodeId: openSectionsId.toString(),
+        state: source.getSnapshot(),
+      };
     }
   }
 } finally {
@@ -324,7 +395,9 @@ try {
 if (rejectedReceipt !== null) {
   process.stdout.write(`${OSC_PREFIX}${JSON.stringify(rejectedReceipt)}${OSC_SUFFIX}`);
 }
-process.stdout.write(`${OSC_PREFIX}${JSON.stringify({ stage: "closed" })}${OSC_SUFFIX}`);
+process.stdout.write(
+  `${OSC_PREFIX}${JSON.stringify({ stage: "closed", ...finalCloseEvidence })}${OSC_SUFFIX}`,
+);
 
 function waitForContinue() {
   return new Promise((resolve) => {
@@ -334,6 +407,74 @@ function waitForContinue() {
     });
     process.stdin.resume();
   });
+}
+
+function accessibilityNode(role, name) {
+  const node = app.interaction.artifacts?.accessibility.nodes.find(
+    (candidate) => candidate.role === role && candidate.name === name,
+  );
+  if (node === undefined) throw new Error(`missing public ${role} target: ${name}`);
+  return node;
+}
+
+async function dispatchAppKey(key) {
+  const result = await app.interaction.dispatchAsync({
+    key,
+    modifiers: [],
+    routeGeneration: app.capabilities.snapshot.routeGeneration,
+    type: "key",
+  });
+  if (!result.ok) throw new Error(`public ${key} interaction failed`);
+  await app.whenIdle();
+  if (component !== undefined) {
+    const idle = await component.idle();
+    if (!idle.ok) throw new Error(`component renderer did not settle: ${idle.error.code}`);
+  }
+  return result.value;
+}
+
+async function focusAccessibilityTarget(role, name) {
+  const node = accessibilityNode(role, name);
+  const targetId = BigInt(node.id);
+  const maxTabs = (app.interaction.artifacts?.focusOrder.length ?? 0) + 1;
+  for (
+    let tabs = 0;
+    tabs < maxTabs && app.interaction.snapshot.focusedNodeId !== targetId;
+    tabs += 1
+  ) {
+    await dispatchAppKey("Tab");
+  }
+  if (app.interaction.snapshot.focusedNodeId !== targetId) {
+    throw new Error(`public keyboard focus did not reach ${name}`);
+  }
+  return node;
+}
+
+async function clickAccessibilityTarget(role, name) {
+  const node = accessibilityNode(role, name);
+  const bounds = node.bounds;
+  if (bounds === null) throw new Error(`public pointer target has no bounds: ${name}`);
+  const column = bounds.column + Math.floor(bounds.width / 2);
+  const row = bounds.row + Math.floor(bounds.height / 2);
+  for (const action of ["press", "release"]) {
+    const result = await app.interaction.dispatchAsync({
+      action,
+      button: "primary",
+      column,
+      delta: 0,
+      modifiers: [],
+      routeGeneration: app.capabilities.snapshot.routeGeneration,
+      row,
+      type: "mouse",
+    });
+    if (!result.ok) throw new Error(`public pointer activation failed: ${name}`);
+  }
+  await app.whenIdle();
+  if (component !== undefined) {
+    const idle = await component.idle();
+    if (!idle.ok) throw new Error(`component renderer did not settle: ${idle.error.code}`);
+  }
+  return node;
 }
 
 function appliedCommit(nativeSession) {

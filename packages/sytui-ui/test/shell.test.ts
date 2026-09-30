@@ -154,11 +154,13 @@ function drawerDashboard(open: boolean): UIElement {
 }
 
 function drawerDashboardSource(): Readonly<{
+  readonly activations: string[];
   readonly getOpen: () => boolean;
   readonly setOpen: (open: boolean) => void;
   readonly source: AppSource<boolean>;
 }> {
   let open = false;
+  const activations: string[] = [];
   const listeners = new Set<() => void>();
   const source: AppSource<boolean> = {
     dispose: () => undefined,
@@ -172,6 +174,7 @@ function drawerDashboardSource(): Readonly<{
     },
   };
   return {
+    activations,
     getOpen: () => open,
     setOpen: (nextOpen) => {
       open = nextOpen;
@@ -554,6 +557,12 @@ describe("@sytui/ui responsive shell", () => {
       actions: {
         "navigation.toggle": () => dashboard.setOpen(true),
         "navigation.close": () => dashboard.setOpen(false),
+        "section.overview": () => {
+          dashboard.activations.push("overview");
+        },
+        "section.services": () => {
+          dashboard.activations.push("services");
+        },
         "underlay.activate": () => {
           underlayActivations += 1;
         },
@@ -581,13 +590,15 @@ describe("@sytui/ui responsive shell", () => {
       };
       expect(backdropTarget.column).toBeGreaterThanOrEqual(15);
       expect(backdropTarget.row).toBeLessThan(16);
-      await expect(
-        renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "open sections" })),
-      ).resolves.toMatchObject({ ok: true });
+      const openSections = renderer.screen.getByRole("button", { name: "open sections" });
+      const openSectionsId = openSections.nodeId;
+      await expect(renderer.user.clickTarget(openSections)).resolves.toMatchObject({ ok: true });
       await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
       expect(dashboard.getOpen()).toBe(true);
       expect(renderer.screen.getByRole("menu", { name: "sections" })).toBeDefined();
-      expect(renderer.screen.getByRole("button", { name: "services" })).toBeDefined();
+      const overview = renderer.screen.getByRole("button", { name: "overview" });
+      const services = renderer.screen.getByRole("button", { name: "services" });
+      expect(renderer.output.interaction.focusScopes.at(-1)).toMatchObject({ modal: true });
       const sidebar = renderer.screen.getByRole("list", { name: "sections" });
       const sidebarPlacement = required(
         renderer.output.rendered.layout.placements.find(
@@ -599,20 +610,53 @@ describe("@sytui/ui responsive shell", () => {
         visible: true,
         rect: { x: 0, width: 15, height: 14 },
       });
-      expect(renderer.output.interaction.focusScopes.at(-1)).toMatchObject({ modal: true });
       expect(renderer.output.native.applied).toMatchObject({
         columns: 20,
         rows: 16,
         nativeFrame: { columns: 20, rows: 16 },
       });
 
+      await expect(renderer.user.clickTarget(overview)).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual(["overview"]);
+      expect(renderer.screen.queryFocused()).toBe(overview.nodeId);
+      expect(renderer.accessibility.focusedNodeId).toBe(overview.nodeId);
+      await expect(renderer.user.keyboard("Enter")).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual(["overview", "overview"]);
+      await expect(renderer.user.clickTarget(services)).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(renderer.screen.queryFocused()).toBe(services.nodeId);
+      expect(renderer.accessibility.focusedNodeId).toBe(services.nodeId);
+      await expect(renderer.user.keyboard("Enter")).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual(["overview", "overview", "services", "services"]);
+
       await expect(renderer.user.keyboard("Escape")).resolves.toMatchObject({ ok: true });
       await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
       expect(dashboard.getOpen()).toBe(false);
+      expect(renderer.screen.queryFocused()).toBe(openSectionsId);
+      expect(renderer.accessibility.focusedNodeId).toBe(openSectionsId);
       await expect(
         renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "open sections" })),
       ).resolves.toMatchObject({ ok: true });
       await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      await expect(
+        renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "overview" })),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      await expect(
+        renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "services" })),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual([
+        "overview",
+        "overview",
+        "services",
+        "services",
+        "overview",
+        "services",
+      ]);
       await expect(
         renderer.user.click(backdropTarget.column, backdropTarget.row),
       ).resolves.toMatchObject({ ok: true });
@@ -620,6 +664,8 @@ describe("@sytui/ui responsive shell", () => {
       expect(dashboard.getOpen()).toBe(false);
       expect(underlayActivations).toBe(0);
       expect(renderer.screen.queryByRole("menu", { name: "sections" })).toBeNull();
+      expect(renderer.screen.queryFocused()).toBe(openSectionsId);
+      expect(renderer.accessibility.focusedNodeId).toBe(openSectionsId);
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }

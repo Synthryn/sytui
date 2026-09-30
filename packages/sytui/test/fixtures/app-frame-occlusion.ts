@@ -52,6 +52,7 @@ export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusio
         sidebarWidth: 16,
         sidebarOpen: state.drawerOpen,
         sidebarToggleCommandId: "navigation.toggle",
+        sidebarCloseCommandId: "navigation.close",
         sidebar: Stack({
           direction: "column",
           gap: 1,
