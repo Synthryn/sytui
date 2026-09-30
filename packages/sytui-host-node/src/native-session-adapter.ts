@@ -53,7 +53,7 @@ import type {
   NativeSessionValue,
 } from "./native-session-types.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
-import { nativeCellOpacityCall } from "./native-cell-opacity-error.ts";
+import { nativeCellOpacityCall, nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
 import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
 import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
 
@@ -186,7 +186,7 @@ function nativeOptionalContextCommit(
     >(receiverGuard, (bytes, context) => {
       const snapshot = cloneNativeCommitContext(context);
       return nativeCommitAcknowledgement(
-        nativeCellOpacityCall(() =>
+        nativeOutputCommitCall(() =>
           commitWithContext.call(
             value,
             bytes,
@@ -710,7 +710,7 @@ export function nativeRequiredSessionMethods(
     }),
     commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>
       nativeCommitAcknowledgement(
-        nativeCellOpacityCall(() => commit.call(value, bytes)),
+        nativeOutputCommitCall(() => commit.call(value, bytes)),
         artifactPath,
         invalidArtifact,
       ),

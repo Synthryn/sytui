@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 
 import { nativeAppliedCommit } from "../src/native-commit.ts";
-import { isOwnedNativeCellOpacityError } from "../src/native-cell-opacity-error.ts";
+import {
+  isOwnedNativeCellOpacityError,
+  isOwnedNativeCursorCapabilityError,
+} from "../src/native-cell-opacity-error.ts";
 import { nativeSessionHandle, type NativeCommitContext } from "../src/native.ts";
 import { nativeAppliedCommit as nativeSessionAppliedCommit } from "../src/native-session-witness.ts";
 
@@ -69,8 +72,63 @@ describe("native applied commit validation", () => {
     expect(failure).toBeInstanceOf(TypeError);
     expect(failure).toMatchObject({ message: "native recovery snapshot contains an accessor" });
     expect(isOwnedNativeCellOpacityError(failure)).toBe(false);
+    expect(isOwnedNativeCursorCapabilityError(failure)).toBe(false);
     expect(getterCalls).toBe(0);
     expect(nativeCalls).toBe(0);
+    session.dispose();
+  });
+
+  it("brands cursor admission only at the loaded native commit boundary", () => {
+    const marker =
+      "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
+      "physical ANSI output requires cursor controls; route=password=private";
+    const nativeFailure = new Error(marker);
+    const session = nativeSessionHandle(
+      {
+        commit: () => ({ accepted: true, queued: 0, transaction: "1", woke: false }),
+        commit_with_context: () => {
+          throw nativeFailure;
+        },
+        dispose: () => undefined,
+        drainEvents: () => [],
+        drainInputEvents: () => new Uint8Array(),
+        feedInput: () => 0,
+        isDisposed: () => false,
+        lastFrameRevision: () => null,
+        pendingEvents: () => 0,
+        pendingInputEvents: () => 0,
+        pendingOutput: () => 0,
+        resize: () => ({ columns: 1, rows: 1, sequence: "1", woke: false }),
+        drainOutput: () => new Uint8Array(),
+        setWakeHandler: () => undefined,
+        wakeCount: () => 0,
+      },
+      "native-cursor-capability-test",
+    );
+
+    let failure: unknown;
+    try {
+      session.commitWithContext?.(Uint8Array.of(1), {
+        sessionGeneration: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+        columns: 1,
+        rows: 1,
+      });
+    } catch (cause: unknown) {
+      failure = cause;
+    }
+
+    expect(isOwnedNativeCursorCapabilityError(failure)).toBe(true);
+    expect(failure).not.toBe(nativeFailure);
+    expect(failure).toMatchObject({
+      code: "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED",
+      message: "physical terminal cursor capability is unavailable",
+      name: "NativeCursorCapabilityError",
+    });
+    expect(JSON.stringify(failure)).not.toContain("SYTUI_NAPI_INVALID_INPUT");
+    expect(JSON.stringify(failure)).not.toContain("password=private");
+    expect(failure).not.toHaveProperty("cause");
     session.dispose();
   });
 

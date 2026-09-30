@@ -14,6 +14,9 @@ import { testRender } from "@sytui/testing";
 
 const OSC_PREFIX = "\u001b]9;sytui-app-frame-occlusion:";
 const OSC_SUFFIX = "\u0007";
+const MAX_FAILURE_SUMMARY_DEPTH = 8;
+const MAX_FAILURE_SUMMARY_MEMBERS = 16;
+const MAX_FAILURE_SUMMARY_NODES = 128;
 const probeKind = process.env.SYTUI_TEST_PROBE_KIND ?? "overlay";
 const conditionalProbe = probeKind === "conditional-background";
 const conditionalUtility = process.env.SYTUI_TEST_CONDITIONAL_UTILITY ?? "bg-default";
@@ -53,22 +56,24 @@ const app = createApp({
   theme: APP_FRAME_OCCLUSION_THEME,
   render: { defaultViewport: APP_FRAME_OCCLUSION_VIEWPORT },
 });
+const beforeStartRouteContext = publicRouteContext();
 
 try {
   try {
     await app.start();
   } catch (cause) {
-    const message = cause instanceof Error ? cause.message : String(cause);
-    if (
-      cursorAuthority === "unknown" &&
-      message.includes("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED")
-    ) {
+    const error = failureSummary(cause);
+    if (cursorAuthority === "unknown" && summaryContainsCode(error, "SYTUI_APP_WRITE_FAILURE")) {
       rejectedReceipt = {
         stage: "rejected",
-        error: message,
+        error,
         appState: app.snapshot.state,
         nativeSessionDisposed: session.isDisposed(),
         appliedCommit: session.lastAppliedCommit?.() ?? null,
+        routeContext: {
+          beforeStart: beforeStartRouteContext,
+          atFailure: publicRouteContext(),
+        },
         sourceState: source.getSnapshot(),
       };
     } else {
@@ -382,15 +387,94 @@ function compactAppliedCommit(applied, target = TARGET) {
 }
 
 function failureSummary(value) {
+  return summarizeFailure(value, 0, { remaining: MAX_FAILURE_SUMMARY_NODES }, new WeakSet());
+}
+
+function summarizeFailure(value, depth, budget, seen) {
   if (value === null || value === undefined) return null;
-  if (!(value instanceof Error)) return { type: typeof value };
+  if (budget.remaining <= 0 || depth >= MAX_FAILURE_SUMMARY_DEPTH) {
+    return { truncated: true };
+  }
+  if (typeof value !== "object") return { type: typeof value };
+  if (seen.has(value)) return { repeated: true };
+  budget.remaining -= 1;
+  seen.add(value);
+
+  if (value instanceof AggregateError) {
+    const members = ownData(value, "errors");
+    const errors = Array.isArray(members) ? members : [];
+    return {
+      name: "AggregateError",
+      message: "SyTUI operation failed",
+      members: errors
+        .slice(0, MAX_FAILURE_SUMMARY_MEMBERS)
+        .map((member) => summarizeFailure(member, depth + 1, budget, seen)),
+      omittedMembers: Math.max(0, errors.length - MAX_FAILURE_SUMMARY_MEMBERS),
+    };
+  }
+
+  const redacted = ownData(value, "redacted") === true;
+  const code = ownString(value, "code");
+  const message = ownString(value, "message");
+  const remedy = ownString(value, "remedy");
+  return redacted && code !== null && message !== null && remedy !== null
+    ? { code, message, name: "SytuiAppError", redacted: true, remedy }
+    : { name: "Error", message: "internal failure" };
+}
+
+function summaryContainsCode(value, code) {
+  if (value === null || typeof value !== "object") return false;
+  if (value.code === code) return true;
+  return (
+    Array.isArray(value.members) &&
+    value.members.some((member) => summaryContainsCode(member, code))
+  );
+}
+
+function publicRouteContext() {
+  const ledger = app.capabilities.snapshot;
+  const observation = session.terminalObservation?.call(session) ?? null;
   return {
-    cause: typeof value.cause === "string" ? value.cause : null,
-    code: typeof value.code === "string" ? value.code : null,
-    message: value.message,
-    name: value.name,
-    remedy: typeof value.remedy === "string" ? value.remedy : null,
+    declared: {
+      route: environment.route,
+      capabilities: environment.capabilities ?? null,
+    },
+    selected: {
+      route: ledger.route,
+      routeGeneration: ledger.routeGeneration,
+      epoch: ledger.epoch,
+      evidence: ledger.evidence.slice(0, MAX_FAILURE_SUMMARY_MEMBERS).map((item) => ({
+        conflict: item.conflict,
+        feature: item.feature,
+        recognition: item.recognition,
+        routeGeneration: item.routeGeneration,
+        source: item.source,
+        state: item.state,
+      })),
+    },
+    nativeHostWitness:
+      observation === null
+        ? null
+        : {
+            route: observation.hostRoute,
+            routeGeneration: observation.hostRouteGeneration,
+            epoch: observation.hostRouteEpoch,
+          },
   };
+}
+
+function ownData(value, key) {
+  try {
+    const descriptor = Object.getOwnPropertyDescriptor(value, key);
+    return descriptor !== undefined && "value" in descriptor ? descriptor.value : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function ownString(value, key) {
+  const result = ownData(value, key);
+  return typeof result === "string" ? result : null;
 }
 
 function writeFailureReceipt(operation, cause) {
@@ -409,8 +493,10 @@ function writeFailureReceipt(operation, cause) {
       error: failureSummary(cause),
       appSnapshot: app.snapshot,
       appLastError: failureSummary(app.lastError),
-      capabilitySnapshot: app.capabilities.snapshot,
-      nativeTerminalObservation: session.terminalObservation?.call(session) ?? null,
+      routeContext: {
+        beforeStart: beforeStartRouteContext,
+        atFailure: publicRouteContext(),
+      },
       nativeDiagnostics: session.diagnostics?.call(session) ?? null,
       nativeSessionDisposed: session.isDisposed(),
       beforeUpdateAppliedCommit,

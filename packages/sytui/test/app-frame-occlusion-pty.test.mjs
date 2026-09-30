@@ -228,8 +228,23 @@ test(
     assert.equal(capture.openReceipt, null);
     assert.ok(capture.rejectedReceipt !== null, "cursor authority rejection was not observed");
     assert.ok(capture.closedReceipt !== null, "startup-failure cleanup was not observed");
-    assert.match(capture.rejectedReceipt.error, /SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED/u);
-    assert.match(capture.rejectedReceipt.error, /current native route/u);
+    const cursorFailure = findSummaryError(
+      capture.rejectedReceipt.error,
+      "SYTUI_APP_WRITE_FAILURE",
+    );
+    assert.deepEqual(cursorFailure, {
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: "physical terminal cursor capability is unavailable",
+      name: "SytuiAppError",
+      redacted: true,
+      remedy:
+        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+    });
+    assert.ok(
+      !JSON.stringify(capture.rejectedReceipt.error).includes(
+        "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED",
+      ),
+    );
     assert.equal(capture.rejectedReceipt.appState, "closed");
     assert.equal(capture.rejectedReceipt.nativeSessionDisposed, false);
     assert.equal(capture.rejectedReceipt.appliedCommit, null);
@@ -416,6 +431,17 @@ function testOptionsFor(name) {
       ? {}
       : { skip: "not selected by the focused PTY diagnostic filter" }),
   });
+}
+
+function findSummaryError(value, code) {
+  if (value === null || typeof value !== "object") return null;
+  if (value.code === code) return value;
+  if (!Array.isArray(value.members)) return null;
+  for (const member of value.members) {
+    const found = findSummaryError(member, code);
+    if (found !== null) return found;
+  }
+  return null;
 }
 
 function saveEvidence(capture, profileName) {
