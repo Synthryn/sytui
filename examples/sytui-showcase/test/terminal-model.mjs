@@ -19,6 +19,15 @@ export function createTerminalModel(columns, rows, observer) {
   let blankScreenCount = 0;
   let pendingEscape = "";
   const decoder = new TextDecoder();
+  const paint = {
+    foreground: "default",
+    background: "default",
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: false,
+    inverse: false,
+  };
 
   function currentScreen() {
     return alternateActive ? alternate : primary;
@@ -136,6 +145,7 @@ export function createTerminalModel(columns, rows, observer) {
     const parameters = parameterText.length === 0 ? [] : parameterText.split(";");
     const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
     if (final === "m") {
+      applySgr(values.length === 0 ? [0] : values);
       observer?.onSgr?.(Object.freeze(values.length === 0 ? [0] : [...values]));
       return;
     }
@@ -249,7 +259,25 @@ export function createTerminalModel(columns, rows, observer) {
   }
 
   function observeCell(kind, cellRow, cellColumn, character) {
-    observer?.onCell?.(Object.freeze({ kind, column: cellColumn, row: cellRow, character }));
+    observer?.onCell?.(
+      Object.freeze({
+        kind,
+        column: cellColumn,
+        row: cellRow,
+        character,
+        style: Object.freeze({
+          foreground: paint.foreground,
+          background: paint.background,
+          attributes: Object.freeze([
+            ...(paint.bold ? ["bold"] : []),
+            ...(paint.dim ? ["dim"] : []),
+            ...(paint.italic ? ["italic"] : []),
+            ...(paint.underline ? ["underline"] : []),
+            ...(paint.inverse ? ["inverse"] : []),
+          ]),
+        }),
+      }),
+    );
   }
 
   function observeCells(kind, cellRow, start, end) {
@@ -269,6 +297,52 @@ export function createTerminalModel(columns, rows, observer) {
   function recordBlankScreen() {
     if (currentScreen().every((screenRow) => screenRow.every((character) => character === " ")))
       blankScreenCount += 1;
+  }
+
+  function applySgr(values) {
+    for (let index = 0; index < values.length; index += 1) {
+      const value = values[index];
+      if (value === undefined) continue;
+      if (value === 0) {
+        paint.foreground = "default";
+        paint.background = "default";
+        paint.bold = false;
+        paint.dim = false;
+        paint.italic = false;
+        paint.underline = false;
+        paint.inverse = false;
+      } else if (value === 1) paint.bold = true;
+      else if (value === 2) paint.dim = true;
+      else if (value === 3) paint.italic = true;
+      else if (value === 4) paint.underline = true;
+      else if (value === 7) paint.inverse = true;
+      else if (value === 22) {
+        paint.bold = false;
+        paint.dim = false;
+      } else if (value === 23) paint.italic = false;
+      else if (value === 24) paint.underline = false;
+      else if (value === 27) paint.inverse = false;
+      else if (value === 39) paint.foreground = "default";
+      else if (value === 49) paint.background = "default";
+      else if (value >= 30 && value <= 37) paint.foreground = ansiColor(value - 30);
+      else if (value >= 40 && value <= 47) paint.background = ansiColor(value - 40);
+      else if (value >= 90 && value <= 97) paint.foreground = ansiColor(value - 90 + 8);
+      else if (value >= 100 && value <= 107) paint.background = ansiColor(value - 100 + 8);
+      else if (value === 38 || value === 48) {
+        const mode = values[index + 1];
+        const color =
+          mode === 5
+            ? ansiColor(values[index + 2])
+            : mode === 2
+              ? ansiTruecolor(values[index + 2], values[index + 3], values[index + 4])
+              : undefined;
+        if (color !== undefined) {
+          if (value === 38) paint.foreground = color;
+          else paint.background = color;
+          index += mode === 5 ? 2 : 4;
+        }
+      }
+    }
   }
 
   return {
@@ -317,6 +391,35 @@ export function countScreenErases(value) {
   const text = typeof value === "string" ? value : TEXT_DECODER.decode(value);
   const escape = String.fromCodePoint(0x1b);
   return [...text.matchAll(new RegExp(`${escape}\\[(?:\\?[^m]*?)?[23]J`, "gu"))].length;
+}
+
+function ansiColor(index) {
+  if (!Number.isSafeInteger(index) || index < 0 || index > 255) return undefined;
+  const colors = [
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright-black",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+  ];
+  return colors[index] ?? `ansi256:${String(index)}`;
+}
+
+function ansiTruecolor(red, green, blue) {
+  if ([red, green, blue].some((value) => !Number.isSafeInteger(value) || value < 0 || value > 255))
+    return undefined;
+  return `truecolor:${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function consumeEscape(text, index) {

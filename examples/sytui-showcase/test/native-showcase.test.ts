@@ -1,17 +1,23 @@
-import { createHash } from "node:crypto";
 import { EventEmitter } from "node:events";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { testRender } from "@sytui/testing";
 
 import type { SytuiInputStream, SytuiOutputStream, UIActionContext } from "sytui";
 import {
   createShowcaseApp,
+  createShowcaseModel,
   SHOWCASE_LIGHT_THEME,
   SHOWCASE_NO_COLOR_THEME,
   SHOWCASE_THEME,
 } from "../src/index.ts";
+import {
+  createTerminalModel,
+  frameRows,
+  type TerminalModelCellObservation,
+  type TerminalModelPaintStyle,
+} from "./terminal-model.mjs";
 
-const NATIVE_START_GOLDEN_SHA256 =
-  "081792ecf469582837eb4b3d2a3d27c0770b9f92347d6512bd8b35088189cb57";
+const SHOWCASE_VIEWPORT = Object.freeze({ columns: 80, rows: 32 });
 const NATIVE_ENVIRONMENT = Object.freeze({
   inputIsTTY: true,
   noColor: false,
@@ -47,8 +53,24 @@ describe("SyTUI showcase native facade", () => {
       },
       theme: SHOWCASE_THEME,
     });
+    const referenceModel = createShowcaseModel();
+    let referenceRenderer: ShowcaseRenderer | undefined;
     try {
+      const renderer = testRender(referenceModel.source, {
+        actions: referenceModel.actions,
+        theme: SHOWCASE_THEME,
+        viewport: SHOWCASE_VIEWPORT,
+      });
+      referenceRenderer = renderer;
       await expect(showcase.app.start()).resolves.toMatchObject({ state: "active" });
+      expect(showcase.app.styleEnvironment).toMatchObject({
+        colorDepth: "ansi256",
+        noColor: false,
+      });
+      expect(renderer.output.rendered.styleEnvironment).toMatchObject({
+        colorDepth: "ansi256",
+        noColor: false,
+      });
       expect(showcase.app.snapshot).toMatchObject({
         frameId: "1",
         framesWritten: 1,
@@ -56,7 +78,66 @@ describe("SyTUI showcase native facade", () => {
       });
       const initialOutput = output.bytes;
       expect(initialOutput.byteLength).toBeGreaterThan(0);
-      expect(sha256(initialOutput)).toBe(NATIVE_START_GOLDEN_SHA256);
+      const nativeFrame = requireNativeFrame(renderer);
+      expect(nativeFrame).toMatchObject(SHOWCASE_VIEWPORT);
+      const painted = captureTerminalPaint(initialOutput);
+      assertTerminalPaintMatchesFrame(renderer.frame, nativeFrame, painted.rows, painted.cells);
+      expectFrameStyle(renderer.frame, nativeFrame, "SyTUI showcase", {
+        foreground: "cyan",
+        background: "bright-black",
+        attributes: ["bold"],
+      });
+      expectFrameStyle(renderer.frame, nativeFrame, "surfaces", {
+        foreground: "bright-white",
+        background: "black",
+        attributes: ["bold"],
+      });
+
+      const expectedRows = frameRows(nativeFrame);
+      const title = frameTextLocation(expectedRows, "SyTUI showcase");
+      const titleCell = painted.cells[title.row]?.[title.column];
+      if (titleCell === undefined) throw new Error("native showcase title was not painted");
+      const wrongText = [...painted.rows];
+      const titleRow = wrongText[title.row];
+      if (titleRow === undefined) throw new Error("native showcase title row is missing");
+      wrongText[title.row] =
+        `${titleRow.slice(0, title.column)}?${titleRow.slice(title.column + 1)}`;
+      expect(() =>
+        assertTerminalPaintMatchesFrame(renderer.frame, nativeFrame, wrongText, painted.cells),
+      ).toThrow(/expected/u);
+      expect(() =>
+        assertTerminalPaintMatchesFrame(
+          renderer.frame,
+          nativeFrame,
+          painted.rows,
+          mutateObservedStyle(painted.cells, title.row, title.column, (style) => ({
+            ...style,
+            background: "default",
+          })),
+        ),
+      ).toThrow(/expected/u);
+      expect(() =>
+        assertTerminalPaintMatchesFrame(
+          renderer.frame,
+          nativeFrame,
+          painted.rows,
+          mutateObservedStyle(painted.cells, title.row, title.column, (style) => ({
+            ...style,
+            foreground: "default",
+          })),
+        ),
+      ).toThrow(/expected/u);
+      expect(() =>
+        assertTerminalPaintMatchesFrame(
+          renderer.frame,
+          nativeFrame,
+          painted.rows,
+          mutateObservedStyle(painted.cells, title.row, title.column, (style) => ({
+            ...style,
+            attributes: style.attributes.filter((attribute) => attribute !== "bold"),
+          })),
+        ),
+      ).toThrow(/expected/u);
 
       const accessibility = showcase.app.interaction.artifacts?.accessibility;
       expect(accessibility?.nodes).toEqual(
@@ -87,6 +168,8 @@ describe("SyTUI showcase native facade", () => {
       expect(output.bytes.byteLength).toBeGreaterThan(initialOutput.byteLength);
     } finally {
       await showcase.close();
+      expect(referenceRenderer?.dispose().ok ?? true).toBe(true);
+      referenceModel.dispose();
     }
   });
 
@@ -140,13 +223,22 @@ describe("SyTUI showcase native facade", () => {
   });
 
   it("keeps dark, light, and no-color themes on the same native lifecycle", async () => {
-    const captures: string[] = [];
+    const captures: TerminalModelPaintStyle[] = [];
     const themes = [
-      { theme: SHOWCASE_THEME, styleEnvironment: undefined },
-      { theme: SHOWCASE_LIGHT_THEME, styleEnvironment: undefined },
+      {
+        theme: SHOWCASE_THEME,
+        styleEnvironment: undefined,
+        titleStyle: { foreground: "cyan", background: "bright-black", attributes: ["bold"] },
+      },
+      {
+        theme: SHOWCASE_LIGHT_THEME,
+        styleEnvironment: undefined,
+        titleStyle: { foreground: "blue", background: "cyan", attributes: ["bold"] },
+      },
       {
         theme: SHOWCASE_NO_COLOR_THEME,
         styleEnvironment: { ascii: true, colorDepth: "monochrome" as const, noColor: true },
+        titleStyle: { foreground: "default", background: "default", attributes: ["bold"] },
       },
     ];
     for (const entry of themes) {
@@ -160,16 +252,39 @@ describe("SyTUI showcase native facade", () => {
         styleEnvironment: entry.styleEnvironment,
         theme: entry.theme,
       });
+      const referenceModel = createShowcaseModel();
+      let referenceRenderer: ShowcaseRenderer | undefined;
       try {
         await showcase.app.start();
         expect(showcase.app.snapshot.state).toBe("active");
         expect(showcase.app.snapshot.frameId).not.toBeNull();
-        captures.push(sha256(output.bytes));
+        const expectedStyleEnvironment = entry.styleEnvironment ?? {
+          colorDepth: "ansi256" as const,
+          noColor: false,
+        };
+        expect(showcase.app.styleEnvironment).toMatchObject(expectedStyleEnvironment);
+        const renderer = testRender(referenceModel.source, {
+          actions: referenceModel.actions,
+          styleEnvironment: entry.styleEnvironment,
+          theme: entry.theme,
+          viewport: SHOWCASE_VIEWPORT,
+        });
+        referenceRenderer = renderer;
+        expect(renderer.output.rendered.styleEnvironment).toMatchObject(expectedStyleEnvironment);
+        const nativeFrame = requireNativeFrame(renderer);
+        expect(nativeFrame).toMatchObject(SHOWCASE_VIEWPORT);
+        const painted = captureTerminalPaint(output.bytes);
+        assertTerminalPaintMatchesFrame(renderer.frame, nativeFrame, painted.rows, painted.cells);
+        const titleStyle = frameStyleAtText(renderer.frame, nativeFrame, "SyTUI showcase");
+        expect(titleStyle).toEqual(entry.titleStyle);
+        captures.push(titleStyle);
       } finally {
         await showcase.close();
+        expect(referenceRenderer?.dispose().ok ?? true).toBe(true);
+        referenceModel.dispose();
       }
     }
-    expect(new Set(captures).size).toBe(themes.length);
+    expect(captures).toEqual(themes.map((entry) => entry.titleStyle));
   });
 });
 
@@ -196,8 +311,187 @@ async function waitForDataListener(input: NativeInput): Promise<void> {
   throw new Error("native showcase input listener was not attached");
 }
 
-function sha256(bytes: Uint8Array): string {
-  return createHash("sha256").update(bytes).digest("hex");
+type ShowcaseRenderer = ReturnType<typeof testRender>;
+type ShowcaseComponentFrame = ShowcaseRenderer["frame"];
+type ShowcaseNativeFrame = NonNullable<ShowcaseRenderer["native"]["applied"]["nativeFrame"]>;
+type ObservedPaintGrid = Array<Array<TerminalModelCellObservation | undefined>>;
+
+const DEFAULT_PAINT_STYLE: TerminalModelPaintStyle = Object.freeze({
+  foreground: "default",
+  background: "default",
+  attributes: Object.freeze([]),
+});
+const ANSI_PALETTE = Object.freeze([
+  "black",
+  "red",
+  "green",
+  "yellow",
+  "blue",
+  "magenta",
+  "cyan",
+  "white",
+  "bright-black",
+  "bright-red",
+  "bright-green",
+  "bright-yellow",
+  "bright-blue",
+  "bright-magenta",
+  "bright-cyan",
+  "bright-white",
+]);
+
+function requireNativeFrame(renderer: ShowcaseRenderer): ShowcaseNativeFrame {
+  const frame = renderer.native.applied.nativeFrame;
+  if (frame === undefined) throw new Error("showcase native frame is missing");
+  return frame;
+}
+
+function captureTerminalPaint(output: Uint8Array): {
+  readonly rows: readonly string[];
+  readonly cells: ObservedPaintGrid;
+} {
+  const cells = Array.from({ length: SHOWCASE_VIEWPORT.rows }, () =>
+    Array.from<TerminalModelCellObservation | undefined>({ length: SHOWCASE_VIEWPORT.columns }),
+  );
+  const terminal = createTerminalModel(SHOWCASE_VIEWPORT.columns, SHOWCASE_VIEWPORT.rows, {
+    onCell: (cell) => {
+      const row = cells[cell.row];
+      if (row === undefined || cell.column >= row.length) {
+        throw new Error("terminal model observed a cell outside the showcase viewport");
+      }
+      row[cell.column] = cell;
+    },
+  });
+  terminal.replay(output);
+  return { rows: terminal.snapshot(), cells };
+}
+
+function assertTerminalPaintMatchesFrame(
+  frame: ShowcaseComponentFrame,
+  nativeFrame: ShowcaseNativeFrame,
+  actualRows: readonly string[],
+  actualCells: readonly (readonly (TerminalModelCellObservation | undefined)[])[],
+): void {
+  const expectedRows = frameRows(nativeFrame);
+  expect(frame.columns).toBe(nativeFrame.columns);
+  expect(frame.rows).toBe(nativeFrame.rows);
+  expect(frame.cells).toHaveLength(frame.columns * frame.rows);
+  expect(actualRows).toEqual(expectedRows);
+
+  const expectedStyles = frameCellStyles(frame);
+  const actualPaint: Array<{
+    readonly row: number;
+    readonly column: number;
+    readonly background: string;
+    readonly foreground: string | null;
+    readonly attributes: TerminalModelPaintStyle["attributes"] | null;
+  }> = [];
+  const expectedPaint: typeof actualPaint = [];
+  for (let index = 0; index < frame.cells.length; index += 1) {
+    const row = Math.floor(index / frame.columns);
+    const column = index % frame.columns;
+    const expectedStyle = expectedStyles[index];
+    const expectedCharacter = expectedRows[row]?.[column];
+    if (expectedStyle === undefined || expectedCharacter === undefined) {
+      throw new Error(`component frame cell ${row}:${column} is missing`);
+    }
+    const actualStyle = actualCells[row]?.[column]?.style ?? DEFAULT_PAINT_STYLE;
+    const visible = expectedCharacter !== " ";
+    actualPaint.push({
+      row,
+      column,
+      background: canonicalColor(actualStyle.background),
+      foreground: visible ? canonicalColor(actualStyle.foreground) : null,
+      attributes: visible ? actualStyle.attributes : null,
+    });
+    expectedPaint.push({
+      row,
+      column,
+      background: canonicalColor(expectedStyle.background),
+      foreground: visible ? canonicalColor(expectedStyle.foreground) : null,
+      attributes: visible ? expectedStyle.attributes : null,
+    });
+  }
+  expect(actualPaint).toEqual(expectedPaint);
+}
+
+function frameCellStyles(
+  frame: ShowcaseComponentFrame,
+): readonly ShowcaseComponentFrame["styles"][number][] {
+  const stylesById = new Map(frame.styles.map((style) => [style.id, style]));
+  const spanStylesById = new Map(frame.spans.map((span) => [span.id, span.styleId]));
+  return frame.cells.map((cell, index) => {
+    const styleId = cell.kind === "empty" ? cell.styleId : spanStylesById.get(cell.spanId);
+    if (styleId === undefined) throw new Error(`component frame cell ${index} has no style`);
+    const style = stylesById.get(styleId);
+    if (style === undefined) throw new Error(`component frame cell ${index} has an unknown style`);
+    return style;
+  });
+}
+
+function frameStyleAtText(
+  frame: ShowcaseComponentFrame,
+  nativeFrame: ShowcaseNativeFrame,
+  text: string,
+): TerminalModelPaintStyle {
+  const location = frameTextLocation(frameRows(nativeFrame), text);
+  const span = frame.spans.find(
+    (candidate) =>
+      candidate.row === location.row &&
+      candidate.startColumn <= location.column &&
+      location.column < candidate.startColumn + candidate.width,
+  );
+  if (span === undefined) throw new Error(`component frame style anchor is missing: ${text}`);
+  const style = frame.styles.find((candidate) => candidate.id === span.styleId);
+  if (style === undefined) throw new Error(`component frame style is missing: ${text}`);
+  return {
+    foreground: style.foreground,
+    background: style.background,
+    attributes: style.attributes,
+  };
+}
+
+function expectFrameStyle(
+  frame: ShowcaseComponentFrame,
+  nativeFrame: ShowcaseNativeFrame,
+  text: string,
+  expected: TerminalModelPaintStyle,
+): void {
+  expect(frameStyleAtText(frame, nativeFrame, text)).toEqual(expected);
+}
+
+function frameTextLocation(
+  rows: readonly string[],
+  text: string,
+): Readonly<{ readonly row: number; readonly column: number }> {
+  const row = rows.findIndex((candidate) => candidate.includes(text));
+  const column = rows[row]?.indexOf(text) ?? -1;
+  if (row < 0 || column < 0) throw new Error(`showcase frame anchor is missing: ${text}`);
+  return { row, column };
+}
+
+function mutateObservedStyle(
+  source: ObservedPaintGrid,
+  rowIndex: number,
+  column: number,
+  mutate: (style: TerminalModelPaintStyle) => TerminalModelPaintStyle,
+): ObservedPaintGrid {
+  const cells = source.map((row) => [...row]);
+  const row = cells[rowIndex];
+  const cell = row?.[column];
+  if (row === undefined || cell === undefined) {
+    throw new Error(`terminal paint observation is missing at ${rowIndex}:${column}`);
+  }
+  row[column] = { ...cell, style: mutate(cell.style) };
+  return cells;
+}
+
+function canonicalColor(color: string): string {
+  const namedIndex = ANSI_PALETTE.indexOf(color);
+  if (namedIndex >= 0) return `ansi:${String(namedIndex)}`;
+  if (color.startsWith("ansi256:")) return `ansi:${color.slice("ansi256:".length)}`;
+  if (color.startsWith("truecolor:")) return color.toLowerCase();
+  return color;
 }
 
 class NativeInput extends EventEmitter implements SytuiInputStream {

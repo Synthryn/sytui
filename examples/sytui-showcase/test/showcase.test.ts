@@ -1,7 +1,13 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { captureFrameText, testRender } from "@sytui/testing";
-import { countScreenErases, createTerminalModel, frameRows, frameText } from "./terminal-model.mjs";
+import {
+  countScreenErases,
+  createTerminalModel,
+  frameRows,
+  frameText,
+  type TerminalModelCellObservation,
+} from "./terminal-model.mjs";
 import {
   createShowcaseApp,
   createShowcaseModel,
@@ -371,6 +377,44 @@ describe("SyTUI showcase consumer", () => {
     terminal.replayPublication(lineErase);
     expect(terminal.blankScreenCount).toBe(1);
     expect(terminal.snapshot()).toEqual(["text"]);
+  });
+
+  it("observes per-cell SGR paint across writes and erases", () => {
+    const cells: TerminalModelCellObservation[] = [];
+    const sgr: (readonly number[])[] = [];
+    const terminal = createTerminalModel(4, 1, {
+      onCell: (cell) => cells.push(cell),
+      onSgr: (parameters) => sgr.push(parameters),
+    });
+
+    terminal.replay(
+      "\u001b[38;5;6;48;5;8;1mA\u001b[22mB\u001b[49mC\u001b[48;5;4m\u001b[1;1H\u001b[2K",
+    );
+
+    expect(sgr).toEqual([[38, 5, 6, 48, 5, 8, 1], [22], [49], [48, 5, 4]]);
+    expect(cells.slice(0, 3)).toMatchObject([
+      {
+        kind: "write",
+        column: 0,
+        character: "A",
+        style: { foreground: "cyan", background: "bright-black", attributes: ["bold"] },
+      },
+      {
+        kind: "write",
+        column: 1,
+        character: "B",
+        style: { foreground: "cyan", background: "bright-black", attributes: [] },
+      },
+      {
+        kind: "write",
+        column: 2,
+        character: "C",
+        style: { foreground: "cyan", background: "default", attributes: [] },
+      },
+    ]);
+    expect(
+      cells.slice(3).every((cell) => cell.kind === "erase" && cell.style.background === "blue"),
+    ).toBe(true);
   });
 
   it("shares command actions between pointer and keyboard routes", async () => {
