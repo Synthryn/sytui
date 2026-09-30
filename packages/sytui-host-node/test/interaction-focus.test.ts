@@ -194,6 +194,157 @@ describe("SyTUI host focus conformance", () => {
     });
   });
 
+  it("restores the previously focused root invoker after modal publication", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const initialScopes = [
+      { id: "toolbar", nodeIds: [1n, 2n], parentId: "root" },
+      { id: "root", nodeIds: [1n, 2n] },
+    ];
+    const { focus, host } = publishedFixture(targets, initialScopes);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          targets,
+          [
+            { id: "toolbar", nodeIds: [2n], parentId: "root" },
+            { id: "root", nodeIds: [1n, 2n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.state.focusedNodeId).toBe(10n);
+    expect(
+      host.dispatch({ type: "key", key: "Escape", modifiers: [], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { handled: true, command: null } });
+    expect(focus.state).toMatchObject({
+      activeScopeId: "root",
+      focusedNodeId: 1n,
+      modalScopeIds: [],
+    });
+  });
+
+  it("does not restore a root invoker hidden by the new publication", () => {
+    const initialTargets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const initialScopes = [
+      { id: "toolbar", nodeIds: [1n, 2n], parentId: "root" },
+      { id: "root", nodeIds: [1n, 2n] },
+    ];
+    const { focus, host } = publishedFixture(initialTargets, initialScopes);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(1n, { visible: false }), ...initialTargets.slice(1)],
+          [
+            { id: "toolbar", nodeIds: [2n], parentId: "root" },
+            { id: "root", nodeIds: [1n, 2n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(
+      host.dispatch({ type: "key", key: "Escape", modifiers: [], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { handled: true, command: null } });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
+  it("prefers an explicit modal invoker to the previously focused node", () => {
+    const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const initialScopes = [
+      { id: "toolbar", nodeIds: [1n, 2n], parentId: "root" },
+      { id: "root", nodeIds: [1n, 2n] },
+    ];
+    const { focus, host } = publishedFixture(targets, initialScopes);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          targets,
+          [
+            { id: "toolbar", nodeIds: [2n], parentId: "root" },
+            { id: "root", nodeIds: [1n, 2n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root", invokerId: 2n },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(
+      host.dispatch({ type: "key", key: "Escape", modifiers: [], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { handled: true, command: null } });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
+  it("falls back to the parent scope when the prior invoker was removed", () => {
+    const initialTargets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const initialScopes = [
+      { id: "toolbar", nodeIds: [1n, 2n], parentId: "root" },
+      { id: "root", nodeIds: [1n, 2n] },
+    ];
+    const { focus, host } = publishedFixture(initialTargets, initialScopes);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          initialTargets.slice(1),
+          [
+            { id: "toolbar", nodeIds: [2n], parentId: "root" },
+            { id: "root", nodeIds: [2n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(
+      host.dispatch({ type: "key", key: "Escape", modifiers: [], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { handled: true, command: null } });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
+  it("restores nested modal focus across complete publications", () => {
+    const targets = [
+      target(1n),
+      target(10n, { layer: "modal" }),
+      target(11n, { layer: "modal" }),
+      target(20n, { layer: "modal" }),
+    ];
+    const rootAndLower = [
+      { id: "root", nodeIds: [1n] },
+      { id: "lower", nodeIds: [10n, 11n], modal: true, parentId: "root" },
+    ];
+    const { focus, host } = publishedFixture(targets, [{ id: "root", nodeIds: [1n] }]);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+    expect(host.replaceArtifacts(artifacts(targets, rootAndLower, 2n))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(focus.focus(11n)).toEqual({ ok: true, value: 11n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          targets,
+          [...rootAndLower, { id: "upper", nodeIds: [20n], modal: true, parentId: "lower" }],
+          3n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.popModal()).toEqual({ ok: true, value: 11n });
+    expect(focus.state).toMatchObject({ focusedNodeId: 11n, modalScopeIds: ["lower"] });
+    expect(focus.popModal()).toEqual({ ok: true, value: 1n });
+    expect(focus.state).toMatchObject({ focusedNodeId: 1n, modalScopeIds: [] });
+  });
+
   it("restores the invoker through keyboard dismissal without escaping a modal trap", () => {
     const { focus, host } = fixture(
       [target(1n), target(2n), target(10n), target(11n)],
