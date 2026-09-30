@@ -67,6 +67,11 @@ test("terminal model observer tracks combined colors, contiguous spans, erasure,
     row: 0,
     character: "A",
     background: "truecolor:18,23,34",
+    style: {
+      foreground: "truecolor:f4f7fb",
+      background: "truecolor:121722",
+      attributes: [],
+    },
   });
 
   const beforeControlString = { cellCount: cells.length, sgrCount: sgrParameters.length };
@@ -81,6 +86,7 @@ test("terminal model observer tracks combined colors, contiguous spans, erasure,
     row: 0,
     character: " ",
     background: "default",
+    style: { foreground: "default", background: "default", attributes: [] },
   });
 });
 
