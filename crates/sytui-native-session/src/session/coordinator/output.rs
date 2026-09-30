@@ -90,158 +90,6 @@ fn cursor_capability(
     ))
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{cursor_capability, snapshot_cursor_for_current_route};
-    use crate::session::capability_value;
-    use crate::session::types::parse_capability_snapshot;
-    use crate::types::{NativeCapabilityEvidence, NativeCapabilitySnapshot};
-    use crate::{NativeHostRouteWitness, session::NativeTerminal};
-
-    fn snapshot(
-        state: &str,
-        recognition: &str,
-        conflict: bool,
-        snapshot_generation: &str,
-        evidence_generation: &str,
-    ) -> NativeCapabilitySnapshot {
-        snapshot_for_route(
-            "direct",
-            state,
-            recognition,
-            conflict,
-            snapshot_generation,
-            evidence_generation,
-        )
-    }
-
-    fn snapshot_for_route(
-        route: &str,
-        state: &str,
-        recognition: &str,
-        conflict: bool,
-        snapshot_generation: &str,
-        evidence_generation: &str,
-    ) -> NativeCapabilitySnapshot {
-        NativeCapabilitySnapshot {
-            route: Some(route.to_owned()),
-            route_generation: snapshot_generation.to_owned(),
-            evidence: vec![NativeCapabilityEvidence {
-                feature: String::from("cursor"),
-                state: state.to_owned(),
-                source: String::from("environment"),
-                route_generation: evidence_generation.to_owned(),
-                recognition: recognition.to_owned(),
-                conflict,
-            }],
-        }
-    }
-
-    fn snapshot_cursor(snapshot: NativeCapabilitySnapshot) -> Option<bool> {
-        let parsed = parse_capability_snapshot(snapshot).expect("valid capability snapshot");
-        capability_value(Some(&parsed), &["cursor"])
-    }
-
-    #[test]
-    fn configured_cursor_evidence_authorizes_addressed_physical_output() {
-        let cursor = snapshot_cursor(snapshot("observed", "confirmed", false, "7", "7"));
-
-        assert!(
-            cursor_capability(false, false, false, false, Some(true), cursor)
-                .expect("route-scoped cursor evidence")
-        );
-    }
-
-    #[test]
-    fn cursor_output_still_requires_mode_and_a_non_plain_profile() {
-        let cursor = snapshot_cursor(snapshot("observed", "confirmed", false, "7", "7"));
-
-        let error = cursor_capability(false, false, false, false, Some(false), cursor)
-            .expect_err("disabled cursor mode cannot address physical output");
-        assert!(error.message().contains("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED"));
-        assert!(
-            !cursor_capability(false, true, false, false, Some(true), cursor)
-                .expect("plain streaming profile stays control-free")
-        );
-        assert!(
-            !cursor_capability(true, false, false, false, None, None)
-                .expect("headless output stays control-free")
-        );
-        assert!(
-            cursor_capability(true, false, false, false, Some(true), cursor)
-                .expect("headless explicit output mode")
-        );
-    }
-
-    #[test]
-    fn unknown_disabled_conflicting_and_stale_cursor_evidence_fail_closed() {
-        let unknown = snapshot_cursor(snapshot("unknown", "unknown", false, "7", "7"));
-        let disabled = snapshot_cursor(snapshot("disabled", "confirmed", false, "7", "7"));
-        let conflict = snapshot_cursor(snapshot("observed", "confirmed", true, "7", "7"));
-
-        assert!(cursor_capability(false, false, false, false, Some(true), unknown).is_err());
-        assert!(cursor_capability(false, false, false, false, Some(true), disabled).is_err());
-        assert!(cursor_capability(false, false, false, false, Some(true), conflict).is_err());
-        assert!(
-            parse_capability_snapshot(snapshot("observed", "confirmed", false, "7", "6")).is_err()
-        );
-    }
-
-    #[test]
-    fn coherent_cursor_snapshot_cannot_cross_a_replaced_host_route() {
-        let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
-        let generation = terminal.probe_generation().clone();
-        terminal
-            .bind_host_route_witness(
-                Some(NativeHostRouteWitness {
-                    route: String::from("direct"),
-                    route_generation: String::from("7"),
-                    epoch: String::from("0"),
-                }),
-                &generation,
-            )
-            .expect("bind current host route");
-
-        let mut current = crate::session::CommitContext::default();
-        current.capability_snapshot = Some(
-            parse_capability_snapshot(snapshot("observed", "confirmed", false, "7", "7"))
-                .expect("current snapshot"),
-        );
-        assert_eq!(snapshot_cursor_for_current_route(&terminal, &current), Some(true));
-
-        let mut stale_generation = crate::session::CommitContext::default();
-        stale_generation.capability_snapshot = Some(
-            parse_capability_snapshot(snapshot("observed", "confirmed", false, "6", "6"))
-                .expect("coherent old snapshot"),
-        );
-        assert_eq!(snapshot_cursor_for_current_route(&terminal, &stale_generation), None);
-
-        let mut stale_route = crate::session::CommitContext::default();
-        stale_route.capability_snapshot = Some(
-            parse_capability_snapshot(snapshot_for_route(
-                "old-route",
-                "observed",
-                "confirmed",
-                false,
-                "7",
-                "7",
-            ))
-            .expect("snapshot on replaced route"),
-        );
-        assert_eq!(snapshot_cursor_for_current_route(&terminal, &stale_route), None);
-
-        let unbound = NativeTerminal::new_injected(4, 1, 1_024).expect("unbound terminal");
-        assert_eq!(snapshot_cursor_for_current_route(&unbound, &current), None);
-        let mut disabled = crate::session::CommitContext::default();
-        disabled.capability_snapshot = Some(
-            parse_capability_snapshot(snapshot("disabled", "confirmed", false, "7", "7"))
-                .expect("disabled snapshot"),
-        );
-        assert_eq!(snapshot_cursor_for_current_route(&unbound, &disabled), Some(false));
-        assert!(cursor_capability(false, false, false, false, Some(true), None).is_err());
-    }
-}
-
 pub(in crate::session) fn profile_default_color_depth(
     profile: &ParsedOutputProfile,
 ) -> AnsiColorDepth {
@@ -351,4 +199,164 @@ pub(in crate::session) fn pixel_geometry_from_trusted(
     PixelGeometry::from_observed(layout, Some(&witness), &generation).map_err(|error| {
         BindingError::invalid_input(format!("native graphics projection failed: {error}"))
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{cursor_capability, snapshot_cursor_for_current_route};
+    use crate::session::capability_value;
+    use crate::session::types::parse_capability_snapshot;
+    use crate::types::{NativeCapabilityEvidence, NativeCapabilitySnapshot};
+    use crate::{NativeHostRouteWitness, session::NativeTerminal};
+
+    fn snapshot(
+        state: &str,
+        recognition: &str,
+        conflict: bool,
+        snapshot_generation: &str,
+        evidence_generation: &str,
+    ) -> NativeCapabilitySnapshot {
+        snapshot_for_route(
+            "direct",
+            state,
+            recognition,
+            conflict,
+            snapshot_generation,
+            evidence_generation,
+        )
+    }
+
+    fn snapshot_for_route(
+        route: &str,
+        state: &str,
+        recognition: &str,
+        conflict: bool,
+        snapshot_generation: &str,
+        evidence_generation: &str,
+    ) -> NativeCapabilitySnapshot {
+        NativeCapabilitySnapshot {
+            route: Some(route.to_owned()),
+            route_generation: snapshot_generation.to_owned(),
+            evidence: vec![NativeCapabilityEvidence {
+                feature: String::from("cursor"),
+                state: state.to_owned(),
+                source: String::from("environment"),
+                route_generation: evidence_generation.to_owned(),
+                recognition: recognition.to_owned(),
+                conflict,
+            }],
+        }
+    }
+
+    fn snapshot_cursor(snapshot: NativeCapabilitySnapshot) -> Option<bool> {
+        let parsed = parse_capability_snapshot(snapshot).expect("valid capability snapshot");
+        capability_value(Some(&parsed), &["cursor"])
+    }
+
+    #[test]
+    fn configured_cursor_evidence_authorizes_addressed_physical_output() {
+        let cursor = snapshot_cursor(snapshot("observed", "confirmed", false, "7", "7"));
+
+        assert!(
+            cursor_capability(false, false, false, false, Some(true), cursor)
+                .expect("route-scoped cursor evidence")
+        );
+    }
+
+    #[test]
+    fn cursor_output_still_requires_mode_and_a_non_plain_profile() {
+        let cursor = snapshot_cursor(snapshot("observed", "confirmed", false, "7", "7"));
+
+        let error = cursor_capability(false, false, false, false, Some(false), cursor)
+            .expect_err("disabled cursor mode cannot address physical output");
+        assert!(error.message().contains("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED"));
+        assert!(
+            !cursor_capability(false, true, false, false, Some(true), cursor)
+                .expect("plain streaming profile stays control-free")
+        );
+        assert!(
+            !cursor_capability(true, false, false, false, None, None)
+                .expect("headless output stays control-free")
+        );
+        assert!(
+            cursor_capability(true, false, false, false, Some(true), cursor)
+                .expect("headless explicit output mode")
+        );
+    }
+
+    #[test]
+    fn unknown_disabled_conflicting_and_stale_cursor_evidence_fail_closed() {
+        let unknown = snapshot_cursor(snapshot("unknown", "unknown", false, "7", "7"));
+        let disabled = snapshot_cursor(snapshot("disabled", "confirmed", false, "7", "7"));
+        let conflict = snapshot_cursor(snapshot("observed", "confirmed", true, "7", "7"));
+
+        assert!(cursor_capability(false, false, false, false, Some(true), unknown).is_err());
+        assert!(cursor_capability(false, false, false, false, Some(true), disabled).is_err());
+        assert!(cursor_capability(false, false, false, false, Some(true), conflict).is_err());
+        assert!(
+            parse_capability_snapshot(snapshot("observed", "confirmed", false, "7", "6")).is_err()
+        );
+    }
+
+    #[test]
+    fn coherent_cursor_snapshot_cannot_cross_a_replaced_host_route() {
+        let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
+        let generation = terminal.probe_generation();
+        terminal
+            .bind_host_route_witness(
+                Some(NativeHostRouteWitness {
+                    route: String::from("direct"),
+                    route_generation: String::from("7"),
+                    epoch: String::from("0"),
+                }),
+                &generation,
+            )
+            .expect("bind current host route");
+
+        let current = crate::session::CommitContext {
+            capability_snapshot: Some(
+                parse_capability_snapshot(snapshot("observed", "confirmed", false, "7", "7"))
+                    .expect("current snapshot"),
+            ),
+            ..crate::session::CommitContext::default()
+        };
+        assert_eq!(snapshot_cursor_for_current_route(&terminal, &current), Some(true));
+
+        let stale_generation = crate::session::CommitContext {
+            capability_snapshot: Some(
+                parse_capability_snapshot(snapshot("observed", "confirmed", false, "6", "6"))
+                    .expect("coherent old snapshot"),
+            ),
+            ..crate::session::CommitContext::default()
+        };
+        assert_eq!(snapshot_cursor_for_current_route(&terminal, &stale_generation), None);
+
+        let stale_route = crate::session::CommitContext {
+            capability_snapshot: Some(
+                parse_capability_snapshot(snapshot_for_route(
+                    "old-route",
+                    "observed",
+                    "confirmed",
+                    false,
+                    "7",
+                    "7",
+                ))
+                .expect("snapshot on replaced route"),
+            ),
+            ..crate::session::CommitContext::default()
+        };
+        assert_eq!(snapshot_cursor_for_current_route(&terminal, &stale_route), None);
+
+        let unbound = NativeTerminal::new_injected(4, 1, 1_024).expect("unbound terminal");
+        assert_eq!(snapshot_cursor_for_current_route(&unbound, &current), None);
+        let disabled = crate::session::CommitContext {
+            capability_snapshot: Some(
+                parse_capability_snapshot(snapshot("disabled", "confirmed", false, "7", "7"))
+                    .expect("disabled snapshot"),
+            ),
+            ..crate::session::CommitContext::default()
+        };
+        assert_eq!(snapshot_cursor_for_current_route(&unbound, &disabled), Some(false));
+        assert!(cursor_capability(false, false, false, false, Some(true), None).is_err());
+    }
 }
