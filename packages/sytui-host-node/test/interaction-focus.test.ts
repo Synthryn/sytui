@@ -255,6 +255,30 @@ describe("SyTUI host focus conformance", () => {
     expect(focus.state.focusedNodeId).toBe(2n);
   });
 
+  it("keeps the valid invoker restored when publication removes the modal", () => {
+    const targets = [target(2n), target(1n), target(10n, { layer: "modal" })];
+    const root = { id: "root", nodeIds: [1n, 2n] };
+    const { focus, host } = publishedFixture(targets, [root]);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          targets,
+          [root, { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" }],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(focus.focus(10n)).toEqual({ ok: true, value: 10n });
+
+    expect(host.replaceArtifacts(artifacts(targets.slice(0, 2), [root], 3n))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(1n);
+  });
+
   it("prefers an explicit modal invoker to the previously focused node", () => {
     const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
     const initialScopes = [
@@ -313,16 +337,18 @@ describe("SyTUI host focus conformance", () => {
 
   it("restores nested modal focus across complete publications", () => {
     const targets = [
+      target(2n),
       target(1n),
       target(10n, { layer: "modal" }),
       target(11n, { layer: "modal" }),
       target(20n, { layer: "modal" }),
     ];
+    const root = { id: "root", nodeIds: [1n, 2n] };
     const rootAndLower = [
-      { id: "root", nodeIds: [1n] },
+      root,
       { id: "lower", nodeIds: [10n, 11n], modal: true, parentId: "root" },
     ];
-    const { focus, host } = publishedFixture(targets, [{ id: "root", nodeIds: [1n] }]);
+    const { focus, host } = publishedFixture(targets, [root]);
     expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
     expect(host.replaceArtifacts(artifacts(targets, rootAndLower, 2n))).toEqual({
       ok: true,
@@ -339,9 +365,15 @@ describe("SyTUI host focus conformance", () => {
         ),
       ),
     ).toEqual({ ok: true, value: true });
-    expect(focus.popModal()).toEqual({ ok: true, value: 11n });
+    expect(host.replaceArtifacts(artifacts(targets.slice(0, 4), rootAndLower, 4n))).toEqual({
+      ok: true,
+      value: true,
+    });
     expect(focus.state).toMatchObject({ focusedNodeId: 11n, modalScopeIds: ["lower"] });
-    expect(focus.popModal()).toEqual({ ok: true, value: 1n });
+    expect(host.replaceArtifacts(artifacts(targets.slice(0, 2), [root], 5n))).toEqual({
+      ok: true,
+      value: true,
+    });
     expect(focus.state).toMatchObject({ focusedNodeId: 1n, modalScopeIds: [] });
   });
 
