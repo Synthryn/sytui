@@ -227,6 +227,34 @@ describe("SyTUI host focus conformance", () => {
     });
   });
 
+  it("does not restore a root invoker hidden by the new publication", () => {
+    const initialTargets = [target(1n), target(2n), target(10n, { layer: "modal" })];
+    const initialScopes = [
+      { id: "toolbar", nodeIds: [1n, 2n], parentId: "root" },
+      { id: "root", nodeIds: [1n, 2n] },
+    ];
+    const { focus, host } = publishedFixture(initialTargets, initialScopes);
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+
+    expect(
+      host.replaceArtifacts(
+        artifacts(
+          [target(1n, { visible: false }), ...initialTargets.slice(1)],
+          [
+            { id: "toolbar", nodeIds: [2n], parentId: "root" },
+            { id: "root", nodeIds: [1n, 2n] },
+            { id: "dialog", nodeIds: [10n], modal: true, parentId: "root" },
+          ],
+          2n,
+        ),
+      ),
+    ).toEqual({ ok: true, value: true });
+    expect(
+      host.dispatch({ type: "key", key: "Escape", modifiers: [], routeGeneration: "0" }),
+    ).toMatchObject({ ok: true, value: { handled: true, command: null } });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
   it("prefers an explicit modal invoker to the previously focused node", () => {
     const targets = [target(1n), target(2n), target(10n, { layer: "modal" })];
     const initialScopes = [

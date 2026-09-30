@@ -21,6 +21,11 @@ export function applyArtifactRegistries(
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
+    const enabled = new Set(
+      artifacts.targets
+        .filter((target) => target.visible && target.focusable && !target.disabled)
+        .map((target) => target.nodeId.toString(10)),
+    );
     const modalStack = validateModalStackTransition(registries.focus, artifacts);
     if (!modalStack.ok) return modalStack;
     const commands = registries.commands.replace(artifacts.bindings);
@@ -29,7 +34,12 @@ export function applyArtifactRegistries(
     if (!targets.ok) return targets;
     const scopes = registries.focus.replaceScopes(artifacts.focusScopes);
     if (!scopes.ok) return scopes;
-    let implicitInvokerId: bigint | null | undefined = previousFocusedNodeId;
+    let implicitInvokerId =
+      previousFocusedNodeId !== null &&
+      enabled.has(previousFocusedNodeId.toString(10)) &&
+      artifacts.focusOrder.includes(previousFocusedNodeId)
+        ? previousFocusedNodeId
+        : undefined;
     const declaredModalScopes = artifacts.focusScopes.filter((scope) => scope.modal === true);
     for (const scope of declaredModalScopes) {
       if (registries.focus.state.modalScopeIds.includes(scope.id)) continue;
@@ -39,7 +49,7 @@ export function applyArtifactRegistries(
     }
     const hits = registries.hitTester.replace(artifacts.hitRegions);
     if (!hits.ok) return hits;
-    const focus = reconcileFocus(registries, artifacts, previousFocusedNodeId);
+    const focus = reconcileFocus(registries, artifacts, previousFocusedNodeId, enabled);
     if (!focus.ok) return focus;
     return success(true);
   } catch (cause: unknown) {
@@ -59,14 +69,10 @@ function reconcileFocus(
   registries: InputInteractionRegistries,
   artifacts: InputInteractionArtifactSnapshot,
   previousFocusedNodeId: bigint | null,
+  enabled: ReadonlySet<string>,
 ): InteractionResult<boolean> {
   const activeScope = artifacts.focusScopes.find(
     (scope) => scope.id === registries.focus.state.activeScopeId,
-  );
-  const enabled = new Set(
-    artifacts.targets
-      .filter((target) => target.visible && target.focusable && !target.disabled)
-      .map((target) => target.nodeId.toString(10)),
   );
   const previousValid =
     previousFocusedNodeId !== null &&
