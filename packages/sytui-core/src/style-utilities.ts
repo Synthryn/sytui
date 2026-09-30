@@ -21,6 +21,7 @@ import type {
   StyleLayoutApproximationEvidence,
 } from "./style.ts";
 import { applyAuthorStyle } from "./style-author.ts";
+import { setStyleBackground } from "./native-background-trace-private.ts";
 import {
   composeStyleVariants,
   isMappedUnsupportedStyleVariant,
@@ -213,7 +214,7 @@ function applyTailwindBackgroundUtility(
   const paint = richPaintForTailwindBackground(parsed.value);
   const fallback = paint.cellFallback;
   if (parsed.value.kind === "color" && fallback.kind === "solid" && fallback.color !== undefined) {
-    target.paint.background = fallback.color;
+    setStyleBackground(target, fallback.color);
     return true;
   }
   unsupportedStyleUtility(
@@ -295,6 +296,8 @@ function normalizeUnavailableUtility(cause: unknown, property: string, utility: 
 }
 
 export interface MutableStyle {
+  /** Last explicit background declaration before profile defaults are materialized. */
+  backgroundDeclaration: string | undefined;
   /** Active motion utilities are lowered once through the native adapter. */
   readonly motionUtilities: string[];
   readonly layout: {
@@ -346,6 +349,7 @@ export interface MutableStyle {
 
 export function createMutableStyle(): MutableStyle {
   return {
+    backgroundDeclaration: undefined,
     motionUtilities: [],
     layout: {
       direction: "column",

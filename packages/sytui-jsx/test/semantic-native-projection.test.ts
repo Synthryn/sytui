@@ -79,7 +79,10 @@ describe("semantic native projection", () => {
     ).toMatchObject({ layer: "modal" });
   });
 
-  it("inherits text paint but not background across an overlay root", () => {
+  it.each([
+    { name: "truecolor", foreground: "cyan", styleEnvironment: {} },
+    { name: "NO_COLOR", foreground: "default", styleEnvironment: { noColor: true } },
+  ])("inherits text paint but keeps absent overlay background absent ($name)", (profile) => {
     const projected = project(
       View({
         style: {
@@ -89,16 +92,50 @@ describe("semantic native projection", () => {
       }),
     );
 
-    const native = projectNativeTree(projected.nativeRoot);
+    const native = projectNativeTree(projected.nativeRoot, undefined, profile.styleEnvironment, {
+      columns: 20,
+      rows: 4,
+    });
     const overlay = required(native.children[0], "native overlay");
     const child = required(overlay.children[0], "native overlay child");
 
-    expect(overlay.props.style).toMatchObject({
-      paint: { foreground: "cyan", background: "default", emphasis: ["bold"] },
-    });
-    expect(child.props.style).toMatchObject({
-      paint: { foreground: "cyan", background: "default", emphasis: ["bold"] },
-    });
+    for (const element of [overlay, child]) {
+      expect(element.props.style).toMatchObject({
+        paint: { foreground: profile.foreground, emphasis: ["bold"] },
+      });
+      expect(element.props.style).not.toHaveProperty("paint.background");
+    }
+  });
+
+  it("does not synthesize an opaque background for an ordinary unstyled view", () => {
+    const projected = project(View({ children: Text({ text: "plain" }) }));
+    const native = projectNativeTree(projected.nativeRoot);
+
+    expect(native.props.style).not.toHaveProperty("paint.background");
+  });
+
+  it("keeps an unstyled popover transparent when its parent has no background", () => {
+    const projected = project(
+      View({
+        style: { layout: { height: { kind: "cells", value: 2 } } },
+        children: Overlay({
+          layer: "popover",
+          style: {
+            layout: {
+              height: { kind: "cells", value: 1 },
+              width: { kind: "cells", value: 13 },
+            },
+          },
+          children: Text({ text: "popover" }),
+        }),
+      }),
+    );
+    const native = projectNativeTree(projected.nativeRoot);
+    const overlay = required(native.children[0], "native unstyled popover");
+    const child = required(overlay.children[0], "native unstyled popover child");
+
+    expect(overlay.props.style).not.toHaveProperty("paint.background");
+    expect(child.props.style).not.toHaveProperty("paint.background");
   });
 
   it("uses the resolved factory kind for the overlay paint boundary", () => {

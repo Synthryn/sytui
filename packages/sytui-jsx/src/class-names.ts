@@ -96,7 +96,9 @@ export function classNameSource(value: unknown): string | null {
 }
 
 export function rustClassNameSource(value: string | null, style?: unknown): string | null {
-  if (value === null || value.split(/\s+/u).some((token) => token.includes(":"))) return null;
+  if (value === null || value.split(/\s+/u).some((token) => !rustClassTokenSupported(token))) {
+    return null;
+  }
   if (style !== null && typeof style === "object" && !Array.isArray(style)) {
     const keys = Object.keys(style);
     if (keys.some((key) => ["conditions", "recipe", "utilities", "variant"].includes(key))) {
@@ -104,6 +106,16 @@ export function rustClassNameSource(value: string | null, style?: unknown): stri
     }
   }
   return value;
+}
+
+function rustClassTokenSupported(token: string): boolean {
+  const prefixEnd = token.indexOf(":");
+  if (prefixEnd < 0) return true;
+  return (
+    token.slice(0, prefixEnd) === "mono" &&
+    prefixEnd + 1 < token.length &&
+    token.indexOf(":", prefixEnd + 1) < 0
+  );
 }
 
 export function submittedClassName(

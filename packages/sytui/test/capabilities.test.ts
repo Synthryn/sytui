@@ -154,6 +154,61 @@ describe("public terminal capability inspection", () => {
     });
   });
 
+  it("synchronizes native route bindings once per current generation and ignores old snapshots", () => {
+    const capabilities = ledger();
+    const calls: string[] = [];
+    let witness: {
+      readonly route: string;
+      readonly routeGeneration: string;
+      readonly epoch: string;
+    } | null = null;
+    let proof: ReturnType<typeof vectorGraphicsEvidenceFor> | null = null;
+    const evidence = createNativeVectorGraphicsEvidenceSource(capabilities);
+    evidence.bindSession({
+      bindHostRouteWitness: (next: typeof witness) => {
+        calls.push(`bind:${next?.route}:${next?.routeGeneration}:${next?.epoch}`);
+        witness = next;
+        proof = null;
+        return true;
+      },
+      nativeVectorGraphicsEvidence: () => {
+        calls.push("read");
+        return proof;
+      },
+    });
+    const original = capabilities.snapshot;
+
+    expect(evidence.syncRoute()).toBe(true);
+    expect(calls).toEqual(["bind:direct:2:4"]);
+
+    capabilities.beginRoute("next", "3", "5");
+    expect(evidence.syncRoute()).toBe(true);
+    expect(calls).toEqual(["bind:direct:2:4", "bind:next:3:5"]);
+
+    proof = vectorGraphicsEvidenceFor(witness);
+    const current = capabilities.snapshot;
+    expect(evidence.record(current, true)).toMatchObject({
+      route: "next",
+      routeGeneration: "3",
+      epoch: "5",
+      state: "observed",
+    });
+    expect(evidence.record(original, true)).toMatchObject({
+      route: "direct",
+      routeGeneration: "2",
+      epoch: "4",
+      state: "unknown",
+    });
+    expect(evidence.record(current, true)).toMatchObject({
+      route: "next",
+      routeGeneration: "3",
+      epoch: "5",
+      state: "observed",
+    });
+    expect(witness).toEqual({ route: "next", routeGeneration: "3", epoch: "5" });
+    expect(calls).toEqual(["bind:direct:2:4", "bind:next:3:5", "read", "read"]);
+  });
+
   it("quarantines stale route generations and exposes the current identity", () => {
     const capabilities = ledger();
     const receipt = capabilities.observe({

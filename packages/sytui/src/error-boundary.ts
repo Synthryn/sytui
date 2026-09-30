@@ -9,6 +9,7 @@ import {
 } from "@sytui/host-node";
 import {
   isOwnedNativeCellOpacityError,
+  isOwnedNativeCursorCapabilityError,
   nativeCellOpacityOrigin,
 } from "@sytui/host-node/_private/native-cell-opacity-error";
 import { isOwnedSytuiAppError, SytuiAppError } from "./errors.ts";
@@ -38,6 +39,9 @@ export type {
 
 const PUBLIC_FAILURE_CODE = "SYTUI_APP_FAILURE";
 const PUBLIC_FAILURE_REMEDY = "review the application error and try again";
+const NATIVE_CURSOR_FAILURE_MESSAGE = "physical terminal cursor capability is unavailable";
+const NATIVE_CURSOR_FAILURE_REMEDY =
+  "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile";
 const CELL_OPACITY_UNSUPPORTED_CODE = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
 const CELL_OPACITY_NATIVE_ORIGINS = new WeakMap<SytuiAppError, symbol>();
 const PUBLIC_AGGREGATE_MESSAGE = "SyTUI operation failed";
@@ -322,6 +326,8 @@ function adaptFailure(
   if (nativeLoader !== null) return adaptInternalTerminalError(nativeLoader);
   const terminal = readInternalTerminalError(value);
   if (terminal !== null) return adaptInternalTerminalError(terminal);
+  const nativeCursor = readNativeCursorCapabilityError(value);
+  if (nativeCursor !== null) return nativeCursor;
   const cellOpacity = readCellOpacityError(value);
   if (cellOpacity !== null) return cellOpacity;
   return adaptUnknownFailure(value);
@@ -339,6 +345,15 @@ function readCellOpacityError(value: unknown): SytuiAppError | null {
   });
   CELL_OPACITY_NATIVE_ORIGINS.set(error, origin);
   return error;
+}
+
+function readNativeCursorCapabilityError(value: unknown): SytuiAppError | null {
+  if (!isOwnedNativeCursorCapabilityError(value)) return null;
+  return new SytuiAppError({
+    code: "SYTUI_APP_WRITE_FAILURE",
+    message: NATIVE_CURSOR_FAILURE_MESSAGE,
+    remedy: NATIVE_CURSOR_FAILURE_REMEDY,
+  });
 }
 
 function onlyRepeatedCellOpacityError(

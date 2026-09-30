@@ -10,6 +10,18 @@ export interface TerminalModel {
   finalSnapshot(): readonly string[];
 }
 
+export interface TerminalModelCellObservation {
+  readonly kind: "erase" | "write";
+  readonly column: number;
+  readonly row: number;
+  readonly character: string;
+}
+
+export interface TerminalModelObserver {
+  readonly onCell?: (observation: TerminalModelCellObservation) => void;
+  readonly onSgr?: (parameters: readonly number[]) => void;
+}
+
 export interface TerminalFrame {
   readonly columns: number;
   readonly rows: number;
@@ -21,7 +33,11 @@ export interface TerminalFrame {
   }>[];
 }
 
-export function createTerminalModel(columns: number, rows: number): TerminalModel;
+export function createTerminalModel(
+  columns: number,
+  rows: number,
+  observer?: TerminalModelObserver,
+): TerminalModel;
 export function frameRows(frame: TerminalFrame): readonly string[];
 export function frameText(frame: TerminalFrame): string;
 export function countScreenErases(value: string | Uint8Array): number;

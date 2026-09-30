@@ -136,6 +136,7 @@ type NativeGraphicsEvidenceSession = Pick<
  */
 export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedgerLike): {
   readonly bindSession: (session: NativeGraphicsEvidenceSession | null) => void;
+  readonly syncRoute: () => boolean;
   readonly record: (
     snapshot: CapabilityLedgerSnapshotLike,
     allowed: boolean,
@@ -167,12 +168,22 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
     }
   };
 
+  const syncRoute = (): boolean => {
+    const currentSession = session;
+    if (currentSession === null) return false;
+    const witness = currentWitness();
+    if (matchesWitness(boundWitness, witness)) return true;
+    return bindWitness(currentSession, witness);
+  };
+
   const currentRecord = (snapshot: CapabilityLedgerSnapshotLike, allowed: boolean) => {
     const witness = hostRouteWitness(snapshot);
+    const current = currentWitness();
+    if (!matchesWitness(witness, current)) return imageCapabilityRecord(witness, false);
     if (!allowed) return imageCapabilityRecord(witness, false);
     const currentSession = session;
     if (currentSession === null) return imageCapabilityRecord(witness, false);
-    if (!matchesWitness(boundWitness, witness) && !bindWitness(currentSession, witness)) {
+    if (!syncRoute()) {
       return imageCapabilityRecord(witness, false);
     }
     try {
@@ -200,13 +211,9 @@ export function createNativeVectorGraphicsEvidenceSource(ledger: CapabilityLedge
     bindSession: (next: NativeGraphicsEvidenceSession | null): void => {
       session = next;
       boundWitness = null;
-      if (session === null) return;
-      try {
-        bindWitness(session, currentWitness());
-      } catch {
-        boundWitness = null;
-      }
+      if (session !== null) syncRoute();
     },
+    syncRoute,
     record: currentRecord,
   });
 }
