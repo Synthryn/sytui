@@ -183,7 +183,7 @@ export function renderRichStyleComposition(state: ShowcaseState, columns: number
                 text: narrow
                   ? "rounded · border · hover"
                   : "rounded-2xl · border · hover:bg-indigo-500",
-                className: "fg-muted",
+                className: "fg-accent",
               }),
               Text({ text: "className utilities", className: "fg-accent" }),
             ],
