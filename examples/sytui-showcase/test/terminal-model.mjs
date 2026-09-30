@@ -5,7 +5,7 @@ const TEXT_DECODER = new TextDecoder();
  * Replay bounded ANSI output into the cell grid a terminal would display.
  * This deliberately models screen state, not the output transcript.
  */
-export function createTerminalModel(columns, rows) {
+export function createTerminalModel(columns, rows, observer) {
   let width = checkedDimension(columns, "columns");
   let height = checkedDimension(rows, "rows");
   let primary = blankScreen(width, height);
@@ -113,7 +113,9 @@ export function createTerminalModel(columns, rows) {
     const widthInCells = characterCellWidth(character);
     if (currentRow !== undefined) {
       currentRow[column] = character;
+      observeCell("write", row, column, character);
       if (widthInCells === 2 && column + 1 < width) currentRow[column + 1] = " ";
+      if (widthInCells === 2 && column + 1 < width) observeCell("write", row, column + 1, " ");
     }
     column += widthInCells;
   }
@@ -133,6 +135,10 @@ export function createTerminalModel(columns, rows) {
     const parameterText = privateMode ? body.slice(1) : body;
     const parameters = parameterText.length === 0 ? [] : parameterText.split(";");
     const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
+    if (final === "m") {
+      observer?.onSgr?.(Object.freeze(values.length === 0 ? [0] : [...values]));
+      return;
+    }
     if (final === "h" || final === "l") {
       if (privateMode && values.some((value) => value === 47 || value === 1047 || value === 1049)) {
         if (final === "h") {
@@ -140,6 +146,7 @@ export function createTerminalModel(columns, rows) {
           alternateActive = true;
           column = 0;
           row = 0;
+          observeEraseScreen(alternate);
         } else {
           if (alternateActive) lastAlternate = copyScreen(alternate);
           alternateActive = false;
@@ -199,14 +206,18 @@ export function createTerminalModel(columns, rows) {
   function eraseDisplay(mode) {
     const screen = currentScreen();
     if (mode === 2 || mode === 3) {
-      for (const screenRow of screen) screenRow.fill(" ");
+      for (let currentRow = 0; currentRow < height; currentRow += 1) {
+        screen[currentRow]?.fill(" ");
+        observeCells("erase", currentRow, 0, width);
+      }
       recordBlankScreen();
       return;
     }
     if (mode === 0) {
       for (let currentRow = row; currentRow < height; currentRow += 1) {
         const start = currentRow === row ? column : 0;
-        screen[currentRow]?.fill(" ", start);
+        screen[currentRow]?.fill(" ", start, width);
+        observeCells("erase", currentRow, start, width);
       }
       recordBlankScreen();
       return;
@@ -215,6 +226,7 @@ export function createTerminalModel(columns, rows) {
       for (let currentRow = 0; currentRow <= row; currentRow += 1) {
         const end = currentRow === row ? column + 1 : width;
         screen[currentRow]?.fill(" ", 0, end);
+        observeCells("erase", currentRow, 0, end);
       }
       recordBlankScreen();
     }
@@ -223,10 +235,35 @@ export function createTerminalModel(columns, rows) {
   function eraseLine(mode) {
     const screenRow = currentScreen()[row];
     if (screenRow === undefined) return;
-    if (mode === 0) screenRow.fill(" ", column);
-    else if (mode === 1) screenRow.fill(" ", 0, column + 1);
-    else if (mode === 2) screenRow.fill(" ");
+    if (mode === 0) {
+      screenRow.fill(" ", column, width);
+      observeCells("erase", row, column, width);
+    } else if (mode === 1) {
+      screenRow.fill(" ", 0, column + 1);
+      observeCells("erase", row, 0, column + 1);
+    } else if (mode === 2) {
+      screenRow.fill(" ");
+      observeCells("erase", row, 0, width);
+    }
     recordBlankScreen();
+  }
+
+  function observeCell(kind, cellRow, cellColumn, character) {
+    observer?.onCell?.(Object.freeze({ kind, column: cellColumn, row: cellRow, character }));
+  }
+
+  function observeCells(kind, cellRow, start, end) {
+    if (observer?.onCell === undefined) return;
+    for (let cellColumn = start; cellColumn < end; cellColumn += 1) {
+      observeCell(kind, cellRow, cellColumn, " ");
+    }
+  }
+
+  function observeEraseScreen(screen) {
+    if (observer?.onCell === undefined) return;
+    for (let cellRow = 0; cellRow < screen.length; cellRow += 1) {
+      observeCells("erase", cellRow, 0, width);
+    }
   }
 
   function recordBlankScreen() {

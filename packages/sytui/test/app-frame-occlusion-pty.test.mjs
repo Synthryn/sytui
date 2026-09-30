@@ -45,6 +45,53 @@ if (ptyFilter !== undefined && !ptyTestNames.has(ptyFilter)) {
   throw new Error("SYTUI_TEST_PTY_FILTER must identify one known PTY case");
 }
 
+test("terminal model observer tracks combined colors, contiguous spans, erasure, and OSC", () => {
+  const sgrParameters = [];
+  const cells = [];
+  let background = "default";
+  const model = createTerminalModel(4, 1, {
+    onSgr(parameters) {
+      sgrParameters.push([...parameters]);
+      background = backgroundFromSgr(parameters, background);
+    },
+    onCell(cell) {
+      cells.push(summarizeObservedCell(cell, background));
+    },
+  });
+
+  model.replay("\u001b[1;1H\u001b[0;38;2;244;247;251;48;2;18;23;34m A");
+  assert.deepEqual(sgrParameters, [[0, 38, 2, 244, 247, 251, 48, 2, 18, 23, 34]]);
+  assert.deepEqual(lastObservedCell(cells, 0, 1), {
+    kind: "write",
+    column: 1,
+    row: 0,
+    character: "A",
+    background: "truecolor:18,23,34",
+  });
+
+  const beforeControlString = { cellCount: cells.length, sgrCount: sgrParameters.length };
+  model.replay("\u001b]0;\u001b[48;2;99;88;77mignored\u0007");
+  assert.equal(cells.length, beforeControlString.cellCount);
+  assert.equal(sgrParameters.length, beforeControlString.sgrCount);
+
+  model.replay("\u001b[1;2H\u001b[0m\u001b[0K");
+  assert.deepEqual(lastObservedCell(cells, 0, 1), {
+    kind: "erase",
+    column: 1,
+    row: 0,
+    character: " ",
+    background: "default",
+  });
+});
+
+function summarizeObservedCell(cell, background) {
+  return { ...cell, background: cell.kind === "erase" ? "default" : background };
+}
+
+function lastObservedCell(cells, row, column) {
+  return cells.filter((cell) => cell.row === row && cell.column === column).at(-1);
+}
+
 for (const profile of [
   {
     name: "truecolor",
@@ -452,116 +499,24 @@ function physicalPaintAtCell(transcript, target) {
   let background = "default";
   let targetPaint = null;
   let targetWrites = 0;
-  let row = 0;
-  let column = 0;
-  for (let index = 0; index < transcript.length;) {
-    if (transcript[index] === "\u001b") {
-      const next = transcript[index + 1];
-      if (next === "[") {
-        let end = index + 2;
-        while (end < transcript.length) {
-          const code = transcript.charCodeAt(end);
-          if (code >= 0x40 && code <= 0x7e) break;
-          end += 1;
-        }
-        if (end >= transcript.length) break;
-        const body = transcript.slice(index + 2, end);
-        const final = transcript[end];
-        if (final === "m") {
-          background = backgroundFromSgr(body, background);
-        } else if (final === "H" || final === "f") {
-          const [rowParameter = "1", columnParameter = "1"] = body.split(";");
-          const nextRow = Number.parseInt(rowParameter, 10);
-          const nextColumn = Number.parseInt(columnParameter, 10);
-          row = Number.isFinite(nextRow) ? Math.max(0, nextRow - 1) : 0;
-          column = Number.isFinite(nextColumn) ? Math.max(0, nextColumn - 1) : 0;
-        } else {
-          row = cursorRowAfterCsi(final, body, row);
-          column = cursorColumnAfterCsi(final, body, column);
-        }
-        index = end + 1;
-        continue;
-      }
-      if (next === "]" || next === "P" || next === "^") {
-        index = consumeStringControl(transcript, index + 2);
-        continue;
-      }
-      index += Math.min(2, transcript.length - index);
-      continue;
-    }
-
-    const codePoint = transcript.codePointAt(index);
-    if (codePoint === undefined) break;
-    const character = String.fromCodePoint(codePoint);
-    if (character === "\r") {
-      column = 0;
-    } else if (character === "\n") {
-      row = Math.min(ROWS - 1, row + 1);
-      column = 0;
-    } else if (character === "\b") {
-      column = Math.max(0, column - 1);
-    } else if (character === "\t") {
-      column = Math.min(COLUMNS - 1, column + (8 - (column % 8)));
-    } else if (codePoint >= 0x20 && codePoint !== 0x7f) {
-      if (column >= COLUMNS) {
-        column = 0;
-        row = Math.min(ROWS - 1, row + 1);
-      }
-      const width = terminalCellWidth(character);
-      if (
-        row === target.row &&
-        (column === target.column || (width === 2 && column + 1 === target.column))
-      ) {
-        targetPaint = { background, character };
-        targetWrites += 1;
-      }
-      column += width;
-    }
-    index += character.length;
-  }
+  const model = createTerminalModel(COLUMNS, ROWS, {
+    onSgr(parameters) {
+      background = backgroundFromSgr(parameters, background);
+    },
+    onCell(cell) {
+      if (cell.row !== target.row || cell.column !== target.column) return;
+      targetPaint = {
+        background: cell.kind === "erase" ? "default" : background,
+        character: cell.character,
+      };
+      targetWrites += 1;
+    },
+  });
+  model.replay(transcript);
   return targetPaint === null ? null : { ...targetPaint, writes: targetWrites };
 }
 
-function cursorRowAfterCsi(final, parameters, row) {
-  const amount = Math.max(1, Number.parseInt(parameters.split(";")[0] ?? "1", 10) || 1);
-  if (final === "A") return Math.max(0, row - amount);
-  if (final === "B" || final === "E") return Math.min(ROWS - 1, row + amount);
-  if (final === "F") return Math.max(0, row - amount);
-  if (final === "d") return Math.max(0, amount - 1);
-  return row;
-}
-
-function cursorColumnAfterCsi(final, parameters, column) {
-  const amount = Math.max(1, Number.parseInt(parameters.split(";")[0] ?? "1", 10) || 1);
-  if (final === "C") return Math.min(COLUMNS - 1, column + amount);
-  if (final === "D") return Math.max(0, column - amount);
-  if (final === "G" || final === "`") return Math.max(0, amount - 1);
-  if (final === "E" || final === "F") return 0;
-  return column;
-}
-
-function terminalCellWidth(character) {
-  const codePoint = character.codePointAt(0) ?? 0;
-  return codePoint >= 0x1100 &&
-    (codePoint <= 0x115f ||
-      codePoint === 0x2329 ||
-      codePoint === 0x232a ||
-      (codePoint >= 0x2e80 && codePoint <= 0xa4cf) ||
-      (codePoint >= 0xac00 && codePoint <= 0xd7a3) ||
-      (codePoint >= 0xf900 && codePoint <= 0xfaff) ||
-      (codePoint >= 0xfe10 && codePoint <= 0xfe19) ||
-      (codePoint >= 0xfe30 && codePoint <= 0xfe6f) ||
-      (codePoint >= 0xff01 && codePoint <= 0xff60) ||
-      (codePoint >= 0xffe0 && codePoint <= 0xffe6))
-    ? 2
-    : 1;
-}
-
-function backgroundFromSgr(parameters, current) {
-  const values =
-    parameters.length === 0
-      ? [0]
-      : parameters.split(";").map((value) => (value.length === 0 ? 0 : Number(value)));
+function backgroundFromSgr(values, current) {
   let background = current;
   for (let index = 0; index < values.length; index += 1) {
     const selector = values[index];
@@ -596,16 +551,6 @@ function backgroundFromSgr(parameters, current) {
     }
   }
   return background;
-}
-
-function consumeStringControl(transcript, index) {
-  let cursor = index;
-  while (cursor < transcript.length) {
-    if (transcript[cursor] === "\u0007") return cursor + 1;
-    if (transcript[cursor] === "\u001b" && transcript[cursor + 1] === "\\") return cursor + 2;
-    cursor += 1;
-  }
-  return transcript.length;
 }
 
 function saveEvidence(capture, profileName) {
