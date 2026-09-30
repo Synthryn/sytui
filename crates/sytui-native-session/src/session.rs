@@ -3951,14 +3951,22 @@ mod viewport_tests {
         assert!(session.pixel_surface_capability_handle().is_err());
         hook.release.wait();
 
+        let mut recovery_settled = false;
         for _ in 0..100_000 {
             if session.pending_ready_input_events_handle().expect("input query") >= 2
                 && session.pending_ready_events_handle().expect("recovery query") > 0
+                && session
+                    .pixel_surfaces
+                    .outstanding_authority_operations_for_test()
+                    .expect("authority settlement query")
+                    == 0
             {
+                recovery_settled = true;
                 break;
             }
             std::thread::yield_now();
         }
+        assert!(recovery_settled, "recovery completions and pixel authority did not settle");
         assert_eq!(session.drain_events_handle(1).expect("recovery completion").len(), 1);
         assert_eq!(
             session
