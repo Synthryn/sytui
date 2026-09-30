@@ -98,7 +98,7 @@ try {
     const terminalEnvironment = {
       columns: process.stdout.columns,
       colorTerm: process.env.COLORTERM ?? null,
-      isTTY: process.stdout.isTTY === true,
+      isTTY: process.stdout.isTTY ?? false,
       noColor: process.env.NO_COLOR ?? null,
       rows: process.stdout.rows,
       term: process.env.TERM ?? null,
