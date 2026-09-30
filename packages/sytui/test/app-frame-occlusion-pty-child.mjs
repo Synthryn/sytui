@@ -289,8 +289,18 @@ try {
       const keyboardActivations = [...navigationActivations];
       await dispatchAppKey("Escape");
       const keyboardFocusRestored = app.interaction.snapshot.focusedNodeId === openSectionsId;
-      if (source.getSnapshot().drawerOpen || !keyboardFocusRestored) {
-        throw new Error("keyboard drawer dismissal did not restore the open-sections focus");
+      const keyboardDrawerStillOpen = source.getSnapshot().drawerOpen;
+      const keyboardFocusedNodeId = app.interaction.snapshot.focusedNodeId;
+      const keyboardFocusedNode =
+        keyboardFocusedNodeId === null
+          ? undefined
+          : app.interaction.artifacts?.accessibility.nodes.find(
+              (node) => BigInt(node.id) === keyboardFocusedNodeId,
+            );
+      if (keyboardDrawerStillOpen || !keyboardFocusRestored) {
+        throw new Error(
+          `keyboard drawer dismissal failed (open=${String(keyboardDrawerStillOpen)}, focused=${keyboardFocusedNode?.role ?? "unknown"}:${keyboardFocusedNode?.name ?? "unknown"}#${keyboardFocusedNodeId?.toString() ?? "null"}, trigger=${openSectionsId.toString()})`,
+        );
       }
 
       await clickAccessibilityTarget("button", "open sections");
