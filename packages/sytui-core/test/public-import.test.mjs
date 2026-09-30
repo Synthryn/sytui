@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const core = await import("@sytui/core");
+const nativeBackgroundTrace = await import("@sytui/core/_private/native-background-trace");
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
@@ -69,6 +70,17 @@ test("compiled core entrypoint exposes public host and renderer factories", () =
   for (const name of PUBLIC_FACTORIES) {
     assert.equal(typeof core[name], "function", `missing compiled @sytui/core export: ${name}`);
   }
+});
+
+test("private background trace shares identity with the compiled core entrypoint", () => {
+  const compiled = core.compileStyle({
+    className: "selected:bg-selection",
+    state: { selected: true },
+    environment: { noColor: true },
+  });
+  assert.equal(compiled.ok, true);
+  assert.equal(nativeBackgroundTrace.nativeBackgroundTraceFor(compiled.value), "selection");
+  assert.equal("nativeBackgroundTraceFor" in core, false);
 });
 
 test("compiled core entrypoint exposes arbitrary utility parsing", () => {

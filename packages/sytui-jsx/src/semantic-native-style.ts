@@ -3,9 +3,8 @@ import {
   type CompiledDeclaredStyle,
   type StyleCompilation,
   type StyleRichPaintIR,
-  type StyleTheme,
-  parseStyleUtilityToken,
 } from "@sytui/core";
+import { nativeBackgroundTraceFor } from "@sytui/core/_private/native-background-trace";
 import type { DeclaredStyle } from "@sytui/spec";
 
 import { borderWidthsForNative } from "./style-rich.ts";
@@ -20,138 +19,29 @@ export type NativeBackgroundIntentResolver = (
   compilation: StyleCompilation,
 ) => NativeBackgroundIntent | undefined;
 
-export interface NativeBackgroundIntentResolverOptions {
-  readonly rejectUnresolvedConditionalBackgrounds?: boolean;
-}
-
-/** Preserve authored fill intent before semantic lowering materializes defaults. */
-export function createNativeBackgroundIntentResolver(
-  theme: StyleTheme,
-  options: NativeBackgroundIntentResolverOptions = {},
-): NativeBackgroundIntentResolver {
-  const recipeBackgrounds = new Map(
-    Object.entries(theme.recipes ?? {}).map(([name, recipe]) => [
-      name,
-      recipeBackgroundMetadata(recipe),
-    ]),
-  );
-  const backgroundUtilities = new Set([
-    "bg-default",
-    "bg-inherit",
-    "bg-transparent",
-    ...Object.keys(theme.tokens).map((token) => `bg-${token}`),
-    ...Object.keys(theme.tokenAliases ?? {}).map((token) => `bg-${token}`),
-  ]);
-
+/** Preserve the compiler's effective background write before profile defaults materialize. */
+export function createNativeBackgroundIntentResolver(): NativeBackgroundIntentResolver {
   return (sourceStyle, compilation) => {
     const style = recordValue(sourceStyle);
     const paint = recordValue(style?.paint);
     const inlineBackground = typeof paint?.background === "string" ? paint.background : null;
     const resolvedBackground = compilation.style.paint.background;
-    if (inlineBackground !== null) {
-      return authorValueIntent(inlineBackground, resolvedBackground);
+    const trace = nativeBackgroundTraceFor(compilation);
+    if (trace === undefined) {
+      if (inlineBackground !== null) return authorValueIntent(inlineBackground, resolvedBackground);
+      if (resolvedBackground !== "default") return undefined;
+      throw new UIStyleInputError({
+        code: "style-compilation-failed",
+        path: "style background",
+        expected: "background provenance from the bundled core StyleCompiler",
+        received: "a foreign or cloned style compilation",
+        remedy:
+          "compile through the bundled core StyleCompiler or provide explicit style.paint.background",
+      });
     }
-
-    if (compilation.utilities.some((utility) => backgroundUtilities.has(utility))) {
-      return authorValueIntent(resolvedBackground, resolvedBackground);
-    }
-
-    const variantPaint = recordValue(recordValue(style?.variant)?.paint);
-    const componentVariantBackground =
-      typeof variantPaint?.background === "string" ? variantPaint.background : null;
-    if (componentVariantBackground !== null) {
-      return authorValueIntent(componentVariantBackground, resolvedBackground);
-    }
-
-    const recipeName = typeof style?.recipe === "string" ? style.recipe : null;
-    let intent: NativeBackgroundIntent | undefined;
-    if (recipeName !== null) {
-      const recipe = recipeBackgrounds.get(recipeName);
-      if (recipe !== undefined) {
-        intent =
-          recipe.baseBackground === undefined
-            ? undefined
-            : authorValueIntent(recipe.baseBackground, resolvedBackground);
-        for (const identity of compilation.appliedVariants) {
-          if (recipe.ambiguousBackgrounds.has(identity)) {
-            throw new UIStyleInputError({
-              code: "style-compilation-failed",
-              path: "style.recipe",
-              expected: "unambiguous applied recipe background metadata",
-              received: `${recipeName} variant identity ${identity}`,
-              remedy:
-                "assign unique names to every recipe variant and compound variant, or set an explicit inline style.paint.background",
-            });
-          }
-          const background = recipe.variantBackgrounds.get(identity);
-          if (background !== undefined) {
-            intent = authorValueIntent(background, resolvedBackground) ?? intent;
-          }
-        }
-      }
-    }
-    if (intent !== undefined) return intent;
-
-    if (
-      options.rejectUnresolvedConditionalBackgrounds === true &&
-      resolvedBackground === "default"
-    ) {
-      const conditionalBackground = compilation.utilities.find(isConditionalBackgroundUtility);
-      if (conditionalBackground !== undefined) {
-        throw new UIStyleInputError({
-          code: "style-compilation-failed",
-          path: "style background",
-          expected:
-            "an unconditional background utility or compiler-resolved active background provenance",
-          received: conditionalBackground,
-          remedy:
-            "replace the conditional background utility with an unprefixed bg-* utility or explicit style.paint.background",
-        });
-      }
-    }
-    return intent;
+    if (trace === null) return undefined;
+    return authorValueIntent(trace, resolvedBackground);
   };
-}
-
-interface NativeBackgroundRecipeMetadata {
-  readonly baseBackground: string | undefined;
-  readonly variantBackgrounds: ReadonlyMap<string, string>;
-  readonly ambiguousBackgrounds: ReadonlySet<string>;
-}
-
-function recipeBackgroundMetadata(
-  recipe: NonNullable<StyleTheme["recipes"]>[string],
-): NativeBackgroundRecipeMetadata {
-  const candidates = [
-    ...(recipe.variants ?? []).map((variant, index) => ({
-      identity: variant.name ?? String(index),
-      background: variant.style.paint?.background,
-    })),
-    ...(recipe.compoundVariants ?? []).map((variant, index) => ({
-      identity: variant.name ?? String(index),
-      background: variant.style.paint?.background,
-    })),
-  ];
-  const counts = new Map<string, number>();
-  for (const candidate of candidates) {
-    counts.set(candidate.identity, (counts.get(candidate.identity) ?? 0) + 1);
-  }
-  const variantBackgrounds = new Map<string, string>();
-  const ambiguousBackgrounds = new Set<string>();
-  for (const candidate of candidates) {
-    if (typeof candidate.background !== "string") continue;
-    if (counts.get(candidate.identity) === 1) {
-      variantBackgrounds.set(candidate.identity, candidate.background);
-    } else {
-      ambiguousBackgrounds.add(candidate.identity);
-    }
-  }
-  const baseBackground = recipe.base?.paint?.background;
-  return Object.freeze({
-    baseBackground: typeof baseBackground === "string" ? baseBackground : undefined,
-    variantBackgrounds,
-    ambiguousBackgrounds,
-  });
 }
 
 function authorValueIntent(
@@ -160,12 +50,6 @@ function authorValueIntent(
 ): NativeBackgroundIntent | undefined {
   if (value === "inherit" || value === "transparent") return value;
   return resolvedBackground === "default" ? "default" : undefined;
-}
-
-function isConditionalBackgroundUtility(utility: string): boolean {
-  if (!utility.includes(":")) return false;
-  const parsed = parseStyleUtilityToken(utility);
-  return parsed.variants.length > 0 && parsed.utility.startsWith("bg-");
 }
 
 export function lowerNativeStyle(

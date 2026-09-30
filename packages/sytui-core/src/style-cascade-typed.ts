@@ -2,6 +2,7 @@ import { type LengthValue } from "@sytui/spec";
 
 import { cloneLength, invalid, validateBound } from "./style-validation.ts";
 import type { MutableStyle } from "./style-utilities.ts";
+import { setStyleBackground } from "./native-background-trace-private.ts";
 
 type TypedValueHandler = (target: MutableStyle, value: unknown) => void;
 
@@ -254,7 +255,7 @@ function applyTypedColorValue(
   } else {
     if (typeof value !== "string") invalid("a string color", valueText(value));
     if (property === "color") target.paint.foreground = value;
-    else target.paint.background = value;
+    else setStyleBackground(target, value);
   }
 }
 

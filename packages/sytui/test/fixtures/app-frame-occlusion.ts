@@ -82,7 +82,9 @@ export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusio
   });
 }
 
-export function createConditionalBackgroundSource(): SytuiAppSource<{ readonly open: boolean }> {
+export function createConditionalBackgroundSource(
+  utility: string,
+): SytuiAppSource<{ readonly open: boolean }> {
   return createAppSource({
     initialState: { open: false },
     render: (state) =>
@@ -110,7 +112,7 @@ export function createConditionalBackgroundSource(): SytuiAppSource<{ readonly o
             transparent: true,
             placementColumn: 0,
             placementRow: 0,
-            ...(state.open ? { className: "mono:bg-default" } : {}),
+            ...(state.open ? { className: `bold mono:${utility}` } : {}),
             style: {
               layout: {
                 height: { kind: "cells", value: 1 },

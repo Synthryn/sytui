@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
+import { DEFAULT_THEME, compileStyle, type StyleTheme } from "@sytui/core";
 
 import { createElement } from "../src/elements.ts";
+import { createNativeBackgroundIntentResolver } from "../src/semantic-native-style.ts";
 import { StyleRetention } from "../src/style-retention.ts";
 
 function styleValue(
@@ -10,6 +11,11 @@ function styleValue(
   name: string,
 ): unknown {
   return styles.get(name)?.value;
+}
+
+function requireCompilation(result: ReturnType<typeof compileStyle>) {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
 }
 
 describe("resolved JSX style retention", () => {
@@ -81,6 +87,20 @@ describe("resolved JSX style retention", () => {
     expect(styleValue(retention.resolveForHost(explicitInherit), "background")).toBe("inherit");
   });
 
+  it("preserves validated unprefixed paint utilities in NO_COLOR without promoting unrelated styles", () => {
+    const retention = new StyleRetention({ styleEnvironment: { noColor: true } });
+    const red = createElement("text", { className: "bg-red", text: "opaque" });
+    const bold = createElement("text", { className: "bold", text: "transparent" });
+    const unsupportedOpacity = createElement("text", {
+      className: "bg-opacity-50",
+      text: "unsupported",
+    });
+
+    expect(styleValue(retention.resolveForHost(red), "background")).toBe("default");
+    expect(styleValue(retention.resolveForHost(bold), "background")).toBeUndefined();
+    expect(() => retention.resolveForHost(unsupportedOpacity)).toThrowError(/bg-opacity-50/u);
+  });
+
   it("retains recipe background provenance without promoting unrelated recipe defaults", () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,
@@ -120,7 +140,7 @@ describe("resolved JSX style retention", () => {
     ).toBe("default");
   });
 
-  it("rejects ambiguous applied background metadata with an actionable remedy", () => {
+  it("uses compiler traces for recipe backgrounds with duplicate identities", () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,
       id: "style-retention-ambiguous-background",
@@ -128,10 +148,18 @@ describe("resolved JSX style retention", () => {
         ...DEFAULT_THEME.recipes,
         ambiguous: {
           variants: [
-            { when: { conditions: ["inactive"] }, style: { paint: { background: "surface" } } },
+            {
+              name: "shared",
+              when: { conditions: ["inactive"] },
+              style: { paint: { background: "surface" } },
+            },
           ],
           compoundVariants: [
-            { when: { conditions: ["active"] }, style: { paint: { background: "default" } } },
+            {
+              name: "shared",
+              when: { conditions: ["active"] },
+              style: { paint: { background: "default" } },
+            },
           ],
         },
       },
@@ -142,17 +170,21 @@ describe("resolved JSX style retention", () => {
       text: "ambiguous",
     });
 
-    expect(() => retention.resolveForHost(element)).toThrowError(
-      /assign unique names to every recipe variant and compound variant/u,
-    );
+    expect(styleValue(retention.resolveForHost(element), "background")).toBe("default");
   });
 
-  it("leaves conditional background utilities to the raw native class path", () => {
+  it("preserves the raw class path and resolves only effective conditional fills", () => {
     const retention = new StyleRetention({ styleEnvironment: { noColor: true } });
-    const element = createElement("text", {
-      className: "focus:bg-default",
-      text: "conditional",
+    const rawDefaultClass = createElement("text", {
+      className: "bg-default",
+      text: "raw class",
     });
+    expect(
+      styleValue(retention.resolveForHost(rawDefaultClass, undefined, false), "background"),
+    ).toBeUndefined();
+
+    const selectedFill = createElement("text", { className: "selected:bg-selection" });
+    const focusedFill = createElement("text", { className: "focus:bg-default" });
     const inactive = {
       active: false,
       disabled: false,
@@ -161,10 +193,39 @@ describe("resolved JSX style retention", () => {
       selected: false,
     };
 
-    expect(styleValue(retention.resolveForHost(element, inactive), "background")).toBeUndefined();
     expect(
-      styleValue(retention.resolveForHost(element, { ...inactive, focus: true }), "background"),
+      styleValue(retention.resolveForHost(selectedFill, inactive), "background"),
     ).toBeUndefined();
+    expect(
+      styleValue(
+        retention.resolveForHost(selectedFill, { ...inactive, selected: true }),
+        "background",
+      ),
+    ).toBe("default");
+    expect(
+      styleValue(retention.resolveForHost(focusedFill, inactive), "background"),
+    ).toBeUndefined();
+    expect(
+      styleValue(retention.resolveForHost(focusedFill, { ...inactive, focus: true }), "background"),
+    ).toBe("default");
+  });
+
+  it("fails closed when a default-background compilation has no private trace", () => {
+    const compiled = requireCompilation(
+      compileStyle({
+        className: "selected:bg-selection",
+        state: { selected: true },
+        environment: { noColor: true },
+      }),
+    );
+    const resolver = createNativeBackgroundIntentResolver();
+
+    expect(() => resolver(undefined, Object.freeze({ ...compiled }))).toThrowError(
+      /a foreign or cloned style compilation/u,
+    );
+    expect(resolver({ paint: { background: "transparent" } }, Object.freeze({ ...compiled }))).toBe(
+      "transparent",
+    );
   });
 
   it("applies theme recipes, utilities, and explicit style in cascade order", () => {

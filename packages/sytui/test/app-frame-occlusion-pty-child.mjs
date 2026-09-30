@@ -14,16 +14,18 @@ const OSC_PREFIX = "\u001b]9;sytui-app-frame-occlusion:";
 const OSC_SUFFIX = "\u0007";
 const probeKind = process.env.SYTUI_TEST_PROBE_KIND ?? "overlay";
 const conditionalProbe = probeKind === "conditional-background";
+const conditionalUtility = process.env.SYTUI_TEST_CONDITIONAL_UTILITY ?? "bg-default";
 const TARGET = Object.freeze(conditionalProbe ? { column: 7, row: 0 } : { column: 1, row: 11 });
 const CELL_INDEX = TARGET.row * APP_FRAME_OCCLUSION_VIEWPORT.columns + TARGET.column;
 const noColor = process.env.NO_COLOR === "1";
 const cursorAuthority = process.env.SYTUI_TEST_CURSOR_AUTHORITY ?? "configured";
 const source = conditionalProbe
-  ? createConditionalBackgroundSource()
+  ? createConditionalBackgroundSource(conditionalUtility)
   : createAppFrameOcclusionSource();
 const session = createNativeSession({ headless: false });
 let component;
 let rejectedReceipt = null;
+let beforeUpdateAppliedCommit = null;
 const environment = {
   dimensions: APP_FRAME_OCCLUSION_VIEWPORT,
   inputIsTTY: true,
@@ -31,6 +33,7 @@ const environment = {
   outputIsTTY: true,
   platform: process.platform,
   rawModeAvailable: true,
+  route: "direct",
   term: process.env.TERM ?? "xterm-256color",
 };
 if (cursorAuthority === "configured") {
@@ -55,25 +58,34 @@ try {
   } catch (cause) {
     const message = cause instanceof Error ? cause.message : String(cause);
     if (
-      cursorAuthority !== "unknown" ||
-      !message.includes("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED")
+      cursorAuthority === "unknown" &&
+      message.includes("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED")
     ) {
+      rejectedReceipt = {
+        stage: "rejected",
+        error: message,
+        appState: app.snapshot.state,
+        nativeSessionDisposed: session.isDisposed(),
+        appliedCommit: session.lastAppliedCommit?.() ?? null,
+        sourceState: source.getSnapshot(),
+      };
+    } else {
+      writeFailureReceipt("app.start", cause);
       throw cause;
     }
-    rejectedReceipt = {
-      stage: "rejected",
-      error: message,
-      appState: app.snapshot.state,
-      nativeSessionDisposed: session.isDisposed(),
-      appliedCommit: session.lastAppliedCommit?.() ?? null,
-      sourceState: source.getSnapshot(),
-    };
   }
   if (rejectedReceipt === null) {
     const appStyleEnvironment = app.styleEnvironment;
     const capabilitySnapshot = app.capabilities.snapshot;
     const nativeTerminalObservation = session.terminalObservation?.call(session) ?? null;
     const appInitial = appliedCommit(session);
+    beforeUpdateAppliedCommit = {
+      transaction: appInitial.transaction,
+      sceneRevision: appInitial.sceneRevision,
+      rootEpoch: appInitial.rootEpoch,
+      columns: appInitial.columns,
+      rows: appInitial.rows,
+    };
     const routeBinding = {
       capabilityRoute: capabilitySnapshot.route,
       capabilityRouteGeneration: capabilitySnapshot.routeGeneration,
@@ -92,26 +104,63 @@ try {
     };
     if (conditionalProbe) {
       source.updateState((state) => ({ ...state, open: true }));
-      await app.whenIdle();
-      const receipt = {
-        stage: "open",
-        probeKind,
-        conditionalBackgroundActive: noColor,
-        viewport: APP_FRAME_OCCLUSION_VIEWPORT,
-        target: TARGET,
-        state: source.getSnapshot(),
-        appSnapshot: app.snapshot,
-        terminalEnvironment,
-        styleEnvironment: { app: appStyleEnvironment },
-        routeBinding,
-        artifactIdentity: compactArtifactIdentity(session.artifactIdentity),
-        app: {
-          initial: compactAppliedCommit(appInitial, TARGET),
-          open: compactAppliedCommit(appliedCommit(session), TARGET),
-        },
-      };
-      process.stdout.write(`${OSC_PREFIX}${JSON.stringify(receipt)}${OSC_SUFFIX}`);
-      await waitForContinue();
+      try {
+        await app.whenIdle();
+      } catch (cause) {
+        if (
+          !noColor &&
+          cause instanceof Error &&
+          cause.code === "SYTUI_APP_RENDER_FAILURE" &&
+          cause.message === "SYTUI_SCHEMA_VALIDATION_FAILED"
+        ) {
+          const applied = session.lastAppliedCommit?.() ?? null;
+          rejectedReceipt = {
+            stage: "rejected",
+            operation: "app.whenIdle",
+            probeKind,
+            conditionalUtility,
+            error: failureSummary(cause),
+            appSnapshot: app.snapshot,
+            nativeDiagnostics: session.diagnostics?.call(session) ?? null,
+            nativeSessionDisposed: session.isDisposed(),
+            beforeUpdateAppliedCommit,
+            appliedCommit:
+              applied === null
+                ? null
+                : {
+                    transaction: applied.transaction,
+                    sceneRevision: applied.sceneRevision,
+                    rootEpoch: applied.rootEpoch,
+                  },
+            sourceState: source.getSnapshot(),
+          };
+        } else {
+          writeFailureReceipt("app.whenIdle", cause);
+          throw cause;
+        }
+      }
+      if (rejectedReceipt === null) {
+        const receipt = {
+          stage: "open",
+          probeKind,
+          conditionalUtility,
+          conditionalBackgroundActive: noColor,
+          viewport: APP_FRAME_OCCLUSION_VIEWPORT,
+          target: TARGET,
+          state: source.getSnapshot(),
+          appSnapshot: app.snapshot,
+          terminalEnvironment,
+          styleEnvironment: { app: appStyleEnvironment },
+          routeBinding,
+          artifactIdentity: compactArtifactIdentity(session.artifactIdentity),
+          app: {
+            initial: compactAppliedCommit(appInitial, TARGET),
+            open: compactAppliedCommit(appliedCommit(session), TARGET),
+          },
+        };
+        process.stdout.write(`${OSC_PREFIX}${JSON.stringify(receipt)}${OSC_SUFFIX}`);
+        await waitForContinue();
+      }
     } else {
       component = testRender(source, {
         theme: APP_FRAME_OCCLUSION_THEME,
@@ -121,9 +170,20 @@ try {
       const componentInitial = component.output.frame;
       const componentAppliedInitial = component.output.native.applied;
       source.updateState((state) => ({ ...state, drawerOpen: true }));
-      const idle = await component.idle();
+      let idle;
+      try {
+        idle = await component.idle();
+      } catch (cause) {
+        writeFailureReceipt("component.idle", cause);
+        throw cause;
+      }
       if (!idle.ok) throw new Error(`component renderer did not settle: ${idle.error.code}`);
-      await app.whenIdle();
+      try {
+        await app.whenIdle();
+      } catch (cause) {
+        writeFailureReceipt("app.whenIdle", cause);
+        throw cause;
+      }
 
       const componentFrame = component.output.frame;
       const componentAppliedOpen = component.output.native.applied;
@@ -293,4 +353,52 @@ function compactAppliedCommit(applied, target = TARGET) {
       )
       .map((span) => ({ ...span })),
   };
+}
+
+function failureSummary(value) {
+  if (value === null || value === undefined) return null;
+  if (!(value instanceof Error)) return { type: typeof value };
+  return {
+    cause: typeof value.cause === "string" ? value.cause : null,
+    code: typeof value.code === "string" ? value.code : null,
+    message: value.message,
+    name: value.name,
+    remedy: typeof value.remedy === "string" ? value.remedy : null,
+  };
+}
+
+function writeFailureReceipt(operation, cause) {
+  const applied = session.lastAppliedCommit?.() ?? null;
+  process.stdout.write(
+    `${OSC_PREFIX}${JSON.stringify({
+      stage: "failed",
+      operation,
+      probeKind,
+      conditionalUtility,
+      profile: {
+        noColor,
+        term: process.env.TERM ?? null,
+        colorTerm: process.env.COLORTERM ?? null,
+      },
+      error: failureSummary(cause),
+      appSnapshot: app.snapshot,
+      appLastError: failureSummary(app.lastError),
+      capabilitySnapshot: app.capabilities.snapshot,
+      nativeTerminalObservation: session.terminalObservation?.call(session) ?? null,
+      nativeDiagnostics: session.diagnostics?.call(session) ?? null,
+      nativeSessionDisposed: session.isDisposed(),
+      beforeUpdateAppliedCommit,
+      appliedCommit:
+        applied === null
+          ? null
+          : {
+              transaction: applied.transaction,
+              sceneRevision: applied.sceneRevision,
+              rootEpoch: applied.rootEpoch,
+              columns: applied.columns,
+              rows: applied.rows,
+            },
+      sourceState: source.getSnapshot(),
+    })}${OSC_SUFFIX}`,
+  );
 }

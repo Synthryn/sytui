@@ -1,5 +1,4 @@
 import {
-  DEFAULT_THEME,
   createStyleCompiler,
   type StyleCompilation,
   type StyleCompiler,
@@ -59,9 +58,7 @@ export class StyleRetention {
     this.#maxCacheEntries = maxCacheEntries;
     this.#theme = options.theme;
     this.#styleEnvironment = options.styleEnvironment;
-    this.#resolveNativeBackgroundIntent = createNativeBackgroundIntentResolver(
-      options.theme ?? DEFAULT_THEME,
-    );
+    this.#resolveNativeBackgroundIntent = createNativeBackgroundIntentResolver();
     this.#compiler = createStyleCompiler({
       maxCacheEntries,
       ...(options.theme === undefined ? {} : { theme: options.theme }),

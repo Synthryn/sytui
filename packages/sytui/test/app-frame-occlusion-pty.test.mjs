@@ -33,6 +33,17 @@ const testOptions = Object.freeze({
       : undefined,
   timeout: TIMEOUT_MS + 5_000,
 });
+const ptyFilter = process.env.SYTUI_TEST_PTY_FILTER;
+const ptyTestNames = new Set([
+  "app-truecolor",
+  "app-NO_COLOR",
+  "conditional-truecolor",
+  "conditional-NO_COLOR",
+  "unknown-cursor",
+]);
+if (ptyFilter !== undefined && !ptyTestNames.has(ptyFilter)) {
+  throw new Error("SYTUI_TEST_PTY_FILTER must identify one known PTY case");
+}
 
 for (const profile of [
   {
@@ -54,7 +65,7 @@ for (const profile of [
 ]) {
   test(
     `repaints opaque AppShell overlays on the physical app path (${profile.name})`,
-    testOptions,
+    testOptionsFor("app-" + profile.name),
     async () => {
       const capture = await runProbe(profile.noColor);
       const { openReceipt } = capture;
@@ -119,53 +130,88 @@ for (const profile of [
   );
 }
 
-for (const profile of [
-  {
-    name: "truecolor",
-    noColor: false,
-    active: false,
-    cellBackground: "truecolor:121722",
+test(
+  "rejects unmatched monochrome overlay backgrounds on the truecolor app path",
+  testOptionsFor("conditional-truecolor"),
+  async () => {
+    const capture = await runProbe(false, "configured", "conditional-background", "bg-default");
+    assertTruecolorConditionalBackgroundRejected(capture);
   },
-  { name: "NO_COLOR", noColor: true, active: true, cellBackground: "default" },
-]) {
-  test(
-    "routes conditional overlay backgrounds through native class compilation (" +
-      profile.name +
-      ")",
-    testOptions,
-    async () => {
-      const capture = await runProbe(profile.noColor, "configured", "conditional-background");
-      const receipt = capture.openReceipt;
-      assert.equal(capture.exitCode, 0);
-      assert.equal(capture.signal, 0);
-      assert.ok(receipt !== null, "conditional app open receipt was not observed");
-      assert.ok(capture.closedReceipt !== null, "conditional app close receipt was not observed");
-      assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
-      assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
-      for (const mode of ["?1002", "?1006"]) {
-        assert.ok(capture.rawTranscript.includes(`\u001b[${mode}h`));
-        assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`));
-      }
-      assert.equal(receipt.probeKind, "conditional-background");
-      assert.equal(receipt.conditionalBackgroundActive, profile.active);
-      assert.deepEqual(receipt.target, { column: 7, row: 0 });
-      assert.equal(receipt.styleEnvironment.app.noColor, profile.noColor);
-      assert.equal(receipt.routeBinding.cursorEvidence.state, "observed");
-      assert.equal(receipt.routeBinding.cursorEvidence.source, "environment");
-      assert.equal(receipt.app.initial.nativeFrame.rowText.startsWith(SENTINEL), true);
-      assert.equal(receipt.app.open.nativeFrame.cellBackground, profile.cellBackground);
-      assert.equal(receipt.app.open.nativeFrame.cell.kind === "empty", profile.noColor);
-      assert.equal(receipt.app.open.nativeFrame.rowText.includes("SENTINEL"), !profile.noColor);
-      assert.equal(capture.openScreen.join("\n").includes("SENTINEL"), !profile.noColor);
-      assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
-      saveEvidence(capture, "conditional-" + profile.name);
-    },
+);
+
+test(
+  "applies active monochrome overlay backgrounds on the physical app path",
+  testOptionsFor("conditional-NO_COLOR"),
+  async () => {
+    const capture = await runProbe(true, "configured", "conditional-background", "bg-surface");
+    assertNoColorConditionalBackground(capture);
+  },
+);
+
+function assertTruecolorConditionalBackgroundRejected(capture) {
+  const rejection = capture.rejectedReceipt;
+  assert.equal(capture.exitCode, 0);
+  assert.equal(capture.signal, 0);
+  assert.equal(capture.openReceipt, null);
+  assert.ok(rejection !== null, "unsupported truecolor mono class was not rejected");
+  assert.ok(capture.closedReceipt !== null, "render-failure cleanup was not observed");
+  assert.equal(rejection.operation, "app.whenIdle");
+  assert.equal(rejection.error.code, "SYTUI_APP_RENDER_FAILURE");
+  assert.equal(rejection.error.message, "SYTUI_SCHEMA_VALIDATION_FAILED");
+  assert.equal(rejection.sourceState.open, true);
+  assert.equal(rejection.beforeUpdateAppliedCommit.transaction, "1");
+  assert.equal(
+    rejection.appliedCommit.transaction,
+    rejection.beforeUpdateAppliedCommit.transaction,
   );
+  assert.equal(
+    rejection.appliedCommit.sceneRevision,
+    rejection.beforeUpdateAppliedCommit.sceneRevision,
+  );
+  assert.equal(rejection.nativeDiagnostics.lastFrameRevision, "1");
+  assert.equal(rejection.appSnapshot.framesWritten, 1);
+  assert.equal(capture.openScreen, null);
+  assert.equal(capture.rawTranscript.includes(SENTINEL), true);
+  assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
+  assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
+  for (const mode of ["?1002", "?1006"]) {
+    assert.ok(capture.rawTranscript.includes(`\u001b[${mode}h`));
+    assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`));
+  }
+  saveEvidence(capture, "conditional-truecolor-rejected");
+}
+
+function assertNoColorConditionalBackground(capture) {
+  const receipt = capture.openReceipt;
+  assert.equal(capture.exitCode, 0);
+  assert.equal(capture.signal, 0);
+  assert.ok(receipt !== null, "conditional app open receipt was not observed");
+  assert.ok(capture.closedReceipt !== null, "conditional app close receipt was not observed");
+  assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
+  assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
+  for (const mode of ["?1002", "?1006"]) {
+    assert.ok(capture.rawTranscript.includes(`\u001b[${mode}h`));
+    assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`));
+  }
+  assert.equal(receipt.probeKind, "conditional-background");
+  assert.equal(receipt.conditionalBackgroundActive, true);
+  assert.equal(receipt.conditionalUtility, "bg-surface");
+  assert.deepEqual(receipt.target, { column: 7, row: 0 });
+  assert.equal(receipt.styleEnvironment.app.noColor, true);
+  assert.equal(receipt.routeBinding.cursorEvidence.state, "observed");
+  assert.equal(receipt.routeBinding.cursorEvidence.source, "environment");
+  assert.equal(receipt.app.initial.nativeFrame.rowText.startsWith(SENTINEL), true);
+  assert.equal(receipt.app.open.nativeFrame.cellBackground, "default");
+  assert.equal(receipt.app.open.nativeFrame.cell.kind, "empty");
+  assert.equal(receipt.app.open.nativeFrame.rowText.includes("SENTINEL"), false);
+  assert.equal(capture.openScreen.join("\n").includes("SENTINEL"), false);
+  assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
+  saveEvidence(capture, "conditional-NO_COLOR");
 }
 
 test(
   "rejects an unidentified physical cursor route before publishing a frame",
-  testOptions,
+  testOptionsFor("unknown-cursor"),
   async () => {
     const capture = await runProbe(false, "unknown");
     assert.equal(capture.exitCode, 0);
@@ -191,7 +237,12 @@ test(
   },
 );
 
-function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay") {
+function runProbe(
+  noColor,
+  cursorAuthority = "configured",
+  probeKind = "overlay",
+  conditionalUtility = "bg-default",
+) {
   if (nodePty === null) throw new Error("node-pty is unavailable");
   const childEnvironment = {
     ...process.env,
@@ -202,6 +253,7 @@ function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay"
   else delete childEnvironment.NO_COLOR;
   childEnvironment.SYTUI_TEST_CURSOR_AUTHORITY = cursorAuthority;
   childEnvironment.SYTUI_TEST_PROBE_KIND = probeKind;
+  childEnvironment.SYTUI_TEST_CONDITIONAL_UTILITY = conditionalUtility;
   const command = [
     "stty sane",
     "before=$(stty -g)",
@@ -223,6 +275,7 @@ function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay"
   let scanOffset = 0;
   let openReceipt = null;
   let rejectedReceipt = null;
+  let failureReceipt = null;
   let closedReceipt = null;
   let openScreen = null;
   let openRawPrefix = "";
@@ -282,6 +335,8 @@ function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay"
             closedReceipt = receipt;
           } else if (receipt.stage === "rejected") {
             rejectedReceipt = receipt;
+          } else if (receipt.stage === "failed") {
+            failureReceipt = receipt;
           }
         }
       } catch (cause) {
@@ -292,6 +347,17 @@ function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay"
       exited = true;
       if (settled) return;
       if (exitCode !== 0 || signal !== 0) {
+        saveEvidence(
+          {
+            closedReceipt,
+            openRawPrefix,
+            openReceipt,
+            openScreen,
+            rawTranscript,
+            rejectedReceipt,
+          },
+          "failure-" + probeKind + "-" + (noColor ? "NO_COLOR" : "truecolor"),
+        );
         rejectOnce(
           new Error(`AppShell PTY exited with code ${String(exitCode)} signal ${String(signal)}`),
         );
@@ -302,6 +368,7 @@ function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay"
         signal,
         openReceipt,
         rejectedReceipt,
+        failureReceipt,
         closedReceipt,
         openScreen,
         openRawPrefix,
@@ -333,6 +400,15 @@ function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay"
   });
 }
 
+function testOptionsFor(name) {
+  return Object.freeze({
+    ...testOptions,
+    ...(testOptions.skip !== undefined || ptyFilter === undefined || ptyFilter === name
+      ? {}
+      : { skip: "not selected by the focused PTY diagnostic filter" }),
+  });
+}
+
 function saveEvidence(capture, profileName) {
   const directory = process.env.SYTUI_TEST_EVIDENCE_DIR;
   if (directory === undefined) return;
@@ -342,6 +418,7 @@ function saveEvidence(capture, profileName) {
       {
         openReceipt: capture.openReceipt,
         rejectedReceipt: capture.rejectedReceipt,
+        failureReceipt: capture.failureReceipt,
         closedReceipt: capture.closedReceipt,
         openScreen: capture.openScreen,
         openRawPrefix: capture.openRawPrefix,

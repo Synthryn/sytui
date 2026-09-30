@@ -292,6 +292,14 @@ describe("component renderer overlay text capture", () => {
       expectedRowFragment: "O",
     },
     {
+      name: "validated color utility with NO_COLOR",
+      className: "bg-red",
+      background: undefined,
+      styleEnvironment: { noColor: true },
+      underlayVisible: false,
+      expectedRowFragment: "O",
+    },
+    {
       name: "recipe without background",
       className: undefined,
       background: undefined,
@@ -350,6 +358,34 @@ describe("component renderer overlay text capture", () => {
       expectedRowFragment: "O",
     },
     {
+      name: "active compound with duplicate unnamed identity",
+      className: undefined,
+      background: undefined,
+      recipe: "ambiguous-unnamed",
+      conditions: ["active"],
+      theme: overlayBackgroundTheme,
+      underlayVisible: false,
+      expectedRowFragment: "O",
+    },
+    {
+      name: "active compound with duplicate named identity",
+      className: undefined,
+      background: undefined,
+      recipe: "ambiguous-named",
+      conditions: ["active"],
+      theme: overlayBackgroundTheme,
+      underlayVisible: false,
+      expectedRowFragment: "O",
+    },
+    {
+      name: "inactive conditional fill under NO_COLOR",
+      className: "focus:bg-default",
+      background: undefined,
+      styleEnvironment: { noColor: true },
+      underlayVisible: true,
+      expectedRowFragment: "YTUI_SENTINEL",
+    },
+    {
       name: "explicit default background",
       className: "bold",
       background: "default",
@@ -375,16 +411,9 @@ describe("component renderer overlay text capture", () => {
     { name: "transparent utility", className: "bg-transparent", background: undefined },
     { name: "inherited utility", className: "bg-inherit", background: undefined },
     { name: "inline inherited background", className: undefined, background: "inherit" },
-    {
-      name: "conditional background utility with NO_COLOR",
-      className: "focus:bg-default",
-      background: undefined,
-      styleEnvironment: { noColor: true },
-    },
   ])("rejects unsupported $name before publishing a renderer", (control) => {
     const caught = captureRendererFailure(() =>
       testRender(overlayBackgroundScene(control), {
-        styleEnvironment: control.styleEnvironment,
         viewport: { columns: 20, rows: 2 },
       }),
     );
@@ -396,28 +425,6 @@ describe("component renderer overlay text capture", () => {
         operation: "render.create",
         redacted: true,
       },
-    });
-  });
-
-  it.each([
-    { name: "unnamed variant and compound index", recipe: "ambiguous-unnamed" },
-    { name: "duplicate named variant and compound", recipe: "ambiguous-named" },
-  ])("rejects ambiguous $name background provenance before applying a frame", (control) => {
-    const caught = captureRendererFailure(() =>
-      testRender(
-        overlayBackgroundScene({
-          className: undefined,
-          background: undefined,
-          recipe: control.recipe,
-          conditions: ["active"],
-        }),
-        { theme: overlayBackgroundTheme, viewport: { columns: 20, rows: 2 } },
-      ),
-    );
-
-    expect(caught).toBeInstanceOf(ComponentTestRendererException);
-    expect(caught).toMatchObject({
-      error: { code: "component-test-render-failed", operation: "render.create" },
     });
   });
 
