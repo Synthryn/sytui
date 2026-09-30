@@ -150,11 +150,47 @@ describe("arbitrary utility adapter", () => {
     expect(() => applyArbitraryUtility(target, "!hover:text-[#00ff00]")).toThrowError(
       expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
     );
+    expect(() => validateArbitraryUtility("!hover:text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => applyArbitraryUtility(target, "!hover:text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => validateArbitraryUtility("hover:!text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => applyArbitraryUtility(target, "hover:!text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(
+      compileStyle({ utilities: "!hover:text-[red-500]", state: { hover: false } }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
     expect(target.paint.foreground).toBe("red");
     expect(validateArbitraryUtility("hover:text-[#00ff00]")).toBe(false);
     expect(applyArbitraryUtility(target, "hover:text-[#00ff00]")).toBe(false);
     expect(target.paint.foreground).toBe("red");
   });
+
+  it("leaves Tailwind text palette colors to their existing utility route", () => {
+    const target = createMutableStyle();
+
+    expect(validateArbitraryUtility("text-[red-500]")).toBe(false);
+    expect(applyArbitraryUtility(target, "text-[red-500]")).toBe(false);
+    expect(compileStyle({ utilities: "text-[red-500]" }).ok).toBe(true);
+  });
+
+  it.each(["text-[inherit]", "text-[black/50]"])(
+    "preserves the unsupported Tailwind text-color diagnostic for %s",
+    (utility) => {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    },
+  );
 
   it("parses arbitrary declarations and custom properties before classification", () => {
     expect(parseArbitraryUtility("[color:rebeccapurple]")).toMatchObject({

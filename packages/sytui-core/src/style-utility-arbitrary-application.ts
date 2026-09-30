@@ -173,7 +173,9 @@ function applyPointerEvents(target: MutableStyle, parsed: ParsedArbitraryUtility
 }
 
 export function unsupportedDiagnostic(parsed: ParsedArbitraryUtility): ArbitraryUtilityDiagnostic {
-  const unsupportedProperty = parsed.customProperty || !isSupportedProperty(parsed.property);
+  if (parsed.important && !parsed.customProperty && isSupportedProperty(parsed.property)) {
+    return unsupportedImportantDiagnostic(parsed.property, parsed.raw);
+  }
   return Object.freeze({
     code: ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
     kind: "unsupported" as const,
@@ -181,12 +183,23 @@ export function unsupportedDiagnostic(parsed: ParsedArbitraryUtility): Arbitrary
     utility: parsed.raw,
     reason: parsed.customProperty
       ? "CSS custom properties have no mutable StyleIR storage"
-      : !isSupportedProperty(parsed.property)
-        ? `the ${parsed.property} property has no typed StyleIR route`
-        : "arbitrary important modifiers have no retained StyleIR cascade priority",
-    remedy: unsupportedProperty
-      ? "replace the arbitrary property with a typed terminal StyleIR utility"
-      : "remove the important modifier or express priority through a supported CSS cascade declaration",
+      : `the ${parsed.property} property has no typed StyleIR route`,
+    remedy: "replace the arbitrary property with a typed terminal StyleIR utility",
+  });
+}
+
+export function unsupportedImportantDiagnostic(
+  property: string,
+  utility: string,
+): ArbitraryUtilityDiagnostic {
+  return Object.freeze({
+    code: ARBITRARY_UNSUPPORTED_PROPERTY_CODE,
+    kind: "unsupported" as const,
+    property,
+    utility,
+    reason: "arbitrary important modifiers have no retained StyleIR cascade priority",
+    remedy:
+      "remove the important modifier or express priority through a supported CSS cascade declaration",
   });
 }
 

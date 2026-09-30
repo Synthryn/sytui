@@ -5,8 +5,9 @@ import {
   applySupported,
   unsupportedDiagnostic,
   unsupportedError,
+  unsupportedImportantDiagnostic,
 } from "./style-utility-arbitrary-application.ts";
-import { parseArbitraryUtility } from "./style-utility-arbitrary-parser.ts";
+import { parseArbitraryUtility, stripImportantMarker } from "./style-utility-arbitrary-parser.ts";
 import {
   type ArbitraryUtilityClassification,
   type ArbitraryUtilityDiagnostic,
@@ -51,12 +52,13 @@ export function applyArbitraryUtility(
   token: string,
   _theme?: ResolvedTheme,
 ): boolean {
+  rejectImportantTextColor(token);
+  if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
-  if (classification?.kind === "unsupported") {
+  if (classification === null) return false;
+  if (classification.kind === "unsupported") {
     throw unsupportedError(classification.diagnostic);
   }
-  if (parseTailwindTextColor(token) !== null) return false;
-  if (classification === null) return false;
   if (classification.kind !== "supported") return false;
   applySupported(target, classification.parsed);
   return true;
@@ -64,13 +66,21 @@ export function applyArbitraryUtility(
 
 /** Validate one arbitrary utility before a state/variant predicate can skip it. */
 export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme): boolean {
+  rejectImportantTextColor(token);
+  if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
-  if (classification?.kind === "unsupported") {
+  if (classification === null) return false;
+  if (classification.kind === "unsupported") {
     throw unsupportedError(classification.diagnostic);
   }
-  if (parseTailwindTextColor(token) !== null) return false;
-  if (classification === null) return false;
   return true;
+}
+
+function rejectImportantTextColor(token: string): void {
+  if (!token.includes("!")) return;
+  const marker = stripImportantMarker(token);
+  if (!marker.important || parseTailwindTextColor(marker.source) === null) return;
+  throw unsupportedError(unsupportedImportantDiagnostic("color", token));
 }
 
 function parseTailwindTextColor(token: string) {
