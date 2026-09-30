@@ -309,16 +309,31 @@ describe("resolved JSX style retention", () => {
   });
 
   it("reuses a bounded compilation for identical authoring state", () => {
-    const retention = new StyleRetention({ maxCacheEntries: 1 });
-    const element = createElement("text", { className: "bold", text: "cache" });
+    const retention = new StyleRetention({
+      maxCacheEntries: 1,
+      styleEnvironment: { noColor: true },
+    });
+    const element = createElement("text", {
+      className: "selected:bg-selection",
+      text: "cache",
+    });
+    const state = {
+      active: false,
+      disabled: false,
+      focus: false,
+      focusWithin: false,
+      selected: true,
+    } as const;
 
-    const first = retention.resolve(element);
-    const second = retention.resolve(element);
+    const first = retention.resolve(element, state);
+    const second = retention.resolve(element, state);
 
     expect(second).toBe(first);
+    expect(styleValue(retention.resolveForHost(element, state), "background")).toBe("default");
     expect(retention.size).toBe(1);
     retention.clear();
     expect(retention.size).toBe(0);
+    expect(styleValue(retention.resolveForHost(element, state), "background")).toBe("default");
   });
 
   it("retains rich paint values in the native scalar transport", () => {

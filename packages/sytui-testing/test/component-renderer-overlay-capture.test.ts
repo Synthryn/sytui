@@ -78,40 +78,47 @@ describe("component renderer overlay text capture", () => {
     }
   });
 
-  it("keeps transparent overlays transparent under an ordinary background parent", () => {
-    const renderer = testRender(
-      createViewportElement(
-        () =>
-          View({
-            style: {
-              layout: { height: { kind: "cells", value: 2 } },
-              paint: { background: "surface" },
-            },
-            children: [
-              Text({ text: "BOARD-CONTENT" }),
-              Overlay({
-                layer: "popover",
-                style: {
-                  layout: {
-                    height: { kind: "cells", value: 1 },
-                    width: { kind: "cells", value: 13 },
+  it.each([
+    { name: "truecolor", styleEnvironment: {} },
+    { name: "NO_COLOR", styleEnvironment: { noColor: true } },
+  ])(
+    "keeps unstyled overlays transparent under an ordinary background parent ($name)",
+    ({ styleEnvironment }) => {
+      const renderer = testRender(
+        createViewportElement(
+          () =>
+            View({
+              style: {
+                layout: { height: { kind: "cells", value: 2 } },
+                paint: { background: "surface" },
+              },
+              children: [
+                Text({ text: "BOARD-CONTENT" }),
+                Overlay({
+                  layer: "popover",
+                  style: {
+                    layout: {
+                      height: { kind: "cells", value: 1 },
+                      width: { kind: "cells", value: 13 },
+                    },
                   },
-                },
-                children: Text({ text: "MODAL" }),
-              }),
-            ],
-          }),
-        undefined,
-        undefined,
-        Text({ text: "fallback" }),
-      ),
-    );
-    try {
-      expect(renderer.screen.text).toBe("MODAL-CONTENT");
-    } finally {
-      expect(renderer.dispose().ok).toBe(true);
-    }
-  });
+                  children: Text({ text: "MODAL" }),
+                }),
+              ],
+            }),
+          undefined,
+          undefined,
+          Text({ text: "fallback" }),
+        ),
+        { styleEnvironment, viewport: { columns: 20, rows: 16 } },
+      );
+      try {
+        expect(renderer.screen.text).toBe("MODAL-CONTENT");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
 
   it("keeps nested modal capture on the topmost opaque surface", () => {
     const renderer = testRender(
@@ -232,34 +239,40 @@ describe("component renderer overlay text capture", () => {
     }
   });
 
-  it("does not inherit an ordinary parent's background into a transparent popover", () => {
-    const renderer = testRender(
-      View({
-        style: { paint: { background: "surface" } },
-        children: [
-          Text({ text: "BOARD-CONTENT" }),
-          Popover({
-            open: true,
-            transparent: true,
-            style: {
-              layout: {
-                height: { kind: "cells", value: 1 },
-                width: { kind: "cells", value: 13 },
+  it.each([
+    { name: "truecolor", styleEnvironment: {} },
+    { name: "NO_COLOR", styleEnvironment: { noColor: true } },
+  ])(
+    "does not inherit an ordinary parent's background into a transparent popover ($name)",
+    ({ styleEnvironment }) => {
+      const renderer = testRender(
+        View({
+          style: { paint: { background: "surface" } },
+          children: [
+            Text({ text: "BOARD-CONTENT" }),
+            Popover({
+              open: true,
+              transparent: true,
+              style: {
+                layout: {
+                  height: { kind: "cells", value: 1 },
+                  width: { kind: "cells", value: 13 },
+                },
               },
-            },
-            children: Text({ text: "POPOVER" }),
-          }),
-        ],
-      }),
-      { viewport: { columns: 32, rows: 4 } },
-    );
-    try {
-      expect(renderer.screen.text).toBe("POPOVERONTENT");
-      expect(requireVisualInspector(renderer.output).captureText()).toBe("POPOVERONTENT");
-    } finally {
-      expect(renderer.dispose().ok).toBe(true);
-    }
-  });
+              children: Text({ text: "POPOVER" }),
+            }),
+          ],
+        }),
+        { styleEnvironment, viewport: { columns: 32, rows: 4 } },
+      );
+      try {
+        expect(renderer.screen.text).toBe("POPOVERONTENT");
+        expect(requireVisualInspector(renderer.output).captureText()).toBe("POPOVERONTENT");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
 
   it.each([
     {

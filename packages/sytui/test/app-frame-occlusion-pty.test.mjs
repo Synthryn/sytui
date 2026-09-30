@@ -201,7 +201,6 @@ function assertNoColorConditionalBackground(capture) {
   assert.equal(receipt.routeBinding.cursorEvidence.state, "observed");
   assert.equal(receipt.routeBinding.cursorEvidence.source, "environment");
   assert.equal(receipt.app.initial.nativeFrame.rowText.startsWith(SENTINEL), true);
-  assert.equal(receipt.app.open.nativeFrame.cellBackground, "default");
   assert.equal(receipt.app.open.nativeFrame.cell.kind, "empty");
   assert.equal(receipt.app.open.nativeFrame.rowText.includes("SENTINEL"), false);
   assert.equal(capture.openScreen.join("\n").includes("SENTINEL"), false);

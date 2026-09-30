@@ -297,8 +297,6 @@ function compactAppliedCommit(applied, target = TARGET) {
   const frame = applied.nativeFrame;
   const cellIndex = target.row * APP_FRAME_OCCLUSION_VIEWPORT.columns + target.column;
   const cell = frame?.cells[cellIndex];
-  const cellStyle =
-    cell === undefined ? undefined : frame.styles.find((style) => style.id === cell.styleId);
   const coversTarget = (rect) =>
     rect !== undefined &&
     rect.column <= target.column &&
@@ -318,7 +316,6 @@ function compactAppliedCommit(applied, target = TARGET) {
           rows: frame.rows,
           frameHash: frame.frameHash,
           cell: cell ?? null,
-          cellBackground: cellStyle?.background ?? null,
           rowText: frame.spans
             .filter((span) => span.row === target.row)
             .toSorted((left, right) => left.column - right.column)

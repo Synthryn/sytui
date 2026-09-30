@@ -43,7 +43,7 @@ export class StyleRetention {
   readonly #maxCacheEntries: number;
   readonly #resolveNativeBackgroundIntent: NativeBackgroundIntentResolver;
   readonly #cache = new Map<string, ReadonlyMap<string, SlicePropertyValue>>();
-  readonly #backgroundIntents = new Map<string, NativeBackgroundIntent | null>();
+  readonly #backgroundIntents = new WeakMap<object, NativeBackgroundIntent | null>();
   readonly #motion = new Map<string, MotionCompilation | null>();
 
   constructor(options: StyleRetentionOptions = {}) {
@@ -122,14 +122,13 @@ export class StyleRetention {
     }
     const resolved = stylePropertyMap(compilation, style);
     this.#backgroundIntents.set(
-      key,
+      resolved,
       this.#resolveNativeBackgroundIntent(style, compilation) ?? null,
     );
     if (this.#cache.size >= this.#maxCacheEntries) {
       const oldest = this.#cache.keys().next().value;
       if (oldest !== undefined) {
         this.#cache.delete(oldest);
-        this.#backgroundIntents.delete(oldest);
         this.#motion.delete(oldest);
       }
     }
@@ -157,8 +156,7 @@ export class StyleRetention {
   ): ReadonlyMap<string, SlicePropertyValue> {
     const resolved = this.resolve(element, state, includeClassName);
     const authored = authoredStyleKeys(element, includeClassName);
-    const backgroundIntent =
-      this.#backgroundIntents.get(this.cacheKey(element, state, includeClassName)) ?? undefined;
+    const backgroundIntent = this.#backgroundIntents.get(resolved) ?? undefined;
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
       if (name === "background" && isNativeDefaultStyle(name, value)) {
@@ -175,7 +173,6 @@ export class StyleRetention {
 
   clear(): void {
     this.#cache.clear();
-    this.#backgroundIntents.clear();
     this.#motion.clear();
     this.#compiler.clear();
   }
