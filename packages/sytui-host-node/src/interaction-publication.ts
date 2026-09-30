@@ -29,11 +29,13 @@ export function applyArtifactRegistries(
     if (!targets.ok) return targets;
     const scopes = registries.focus.replaceScopes(artifacts.focusScopes);
     if (!scopes.ok) return scopes;
+    let implicitInvokerId: bigint | null | undefined = previousFocusedNodeId;
     const declaredModalScopes = artifacts.focusScopes.filter((scope) => scope.modal === true);
     for (const scope of declaredModalScopes) {
       if (registries.focus.state.modalScopeIds.includes(scope.id)) continue;
-      const pushed = registries.focus.pushModal(scope.id, scope.invokerId);
+      const pushed = registries.focus.pushModal(scope.id, scope.invokerId ?? implicitInvokerId);
       if (!pushed.ok) return pushed;
+      implicitInvokerId = undefined;
     }
     const hits = registries.hitTester.replace(artifacts.hitRegions);
     if (!hits.ok) return hits;
