@@ -8,6 +8,7 @@ import {
   type TerminalRenderExecutionOptions,
 } from "./app-render-publication.ts";
 import { isOwnedNativeLoaderError } from "./native-loader-error.ts";
+import { isOwnedNativeCursorCapabilityError } from "./native-cell-opacity-error.ts";
 import type { EncoderProfile } from "./platform-profile.ts";
 import type {
   NodeHostCloseReport,
@@ -736,6 +737,7 @@ export class TerminalApp {
     try {
       return await this.#host.write(transaction);
     } catch (cause: unknown) {
+      if (isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw new TerminalAppError(
         "SYTUI_APP_WRITE_FAILURE",
         "a terminal host that accepts the encoded transaction",
@@ -749,7 +751,7 @@ export class TerminalApp {
     try {
       return await this.#host.writeNativeOnly(transaction);
     } catch (cause: unknown) {
-      if (isOwnedNativeLoaderError(cause)) throw cause;
+      if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw new TerminalAppError(
         "SYTUI_APP_WRITE_FAILURE",
         "a terminal host that accepts the native output transaction",

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Switch component.
+Turn a setting on or off when the change takes effect immediately.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -75,10 +75,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Switch />
-```
-
-Props:
-
-```json
-{}
 ```

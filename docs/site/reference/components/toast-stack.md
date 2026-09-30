@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ToastStack component.
+Keep several active notifications together and manage their limited screen space.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -78,10 +78,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <ToastStack />
-```
-
-Props:
-
-```json
-{}
 ```

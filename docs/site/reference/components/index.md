@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.39`
-- **Hash:** `c3bfeb7f83da1e93814ba151b9dd4c76d27ec522a4ea2f132646b873f3186bf1`
+- **Revision:** `0.41`
+- **Hash:** `17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Shared UI props
@@ -29,124 +29,124 @@ Every component also accepts these common props from `UICommonProps`.
 
 ## Feedback
 
-- [`Accordion`](accordion.md) - Accordion component.
-- [`Alert`](alert.md) - Alert component.
-- [`Badge`](badge.md) - Badge component.
-- [`ConfirmDialog`](confirm-dialog.md) - ConfirmDialog component.
-- [`Divider`](divider.md) - Divider component.
-- [`EmptyState`](empty-state.md) - EmptyState component.
-- [`FailureState`](failure-state.md) - FailureState component.
-- [`Gauge`](gauge.md) - Gauge component.
-- [`LoadingState`](loading-state.md) - LoadingState component.
-- [`Meter`](meter.md) - Meter component.
-- [`Pagination`](pagination.md) - Pagination component.
-- [`Progress`](progress.md) - Progress component.
-- [`Spinner`](spinner.md) - Spinner component.
-- [`StatusBar`](status-bar.md) - StatusBar component.
-- [`StatusState`](status-state.md) - StatusState component.
-- [`Toast`](toast.md) - Toast component.
-- [`ToastStack`](toast-stack.md) - ToastStack component.
-- [`Tooltip`](tooltip.md) - Tooltip component.
+- [`Accordion`](accordion.md) - Let readers expand only the sections they need from a compact set of content.
+- [`Alert`](alert.md) - Keep an important status message visible in context, distinguished by its severity.
+- [`Badge`](badge.md) - Add a compact count, status, or label beside the item it describes.
+- [`ConfirmDialog`](confirm-dialog.md) - Ask for a deliberate confirmation before continuing with a consequential action.
+- [`Divider`](divider.md) - Separate adjacent content with a horizontal or vertical rule.
+- [`EmptyState`](empty-state.md) - Explain why a collection has no content and point readers toward a useful next step.
+- [`FailureState`](failure-state.md) - Explain that content could not be loaded and show the available recovery guidance.
+- [`Gauge`](gauge.md) - Show where a value sits within a bounded range, with optional thresholds and a readable summary.
+- [`LoadingState`](loading-state.md) - Keep the user informed while content is being fetched or prepared.
+- [`Meter`](meter.md) - Show progress toward a known measurement such as storage use or a quota.
+- [`Pagination`](pagination.md) - Move through a multi-page result set and expose the current page and available range.
+- [`Progress`](progress.md) - Communicate how much of a task is complete, or that its duration is not yet known.
+- [`Spinner`](spinner.md) - Signal that an operation is active when its completion cannot be measured yet.
+- [`StatusBar`](status-bar.md) - Keep concise status information and common actions visible along an application edge.
+- [`StatusState`](status-state.md) - Use one consistent region to present empty, loading, and failure outcomes for content.
+- [`Toast`](toast.md) - Announce a brief status update without interrupting the current task.
+- [`ToastStack`](toast-stack.md) - Keep several active notifications together and manage their limited screen space.
+- [`Tooltip`](tooltip.md) - Reveal a short explanation beside its trigger when more context is useful.
 
 ## Agent
 
-- [`AgentStream`](agent-stream.md) - AgentStream component.
-- [`ApprovalQueue`](approval-queue.md) - ApprovalQueue component.
-- [`PromptCompletion`](prompt-completion.md) - PromptCompletion component.
-- [`PromptHistory`](prompt-history.md) - PromptHistory component.
-- [`PromptTools`](prompt-tools.md) - PromptTools component.
-- [`QuestionQueue`](question-queue.md) - QuestionQueue component.
-- [`StructuredToolParts`](structured-tool-parts.md) - StructuredToolParts component.
-- [`WhichKey`](which-key.md) - WhichKey component.
+- [`AgentStream`](agent-stream.md) - Follow an agent's ordered activity as entries arrive, with a status and tail-following view.
+- [`ApprovalQueue`](approval-queue.md) - Review pending agent requests together, with a concise empty state when none need attention.
+- [`PromptCompletion`](prompt-completion.md) - Offer matching completions as a user types a prompt.
+- [`PromptHistory`](prompt-history.md) - Recall an earlier prompt without leaving the active composition flow.
+- [`PromptTools`](prompt-tools.md) - Bring prompt completion and history controls together beside a prompt editor.
+- [`QuestionQueue`](question-queue.md) - Track agent questions awaiting an answer alongside questions already handled.
+- [`StructuredToolParts`](structured-tool-parts.md) - Follow the named parts of a structured tool call as they stream into view.
+- [`WhichKey`](which-key.md) - Show valid follow-up shortcuts after a key prefix has been entered.
 
 ## Layout
 
-- [`AppShell`](app-shell.md) - AppShell component.
-- [`Box`](box.md) - Box component.
-- [`CenteredStage`](centered-stage.md) - CenteredStage component.
-- [`Column`](column.md) - Column component.
-- [`Focusable`](focusable.md) - Focusable component.
-- [`Grid`](grid.md) - Grid component.
-- [`Navbar`](navbar.md) - Navbar component.
-- [`Overlay`](overlay.md) - Overlay component.
-- [`Panel`](panel.md) - Panel component.
-- [`ResizableRegion`](resizable-region.md) - ResizableRegion component.
-- [`ResponsiveShell`](responsive-shell.md) - ResponsiveShell component.
-- [`Row`](row.md) - Row component.
-- [`ScrollArea`](scroll-area.md) - ScrollArea component.
-- [`ScrollBar`](scroll-bar.md) - ScrollBar component.
-- [`ScrollBarCorner`](scroll-bar-corner.md) - ScrollBarCorner component.
-- [`Sidebar`](sidebar.md) - Sidebar component.
-- [`Spacer`](spacer.md) - Spacer component.
-- [`SplitPane`](split-pane.md) - SplitPane component.
-- [`Stack`](stack.md) - Stack component.
+- [`AppShell`](app-shell.md) - Frame an application with its shared navigation and working area at the current terminal size.
+- [`Box`](box.md) - Group related content inside a named region that can be styled as one surface.
+- [`CenteredStage`](centered-stage.md) - Keep a focused piece of content centered and within a readable maximum width.
+- [`Column`](column.md) - Arrange child content vertically with a consistent gap between items.
+- [`Focusable`](focusable.md) - Make a content region a deliberate stop in keyboard focus and navigation.
+- [`Grid`](grid.md) - Place children in a two-dimensional layout that can adapt its visible rows and columns to the viewport.
+- [`Navbar`](navbar.md) - Arrange shared navigation or actions across the top of an application view.
+- [`Overlay`](overlay.md) - Place a child surface above the current layout at a chosen stacking layer.
+- [`Panel`](panel.md) - Give a related set of content a labeled surface within the page.
+- [`ResizableRegion`](resizable-region.md) - Let users resize one side of a region while respecting its minimum and maximum size.
+- [`ResponsiveShell`](responsive-shell.md) - Keep navigation and page content usable by switching layout when terminal width is tight.
+- [`Row`](row.md) - Arrange child content horizontally with a consistent gap between items.
+- [`ScrollArea`](scroll-area.md) - Give oversized content a viewport with independent horizontal and vertical offsets.
+- [`ScrollBar`](scroll-bar.md) - Show and control a content viewport's position, including keyboard or pointer dragging.
+- [`ScrollBarCorner`](scroll-bar-corner.md) - Fill the junction where horizontal and vertical scroll bars meet.
+- [`Sidebar`](sidebar.md) - Keep secondary navigation alongside the main view, with an expandable width.
+- [`Spacer`](spacer.md) - Use leftover layout space to push neighboring content apart.
+- [`SplitPane`](split-pane.md) - Divide a workspace into panes that users can resize to suit the task.
+- [`Stack`](stack.md) - Arrange child surfaces along a chosen direction with a shared gap.
 
 ## Content
 
-- [`AsciiHeading`](ascii-heading.md) - AsciiHeading component.
-- [`Avatar`](avatar.md) - Avatar component.
-- [`Chart`](chart.md) - Chart component.
-- [`CodeBlock`](code-block.md) - CodeBlock component.
-- [`Diff`](diff.md) - Diff component.
-- [`Image`](image.md) - Image component.
-- [`Inspector`](inspector.md) - Inspector component.
-- [`KeyboardLegend`](keyboard-legend.md) - KeyboardLegend component.
-- [`LogViewer`](log-viewer.md) - LogViewer component.
-- [`Markdown`](markdown.md) - Markdown component.
-- [`Media`](media.md) - Media component.
-- [`ProcessView`](process-view.md) - ProcessView component.
-- [`QRCode`](qr-code.md) - QRCode component.
-- [`RichText`](rich-text.md) - RichText component.
-- [`RichTextBlocks`](rich-text-blocks.md) - RichTextBlocks component.
-- [`Sparkline`](sparkline.md) - Sparkline component.
-- [`TerminalSurface`](terminal-surface.md) - TerminalSurface component.
-- [`Text`](text.md) - Text component.
-- [`ThemePicker`](theme-picker.md) - ThemePicker component.
-- [`ThemePreview`](theme-preview.md) - ThemePreview component.
-- [`Transcript`](transcript.md) - Transcript component.
+- [`AsciiHeading`](ascii-heading.md) - Give a section a prominent text heading using terminal-safe block lettering.
+- [`Avatar`](avatar.md) - Identify a person with an image or a readable initials fallback, plus optional status markers.
+- [`Chart`](chart.md) - Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
+- [`CodeBlock`](code-block.md) - Present source code with optional line numbers, wrapping, and keyboard text selection.
+- [`Diff`](diff.md) - Review changes between two versions of text in a compact, line-oriented view.
+- [`Image`](image.md) - Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
+- [`Inspector`](inspector.md) - Present structured values as labeled details, grouped into scannable sections.
+- [`KeyboardLegend`](keyboard-legend.md) - List the shortcuts relevant to the current screen, with room for command inspection.
+- [`LogViewer`](log-viewer.md) - Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.
+- [`Markdown`](markdown.md) - Render Markdown as terminal content, including incrementally arriving source when needed.
+- [`Media`](media.md) - Show a media resource within terminal-cell bounds while preserving a useful text fallback.
+- [`ProcessView`](process-view.md) - Inspect a process session alongside its output and lifecycle state.
+- [`QRCode`](qr-code.md) - Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.
+- [`RichText`](rich-text.md) - Render styled text runs while retaining selection and search highlighting.
+- [`RichTextBlocks`](rich-text-blocks.md) - Display a sequence of rich text blocks as one readable document or list.
+- [`Sparkline`](sparkline.md) - Summarize a numeric series as a compact trend that fits beside related data.
+- [`TerminalSurface`](terminal-surface.md) - Embed a terminal session with its live frame, scrollback, and exit or error state.
+- [`Text`](text.md) - Render short copy with a semantic tone or text treatment appropriate to its role.
+- [`ThemePicker`](theme-picker.md) - Browse available themes and apply one to the current interface.
+- [`ThemePreview`](theme-preview.md) - Preview a theme against the active terminal environment before choosing it.
+- [`Transcript`](transcript.md) - Read a long conversation or event history from a bounded, controller-managed window.
 
 ## Navigation
 
-- [`Breadcrumb`](breadcrumb.md) - Breadcrumb component.
-- [`CommandPalette`](command-palette.md) - CommandPalette component.
-- [`CompactActions`](compact-actions.md) - CompactActions component.
-- [`ContextMenu`](context-menu.md) - ContextMenu component.
-- [`KeyHint`](key-hint.md) - KeyHint component.
-- [`Keymap`](keymap.md) - Keymap component.
-- [`List`](list.md) - List component.
-- [`Menu`](menu.md) - Menu component.
-- [`Table`](table.md) - Table component.
-- [`Tabs`](tabs.md) - Tabs component.
-- [`Tree`](tree.md) - Tree component.
+- [`Breadcrumb`](breadcrumb.md) - Show the route from a parent location to the current page and let users revisit earlier steps.
+- [`CommandPalette`](command-palette.md) - Find and run an available command from a searchable, keyboard-driven overlay.
+- [`CompactActions`](compact-actions.md) - Keep a group of actions in a small footprint and reveal the full set when needed.
+- [`ContextMenu`](context-menu.md) - Open actions next to the item they apply to, with keyboard navigation and selection.
+- [`KeyHint`](key-hint.md) - Show a command's shortcut and whether that shortcut is available in the current environment.
+- [`Keymap`](keymap.md) - Search and inspect the commands and key bindings available to the application.
+- [`List`](list.md) - Present a collection as individually selectable items with keyboard navigation.
+- [`Menu`](menu.md) - Offer a labeled set of actions or choices that users can navigate and select.
+- [`Table`](table.md) - Read rows and columns in a bounded viewport with optional sticky headers and columns.
+- [`Tabs`](tabs.md) - Switch among related panels while keeping their shared context on screen.
+- [`Tree`](tree.md) - Navigate hierarchical items while preserving their parent-child relationships.
 
 ## Forms
 
-- [`Button`](button.md) - Button component.
-- [`Checkbox`](checkbox.md) - Checkbox component.
-- [`Combobox`](combobox.md) - Combobox component.
-- [`Composer`](composer.md) - Composer component.
-- [`Editor`](editor.md) - Editor component.
-- [`Form`](form.md) - Form component.
-- [`FormField`](form-field.md) - FormField component.
-- [`Input`](input.md) - Input component.
-- [`Radio`](radio.md) - Radio component.
-- [`RadioGroup`](radio-group.md) - RadioGroup component.
-- [`SecretInput`](secret-input.md) - SecretInput component.
-- [`SegmentedControl`](segmented-control.md) - SegmentedControl component.
-- [`Select`](select.md) - Select component.
-- [`Slider`](slider.md) - Slider component.
-- [`Switch`](switch.md) - Switch component.
+- [`Button`](button.md) - Offer a clearly labeled action that users can focus, activate, or disable.
+- [`Checkbox`](checkbox.md) - Let users independently turn an option on, off, or into an indeterminate state.
+- [`Combobox`](combobox.md) - Search or enter a value while choosing from matching options, including asynchronous results.
+- [`Composer`](composer.md) - Draft and submit a message while showing the current sending or availability state.
+- [`Editor`](editor.md) - Edit multiline text with a cursor and explicit save or cancel actions.
+- [`Form`](form.md) - Group related controls as one form with a shared accessible label.
+- [`FormField`](form-field.md) - Pair a control with its label, instructions, and current validation feedback.
+- [`Input`](input.md) - Collect short or multiline text with a visible cursor, selection, and optional validation feedback.
+- [`Radio`](radio.md) - Choose one value from a set of mutually exclusive options.
+- [`RadioGroup`](radio-group.md) - Present related mutually exclusive choices together with a single current selection.
+- [`SecretInput`](secret-input.md) - Accept sensitive text while controlling when it is revealed and whether it can be copied.
+- [`SegmentedControl`](segmented-control.md) - Switch between a small set of related modes without opening a separate menu.
+- [`Select`](select.md) - Choose one or more values from a navigable list, with optional filtering and loading states.
+- [`Slider`](slider.md) - Choose a numeric value along a bounded range using keyboard-friendly increments.
+- [`Switch`](switch.md) - Turn a setting on or off when the change takes effect immediately.
 
 ## Data
 
-- [`DataGrid`](data-grid.md) - DataGrid component.
-- [`DataGridColumnHeader`](data-grid-column-header.md) - DataGridColumnHeader component.
-- [`DocumentEditor`](document-editor.md) - DocumentEditor component.
-- [`VirtualizedList`](virtualized-list.md) - VirtualizedList component.
+- [`DataGrid`](data-grid.md) - Browse large, labeled records with column sizing, sorting, filtering, and loading or empty states.
+- [`DataGridColumnHeader`](data-grid-column-header.md) - Label one data-grid column and expose its resize handle when the layout allows it.
+- [`DocumentEditor`](document-editor.md) - Edit a document through a controller-backed view with cursor, viewport, and selection state.
+- [`VirtualizedList`](virtualized-list.md) - Render only the visible window of a large collection while retaining item selection.
 
 ## Overlays
 
-- [`Dialog`](dialog.md) - Dialog component.
-- [`Drawer`](drawer.md) - Drawer component.
-- [`Popover`](popover.md) - Popover component.
-- [`Sheet`](sheet.md) - Sheet component.
+- [`Dialog`](dialog.md) - Bring temporary content or a decision into focus above the current screen.
+- [`Drawer`](drawer.md) - Reveal a side panel for related controls or details without replacing the current screen.
+- [`Popover`](popover.md) - Reveal a small contextual surface while keeping the surrounding screen in view.
+- [`Sheet`](sheet.md) - Bring a focused panel in from an edge for a temporary task or detail view.

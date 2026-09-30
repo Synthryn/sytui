@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-EmptyState component.
+Explain why a collection has no content and point readers toward a useful next step.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -60,12 +60,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <EmptyState message={"Nothing here"} />
-```
-
-Props:
-
-```json
-{
-  "message": "Nothing here"
-}
 ```

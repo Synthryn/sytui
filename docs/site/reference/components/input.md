@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Input component.
+Collect short or multiline text with a visible cursor, selection, and optional validation feedback.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -93,21 +93,4 @@ const inputExample = [
     value="release"
   />,
 ];
-```
-
-Props:
-
-```json
-{
-  "className": "bg-surface border-border",
-  "controller": "TextInputController",
-  "label": "search query",
-  "partStyles": {
-    "input": {
-      "className": "focus:underline"
-    }
-  },
-  "placeholder": "Search builds",
-  "value": "release"
-}
 ```

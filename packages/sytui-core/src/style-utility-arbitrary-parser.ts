@@ -102,7 +102,7 @@ function splitTypeHint(
   return { value: rest, hint: candidate };
 }
 
-function stripImportantMarker(
+export function stripImportantMarker(
   token: string,
 ): Readonly<{ readonly source: string; readonly important: boolean }> {
   if (typeof token !== "string") invalid("an arbitrary utility token", String(token));

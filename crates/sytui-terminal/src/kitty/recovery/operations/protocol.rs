@@ -252,7 +252,7 @@ pub(super) fn absolute_cursor_position(
 pub(super) fn validate_geometry_for_replacement(
     geometry: TerminalPlacementGeometry,
 ) -> Result<(), KittyRecoveryError> {
-    if geometry.is_non_empty() {
+    if geometry.x >= 0 && geometry.y >= 0 && geometry.is_non_empty() {
         Ok(())
     } else {
         Err(KittyRecoveryError::Placement(TerminalPlacementError::InvalidGeometry))

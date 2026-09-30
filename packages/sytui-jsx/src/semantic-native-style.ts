@@ -1,10 +1,56 @@
-import { resolveThemePaint, type CompiledDeclaredStyle, type StyleRichPaintIR } from "@sytui/core";
+import {
+  resolveThemePaint,
+  type CompiledDeclaredStyle,
+  type StyleCompilation,
+  type StyleRichPaintIR,
+} from "@sytui/core";
+import { nativeBackgroundTraceFor } from "@sytui/core/_private/native-background-trace";
 import type { DeclaredStyle } from "@sytui/spec";
 
 import { borderWidthsForNative } from "./style-rich.ts";
 import { recordValue } from "./semantic-values.ts";
 import type { SemanticNativePresentation } from "./semantic-native-source.ts";
+import { UIStyleInputError } from "./types-style.ts";
 import type { UIPropValue } from "./types.ts";
+
+export type NativeBackgroundIntent = "default" | "inherit" | "transparent";
+export type NativeBackgroundIntentResolver = (
+  sourceStyle: UIPropValue | undefined,
+  compilation: StyleCompilation,
+) => NativeBackgroundIntent | undefined;
+
+/** Preserve the compiler's effective background write before profile defaults materialize. */
+export function createNativeBackgroundIntentResolver(): NativeBackgroundIntentResolver {
+  return (sourceStyle, compilation) => {
+    const style = recordValue(sourceStyle);
+    const paint = recordValue(style?.paint);
+    const inlineBackground = typeof paint?.background === "string" ? paint.background : null;
+    const resolvedBackground = compilation.style.paint.background;
+    const trace = nativeBackgroundTraceFor(compilation);
+    if (trace === undefined) {
+      if (inlineBackground !== null) return authorValueIntent(inlineBackground, resolvedBackground);
+      if (resolvedBackground !== "default") return undefined;
+      throw new UIStyleInputError({
+        code: "style-compilation-failed",
+        path: "style background",
+        expected: "background provenance from the bundled core StyleCompiler",
+        received: "a foreign or cloned style compilation",
+        remedy:
+          "compile through the bundled core StyleCompiler or provide explicit style.paint.background",
+      });
+    }
+    if (trace === null) return undefined;
+    return authorValueIntent(trace, resolvedBackground);
+  };
+}
+
+function authorValueIntent(
+  value: string,
+  resolvedBackground: string,
+): NativeBackgroundIntent | undefined {
+  if (value === "inherit" || value === "transparent") return value;
+  return resolvedBackground === "default" ? "default" : undefined;
+}
 
 export function lowerNativeStyle(
   value: UIPropValue | undefined,
@@ -15,17 +61,17 @@ export function lowerNativeStyle(
   if (source === null || paint === null) return value;
   const foreground = typeof paint.foreground === "string" ? paint.foreground : null;
   const background = typeof paint.background === "string" ? paint.background : null;
-  if (foreground === null || background === null) return value;
+  if (foreground === null && background === null) return value;
   const emphasis = emphasisValues(paint.emphasis);
   const resolvedPaint = resolveThemePaint(
-    { foreground, background, emphasis },
+    { foreground: foreground ?? "default", background: background ?? "default", emphasis },
     presentation.styleEnvironment,
     presentation.theme,
   );
   const nextPaint = Object.freeze({
     ...paint,
-    foreground: resolvedPaint.foreground,
-    background: resolvedPaint.background,
+    ...(foreground === null ? {} : { foreground: resolvedPaint.foreground }),
+    ...(background === null ? {} : { background: resolvedPaint.background }),
   });
   return Object.freeze({ ...source, paint: nextPaint });
 }
@@ -52,10 +98,17 @@ export function sceneStyleFor(style: CompiledDeclaredStyle): DeclaredStyle {
 export function styleForNative(
   style: CompiledDeclaredStyle,
   richPaint?: StyleRichPaintIR,
+  backgroundIntent?: NativeBackgroundIntent,
 ): UIPropValue {
+  const background =
+    backgroundIntent === "inherit" || backgroundIntent === "transparent"
+      ? backgroundIntent
+      : style.paint.background;
   const paint = {
     foreground: style.paint.foreground,
-    background: style.paint.background,
+    ...(backgroundIntent !== undefined || style.paint.background !== "default"
+      ? { background }
+      : {}),
     emphasis: Object.freeze([...style.paint.emphasis]),
     ...(richPaint === undefined
       ? {}

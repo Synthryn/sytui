@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Tooltip component.
+Reveal a short explanation beside its trigger when more context is useful.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -69,29 +69,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### Tooltip
 
 ```tsx
-<Tooltip
-  id={"tooltip-example"}
-  content={"Help"}
-  open={true}
-  children={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
-/>
-```
-
-Props:
-
-```json
-{
-  "id": "tooltip-example",
-  "content": "Help",
-  "open": true,
-  "children": {
-    "kind": "text",
-    "key": null,
-    "props": {
-      "text": "Example",
-      "selectable": true
-    },
-    "children": []
-  }
-}
+<Tooltip id="tooltip-example" content="Help" open>
+  More details
+</Tooltip>
 ```

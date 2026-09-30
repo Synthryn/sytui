@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DocumentEditor component.
+Edit a document through a controller-backed view with cursor, viewport, and selection state.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -72,12 +72,4 @@ import { DocumentEditorController } from "sytui/ui";
 const controller = new DocumentEditorController("Example document");
 
 <DocumentEditor controller={controller} />;
-```
-
-Props:
-
-```json
-{
-  "controller": "DocumentEditorController"
-}
 ```

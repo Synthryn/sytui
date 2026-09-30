@@ -9,6 +9,12 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@sytui\/core\/_private\/native-background-trace$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-core/src/native-background-trace-private.ts", import.meta.url),
+        ),
+      },
+      {
         find: /^@sytui\/core$/u,
         replacement: fileURLToPath(new URL("../sytui-core/src/index.ts", import.meta.url)),
       },

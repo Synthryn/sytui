@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-SplitPane component.
+Divide a workspace into panes that users can resize to suit the task.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -97,10 +97,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <SplitPane />
-```
-
-Props:
-
-```json
-{}
 ```

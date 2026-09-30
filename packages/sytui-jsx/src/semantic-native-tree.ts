@@ -246,6 +246,7 @@ export function nativeElementForDraft(
   focused?: boolean,
   richPaint?: StyleRichPaintIR,
   motionClassName?: string,
+  backgroundIntent?: "default" | "inherit" | "transparent",
 ): UIElement {
   const children = element.children.map((child, index) => {
     const childIdentity = childIdentityFor(hostIdentity, child, index);
@@ -296,7 +297,7 @@ export function nativeElementForDraft(
       resolvedProps.overlay = true;
       break;
   }
-  resolvedProps.style = styleForNative(style, richPaint);
+  resolvedProps.style = styleForNative(style, richPaint, backgroundIntent);
   if (motionClassName !== undefined) resolvedProps.className = motionClassName;
   const nativeElement = Object.freeze({
     ...element,

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Drawer component.
+Reveal a side panel for related controls or details without replacing the current screen.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `overlays`
 
 ## Aliases
@@ -89,10 +89,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Drawer />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Transcript component.
+Read a long conversation or event history from a bounded, controller-managed window.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -91,10 +91,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Transcript />
-```
-
-Props:
-
-```json
-{}
 ```

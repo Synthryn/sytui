@@ -8,8 +8,8 @@ implementation import paths.
 ## Catalogue identity and integrity
 
 The checked-in catalogue currently has contract `sytui.component-catalogue`,
-revision `0.39`, and hash
-`c3bfeb7f83da1e93814ba151b9dd4c76d27ec522a4ea2f132646b873f3186bf1`. The
+revision `0.41`, and hash
+`17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f`. The
 digest uses `sha256` with the `canonical-json-with-hash-omitted` scope. It
 covers the contract ID, revision, hash algorithm and digest scope, plus every
 component's aliases, group, description, props, states, parts, data attributes,

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Inspector component.
+Present structured values as labeled details, grouped into scannable sections.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -67,10 +67,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Inspector />
-```
-
-Props:
-
-```json
-{}
 ```

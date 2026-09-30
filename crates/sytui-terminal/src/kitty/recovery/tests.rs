@@ -168,6 +168,46 @@ fn recovery_placement_frame_preserves_bottom_edge_position() {
 }
 
 #[test]
+fn negative_placement_origin_is_rejected_before_recovery_mutation() {
+    let (resources, key) = resource(1, false);
+    let mut recovery = KittyRecovery::new(resources);
+    let session = session(FakeTerminalIo::default());
+    let state_before = recovery.state();
+    let generation_before = recovery.generation().clone();
+    let stats_before = recovery.stats();
+    let output_before = session.io().output().to_vec();
+
+    for geometry in
+        [TerminalPlacementGeometry::new(-1, 0, 1, 1), TerminalPlacementGeometry::new(0, -1, 1, 1)]
+    {
+        assert_eq!(
+            recovery.create_placement(
+                &session,
+                KittyRecoveryPlacementSpec::new(key, KittyFormat::Rgba, geometry),
+            ),
+            Err(KittyRecoveryError::Placement(TerminalPlacementError::InvalidGeometry)),
+        );
+        assert_eq!(recovery.state(), state_before);
+        assert_eq!(recovery.generation(), &generation_before);
+        assert_eq!(recovery.stats(), stats_before);
+        assert_eq!(session.io().output(), output_before);
+    }
+
+    let placement = recovery
+        .create_placement(
+            &session,
+            KittyRecoveryPlacementSpec::new(
+                key,
+                KittyFormat::Rgba,
+                TerminalPlacementGeometry::new(0, 0, 1, 1),
+            ),
+        )
+        .unwrap_or_else(|_| panic!("valid placement after rejection"));
+    assert_eq!(placement.id().get(), 1);
+    assert_eq!(placement.image_id().get(), 1);
+}
+
+#[test]
 fn placement_delete_is_queued_before_local_retirement() {
     let (resources, key) = resource(1, false);
     let mut recovery = KittyRecovery::new(resources);

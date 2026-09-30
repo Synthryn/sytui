@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-WhichKey component.
+Show valid follow-up shortcuts after a key prefix has been entered.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -66,17 +66,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <WhichKey inspection={{ legend: [], layers: [], truncated: false }} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "inspection": {
-    "legend": [],
-    "layers": [],
-    "truncated": false
-  },
-  "columns": 80
-}
 ```

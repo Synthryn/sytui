@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Panel component.
+Give a related set of content a labeled surface within the page.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -66,14 +66,4 @@ See the [Keyboard, pointer, and responsive styling cookbook](../../guides/keyboa
 <Panel className="col gap-1 p-1 bg-surface border-border" label="build overview">
   Build overview
 </Panel>
-```
-
-Props:
-
-```json
-{
-  "children": "Build overview",
-  "className": "col gap-1 p-1 bg-surface border-border",
-  "label": "build overview"
-}
 ```

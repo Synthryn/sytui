@@ -309,11 +309,7 @@ function renderComponent(component, artifact, propReferences) {
     .map(
       (example) => `### ${escapeText(example.title)}
 
-${codeBlock("tsx", formatExampleSource(example.source))}
-
-Props:
-
-${codeBlock("json", formatJson(example.props))}`,
+${codeBlock("tsx", formatExampleSource(example.source))}`,
     )
     .join("\n\n");
   const defaultRecipe =
@@ -714,30 +710,6 @@ function codeBlock(language, source) {
   const longestFence = Math.max(0, ...[...source.matchAll(/`+/gu)].map((match) => match[0].length));
   const fence = "`".repeat(Math.max(3, longestFence + 1));
   return `${fence}${language}\n${source}\n${fence}`;
-}
-
-function formatJson(value, level = 0) {
-  if (value === null || typeof value !== "object") return JSON.stringify(value);
-  if (Array.isArray(value)) {
-    if (value.length === 0) return "[]";
-    if (value.every((entry) => entry === null || typeof entry !== "object")) {
-      return `[${value.map((entry) => JSON.stringify(entry)).join(", ")}]`;
-    }
-    const indent = "  ".repeat(level);
-    const childIndent = "  ".repeat(level + 1);
-    return `[
-${value.map((entry) => `${childIndent}${formatJson(entry, level + 1)}`).join(",\n")}
-${indent}]`;
-  }
-  const entries = Object.entries(value);
-  if (entries.length === 0) return "{}";
-  const indent = "  ".repeat(level);
-  const childIndent = "  ".repeat(level + 1);
-  return `{
-${entries
-  .map(([key, entry]) => `${childIndent}${JSON.stringify(key)}: ${formatJson(entry, level + 1)}`)
-  .join(",\n")}
-${indent}}`;
 }
 
 function titleCase(value) {

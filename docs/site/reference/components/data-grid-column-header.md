@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DataGridColumnHeader component.
+Label one data-grid column and expose its resize handle when the layout allows it.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -74,18 +74,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
   column={{ id: "name", label: "Name", width: "content", resizable: true }}
   viewportColumns={80}
 />
-```
-
-Props:
-
-```json
-{
-  "column": {
-    "id": "name",
-    "label": "Name",
-    "width": "content",
-    "resizable": true
-  },
-  "viewportColumns": 80
-}
 ```

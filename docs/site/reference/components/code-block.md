@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CodeBlock component.
+Present source code with optional line numbers, wrapping, and keyboard text selection.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -77,12 +77,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <CodeBlock code={"const value = 1;"} />
-```
-
-Props:
-
-```json
-{
-  "code": "const value = 1;"
-}
 ```

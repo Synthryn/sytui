@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DataGrid component.
+Browse large, labeled records with column sizing, sorting, filtering, and loading or empty states.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -117,23 +117,6 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 />
 ```
 
-Props:
-
-```json
-{
-  "columns": [
-    {
-      "id": "job",
-      "label": "Job"
-    }
-  ],
-  "rows": [],
-  "label": "jobs",
-  "emptyLabel": "No jobs found",
-  "viewportColumns": 20
-}
-```
-
 ### Loading jobs
 
 ```tsx
@@ -149,23 +132,6 @@ void queryResource.request();
   queryResource={queryResource}
   viewportColumns={20}
 />;
-```
-
-Props:
-
-```json
-{
-  "columns": [
-    {
-      "id": "job",
-      "label": "Job"
-    }
-  ],
-  "label": "jobs",
-  "loadingLabel": "Loading jobs...",
-  "queryResource": "created above",
-  "viewportColumns": 20
-}
 ```
 
 ### Failed jobs
@@ -185,21 +151,4 @@ void queryResource.request();
   queryResource={queryResource}
   viewportColumns={20}
 />;
-```
-
-Props:
-
-```json
-{
-  "columns": [
-    {
-      "id": "job",
-      "label": "Job"
-    }
-  ],
-  "label": "jobs",
-  "errorLabel": "Jobs unavailable",
-  "queryResource": "created above",
-  "viewportColumns": 20
-}
 ```

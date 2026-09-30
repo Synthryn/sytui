@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-FormField component.
+Pair a control with its label, instructions, and current validation feedback.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -78,25 +78,7 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 ### FormField
 
 ```tsx
-<FormField
-  label={"Name"}
-  children={{ kind: "text", key: null, props: { text: "Example", selectable: true }, children: [] }}
-/>
-```
-
-Props:
-
-```json
-{
-  "label": "Name",
-  "children": {
-    "kind": "text",
-    "key": null,
-    "props": {
-      "text": "Example",
-      "selectable": true
-    },
-    "children": []
-  }
-}
+<FormField label="Name">
+  <Text text="Example" />
+</FormField>
 ```

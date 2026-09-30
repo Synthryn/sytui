@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Menu component.
+Offer a labeled set of actions or choices that users can navigate and select.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -78,12 +78,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Menu items={[]} />
-```
-
-Props:
-
-```json
-{
-  "items": []
-}
 ```

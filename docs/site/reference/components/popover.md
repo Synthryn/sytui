@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Popover component.
+Reveal a small contextual surface while keeping the surrounding screen in view.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `overlays`
 
 ## Aliases
@@ -78,10 +78,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Popover />
-```
-
-Props:
-
-```json
-{}
 ```

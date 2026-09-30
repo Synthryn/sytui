@@ -891,14 +891,51 @@ describe("host identity reconciliation", () => {
     );
   });
 
-  it("keeps predicate-prefixed classes on the compatibility path", () => {
+  it("keeps non-background predicate classes on the compatibility path", () => {
     const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
     const result = reconciler.reconcile(
-      rootWith([createElement("text", { className: "hover:bg-red", text: "runtime" })]),
+      rootWith([createElement("text", { className: "hover:bold", text: "runtime" })]),
     );
     expect(
       result.batch.operations.some((operation) => operation.kind === "set-style-classes"),
     ).toBe(false);
+  });
+
+  it("does not emit a fill for an inactive conditional background", () => {
+    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
+    const result = reconciler.reconcile(
+      rootWith([createElement("text", { className: "focus:bg-default", text: "runtime" })]),
+    );
+    expect(result.batch.operations).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "set-style", name: "background" })]),
+    );
+    expect(
+      result.batch.operations.some((operation) => operation.kind === "set-style-classes"),
+    ).toBe(false);
+  });
+
+  it("submits the bounded monochrome variant family as raw Rust classes", () => {
+    const reconciler = new HostIdentityReconciler({ styleRuntime: "rust" });
+    const result = reconciler.reconcile(
+      rootWith([
+        createElement("text", {
+          className: "bold mono:bg-default",
+          text: "runtime",
+        }),
+      ]),
+    );
+
+    expect(result.batch.operations).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          kind: "set-style-classes",
+          source: "bold mono:bg-default",
+        }),
+      ]),
+    );
+    expect(result.batch.operations).not.toEqual(
+      expect.arrayContaining([expect.objectContaining({ kind: "set-style", name: "background" })]),
+    );
   });
 
   it("keeps configured theme and environment classes on the compatibility path", () => {

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Sparkline component.
+Summarize a numeric series as a compact trend that fits beside related data.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -73,10 +73,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Sparkline />
-```
-
-Props:
-
-```json
-{}
 ```

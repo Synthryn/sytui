@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Stack component.
+Arrange child surfaces along a chosen direction with a shared gap.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -62,10 +62,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Stack />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -175,7 +175,7 @@ class Reconciler:
 
     def __init__(self, session: Optional[Any] = None, session_id: Optional[int] = None) -> None:
         self._session = session
-        self._session_id = session_id or (session.session_id() if session is not None else 1)
+        self._session_id = session_id if session_id is not None else (session.session_id() if session is not None else 1)
         _positive_u64(self._session_id, "session id")
         self._records: Dict[str, _Record] = {}
         self._next_node = 1

@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const core = await import("@sytui/core");
+const nativeBackgroundTrace = await import("@sytui/core/_private/native-background-trace");
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
@@ -71,11 +72,33 @@ test("compiled core entrypoint exposes public host and renderer factories", () =
   }
 });
 
+test("private background trace shares identity with the compiled core entrypoint", () => {
+  const compiled = core.compileStyle({
+    className: "selected:bg-selection",
+    state: { selected: true },
+    environment: { noColor: true },
+  });
+  assert.equal(compiled.ok, true);
+  assert.equal(nativeBackgroundTrace.nativeBackgroundTraceFor(compiled.value), "selection");
+  assert.equal("nativeBackgroundTraceFor" in core, false);
+});
+
 test("compiled core entrypoint exposes arbitrary utility parsing", () => {
   assert.equal(typeof core.parseArbitraryUtility, "function");
   const parsed = core.parseArbitraryUtility("bg-[#0a141e]");
   assert.equal(parsed?.property, "background-color");
   assert.equal(parsed?.value.kind, "color");
+});
+
+test("arbitrary utility entrypoints reject non-string JavaScript input explicitly", () => {
+  for (const token of [null, {}, 1]) {
+    assert.throws(() => core.validateArbitraryUtility(token), {
+      code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    });
+    assert.throws(() => core.applyArbitraryUtility({}, token), {
+      code: "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    });
+  }
 });
 
 test("compiled core entrypoint does not expose the removed retained host", () => {

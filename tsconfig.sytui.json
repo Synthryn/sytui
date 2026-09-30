@@ -14,6 +14,9 @@
       "sytui/jsx-dev-runtime": ["./packages/sytui/src/jsx-dev-runtime.ts"],
       "@sytui/spec": ["./packages/sytui-spec/src/index.ts"],
       "@sytui/core": ["./packages/sytui-core/src/index.ts"],
+      "@sytui/core/_private/native-background-trace": [
+        "./packages/sytui-core/src/native-background-trace-private.ts"
+      ],
       "@sytui/controllers": ["./packages/sytui-controllers/src/index.ts"],
       "@sytui/jsx": ["./packages/sytui-jsx/src/index.ts"],
       "@sytui/jsx/*": ["./packages/sytui-jsx/src/*"],
@@ -33,6 +36,9 @@
       ],
       "@sytui/host-node/_private/native-cleanup-journal": [
         "./packages/sytui-host-node/src/native-cleanup-journal-private.ts"
+      ],
+      "@sytui/host-node/_private/native-cell-opacity-error": [
+        "./packages/sytui-host-node/src/native-cell-opacity-error-private.ts"
       ],
       "@sytui/testing": ["./packages/sytui-testing/src/index.ts"],
       "@sytui/extension-sdk": ["./packages/sytui-extension-sdk/src/index.ts"],

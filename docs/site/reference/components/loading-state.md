@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-LoadingState component.
+Keep the user informed while content is being fetched or prepared.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -60,12 +60,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <LoadingState message={"Loading"} />
-```
-
-Props:
-
-```json
-{
-  "message": "Loading"
-}
 ```

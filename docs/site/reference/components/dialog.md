@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Dialog component.
+Bring temporary content or a decision into focus above the current screen.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `overlays`
 
 ## Aliases
@@ -103,22 +103,4 @@ const dialogExample = [
     title="Build details"
   />,
 ];
-```
-
-Props:
-
-```json
-{
-  "className": "bg-surface border-border",
-  "closeCommandId": "dialog.close",
-  "controller": "DialogController",
-  "description": "Review the latest build before publishing.",
-  "label": "build details",
-  "partStyles": {
-    "content": {
-      "className": "p-1"
-    }
-  },
-  "title": "Build details"
-}
 ```

@@ -62,14 +62,22 @@ void test("links every component and publishes its metadata and examples", () =>
     for (const field of ["aliases", "props", "states", "parts", "examples"]) {
       assert.match(page, new RegExp(`^## ${field[0].toUpperCase()}${field.slice(1)}$`, "mu"));
     }
-    const propBlocks = [...page.matchAll(/```json\n([\s\S]*?)\n```/gu)];
     const sourceBlocks = [...page.matchAll(/```tsx\n([\s\S]*?)\n```/gu)];
-    assert.equal(propBlocks.length, component.examples.length, component.name);
     assert.equal(sourceBlocks.length, component.examples.length, component.name);
     component.examples.forEach((example, exampleIndex) => {
       assert.ok(sourceBlocks[exampleIndex]?.[1]?.includes(component.name), component.name);
-      assert.deepEqual(JSON.parse(propBlocks[exampleIndex]?.[1] ?? "null"), example.props);
+      assert.doesNotMatch(
+        example.source,
+        /(?:["']kind["']|\bkind)\s*:/u,
+        `${component.name}.${example.id}`,
+      );
+      assert.equal(
+        containsSerializedUIElement(example.props),
+        false,
+        `${component.name}.${example.id}`,
+      );
     });
+    assert.doesNotMatch(page, /```json\n/u, component.name);
   }
 });
 
@@ -221,7 +229,7 @@ void test("compiles every manifest example against its public component", () => 
         const fixture = join(scratch, `${slugFor(component.name)}-${slugFor(example.id)}.tsx`);
         writeFileSync(
           fixture,
-          `/** @jsxImportSource sytui */\nimport { ${component.name} } from "sytui/ui";\n\n${example.source}\n`,
+          `/** @jsxImportSource sytui */\nimport { ${[...new Set([component.name, "Text"])].join(", ")} } from "sytui/ui";\n\n${example.source}\n`,
           "utf8",
         );
         fixtures.push(fixture);
@@ -389,6 +397,16 @@ function exampleSourceProps(componentName, source) {
   };
   visit(parsed.program);
   return props;
+}
+
+function containsSerializedUIElement(value) {
+  if (Array.isArray(value)) return value.some(containsSerializedUIElement);
+  if (typeof value !== "object" || value === null) return false;
+  const keys = Object.keys(value);
+  return (
+    ["kind", "key", "props", "children"].every((key) => keys.includes(key)) ||
+    Object.values(value).some(containsSerializedUIElement)
+  );
 }
 
 function rehash({ description, example, name, names, states } = {}) {

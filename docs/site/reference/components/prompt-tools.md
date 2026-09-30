@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-PromptTools component.
+Bring prompt completion and history controls together beside a prompt editor.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -58,10 +58,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <PromptTools />
-```
-
-Props:
-
-```json
-{}
 ```

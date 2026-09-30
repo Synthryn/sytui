@@ -1,5 +1,6 @@
 import type { AuthorStyle } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
+import { setStyleBackground } from "./native-background-trace-private.ts";
 import { cloneGradient, cloneShadow } from "./style-rich.ts";
 import { clearLayoutApproximation } from "./style-utility-sizing.ts";
 import { cloneLength, validateAuthorStyle } from "./style-validation.ts";
@@ -65,7 +66,7 @@ function applyLayoutPadding(
 function applyPaintPatch(target: MutableStyle, paint: AuthorStyle["paint"] | undefined): void {
   if (paint === undefined) return;
   if (paint.foreground !== undefined) target.paint.foreground = paint.foreground;
-  if (paint.background !== undefined) target.paint.background = paint.background;
+  if (paint.background !== undefined) setStyleBackground(target, paint.background);
   if (paint.emphasis !== undefined) target.paint.emphasis = [...paint.emphasis];
   if (paint.border !== undefined) target.paint.border = paint.border;
   if (paint.borderWidth !== undefined) {

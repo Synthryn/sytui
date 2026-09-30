@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Spacer component.
+Use leftover layout space to push neighboring content apart.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -54,12 +54,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Spacer className="grow" />
-```
-
-Props:
-
-```json
-{
-  "className": "grow"
-}
 ```

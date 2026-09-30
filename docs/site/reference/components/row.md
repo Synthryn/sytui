@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Row component.
+Arrange child content horizontally with a consistent gap between items.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -61,10 +61,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Row />
-```
-
-Props:
-
-```json
-{}
 ```

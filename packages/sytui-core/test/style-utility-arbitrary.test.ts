@@ -7,7 +7,7 @@ import {
   parseArbitraryUtility,
   validateArbitraryUtility,
 } from "../src/style-utility-arbitrary.ts";
-import { compileStyle } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME } from "../src/style.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
 
 describe("arbitrary utility adapter", () => {
@@ -82,6 +82,115 @@ describe("arbitrary utility adapter", () => {
       value: { kind: "length", value: -2, unit: "c" },
     });
   });
+
+  it.each([
+    "!bg-[#00ff00]",
+    "bg-[#00ff00]!",
+    "hover:!bg-[#00ff00]",
+    "!hover:bg-[#00ff00]",
+    "hover:bg-[#00ff00]!",
+    "![background-color:#00ff00]",
+    "[background-color:#00ff00]!",
+    "hover:![background-color:#00ff00]",
+    "hover:[background-color:#00ff00]!",
+  ])("rejects arbitrary important modifier %s", (utility) => {
+    const classification = classifyArbitraryUtility(utility);
+    expect(classification).toMatchObject({
+      kind: "unsupported",
+      parsed: { important: true, property: "background-color" },
+      diagnostic: {
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        reason: "arbitrary important modifiers have no retained StyleIR cascade priority",
+      },
+    });
+  });
+
+  it("rejects important aliases before inactive variants or application mutation", () => {
+    const theme = {
+      ...DEFAULT_THEME,
+      id: "important-arbitrary-admission-test",
+      utilityAliases: { importantColor: "bg-[#00ff00]" },
+    };
+    const target = createMutableStyle();
+    target.paint.background = "red";
+
+    expect(() => applyArbitraryUtility(target, "![background-color:#00ff00]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(target.paint.background).toBe("red");
+    expect(
+      compileStyle({
+        theme,
+        utilities: "!hover:bg-[#00ff00]",
+        state: { hover: false },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+    expect(
+      compileStyle({
+        theme,
+        utilityGroups: ["bg-[#ff0000]", ["!hover:importantColor"]],
+        state: { hover: false },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
+  it("rejects important arbitrary text colors before the text-color passthrough", () => {
+    const target = createMutableStyle();
+    target.paint.foreground = "red";
+
+    expect(() => validateArbitraryUtility("!hover:text-[#00ff00]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => applyArbitraryUtility(target, "!hover:text-[#00ff00]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => validateArbitraryUtility("!hover:text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => applyArbitraryUtility(target, "!hover:text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => validateArbitraryUtility("hover:!text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => applyArbitraryUtility(target, "hover:!text-[red-500]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(
+      compileStyle({ utilities: "!hover:text-[red-500]", state: { hover: false } }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+    expect(target.paint.foreground).toBe("red");
+    expect(validateArbitraryUtility("hover:text-[#00ff00]")).toBe(false);
+    expect(applyArbitraryUtility(target, "hover:text-[#00ff00]")).toBe(false);
+    expect(target.paint.foreground).toBe("red");
+  });
+
+  it("leaves Tailwind text palette colors to their existing utility route", () => {
+    const target = createMutableStyle();
+
+    expect(validateArbitraryUtility("text-[red-500]")).toBe(false);
+    expect(applyArbitraryUtility(target, "text-[red-500]")).toBe(false);
+    expect(compileStyle({ utilities: "text-[red-500]" }).ok).toBe(true);
+  });
+
+  it.each(["text-[inherit]", "text-[black/50]"])(
+    "preserves the unsupported Tailwind text-color diagnostic for %s",
+    (utility) => {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    },
+  );
 
   it("parses arbitrary declarations and custom properties before classification", () => {
     expect(parseArbitraryUtility("[color:rebeccapurple]")).toMatchObject({

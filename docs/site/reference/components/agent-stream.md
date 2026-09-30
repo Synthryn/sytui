@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-AgentStream component.
+Follow an agent's ordered activity as entries arrive, with a status and tail-following view.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -71,10 +71,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <AgentStream />
-```
-
-Props:
-
-```json
-{}
 ```

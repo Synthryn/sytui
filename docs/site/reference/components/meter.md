@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Meter component.
+Show progress toward a known measurement such as storage use or a quota.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -65,13 +65,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Meter value={0.5} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "value": 0.5,
-  "columns": 80
-}
 ```

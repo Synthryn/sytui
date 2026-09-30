@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StatusBar component.
+Keep concise status information and common actions visible along an application edge.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -76,10 +76,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <StatusBar />
-```
-
-Props:
-
-```json
-{}
 ```

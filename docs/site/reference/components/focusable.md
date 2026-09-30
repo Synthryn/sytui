@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Focusable component.
+Make a content region a deliberate stop in keyboard focus and navigation.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -61,10 +61,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Focusable />
-```
-
-Props:
-
-```json
-{}
 ```

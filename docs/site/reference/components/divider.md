@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Divider component.
+Separate adjacent content with a horizontal or vertical rule.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -60,10 +60,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Divider />
-```
-
-Props:
-
-```json
-{}
 ```

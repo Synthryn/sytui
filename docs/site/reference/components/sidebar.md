@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Sidebar component.
+Keep secondary navigation alongside the main view, with an expandable width.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -62,10 +62,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Sidebar />
-```
-
-Props:
-
-```json
-{}
 ```

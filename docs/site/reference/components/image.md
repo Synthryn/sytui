@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Image component.
+Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -81,19 +81,6 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 <Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />
 ```
 
-Props:
-
-```json
-{
-  "alt": "Build preview",
-  "bounds": {
-    "columns": 8,
-    "rows": 3
-  },
-  "fallback": "No preview"
-}
-```
-
 ### Loading preview
 
 ```tsx
@@ -105,20 +92,6 @@ Props:
 />
 ```
 
-Props:
-
-```json
-{
-  "alt": "Build preview",
-  "bounds": {
-    "columns": 8,
-    "rows": 3
-  },
-  "loading": true,
-  "loadingLabel": "Loading preview..."
-}
-```
-
 ### Failed preview
 
 ```tsx
@@ -128,18 +101,4 @@ Props:
   error="decoder unavailable"
   errorLabel="Preview unavailable"
 />
-```
-
-Props:
-
-```json
-{
-  "alt": "Build preview",
-  "bounds": {
-    "columns": 8,
-    "rows": 3
-  },
-  "error": "decoder unavailable",
-  "errorLabel": "Preview unavailable"
-}
 ```

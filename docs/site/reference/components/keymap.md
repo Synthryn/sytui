@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Keymap component.
+Search and inspect the commands and key bindings available to the application.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -79,10 +79,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <Keymap />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-AsciiHeading component.
+Give a section a prominent text heading using terminal-safe block lettering.
 
-- **Catalogue revision:** `0.39`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -61,13 +61,4 @@ All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ```tsx
 <AsciiHeading text={"SyTUI"} columns={80} />
-```
-
-Props:
-
-```json
-{
-  "text": "SyTUI",
-  "columns": 80
-}
 ```
