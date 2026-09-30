@@ -602,12 +602,13 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
-  it("uses readable muted paint without losing focus cues across color profiles", () => {
+  it("uses profile-appropriate description and helper paint across color profiles", () => {
     const themeCases = [
       {
         theme: SHOWCASE_THEME,
         environment: undefined,
         mutedForeground: "ansi256:250",
+        helperForeground: "cyan",
         background: "black",
         helperBackground: "ansi256:56",
         colorDepth: "ansi256",
@@ -617,6 +618,7 @@ describe("SyTUI showcase consumer", () => {
         theme: SHOWCASE_LIGHT_THEME,
         environment: undefined,
         mutedForeground: "ansi256:244",
+        helperForeground: "blue",
         background: "bright-white",
         helperBackground: "ansi256:56",
         colorDepth: "ansi256",
@@ -626,6 +628,7 @@ describe("SyTUI showcase consumer", () => {
         theme: SHOWCASE_THEME,
         environment: { colorDepth: "truecolor" as const },
         mutedForeground: "ansi256:250",
+        helperForeground: "cyan",
         background: "black",
         helperBackground: "truecolor:432dd7",
         colorDepth: "truecolor",
@@ -635,6 +638,7 @@ describe("SyTUI showcase consumer", () => {
         theme: SHOWCASE_LIGHT_THEME,
         environment: { colorDepth: "truecolor" as const },
         mutedForeground: "ansi256:244",
+        helperForeground: "blue",
         background: "bright-white",
         helperBackground: "truecolor:432dd7",
         colorDepth: "truecolor",
@@ -644,6 +648,7 @@ describe("SyTUI showcase consumer", () => {
         theme: SHOWCASE_NO_COLOR_THEME,
         environment: { colorDepth: "monochrome" as const, noColor: true, ascii: true },
         mutedForeground: "default",
+        helperForeground: "default",
         background: "default",
         helperBackground: "default",
         colorDepth: "monochrome",
@@ -666,7 +671,7 @@ describe("SyTUI showcase consumer", () => {
           attributes: themeCase.attributes,
         });
         expect(effectiveStyleForText(renderer.frame, "rounded · border · hover")).toMatchObject({
-          foreground: themeCase.mutedForeground,
+          foreground: themeCase.helperForeground,
           background: themeCase.helperBackground,
         });
         expect(renderer.output.rendered.styleEnvironment.colorDepth).toBe(themeCase.colorDepth);
