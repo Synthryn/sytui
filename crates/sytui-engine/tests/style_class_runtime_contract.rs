@@ -37,6 +37,18 @@ fn batch(transaction: u64, operations: Vec<Mutation>) -> MutationBatch {
     MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations.collect()).expect("mutation batch")
 }
 
+fn color_context(color_depth: StyleColorDepth) -> StyleCacheContext {
+    let generation = 1;
+    let environment = StyleEnvironment::for_generation(
+        generation,
+        StyleCapabilityEvidence::new(StyleCapabilityTier::Cell, generation)
+            .with_color_depth(color_depth),
+        StyleRouteEvidence::new(StyleRouteKind::Local, generation),
+        StyleMotionEvidence::new(StyleMotionPreference::Standard, generation),
+    );
+    StyleCacheContext::new().with_environment(environment)
+}
+
 #[test]
 fn complete_class_lists_compile_in_rust_and_preserve_inline_precedence() {
     let root = handle(1);
@@ -129,6 +141,70 @@ fn built_in_class_colors_are_lowered_to_native_color_values() {
         node.styles().get("background"),
         Some(sytui_protocol::PropertyValue::Text(value)) if value.as_str().starts_with("truecolor:")
     ));
+}
+
+#[test]
+fn monochrome_classes_are_inactive_in_truecolor_then_active_in_monochrome() {
+    let root = handle(1);
+    let source = "bold mono:bg-default mono:justify-center";
+    let mut engine =
+        Engine::new().with_style_cache_context(color_context(StyleColorDepth::TrueColor));
+    engine
+        .apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text(source) },
+            ],
+        ))
+        .expect("known non-matching monochrome classes stay inactive in truecolor");
+
+    let truecolor = engine.node(root).expect("truecolor root snapshot");
+    assert!(!truecolor.styles().contains_key("background"));
+    assert_eq!(
+        truecolor.styles().get("emphasis"),
+        Some(&sytui_protocol::PropertyValue::Text(text("bold"))),
+    );
+
+    engine.set_style_cache_context(color_context(StyleColorDepth::Monochrome));
+    engine
+        .apply_batch(&batch(
+            2,
+            vec![Mutation::SetStyleClasses { handle: root, source: text(source) }],
+        ))
+        .expect("monochrome classes apply after the color-depth transition");
+
+    let monochrome = engine.node(root).expect("monochrome root snapshot");
+    assert_eq!(
+        monochrome.styles().get("background"),
+        Some(&sytui_protocol::PropertyValue::Text(text("truecolor:000000"))),
+    );
+    assert_eq!(
+        monochrome.styles().get("emphasis"),
+        Some(&sytui_protocol::PropertyValue::Text(text("bold"))),
+    );
+    assert_eq!(
+        monochrome.styles().get("justify"),
+        Some(&sytui_protocol::PropertyValue::Text(text("center"))),
+    );
+}
+
+#[test]
+fn unknown_monochrome_class_leaves_are_rejected_atomically() {
+    for source in ["mono:not-a-real-utility", "unknown:bg-default"] {
+        let root = handle(1);
+        let mut engine =
+            Engine::new().with_style_cache_context(color_context(StyleColorDepth::Monochrome));
+        let result = engine.apply_batch(&batch(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::SetStyleClasses { handle: root, source: text(source) },
+            ],
+        ));
+        assert!(result.is_err(), "invalid class source unexpectedly applied: {source:?}");
+        assert!(engine.node(root).is_err(), "partial class state published for {source:?}");
+    }
 }
 
 #[test]
