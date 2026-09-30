@@ -37,6 +37,7 @@ import {
   type MatchedStylesheetRuleInput,
   type StylesheetSource,
 } from "./style-cascade-integration.ts";
+import { cssWideKeyword } from "./style-cascade.ts";
 import {
   toDeclaredStyle,
   type StyleGlyphProfile,
@@ -768,10 +769,31 @@ function finalizeBackgroundDeclaration(
   const beforeCascade = target.backgroundDeclaration;
   const cascade = applyStyleCompileCascade(target, input);
   const background = cascade.get("background-color");
-  if (background?.origin === "utility" && background.selector === undefined) {
-    target.backgroundDeclaration = beforeCascade;
+  const utilityWinner =
+    background?.origin === "utility" && background.selector === undefined && !background.important;
+  if (utilityWinner) return beforeCascade;
+  const inheritedWinner =
+    (beforeCascade === "inherit" &&
+      background?.origin === "inline" &&
+      background.layer === "inline" &&
+      background.selector === undefined &&
+      !background.important &&
+      !Object.hasOwn(background, "rawValue")) ||
+    (background !== undefined &&
+      "rawValue" in background &&
+      cssWideKeyword(background.rawValue) === "inherit");
+  if (inheritedWinner) return "inherit";
+  const cssWinner =
+    background?.important === true ||
+    background?.selector !== undefined ||
+    (background !== undefined && "rawValue" in background);
+  if (cssWinner) {
+    const resolved = target.paint.background;
+    return isSupportedTerminalColor(resolved)
+      ? lowerTerminalColor(resolved, "truecolor")
+      : resolved;
   }
-  return input.style?.paint?.background === "inherit" ? "inherit" : target.backgroundDeclaration;
+  return target.backgroundDeclaration;
 }
 
 function createStyleState(input: Partial<StyleState> | undefined): StyleState {

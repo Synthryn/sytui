@@ -1,5 +1,7 @@
 import { describe, expect, it } from "vitest";
 
+import { parseCssStylesheet, type CssStyleRule } from "@sytui/spec";
+
 import {
   DEFAULT_THEME,
   StyleCompiler,
@@ -7,6 +9,7 @@ import {
   type StyleCompilation,
   type StyleTheme,
 } from "../src/style.ts";
+import { resolveStyleCascadeIntegration } from "../src/style-cascade-integration.ts";
 import { nativeBackgroundTraceFor } from "../src/native-background-trace-private.ts";
 
 function requireCompilation(result: ReturnType<typeof compileStyle>): StyleCompilation {
@@ -18,6 +21,14 @@ function trace(compilation: StyleCompilation): string | null {
   const value = nativeBackgroundTraceFor(compilation);
   if (value === undefined) throw new Error("compiler background trace is missing");
   return value;
+}
+
+function requireCssRule(source: string): CssStyleRule {
+  const stylesheet = parseCssStylesheet(source);
+  if (!stylesheet.ok) throw new Error(stylesheet.error.message);
+  const rule = stylesheet.value.rules[0];
+  if (rule?.kind !== "style-rule") throw new Error("CSS background rule is missing");
+  return rule;
 }
 
 describe("effective native background compiler trace", () => {
@@ -91,6 +102,70 @@ describe("effective native background compiler trace", () => {
         ),
       ),
     ).toBe("transparent");
+  });
+
+  it("tracks a winning CSS background over typed inherit before NO_COLOR lowering", () => {
+    const input = {
+      style: { paint: { background: "inherit" } },
+      inlineCss: "background-color: #ff0000 !important",
+    } as const;
+    const winner = resolveStyleCascadeIntegration(input).get("background-color");
+
+    expect(winner).toMatchObject({
+      important: true,
+      layer: "inline",
+      origin: "inline",
+      rawProperty: "background-color",
+    });
+    expect(winner).toHaveProperty("rawValue");
+
+    const truecolor = requireCompilation(
+      compileStyle({ ...input, environment: { colorDepth: "truecolor" } }),
+    );
+    const noColor = requireCompilation(compileStyle({ ...input, environment: { noColor: true } }));
+    const inherited = requireCompilation(
+      compileStyle({ style: { paint: { background: "inherit" } }, environment: { noColor: true } }),
+    );
+    const inheritedCss = requireCompilation(
+      compileStyle({
+        style: { paint: { background: "truecolor:00ff00" } },
+        inlineCss: "background-color: inherit",
+        environment: { noColor: true },
+      }),
+    );
+
+    expect(truecolor.style.paint.background).toBe("truecolor:ff0000");
+    expect(noColor.style.paint.background).toBe("default");
+    expect(trace(truecolor)).toBe("truecolor:ff0000");
+    expect(trace(noColor)).toBe("truecolor:ff0000");
+    expect(trace(inherited)).toBe("inherit");
+    expect(trace(inheritedCss)).toBe("inherit");
+  });
+
+  it("keeps a matching important utility-layer CSS winner over typed inherit", () => {
+    const rule = requireCssRule(".card { background-color: #00ff00 !important; }");
+    const input = {
+      style: { paint: { background: "inherit" } },
+      matchedStylesheetRules: [{ rule, origin: "utility", layer: "utility" }],
+    } as const;
+    const winner = resolveStyleCascadeIntegration(input).get("background-color");
+
+    expect(winner).toMatchObject({
+      important: true,
+      layer: "utility",
+      origin: "utility",
+      selector: ".card",
+    });
+
+    const truecolor = requireCompilation(
+      compileStyle({ ...input, environment: { colorDepth: "truecolor" } }),
+    );
+    const noColor = requireCompilation(compileStyle({ ...input, environment: { noColor: true } }));
+
+    expect(truecolor.style.paint.background).toBe("truecolor:00ff00");
+    expect(noColor.style.paint.background).toBe("default");
+    expect(trace(truecolor)).toBe("truecolor:00ff00");
+    expect(trace(noColor)).toBe("truecolor:00ff00");
   });
 
   it("tracks effective recipe base, compound, and duplicate-name writes", () => {
