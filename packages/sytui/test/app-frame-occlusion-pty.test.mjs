@@ -51,16 +51,14 @@ for (const profile of [
     noColor: false,
     colorDepth: "truecolor",
     cellBackground: "truecolor:121722",
-    backgroundSequence: "\u001b[48;2;",
-    hasBackgroundColor: true,
+    physicalBackground: "truecolor:18,23,34",
   },
   {
     name: "NO_COLOR",
     noColor: true,
     colorDepth: "monochrome",
     cellBackground: "default",
-    backgroundSequence: "\u001b[48;",
-    hasBackgroundColor: false,
+    physicalBackground: "default",
   },
 ]) {
   test(
@@ -117,9 +115,13 @@ for (const profile of [
       assert.match(visibleScreen, /Overview|Services/u);
       assert.match(openReceipt.app.open.nativeFrame.text, /Overview|Services/u);
       assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
-      assert.equal(
-        capture.openRawPrefix.includes(profile.backgroundSequence),
-        profile.hasBackgroundColor,
+      const targetPaint = physicalPaintAtAddressedCell(capture.openRawPrefix, TARGET);
+      assert.ok(targetPaint !== null, "physical output did not paint the overlay target");
+      assert.equal(targetPaint.background, profile.physicalBackground);
+      assert.equal(targetPaint.character, capture.openScreen[TARGET.row]?.[TARGET.column]);
+      assert.ok(
+        targetPaint.writes >= 2,
+        "the final overlay target was not painted after the underlay",
       );
 
       for (const mode of ["?1002", "?1006"]) {
@@ -442,6 +444,114 @@ function findSummaryError(value, code) {
     if (found !== null) return found;
   }
   return null;
+}
+
+function physicalPaintAtAddressedCell(transcript, target) {
+  if (transcript.length > MAX_TRANSCRIPT_LENGTH) return null;
+  let background = "default";
+  let targetAddressed = false;
+  let targetPaint = null;
+  let targetWrites = 0;
+  for (let index = 0; index < transcript.length;) {
+    if (transcript[index] === "\u001b") {
+      const next = transcript[index + 1];
+      if (next === "[") {
+        let end = index + 2;
+        while (end < transcript.length) {
+          const code = transcript.charCodeAt(end);
+          if (code >= 0x40 && code <= 0x7e) break;
+          end += 1;
+        }
+        if (end >= transcript.length) break;
+        const body = transcript.slice(index + 2, end);
+        const final = transcript[end];
+        if (final === "m") {
+          background = backgroundFromSgr(body, background);
+        } else if (final === "H" || final === "f") {
+          const [row = "1", column = "1"] = body.split(";");
+          targetAddressed =
+            Number.parseInt(row, 10) - 1 === target.row &&
+            Number.parseInt(column, 10) - 1 === target.column;
+        } else {
+          targetAddressed = false;
+        }
+        index = end + 1;
+        continue;
+      }
+      if (next === "]" || next === "P" || next === "^") {
+        index = consumeStringControl(transcript, index + 2);
+        continue;
+      }
+      index += Math.min(2, transcript.length - index);
+      continue;
+    }
+
+    const codePoint = transcript.codePointAt(index);
+    if (codePoint === undefined) break;
+    const character = String.fromCodePoint(codePoint);
+    if (codePoint >= 0x20 && codePoint !== 0x7f) {
+      if (targetAddressed) {
+        targetPaint = { background, character };
+        targetWrites += 1;
+      }
+      targetAddressed = false;
+    } else {
+      targetAddressed = false;
+    }
+    index += character.length;
+  }
+  return targetPaint === null ? null : { ...targetPaint, writes: targetWrites };
+}
+
+function backgroundFromSgr(parameters, current) {
+  const values =
+    parameters.length === 0
+      ? [0]
+      : parameters.split(";").map((value) => (value.length === 0 ? 0 : Number(value)));
+  let background = current;
+  for (let index = 0; index < values.length; index += 1) {
+    const selector = values[index];
+    if (selector === 0 || selector === 49) {
+      background = "default";
+    } else if (selector === 48 || selector === 38) {
+      const mode = values[index + 1];
+      if (mode === 2) {
+        const channels = values.slice(index + 2, index + 5);
+        if (selector === 48) {
+          background =
+            channels.length === 3 && channels.every((channel) => channel >= 0 && channel <= 255)
+              ? `truecolor:${channels.join(",")}`
+              : "unsupported";
+        }
+        index += 4;
+      } else if (mode === 5) {
+        const color = values[index + 2];
+        if (selector === 48) {
+          background =
+            color !== undefined && color >= 0 && color <= 255 ? `ansi256:${color}` : "unsupported";
+        }
+        index += 2;
+      } else if (selector === 48) {
+        background = "unsupported";
+        if (mode !== undefined) index += 1;
+      }
+    } else if (selector !== undefined && selector >= 40 && selector <= 47) {
+      background = `ansi16:${selector - 40}`;
+    } else if (selector !== undefined && selector >= 100 && selector <= 107) {
+      background = `ansi16:${selector - 100 + 8}`;
+    }
+  }
+  return background;
+}
+
+function consumeStringControl(transcript, index) {
+  let cursor = index;
+  while (cursor < transcript.length) {
+    if (transcript[cursor] === "\u0007") return cursor + 1;
+    if (transcript[cursor] === "\u001b" && transcript[cursor + 1] === "\\") return cursor + 2;
+    cursor += 1;
+  }
+  return transcript.length;
 }
 
 function saveEvidence(capture, profileName) {
