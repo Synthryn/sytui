@@ -81,13 +81,7 @@ try {
     const capabilitySnapshot = app.capabilities.snapshot;
     const nativeTerminalObservation = session.terminalObservation?.call(session) ?? null;
     const appInitial = appliedCommit(session);
-    beforeUpdateAppliedCommit = {
-      transaction: appInitial.transaction,
-      sceneRevision: appInitial.sceneRevision,
-      rootEpoch: appInitial.rootEpoch,
-      columns: appInitial.columns,
-      rows: appInitial.rows,
-    };
+    beforeUpdateAppliedCommit = compactAppliedCommit(appInitial, TARGET);
     const routeBinding = {
       capabilityRoute: capabilitySnapshot.route,
       capabilityRouteGeneration: capabilitySnapshot.routeGeneration,

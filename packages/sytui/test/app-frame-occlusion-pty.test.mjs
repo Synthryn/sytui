@@ -150,6 +150,7 @@ test(
 
 function assertTruecolorConditionalBackgroundRejected(capture) {
   const rejection = capture.rejectedReceipt;
+  saveEvidence(capture, "conditional-truecolor-rejected");
   assert.equal(capture.exitCode, 0);
   assert.equal(capture.signal, 0);
   assert.equal(capture.openReceipt, null);
@@ -158,6 +159,10 @@ function assertTruecolorConditionalBackgroundRejected(capture) {
   assert.equal(rejection.operation, "app.whenIdle");
   assert.equal(rejection.preflight.ok, false);
   assert.equal(rejection.preflight.error.code, "SYTUI_SCHEMA_VALIDATION_FAILED");
+  assert.deepEqual(rejection.preflight.error.expected, ["a bounded terminal primitive tree"]);
+  assert.deepEqual(rejection.preflight.error.received, [
+    "style className received mono: color-depth capability does not match; expected a runtime-supported style variant; remove the unsupported variant or provide its runtime evidence",
+  ]);
   assert.equal(rejection.error.code, "SYTUI_APP_RENDER_FAILURE");
   assert.equal(rejection.sourceState.open, true);
   assert.equal(rejection.beforeUpdateAppliedCommit.transaction, "1");
@@ -169,17 +174,20 @@ function assertTruecolorConditionalBackgroundRejected(capture) {
     rejection.appliedCommit.sceneRevision,
     rejection.beforeUpdateAppliedCommit.sceneRevision,
   );
+  assert.equal(rejection.beforeUpdateAppliedCommit.nativeFrame.rowText.startsWith(SENTINEL), true);
   assert.equal(rejection.nativeDiagnostics.lastFrameRevision, "1");
   assert.equal(rejection.appSnapshot.framesWritten, 1);
   assert.equal(capture.openScreen, null);
-  assert.equal(capture.rawTranscript.includes(SENTINEL), true);
+  assert.ok(
+    capture.rawTranscript.includes("\u001b["),
+    "the initial physical frame was not observed",
+  );
   assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
   assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
   for (const mode of ["?1002", "?1006"]) {
     assert.ok(capture.rawTranscript.includes(`\u001b[${mode}h`));
     assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`));
   }
-  saveEvidence(capture, "conditional-truecolor-rejected");
 }
 
 function assertNoColorConditionalBackground(capture) {
