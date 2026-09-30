@@ -40,6 +40,20 @@ const VISUAL_VIEWPORTS = Object.freeze([
   Object.freeze({ columns: 20, rows: 16 }),
 ]);
 
+function effectiveStyleForText(frame: Parameters<typeof captureFrameText>[0], text: string) {
+  const lines = captureFrameText(frame).split("\n");
+  const row = lines.findIndex((line) => line.includes(text));
+  if (row < 0) throw new Error(`showcase frame is missing ${text}`);
+  const line = lines[row];
+  if (line === undefined) throw new Error(`showcase frame row ${row} is missing`);
+  const startColumn = line.indexOf(text);
+  const span = frame.spans.find((entry) => entry.row === row && entry.startColumn === startColumn);
+  if (span === undefined) throw new Error(`showcase frame has no cell for ${text}`);
+  const style = frame.styles.find((entry) => entry.id === span.styleId);
+  if (style === undefined) throw new Error(`showcase frame has no style for ${text}`);
+  return style;
+}
+
 describe("SyTUI showcase consumer", () => {
   it("uses only the public runtime roots", () => {
     expect(manifestFile.publicImports).toEqual(["@sytui/testing", "sytui", "sytui/ui"]);
@@ -581,6 +595,82 @@ describe("SyTUI showcase consumer", () => {
         expect(renderer.output.rendered.theme.colorDepth).toBe(themeCase.theme.colorDepth);
         expect(renderer.output.rendered.styleEnvironment.noColor).toBe(themeCase.noColor);
         expect(captureFrameText(renderer.frame)).toContain("no-color");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
+  it("uses readable muted paint without losing focus cues across color profiles", () => {
+    const themeCases = [
+      {
+        theme: SHOWCASE_THEME,
+        environment: undefined,
+        mutedForeground: "ansi256:250",
+        background: "black",
+        helperBackground: "ansi256:56",
+        colorDepth: "ansi256",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_LIGHT_THEME,
+        environment: undefined,
+        mutedForeground: "ansi256:244",
+        background: "bright-white",
+        helperBackground: "ansi256:56",
+        colorDepth: "ansi256",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_THEME,
+        environment: { colorDepth: "truecolor" as const },
+        mutedForeground: "ansi256:250",
+        background: "black",
+        helperBackground: "truecolor:432dd7",
+        colorDepth: "truecolor",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_LIGHT_THEME,
+        environment: { colorDepth: "truecolor" as const },
+        mutedForeground: "ansi256:244",
+        background: "bright-white",
+        helperBackground: "truecolor:432dd7",
+        colorDepth: "truecolor",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_NO_COLOR_THEME,
+        environment: { colorDepth: "monochrome" as const, noColor: true, ascii: true },
+        mutedForeground: "default",
+        background: "default",
+        helperBackground: "default",
+        colorDepth: "monochrome",
+        attributes: ["dim", "inverse"],
+      },
+    ];
+
+    for (const themeCase of themeCases) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport: { columns: 80, rows: 32 },
+        actions: model.actions,
+        styleEnvironment: themeCase.environment,
+        theme: themeCase.theme,
+      });
+      try {
+        expect(effectiveStyleForText(renderer.frame, "renderer and contracts")).toMatchObject({
+          foreground: themeCase.mutedForeground,
+          background: themeCase.background,
+          attributes: themeCase.attributes,
+        });
+        expect(effectiveStyleForText(renderer.frame, "rounded · border · hover")).toMatchObject({
+          foreground: themeCase.mutedForeground,
+          background: themeCase.helperBackground,
+        });
+        expect(renderer.output.rendered.styleEnvironment.colorDepth).toBe(themeCase.colorDepth);
+        expect(effectiveStyleForText(renderer.frame, "overview").attributes).toContain("inverse");
       } finally {
         expect(renderer.dispose().ok).toBe(true);
         model.dispose();
