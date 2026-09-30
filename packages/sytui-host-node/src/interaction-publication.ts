@@ -21,6 +21,7 @@ export function applyArtifactRegistries(
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
+    const previousModalScopeIds = registries.focus.state.modalScopeIds;
     const enabled = new Set(
       artifacts.targets
         .filter((target) => target.visible && target.focusable && !target.disabled)
@@ -49,7 +50,17 @@ export function applyArtifactRegistries(
     }
     const hits = registries.hitTester.replace(artifacts.hitRegions);
     if (!hits.ok) return hits;
-    const focus = reconcileFocus(registries, artifacts, previousFocusedNodeId, enabled);
+    const modalScopeIds = registries.focus.state.modalScopeIds;
+    const modalStackChanged =
+      previousModalScopeIds.length !== modalScopeIds.length ||
+      previousModalScopeIds.some((scopeId, index) => scopeId !== modalScopeIds[index]);
+    const focus = reconcileFocus(
+      registries,
+      artifacts,
+      previousFocusedNodeId,
+      enabled,
+      modalStackChanged,
+    );
     if (!focus.ok) return focus;
     return success(true);
   } catch (cause: unknown) {
@@ -70,6 +81,7 @@ function reconcileFocus(
   artifacts: InputInteractionArtifactSnapshot,
   previousFocusedNodeId: bigint | null,
   enabled: ReadonlySet<string>,
+  modalStackChanged: boolean,
 ): InteractionResult<boolean> {
   const activeScope = artifacts.focusScopes.find(
     (scope) => scope.id === registries.focus.state.activeScopeId,
@@ -95,7 +107,8 @@ function reconcileFocus(
     previousTarget.visible &&
     !previousTarget.disabled &&
     !previousTarget.focusable;
-  if ((previousValid && currentValid) || retainedRovingFocus) return success(true);
+  if ((previousValid || modalStackChanged) && currentValid) return success(true);
+  if (retainedRovingFocus) return success(true);
   const candidate =
     artifacts.focusOrder.find(
       (nodeId) =>
