@@ -143,12 +143,15 @@ export function createTerminalModel(columns, rows, observer) {
     const privateMode = body.startsWith("?");
     const parameterText = privateMode ? body.slice(1) : body;
     const parameters = parameterText.length === 0 ? [] : parameterText.split(";");
-    const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
     if (final === "m") {
-      applySgr(values.length === 0 ? [0] : values);
-      observer?.onSgr?.(Object.freeze(values.length === 0 ? [0] : [...values]));
+      if (privateMode) throw new Error("unsupported terminal model private SGR");
+      const values = parameters.map(parseSgrParameter);
+      const sgrValues = values.length === 0 ? [0] : values;
+      applySgr(sgrValues);
+      observer?.onSgr?.(Object.freeze([...sgrValues]));
       return;
     }
+    const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
     if (final === "h" || final === "l") {
       if (privateMode && values.some((value) => value === 47 || value === 1047 || value === 1049)) {
         if (final === "h") {
@@ -300,49 +303,61 @@ export function createTerminalModel(columns, rows, observer) {
   }
 
   function applySgr(values) {
+    const next = { ...paint };
     for (let index = 0; index < values.length; index += 1) {
       const value = values[index];
-      if (value === undefined) continue;
+      if (value === undefined) throw new Error("malformed terminal model SGR parameters");
       if (value === 0) {
-        paint.foreground = "default";
-        paint.background = "default";
-        paint.bold = false;
-        paint.dim = false;
-        paint.italic = false;
-        paint.underline = false;
-        paint.inverse = false;
-      } else if (value === 1) paint.bold = true;
-      else if (value === 2) paint.dim = true;
-      else if (value === 3) paint.italic = true;
-      else if (value === 4) paint.underline = true;
-      else if (value === 7) paint.inverse = true;
+        next.foreground = "default";
+        next.background = "default";
+        next.bold = false;
+        next.dim = false;
+        next.italic = false;
+        next.underline = false;
+        next.inverse = false;
+      } else if (value === 1) next.bold = true;
+      else if (value === 2) next.dim = true;
+      else if (value === 3) next.italic = true;
+      else if (value === 4) next.underline = true;
+      else if (value === 7) next.inverse = true;
       else if (value === 22) {
-        paint.bold = false;
-        paint.dim = false;
-      } else if (value === 23) paint.italic = false;
-      else if (value === 24) paint.underline = false;
-      else if (value === 27) paint.inverse = false;
-      else if (value === 39) paint.foreground = "default";
-      else if (value === 49) paint.background = "default";
-      else if (value >= 30 && value <= 37) paint.foreground = ansiColor(value - 30);
-      else if (value >= 40 && value <= 47) paint.background = ansiColor(value - 40);
-      else if (value >= 90 && value <= 97) paint.foreground = ansiColor(value - 90 + 8);
-      else if (value >= 100 && value <= 107) paint.background = ansiColor(value - 100 + 8);
+        next.bold = false;
+        next.dim = false;
+      } else if (value === 23) next.italic = false;
+      else if (value === 24) next.underline = false;
+      else if (value === 27) next.inverse = false;
+      else if (value === 39) next.foreground = "default";
+      else if (value === 49) next.background = "default";
+      else if (value >= 30 && value <= 37) next.foreground = ansiColor(value - 30);
+      else if (value >= 40 && value <= 47) next.background = ansiColor(value - 40);
+      else if (value >= 90 && value <= 97) next.foreground = ansiColor(value - 90 + 8);
+      else if (value >= 100 && value <= 107) next.background = ansiColor(value - 100 + 8);
       else if (value === 38 || value === 48) {
         const mode = values[index + 1];
-        const color =
-          mode === 5
-            ? ansiColor(values[index + 2])
-            : mode === 2
-              ? ansiTruecolor(values[index + 2], values[index + 3], values[index + 4])
-              : undefined;
-        if (color !== undefined) {
-          if (value === 38) paint.foreground = color;
-          else paint.background = color;
-          index += mode === 5 ? 2 : 4;
+        if (mode === 5) {
+          const color = ansiColor(values[index + 2]);
+          if (color === undefined) {
+            throw new Error("malformed terminal model SGR indexed color");
+          }
+          if (value === 38) next.foreground = color;
+          else next.background = color;
+          index += 2;
+          continue;
         }
+        if (mode === 2) {
+          const color = ansiTruecolor(values[index + 2], values[index + 3], values[index + 4]);
+          if (color === undefined) throw new Error("malformed terminal model SGR truecolor");
+          if (value === 38) next.foreground = color;
+          else next.background = color;
+          index += 4;
+          continue;
+        }
+        throw new Error(`unsupported terminal model SGR color mode: ${String(mode)}`);
+      } else {
+        throw new Error(`unsupported terminal model SGR parameter: ${value}`);
       }
     }
+    Object.assign(paint, next);
   }
 
   return {
@@ -391,6 +406,13 @@ export function countScreenErases(value) {
   const text = typeof value === "string" ? value : TEXT_DECODER.decode(value);
   const escape = String.fromCodePoint(0x1b);
   return [...text.matchAll(new RegExp(`${escape}\\[(?:\\?[^m]*?)?[23]J`, "gu"))].length;
+}
+
+function parseSgrParameter(parameter) {
+  if (!/^\d*$/u.test(parameter)) throw new Error("malformed terminal model SGR parameter");
+  const value = Number(parameter || "0");
+  if (!Number.isSafeInteger(value)) throw new Error("malformed terminal model SGR parameter");
+  return value;
 }
 
 function ansiColor(index) {

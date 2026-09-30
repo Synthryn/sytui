@@ -417,6 +417,27 @@ describe("SyTUI showcase consumer", () => {
     ).toBe(true);
   });
 
+  it("rejects unsupported and malformed SGR instead of dropping terminal paint", () => {
+    const visible = createTerminalModel(1, 1);
+    visible.replay("\u001b[36;100;1mX");
+    expect(visible.snapshot()).toEqual(["X"]);
+
+    const concealed = createTerminalModel(1, 1);
+    expect(() => concealed.replay("\u001b[36;100;1;8mX")).toThrow(
+      /unsupported terminal model SGR parameter: 8/u,
+    );
+    expect(concealed.snapshot()).toEqual([" "]);
+    expect(() => createTerminalModel(1, 1).replay("\u001b[38;5;999mX")).toThrow(
+      /malformed terminal model SGR indexed color/u,
+    );
+    expect(() => createTerminalModel(1, 1).replay("\u001b[38;5mX")).toThrow(
+      /malformed terminal model SGR indexed color/u,
+    );
+    expect(() => createTerminalModel(1, 1).replay("\u001b[36;?mX")).toThrow(
+      /malformed terminal model SGR parameter/u,
+    );
+  });
+
   it("shares command actions between pointer and keyboard routes", async () => {
     const pointerModel = createShowcaseModel();
     const pointerRenderer = testRender(pointerModel.source, {

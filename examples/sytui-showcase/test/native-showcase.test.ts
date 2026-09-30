@@ -173,6 +173,22 @@ describe("SyTUI showcase native facade", () => {
     }
   });
 
+  it("checks visible terminal paint on blank cells without asserting unused ink", () => {
+    const expected = DEFAULT_PAINT_STYLE;
+    const validBlank = observeTerminalCell("\u001b[1;38;5;1m ");
+    expectTerminalCellPaintMatchesFrame(expected, validBlank.style, " ", "blank ink");
+
+    const inverseBlank = observeTerminalCell("\u001b[38;5;1;49;7m ");
+    expect(() =>
+      expectTerminalCellPaintMatchesFrame(expected, inverseBlank.style, " ", "inverse blank"),
+    ).toThrow(/expected/u);
+
+    const underlinedBlank = observeTerminalCell("\u001b[38;5;1;49;4m ");
+    expect(() =>
+      expectTerminalCellPaintMatchesFrame(expected, underlinedBlank.style, " ", "underlined blank"),
+    ).toThrow(/expected/u);
+  });
+
   it("writes only the corrected frame for one overlay transition", async () => {
     const output = new CaptureOutput();
     const showcase = createShowcaseApp({
@@ -366,6 +382,13 @@ function captureTerminalPaint(output: Uint8Array): {
   return { rows: terminal.snapshot(), cells };
 }
 
+function observeTerminalCell(value: string): TerminalModelCellObservation {
+  let observation: TerminalModelCellObservation | undefined;
+  createTerminalModel(1, 1, { onCell: (cell) => (observation = cell) }).replay(value);
+  if (observation === undefined) throw new Error("terminal model did not observe a written cell");
+  return observation;
+}
+
 function assertTerminalPaintMatchesFrame(
   frame: ShowcaseComponentFrame,
   nativeFrame: ShowcaseNativeFrame,
@@ -379,14 +402,6 @@ function assertTerminalPaintMatchesFrame(
   expect(actualRows).toEqual(expectedRows);
 
   const expectedStyles = frameCellStyles(frame);
-  const actualPaint: Array<{
-    readonly row: number;
-    readonly column: number;
-    readonly background: string;
-    readonly foreground: string | null;
-    readonly attributes: TerminalModelPaintStyle["attributes"] | null;
-  }> = [];
-  const expectedPaint: typeof actualPaint = [];
   for (let index = 0; index < frame.cells.length; index += 1) {
     const row = Math.floor(index / frame.columns);
     const column = index % frame.columns;
@@ -396,23 +411,53 @@ function assertTerminalPaintMatchesFrame(
       throw new Error(`component frame cell ${row}:${column} is missing`);
     }
     const actualStyle = actualCells[row]?.[column]?.style ?? DEFAULT_PAINT_STYLE;
-    const visible = expectedCharacter !== " ";
-    actualPaint.push({
-      row,
-      column,
-      background: canonicalColor(actualStyle.background),
-      foreground: visible ? canonicalColor(actualStyle.foreground) : null,
-      attributes: visible ? actualStyle.attributes : null,
-    });
-    expectedPaint.push({
-      row,
-      column,
-      background: canonicalColor(expectedStyle.background),
-      foreground: visible ? canonicalColor(expectedStyle.foreground) : null,
-      attributes: visible ? expectedStyle.attributes : null,
-    });
+    expectTerminalCellPaintMatchesFrame(
+      expectedStyle,
+      actualStyle,
+      expectedCharacter,
+      `${row}:${column}`,
+    );
   }
-  expect(actualPaint).toEqual(expectedPaint);
+}
+
+function expectTerminalCellPaintMatchesFrame(
+  expectedStyle: TerminalModelPaintStyle,
+  actualStyle: TerminalModelPaintStyle,
+  character: string,
+  location: string,
+): void {
+  expect(terminalCellPaint(actualStyle, character), `paint at ${location}`).toEqual(
+    terminalCellPaint(expectedStyle, character),
+  );
+}
+
+function terminalCellPaint(
+  style: TerminalModelPaintStyle,
+  character: string,
+): Readonly<{
+  readonly background: string;
+  readonly foreground: string | null;
+  readonly attributes: TerminalModelPaintStyle["attributes"] | null;
+}> {
+  const visible = character !== " ";
+  const inverse = style.attributes.includes("inverse");
+  const underline = style.attributes.includes("underline");
+  const relevantBlankPaint = inverse || underline;
+  return {
+    background: canonicalColor(inverse ? style.foreground : style.background),
+    foreground:
+      visible || underline ? canonicalColor(inverse ? style.background : style.foreground) : null,
+    attributes:
+      visible || relevantBlankPaint
+        ? style.attributes.filter(
+            (attribute) =>
+              visible ||
+              attribute === "inverse" ||
+              attribute === "underline" ||
+              (inverse && (attribute === "bold" || attribute === "dim")),
+          )
+        : null,
+  };
 }
 
 function frameCellStyles(
