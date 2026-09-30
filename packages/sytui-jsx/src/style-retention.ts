@@ -144,8 +144,19 @@ export class StyleRetention {
   ): ReadonlyMap<string, SlicePropertyValue> {
     const resolved = this.resolve(element, state, includeClassName);
     const authored = authoredStyleKeys(element, includeClassName);
+    const className = includeClassName ? element.props.className : undefined;
+    const classNameCompilesNatively = typeof className === "string" && className.length > 0;
+    const preserveDefaultBackground = hasStyleBackgroundAuthoring(element.props.style);
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
+      if (
+        classNameCompilesNatively &&
+        !preserveDefaultBackground &&
+        name === "background" &&
+        isNativeDefaultStyle(name, value)
+      ) {
+        continue;
+      }
       if (!isNativeDefaultStyle(name, value) || authored.all || authored.keys.has(name)) {
         compact.set(name, value);
       }
@@ -253,6 +264,19 @@ function authoredBorderWidth(sourceStyle: UIPropValue | undefined): boolean {
       "borderBottomWidth",
       "borderLeftWidth",
     ].some((name) => paint[name] !== undefined)
+  );
+}
+
+function hasStyleBackgroundAuthoring(value: UIPropValue | undefined): boolean {
+  const style = propertyRecord(value);
+  if (style === null) return false;
+  const paint = propertyRecord(style.paint);
+  return (
+    paint?.background !== undefined ||
+    style.utilities !== undefined ||
+    style.recipe !== undefined ||
+    style.variant !== undefined ||
+    style.conditions !== undefined
   );
 }
 

@@ -60,6 +60,21 @@ describe("resolved JSX style retention", () => {
     expect(retention.resolveForHost(element)).toEqual(new Map());
   });
 
+  it("leaves class default-background intent to native class compilation", () => {
+    const retention = new StyleRetention();
+    const unrelatedClass = createElement("text", { className: "bold", text: "transparent" });
+    const defaultClass = createElement("text", { className: "bg-default", text: "opaque" });
+    const explicitDefault = createElement("text", {
+      className: "bold",
+      style: { paint: { background: "default" } },
+      text: "explicit",
+    });
+
+    expect(styleValue(retention.resolveForHost(unrelatedClass), "background")).toBeUndefined();
+    expect(styleValue(retention.resolveForHost(defaultClass), "background")).toBeUndefined();
+    expect(styleValue(retention.resolveForHost(explicitDefault), "background")).toBe("default");
+  });
+
   it("applies theme recipes, utilities, and explicit style in cascade order", () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,

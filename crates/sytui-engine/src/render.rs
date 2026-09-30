@@ -183,10 +183,18 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
 pub(crate) fn compact_background_style_for_node(
     node: &crate::node::RetainedNode,
 ) -> Option<TextStyle> {
-    let background = compact_background_color_for_node(node)?;
-    if background.is_default() {
+    let authored = node.styles.get("background").and_then(property_text)?;
+    let normalized = authored.to_ascii_lowercase();
+    let named = normalized
+        .strip_prefix("ansi16:")
+        .or_else(|| normalized.strip_prefix("ansi16-"))
+        .or_else(|| normalized.strip_prefix("ansi256:"))
+        .or_else(|| normalized.strip_prefix("ansi256-"))
+        .unwrap_or(&normalized);
+    if named == "inherit" {
         return None;
     }
+    let background = compact_background_color_for_node(node)?;
     Some(TextStyle::new(
         COMPACT_STYLE_MARKER | (compact_color_field(background) << COMPACT_BACKGROUND_SHIFT),
     ))
@@ -1216,4 +1224,110 @@ fn clip_to_columns(text: &str, columns: u16, profile: UnicodeProfile) -> String 
         let _ = write!(line, "{}", " ".repeat(columns - width));
     }
     line
+}
+
+#[cfg(test)]
+mod tests {
+    use super::compact_background_style_for_node;
+    use crate::node::{NodeKind, RetainedNode};
+    use crate::{
+        CompositeClip, LayoutRect, PaintSurface, TextLayoutOptions, TextRun, TextRunBuffer,
+        TextStyle, VisualLayer, compose, default_unicode_profile,
+    };
+    use sytui_protocol::{
+        BoundedText, HostHandle, NodeGeneration, NodeId, PropertyValue, SessionId,
+    };
+
+    fn retained_node(background: Option<&str>, opacity: Option<i64>) -> RetainedNode {
+        let mut node = RetainedNode::new(
+            HostHandle::new(
+                SessionId::new(1).expect("session"),
+                NodeId::new(1).expect("node"),
+                NodeGeneration::new(1).expect("generation"),
+            ),
+            NodeKind::View,
+            None,
+        );
+        if let Some(background) = background {
+            node.styles.insert(
+                String::from("background"),
+                PropertyValue::Text(
+                    BoundedText::try_from_str(background, sytui_protocol::MAX_TEXT_BYTES)
+                        .expect("background"),
+                ),
+            );
+        }
+        if let Some(opacity) = opacity {
+            node.styles.insert(String::from("opacity"), PropertyValue::Integer(opacity));
+        }
+        node
+    }
+
+    fn frame(text: &str, columns: usize) -> crate::TextFrame {
+        let run = TextRun::new(text, TextStyle::new(1)).expect("text run");
+        TextRunBuffer::new(&[run], default_unicode_profile())
+            .expect("text buffer")
+            .layout(columns, TextLayoutOptions::default())
+            .expect("text frame")
+    }
+
+    fn underlay_and_overlay(
+        background: Option<TextStyle>,
+        background_clip: Option<CompositeClip>,
+        overlay_text: &str,
+    ) -> crate::CompositeFrame {
+        let underlay = PaintSurface::new(frame("XY", 2), VisualLayer::Content, 0);
+        let mut overlay = PaintSurface::new(frame(overlay_text, 2), VisualLayer::Popover, 1);
+        if let Some(background) = background {
+            overlay =
+                overlay.with_background(LayoutRect { x: 0, y: 0, width: 2, height: 1 }, background);
+        }
+        if let Some(clip) = background_clip {
+            overlay = overlay.with_background_clip(clip);
+        }
+        compose(2, 1, &[underlay, overlay]).expect("composite")
+    }
+
+    #[test]
+    fn default_background_clears_monochrome_underlay_and_keeps_overlay_text() {
+        let background = compact_background_style_for_node(&retained_node(Some("default"), None))
+            .expect("explicit default background");
+        let composite = underlay_and_overlay(Some(background), None, "O");
+        let screen = composite.screen();
+
+        assert_eq!(screen.text_at(0, 0), Some("O"));
+        assert_eq!(screen.text_at(0, 1), None);
+    }
+
+    #[test]
+    fn absent_transparent_and_inherit_backgrounds_preserve_underlay() {
+        for background_value in [None, Some("transparent"), Some("inherit")] {
+            let background =
+                compact_background_style_for_node(&retained_node(background_value, None));
+            let composite = underlay_and_overlay(background, None, "O");
+            let screen = composite.screen();
+
+            assert_eq!(screen.text_at(0, 0), Some("O"));
+            assert_eq!(screen.text_at(0, 1), Some("Y"));
+        }
+    }
+
+    #[test]
+    fn default_background_respects_clipped_bounds() {
+        let background = compact_background_style_for_node(&retained_node(Some("default"), None))
+            .expect("explicit default background");
+        let clip = CompositeClip::new(1, 0, 1, 1);
+        let composite = underlay_and_overlay(Some(background), Some(clip), "");
+        let screen = composite.screen();
+
+        assert_eq!(screen.text_at(0, 0), Some("X"));
+        assert_eq!(screen.text_at(0, 1), None);
+    }
+
+    #[test]
+    fn partially_transparent_default_background_does_not_fill_cells() {
+        assert!(
+            compact_background_style_for_node(&retained_node(Some("default"), Some(127))).is_none()
+        );
+    }
 }

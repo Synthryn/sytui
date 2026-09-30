@@ -12,7 +12,7 @@ use super::super::{
 use super::super::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
 use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
-    pixel_geometry_from_trusted,
+    pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
 use super::validation::{native_hit_regions, topmost_modal_scope};
 
@@ -215,9 +215,13 @@ pub(in crate::session) fn apply_pending_commit(
         trace.start(NativeWorkerCompletionPhase::CompositionDamageOutput);
     }
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
-    let cursor_requires_graphics_proof = options.ansi.capabilities.cursor
-        && !terminal.capabilities().cursor
-        && terminal.has_current_physical_graphics_evidence();
+    let snapshot_cursor = snapshot_cursor_for_current_route(terminal, &pending.context);
+    let cursor_requires_graphics_proof = requires_graphics_cursor_proof(
+        options.ansi.capabilities.cursor,
+        terminal.capabilities().cursor,
+        terminal.has_current_physical_graphics_evidence(),
+        snapshot_cursor,
+    );
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
@@ -309,4 +313,26 @@ pub(in crate::session) fn scene_handle(
     handles.into_iter().find(|handle| {
         handle.node().get() == identity.id && handle.generation().get() == identity.generation
     })
+}
+
+fn requires_graphics_cursor_proof(
+    cursor_enabled: bool,
+    terminal_cursor: bool,
+    physical_graphics: bool,
+    snapshot_cursor: Option<bool>,
+) -> bool {
+    cursor_enabled && !terminal_cursor && physical_graphics && snapshot_cursor != Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::requires_graphics_cursor_proof;
+
+    #[test]
+    fn explicit_cursor_snapshot_is_independent_of_graphics_proof() {
+        assert!(requires_graphics_cursor_proof(true, false, true, None));
+        assert!(!requires_graphics_cursor_proof(true, false, true, Some(true)));
+        assert!(!requires_graphics_cursor_proof(true, true, true, None));
+        assert!(!requires_graphics_cursor_proof(false, false, true, Some(true)));
+    }
 }

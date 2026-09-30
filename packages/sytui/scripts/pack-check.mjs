@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
   closeSync,
   constants,
   fstatSync,
@@ -17,8 +18,9 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   assertPackedExportTargets,
@@ -812,12 +814,60 @@ function writeConsumer(
   directory,
   tarballs,
   target,
-  { allPackages = false, devDependencies = {} } = {},
+  { allPackages = false, devDependencies = {}, extraPackages = [] } = {},
 ) {
-  const directNames = allPackages ? [...tarballs.keys()] : [target.manifest.name];
+  const directNames = allPackages
+    ? [...tarballs.keys()]
+    : [...new Set([target.manifest.name, ...extraPackages])];
   writeConsumerPackageManifest(directory, directNames, tarballs, { devDependencies });
   writeConsumerRuntimeVerification(directory, target);
   writeConsumerTypeVerification(directory, target);
+}
+
+function copyAppFrameOcclusionPtyTest(consumerDirectory) {
+  const files = [
+    [
+      join(PACKAGE_ROOT, "test/app-frame-occlusion-pty.test.mjs"),
+      join(consumerDirectory, "packages/sytui/test/app-frame-occlusion-pty.test.mjs"),
+    ],
+    [
+      join(PACKAGE_ROOT, "test/app-frame-occlusion-pty-child.mjs"),
+      join(consumerDirectory, "packages/sytui/test/app-frame-occlusion-pty-child.mjs"),
+    ],
+    [
+      join(PACKAGE_ROOT, "test/fixtures/app-frame-occlusion.ts"),
+      join(consumerDirectory, "packages/sytui/test/fixtures/app-frame-occlusion.ts"),
+    ],
+    [
+      join(REPOSITORY_ROOT, "examples/sytui-showcase/test/terminal-model.mjs"),
+      join(consumerDirectory, "examples/sytui-showcase/test/terminal-model.mjs"),
+    ],
+    [
+      join(REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"),
+      join(consumerDirectory, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"),
+    ],
+    [
+      join(REPOSITORY_ROOT, "scripts/release-package-contract.mjs"),
+      join(consumerDirectory, "scripts/release-package-contract.mjs"),
+    ],
+  ];
+  for (const [source, destination] of files) {
+    mkdirSync(dirname(destination), { recursive: true });
+    copyFileSync(source, destination);
+  }
+}
+
+function appFrameOcclusionPtyEnvironment(environment) {
+  try {
+    const nodePtyEntry = createRequire(import.meta.url).resolve("node-pty");
+    const nodeModules = dirname(dirname(dirname(nodePtyEntry)));
+    return {
+      ...environment,
+      NODE_PATH: [nodeModules, environment.NODE_PATH].filter(Boolean).join(delimiter),
+    };
+  } catch {
+    return environment;
+  }
 }
 
 function runTypeConsumer(directory, environment, name) {
@@ -861,7 +911,15 @@ export function runPackCheck(
     (entry) => resolve(entry.directory) === targetDirectory,
   );
   if (target === undefined) throw new Error(`not an R1 SyTUI package: ${targetDirectory}`);
-  const buildOrder = packageClosure(target, entries);
+  const packedConsumerTestPackages =
+    target.manifest.name === "sytui" ? ["@sytui/testing", "@sytui/ui"] : [];
+  const buildOrderSet = new Set(packageClosure(target, entries));
+  for (const name of packedConsumerTestPackages) {
+    const testPackage = entries.get(name);
+    if (testPackage === undefined) throw new Error(`missing packed test package: ${name}`);
+    for (const dependency of packageClosure(testPackage, entries)) buildOrderSet.add(dependency);
+  }
+  const buildOrder = [...buildOrderSet];
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-"));
   const cacheDirectory = join(temporaryDirectory, "npm-cache");
   const packsDirectory = join(temporaryDirectory, "packs");
@@ -977,6 +1035,7 @@ export function runPackCheck(
       installArgs = [...installArgs, `--registry=${registryServer.url}`];
       writeConsumer(consumerDirectory, tarballs, target, {
         devDependencies: consumerDevDependencies,
+        extraPackages: packedConsumerTestPackages,
       });
     }
     runCommand(npm.command, [...npm.args, ...installArgs], {
@@ -1004,6 +1063,19 @@ export function runPackCheck(
       label: `running ${target.manifest.name} consumer`,
     });
     process.stdout.write(output);
+    if (target.manifest.name === "sytui") {
+      copyAppFrameOcclusionPtyTest(consumerDirectory);
+      const ptyOutput = runCommand(
+        process.execPath,
+        ["--test", "--test-concurrency=1", "test/app-frame-occlusion-pty.test.mjs"],
+        {
+          cwd: join(consumerDirectory, "packages/sytui"),
+          env: appFrameOcclusionPtyEnvironment(consumerEnvironment),
+          label: "running packed AppShell occlusion PTY tests",
+        },
+      );
+      process.stdout.write(ptyOutput);
+    }
     runTypeConsumer(consumerDirectory, consumerEnvironment, target.manifest.name);
   } finally {
     registryServer?.stop();

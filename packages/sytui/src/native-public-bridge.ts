@@ -291,7 +291,7 @@ export function createPublicNativeBridge<State>(
     },
     profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
     capabilitySnapshot: () =>
-      assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
+      currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
     modes: assembled.selection.modes satisfies NativeTerminalModes,
     ...(textSelection === undefined
       ? {}
@@ -361,6 +361,19 @@ export function createPublicNativeBridge<State>(
     }),
     bridge
   );
+}
+
+function currentNativeCapabilitySnapshot<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  syncRoute: () => boolean,
+): NativeCapabilitySnapshot {
+  const snapshot = assembled.capabilities.snapshot;
+  syncRoute();
+  return Object.freeze({
+    route: snapshot.route,
+    routeGeneration: snapshot.routeGeneration,
+    evidence: snapshot.capabilities.evidence,
+  });
 }
 
 function updatePublicNativeStyleEnvironment<State>(

@@ -528,6 +528,12 @@ impl NativeTerminal {
         }
     }
 
+    pub(crate) fn matches_host_route(&self, route: &str, route_generation: &str) -> bool {
+        self.host_route_witness.as_ref().is_some_and(|witness| {
+            witness.route == route && witness.route_generation == route_generation
+        })
+    }
+
     pub(crate) fn probe_generation(&self) -> sytui_terminal::ProbeGeneration {
         match &self.backend {
             NativeTerminalBackend::Physical { session, .. } => session.probe_generation().clone(),

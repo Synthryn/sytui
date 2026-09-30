@@ -592,19 +592,32 @@ function seedExplicitCapabilities(
   const declared = environment.capabilities;
   if (
     selection.kind === "plain" ||
-    declared?.synchronizedOutput !== true ||
+    declared === undefined ||
     !capabilityRouteMatches(declared.route, selection.route)
   ) {
     return;
   }
-  capabilities.observe({
-    feature: "sync-output",
-    state: "observed",
-    route: route.routeId,
-    routeGeneration: route.routeGeneration,
-    source: "environment",
-    observedAt: "0",
-  });
+  if (declared.cursor === true) {
+    // This is explicit, route-scoped environment configuration, not probe evidence.
+    capabilities.observe({
+      feature: "cursor",
+      state: "observed",
+      route: route.routeId,
+      routeGeneration: route.routeGeneration,
+      source: "environment",
+      observedAt: "0",
+    });
+  }
+  if (declared.synchronizedOutput === true) {
+    capabilities.observe({
+      feature: "sync-output",
+      state: "observed",
+      route: route.routeId,
+      routeGeneration: route.routeGeneration,
+      source: "environment",
+      observedAt: "0",
+    });
+  }
 }
 
 function capabilityRouteMatches(

@@ -1,0 +1,117 @@
+import { EventEmitter } from "node:events";
+
+import { describe, expect, it } from "vitest";
+
+import {
+  createNodeTerminalApp,
+  type NodeTerminalEnvironment,
+  type StdioInputStream,
+  type StdioOutputStream,
+} from "../src/index.ts";
+
+class TestInput extends EventEmitter implements StdioInputStream {
+  readonly columns = 20;
+  readonly isTTY = true;
+  readonly rows = 4;
+  isRaw = false;
+
+  pause(): this {
+    return this;
+  }
+
+  resume(): this {
+    return this;
+  }
+
+  setRawMode(enabled: boolean): this {
+    this.isRaw = enabled;
+    return this;
+  }
+}
+
+class TestOutput extends EventEmitter implements StdioOutputStream {
+  readonly columns = 20;
+  readonly isTTY = true;
+  readonly rows = 4;
+
+  write(): boolean {
+    return true;
+  }
+}
+
+function app(capabilities: NodeTerminalEnvironment["capabilities"]) {
+  return createNodeTerminalApp({
+    environment: {
+      capabilities,
+      inputIsTTY: true,
+      noColor: false,
+      outputIsTTY: true,
+      platform: "linux",
+      rawModeAvailable: true,
+      route: "direct",
+      term: "xterm-256color",
+    },
+    input: new TestInput(),
+    output: new TestOutput(),
+    remote: false,
+    renderRoot: () => {
+      throw new Error("terminal factory test never starts the app");
+    },
+    resourceProfile: {
+      profileId: "cursor-capability-test",
+      revision: "0.1",
+      outputBytes: 1_024,
+      terminalOperations: 32,
+      writeBoundaries: 32,
+    },
+    source: {
+      getSnapshot: () => "root",
+      render: (state: string) => state,
+      subscribe: () => () => undefined,
+    },
+  });
+}
+
+describe("physical cursor capability configuration", () => {
+  it("seeds observed evidence only for an explicit matching route", () => {
+    const runtime = app({ cursor: true, route: "direct" });
+
+    expect(runtime.capabilities.get("cursor")).toMatchObject({
+      conflict: false,
+      recognition: "confirmed",
+      route: runtime.host.snapshot.capabilities.route,
+      routeGeneration: runtime.host.snapshot.capabilities.routeGeneration,
+      source: "environment",
+      state: "observed",
+    });
+    runtime.app.dispose();
+  });
+
+  it.each([
+    ["route-less", { cursor: true }],
+    ["mismatched route", { cursor: true, route: "tmux" }],
+    ["TERM only", undefined],
+  ] as const)("keeps %s cursor evidence unknown", (_name, capabilities) => {
+    const runtime = app(capabilities);
+
+    expect(runtime.capabilities.get("cursor")).toMatchObject({
+      conflict: false,
+      recognition: "unknown",
+      source: "fallback",
+      state: "unknown",
+    });
+    runtime.app.dispose();
+  });
+
+  it("keeps cursor mode disabled when explicitly configured false", () => {
+    const runtime = app({ cursor: false, route: "direct" });
+
+    expect(runtime.selection.modes.cursor).toBe(false);
+    expect(runtime.capabilities.get("cursor")).toMatchObject({
+      recognition: "unknown",
+      source: "fallback",
+      state: "unknown",
+    });
+    runtime.app.dispose();
+  });
+});
