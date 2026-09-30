@@ -19,6 +19,15 @@ export function createTerminalModel(columns, rows, observer) {
   let blankScreenCount = 0;
   let pendingEscape = "";
   const decoder = new TextDecoder();
+  const paint = {
+    foreground: "default",
+    background: "default",
+    bold: false,
+    dim: false,
+    italic: false,
+    underline: false,
+    inverse: false,
+  };
 
   function currentScreen() {
     return alternateActive ? alternate : primary;
@@ -134,11 +143,15 @@ export function createTerminalModel(columns, rows, observer) {
     const privateMode = body.startsWith("?");
     const parameterText = privateMode ? body.slice(1) : body;
     const parameters = parameterText.length === 0 ? [] : parameterText.split(";");
-    const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
     if (final === "m") {
-      observer?.onSgr?.(Object.freeze(values.length === 0 ? [0] : [...values]));
+      if (privateMode) throw new Error("unsupported terminal model private SGR");
+      const values = parameters.map(parseSgrParameter);
+      const sgrValues = values.length === 0 ? [0] : values;
+      applySgr(sgrValues);
+      observer?.onSgr?.(Object.freeze([...sgrValues]));
       return;
     }
+    const values = parameters.map((parameter) => Number.parseInt(parameter || "0", 10));
     if (final === "h" || final === "l") {
       if (privateMode && values.some((value) => value === 47 || value === 1047 || value === 1049)) {
         if (final === "h") {
@@ -249,7 +262,25 @@ export function createTerminalModel(columns, rows, observer) {
   }
 
   function observeCell(kind, cellRow, cellColumn, character) {
-    observer?.onCell?.(Object.freeze({ kind, column: cellColumn, row: cellRow, character }));
+    observer?.onCell?.(
+      Object.freeze({
+        kind,
+        column: cellColumn,
+        row: cellRow,
+        character,
+        style: Object.freeze({
+          foreground: paint.foreground,
+          background: paint.background,
+          attributes: Object.freeze([
+            ...(paint.bold ? ["bold"] : []),
+            ...(paint.dim ? ["dim"] : []),
+            ...(paint.italic ? ["italic"] : []),
+            ...(paint.underline ? ["underline"] : []),
+            ...(paint.inverse ? ["inverse"] : []),
+          ]),
+        }),
+      }),
+    );
   }
 
   function observeCells(kind, cellRow, start, end) {
@@ -269,6 +300,64 @@ export function createTerminalModel(columns, rows, observer) {
   function recordBlankScreen() {
     if (currentScreen().every((screenRow) => screenRow.every((character) => character === " ")))
       blankScreenCount += 1;
+  }
+
+  function applySgr(values) {
+    const next = { ...paint };
+    for (let index = 0; index < values.length; index += 1) {
+      const value = values[index];
+      if (value === undefined) throw new Error("malformed terminal model SGR parameters");
+      if (value === 0) {
+        next.foreground = "default";
+        next.background = "default";
+        next.bold = false;
+        next.dim = false;
+        next.italic = false;
+        next.underline = false;
+        next.inverse = false;
+      } else if (value === 1) next.bold = true;
+      else if (value === 2) next.dim = true;
+      else if (value === 3) next.italic = true;
+      else if (value === 4) next.underline = true;
+      else if (value === 7) next.inverse = true;
+      else if (value === 22) {
+        next.bold = false;
+        next.dim = false;
+      } else if (value === 23) next.italic = false;
+      else if (value === 24) next.underline = false;
+      else if (value === 27) next.inverse = false;
+      else if (value === 39) next.foreground = "default";
+      else if (value === 49) next.background = "default";
+      else if (value >= 30 && value <= 37) next.foreground = ansiColor(value - 30);
+      else if (value >= 40 && value <= 47) next.background = ansiColor(value - 40);
+      else if (value >= 90 && value <= 97) next.foreground = ansiColor(value - 90 + 8);
+      else if (value >= 100 && value <= 107) next.background = ansiColor(value - 100 + 8);
+      else if (value === 38 || value === 48) {
+        const mode = values[index + 1];
+        if (mode === 5) {
+          const color = ansiColor(values[index + 2]);
+          if (color === undefined) {
+            throw new Error("malformed terminal model SGR indexed color");
+          }
+          if (value === 38) next.foreground = color;
+          else next.background = color;
+          index += 2;
+          continue;
+        }
+        if (mode === 2) {
+          const color = ansiTruecolor(values[index + 2], values[index + 3], values[index + 4]);
+          if (color === undefined) throw new Error("malformed terminal model SGR truecolor");
+          if (value === 38) next.foreground = color;
+          else next.background = color;
+          index += 4;
+          continue;
+        }
+        throw new Error(`unsupported terminal model SGR color mode: ${String(mode)}`);
+      } else {
+        throw new Error(`unsupported terminal model SGR parameter: ${value}`);
+      }
+    }
+    Object.assign(paint, next);
   }
 
   return {
@@ -317,6 +406,42 @@ export function countScreenErases(value) {
   const text = typeof value === "string" ? value : TEXT_DECODER.decode(value);
   const escape = String.fromCodePoint(0x1b);
   return [...text.matchAll(new RegExp(`${escape}\\[(?:\\?[^m]*?)?[23]J`, "gu"))].length;
+}
+
+function parseSgrParameter(parameter) {
+  if (!/^\d*$/u.test(parameter)) throw new Error("malformed terminal model SGR parameter");
+  const value = Number(parameter || "0");
+  if (!Number.isSafeInteger(value)) throw new Error("malformed terminal model SGR parameter");
+  return value;
+}
+
+function ansiColor(index) {
+  if (!Number.isSafeInteger(index) || index < 0 || index > 255) return undefined;
+  const colors = [
+    "black",
+    "red",
+    "green",
+    "yellow",
+    "blue",
+    "magenta",
+    "cyan",
+    "white",
+    "bright-black",
+    "bright-red",
+    "bright-green",
+    "bright-yellow",
+    "bright-blue",
+    "bright-magenta",
+    "bright-cyan",
+    "bright-white",
+  ];
+  return colors[index] ?? `ansi256:${String(index)}`;
+}
+
+function ansiTruecolor(red, green, blue) {
+  if ([red, green, blue].some((value) => !Number.isSafeInteger(value) || value < 0 || value > 255))
+    return undefined;
+  return `truecolor:${[red, green, blue].map((value) => value.toString(16).padStart(2, "0")).join("")}`;
 }
 
 function consumeEscape(text, index) {

@@ -15,6 +15,13 @@ export interface TerminalModelCellObservation {
   readonly column: number;
   readonly row: number;
   readonly character: string;
+  readonly style: TerminalModelPaintStyle;
+}
+
+export interface TerminalModelPaintStyle {
+  readonly foreground: string;
+  readonly background: string;
+  readonly attributes: readonly ("bold" | "dim" | "inverse" | "italic" | "underline")[];
 }
 
 export interface TerminalModelObserver {
