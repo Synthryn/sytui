@@ -7,7 +7,7 @@ import {
   parseArbitraryUtility,
   validateArbitraryUtility,
 } from "../src/style-utility-arbitrary.ts";
-import { compileStyle } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME } from "../src/style.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
 
 describe("arbitrary utility adapter", () => {
@@ -80,6 +80,53 @@ describe("arbitrary utility adapter", () => {
       property: "margin-top",
       negative: true,
       value: { kind: "length", value: -2, unit: "c" },
+    });
+  });
+
+  it.each([
+    "!bg-[#00ff00]",
+    "bg-[#00ff00]!",
+    "hover:!bg-[#00ff00]",
+    "!hover:bg-[#00ff00]",
+    "hover:bg-[#00ff00]!",
+    "![background-color:#00ff00]",
+    "[background-color:#00ff00]!",
+    "hover:![background-color:#00ff00]",
+    "hover:[background-color:#00ff00]!",
+  ])("rejects arbitrary important modifier %s", (utility) => {
+    const classification = classifyArbitraryUtility(utility);
+    expect(classification).toMatchObject({
+      kind: "unsupported",
+      parsed: { important: true, property: "background-color" },
+      diagnostic: {
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        reason: "arbitrary important modifiers have no retained StyleIR cascade priority",
+      },
+    });
+  });
+
+  it("rejects important aliases before inactive variants or application mutation", () => {
+    const theme = {
+      ...DEFAULT_THEME,
+      id: "important-arbitrary-admission-test",
+      utilityAliases: { importantColor: "![background-color:#00ff00]" },
+    };
+    const target = createMutableStyle();
+    target.paint.background = "red";
+
+    expect(() => applyArbitraryUtility(target, "![background-color:#00ff00]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(target.paint.background).toBe("red");
+    expect(
+      compileStyle({
+        theme,
+        utilityGroups: ["bg-[#ff0000]", ["hover:importantColor"]],
+        state: { hover: false },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
     });
   });
 

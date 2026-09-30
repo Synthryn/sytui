@@ -35,7 +35,7 @@ export { parseArbitraryUtility };
 export function classifyArbitraryUtility(token: string): ArbitraryUtilityClassification | null {
   const parsed = parseArbitraryUtility(token);
   if (parsed === null) return null;
-  if (parsed.customProperty || !isSupportedProperty(parsed.property)) {
+  if (parsed.important || parsed.customProperty || !isSupportedProperty(parsed.property)) {
     return Object.freeze({
       kind: "unsupported" as const,
       parsed,
