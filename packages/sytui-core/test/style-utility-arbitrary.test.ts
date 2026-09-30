@@ -109,7 +109,7 @@ describe("arbitrary utility adapter", () => {
     const theme = {
       ...DEFAULT_THEME,
       id: "important-arbitrary-admission-test",
-      utilityAliases: { importantColor: "![background-color:#00ff00]" },
+      utilityAliases: { importantColor: "bg-[#00ff00]" },
     };
     const target = createMutableStyle();
     target.paint.background = "red";
@@ -121,13 +121,39 @@ describe("arbitrary utility adapter", () => {
     expect(
       compileStyle({
         theme,
-        utilityGroups: ["bg-[#ff0000]", ["hover:importantColor"]],
+        utilities: "!hover:bg-[#00ff00]",
         state: { hover: false },
       }),
     ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
     });
+    expect(
+      compileStyle({
+        theme,
+        utilityGroups: ["bg-[#ff0000]", ["!hover:importantColor"]],
+        state: { hover: false },
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
+  it("rejects important arbitrary text colors before the text-color passthrough", () => {
+    const target = createMutableStyle();
+    target.paint.foreground = "red";
+
+    expect(() => validateArbitraryUtility("!hover:text-[#00ff00]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(() => applyArbitraryUtility(target, "!hover:text-[#00ff00]")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
+    );
+    expect(target.paint.foreground).toBe("red");
+    expect(validateArbitraryUtility("hover:text-[#00ff00]")).toBe(false);
+    expect(applyArbitraryUtility(target, "hover:text-[#00ff00]")).toBe(false);
+    expect(target.paint.foreground).toBe("red");
   });
 
   it("parses arbitrary declarations and custom properties before classification", () => {

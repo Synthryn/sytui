@@ -51,12 +51,12 @@ export function applyArbitraryUtility(
   token: string,
   _theme?: ResolvedTheme,
 ): boolean {
-  if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
-  if (classification === null) return false;
-  if (classification.kind === "unsupported") {
+  if (classification?.kind === "unsupported") {
     throw unsupportedError(classification.diagnostic);
   }
+  if (parseTailwindTextColor(token) !== null) return false;
+  if (classification === null) return false;
   if (classification.kind !== "supported") return false;
   applySupported(target, classification.parsed);
   return true;
@@ -64,12 +64,12 @@ export function applyArbitraryUtility(
 
 /** Validate one arbitrary utility before a state/variant predicate can skip it. */
 export function validateArbitraryUtility(token: string, _theme?: ResolvedTheme): boolean {
-  if (parseTailwindTextColor(token) !== null) return false;
   const classification = classifyArbitraryUtility(token);
-  if (classification === null) return false;
-  if (classification.kind === "unsupported") {
+  if (classification?.kind === "unsupported") {
     throw unsupportedError(classification.diagnostic);
   }
+  if (parseTailwindTextColor(token) !== null) return false;
+  if (classification === null) return false;
   return true;
 }
 

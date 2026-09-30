@@ -553,6 +553,12 @@ export function expandValidatedUtilityGroups(
   // Expansion is a canonical admission boundary. Validate every leaf before
   // any state or capability predicate can skip its application.
   for (const { utility } of expanded) {
+    if (
+      utility.includes("!") &&
+      splitStyleUtilityToken(utility).prefixes.some((prefix) => prefix.startsWith("!"))
+    ) {
+      validateArbitraryUtility(utility, theme);
+    }
     validateUtility(parseStyleUtilityToken(utility).utility, theme, allowMotion);
   }
   return Object.freeze(
