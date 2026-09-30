@@ -37,7 +37,6 @@ import {
   type MatchedStylesheetRuleInput,
   type StylesheetSource,
 } from "./style-cascade-integration.ts";
-import { cssWideKeyword } from "./style-cascade.ts";
 import {
   toDeclaredStyle,
   type StyleGlyphProfile,
@@ -772,17 +771,7 @@ function finalizeBackgroundDeclaration(
   const utilityWinner =
     background?.origin === "utility" && background.selector === undefined && !background.important;
   if (utilityWinner) return beforeCascade;
-  const inheritedWinner =
-    (beforeCascade === "inherit" &&
-      background?.origin === "inline" &&
-      background.layer === "inline" &&
-      background.selector === undefined &&
-      !background.important &&
-      !Object.hasOwn(background, "rawValue")) ||
-    (background !== undefined &&
-      "rawValue" in background &&
-      cssWideKeyword(background.rawValue) === "inherit");
-  if (inheritedWinner) return "inherit";
+  if (target.backgroundDeclaration === "inherit") return "inherit";
   const cssWinner =
     background?.important === true ||
     background?.selector !== undefined ||

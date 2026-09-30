@@ -180,6 +180,106 @@ describe("effective native background compiler trace", () => {
     expect(trace(noColor)).toBe("truecolor:00ff00");
   });
 
+  describe.each([false, true])("CSS background intent with NO_COLOR=%s", (noColor) => {
+    const red = noColor ? "default" : "truecolor:ff0000";
+    const green = noColor ? "default" : "truecolor:00ff00";
+    const transparent = noColor ? "default" : "transparent";
+    it.each([
+      "background-color: inherit",
+      "background-color: var(--missing, inherit)",
+      "--background: var(--missing, inherit); background-color: var(--background)",
+      "background-color: var(--missing, var(--other, inherit))",
+    ])("preserves the substituted inheritance intent of %s", (inlineCss) => {
+      const compilation = requireCompilation(
+        compileStyle({
+          inlineCss,
+          style: { paint: { background: "truecolor:00ff00" } },
+          environment: { noColor, colorDepth: "truecolor" },
+        }),
+      );
+
+      expect(compilation.style.paint.background).toBe("default");
+      expect(trace(compilation)).toBe("inherit");
+    });
+
+    it.each([
+      [
+        "background-color: var(--missing, inherit); background-color: #ff0000",
+        "truecolor:ff0000",
+        red,
+      ],
+      [
+        "background-color: var(--missing, inherit); background-color: default !important",
+        "default",
+        "default",
+      ],
+      [
+        "background-color: var(--missing, inherit) !important; background-color: #ff0000",
+        "inherit",
+        "default",
+      ],
+      [
+        "--background: #00ff00; background-color: var(--background, inherit) !important",
+        "truecolor:00ff00",
+        green,
+      ],
+      ["background-color: var(--missing)", "default", "default"],
+      ["background-color: var(--missing, transparent)", "transparent", transparent],
+    ])("traces only the applied winner of %s", (inlineCss, expected, expectedBackground) => {
+      const compilation = requireCompilation(
+        compileStyle({
+          inlineCss,
+          style: { paint: { background: "inherit" } },
+          environment: { noColor, colorDepth: "truecolor" },
+        }),
+      );
+
+      expect(trace(compilation)).toBe(expected);
+      expect(compilation.style.paint.background).toBe(expectedBackground);
+    });
+
+    it("preserves absence when only unrelated variables and foreground declarations apply", () => {
+      const compilation = requireCompilation(
+        compileStyle({
+          inlineCss: "--background: var(--missing, inherit); color: red",
+          environment: { noColor },
+        }),
+      );
+
+      expect(trace(compilation)).toBeNull();
+    });
+
+    it("traces parsed and typed stylesheet inheritance winners over inline colors", () => {
+      const rule = requireCssRule(
+        ".card { background-color: var(--missing, inherit) !important; }",
+      );
+      const inputs = [
+        { matchedStylesheetRules: [{ rule, origin: "utility", layer: "utility" }] },
+        {
+          matchedStylesheetRules: [
+            {
+              selector: ".card",
+              declarations: [{ property: "background-color", value: "inherit", important: true }],
+            },
+          ],
+        },
+      ] as const;
+
+      for (const input of inputs) {
+        const compilation = requireCompilation(
+          compileStyle({
+            ...input,
+            style: { paint: { background: "truecolor:ff0000" } },
+            environment: { noColor },
+          }),
+        );
+
+        expect(compilation.style.paint.background).toBe("default");
+        expect(trace(compilation)).toBe("inherit");
+      }
+    });
+  });
+
   it("tracks effective recipe base, compound, and duplicate-name writes", () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,

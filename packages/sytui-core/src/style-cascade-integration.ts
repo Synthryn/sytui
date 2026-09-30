@@ -5,6 +5,7 @@ import {
   cascadeStyleDeclarations,
   cssWideKeyword,
   resolveStyleCascadeValue,
+  styleCascadeBackgroundSource,
   type StyleCascadeParent,
   type ResolvedStyleDeclaration,
   type StyleCascadeDeclaration,
@@ -618,9 +619,10 @@ function applyResolvedDeclaration(
   variables: ReadonlyMap<string, CustomPropertyValue>,
   parent: StyleCascadeParent | undefined,
 ): void {
+  let keyword = cssWideKeyword(styleCascadeBackgroundSource(declaration));
   if (isCssValue(declaration.value)) {
     const source = substituteCssVariables(declaration.value, variables);
-    const keyword = cssWideKeyword(source);
+    keyword = cssWideKeyword(source);
     if (source === undefined || keyword !== undefined) {
       applyTypedValue(
         target,
@@ -634,6 +636,9 @@ function applyResolvedDeclaration(
     }
   } else {
     applyTypedValue(target, declaration.property, declaration.value);
+  }
+  if (declaration.property === "background-color" && keyword === "inherit") {
+    target.backgroundDeclaration = "inherit";
   }
 }
 

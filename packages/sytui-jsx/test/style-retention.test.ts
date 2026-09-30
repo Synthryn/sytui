@@ -233,6 +233,44 @@ describe("resolved JSX style retention", () => {
     );
   });
 
+  it.each([
+    [false, undefined],
+    [true, "default"],
+  ] as const)(
+    "projects substituted CSS background intent with NO_COLOR=%s",
+    (noColor, expectedFill) => {
+      const resolver = createNativeBackgroundIntentResolver();
+      const input = {
+        style: { paint: { background: "truecolor:00ff00" } },
+        environment: { noColor, colorDepth: "truecolor" },
+      } as const;
+      for (const inlineCss of [
+        "background-color: inherit",
+        "background-color: var(--missing, inherit)",
+        "--background: var(--missing, inherit); background-color: var(--background)",
+        "background-color: var(--missing, var(--other, inherit))",
+      ]) {
+        const inherited = requireCompilation(compileStyle({ ...input, inlineCss }));
+        const filled = requireCompilation(
+          compileStyle({
+            ...input,
+            inlineCss: `${inlineCss}; background-color: #ff0000 !important`,
+          }),
+        );
+
+        expect(resolver(input.style, inherited)).toBe("inherit");
+        expect(resolver(input.style, filled)).toBe(expectedFill);
+      }
+      const absent = requireCompilation(
+        compileStyle({
+          inlineCss: "--background: var(--missing, inherit); color: red",
+          environment: { noColor },
+        }),
+      );
+      expect(resolver(undefined, absent)).toBeUndefined();
+    },
+  );
+
   it("applies theme recipes, utilities, and explicit style in cascade order", () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,
