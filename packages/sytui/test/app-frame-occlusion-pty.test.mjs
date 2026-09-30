@@ -119,6 +119,50 @@ for (const profile of [
   );
 }
 
+for (const profile of [
+  {
+    name: "truecolor",
+    noColor: false,
+    active: false,
+    cellBackground: "truecolor:121722",
+  },
+  { name: "NO_COLOR", noColor: true, active: true, cellBackground: "default" },
+]) {
+  test(
+    "routes conditional overlay backgrounds through native class compilation (" +
+      profile.name +
+      ")",
+    testOptions,
+    async () => {
+      const capture = await runProbe(profile.noColor, "configured", "conditional-background");
+      const receipt = capture.openReceipt;
+      assert.equal(capture.exitCode, 0);
+      assert.equal(capture.signal, 0);
+      assert.ok(receipt !== null, "conditional app open receipt was not observed");
+      assert.ok(capture.closedReceipt !== null, "conditional app close receipt was not observed");
+      assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
+      assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
+      for (const mode of ["?1002", "?1006"]) {
+        assert.ok(capture.rawTranscript.includes(`\u001b[${mode}h`));
+        assert.ok(capture.rawTranscript.includes(`\u001b[${mode}l`));
+      }
+      assert.equal(receipt.probeKind, "conditional-background");
+      assert.equal(receipt.conditionalBackgroundActive, profile.active);
+      assert.deepEqual(receipt.target, { column: 7, row: 0 });
+      assert.equal(receipt.styleEnvironment.app.noColor, profile.noColor);
+      assert.equal(receipt.routeBinding.cursorEvidence.state, "observed");
+      assert.equal(receipt.routeBinding.cursorEvidence.source, "environment");
+      assert.equal(receipt.app.initial.nativeFrame.rowText.startsWith(SENTINEL), true);
+      assert.equal(receipt.app.open.nativeFrame.cellBackground, profile.cellBackground);
+      assert.equal(receipt.app.open.nativeFrame.cell.kind === "empty", profile.noColor);
+      assert.equal(receipt.app.open.nativeFrame.rowText.includes("SENTINEL"), !profile.noColor);
+      assert.equal(capture.openScreen.join("\n").includes("SENTINEL"), !profile.noColor);
+      assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
+      saveEvidence(capture, "conditional-" + profile.name);
+    },
+  );
+}
+
 test(
   "rejects an unidentified physical cursor route before publishing a frame",
   testOptions,
@@ -147,7 +191,7 @@ test(
   },
 );
 
-function runProbe(noColor, cursorAuthority = "configured") {
+function runProbe(noColor, cursorAuthority = "configured", probeKind = "overlay") {
   if (nodePty === null) throw new Error("node-pty is unavailable");
   const childEnvironment = {
     ...process.env,
@@ -157,6 +201,7 @@ function runProbe(noColor, cursorAuthority = "configured") {
   if (noColor) childEnvironment.NO_COLOR = "1";
   else delete childEnvironment.NO_COLOR;
   childEnvironment.SYTUI_TEST_CURSOR_AUTHORITY = cursorAuthority;
+  childEnvironment.SYTUI_TEST_PROBE_KIND = probeKind;
   const command = [
     "stty sane",
     "before=$(stty -g)",

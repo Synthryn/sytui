@@ -1,8 +1,10 @@
 import { createAppSource, type SytuiAppSource } from "sytui";
+import { Text as NativeText, View } from "@sytui/jsx";
 import {
   AppShell,
   Button,
   Panel,
+  Popover,
   Stack,
   StatusBar,
   Table,
@@ -67,11 +69,57 @@ export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusio
             Panel({
               className: "col gap-1 p-1 bg-surface fg-text border-border",
               label: "service overview",
-              children: [Text({ text: "Service health" }), Text({ text: "1 services shown" }), table],
+              children: [
+                Text({ text: "Service health" }),
+                Text({ text: "1 services shown" }),
+                table,
+              ],
             }),
           ],
         }),
       });
     },
+  });
+}
+
+export function createConditionalBackgroundSource(): SytuiAppSource<{ readonly open: boolean }> {
+  return createAppSource({
+    initialState: { open: false },
+    render: (state) =>
+      View({
+        style: {
+          layout: {
+            height: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.rows },
+            width: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.columns },
+          },
+          paint: { background: "surface" },
+        },
+        children: [
+          NativeText({
+            text: APP_FRAME_OCCLUSION_SENTINEL,
+            style: {
+              layout: {
+                height: { kind: "cells", value: 1 },
+                width: { kind: "cells", value: APP_FRAME_OCCLUSION_VIEWPORT.columns },
+              },
+            },
+          }),
+          Popover({
+            columns: APP_FRAME_OCCLUSION_VIEWPORT.columns,
+            open: state.open,
+            transparent: true,
+            placementColumn: 0,
+            placementRow: 0,
+            ...(state.open ? { className: "mono:bg-default" } : {}),
+            style: {
+              layout: {
+                height: { kind: "cells", value: 1 },
+                width: { kind: "cells", value: APP_FRAME_OCCLUSION_SENTINEL.length },
+              },
+            },
+            children: NativeText({ text: "OPEN" }),
+          }),
+        ],
+      }),
   });
 }

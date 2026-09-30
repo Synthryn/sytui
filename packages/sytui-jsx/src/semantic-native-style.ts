@@ -4,6 +4,7 @@ import {
   type StyleCompilation,
   type StyleRichPaintIR,
   type StyleTheme,
+  parseStyleUtilityToken,
 } from "@sytui/core";
 import type { DeclaredStyle } from "@sytui/spec";
 
@@ -19,9 +20,14 @@ export type NativeBackgroundIntentResolver = (
   compilation: StyleCompilation,
 ) => NativeBackgroundIntent | undefined;
 
+export interface NativeBackgroundIntentResolverOptions {
+  readonly rejectUnresolvedConditionalBackgrounds?: boolean;
+}
+
 /** Preserve authored fill intent before semantic lowering materializes defaults. */
 export function createNativeBackgroundIntentResolver(
   theme: StyleTheme,
+  options: NativeBackgroundIntentResolverOptions = {},
 ): NativeBackgroundIntentResolver {
   const recipeBackgrounds = new Map(
     Object.entries(theme.recipes ?? {}).map(([name, recipe]) => [
@@ -58,28 +64,49 @@ export function createNativeBackgroundIntentResolver(
     }
 
     const recipeName = typeof style?.recipe === "string" ? style.recipe : null;
-    if (recipeName === null) return undefined;
-    const recipe = recipeBackgrounds.get(recipeName);
-    if (recipe === undefined) return undefined;
+    let intent: NativeBackgroundIntent | undefined;
+    if (recipeName !== null) {
+      const recipe = recipeBackgrounds.get(recipeName);
+      if (recipe !== undefined) {
+        intent =
+          recipe.baseBackground === undefined
+            ? undefined
+            : authorValueIntent(recipe.baseBackground, resolvedBackground);
+        for (const identity of compilation.appliedVariants) {
+          if (recipe.ambiguousBackgrounds.has(identity)) {
+            throw new UIStyleInputError({
+              code: "style-compilation-failed",
+              path: "style.recipe",
+              expected: "unambiguous applied recipe background metadata",
+              received: `${recipeName} variant identity ${identity}`,
+              remedy:
+                "assign unique names to every recipe variant and compound variant, or set an explicit inline style.paint.background",
+            });
+          }
+          const background = recipe.variantBackgrounds.get(identity);
+          if (background !== undefined) {
+            intent = authorValueIntent(background, resolvedBackground) ?? intent;
+          }
+        }
+      }
+    }
+    if (intent !== undefined) return intent;
 
-    let intent =
-      recipe.baseBackground === undefined
-        ? undefined
-        : authorValueIntent(recipe.baseBackground, resolvedBackground);
-    for (const identity of compilation.appliedVariants) {
-      if (recipe.ambiguousBackgrounds.has(identity)) {
+    if (
+      options.rejectUnresolvedConditionalBackgrounds === true &&
+      resolvedBackground === "default"
+    ) {
+      const conditionalBackground = compilation.utilities.find(isConditionalBackgroundUtility);
+      if (conditionalBackground !== undefined) {
         throw new UIStyleInputError({
           code: "style-compilation-failed",
-          path: "style.recipe",
-          expected: "unambiguous applied recipe background metadata",
-          received: `${recipeName} variant identity ${identity}`,
+          path: "style background",
+          expected:
+            "an unconditional background utility or compiler-resolved active background provenance",
+          received: conditionalBackground,
           remedy:
-            "assign unique names to every recipe variant and compound variant, or set an explicit inline style.paint.background",
+            "replace the conditional background utility with an unprefixed bg-* utility or explicit style.paint.background",
         });
-      }
-      const background = recipe.variantBackgrounds.get(identity);
-      if (background !== undefined) {
-        intent = authorValueIntent(background, resolvedBackground) ?? intent;
       }
     }
     return intent;
@@ -133,6 +160,12 @@ function authorValueIntent(
 ): NativeBackgroundIntent | undefined {
   if (value === "inherit" || value === "transparent") return value;
   return resolvedBackground === "default" ? "default" : undefined;
+}
+
+function isConditionalBackgroundUtility(utility: string): boolean {
+  if (!utility.includes(":")) return false;
+  const parsed = parseStyleUtilityToken(utility);
+  return parsed.variants.length > 0 && parsed.utility.startsWith("bg-");
 }
 
 export function lowerNativeStyle(

@@ -199,6 +199,7 @@ export function lowerSemanticTreeWithMetadata(
           : createStyleCompiler({ theme: options.theme }),
       resolveNativeBackgroundIntent: createNativeBackgroundIntentResolver(
         options.theme ?? DEFAULT_THEME,
+        { rejectUnresolvedConditionalBackgrounds: true },
       ),
       utilityAliases: Object.freeze({
         ...(options.theme?.utilityAliases ?? DEFAULT_THEME.utilityAliases),

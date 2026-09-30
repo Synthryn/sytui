@@ -147,6 +147,26 @@ describe("resolved JSX style retention", () => {
     );
   });
 
+  it("leaves conditional background utilities to the raw native class path", () => {
+    const retention = new StyleRetention({ styleEnvironment: { noColor: true } });
+    const element = createElement("text", {
+      className: "focus:bg-default",
+      text: "conditional",
+    });
+    const inactive = {
+      active: false,
+      disabled: false,
+      focus: false,
+      focusWithin: false,
+      selected: false,
+    };
+
+    expect(styleValue(retention.resolveForHost(element, inactive), "background")).toBeUndefined();
+    expect(
+      styleValue(retention.resolveForHost(element, { ...inactive, focus: true }), "background"),
+    ).toBeUndefined();
+  });
+
   it("applies theme recipes, utilities, and explicit style in cascade order", () => {
     const theme: StyleTheme = {
       ...DEFAULT_THEME,

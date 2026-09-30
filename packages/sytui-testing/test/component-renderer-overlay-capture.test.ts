@@ -277,13 +277,6 @@ describe("component renderer overlay text capture", () => {
       expectedRowFragment: "YTUI_SENTINEL",
     },
     {
-      name: "inactive default background variant",
-      className: "focus:bg-default",
-      background: undefined,
-      underlayVisible: true,
-      expectedRowFragment: "YTUI_SENTINEL",
-    },
-    {
       name: "default background utility",
       className: "bg-default",
       background: undefined,
@@ -382,9 +375,16 @@ describe("component renderer overlay text capture", () => {
     { name: "transparent utility", className: "bg-transparent", background: undefined },
     { name: "inherited utility", className: "bg-inherit", background: undefined },
     { name: "inline inherited background", className: undefined, background: "inherit" },
+    {
+      name: "conditional background utility with NO_COLOR",
+      className: "focus:bg-default",
+      background: undefined,
+      styleEnvironment: { noColor: true },
+    },
   ])("rejects unsupported $name before publishing a renderer", (control) => {
     const caught = captureRendererFailure(() =>
       testRender(overlayBackgroundScene(control), {
+        styleEnvironment: control.styleEnvironment,
         viewport: { columns: 20, rows: 2 },
       }),
     );
