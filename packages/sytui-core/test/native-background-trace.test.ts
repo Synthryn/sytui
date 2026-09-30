@@ -76,6 +76,15 @@ describe("effective native background compiler trace", () => {
     expect(trace(truecolor)).toBe("truecolor:ff0000");
   });
 
+  it("records arbitrary background utilities before monochrome paint lowering", () => {
+    const noColor = requireCompilation(
+      compileStyle({ className: "[background-color:#ff0000]", environment: { noColor: true } }),
+    );
+
+    expect(noColor.style.paint.background).toBe("default");
+    expect(trace(noColor)).toBe("#ff0000");
+  });
+
   it("preserves explicit default, transparent, inherit, and final inline cascade writes", () => {
     const authored = (background: string): string | null =>
       trace(
@@ -119,10 +128,13 @@ describe("effective native background compiler trace", () => {
     });
     expect(winner).toHaveProperty("rawValue");
 
+    const classInput = { ...input, className: "[background-color:#00ff00]" };
     const truecolor = requireCompilation(
-      compileStyle({ ...input, environment: { colorDepth: "truecolor" } }),
+      compileStyle({ ...classInput, environment: { colorDepth: "truecolor" } }),
     );
-    const noColor = requireCompilation(compileStyle({ ...input, environment: { noColor: true } }));
+    const noColor = requireCompilation(
+      compileStyle({ ...classInput, environment: { noColor: true } }),
+    );
     const inherited = requireCompilation(
       compileStyle({ style: { paint: { background: "inherit" } }, environment: { noColor: true } }),
     );

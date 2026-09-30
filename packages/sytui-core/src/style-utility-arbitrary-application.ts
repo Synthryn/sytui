@@ -1,4 +1,5 @@
 import type { MutableStyle } from "./style-utilities.ts";
+import { setStyleBackground } from "./native-background-trace-private.ts";
 import {
   cellLength,
   opacityValue,
@@ -63,7 +64,9 @@ function applyColor(
   parsed: ParsedArbitraryUtility,
   destination: "foreground" | "background" | "border",
 ): void {
-  target.paint[destination] = terminalColor(parsed.value, parsed.rawValue, parsed.property);
+  const color = terminalColor(parsed.value, parsed.rawValue, parsed.property);
+  if (destination === "background") setStyleBackground(target, color);
+  else target.paint[destination] = color;
 }
 
 function applyLength(

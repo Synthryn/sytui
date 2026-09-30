@@ -90,6 +90,10 @@ describe("resolved JSX style retention", () => {
   it("preserves validated unprefixed paint utilities in NO_COLOR without promoting unrelated styles", () => {
     const retention = new StyleRetention({ styleEnvironment: { noColor: true } });
     const red = createElement("text", { className: "bg-red", text: "opaque" });
+    const arbitraryRed = createElement("text", {
+      className: "[background-color:#ff0000]",
+      text: "opaque",
+    });
     const bold = createElement("text", { className: "bold", text: "transparent" });
     const unsupportedOpacity = createElement("text", {
       className: "bg-opacity-50",
@@ -97,6 +101,7 @@ describe("resolved JSX style retention", () => {
     });
 
     expect(styleValue(retention.resolveForHost(red), "background")).toBe("default");
+    expect(styleValue(retention.resolveForHost(arbitraryRed), "background")).toBe("default");
     expect(styleValue(retention.resolveForHost(bold), "background")).toBeUndefined();
     expect(() => retention.resolveForHost(unsupportedOpacity)).toThrowError(/bg-opacity-50/u);
   });
