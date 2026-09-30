@@ -5,6 +5,7 @@ import { createNativeSession } from "@sytui/host-node";
 import { createApp } from "sytui";
 import {
   APP_FRAME_OCCLUSION_THEME,
+  APP_FRAME_OCCLUSION_INITIAL_VIEWPORT,
   APP_FRAME_OCCLUSION_VIEWPORT,
   createConditionalBackgroundSource,
   createConditionalBackgroundRoot,
@@ -20,6 +21,10 @@ const MAX_FAILURE_SUMMARY_NODES = 128;
 const probeKind = process.env.SYTUI_TEST_PROBE_KIND ?? "overlay";
 const conditionalProbe = probeKind === "conditional-background";
 const conditionalUtility = process.env.SYTUI_TEST_CONDITIONAL_UTILITY ?? "bg-default";
+const startWide = process.env.SYTUI_TEST_START_WIDE === "1" && !conditionalProbe;
+const initialViewport = startWide
+  ? APP_FRAME_OCCLUSION_INITIAL_VIEWPORT
+  : APP_FRAME_OCCLUSION_VIEWPORT;
 const TARGET = Object.freeze(conditionalProbe ? { column: 7, row: 0 } : { column: 1, row: 11 });
 const CELL_INDEX = TARGET.row * APP_FRAME_OCCLUSION_VIEWPORT.columns + TARGET.column;
 const noColor = process.env.NO_COLOR === "1";
@@ -32,7 +37,7 @@ let component;
 let rejectedReceipt = null;
 let beforeUpdateAppliedCommit = null;
 const environment = {
-  dimensions: APP_FRAME_OCCLUSION_VIEWPORT,
+  dimensions: initialViewport,
   inputIsTTY: true,
   noColor,
   outputIsTTY: true,
@@ -54,7 +59,7 @@ const app = createApp({
   },
   source,
   theme: APP_FRAME_OCCLUSION_THEME,
-  render: { defaultViewport: APP_FRAME_OCCLUSION_VIEWPORT },
+  render: { defaultViewport: initialViewport },
 });
 const beforeStartRouteContext = publicRouteContext();
 
@@ -196,6 +201,43 @@ try {
         await waitForContinue();
       }
     } else {
+      let appResized = appInitial;
+      if (startWide) {
+        process.stdout.write(
+          `${OSC_PREFIX}${JSON.stringify({
+            stage: "wide",
+            viewport: initialViewport,
+            appSnapshot: app.snapshot,
+            artifactIdentity: compactArtifactIdentity(session.artifactIdentity),
+            app: { initial: compactAppliedCommit(appInitial, TARGET) },
+          })}${OSC_SUFFIX}`,
+        );
+        await waitForContinue();
+        const resize = await app.interaction.dispatchAsync({
+          type: "resize",
+          routeGeneration: capabilitySnapshot.routeGeneration,
+          columns: APP_FRAME_OCCLUSION_VIEWPORT.columns,
+          rows: APP_FRAME_OCCLUSION_VIEWPORT.rows,
+        });
+        if (!resize.ok) throw new Error("public AppShell resize interaction failed");
+        await app.whenIdle();
+        const resizedViewport = app.interaction.snapshot.viewport;
+        if (
+          resizedViewport?.columns !== APP_FRAME_OCCLUSION_VIEWPORT.columns ||
+          resizedViewport.rows !== APP_FRAME_OCCLUSION_VIEWPORT.rows
+        ) {
+          throw new Error("public AppShell resize did not commit the narrow viewport");
+        }
+        await app.invalidate();
+        await app.whenIdle();
+        appResized = appliedCommit(session);
+        if (
+          appResized.columns !== APP_FRAME_OCCLUSION_VIEWPORT.columns ||
+          appResized.rows !== APP_FRAME_OCCLUSION_VIEWPORT.rows
+        ) {
+          throw new Error("public AppShell resize did not publish a narrow native commit");
+        }
+      }
       component = testRender(source, {
         theme: APP_FRAME_OCCLUSION_THEME,
         viewport: APP_FRAME_OCCLUSION_VIEWPORT,
@@ -254,6 +296,7 @@ try {
         },
         app: {
           initial: compactAppliedCommit(appInitial),
+          resized: compactAppliedCommit(appResized, TARGET),
           open: compactAppliedCommit(appliedCommit(session)),
         },
       };
@@ -313,7 +356,7 @@ function compactArtifactIdentity(identity) {
 }
 
 function compactCellFrame(frame, target = TARGET) {
-  const cellIndex = target.row * APP_FRAME_OCCLUSION_VIEWPORT.columns + target.column;
+  const cellIndex = target.row * frame.columns + target.column;
   return {
     columns: frame.columns,
     rows: frame.rows,
@@ -329,7 +372,7 @@ function compactCellFrame(frame, target = TARGET) {
 
 function compactAppliedCommit(applied, target = TARGET) {
   const frame = applied.nativeFrame;
-  const cellIndex = target.row * APP_FRAME_OCCLUSION_VIEWPORT.columns + target.column;
+  const cellIndex = frame === null ? -1 : target.row * frame.columns + target.column;
   const cell = frame?.cells[cellIndex];
   const coversTarget = (rect) =>
     rect !== undefined &&
