@@ -10,6 +10,8 @@ import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-c
 
 const COLUMNS = 20;
 const ROWS = 16;
+const INITIAL_COLUMNS = 80;
+const INITIAL_ROWS = 24;
 const TARGET = { column: 1, row: 11 };
 const SENTINEL = "SYTUI_SENTINEL";
 const MAX_TRANSCRIPT_LENGTH = 128_000;
@@ -118,18 +120,32 @@ for (const profile of [
     `repaints opaque AppShell overlays on the physical app path (${profile.name})`,
     testOptionsFor("app-" + profile.name),
     async () => {
-      const capture = await runProbe(profile.noColor);
+      const capture = await runProbe(profile.noColor, "configured", "overlay", "bg-default", true);
       saveEvidence(capture, profile.name);
       const { openReceipt } = capture;
+      assert.ok(capture.wideReceipt !== null, "80x24 initial app commit was not observed");
+      assert.ok(capture.wideScreen !== null, "80x24 physical terminal frame was not observed");
       assert.equal(capture.exitCode, 0);
       assert.equal(capture.signal, 0);
       assert.ok(openReceipt !== null, "open-before-close receipt was not observed");
       assert.ok(capture.closedReceipt !== null, "post-close restoration receipt was not observed");
+      assert.match(capture.wideScreen.join("\n"), /Overview|Services/u);
       assert.ok(capture.rawTranscript.length <= MAX_TRANSCRIPT_LENGTH);
       assert.ok(capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:yes"));
       assert.ok(!capture.rawTranscript.includes("SYTUI_PTY_TERMIOS_RESTORED:no"));
 
       assert.deepEqual(openReceipt.viewport, { columns: COLUMNS, rows: ROWS });
+      assert.deepEqual(capture.wideReceipt.viewport, {
+        columns: INITIAL_COLUMNS,
+        rows: INITIAL_ROWS,
+      });
+      assert.deepEqual(
+        {
+          columns: capture.wideReceipt.app.initial.columns,
+          rows: capture.wideReceipt.app.initial.rows,
+        },
+        { columns: INITIAL_COLUMNS, rows: INITIAL_ROWS },
+      );
       assert.deepEqual(openReceipt.target, TARGET);
       assert.equal(openReceipt.state.drawerOpen, true);
       assert.equal(openReceipt.appSnapshot.state, "active");
@@ -149,10 +165,46 @@ for (const profile of [
       );
 
       assert.ok(openReceipt.artifactIdentity?.sha256);
+      assert.deepEqual(openReceipt.artifactIdentity, capture.wideReceipt.artifactIdentity);
       assert.ok(openReceipt.app.initial.transaction);
+      assert.ok(openReceipt.app.resized.transaction);
       assert.ok(openReceipt.app.open.transaction);
+      assert.deepEqual(
+        { columns: openReceipt.app.initial.columns, rows: openReceipt.app.initial.rows },
+        { columns: INITIAL_COLUMNS, rows: INITIAL_ROWS },
+      );
+      assert.deepEqual(
+        { columns: openReceipt.app.resized.columns, rows: openReceipt.app.resized.rows },
+        { columns: COLUMNS, rows: ROWS },
+      );
+      assert.deepEqual(
+        { columns: openReceipt.app.open.columns, rows: openReceipt.app.open.rows },
+        { columns: COLUMNS, rows: ROWS },
+      );
+      assert.deepEqual(openReceipt.interactionEvidence.keyboardActivations, [
+        "overview",
+        "services",
+      ]);
+      assert.deepEqual(openReceipt.interactionEvidence.pointerActivations, [
+        "overview",
+        "services",
+      ]);
+      assert.equal(openReceipt.interactionEvidence.keyboardFocusRestored, true);
+      assert.deepEqual(
+        openReceipt.interactionEvidence.keyboardFocusTargets.map(({ name }) => name),
+        ["overview", "services"],
+      );
+      assert.ok(
+        openReceipt.interactionEvidence.keyboardFocusTargets.every(
+          ({ targetNodeId, focusedNodeId }) => targetNodeId === focusedNodeId,
+        ),
+      );
+      assert.notEqual(
+        openReceipt.interactionEvidence.keyboardFocusTargets[0]?.targetNodeId,
+        openReceipt.interactionEvidence.keyboardFocusTargets[1]?.targetNodeId,
+      );
       assert.notEqual(openReceipt.app.initial.sceneRevision, openReceipt.app.open.sceneRevision);
-      assert.equal(openReceipt.app.initial.nativeFrame.rowText.startsWith(SENTINEL), true);
+      assert.equal(openReceipt.app.resized.nativeFrame.rowText.startsWith(SENTINEL), true);
       assert.equal(openReceipt.component.initial.rowText.startsWith(SENTINEL), true);
 
       assert.equal(openReceipt.component.open.cell.kind, "empty");
@@ -164,9 +216,22 @@ for (const profile of [
       assert.ok(openReceipt.app.open.geometry.overlayCoveringTarget.length > 0);
 
       const visibleScreen = capture.openScreen.join("\n");
+      assert.match(capture.wideScreen.join("\n"), new RegExp(SENTINEL, "u"));
       assert.equal(visibleScreen.includes(SENTINEL), false);
       assert.match(visibleScreen, /Overview|Services/u);
       assert.match(openReceipt.app.open.nativeFrame.text, /Overview|Services/u);
+      assert.equal(capture.closedReceipt.state.drawerOpen, false);
+      assert.equal(capture.closedReceipt.dismissal, "pointer-backdrop");
+      assert.equal(capture.closedReceipt.focusRestored, true);
+      assert.equal(
+        capture.closedReceipt.openSectionsNodeId,
+        openReceipt.interactionEvidence.openSectionsNodeId,
+      );
+      assert.deepEqual(
+        { columns: capture.closedReceipt.app.columns, rows: capture.closedReceipt.app.rows },
+        { columns: COLUMNS, rows: ROWS },
+      );
+      assert.equal(capture.closedReceipt.app.nativeFrame.rowText.startsWith(SENTINEL), true);
       assert.ok(capture.openRawPrefix.includes("\u001b["), "physical ANSI frame was not observed");
       const targetPaint = physicalPaintAtCell(capture.openRawPrefix, TARGET);
       assert.ok(targetPaint !== null, "physical output did not paint the overlay target");
@@ -322,6 +387,7 @@ function runProbe(
   cursorAuthority = "configured",
   probeKind = "overlay",
   conditionalUtility = "bg-default",
+  startWide = false,
 ) {
   if (nodePty === null) throw new Error("node-pty is unavailable");
   const childEnvironment = {
@@ -334,6 +400,8 @@ function runProbe(
   childEnvironment.SYTUI_TEST_CURSOR_AUTHORITY = cursorAuthority;
   childEnvironment.SYTUI_TEST_PROBE_KIND = probeKind;
   childEnvironment.SYTUI_TEST_CONDITIONAL_UTILITY = conditionalUtility;
+  if (startWide) childEnvironment.SYTUI_TEST_START_WIDE = "1";
+  else delete childEnvironment.SYTUI_TEST_START_WIDE;
   const command = [
     "stty sane",
     "before=$(stty -g)",
@@ -343,21 +411,25 @@ function runProbe(
     "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_TERMIOS_RESTORED:yes\\n'; else printf 'SYTUI_PTY_TERMIOS_RESTORED:no\\n'; fi",
     'exit "$status"',
   ].join("; ");
+  const initialColumns = startWide ? INITIAL_COLUMNS : COLUMNS;
+  const initialRows = startWide ? INITIAL_ROWS : ROWS;
   const terminal = nodePty.spawn("sh", ["-c", command], {
-    cols: COLUMNS,
+    cols: initialColumns,
     cwd: path.join(import.meta.dirname, "../.."),
     env: childEnvironment,
     name: "xterm-256color",
-    rows: ROWS,
+    rows: initialRows,
   });
-  const screen = createTerminalModel(COLUMNS, ROWS);
+  const screen = createTerminalModel(initialColumns, initialRows);
   let rawTranscript = "";
   let scanOffset = 0;
   let openReceipt = null;
+  let wideReceipt = null;
   let rejectedReceipt = null;
   let failureReceipt = null;
   let closedReceipt = null;
   let openScreen = null;
+  let wideScreen = null;
   let openRawPrefix = "";
   let acknowledged = false;
   let exited = false;
@@ -403,7 +475,13 @@ function runProbe(
         rawTranscript += chunk;
         screen.replay(chunk);
         for (const { receipt, start } of readReceipts()) {
-          if (receipt.stage === "open") {
+          if (receipt.stage === "wide") {
+            wideReceipt = receipt;
+            wideScreen = screen.snapshot();
+            screen.resize(COLUMNS, ROWS);
+            terminal.resize(COLUMNS, ROWS);
+            terminal.write("r");
+          } else if (receipt.stage === "open") {
             openReceipt = receipt;
             openScreen = screen.snapshot();
             openRawPrefix = rawTranscript.slice(0, start);
@@ -435,6 +513,8 @@ function runProbe(
             openScreen,
             rawTranscript,
             rejectedReceipt,
+            wideReceipt,
+            wideScreen,
           },
           "failure-" + probeKind + "-" + (noColor ? "NO_COLOR" : "truecolor"),
         );
@@ -447,10 +527,12 @@ function runProbe(
         exitCode,
         signal,
         openReceipt,
+        wideReceipt,
         rejectedReceipt,
         failureReceipt,
         closedReceipt,
         openScreen,
+        wideScreen,
         openRawPrefix,
         rawTranscript,
       });
@@ -571,6 +653,8 @@ function saveEvidence(capture, profileName) {
         failureReceipt: capture.failureReceipt,
         closedReceipt: capture.closedReceipt,
         openScreen: capture.openScreen,
+        wideReceipt: capture.wideReceipt,
+        wideScreen: capture.wideScreen,
         openRawPrefix: capture.openRawPrefix,
         rawTranscript: capture.rawTranscript,
       },

@@ -13,6 +13,7 @@ import {
 } from "@sytui/ui";
 
 export const APP_FRAME_OCCLUSION_VIEWPORT = Object.freeze({ columns: 20, rows: 16 });
+export const APP_FRAME_OCCLUSION_INITIAL_VIEWPORT = Object.freeze({ columns: 80, rows: 24 });
 export const APP_FRAME_OCCLUSION_SENTINEL = "SYTUI_SENTINEL";
 export const APP_FRAME_OCCLUSION_THEME = UI_THEME_PRESETS.dark;
 
@@ -35,8 +36,8 @@ export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusio
         navigation: false,
       });
       return AppShell({
-        columns: APP_FRAME_OCCLUSION_VIEWPORT.columns,
-        rows: APP_FRAME_OCCLUSION_VIEWPORT.rows,
+        columns: "auto",
+        rows: "auto",
         label: "operations dashboard",
         className: "bg-canvas fg-text",
         navbar: Stack({
@@ -51,6 +52,7 @@ export function createAppFrameOcclusionSource(): SytuiAppSource<AppFrameOcclusio
         sidebarWidth: 16,
         sidebarOpen: state.drawerOpen,
         sidebarToggleCommandId: "navigation.toggle",
+        sidebarCloseCommandId: "navigation.close",
         sidebar: Stack({
           direction: "column",
           gap: 1,

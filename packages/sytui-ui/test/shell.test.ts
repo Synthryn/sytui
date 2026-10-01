@@ -8,6 +8,9 @@ import {
   type NativeRendered,
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
+import { createComponentTestRenderer } from "@sytui/testing";
+import { defineTheme } from "@sytui/core";
+import type { AppSource, UIElement } from "@sytui/jsx";
 
 import {
   List,
@@ -19,7 +22,10 @@ import {
   ResponsiveShell,
   Sidebar,
   Stack,
+  StatusBar,
+  Table,
   Text,
+  UI_THEME_PRESETS,
   responsiveMode,
   boundedColumns,
   createActionRegistry,
@@ -31,6 +37,152 @@ import {
   compactShell,
   resolveShellRowBudget,
 } from "../src/catalogue/shell-policy.ts";
+
+const DRAWER_ACTIVITY = [
+  { id: "event-1", label: "12:04  gateway checks passed" },
+  { id: "event-2", label: "11:52  queue depth normalized" },
+  { id: "event-3", label: "11:37  database backup complete" },
+  { id: "event-4", label: "11:10  worker latency elevated" },
+  { id: "event-5", label: "10:48  deployment completed" },
+  { id: "event-6", label: "10:22  cache warmed" },
+] as const;
+
+const DRAWER_THEME = defineTheme({
+  ...UI_THEME_PRESETS.dark,
+  id: "appshell-drawer-budget",
+  tokens: {
+    ...UI_THEME_PRESETS.dark.tokens,
+    "dashboard-light-surface": UI_THEME_PRESETS.light.tokens.surface,
+    "dashboard-light-text": UI_THEME_PRESETS.light.tokens.text,
+    "dashboard-light-border": UI_THEME_PRESETS.light.tokens.border,
+  },
+});
+
+function drawerDashboard(open: boolean): UIElement {
+  const surface =
+    "col gap-1 p-1 bg-dashboard-light-surface fg-dashboard-light-text border-dashboard-light-border";
+  const table = Table({
+    label: "service inventory",
+    columns: [
+      { id: "service", label: "Service" },
+      { id: "health", label: "Health" },
+      { id: "latency", label: "Latency" },
+    ],
+    rows: [{ id: "workers", cells: ["Workers", "attention", "860 ms"] }],
+    viewportColumns: 20,
+    viewportRows: 10,
+    maxVisibleItems: 6,
+    navigation: false,
+  });
+  return AppShell({
+    columns: "auto",
+    rows: "auto",
+    className: "bg-canvas fg-dashboard-light-text",
+    navbar: Text({ text: "Ops synced #2" }),
+    sidebarLabel: "sections",
+    sidebarWidth: 16,
+    sidebarOpen: open,
+    sidebarToggleCommandId: "navigation.toggle",
+    sidebarCloseCommandId: "navigation.close",
+    sidebar: Stack({
+      children: [
+        Button({ commandId: "section.overview", label: "overview", children: "Overview" }),
+        Button({ commandId: "section.services", label: "services", children: "Services" }),
+      ],
+    }),
+    statusBar: StatusBar({
+      items: [{ id: "health", label: "health", value: "monitoring" }],
+    }),
+    children: Stack({
+      direction: "column",
+      gap: 1,
+      children: [
+        Stack({
+          direction: "column",
+          gap: 1,
+          children: [
+            Panel({
+              className: surface,
+              label: "overview",
+              children: [
+                Text({ text: "Service health" }),
+                Text({ text: "1 services shown" }),
+                Button({
+                  commandId: "underlay.activate",
+                  label: "background action",
+                  children: "Run",
+                  style: { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+                }),
+                table,
+              ],
+            }),
+            Panel({
+              className: surface,
+              label: "activity",
+              children: [
+                Text({ text: "Selected: 10:48  deployment completed" }),
+                List({
+                  label: "activity feed",
+                  items: DRAWER_ACTIVITY,
+                  selectedId: "event-5",
+                  maxVisibleItems: 3,
+                  navigation: false,
+                }),
+                Stack({
+                  direction: "row",
+                  gap: 1,
+                  children: [
+                    Button({
+                      commandId: "activity.newer",
+                      label: "newer event",
+                      children: "Newer",
+                    }),
+                    Button({
+                      commandId: "activity.older",
+                      label: "older event",
+                      children: "Older",
+                    }),
+                  ],
+                }),
+              ],
+            }),
+          ],
+        }),
+      ],
+    }),
+  });
+}
+
+function drawerDashboardSource(): Readonly<{
+  readonly activations: string[];
+  readonly getOpen: () => boolean;
+  readonly setOpen: (open: boolean) => void;
+  readonly source: AppSource<boolean>;
+}> {
+  let open = false;
+  const activations: string[] = [];
+  const listeners = new Set<() => void>();
+  const source: AppSource<boolean> = {
+    dispose: () => undefined,
+    getSnapshot: () => open,
+    render: drawerDashboard,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+  return {
+    activations,
+    getOpen: () => open,
+    setOpen: (nextOpen) => {
+      open = nextOpen;
+      for (const listener of listeners) listener();
+    },
+    source,
+  };
+}
 
 function required<Value>(value: Value | undefined, message: string): Value {
   if (value === undefined) throw new Error(message);
@@ -394,6 +546,129 @@ describe("@sytui/ui responsive shell", () => {
     );
 
     expect(placement).toMatchObject({ visible: true, rect: { x: 0, width: 15 } });
+  });
+
+  it("opens a 20-column drawer after resize without exceeding compositor budget", async () => {
+    const dashboard = drawerDashboardSource();
+    let underlayActivations = 0;
+    const renderer = createComponentTestRenderer(dashboard.source, {
+      theme: DRAWER_THEME,
+      viewport: { columns: 80, rows: 24 },
+      actions: {
+        "navigation.toggle": () => dashboard.setOpen(true),
+        "navigation.close": () => dashboard.setOpen(false),
+        "section.overview": () => {
+          dashboard.activations.push("overview");
+        },
+        "section.services": () => {
+          dashboard.activations.push("services");
+        },
+        "underlay.activate": () => {
+          underlayActivations += 1;
+        },
+      },
+    });
+
+    try {
+      expect(renderer.frame).toMatchObject({ columns: 80, rows: 24 });
+      expect(renderer.screen.getByRole("list", { name: "sections" })).toBeDefined();
+      expect(renderer.screen.queryByRole("menu", { name: "sections" })).toBeNull();
+      await expect(renderer.user.resize({ columns: 20, rows: 16 })).resolves.toMatchObject({
+        ok: true,
+      });
+      expect(renderer.frame).toMatchObject({ columns: 20, rows: 16 });
+      const backgroundAction = renderer.screen.getByRole("button", { name: "background action" });
+      const actionPlacement = required(
+        renderer.output.rendered.layout.placements.find(
+          (placement) => placement.id === backgroundAction.nodeId,
+        ),
+        "missing underlying action placement",
+      );
+      const backdropTarget = {
+        column: actionPlacement.rect.x + actionPlacement.rect.width - 1,
+        row: actionPlacement.rect.y + Math.floor(actionPlacement.rect.height / 2),
+      };
+      expect(backdropTarget.column).toBeGreaterThanOrEqual(15);
+      expect(backdropTarget.row).toBeLessThan(16);
+      const openSections = renderer.screen.getByRole("button", { name: "open sections" });
+      const openSectionsId = openSections.nodeId;
+      await expect(renderer.user.clickTarget(openSections)).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.getOpen()).toBe(true);
+      expect(renderer.screen.getByRole("menu", { name: "sections" })).toBeDefined();
+      const overview = renderer.screen.getByRole("button", { name: "overview" });
+      const services = renderer.screen.getByRole("button", { name: "services" });
+      expect(renderer.output.interaction.focusScopes.at(-1)).toMatchObject({ modal: true });
+      const sidebar = renderer.screen.getByRole("list", { name: "sections" });
+      const sidebarPlacement = required(
+        renderer.output.rendered.layout.placements.find(
+          (placement) => placement.id === sidebar.nodeId,
+        ),
+        "missing drawer navigation placement",
+      );
+      expect(sidebarPlacement).toMatchObject({
+        visible: true,
+        rect: { x: 0, width: 15, height: 14 },
+      });
+      expect(renderer.output.native.applied).toMatchObject({
+        columns: 20,
+        rows: 16,
+        nativeFrame: { columns: 20, rows: 16 },
+      });
+
+      await expect(renderer.user.clickTarget(overview)).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual(["overview"]);
+      expect(renderer.screen.queryFocused()).toBe(overview.nodeId);
+      expect(renderer.accessibility.focusedNodeId).toBe(overview.nodeId);
+      await expect(renderer.user.keyboard("Enter")).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual(["overview", "overview"]);
+      await expect(renderer.user.clickTarget(services)).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(renderer.screen.queryFocused()).toBe(services.nodeId);
+      expect(renderer.accessibility.focusedNodeId).toBe(services.nodeId);
+      await expect(renderer.user.keyboard("Enter")).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual(["overview", "overview", "services", "services"]);
+
+      await expect(renderer.user.keyboard("Escape")).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.getOpen()).toBe(false);
+      expect(renderer.screen.queryFocused()).toBe(openSectionsId);
+      expect(renderer.accessibility.focusedNodeId).toBe(openSectionsId);
+      await expect(
+        renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "open sections" })),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      await expect(
+        renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "overview" })),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      await expect(
+        renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "services" })),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.activations).toEqual([
+        "overview",
+        "overview",
+        "services",
+        "services",
+        "overview",
+        "services",
+      ]);
+      await expect(
+        renderer.user.click(backdropTarget.column, backdropTarget.row),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(renderer.user.idle()).resolves.toMatchObject({ ok: true });
+      expect(dashboard.getOpen()).toBe(false);
+      expect(underlayActivations).toBe(0);
+      expect(renderer.screen.queryByRole("menu", { name: "sections" })).toBeNull();
+      expect(renderer.screen.queryFocused()).toBe(openSectionsId);
+      expect(renderer.accessibility.focusedNodeId).toBe(openSectionsId);
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
   });
 
   it("admits only budgeted chrome at compact heights", () => {
