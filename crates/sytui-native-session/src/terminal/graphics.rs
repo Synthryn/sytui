@@ -186,7 +186,7 @@ impl NativeTerminal {
         let generation =
             sytui_terminal::ProbeGeneration::new(session_generation, route_generation.to_owned())
                 .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
-        let at_ms = self.last_probe_timestamp;
+        let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
@@ -240,7 +240,7 @@ impl NativeTerminal {
         self.test_graphics = true;
         let generation = sytui_terminal::ProbeGeneration::new(7, "kitty")
             .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
-        let at_ms = self.last_probe_timestamp;
+        let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.reconnect_probes(generation, at_ms).map_err(|error| {
@@ -283,7 +283,7 @@ impl NativeTerminal {
             sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
             |profile, feature| profile.with_evidence(feature, static_evidence),
         );
-        let at_ms = self.last_probe_timestamp;
+        let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {

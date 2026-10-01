@@ -20,7 +20,7 @@ pub(crate) fn execute_input(
     runtime: &mut WorkerRuntime,
     mut pending: PendingInput,
 ) {
-    if runtime.terminal.observe_probe_record(&pending.record, pending.sequence).is_err() {
+    if runtime.terminal.observe_probe_record(&pending.record).is_err() {
         runtime.terminal.disable_graphics_probes();
     }
     refresh_native_graphics_evidence(state, runtime);

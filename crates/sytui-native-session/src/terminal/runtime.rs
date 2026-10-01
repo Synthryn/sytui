@@ -64,7 +64,7 @@ pub(super) struct RuntimeKittyClock {
 impl RuntimeKittyClock {
     #[expect(
         clippy::disallowed_methods,
-        reason = "Runtime Kitty deadlines use one monotonic origin; tests replace the elapsed value."
+        reason = "Native probe and Kitty deadlines use one monotonic origin; tests replace the elapsed value."
     )]
     pub(super) fn new() -> Self {
         Self {
