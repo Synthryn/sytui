@@ -26,6 +26,7 @@ import {
   type TerminalAppRenderContext,
 } from "@sytui/host-node";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
 import type { AppSource, RenderContext, UIActionContext } from "@sytui/jsx";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
 import { requireNativeFrame, requireNativeFrameId } from "./native-render-evidence.ts";
@@ -240,6 +241,44 @@ describe("sytui public facade", () => {
     expect(output.listenerCount("resize")).toBe(0);
     expect(session.isDisposed()).toBe(false);
     session.dispose();
+  });
+
+  it("preserves native cursor write failures during startup", async () => {
+    const marker =
+      "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
+      "private route=password=do-not-forward";
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const commit = vi.spyOn(session, "commitWithContext").mockImplementation(() =>
+      nativeOutputCommitCall(() => {
+        throw new Error(marker);
+      }),
+    );
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const input = new TestInput();
+    const output = new TestOutput();
+    const app = createApp({ ...appOptions(input, output, { nativeSession: factory }) });
+
+    const failure = await app.start().then(
+      () => null,
+      (cause: unknown) => cause,
+    );
+    expect(factory).toHaveBeenCalledOnce();
+    expect(commit).toHaveBeenCalledOnce();
+    const publicError = requirePublicError(failure);
+
+    expect(publicError).toMatchObject({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: "physical terminal cursor capability is unavailable",
+      remedy:
+        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+    });
+    expect(JSON.stringify(publicError)).not.toContain(marker);
+    expect(session.commits).toEqual([]);
+    expect(session.disposeCalls()).toBe(1);
+    expect(input.listenerCount("data")).toBe(0);
+    expect(output.listenerCount("resize")).toBe(0);
+    expect(app.snapshot).toMatchObject({ state: "closed", framesWritten: 0 });
   });
 
   it("runs a native session without enabling host job control by default", async () => {

@@ -303,7 +303,7 @@ export class TerminalApp {
         this.#state = "failed";
       }
       await this.closeInternal("automatic");
-      if (isOwnedNativeLoaderError(cause)) throw cause;
+      if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw toAppError("start terminal app", cause);
     }
   }
