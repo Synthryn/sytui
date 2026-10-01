@@ -4,10 +4,9 @@ import { spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { assertPreparedOutputs } from "./prepared-output.mjs";
+import { assertPreparedOutputs, PREPARED_OUTPUTS_ENV } from "./prepared-output.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const USE_PREPARED_OUTPUTS = "SYTUI_USE_PREPARED_OUTPUTS";
 
 function runNpm(args, cwd, env = process.env) {
   const result = spawnSync(process.platform === "win32" ? "npm.cmd" : "npm", args, {
@@ -22,11 +21,12 @@ function runNpm(args, cwd, env = process.env) {
 
 function runRootTests() {
   assertPreparedOutputs(ROOT);
-  runNpm(["run", "test"], ROOT, { ...process.env, [USE_PREPARED_OUTPUTS]: "1" });
+  runNpm(["run", "test"], ROOT, { ...process.env, [PREPARED_OUTPUTS_ENV]: "1" });
+  assertPreparedOutputs(ROOT);
 }
 
 function preparePackageTest() {
-  if (process.env[USE_PREPARED_OUTPUTS] === "1") {
+  if (process.env[PREPARED_OUTPUTS_ENV] === "1") {
     assertPreparedOutputs(ROOT);
     return;
   }

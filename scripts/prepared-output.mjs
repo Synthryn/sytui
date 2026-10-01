@@ -1,6 +1,5 @@
 import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
-import { spawnSync } from "node:child_process";
 import {
   existsSync,
   lstatSync,
@@ -15,6 +14,37 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCHEMA_VERSION = 1;
+const INPUT_ROOTS = Object.freeze(["crates", "packages", "scripts", "spec"]);
+const ROOT_INPUTS = Object.freeze([
+  "Cargo.lock",
+  "Cargo.toml",
+  "package-lock.json",
+  "package.json",
+  "release-toolchain.json",
+  "rust-toolchain.toml",
+  "tsconfig.base.json",
+  "tsconfig.json",
+  "tsconfig.sytui.json",
+]);
+const OPTIONAL_ROOT_INPUTS = Object.freeze([".cargo/config.toml"]);
+const IGNORED_DIRECTORIES = new Set([
+  ".agents",
+  ".cache",
+  ".claude",
+  ".codegraph",
+  ".codex",
+  ".git",
+  ".solima",
+  ".sytui-plan",
+  ".worktrees",
+  "coverage",
+  "dist",
+  "node_modules",
+  "target",
+]);
+const IGNORED_FILES = new Set([".DS_Store", "AGENTS.md", "PLAN.md", "skills-lock.json"]);
+
+export const PREPARED_OUTPUTS_ENV = "SYTUI_USE_PREPARED_OUTPUTS";
 
 function digestFile(path, label) {
   let metadata;
@@ -27,7 +57,13 @@ function digestFile(path, label) {
     throw new Error(`prepared output ${label} must be a regular file: ${path}`);
   }
   const bytes = readFileSync(path);
-  if (lstatSync(path).size !== metadata.size) {
+  const after = lstatSync(path);
+  if (
+    after.isSymbolicLink() ||
+    !after.isFile() ||
+    after.size !== metadata.size ||
+    after.mode !== metadata.mode
+  ) {
     throw new Error(`prepared output ${label} changed while being checked: ${path}`);
   }
   return `${metadata.mode & 0o777}:${createHash("sha256").update(bytes).digest("hex")}`;
@@ -55,38 +91,151 @@ function treeDigest(root, directory, label) {
 }
 
 function inputDigest(root) {
-  const result = spawnSync(
-    "git",
-    ["ls-files", "--cached", "--others", "--exclude-standard", "-z"],
-    {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 32 * 1024 * 1024,
-      stdio: ["ignore", "pipe", "pipe"],
-    },
-  );
-  if (result.error !== undefined || result.status !== 0 || typeof result.stdout !== "string") {
-    throw new Error("prepared output build inputs cannot be enumerated with Git", {
-      cause: result.error,
-    });
+  const entries = [];
+  function visit(directory) {
+    for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
+      left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
+    )) {
+      if (IGNORED_DIRECTORIES.has(entry.name)) continue;
+      if (entry.isSymbolicLink()) {
+        throw new Error(
+          `prepared output build input contains a symlink: ${relative(root, join(directory, entry.name))}`,
+        );
+      }
+      const path = join(directory, entry.name);
+      const relativePath = relative(root, path).split(sep).join("/");
+      if (entry.isDirectory()) {
+        entries.push(["directory", relativePath, entry.mode & 0o777]);
+        visit(path);
+      } else if (
+        entry.isFile() &&
+        !IGNORED_FILES.has(entry.name) &&
+        !entry.name.endsWith(".log") &&
+        !entry.name.endsWith(".tgz") &&
+        !entry.name.endsWith(".tsbuildinfo") &&
+        !entry.name.startsWith(".env")
+      ) {
+        entries.push(["file", relativePath, digestFile(path, "build input")]);
+      }
+    }
   }
+
+  for (const name of INPUT_ROOTS) {
+    const path = join(root, name);
+    if (!existsSync(path)) throw new Error(`prepared output build input is missing: ${name}`);
+    const metadata = lstatSync(path);
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      throw new Error(`prepared output build input is invalid: ${name}`);
+    }
+    visit(path);
+  }
+  for (const name of ROOT_INPUTS) {
+    const path = join(root, name);
+    if (!existsSync(path)) throw new Error(`prepared output build input is missing: ${name}`);
+    entries.push(["file", name, digestFile(path, "build input")]);
+  }
+  for (const name of OPTIONAL_ROOT_INPUTS) {
+    const path = join(root, name);
+    if (existsSync(path)) entries.push(["file", name, digestFile(path, "build input")]);
+  }
+
   const hash = createHash("sha256");
-  for (const path of result.stdout.split("\0").filter(Boolean).toSorted()) {
-    hash.update(`${path}\0${digestFile(join(root, path), "build input")}\0`);
+  for (const entry of entries.toSorted((left, right) => {
+    const leftPath = left[1];
+    const rightPath = right[1];
+    return leftPath < rightPath ? -1 : leftPath > rightPath ? 1 : 0;
+  })) {
+    hash.update(JSON.stringify(entry));
+    hash.update("\0");
   }
   return hash.digest("hex");
 }
 
-function packageDirectories(root) {
-  return readdirSync(join(root, "packages"), { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(root, "packages", entry.name))
-    .filter((directory) => existsSync(join(directory, "package.json")))
-    .toSorted();
+function packageRoot(require, name) {
+  let manifest;
+  try {
+    manifest = require.resolve(`${name}/package.json`);
+  } catch (error) {
+    throw new Error(`prepared output toolchain package is missing: ${name}`, { cause: error });
+  }
+  return realpathSync(dirname(manifest));
+}
+
+function toolchain(root) {
+  const require = createRequire(join(root, "package.json"));
+  const typescriptRoot = packageRoot(require, "typescript");
+  const typescriptManifest = JSON.parse(readFileSync(join(typescriptRoot, "package.json"), "utf8"));
+  const compilerRoot = packageRoot(
+    require,
+    `@typescript/typescript-${process.platform}-${process.arch}`,
+  );
+  const compilerPath = join(compilerRoot, "lib", process.platform === "win32" ? "tsc.exe" : "tsc");
+  const nodeTypesRoot = packageRoot(require, "@types/node");
+  const declarations = [
+    ["@types", dirname(nodeTypesRoot)],
+    ["csstype", packageRoot(require, "csstype")],
+    ["undici-types", packageRoot(require, "undici-types")],
+  ].toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
+  const npm = process.env.npm_execpath;
+  const nodePath = realpathSync(process.execPath);
+  return {
+    arch: process.arch,
+    compiler: {
+      path: realpathSync(compilerPath),
+      sha256: digestFile(compilerPath, "TypeScript compiler"),
+      treeSha256: treeDigest(root, compilerRoot, "TypeScript compiler toolchain"),
+    },
+    declarations: declarations.map(([name, path]) => ({
+      name,
+      root: path,
+      sha256: treeDigest(root, path, `${name} declarations`),
+    })),
+    node: process.version,
+    nodeExec: nodePath,
+    nodeSha256: digestFile(nodePath, "Node toolchain"),
+    nodeVersions: process.versions,
+    npm: process.env.npm_config_user_agent ?? null,
+    npmExec: npm === undefined ? null : realpathSync(npm),
+    npmExecSha256: npm === undefined ? null : digestFile(realpathSync(npm), "npm toolchain"),
+    platform: process.platform,
+    typescriptRoot,
+    typescriptSha256: treeDigest(root, typescriptRoot, "TypeScript package"),
+    typescriptVersion: typescriptManifest.version,
+  };
+}
+
+function inputState(root = ROOT) {
+  const canonicalRoot = realpathSync(root);
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    root: canonicalRoot,
+    inputsSha256: inputDigest(canonicalRoot),
+    toolchain: toolchain(canonicalRoot),
+  };
+}
+
+export function capturePreparedInputs(root = ROOT) {
+  return inputState(root);
+}
+
+function rootId(root) {
+  return createHash("sha256").update(realpathSync(root)).digest("hex").slice(0, 16);
+}
+
+function markerPath(root) {
+  const require = createRequire(join(root, "package.json"));
+  const typescriptRoot = packageRoot(require, "typescript");
+  const nodeModules = dirname(typescriptRoot);
+  return join(nodeModules, ".cache", "sytui", `prepared-output-${rootId(root)}.json`);
 }
 
 function outputDigest(root) {
-  const packages = packageDirectories(root);
+  const packagesRoot = join(root, "packages");
+  const packages = readdirSync(packagesRoot, { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(packagesRoot, entry.name))
+    .filter((directory) => existsSync(join(directory, "package.json")))
+    .toSorted();
   if (packages.length === 0) throw new Error("prepared output packages are missing");
   const hash = createHash("sha256");
   let nativePackage;
@@ -127,57 +276,43 @@ function outputDigest(root) {
   return hash.digest("hex");
 }
 
-function toolchain(root) {
-  const require = createRequire(join(root, "package.json"));
-  let typescriptManifest;
-  try {
-    typescriptManifest = require.resolve("typescript/package.json");
-  } catch (error) {
-    throw new Error("prepared output TypeScript toolchain is missing", { cause: error });
+function ensureMarkerDirectory(root) {
+  const marker = markerPath(root);
+  const directories = [dirname(dirname(marker)), dirname(marker)];
+  for (const directory of directories) {
+    let metadata;
+    try {
+      metadata = lstatSync(directory);
+    } catch (error) {
+      if (error?.code !== "ENOENT") throw error;
+      mkdirSync(directory);
+      metadata = lstatSync(directory);
+    }
+    if (metadata.isSymbolicLink() || !metadata.isDirectory()) {
+      throw new Error(`prepared output marker directory is invalid: ${directory}`);
+    }
   }
-  const typescriptRoot = realpathSync(dirname(typescriptManifest));
-  const npm = process.env.npm_execpath;
-  return {
-    arch: process.arch,
-    node: process.version,
-    nodeExec: realpathSync(process.execPath),
-    nodeVersions: process.versions,
-    npm: process.env.npm_config_user_agent ?? null,
-    npmExec: npm === undefined ? null : realpathSync(npm),
-    npmExecSha256: npm === undefined ? null : digestFile(realpathSync(npm), "npm toolchain"),
-    platform: process.platform,
-    typescriptRoot,
-    typescriptSha256: treeDigest(root, typescriptRoot, "TypeScript toolchain"),
-    typescriptVersion: JSON.parse(readFileSync(typescriptManifest, "utf8")).version,
-  };
+  return marker;
 }
 
-function rootId(root) {
-  return createHash("sha256").update(realpathSync(root)).digest("hex").slice(0, 16);
+function assertSameInputs(expected, current, phase) {
+  if (JSON.stringify(expected) !== JSON.stringify(current)) {
+    throw new Error(
+      `prepared build inputs or toolchain changed during ${phase}; rerun npm run build`,
+    );
+  }
 }
 
-function markerPath(root) {
-  const require = createRequire(join(root, "package.json"));
-  const typescriptManifest = require.resolve("typescript/package.json");
-  const nodeModules = dirname(dirname(realpathSync(typescriptManifest)));
-  return join(nodeModules, ".cache", "sytui", `prepared-output-${rootId(root)}.json`);
-}
+export function recordPreparedOutputs(root = ROOT, beforeBuild) {
+  if (beforeBuild === undefined) {
+    throw new Error("prepared build input identity must be captured before building");
+  }
+  const beforeOutputHash = inputState(root);
+  assertSameInputs(beforeBuild, beforeOutputHash, "build");
+  const outputsSha256 = outputDigest(realpathSync(root));
+  assertSameInputs(beforeBuild, inputState(root), "build");
 
-function snapshot(root = ROOT) {
-  const canonicalRoot = realpathSync(root);
-  return {
-    schemaVersion: SCHEMA_VERSION,
-    root: canonicalRoot,
-    inputsSha256: inputDigest(canonicalRoot),
-    outputsSha256: outputDigest(canonicalRoot),
-    toolchain: toolchain(canonicalRoot),
-  };
-}
-
-export function recordPreparedOutputs(root = ROOT) {
-  const path = markerPath(root);
-  const directory = dirname(path);
-  mkdirSync(directory, { recursive: true });
+  const path = ensureMarkerDirectory(root);
   const metadata = (() => {
     try {
       return lstatSync(path);
@@ -189,7 +324,9 @@ export function recordPreparedOutputs(root = ROOT) {
   if (metadata?.isSymbolicLink() || (metadata !== undefined && !metadata.isFile())) {
     throw new Error("prepared output marker is not a regular file");
   }
-  writeFileSync(path, `${JSON.stringify(snapshot(root))}\n`);
+  const recorded = { ...beforeBuild, outputsSha256 };
+  writeFileSync(path, `${JSON.stringify(recorded)}\n`);
+  return recorded;
 }
 
 export function assertPreparedOutputs(root = ROOT) {
@@ -210,7 +347,11 @@ export function assertPreparedOutputs(root = ROOT) {
     }
     throw error;
   }
-  if (JSON.stringify(recorded) !== JSON.stringify(snapshot(root))) {
+  const beforeOutputHash = inputState(root);
+  const outputsSha256 = outputDigest(realpathSync(root));
+  assertSameInputs(beforeOutputHash, inputState(root), "verification");
+  if (JSON.stringify(recorded) !== JSON.stringify({ ...beforeOutputHash, outputsSha256 })) {
     throw new Error("prepared package outputs are stale; run npm run build");
   }
+  return recorded;
 }
