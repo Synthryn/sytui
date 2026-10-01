@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { createComponentTestRenderer, type ComponentTestRenderer } from "@sytui/testing";
+import { DialogController } from "@sytui/controllers";
 import { FocusManager } from "@sytui/core";
 import {
   jsx,
@@ -9,7 +10,7 @@ import {
   semanticArtifactsForScene,
   View,
 } from "@sytui/jsx";
-import { Button, CommandPalette, Dialog, Popover, type UIElement } from "../src/index.ts";
+import { Button, CommandPalette, Dialog, Popover, Stack, type UIElement } from "../src/index.ts";
 
 const VIEWPORT = { columns: 60, rows: 16 } as const;
 
@@ -268,6 +269,66 @@ describe("@sytui/ui modal focus lifecycle", () => {
     );
     expect(modalScope.invokerId).toBe(BigInt(invokerNode.id));
     expect(modalScope.invokerId).not.toBe(11n);
+  });
+
+  it("uses the resolved controller invoker instead of stale responsive fallback metadata", () => {
+    const controller = new DialogController({ invokerId: "22", open: true });
+    const element = View({
+      children: [
+        Button({ id: 22, label: "first trigger" }),
+        Button({ id: 33, label: "second trigger" }),
+        Dialog({ controller, children: Button({ id: "modal-action", label: "modal action" }) }),
+      ],
+    });
+
+    expect(
+      focusArtifactsFor(element, 1n).artifacts.interaction.focusScopes.find((scope) => scope.modal)
+        ?.invokerId,
+    ).toBe(22n);
+    expect(controller.close().ok).toBe(true);
+    expect(controller.open("33").ok).toBe(true);
+
+    const reopened = focusArtifactsFor(element, 2n);
+    const dialog = required(
+      reopened.projection.scene.nodes.find((node) => node.props.kind === "overlay"),
+      "resolved dialog",
+    );
+    const modalScope = required(
+      reopened.artifacts.interaction.focusScopes.find((scope) => scope.modal),
+      "reopened modal scope",
+    );
+    expect(dialog.semantics?.relationships).toContain("33");
+    expect(modalScope.invokerId).toBe(33n);
+  });
+
+  it("keeps invoker metadata through Stack content-part styling", () => {
+    const invokerId = 22;
+    const projected = focusArtifactsFor(
+      View({
+        children: [
+          Button({ id: invokerId, label: "stack trigger" }),
+          Stack({
+            children: Dialog({
+              columns: VIEWPORT.columns,
+              invokerId,
+              children: Button({ id: "modal-action", label: "modal action" }),
+            }),
+            partStyles: { content: { className: "bg-surface" } },
+          }),
+        ],
+      }),
+      1n,
+    );
+    const trigger = required(
+      projected.projection.scene.nodes.find((node) => node.semantics?.name === "stack trigger"),
+      "stack trigger",
+    );
+    const modalScope = required(
+      projected.artifacts.interaction.focusScopes.find((scope) => scope.modal),
+      "stack modal scope",
+    );
+
+    expect(modalScope.invokerId).toBe(BigInt(trigger.id));
   });
 
   it("prunes only stale generated invoker relationships before scene validation", () => {

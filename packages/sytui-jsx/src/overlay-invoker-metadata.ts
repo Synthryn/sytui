@@ -27,6 +27,7 @@ export function retainOverlayInvokerMetadata(
 }
 
 export function copyOverlayInvokerMetadata(source: UIElement, target: UIElement): UIElement {
+  if (metadataByElement.has(target)) return target;
   const metadata = metadataByElement.get(source);
   if (metadata === undefined) return target;
   metadataByElement.set(target, metadata);

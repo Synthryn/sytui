@@ -8,6 +8,7 @@ import {
   type UIPointerRoute,
   type UIStyle,
 } from "@sytui/jsx";
+import { copyOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import { createActionBinding } from "./actions.ts";
 import { fraction, mergeUIStyle } from "./component-helpers.ts";
 import type { UIPartStyle } from "./component-types.ts";
@@ -25,7 +26,7 @@ export function applyPartStyle(element: UIElement, part: UIPartStyle | undefined
   const sourceStyle = uiStyleValue(element.props.style);
   const className = mergeUIClassName(sourceClassName, part.className);
   const style = mergeUIStyle(sourceStyle, part.style);
-  return createElement(
+  const styled = createElement(
     element.kind,
     {
       ...element.props,
@@ -35,6 +36,7 @@ export function applyPartStyle(element: UIElement, part: UIPartStyle | undefined
     element.children,
     element.key,
   );
+  return copyOverlayInvokerMetadata(element, styled);
 }
 
 /** Apply one part override to all existing element children without wrapping them. */
