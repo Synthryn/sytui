@@ -1,0 +1,77 @@
+import { describe, expect, it } from "vitest";
+
+import type { FocusScopeDefinition, InteractionTarget } from "@sytui/core";
+import { projectNativeModalFocusScopes } from "../src/native-modal-scope.ts";
+import type { NativeGeometryPlacement, NativeInteractionGeometry } from "../src/native-geometry.ts";
+
+function placement(
+  node: string,
+  scopeNode: string | null,
+  sourceOrder: number,
+): NativeGeometryPlacement {
+  const rect = Object.freeze({ column: 0, row: 0, width: 1, height: 1 });
+  return Object.freeze({
+    node,
+    generation: "1",
+    owner: null,
+    nativeNode: `native-${node}`,
+    nativeOwner: null,
+    rect,
+    contentRect: rect,
+    clippedRect: null,
+    scrollExtent: Object.freeze({ width: 1, height: 1 }),
+    scrollOffset: Object.freeze({ columns: 0, rows: 0 }),
+    visible: true,
+    isOverlay: node === "outer" || node === "inner",
+    zIndex: sourceOrder,
+    sourceOrder,
+    modalScope:
+      scopeNode === null
+        ? null
+        : Object.freeze({ node: scopeNode, generation: "1", nativeNode: `native-${scopeNode}` }),
+  });
+}
+
+function target(nodeId: bigint, layer: InteractionTarget["layer"]): InteractionTarget {
+  return Object.freeze({
+    disabled: false,
+    focusable: true,
+    layer,
+    nodeId,
+    parentId: null,
+    pointerEvents: "auto",
+    visible: true,
+  });
+}
+
+describe("native modal focus scope projection", () => {
+  it("omits an invoker filtered out of its declared parent scope", () => {
+    const scopes: readonly FocusScopeDefinition[] = [
+      { id: "root", nodeIds: [11n] },
+      { id: "outer", modal: true, parentId: "root", nodeIds: [23n, 22n] },
+      { id: "inner", modal: true, parentId: "outer", nodeIds: [44n], invokerId: 22n },
+    ];
+    const targets = [
+      target(11n, "content"),
+      target(22n, "modal"),
+      target(23n, "modal"),
+      target(44n, "modal"),
+    ];
+    const geometry: NativeInteractionGeometry = Object.freeze({
+      geometryHash: "test",
+      placements: Object.freeze([
+        placement("11", null, 0),
+        placement("23", "outer", 1),
+        placement("22", "sibling", 2),
+        placement("44", "inner", 3),
+      ]),
+    });
+
+    const projected = projectNativeModalFocusScopes(scopes, targets, geometry);
+    const inner = projected.find((scope) => scope.id === "inner");
+    const outer = projected.find((scope) => scope.id === "outer");
+    expect(outer?.nodeIds).toEqual([23n]);
+    expect(inner?.parentId).toBe("outer");
+    expect(inner).not.toHaveProperty("invokerId");
+  });
+});

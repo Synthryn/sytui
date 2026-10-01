@@ -13,6 +13,13 @@ import {
 } from "./semantic.ts";
 import type { UIElement, UIViewport } from "./types.ts";
 
+export {
+  copyOverlayInvokerMetadata,
+  overlayInvokerMetadataFor,
+  retainOverlayInvokerMetadata,
+} from "./overlay-invoker-metadata.ts";
+export type { UIOverlayInvokerMetadata } from "./overlay-invoker-metadata.ts";
+
 export type { NativeSurfaceAdmission } from "./native-admission.ts";
 
 export function projectSemanticWithNativeAdmission(

@@ -142,6 +142,50 @@ describe("native component interaction projection", () => {
     expect(projected.focusScopes.at(-1)?.nodeIds).toEqual([21n]);
   });
 
+  it("omits a nested modal invoker that native filtering removes from its parent", () => {
+    const source = interactionFor(
+      [
+        interactionTarget(11n, { focusable: true }),
+        interactionTarget(22n, { focusable: true, layer: "modal" }),
+        interactionTarget(23n, { focusable: true, layer: "modal" }),
+        interactionTarget(44n, { focusable: true, layer: "modal" }),
+      ],
+      [11n, 23n, 22n, 44n],
+      [
+        { id: "root", nodeIds: [11n] },
+        { id: "outer", modal: true, nodeIds: [23n, 22n], parentId: "root" },
+        { id: "inner", modal: true, nodeIds: [44n], parentId: "outer", invokerId: 22n },
+      ],
+    );
+    const projected = projectNativeInteraction(
+      source,
+      geometry([
+        Object.freeze({ ...placement("11", null), sourceOrder: 0 }),
+        Object.freeze({
+          ...placement("23", "1"),
+          sourceOrder: 1,
+          modalScope: nativeIdentity("10"),
+        }),
+        Object.freeze({
+          ...placement("22", "1"),
+          sourceOrder: 2,
+          modalScope: nativeIdentity("20"),
+        }),
+        Object.freeze({
+          ...placement("44", "1"),
+          sourceOrder: 3,
+          modalScope: nativeIdentity("30"),
+        }),
+      ]),
+    );
+
+    const outer = projected.focusScopes.find((scope) => scope.id === "outer");
+    const inner = projected.focusScopes.find((scope) => scope.id === "inner");
+    expect(outer?.nodeIds).toEqual([23n]);
+    expect(inner?.parentId).toBe("outer");
+    expect(inner).not.toHaveProperty("invokerId");
+  });
+
   it("does not apply a native placement scroll offset twice", () => {
     const source = interactionFor([interactionTarget(1n)]);
     const artifacts = projectNativeArtifacts(

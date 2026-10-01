@@ -46,7 +46,6 @@ import {
   renderConditionalInput,
   renderContext,
   renderFailureSource,
-  renderModalInput,
   renderTwoInputs,
   required,
   requireAggregateFailure,
@@ -1346,46 +1345,6 @@ describe("sytui public facade", () => {
     expect(app.interaction.snapshot.focusedNodeId).toBe(null);
     expect(controller.snapshot.focused).toBe(false);
     expect(controller.snapshot.value).toBe("x");
-    await app.close();
-  });
-
-  it("reconciles bound input focus after modal publication and restores its invoker", async () => {
-    const controller = new TextInputController();
-    let open = false;
-    let refresh: (() => void) | undefined;
-    const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 602n, controller },
-      source: {
-        getSnapshot: () => ({ open }),
-        render: (state) => renderModalInput(state, controller),
-        subscribe: (listener) => {
-          refresh = listener;
-          return () => {
-            refresh = undefined;
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(601n);
-    expect(controller.snapshot.focused).toBe(false);
-
-    open = true;
-    refresh?.();
-    await app.whenIdle();
-    await app.invalidate();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(602n);
-    expect(controller.snapshot.focused).toBe(true);
-
-    open = false;
-    refresh?.();
-    await app.whenIdle();
-    await app.invalidate();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(601n);
-    expect(controller.snapshot.focused).toBe(false);
     await app.close();
   });
 

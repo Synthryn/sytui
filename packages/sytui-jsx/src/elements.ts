@@ -1,6 +1,7 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
 import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import { copyInputControllerMetadata } from "./input-controller.ts";
+import { copyOverlayInvokerMetadata } from "./overlay-invoker-metadata.ts";
 import {
   customPaintReferenceForValue,
   customPaintValueForReference,
@@ -107,6 +108,7 @@ function resolveViewportTreeAt(
     const component = componentIdentities.get(resolved);
     if (component !== undefined) componentIdentities.set(projected, component);
     copyInputControllerMetadata(resolved, projected);
+    copyOverlayInvokerMetadata(resolved, projected);
     copyElementLifecycleMetadata(resolved, projected);
     return copyElementUnmountMetadata(resolved, projected);
   } finally {
@@ -119,6 +121,7 @@ function resolveViewportResult(source: UIElement, result: UIElement): UIElement 
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
   copyInputControllerMetadata(source, resolved);
+  // Viewport factories resolve controller-backed overlay invokers afresh; absence is meaningful.
   copyElementLifecycleMetadata(source, resolved);
   return copyElementUnmountMetadata(source, resolved);
 }
@@ -329,6 +332,7 @@ function withKey(element: UIElement, key: UIKey | null | undefined): UIElement {
   const viewportFactory = viewportFactories.get(element);
   if (viewportFactory !== undefined) viewportFactories.set(keyed, viewportFactory);
   copyElementLifecycleMetadata(element, keyed);
+  copyOverlayInvokerMetadata(element, keyed);
   copyElementUnmountMetadata(element, keyed);
   return keyed;
 }

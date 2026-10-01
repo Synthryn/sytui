@@ -16,6 +16,7 @@ import type {
   SceneSnapshot,
 } from "@sytui/spec";
 import { parseKeyboardRouteKey } from "./actions.ts";
+import type { SemanticOverlayInvoker } from "./overlay-invoker-metadata.ts";
 
 export interface SemanticArtifacts {
   readonly accessibility: AccessibilitySnapshot;
@@ -27,6 +28,7 @@ export function semanticArtifactsForScene(
   scene: SceneSnapshot,
   focusedNodeId: bigint | null | undefined,
   syntheticNodeIds: ReadonlySet<string> = new Set<string>(),
+  overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker> = new Map(),
 ): ContractResult<SemanticArtifacts> {
   const accessibility = semanticAccessibility(scene, focusedNodeId);
   if (!accessibility.ok) return accessibility;
@@ -34,7 +36,7 @@ export function semanticArtifactsForScene(
     ok: true,
     value: Object.freeze({
       accessibility: accessibility.value,
-      interaction: semanticInteraction(scene, syntheticNodeIds),
+      interaction: semanticInteraction(scene, syntheticNodeIds, overlayInvokers),
     }),
   };
 }
@@ -42,6 +44,7 @@ export function semanticArtifactsForScene(
 function semanticInteraction(
   scene: SceneSnapshot,
   syntheticNodeIds: ReadonlySet<string>,
+  overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker>,
 ): SceneRenderInteraction {
   const parents = parentRecords(scene, syntheticNodeIds);
   const parentMap = new Map(
@@ -52,7 +55,7 @@ function semanticInteraction(
     .filter((node) => !syntheticNodeIds.has(node.id))
     .map((node) => targetForNode(node, parentMap, nodesById));
   const focusOrder = targets.filter((target) => target.focusable).map((target) => target.nodeId);
-  const focusScopes = focusScopesFor(scene, focusOrder, parentMap);
+  const focusScopes = focusScopesFor(scene, focusOrder, parentMap, nodesById, overlayInvokers);
   const commands = commandDefinitions(scene, parentMap, nodesById);
   return Object.freeze({
     bindings: commands.bindings,
@@ -156,6 +159,8 @@ function focusScopesFor(
   scene: SceneSnapshot,
   focusOrder: readonly bigint[],
   parents: ReadonlyMap<string, bigint | null>,
+  nodesById: ReadonlyMap<string, SceneNode>,
+  overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker>,
 ): readonly FocusScopeDefinition[] {
   const modalIds = scene.nodes
     .filter((node) => node.props.kind === "overlay" && node.props.layer === "modal")
@@ -164,6 +169,10 @@ function focusScopesFor(
     return Object.freeze([Object.freeze({ id: "root", nodeIds: Object.freeze([...focusOrder]) })]);
   }
   const modalSet = new Set(modalIds);
+  const scopeIds = new Map(
+    modalIds.map((modalId, index) => [modalId, index === 0 ? "modal" : `modal:${modalId}`]),
+  );
+  const focusableIds = new Set(focusOrder.map((nodeId) => nodeId.toString(10)));
   const scopes: FocusScopeDefinition[] = [
     Object.freeze({
       id: "root",
@@ -177,16 +186,73 @@ function focusScopesFor(
     const nodes = focusOrder.filter((nodeId) =>
       insideModal(nodeId.toString(10), new Set([modalId]), parents),
     );
+    const parentModalId = nearestModalAncestor(modalId, modalSet, parents);
+    const parentScopeId = parentModalId === null ? "root" : scopeIds.get(parentModalId);
+    if (parentScopeId === undefined) {
+      throw new TypeError("modal parent is missing from the semantic focus scopes");
+    }
+    const invoker = overlayInvokers.get(modalId);
+    const invokerId =
+      invoker !== undefined &&
+      !hasPortalAncestor(modalId, nodesById, parents) &&
+      focusableIds.has(invoker.invokerId) &&
+      nearestModalOwner(invoker.invokerId, modalSet, parents) === parentModalId
+        ? BigInt(invoker.invokerId)
+        : undefined;
     scopes.push(
       Object.freeze({
-        id: index === 0 ? "modal" : `modal:${modalId}`,
+        id: scopeIds.get(modalId) ?? (index === 0 ? "modal" : `modal:${modalId}`),
         modal: true,
         nodeIds: Object.freeze(nodes),
-        parentId: "root",
+        parentId: parentScopeId,
+        ...(invokerId === undefined ? {} : { invokerId }),
       }),
     );
   }
   return Object.freeze(scopes);
+}
+
+function hasPortalAncestor(
+  nodeId: string,
+  nodesById: ReadonlyMap<string, SceneNode>,
+  parents: ReadonlyMap<string, bigint | null>,
+): boolean {
+  const seen = new Set<string>();
+  let current: string | undefined = nodeId;
+  while (current !== undefined && !seen.has(current)) {
+    if (nodesById.get(current)?.props.kind === "portal") return true;
+    seen.add(current);
+    const parent = parents.get(current);
+    current = parent === null || parent === undefined ? undefined : parent.toString(10);
+  }
+  return false;
+}
+
+function nearestModalAncestor(
+  nodeId: string,
+  modalIds: ReadonlySet<string>,
+  parents: ReadonlyMap<string, bigint | null>,
+): string | null {
+  const parent = parents.get(nodeId);
+  return parent === null || parent === undefined
+    ? null
+    : nearestModalOwner(parent.toString(10), modalIds, parents);
+}
+
+function nearestModalOwner(
+  nodeId: string,
+  modalIds: ReadonlySet<string>,
+  parents: ReadonlyMap<string, bigint | null>,
+): string | null {
+  const seen = new Set<string>();
+  let current: string | undefined = nodeId;
+  while (current !== undefined && !seen.has(current)) {
+    if (modalIds.has(current)) return current;
+    seen.add(current);
+    const parent = parents.get(current);
+    current = parent === null || parent === undefined ? undefined : parent.toString(10);
+  }
+  return null;
 }
 
 function insideModal(

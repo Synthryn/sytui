@@ -36,7 +36,7 @@ export function dialogSemantics(
   if (
     invokerId !== undefined &&
     invokerId !== null &&
-    !relationships.some((relationship) => String(relationship) === String(invokerId))
+    invokerRelationshipGenerated(source, invokerId)
   ) {
     relationships.push(invokerId);
   }
@@ -54,4 +54,17 @@ export function dialogSemantics(
     ...(source?.sensitive === undefined ? {} : { sensitive: source.sensitive }),
     ...(source?.state === undefined ? {} : { state: source.state }),
   });
+}
+
+export function invokerRelationshipGenerated(
+  source: UISemantics | undefined,
+  invokerId: UIKey | null | undefined,
+): boolean {
+  return (
+    invokerId !== undefined &&
+    invokerId !== null &&
+    !(source?.relationships ?? []).some(
+      (relationship) => String(relationship) === String(invokerId),
+    )
+  );
 }

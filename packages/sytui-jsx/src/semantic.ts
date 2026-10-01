@@ -72,6 +72,11 @@ import {
   elementLifecycleMetadataFor,
   type UIElementLifecycleMetadata,
 } from "./element-lifecycle.ts";
+import {
+  pruneDanglingGeneratedInvokerRelationships,
+  semanticOverlayInvokerFor,
+  type SemanticOverlayInvoker,
+} from "./overlay-invoker-metadata.ts";
 
 const MAX_DIMENSION = 32_768;
 const MAX_NODES = 65_536;
@@ -93,6 +98,8 @@ export interface SemanticProjectionOptions {
   readonly styleState?: StyleStateSnapshot;
 }
 
+type StyleLayoutEvidenceMap = ReadonlyMap<string, readonly StyleLayoutApproximationEvidence[]>;
+
 export interface SemanticProjection {
   readonly scene: SceneSnapshot;
   readonly inputSelections: ReadonlyMap<string, InputSelection>;
@@ -106,10 +113,9 @@ export interface SemanticProjection {
   /** Synthetic surface roots have no retained host identity by design. */
   readonly syntheticNodeIds: ReadonlySet<string>;
   /** Node IDs with explicit non-cell layout approximation evidence. */
-  readonly styleLayoutApproximations: ReadonlyMap<
-    string,
-    readonly StyleLayoutApproximationEvidence[]
-  >;
+  readonly styleLayoutApproximations: StyleLayoutEvidenceMap;
+  /** Logical scene IDs retained beside, not inside, the serializable scene. */
+  readonly overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker>;
 }
 
 interface NodeDraft {
@@ -140,6 +146,7 @@ interface ProjectionState {
   readonly lifecycleMetadata: Map<string, UIElementLifecycleMetadata>;
   readonly syntheticNodeIds: Set<string>;
   readonly styleLayoutApproximations: Map<string, readonly StyleLayoutApproximationEvidence[]>;
+  readonly overlayInvokers: Map<string, SemanticOverlayInvoker>;
 }
 
 type RichPaint = NonNullable<ReturnType<typeof compileUIStyleCompilation>>["richPaint"];
@@ -215,12 +222,13 @@ export function lowerSemanticTreeWithMetadata(
       lifecycleMetadata: new Map<string, UIElementLifecycleMetadata>(),
       syntheticNodeIds: new Set<string>(),
       styleLayoutApproximations: new Map(),
+      overlayInvokers: new Map(),
     };
     const rootElement = resolveViewportElement(element, state.renderContext);
     const rootId = walkElement(rootElement, "0", state);
     let mainRootId = rootId;
     if (rootElement.kind === "portal") {
-      registerPortal(rootElement, rootId, state);
+      state.identity.registerPortal(stringValue(rootElement.props.target) ?? "main", rootId);
       mainRootId = addSyntheticRoot(state, "main");
     }
     const surfaces: SceneSurface[] = [
@@ -250,6 +258,11 @@ export function lowerSemanticTreeWithMetadata(
     if (state.drafts.length > MAX_NODES) {
       return semanticFailure("at most 65536 scene nodes", String(state.drafts.length));
     }
+    pruneDanglingGeneratedInvokerRelationships(
+      state.overlayInvokers,
+      state.targetIdentities,
+      state.draftsByHostIdentity,
+    );
     const scene: SceneSnapshot = Object.freeze({
       spec: Object.freeze({
         contractId: SYTUI_CORE_CONTRACT_ID,
@@ -271,6 +284,7 @@ export function lowerSemanticTreeWithMetadata(
         nativeRoot: nativeElementForHostIdentity("root", state.draftsByHostIdentity),
         scene,
         styleLayoutApproximations: state.styleLayoutApproximations,
+        overlayInvokers: state.overlayInvokers,
         syntheticNodeIds: state.syntheticNodeIds,
         targetIdentities: state.targetIdentities,
         lifecycleMetadata: state.lifecycleMetadata,
@@ -360,6 +374,8 @@ function walkResolvedElement(
     throw new SemanticInputError("text elements cannot contain children");
   }
   const id = state.identity.nodeIdFor(element, path, parentScope);
+  const invoker = semanticOverlayInvokerFor(element);
+  if (invoker !== undefined) state.overlayInvokers.set(id, invoker);
   const hostIdentity =
     parentHostIdentity === null
       ? "root"
@@ -411,7 +427,10 @@ function walkResolvedElement(
     );
     const childDraft = state.drafts.find((candidate) => candidate.id === childId);
     if (childDraft?.element.kind === "portal") {
-      registerPortal(childDraft.element, childId, state);
+      state.identity.registerPortal(
+        stringValue(childDraft.element.props.target) ?? "main",
+        childId,
+      );
     } else {
       children.push(childId);
     }
@@ -447,11 +466,6 @@ function walkResolvedElement(
     resolvedStyle[4],
   );
   return id;
-}
-
-function registerPortal(element: UIElement, id: string, state: ProjectionState): void {
-  const target = stringValue(element.props.target) ?? "main";
-  state.identity.registerPortal(target, id);
 }
 
 function addSyntheticRoot(state: ProjectionState, seed: string): string {

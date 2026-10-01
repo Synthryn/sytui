@@ -79,7 +79,7 @@ describe("component renderer modal stacking", () => {
         id: "modal:20",
         modal: true,
         nodeIds: [21n, 22n],
-        parentId: "root",
+        parentId: "modal",
       });
       expect(renderer.semantic.focusedNodeId).toBe("21");
 

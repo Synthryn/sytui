@@ -21,6 +21,7 @@ import {
 import {
   projectSemanticWithNativeAdmission,
   resolveViewportElementWithNativeAdmission,
+  copyOverlayInvokerMetadata,
   type NativeSurfaceAdmission,
 } from "@sytui/jsx/_internal/semantic-projection";
 import type { AccessibilitySnapshot, ContractResult, SceneSnapshot } from "@sytui/spec";
@@ -57,6 +58,7 @@ export interface ComponentSemanticRender {
   readonly targetIdentities: ReadonlyMap<string, string>;
   /** Synthetic scene surface roots are not public interaction targets. */
   readonly syntheticNodeIds: ReadonlySet<string>;
+  readonly overlayInvokers: NonNullable<Parameters<typeof semanticArtifactsForScene>[3]>;
   readonly unicodeProfile: UnicodeProfileId | undefined;
   readonly themeProfileHash: string | undefined;
   readonly theme: StyleTheme | undefined;
@@ -106,6 +108,7 @@ export function prepareComponentRender(
     projected.value.scene,
     request.focusedNodeId,
     projected.value.syntheticNodeIds,
+    projected.value.overlayInvokers,
   );
   if (!artifacts.ok) return artifacts;
   const accessibility = artifacts.value.accessibility;
@@ -132,6 +135,7 @@ export function prepareComponentRender(
     ),
     interaction,
     scene: projected.value.scene,
+    overlayInvokers: projected.value.overlayInvokers,
     styleEnvironment: request.styleEnvironment,
     styleLayoutApproximations: projected.value.styleLayoutApproximations,
     syntheticNodeIds: projected.value.syntheticNodeIds,
@@ -187,6 +191,7 @@ function resolveElementTreeAt(
     return resolved;
   }
   const projected = Object.freeze({ ...resolved, children: Object.freeze(children), props });
+  copyOverlayInvokerMetadata(resolved, projected);
   return copyElementLifecycleMetadata(resolved, projected);
 }
 
