@@ -24,6 +24,30 @@ function mouseEventSummary(event) {
   };
 }
 
+function boundedRouteErrorDetails(value) {
+  if (!Array.isArray(value)) return null;
+  const details = value.slice(0, 4);
+  return details.length > 0 &&
+    details.every(
+      (detail) => typeof detail === "string" && /^[A-Za-z0-9 /_.:-]{1,160}$/u.test(detail),
+    )
+    ? details
+    : null;
+}
+
+function nativeRouteErrorSummary(error) {
+  const code = error?.code;
+  const operation = error?.operation;
+  const redacted = error?.redacted === true;
+  return {
+    code: typeof code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(code) ? code : null,
+    operation:
+      typeof operation === "string" && /^[A-Za-z0-9_.-]{1,96}$/u.test(operation) ? operation : null,
+    expected: redacted ? boundedRouteErrorDetails(error?.expected) : null,
+    received: redacted ? boundedRouteErrorDetails(error?.received) : null,
+  };
+}
+
 function rememberNativeRoutes(records, admissions, results, error) {
   const entries = [];
   for (const [index, nativeRecord] of records.entries()) {
@@ -58,12 +82,7 @@ function rememberNativeRoutes(records, admissions, results, error) {
             ? null
             : {
                 ok: false,
-                error: {
-                  code:
-                    typeof error?.code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(error.code)
-                      ? error.code
-                      : null,
-                },
+                error: nativeRouteErrorSummary(error),
               }
           : result.ok
             ? {
@@ -71,7 +90,7 @@ function rememberNativeRoutes(records, admissions, results, error) {
                 targetId: result.value.targetId?.toString(10) ?? null,
                 handled: result.value.handled,
               }
-            : { ok: false, error: { code: result.error.code, operation: result.error.operation } },
+            : { ok: false, error: nativeRouteErrorSummary(result.error) },
     });
   }
   nativeRouteHistory.push(...entries);
@@ -121,13 +140,13 @@ function reportUnmatchedMouseReceipts(events, receipts) {
 
 function traceNativeInputRecords(records, admissions, dispatch) {
   const traceError = (error) => {
+    const errorSummary = nativeRouteErrorSummary(error);
     const entries = rememberNativeRoutes(records, admissions, undefined, error);
     if (entries.length > 0) {
-      const code = error?.code;
       dumpNativeRoutes("native-route-error", {
         error: {
           thrown: true,
-          code: typeof code === "string" && /^[A-Za-z0-9_-]{1,96}$/u.test(code) ? code : null,
+          ...errorSummary,
         },
       });
     }
@@ -185,9 +204,23 @@ async function verifyNativeRouteTrace() {
     sceneRevision: "7",
     rootEpoch: "8",
   };
-  const injectedError = Object.assign(new Error("private route error must not be logged"), {
+  const thrownError = {
     code: "TEST_ROUTE_REJECTED",
-  });
+    operation: "interaction.native.route",
+    expected: ["private thrown route detail"],
+    received: ["private received route detail"],
+    redacted: false,
+  };
+  const expectedRouteError = {
+    code: "TEST_ROUTE_REJECTED",
+    operation: "interaction.native.route",
+    expected: null,
+    received: null,
+  };
+  const injectedError = Object.assign(
+    new Error("private route error must not be logged"),
+    thrownError,
+  );
   await assert.rejects(
     traceNativeInputRecords([nativeRecord], [admission], () => Promise.reject(injectedError)),
     (error) => error === injectedError,
@@ -204,12 +237,74 @@ async function verifyNativeRouteTrace() {
   assert.deepEqual(routed.event, mouseEventSummary(event));
   assert.deepEqual(routed.target, nativeRecord.target);
   assert.deepEqual(routed.admission, admission);
-  assert.deepEqual(routed.result, { ok: false, error: { code: "TEST_ROUTE_REJECTED" } });
-  assert.deepEqual(routeError.error, { thrown: true, code: "TEST_ROUTE_REJECTED" });
+  assert.deepEqual(routed.result, { ok: false, error: expectedRouteError });
+  assert.deepEqual(routeError.error, { thrown: true, ...expectedRouteError });
   const unmatched = diagnostics.find((entry) => entry.kind === "native-route-unmatched");
   assert.equal(unmatched.matchedRequestCount, 1);
   assert.equal(unmatched.routeRecords[0].sequence, "41");
   assert.doesNotMatch(readFileSync(tracePath, "utf8"), /private route error must not be logged/u);
+  assert.doesNotMatch(readFileSync(tracePath, "utf8"), /private (?:thrown|received) route detail/u);
+
+  const resultError = {
+    code: "TEST_ROUTE_REJECTED",
+    operation: "interaction.native.route",
+    expected: [
+      "a committed native route",
+      "a current admission watermark",
+      "a current route generation",
+      "a matching native target",
+      "discarded route detail",
+    ],
+    received: ["a stale native target"],
+    redacted: true,
+  };
+  await traceNativeInputRecords([nativeRecord], [admission], () =>
+    Promise.resolve([{ ok: false, error: resultError }]),
+  );
+  const routeResult = readFileSync(tracePath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .findLast((entry) => entry.kind === "native-route-result");
+  assert.deepEqual(routeResult.routeRecords.at(-1).result, {
+    ok: false,
+    error: {
+      code: "TEST_ROUTE_REJECTED",
+      operation: "interaction.native.route",
+      expected: resultError.expected.slice(0, 4),
+      received: ["a stale native target"],
+    },
+  });
+  assert.doesNotMatch(readFileSync(tracePath, "utf8"), /discarded route detail/u);
+
+  const malformedError = {
+    code: "TEST_ROUTE_REJECTED",
+    operation: "interaction.native.route",
+    expected: "private expected detail must not be logged",
+    received: ["x".repeat(161)],
+    redacted: true,
+  };
+  await traceNativeInputRecords([nativeRecord], [admission], () =>
+    Promise.resolve([{ ok: false, error: malformedError }]),
+  );
+  const malformedResult = readFileSync(tracePath, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line))
+    .findLast((entry) => entry.kind === "native-route-result");
+  assert.deepEqual(malformedResult.routeRecords.at(-1).result, {
+    ok: false,
+    error: {
+      code: "TEST_ROUTE_REJECTED",
+      operation: "interaction.native.route",
+      expected: null,
+      received: null,
+    },
+  });
+  assert.doesNotMatch(
+    readFileSync(tracePath, "utf8"),
+    /private expected detail must not be logged/u,
+  );
 }
 
 if (process.env.SYTUI_PTY_DRAG_ROUTE_TRACE_TEST === "1") {
