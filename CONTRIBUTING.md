@@ -35,7 +35,7 @@ routes rather than duplicating the manifest:
   Regenerate component docs with `npm run docs:components:write` and
   Tailwind compatibility docs with `npm run docs:tailwind:write`, then rerun
   the check. `npm run catalogue:export` regenerates the component catalogue;
-  `npm run catalogue:check` verifies its source and docs outputs.
+  `npm run catalogue:check` verifies its manifest and generated TypeScript/Rust projections.
 - Build routes are `npm run build`, `npm run build:typescript`, and
   `npm run build:styles`; `npm run clean` removes generated build output.
 - Specialized consumer and release routes include `npm run bundle:local`,
