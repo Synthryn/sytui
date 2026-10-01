@@ -221,6 +221,7 @@ for (const profile of [
       assert.match(visibleScreen, /Overview|Services/u);
       assert.match(openReceipt.app.open.nativeFrame.text, /Overview|Services/u);
       assert.equal(capture.closedReceipt.state.drawerOpen, false);
+      assert.equal(capture.closedReceipt.dismissal, "pointer-backdrop");
       assert.equal(capture.closedReceipt.focusRestored, true);
       assert.equal(
         capture.closedReceipt.openSectionsNodeId,

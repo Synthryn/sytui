@@ -1,5 +1,6 @@
 import process from "node:process";
 
+import { HitTester } from "@sytui/core";
 import { lowerSemanticTreeWithMetadata } from "@sytui/jsx";
 import { createNativeSession } from "@sytui/host-node";
 import { createApp } from "sytui";
@@ -373,13 +374,14 @@ try {
 
       process.stdout.write(`${OSC_PREFIX}${JSON.stringify(receipt)}${OSC_SUFFIX}`);
       await waitForContinue();
-      await dispatchAppKey("Escape");
+      await clickAccessibilityTarget("region", "close sections");
       const finalFocusRestored = app.interaction.snapshot.focusedNodeId === openSectionsId;
       if (source.getSnapshot().drawerOpen || !finalFocusRestored) {
-        throw new Error("final drawer dismissal did not restore the open-sections focus");
+        throw new Error("pointer backdrop dismissal did not restore the open-sections focus");
       }
       finalCloseEvidence = {
         app: compactAppliedCommit(appliedCommit(session)),
+        dismissal: "pointer-backdrop",
         focusRestored: finalFocusRestored,
         openSectionsNodeId: openSectionsId.toString(),
         state: source.getSnapshot(),
@@ -462,19 +464,48 @@ async function focusAccessibilityTarget(role, name) {
 
 async function clickAccessibilityTarget(role, name) {
   const node = accessibilityNode(role, name);
-  const bounds = node.bounds;
-  if (bounds === null) throw new Error(`public pointer target has no bounds: ${name}`);
-  const column = bounds.column + Math.floor(bounds.width / 2);
-  const row = bounds.row + Math.floor(bounds.height / 2);
+  const targetId = BigInt(node.id);
+  const regions = app.interaction.artifacts?.hitRegions;
+  if (regions === undefined) throw new Error(`public pointer geometry is unavailable: ${name}`);
+  if (
+    !regions.some(
+      (region) =>
+        region.targetId === targetId &&
+        region.visible &&
+        region.pointerEvents === "auto" &&
+        region.disabled !== true,
+    )
+  ) {
+    throw new Error(`public pointer target has no visible enabled hit region: ${name}`);
+  }
+  const hitTester = new HitTester();
+  const replaced = hitTester.replace(regions);
+  if (!replaced.ok) throw new Error(`public pointer hit map is invalid: ${name}`);
+  const viewport = app.interaction.snapshot.viewport;
+  if (viewport === null || viewport === undefined) {
+    throw new Error(`public pointer viewport is unavailable: ${name}`);
+  }
+  let point;
+  for (let row = 0; row < viewport.rows && point === undefined; row += 1) {
+    for (let column = 0; column < viewport.columns; column += 1) {
+      const hit = hitTester.hitTest(column, row);
+      if (!hit.ok) throw new Error(`public pointer hit test failed: ${name}`);
+      if (hit.value?.targetId === targetId) {
+        point = { column, row };
+        break;
+      }
+    }
+  }
+  if (point === undefined) throw new Error(`public pointer target has no valid point: ${name}`);
   for (const action of ["press", "release"]) {
     const result = await app.interaction.dispatchAsync({
       action,
       button: "primary",
-      column,
+      column: point.column,
       delta: 0,
       modifiers: [],
       routeGeneration: app.capabilities.snapshot.routeGeneration,
-      row,
+      row: point.row,
       type: "mouse",
     });
     if (!result.ok) throw new Error(`public pointer activation failed: ${name}`);
