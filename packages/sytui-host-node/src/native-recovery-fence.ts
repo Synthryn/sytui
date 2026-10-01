@@ -362,7 +362,8 @@ export class NativeRecoveryFence<TReason> {
   async drainDeferredInputs(): Promise<void> {
     if (this.#inputDrain !== null) return this.#inputDrain;
     if (this.#barrier !== null || this.#options.isClosed()) return;
-    const operation = this.#drainDeferredInputs();
+    // Publish ownership before a callback can request reentrant disposal.
+    const operation = Promise.resolve().then(() => this.#drainDeferredInputs());
     this.#inputDrain = operation;
     try {
       await operation;

@@ -1,4 +1,4 @@
-import { NativeInputIdleError } from "./native-input-private.ts";
+import { NativeInputDisposalError, NativeInputIdleError } from "./native-input-private.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
   resolveNativeSessionOwnership,
@@ -218,10 +218,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       recordError: (error) => this.#recordError(error),
       routeInput: this.#inputTransport.routeBatch,
       routeInputRecords: this.#inputTransport.routeRecords,
-      beforeSessionDispose: () => {
-        if (this.#discardOutputOnDispose) return;
-        return options.beforeSessionDispose?.();
-      },
+      beforeSessionDispose: () => this.#prepareSessionDispose(options.beforeSessionDispose),
     });
     this.#admission = schedulers.admission;
     this.#slice = schedulers.slice;
@@ -338,6 +335,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       if (!this.pending) return;
     }
   }
+  /** Request shutdown without joining the calling input callback. */
   dispose(): void {
     if (this.#disposeOperation !== null) return;
     this.#closed = true;
@@ -396,7 +394,10 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#disposeOperation = operation;
     observeNativeOrchestratorDispose(operation, this.#disposalContext());
   }
+  /** Await shutdown outside input callbacks; use dispose() to request it inside one. */
   disposeAsync(): Promise<void> {
+    if (this.#recoveryFence.isCurrentInputRoute())
+      return Promise.reject(new NativeInputDisposalError());
     if (this.#disposeOperation === null) {
       try {
         this.dispose();
@@ -406,10 +407,16 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     }
     return this.#disposeOperation ?? Promise.resolve();
   }
+  async #prepareSessionDispose(
+    beforeDispose: NativeOrchestratorOptions["beforeSessionDispose"],
+  ): Promise<void> {
+    await this.#recoveryFence.inputDeliveryOperation;
+    if (this.#discardOutputOnDispose) return;
+    await beforeDispose?.();
+  }
   #disposalContext(): NativeOrchestratorDisposalContext {
     return {
       runOperation: this.#runOperation,
-      inputOperation: this.#recoveryFence.inputDeliveryOperation,
       disposeSlice: () => this.#slice.disposeAsync(),
       getDisposeOperation: () => this.#disposeOperation,
       setDisposeOperation: (operation) => void (this.#disposeOperation = operation),

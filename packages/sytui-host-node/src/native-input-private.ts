@@ -16,6 +16,17 @@ export class NativeInputIdleError extends Error {
   }
 }
 
+export class NativeInputDisposalError extends Error {
+  readonly code = "SYTUI_NATIVE_INPUT_DISPOSAL_REENTRANT";
+
+  constructor() {
+    super(
+      "native input cannot join its own shutdown; use dispose() to request shutdown and await disposeAsync outside the input callback",
+    );
+    this.name = "NativeInputDisposalError";
+  }
+}
+
 export class NativeInputRouteCancellation {
   #cancelled = false;
 

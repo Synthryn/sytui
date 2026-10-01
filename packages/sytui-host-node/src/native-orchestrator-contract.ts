@@ -83,7 +83,9 @@ export interface NativeOrchestratorScheduler {
   readonly lastError: unknown;
   whenIdle(): Promise<void>;
   flush(): Promise<void>;
+  /** Request shutdown without waiting for callbacks or native resource release. */
   dispose(): void;
+  /** Join shutdown outside input callbacks; reentrant calls reject with a remedy. */
   disposeAsync(): Promise<void>;
   resize(columns: number, rows: number): void;
   wake(): Promise<NativeSliceDrainReport>;
