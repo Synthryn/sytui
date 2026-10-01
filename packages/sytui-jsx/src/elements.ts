@@ -121,7 +121,7 @@ function resolveViewportResult(source: UIElement, result: UIElement): UIElement 
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
   copyInputControllerMetadata(source, resolved);
-  copyOverlayInvokerMetadata(source, resolved);
+  // Viewport factories resolve controller-backed overlay invokers afresh; absence is meaningful.
   copyElementLifecycleMetadata(source, resolved);
   return copyElementUnmountMetadata(source, resolved);
 }

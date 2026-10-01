@@ -301,6 +301,35 @@ describe("@sytui/ui modal focus lifecycle", () => {
     expect(modalScope.invokerId).toBe(33n);
   });
 
+  it("does not restore a responsive fallback invoker after the controller clears it", () => {
+    const controller = new DialogController({ invokerId: "22", open: true });
+    const element = View({
+      children: [
+        Button({ id: 22, label: "first trigger" }),
+        Dialog({ controller, children: Button({ id: "modal-action", label: "modal action" }) }),
+      ],
+    });
+
+    expect(
+      focusArtifactsFor(element, 1n).artifacts.interaction.focusScopes.find((scope) => scope.modal)
+        ?.invokerId,
+    ).toBe(22n);
+    expect(controller.close().ok).toBe(true);
+    expect(controller.open(null).ok).toBe(true);
+
+    const cleared = focusArtifactsFor(element, 2n);
+    const dialog = required(
+      cleared.projection.scene.nodes.find((node) => node.props.kind === "overlay"),
+      "resolved dialog",
+    );
+    const modalScope = required(
+      cleared.artifacts.interaction.focusScopes.find((scope) => scope.modal),
+      "resolved modal scope",
+    );
+    expect(dialog.semantics?.relationships).toBeUndefined();
+    expect(modalScope).not.toHaveProperty("invokerId");
+  });
+
   it("keeps invoker metadata through Stack content-part styling", () => {
     const invokerId = 22;
     const projected = focusArtifactsFor(
