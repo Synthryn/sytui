@@ -326,7 +326,7 @@ describe("@sytui/ui modal focus lifecycle", () => {
       cleared.artifacts.interaction.focusScopes.find((scope) => scope.modal),
       "resolved modal scope",
     );
-    expect(dialog.semantics?.relationships).toBeUndefined();
+    expect(dialog.semantics?.relationships).toEqual([]);
     expect(modalScope).not.toHaveProperty("invokerId");
   });
 
