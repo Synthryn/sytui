@@ -6,6 +6,8 @@ import type {
   NativeInputAdmission,
   NativeInputRecord,
 } from "../src/native.ts";
+import type { NativeHitTestReceipt } from "../src/native-public-types.ts";
+import { attachNativeRecordHitTest, nativeRecordHitTest } from "../src/native-input-private.ts";
 import { NativeRecoveryFence } from "../src/native-recovery-fence.ts";
 import type { SemanticEventBatch } from "../src/event-decoder.ts";
 import {
@@ -54,8 +56,28 @@ function cloneReason(reason: RecoveryReason): RecoveryReason {
   });
 }
 
-function requireValue<Value>(value: Value | null): Value {
-  if (value === null) throw new Error("expected a value");
+function nativePublication(transaction: string) {
+  return {
+    acknowledged: true as const,
+    transaction,
+    sessionGeneration: "1",
+    sceneRevision: "11",
+    rootEpoch: "12",
+    viewport: { columns: 80, rows: 24 },
+  };
+}
+
+function nativeTextRecord(sequence: string, text: string): NativeInputRecord {
+  return {
+    sequence,
+    routeGeneration: "native-source",
+    event: { type: "text", text, routeGeneration: "native-source" },
+    target: null,
+  };
+}
+
+function requireValue<Value>(value: Value | null | undefined): Value {
+  if (value === null || value === undefined) throw new Error("expected a value");
   return value;
 }
 
@@ -76,7 +98,7 @@ function isContextSubmission(
   return !(submission instanceof Uint8Array) && submission.context !== undefined;
 }
 
-type ReplayFailureKind = "submission" | "input" | "resize";
+type ReplayFailureKind = "submission" | "resize";
 
 interface ReplayFixture {
   readonly fence: NativeRecoveryFence<string>;
@@ -117,11 +139,9 @@ function replayFixture(kind: ReplayFailureKind): ReplayFixture {
     },
     deliverBatch: () => {
       attempts.inputs += 1;
-      if (kind === "input") throw failure;
     },
     deliverRecords: () => {
       attempts.inputs += 1;
-      if (kind === "input") throw failure;
     },
     replayResize: () => {
       attempts.resizes += 1;
@@ -388,6 +408,7 @@ describe("native recovery fence", () => {
     expect(fence.queueSubmission(Uint8Array.of(1), reason)).toBe(true);
     expect(fence.routeBatch(inputBatch, undefined)).toBeUndefined();
     await fence.resume(token);
+    await fence.drainDeferredInputs();
 
     const released = requireValue(fence.begin("released", new Error("output failed once more")));
     expect(fence.setRecoveryTransaction("released", "recovery-released")).toBe(true);
@@ -444,6 +465,24 @@ describe("native recovery fence", () => {
       },
     } satisfies NativeInputRecord;
     const recordTarget = record.target;
+    const hitTest = {
+      sequence: "1",
+      admissionId: "admission-before",
+      transaction: "transaction-before",
+      sessionGeneration: "session-before",
+      sceneRevision: "scene-before",
+      rootEpoch: "root-before",
+      pointerId: "1",
+      target: { session: "session-before", node: "node-before", generation: "generation-before" },
+      owner: { session: "session-before", node: "node-before", generation: "generation-before" },
+      column: 2,
+      row: 3,
+      visibleRect: { column: 1, row: 2, width: 4, height: 5 },
+      layer: "content" as const,
+      paintOrder: 6,
+      captured: false,
+    } satisfies NativeHitTestReceipt;
+    attachNativeRecordHitTest(record, hitTest);
     const admission = {
       sequence: "1",
       admissionId: "admission-before",
@@ -458,9 +497,12 @@ describe("native recovery fence", () => {
     record.routeGeneration = "after";
     record.event.text = "after";
     recordTarget.node = "node-after";
+    hitTest.column = 9;
+    hitTest.target.node = "node-after";
     admission.transaction = "transaction-after";
 
     await fence.resume(token);
+    await fence.drainDeferredInputs();
 
     expect(deliveredBatch).toEqual({
       revision: { major: 0, minor: 1 },
@@ -474,6 +516,24 @@ describe("native recovery fence", () => {
         target: { session: "session-before", node: "node-before", generation: "generation-before" },
       },
     ]);
+    const deliveredRecord = requireValue(deliveredRecords?.[0]);
+    expect(nativeRecordHitTest(deliveredRecord)).toEqual({
+      sequence: "1",
+      admissionId: "admission-before",
+      transaction: "transaction-before",
+      sessionGeneration: "session-before",
+      sceneRevision: "scene-before",
+      rootEpoch: "root-before",
+      pointerId: "1",
+      target: { session: "session-before", node: "node-before", generation: "generation-before" },
+      owner: { session: "session-before", node: "node-before", generation: "generation-before" },
+      column: 2,
+      row: 3,
+      visibleRect: { column: 1, row: 2, width: 4, height: 5 },
+      layer: "content",
+      paintOrder: 6,
+      captured: false,
+    });
     expect(deliveredAdmissions).toEqual([
       {
         sequence: "1",
@@ -492,6 +552,222 @@ describe("native recovery fence", () => {
     expect(Object.isFrozen(deliveredRecords?.[0]?.event)).toBe(true);
     expect(Object.isFrozen(deliveredAdmissions)).toBe(true);
     expect(Object.isFrozen(deliveredAdmissions?.[0])).toBe(true);
+  });
+
+  it("barriers semantic batches and native records on the same publication watermark", async () => {
+    const delivered: string[] = [];
+    const fence = new NativeRecoveryFence<string>({
+      maxPending: 8,
+      isClosed: () => false,
+      admitSubmission: () => undefined,
+      deliverBatch: () => {
+        delivered.push("batch");
+      },
+      deliverRecords: () => {
+        delivered.push("records");
+      },
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const admission: NativeInputAdmission = {
+      sequence: "1",
+      admissionId: "admission-1",
+      transaction: "12",
+      sceneRevision: "11",
+      rootEpoch: "12",
+    };
+    const semanticBatch: SemanticEventBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [{ kind: "resize", sequence: 1n, columns: 80, rows: 24 }],
+    };
+    const record: NativeInputRecord = {
+      sequence: "1",
+      routeGeneration: "native-source",
+      event: { type: "text", text: "x", routeGeneration: "native-source" },
+      target: null,
+    };
+
+    fence.notifyPublished(nativePublication("11"));
+    expect(fence.routeBatch(semanticBatch, [admission])).toBeUndefined();
+    expect(fence.routeRecords([record], [admission])).toBeUndefined();
+    await fence.drainDeferredInputs();
+    expect(delivered).toEqual([]);
+
+    fence.notifyPublished(nativePublication("12"));
+    await fence.drainDeferredInputs();
+    expect(delivered).toEqual(["batch", "records"]);
+  });
+
+  it("releases contiguous record watermarks independently without reordering", async () => {
+    const delivered: string[] = [];
+    const fence = new NativeRecoveryFence<string>({
+      maxPending: 8,
+      isClosed: () => false,
+      admitSubmission: () => undefined,
+      deliverBatch: () => undefined,
+      deliverRecords: (records) => {
+        delivered.push(...records.map((record) => record.sequence));
+      },
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    fence.notifyPublished(nativePublication("11"));
+    expect(
+      fence.routeRecords(
+        [nativeTextRecord("1", "old"), nativeTextRecord("2", "new")],
+        [
+          { sequence: "1", transaction: "11", sceneRevision: "11", rootEpoch: "12" },
+          { sequence: "2", transaction: "12", sceneRevision: "11", rootEpoch: "12" },
+        ],
+      ),
+    ).toBeUndefined();
+
+    await fence.drainDeferredInputs();
+    expect(delivered).toEqual(["1"]);
+    fence.notifyPublished(nativePublication("12"));
+    await fence.drainDeferredInputs();
+    expect(delivered).toEqual(["1", "2"]);
+  });
+
+  it("releases contiguous semantic watermarks independently without reordering", async () => {
+    const delivered: string[] = [];
+    const fence = new NativeRecoveryFence<string>({
+      maxPending: 8,
+      isClosed: () => false,
+      admitSubmission: () => undefined,
+      deliverBatch: (receivedBatch) => {
+        delivered.push(receivedBatch.events.map((event) => event.sequence.toString(10)).join(","));
+      },
+      deliverRecords: () => undefined,
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const batchValue: SemanticEventBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [
+        { kind: "resize", sequence: 1n, columns: 80, rows: 24 },
+        { kind: "resize", sequence: 2n, columns: 80, rows: 24 },
+      ],
+    };
+    fence.notifyPublished(nativePublication("11"));
+    expect(
+      fence.routeBatch(batchValue, [
+        { sequence: "1", transaction: "11", sceneRevision: "11", rootEpoch: "12" },
+        { sequence: "2", transaction: "12", sceneRevision: "11", rootEpoch: "12" },
+      ]),
+    ).toBeUndefined();
+
+    await fence.drainDeferredInputs();
+    expect(delivered).toEqual(["1"]);
+    fence.notifyPublished(nativePublication("12"));
+    await fence.drainDeferredInputs();
+    expect(delivered).toEqual(["1", "2"]);
+  });
+
+  it("rejects oversized deferred input payloads before retention", () => {
+    const { fence } = fenceFixture(cloneReason);
+    const record: NativeInputRecord = {
+      sequence: "1",
+      routeGeneration: "native-source",
+      event: {
+        type: "paste",
+        text: "x".repeat(MAX_NATIVE_RECOVERY_GRAPH_BYTES + 1),
+        routeGeneration: "native-source",
+      },
+      target: null,
+    };
+    expect(
+      fence.routeRecords(
+        [record],
+        [{ sequence: "1", transaction: "1", sceneRevision: "1", rootEpoch: "1" }],
+      ),
+    ).toBe(false);
+    expect(fence.hasInputWork()).toBe(false);
+  });
+
+  it("keeps active snapshots charged until cancelled input callbacks settle", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const recordText = "x".repeat(Math.floor(MAX_NATIVE_RECOVERY_GRAPH_BYTES * 0.3));
+    let attempts = 0;
+    const fence = new NativeRecoveryFence<string>({
+      maxPending: 4,
+      isClosed: () => false,
+      admitSubmission: () => undefined,
+      deliverBatch: () => undefined,
+      deliverRecords: async () => {
+        attempts += 1;
+        entered.resolve();
+        await release.promise;
+      },
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => {
+        throw error;
+      },
+      onReleased: () => undefined,
+    });
+    const largeRecord = (sequence: string): NativeInputRecord => ({
+      sequence,
+      routeGeneration: "native-source",
+      event: { type: "paste", text: recordText, routeGeneration: "native-source" },
+      target: null,
+    });
+    expect(fence.routeRecords([largeRecord("1")], undefined)).toBeUndefined();
+    const draining = fence.drainDeferredInputs();
+    await entered.promise;
+
+    expect(fence.cancelInputs()).toBe(true);
+    expect(fence.routeRecords([largeRecord("2")], undefined)).toBe(false);
+    release.resolve();
+    await draining;
+
+    expect(fence.routeRecords([largeRecord("2")], undefined)).toBeUndefined();
+    await fence.drainDeferredInputs();
+    expect(attempts).toBe(2);
+    expect(fence.hasInputWork()).toBe(false);
+  });
+
+  it("releases failed input work without replaying its callback", async () => {
+    const failure = new Error("input route failed");
+    const errors: unknown[] = [];
+    let attempts = 0;
+    const fence = new NativeRecoveryFence<string>({
+      maxPending: 4,
+      isClosed: () => false,
+      admitSubmission: () => undefined,
+      deliverBatch: () => undefined,
+      deliverRecords: () => {
+        attempts += 1;
+        throw failure;
+      },
+      replayResize: () => Promise.resolve(),
+      onReplayError: (error) => errors.push(error),
+      onReleased: () => undefined,
+    });
+    const record: NativeInputRecord = {
+      sequence: "1",
+      routeGeneration: "native-source",
+      event: { type: "text", text: "x", routeGeneration: "native-source" },
+      target: null,
+    };
+    expect(fence.routeRecords([record], undefined)).toBeUndefined();
+
+    await expect(fence.drainDeferredInputs()).rejects.toBe(failure);
+    await fence.drainDeferredInputs();
+    await fence.whenInputsIdle();
+
+    expect(attempts).toBe(1);
+    expect(errors).toEqual([failure]);
+    expect(fence.hasInputWork()).toBe(false);
   });
 
   it("rejects accessor-backed recovery input without retaining it", () => {
@@ -532,7 +808,7 @@ describe("native recovery fence", () => {
     fence.clear();
   });
 
-  it.each<ReplayFailureKind>(["submission", "input", "resize"])(
+  it.each<ReplayFailureKind>(["submission", "resize"])(
     "retains the barrier and stops after a %s replay failure",
     async (kind) => {
       const fixture = replayFixture(kind);

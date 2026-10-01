@@ -21,6 +21,10 @@ import { createNativeOrchestratorSchedulers } from "./native-orchestrator-schedu
 import type { NativeMotionIntent } from "@sytui/jsx";
 import { NativeRecoveryFence } from "./native-recovery-fence.ts";
 import {
+  createNativeOrchestratorInputTransport,
+  type NativeOrchestratorInputTransport,
+} from "./native-orchestrator-input.ts";
+import {
   reportNativeOrchestratorError,
   reportNativeTerminalFailure,
 } from "./native-terminal-failure.ts";
@@ -86,10 +90,7 @@ function isNativePreAdmissionDesyncRejection(
     return false;
   }
 }
-/**
- * Owns the one source-to-native commit loop. This is intentionally structural
- * so host-node can be used without depending on the JSX package.
- */
+/** Owns the source-to-native commit loop without depending on JSX. */
 export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #session: NativeSessionHandle;
   readonly #source: NativeOrchestratorSource;
@@ -130,6 +131,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   // Keep a replayed resize separate from a successor until its acknowledgement succeeds.
   #resizeInFlight: NativeOrchestratorPendingResize | null = null;
   readonly #recoveryFence: NativeRecoveryFence<NativeOrchestratorReconcileReason>;
+  readonly #inputTransport: NativeOrchestratorInputTransport;
   #admission!: NativeOrchestratorAdmission<NativeOrchestratorReconcileReason>;
   #discardOutputOnDispose = false;
   #fatalDisposalScheduled = false;
@@ -191,8 +193,18 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       onReleased: () => {
         this.#resolveIdleIfReady();
         this.#schedule();
+        this.#inputTransport.schedule();
       },
+      onInputsReady: () => this.#inputTransport.schedule(),
     });
+    this.#inputTransport = createNativeOrchestratorInputTransport(
+      this,
+      this,
+      this.#recoveryFence,
+      this.#maxPending,
+      () => this.#slice,
+      (error) => this.#scheduleFatalDisposal(error),
+    );
     const schedulers = createNativeOrchestratorSchedulers({
       options,
       sessionOwnership,
@@ -203,8 +215,8 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       latestReason: () => this.#latestReason,
       scheduleFatalDisposal: (error) => this.#scheduleFatalDisposal(error),
       recordError: (error) => this.#recordError(error),
-      routeInput: (batch, admissions) => this.#routeInput(batch, admissions),
-      routeInputRecords: (records, admissions) => this.#routeInputRecords(records, admissions),
+      routeInput: this.#inputTransport.routeBatch,
+      routeInputRecords: this.#inputTransport.routeRecords,
       beforeSessionDispose: () => {
         if (this.#discardOutputOnDispose) return;
         return options.beforeSessionDispose?.();
@@ -263,8 +275,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       rows: bounded(rows, 1, "rows"),
       origin,
     });
-    // A resize is a control-plane request, not a source revision. Do not
-    // overwrite a source reason that is already queued behind recovery.
+    // Preserve queued source work when resize arrives during recovery.
     const recoveryPaused = this.#isRecoveryPaused();
     this.#request(recoveryPaused ? this.#latestReason : INITIAL_REASON);
   }
@@ -290,31 +301,34 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       return;
     }
     this.#schedule();
-    await this.whenIdle();
+    await this.#whenSchedulerIdle();
     if (this.#closed) {
       await this.disposeAsync();
       this.#throwTerminalFailure();
       return;
     }
-    // Reconciliation can admit a commit after the initial wake. Drain that
-    // edge so the applied-frame witness is published before input routes.
+    // Drain a commit admitted by reconciliation before returning.
     await this.#slice.wake();
-    // The scheduler's ready queue is edge-triggered and can be empty while a
-    // worker still owns an admitted commit or resize. Wait for that native
-    // completion edge instead of returning with pending work in flight.
+    // Drive the edge so admitted worker work cannot remain undrained.
     await this.#slice.waitForIdle();
   }
-  /** Waits for reconciliation and every admitted native worker operation. */
+  /** Joins input callbacks, except an active route cannot join itself. */
   async whenIdle(): Promise<void> {
+    while (true) {
+      await this.#whenSchedulerIdle();
+      if (this.#recoveryFence.hasActiveInput()) return;
+      await this.#recoveryFence.whenInputsIdle();
+      if (this.#recoveryFence.hasActiveInput()) return;
+      if (!this.pending) return;
+    }
+  }
+  async #whenSchedulerIdle(): Promise<void> {
     while (true) {
       await this.#whenReconciliationIdle();
       if (this.#closed) {
         this.#throwTerminalFailure();
         return;
       }
-      // A reconciliation can admit work while an earlier native wake is
-      // retiring. Drive that edge before waiting so idle does not depend on
-      // a queued fairness timer (or leave ready completions undrained).
       await this.#slice.wake();
       await this.#slice.waitForIdle();
       if (this.#closed) {
@@ -456,8 +470,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#initial = false;
       let submitted = false;
       try {
-        // Do not lend the retained reason graph (including any detached byte
-        // views in native evidence) directly to user reconciliation code.
+        // Keep detached native evidence private from user reconciliation.
         const reason = initial ? INITIAL_REASON : cloneNativeReconcileReason(this.#latestReason);
         const result = normalizeNativeOrchestratorReconcileResult(
           await this.#reconciler.reconcile(reason, this.#reconcileContext),
@@ -465,17 +478,13 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         await this.#handoffMotionIntents(result, reason);
         const submission = result.submission;
         if (!this.#closed && submission !== null) {
-          // Re-check the native recovery edge before evaluating admission.
-          // The native worker can publish a failure while reconciliation is
-          // awaiting, so a predicate must never observe a pre-wake path.
+          // Recheck recovery because the native worker can fail while reconciliation awaits.
           if (this.#isRecoveryPaused())
             this.#queueReconciliation(submission, reason, result.motionIntents);
           else this.#admitReconciliation(submission, reason, result.motionIntents);
           submitted = true;
         }
-        // Keep a source invalidation that produced no bytes alive when native
-        // output failed during reconciliation. The next pass can rebuild from
-        // the recovered scene instead of silently dropping that reason.
+        // Preserve no-byte invalidations so recovery can rebuild their scenes.
         if (this.#isRecoveryPaused() && submission === null && !submitted) this.#pending = 1;
       } catch (error: unknown) {
         if (isNativeCommitAdmissionError(error)) throw error;
@@ -575,8 +584,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       this.#scheduleFatalDisposal(error);
       throw error;
     }
-    // Retain a private pre-call snapshot. Native bindings may mutate or
-    // detach the bytes/context they receive while publishing a transaction.
+    // Keep a private snapshot because native bindings may mutate or detach submissions.
     this.#recordCommitAdmission(acknowledgement, reason, privateSnapshot.submission);
     this.#commitContext = isNativeUint8Array(privateSnapshot.submission)
       ? undefined
@@ -728,28 +736,6 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       return commitWithContext.call(this.#session, submission.bytes, submission.context);
     }
     return this.#session.commit(submission.bytes);
-  }
-  #routeInput(
-    batch: Parameters<NonNullable<NativeOrchestratorOptions["onInput"]>>[0],
-    admissions?: Parameters<NonNullable<NativeOrchestratorOptions["onInput"]>>[1],
-  ): void | Promise<void> {
-    const routed = this.#recoveryFence.routeBatch(batch, admissions);
-    if (routed === false) {
-      this.#scheduleFatalDisposal(new NativeCommitAdmissionCapacityError(this.#maxPending));
-      return;
-    }
-    return routed;
-  }
-  #routeInputRecords(
-    records: Parameters<NonNullable<NativeOrchestratorOptions["onInputRecords"]>>[0],
-    admissions?: Parameters<NonNullable<NativeOrchestratorOptions["onInputRecords"]>>[1],
-  ): void | Promise<void> {
-    const routed = this.#recoveryFence.routeRecords(records, admissions);
-    if (routed === false) {
-      this.#scheduleFatalDisposal(new NativeCommitAdmissionCapacityError(this.#maxPending));
-      return;
-    }
-    return routed;
   }
   #recordCommitAdmission(
     acknowledgement: NativeCommitAcknowledgement,

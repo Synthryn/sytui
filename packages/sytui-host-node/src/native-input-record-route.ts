@@ -8,7 +8,7 @@ import {
   type NativeIdentityIndex,
   type NativeInputAdmission,
 } from "./native-interaction-evidence.ts";
-import { nativeRecordHitTest } from "./native-input-private.ts";
+import { nativeRecordHitTest, nativeRecordRouteCancellation } from "./native-input-private.ts";
 import type { NativeHitTestReceipt } from "./native-public-types.ts";
 import {
   attachNativeHitTest as attachValidatedHitTest,
@@ -460,12 +460,13 @@ async function dispatchNativeInputRecordAsync(
 }
 
 export async function dispatchNativeInputRecordsBatchAsync(
-  context: NativeInputRecordRouteContext,
+  contextForRecord: () => NativeInputRecordRouteContext,
   records: readonly NativeInputRecord[],
   admissions: readonly NativeInputAdmission[] = [],
 ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
-  if (records.length > context.maxEvents) {
-    const rejected = inputRecordLimitFailure(context.maxEvents, records.length);
+  const initialContext = contextForRecord();
+  if (records.length > initialContext.maxEvents) {
+    const rejected = inputRecordLimitFailure(initialContext.maxEvents, records.length);
     return Object.freeze(records.map(() => rejected));
   }
   if (admissions.length !== 0 && admissions.length !== records.length) {
@@ -473,8 +474,17 @@ export async function dispatchNativeInputRecordsBatchAsync(
     return Object.freeze(records.map(() => rejected));
   }
   const results: InteractionResult<InputInteractionReceipt>[] = [];
-  for (const [index, record] of records.entries())
-    results.push(await dispatchNativeInputRecordAsync(context, record, admissions[index]));
+  for (const [index, record] of records.entries()) {
+    if (nativeRecordRouteCancellation(record)?.cancelled === true) {
+      results.push(
+        staleError("interaction.native.route", "an uncancelled input route", "route cancelled"),
+      );
+      continue;
+    }
+    results.push(
+      await dispatchNativeInputRecordAsync(contextForRecord(), record, admissions[index]),
+    );
+  }
   return Object.freeze(results);
 }
 

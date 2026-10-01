@@ -4,9 +4,13 @@ import { join } from "node:path";
 import test from "node:test";
 
 const declaration = readFileSync(join(import.meta.dirname, "..", "dist", "index.d.ts"), "utf8");
-const host = await import("../dist/index.js");
+const runtimeEntry = readFileSync(join(import.meta.dirname, "..", "dist", "index.js"), "utf8");
+const packageManifest = JSON.parse(
+  readFileSync(join(import.meta.dirname, "..", "package.json"), "utf8"),
+);
 
-test("keeps native bridge implementation types private to the host root", () => {
+test("keeps native bridge implementation types private to the host root", async () => {
+  const host = await import("../dist/index.js");
   for (const name of [
     "NativeCustomPaintMutationReceipt",
     "NativeCustomPaintMutationRequest",
@@ -21,6 +25,22 @@ test("keeps native bridge implementation types private to the host root", () => 
   }
 });
 
+test("allows publication coordination only through the private host subpath", () => {
+  assert.deepEqual(packageManifest.exports["./_private/native-input-publication"], {
+    types: "./dist/native-input-publication-private.d.ts",
+    import: "./dist/native-input-publication-private.js",
+  });
+  for (const name of [
+    "MAX_NATIVE_INPUT_ADMISSIONS",
+    "attachNativeRecordHitTest",
+    "getNativeInputPublicationTransport",
+    "registerNativeInputPublicationTransport",
+  ]) {
+    assert.doesNotMatch(declaration, new RegExp(`\\b${name}\\b`, "u"));
+    assert.doesNotMatch(runtimeEntry, new RegExp(`\\b${name}\\b`, "u"));
+  }
+});
+
 test("keeps native StyleIR options public with its factory", () => {
   assert.match(
     declaration,
@@ -28,7 +48,8 @@ test("keeps native StyleIR options public with its factory", () => {
   );
 });
 
-test("keeps supported native bridge factories public", () => {
+test("keeps supported native bridge factories public", async () => {
+  const host = await import("../dist/index.js");
   for (const name of [
     "createNativeCustomPaintRegistry",
     "commitNativeCustomPaint",

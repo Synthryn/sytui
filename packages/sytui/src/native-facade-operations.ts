@@ -82,7 +82,6 @@ export class NativeFacadeOperations<State> {
     await runtime.rootCommitTail;
     await runtime.orchestrator.flush();
     await runtime.rootCommitTail;
-    await this.waitForNativeInputRoutes(runtime.orchestrator);
     await runtime.output.queueAndSettle();
     assertNativeFacadeRuntimeHealthy(runtime);
   }
@@ -93,7 +92,8 @@ export class NativeFacadeOperations<State> {
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
-      await this.waitForNativeInputRoutes(orchestrator);
+      if (!runtime.nativeInputCallbacks.hasActiveRoute())
+        await this.waitForNativeInputRoutes(orchestrator);
       await runtime.rootCommitTail;
       await runtime.output.queueAndSettle();
     }
@@ -622,10 +622,15 @@ export class NativeFacadeOperations<State> {
     do {
       await orchestrator.whenIdle();
       await runtime.rootCommitTail;
+      // Input handlers may await facade idle; never join a handler already on this route.
+      if (runtime.nativeInputCallbacks.hasActiveRoute()) return;
       await runtime.nativeInputCallbacks.whenRoutesIdle();
       await orchestrator.whenIdle();
       await runtime.rootCommitTail;
-    } while (runtime.nativeInputCallbacks.hasDeferredRoutes());
+    } while (
+      runtime.nativeInputCallbacks.hasDeferredRoutes() &&
+      !runtime.nativeInputCallbacks.hasActiveRoute()
+    );
   }
 
   private requestBackgroundDrain(): void {

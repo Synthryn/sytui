@@ -11,15 +11,21 @@ import {
   type NodeTerminalNativeInputIngress,
   type NodeTerminalNativeInputResult,
 } from "@sytui/host-node";
+import { attachNativeRecordHitTest } from "@sytui/host-node/_private/native-input-publication";
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
 import { Button } from "@sytui/ui";
-import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
+import {
+  attachNativeFacade,
+  createNativeFacadeBridge,
+  trackNativeRoot,
+} from "../src/native-facade.ts";
+import type { SytuiApp } from "../src/facade-types.ts";
 import { createSytuiRenderRoot } from "../src/index.ts";
-import { attachNativeRecordHitTest } from "../../sytui-host-node/src/native-input-private.ts";
 import {
   requireNativeIngress,
   sourceFixture,
   FakeNativeSession,
+  appFixture,
   renderContext,
 } from "./native-facade-fixtures.ts";
 
@@ -148,7 +154,7 @@ class ControlledInputSession extends FakeNativeSession {
 type TrackedRoot = ReturnType<typeof trackNativeRoot>;
 type TrackedOutput = ReturnType<TrackedRoot["renderRoot"]>;
 
-function createPublicationFixture(onKey: (key: string) => void): Readonly<{
+function createPublicationFixture(onKey: (key: string) => void | Promise<void>): Readonly<{
   readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
   readonly ingress: () => NodeTerminalNativeInputIngress;
   readonly interaction: InputInteractionHost;
@@ -160,7 +166,10 @@ function createPublicationFixture(onKey: (key: string) => void): Readonly<{
     dispatcher: new EventDispatcher(),
     focus: new FocusManager(),
     hitTester: new HitTester(),
-    onKey: (event) => onKey(event.key),
+    onKeyAsync: async (event) => {
+      await onKey(event.key);
+      return true;
+    },
   });
   const renderer = createSytuiRenderRoot({ defaultViewport: { columns: 80, rows: 24 } });
   const context = {
@@ -304,6 +313,33 @@ describe("native facade input publication ordering", () => {
     expect(result.receipts).toHaveLength(1);
     expect(required(result.receipts[0], "native input receipt missing").targetId).toBe(2n);
     expect(keys).toEqual([]);
+    await fixture.bridge.dispose();
+  });
+
+  it("lets an async public input handler await repaint without joining itself", async () => {
+    const entered = Promise.withResolvers<void>();
+    const repainted = Promise.withResolvers<void>();
+    let app: SytuiApp<null> | null = null;
+    const fixture = createPublicationFixture(async (_key) => {
+      entered.resolve();
+      await required(app, "public app missing").invalidate();
+      repainted.resolve();
+    });
+    app = attachNativeFacade(appFixture("closed").app, fixture.bridge);
+    await fixture.bridge.start();
+
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+    next.onCommit?.();
+
+    await entered.promise;
+    await repainted.promise;
+    expect(requireInputResult(await input).receipts).toHaveLength(1);
+    await fixture.bridge.whenIdle();
     await fixture.bridge.dispose();
   });
 

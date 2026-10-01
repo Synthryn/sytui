@@ -62,11 +62,6 @@ export interface NativeInputRouteState {
   readonly consumeInterrupts: boolean;
   readonly admitPointerRecord?: ((offset: string | null | undefined) => boolean) | null;
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
-  readonly deferNativeInputRecords?: (
-    records: readonly NativeInputRecord[],
-    admissions: readonly NativeInputAdmission[],
-    route: () => Promise<void>,
-  ) => boolean;
   readonly setPending: (pending: PendingNativeInput | null) => void;
 }
 
@@ -189,21 +184,17 @@ export async function routeNativeInputRecords(
         belongsToRead: work.belongsToRead.slice(start, end),
         pendingEntries: segmentEntries,
       };
-      const route = async (): Promise<void> => {
-        await routeNativeInputRecordsInOrder(
-          state,
-          routeBridge,
-          segmentRecords,
-          segmentAdmissions,
-          segmentWork,
-        );
-        if (pendingAtStart !== null && !pendingAtStart.settled) {
-          pendingAtStart.queued.push(...segmentEntries.map((entry) => Object.freeze(entry)));
-          settleNativeInput(state, pendingAtStart);
-        }
-      };
-      if (state.deferNativeInputRecords?.(segmentRecords, segmentAdmissions, route) !== true)
-        await route();
+      await routeNativeInputRecordsInOrder(
+        state,
+        routeBridge,
+        segmentRecords,
+        segmentAdmissions,
+        segmentWork,
+      );
+      if (pendingAtStart !== null && !pendingAtStart.settled) {
+        pendingAtStart.queued.push(...segmentEntries.map((entry) => Object.freeze(entry)));
+        settleNativeInput(state, pendingAtStart);
+      }
       start = end;
     }
   } catch (error: unknown) {

@@ -1138,9 +1138,11 @@ describe("native orchestrator", () => {
     await orchestrator.flush();
     fixture.enqueueInput(encodedKey(registration.token));
     await orchestrator.wake();
+    await orchestrator.whenIdle();
     scheduled.shift()?.();
     await new Promise<void>((resolve) => setImmediate(resolve));
     await orchestrator.flush();
+    await orchestrator.whenIdle();
 
     expect(reasons).toEqual(["initial", "source"]);
     expect(fixture.commits).toHaveLength(2);
@@ -1945,7 +1947,7 @@ describe("native orchestrator", () => {
 
     expect(reconcileReasons).toEqual(["initial", "source"]);
     expect(fixture.commits).toEqual([Uint8Array.of(1), Uint8Array.of(9), Uint8Array.of(2)]);
-    expect(routedInput).toEqual([1]);
+    expect(routedInput).toEqual([]);
     expect(fixture.resizes).toEqual([[100, 30]]);
     expect(terminalFailures).toHaveLength(1);
     expect(fixture.disposeCalls()).toBe(1);

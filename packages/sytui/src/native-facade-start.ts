@@ -258,6 +258,7 @@ export async function startNativeFacade<State>(
       transactionAllocator,
     );
     context.setOrchestrator(orchestrator);
+    context.nativeInputCallbacks.setRouteIdentity(routeBridge);
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
     const hasMouseModeLease = mouseModeLease.kind === "required";

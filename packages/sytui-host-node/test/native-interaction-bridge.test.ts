@@ -20,8 +20,14 @@ import {
   type NativeHitTestReceipt,
   type NativeInteractionEvidence,
   type SemanticEvent,
+  type SemanticEventBatch,
 } from "../src/index.ts";
-import { attachNativeRecordHitTest } from "../src/native-input-private.ts";
+import {
+  NativeInputRouteCancellation,
+  attachNativeBatchRouteCancellation,
+  attachNativeEventRouteCancellation,
+  attachNativeRecordHitTest,
+} from "../src/native-input-private.ts";
 import { nativeInputDrain } from "../src/native-input.ts";
 
 interface Deferred {
@@ -395,6 +401,125 @@ describe("native interaction route bridge", () => {
     expect(results.map((result) => requireInputReceipt(result).event.routeGeneration)).toEqual(
       Array.from({ length: events.length }, () => "native-1"),
     );
+  });
+
+  it("revalidates each record after an awaited callback when publication is superseded", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const calls: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: async (event) => {
+        calls.push(event.key);
+        entered.resolve();
+        await release.promise;
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({
+      interaction: host,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+    });
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const records = [
+      nativeInputRecord(1, {
+        type: "key",
+        key: "a",
+        modifiers: [],
+        routeGeneration: "native-source",
+      }),
+      nativeInputRecord(2, {
+        type: "key",
+        key: "b",
+        modifiers: [],
+        routeGeneration: "native-source",
+      }),
+    ];
+    const pending = bridge.dispatchInputRecordsBatchAsync(records, [
+      nativeInputAdmission(1),
+      nativeInputAdmission(2),
+    ]);
+    await entered.promise;
+    const nextEvidence = evidence();
+    expect(
+      bridge.publish({
+        ...nextEvidence,
+        commit: { ...nextEvidence.commit, transaction: "2" },
+      }),
+    ).toEqual({ ok: true, value: true });
+    release.resolve();
+
+    const results = await pending;
+    expect(calls).toEqual(["a"]);
+    expect(results[1]).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    bridge.close();
+    await host.close();
+  });
+
+  it("stops semantic batch delivery after cancellation across an awaited callback", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const calls: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: async (event) => {
+        calls.push(event.key);
+        entered.resolve();
+        await release.promise;
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({
+      interaction: host,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+    });
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const batch: SemanticEventBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [keyEvent(null, "a", 1n, 1n), keyEvent(null, "b", 1n, 2n)],
+    };
+    const cancellation = new NativeInputRouteCancellation();
+    attachNativeBatchRouteCancellation(batch, cancellation);
+    for (const event of batch.events) attachNativeEventRouteCancellation(event, cancellation);
+    const pending = bridge.dispatchBatchAsync(batch, [
+      {
+        sequence: "1",
+        transaction: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+      },
+      {
+        sequence: "2",
+        transaction: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+      },
+    ]);
+    await entered.promise;
+    cancellation.cancel();
+    release.resolve();
+
+    const results = await pending;
+    expect(calls).toEqual(["a"]);
+    expect(results[1]).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    bridge.close();
+    await host.close();
   });
 
   it("uses the Rust hit receipt instead of selecting the TypeScript hit map", async () => {

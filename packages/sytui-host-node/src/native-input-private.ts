@@ -1,7 +1,21 @@
 import type { NativeHitTestReceipt, NativeInputRecord } from "./native-public-types.ts";
 
 const hitTests = new WeakMap<object, NativeHitTestReceipt | null>();
+const routeCancellations = new WeakMap<object, NativeInputRouteCancellation>();
 const MAX_NATIVE_INPUT_OFFSET = "18446744073709551615";
+export const MAX_NATIVE_INPUT_ADMISSIONS = 4_096;
+
+export class NativeInputRouteCancellation {
+  #cancelled = false;
+
+  get cancelled(): boolean {
+    return this.#cancelled;
+  }
+
+  cancel(): void {
+    this.#cancelled = true;
+  }
+}
 
 export function nativeInputOffset(
   value: unknown,
@@ -41,4 +55,43 @@ export function nativeRecordHitTest(
   record: NativeInputRecord,
 ): NativeHitTestReceipt | null | undefined {
   return hitTests.get(record);
+}
+
+export function attachNativeRecordRouteCancellation(
+  record: NativeInputRecord,
+  cancellation: NativeInputRouteCancellation,
+): void {
+  routeCancellations.set(record, cancellation);
+}
+
+export function nativeRecordRouteCancellation(
+  record: NativeInputRecord,
+): NativeInputRouteCancellation | undefined {
+  return routeCancellations.get(record);
+}
+
+export function attachNativeBatchRouteCancellation(
+  batch: object,
+  cancellation: NativeInputRouteCancellation,
+): void {
+  routeCancellations.set(batch, cancellation);
+}
+
+export function nativeBatchRouteCancellation(
+  batch: object,
+): NativeInputRouteCancellation | undefined {
+  return routeCancellations.get(batch);
+}
+
+export function attachNativeEventRouteCancellation(
+  event: object,
+  cancellation: NativeInputRouteCancellation,
+): void {
+  routeCancellations.set(event, cancellation);
+}
+
+export function nativeEventRouteCancellation(
+  event: object,
+): NativeInputRouteCancellation | undefined {
+  return routeCancellations.get(event);
 }

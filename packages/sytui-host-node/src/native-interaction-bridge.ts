@@ -2,6 +2,10 @@ import type { InteractionError, InteractionResult } from "@sytui/core";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
+import {
+  nativeBatchRouteCancellation,
+  nativeEventRouteCancellation,
+} from "./native-input-private.ts";
 import { compareReceiptTarget, nativeInputEvent } from "./native-interaction-events.ts";
 import {
   dispatchNativeInputRecordConsumed,
@@ -495,7 +499,7 @@ export class NativeInteractionRouteBridge {
     admissions: readonly NativeInputAdmission[] = [],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
     const underlying = dispatchNativeInputRecordsBatchAsync(
-      this.nativeInputRecordRouteContext(),
+      () => this.nativeInputRecordRouteContext(),
       records,
       admissions,
     );
@@ -668,8 +672,27 @@ export class NativeInteractionRouteBridge {
     admissions: readonly NativeInputAdmission[],
   ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
     const results: InteractionResult<NativeInteractionDispatchValue>[] = [];
-    for (const [index, event] of batch.events.entries())
+    const cancellation = nativeBatchRouteCancellation(batch);
+    for (const [index, event] of batch.events.entries()) {
+      if (
+        cancellation?.cancelled === true ||
+        nativeEventRouteCancellation(event)?.cancelled === true
+      ) {
+        results.push(
+          failure(
+            routeError(
+              "interaction-target-invalid",
+              "interaction.native.route",
+              "an uncancelled input route",
+              "route cancelled",
+              "discard cancelled native input and wait for a fresh admission",
+            ),
+          ),
+        );
+        continue;
+      }
       results.push(await this.#dispatchAsync(event, admissions[index]));
+    }
     return Object.freeze(results);
   }
 
