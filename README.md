@@ -20,33 +20,42 @@ the ownership boundary and contributor workflow.
 | `@sytui/host-node`      | Node process adapter, native loader, and physical output boundary |
 | `@sytui/jsx`            | Native JSX runtime and semantic authoring model                   |
 | `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers             |
-| `@sytui/primitives`     | Lower-level responsive layout primitives                          |
+| `@sytui/primitives`     | Private responsive-layout prototype ([README](packages/sytui-primitives/README.md)) |
 | `@sytui/ui`             | Application-facing terminal components and widgets                |
+| `@sytui/react`          | Private React authoring adapter ([README](packages/sytui-react/README.md)) |
 | `@sytui/testing`        | Deterministic headless testing and conformance helpers            |
 | `@sytui/extension-sdk`  | Versioned extension contract                                      |
 | `@sytui/extension-host` | Supervised extension host for controlled integrations             |
 
-The `sytui` facade is the preferred application entry point. Applications
-should not depend on private native renderer or terminal-host internals unless
-they are building a controlled integration. Native crate ownership is listed in
-the [architecture guide](docs/architecture.md#ownership-map).
+`@sytui/primitives` remains private for release and renderer conformance; it is
+not an application API. `@sytui/react` is a separate private adapter. The
+`sytui` facade is the canonical application entry point. Applications should
+not depend on private native renderer or terminal-host internals unless they
+are building a controlled integration. Native crate ownership is listed in the
+[architecture guide](docs/architecture.md#ownership-map).
 
 ## Requirements
 
-- Node.js `>=22.22.1 <23` (Node 22 only)
-- npm
+- Node.js `>=22.22.1 <23` (Node 22 only) and npm 10, both selected from the
+  supported toolchain on `PATH`
 - A POSIX shell for the PTY smoke example
 - Rust 1.85.0 and Cargo for native workspace checks and builds (optional for
   TypeScript-only applications)
 
 ## Quick start
 
-Install the workspace dependencies and run the full local gate:
+Install the workspace dependencies and run the root TypeScript/workspace gate:
 
 ```sh
+command -v node
+node --version
+command -v npm
+npm --version
 npm ci
 npm run check
 ```
+
+Verify the commands report Node.js 22.22.1 or newer within Node 22 and npm 10.
 
 Build, test, typecheck, lint, format, and package checks are also available
 individually:
@@ -91,7 +100,9 @@ surface. The package-local `build`, `test`, `lint`, `format:check`, and
 
 ## Development
 
-The root scripts are intentionally small:
+These are common root commands; see the
+[contributor command map](CONTRIBUTING.md#find-the-right-root-command) for
+focused validation and tooling routes.
 
 | Command                    | Purpose                                                  |
 | -------------------------- | -------------------------------------------------------- |
