@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { after } from "node:test";
+import { assertPreparedOutputs, PREPARED_OUTPUTS_ENV } from "../../../scripts/prepared-output.mjs";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -581,6 +582,11 @@ function commandAvailable(command) {
 }
 
 async function buildLocalRuntimePackages(context) {
+  if (process.env[PREPARED_OUTPUTS_ENV] === "1") {
+    assertPreparedOutputs(repositoryRoot);
+    context.diagnostic("using verified root package outputs");
+    return;
+  }
   for (const packageDirectory of localRuntimePackages) {
     await runPackedPhase(context, `package build ${packageDirectory}`, () =>
       execFileAsync(

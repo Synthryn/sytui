@@ -57,6 +57,7 @@ const IGNORED_DIRECTORIES = new Set([
 /** Run one bounded Rust source scan and write its canonical snapshot. */
 export function runRustStyleScan({
   root,
+  cargoRoot = root,
   scanManifest,
   sourceGlobs = [],
   ignoreGlobs = [],
@@ -64,7 +65,7 @@ export function runRustStyleScan({
   blocklist = [],
 }) {
   runCargo(
-    root,
+    cargoRoot,
     [
       "run",
       "--quiet",
@@ -81,6 +82,13 @@ export function runRustStyleScan({
       ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist),
     ],
     "Rust style scan",
+  );
+}
+
+/** Read the same canonical source snapshot used by the root style build. */
+export function scanStyleBundleInputs(root = ROOT) {
+  return scanSnapshot(root, resolveStyleInputs({ root }), (options) =>
+    runRustStyleScan({ ...options, cargoRoot: ROOT }),
   );
 }
 
