@@ -155,6 +155,33 @@ test("prepared outputs bind build inputs, toolchain, and emitted package artifac
   }
 });
 
+test("prepared outputs ignore npm workspace invocation flags but bind npm files", () => {
+  const root = fixture();
+  const previousExec = process.env.npm_execpath;
+  const previousAgent = process.env.npm_config_user_agent;
+  const npmPath = join(root, "node_modules/npm/bin/npm-cli.js");
+  try {
+    write(root, "node_modules/npm/package.json", '{"name":"npm","version":"10.9.8"}\n');
+    write(root, "node_modules/npm/bin/npm-cli.js", "export {};\n");
+    process.env.npm_execpath = npmPath;
+    process.env.npm_config_user_agent = "npm/10.9.8 workspaces/false";
+    recordPreparedOutputs(root, capturePreparedInputs(root));
+    process.env.npm_config_user_agent = "npm/10.9.8 workspaces/true";
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
+    writeFileSync(npmPath, "export const changed = true;\n");
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+    writeFileSync(npmPath, "export {};\n");
+    write(root, "node_modules/npm/package.json", '{"name":"npm","version":"10.9.9"}\n');
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+  } finally {
+    if (previousExec === undefined) delete process.env.npm_execpath;
+    else process.env.npm_execpath = previousExec;
+    if (previousAgent === undefined) delete process.env.npm_config_user_agent;
+    else process.env.npm_config_user_agent = previousAgent;
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
 test("prepared outputs bind real showcase style sources outside package build roots", () => {
   const root = fixture();
   const path = "examples/sytui-showcase/src/themes.ts";

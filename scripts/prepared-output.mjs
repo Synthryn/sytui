@@ -249,6 +249,8 @@ function toolchain(root) {
     ["undici-types", packageRoot(require, "undici-types")],
   ].toSorted(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0));
   const npm = process.env.npm_execpath;
+  const npmManifest =
+    npm === undefined ? null : join(dirname(dirname(realpathSync(npm))), "package.json");
   const nodePath = realpathSync(process.execPath);
   return {
     arch: process.arch,
@@ -266,7 +268,7 @@ function toolchain(root) {
     nodeExec: nodePath,
     nodeSha256: digestFile(nodePath, "Node toolchain"),
     nodeVersions: process.versions,
-    npm: process.env.npm_config_user_agent ?? null,
+    npm: npmManifest === null ? null : digestFile(npmManifest, "npm package"),
     npmExec: npm === undefined ? null : realpathSync(npm),
     npmExecSha256: npm === undefined ? null : digestFile(realpathSync(npm), "npm toolchain"),
     platform: process.platform,
