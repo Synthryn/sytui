@@ -235,7 +235,12 @@ export function semanticProjectionMutation(
     default:
       return null;
   }
-  const semanticResult = semanticArtifactsForScene(scene, focusedNodeId, source.syntheticNodeIds);
+  const semanticResult = semanticArtifactsForScene(
+    scene,
+    focusedNodeId,
+    source.syntheticNodeIds,
+    source.overlayInvokers,
+  );
   if (!semanticResult.ok) return null;
   const interaction = semanticResult.value.interaction;
   const artifacts = createInputInteractionArtifactSnapshot({

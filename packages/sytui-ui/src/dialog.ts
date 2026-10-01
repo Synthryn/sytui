@@ -7,11 +7,17 @@ import {
   type UIElement,
   type UIKey,
 } from "@sytui/jsx";
+import { retainOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
 
 import { Button, Text } from "./controls.ts";
 import { createActionBinding } from "./actions.ts";
 import { mergeUIStyle } from "./component-helpers.ts";
-import { closedOverlayStyle, dialogSemantics, mergeDialogStyle } from "./dialog-style.ts";
+import {
+  closedOverlayStyle,
+  dialogSemantics,
+  invokerRelationshipGenerated,
+  mergeDialogStyle,
+} from "./dialog-style.ts";
 import { applyPartStyleToChild, cleanProps } from "./component-utils.ts";
 import type {
   CatalogueComponent,
@@ -127,7 +133,7 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
     closeOnEscape ?? dismissible,
     closeOnOutsideClick ?? dismissible,
   );
-  return NativeOverlay(
+  const overlay = NativeOverlay(
     cleanProps({
       ...rest,
       children: withModalBackdrop(body, resolvedLayer, partStyles?.backdrop),
@@ -144,6 +150,12 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
       bindings: bindings ?? generatedBindings,
     }),
   );
+  return restorationTarget === undefined || restorationTarget === null
+    ? overlay
+    : retainOverlayInvokerMetadata(overlay, {
+        generatedRelationship: invokerRelationshipGenerated(rest.semantics, restorationTarget),
+        invokerId: restorationTarget,
+      });
 };
 
 function resolveDialogLayer(

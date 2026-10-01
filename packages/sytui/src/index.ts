@@ -412,6 +412,7 @@ function createSytuiRenderRootWithProvider(
         projected.value.scene,
         context.interaction.focusedNodeId,
         projected.value.syntheticNodeIds,
+        projected.value.overlayInvokers,
       );
       if (!semantic.ok) {
         throw new SytuiAppError({
