@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { createRequire } from "node:module";
 import { spawnSync } from "node:child_process";
 import {
+  cpSync,
   lstatSync,
   mkdtempSync,
   mkdirSync,
@@ -20,11 +21,14 @@ import {
   capturePreparedInputs,
   recordPreparedOutputs,
 } from "./prepared-output.mjs";
+import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE_TEST_RUNNER = fileURLToPath(
   new URL("./run-prepared-package-tests.mjs", import.meta.url),
 );
+const repositoryRequire = createRequire(join(REPOSITORY_ROOT, "package.json"));
+const COMPILER_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
 
 function write(root, path, contents) {
   const target = join(root, path);
@@ -40,8 +44,6 @@ function fixture() {
       cause: initialized.error,
     });
   }
-  const compilerPackage = `@typescript/typescript-${process.platform}-${process.arch}`;
-  const compilerPath = `node_modules/${compilerPackage}/lib/${process.platform === "win32" ? "tsc.exe" : "tsc"}`;
   for (const [path, contents] of [
     [".gitignore", "packages/demo/src/debug/probe.ts\n"],
     ["package.json", "{}\n"],
@@ -53,8 +55,6 @@ function fixture() {
     ["tsconfig.base.json", "{}\n"],
     ["tsconfig.json", "{}\n"],
     ["tsconfig.sytui.json", "{}\n"],
-    ["node_modules/typescript/package.json", '{"version":"1.0.0"}\n'],
-    ["node_modules/typescript/lib/tsc.js", "compiler\n"],
     ["node_modules/@types/node/package.json", '{"name":"@types/node"}\n'],
     ["node_modules/@types/node/index.d.ts", "declare const process: unknown;\n"],
     ["node_modules/@types/react/package.json", '{"name":"@types/react"}\n'],
@@ -64,21 +64,25 @@ function fixture() {
     ["node_modules/undici-types/package.json", '{"name":"undici-types"}\n'],
     ["node_modules/undici-types/index.d.ts", "export type Dispatcher = unknown;\n"],
     [
-      `node_modules/${compilerPackage}/package.json`,
-      JSON.stringify({
-        name: compilerPackage,
-        exports: { "./package.json": "./package.json" },
-      }),
+      "packages/demo/package.json",
+      '{"name":"demo","scripts":{"build":"tsc -p tsconfig.build.json"}}\n',
     ],
-    [compilerPath, "compiler executable\n"],
-    ["packages/demo/package.json", '{"name":"demo"}\n'],
+    [
+      "packages/demo/tsconfig.build.json",
+      '{"compilerOptions":{"outDir":"dist","rootDir":"src"},"include":["src/**/*.ts","src/**/*.tsx","src/**/.*.ts"]}\n',
+    ],
     ["packages/demo/src/view.tsx", "export const View = () => <div />;\n"],
     ["packages/demo/src/debug/probe.ts", "export const probe = true;\n"],
     ["packages/demo/dist/view.js", 'export const View = () => jsx("div");\n'],
     [
       "packages/sytui-host-node/package.json",
-      '{"name":"@sytui/host-node","native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+      '{"name":"@sytui/host-node","scripts":{"build":"npm run build:typescript && npm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
     ],
+    [
+      "packages/sytui-host-node/tsconfig.build.json",
+      '{"compilerOptions":{"outDir":"dist","rootDir":"src"},"include":["src/**/*.ts"]}\n',
+    ],
+    ["packages/sytui-host-node/src/index.ts", "export {};\n"],
     ["packages/sytui-host-node/dist/index.js", "export {};\n"],
     ["packages/sytui-host-node/dist/native/sytui-napi.node", "native artifact\n"],
     ["packages/sytui-host-node/dist/native/provenance.json", "{}\n"],
@@ -88,6 +92,16 @@ function fixture() {
   ]) {
     write(root, path, contents);
   }
+  for (const name of ["typescript", COMPILER_PACKAGE]) {
+    cpSync(
+      dirname(repositoryRequire.resolve(`${name}/package.json`)),
+      join(root, "node_modules", name),
+      {
+        recursive: true,
+      },
+    );
+  }
+  write(root, "node_modules/typescript/lib/tsc.js", "compiler\n");
   const ignoredSource = spawnSync(
     "git",
     ["check-ignore", "-q", "packages/demo/src/debug/probe.ts"],
@@ -130,9 +144,97 @@ test("prepared outputs bind build inputs, toolchain, and emitted package artifac
       "packages/sytui-host-node/dist/native/provenance.json",
     ]) {
       const file = join(root, path);
-      writeFileSync(file, `${path} changed\n`);
+      const original = readFileSync(file);
+      writeFileSync(file, Buffer.concat([original, Buffer.from("\n// build input changed\n")]));
       assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u, path);
+      writeFileSync(file, original);
+      assert.doesNotThrow(() => assertPreparedOutputs(root));
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("prepared outputs bind real showcase style sources outside package build roots", () => {
+  const root = fixture();
+  const path = "examples/sytui-showcase/src/themes.ts";
+  try {
+    write(root, path, readFileSync(join(REPOSITORY_ROOT, path)));
+    const bundlePath = "packages/sytui-host-node/dist/style-bundle.bin";
+    const nativePath = "packages/sytui-host-node/dist/native/sytui-napi.node";
+    write(root, bundlePath, "existing bundle\n");
+    const native = readFileSync(join(root, nativePath));
+    assert.ok(scanStyleBundleInputs(root).files.some((file) => file.path === path));
+    assert.equal(readFileSync(join(root, bundlePath), "utf8"), "existing bundle\n");
+    assert.deepEqual(readFileSync(join(root, nativePath)), native);
+    recordPreparedOutputs(root, capturePreparedInputs(root));
+    write(
+      root,
+      path,
+      `${readFileSync(join(root, path), "utf8")}\nexport const extraStyle = "bg-red-500";\n`,
+    );
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("prepared outputs bind canonical scanner inputs on addition and deletion", () => {
+  const root = fixture();
+  try {
+    for (const path of ["docs/guide.md", "bindings/python/view.py", "README.md"]) {
       recordPreparedOutputs(root, capturePreparedInputs(root));
+      write(root, path, '"bg-red-500"\n');
+      assert.ok(scanStyleBundleInputs(root).files.some((file) => file.path === path));
+      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      rmSync(join(root, path));
+      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+test("prepared outputs bind compiler-included ignored basenames on change, addition, and deletion", () => {
+  const root = fixture();
+  try {
+    for (const path of ["packages/demo/src/dist/probe.ts", "packages/demo/src/.env-helper.ts"]) {
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      write(root, path, "export const probe = true;\n");
+      const compiler = join(
+        root,
+        "node_modules",
+        COMPILER_PACKAGE,
+        "lib",
+        process.platform === "win32" ? "tsc.exe" : "tsc",
+      );
+      const inventory = spawnSync(
+        compiler,
+        ["-p", "packages/demo/tsconfig.build.json", "--listFilesOnly"],
+        { cwd: root, encoding: "utf8" },
+      );
+      assert.equal(inventory.status, 0, `${inventory.stdout}\n${inventory.stderr}`);
+      assert.ok(inventory.stdout.includes(join(root, path)), path);
+      assert.throws(
+        () => assertPreparedOutputs(root),
+        /prepared package outputs are stale/u,
+        `added ${path}`,
+      );
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      write(root, path, "export const probe = false;\n");
+      assert.throws(
+        () => assertPreparedOutputs(root),
+        /prepared package outputs are stale/u,
+        `changed ${path}`,
+      );
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      rmSync(join(root, path));
+      assert.throws(
+        () => assertPreparedOutputs(root),
+        /prepared package outputs are stale/u,
+        `deleted ${path}`,
+      );
     }
   } finally {
     rmSync(root, { force: true, recursive: true });

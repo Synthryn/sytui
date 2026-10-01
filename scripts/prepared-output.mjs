@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { spawnSync } from "node:child_process";
 import { createRequire } from "node:module";
 import {
   existsSync,
@@ -11,6 +12,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SCHEMA_VERSION = 1;
@@ -90,7 +92,58 @@ function treeDigest(root, directory, label) {
   return hash.digest("hex");
 }
 
-function inputDigest(root) {
+function packageDirectories(root) {
+  return readdirSync(join(root, "packages"), { withFileTypes: true })
+    .filter((entry) => entry.isDirectory())
+    .map((entry) => join(root, "packages", entry.name))
+    .filter((directory) => existsSync(join(directory, "package.json")))
+    .toSorted();
+}
+
+function compilerInputs(root, compilerPath) {
+  const directories = packageDirectories(root);
+  const outputs = directories.map((directory) => join(directory, "dist"));
+  const files = new Set();
+  const configurations = [];
+  for (const directory of directories) {
+    const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
+    const script =
+      manifest.scripts?.build === "npm run build:typescript && npm run build:native"
+        ? manifest.scripts["build:typescript"]
+        : manifest.scripts?.build;
+    const match = typeof script === "string" ? /^tsc -p ([\w./-]+)$/u.exec(script) : null;
+    if (match === null) throw new Error("prepared output TypeScript build recipe is unsupported");
+    const project = resolve(directory, match[1]);
+    const query = (option) => {
+      const result = spawnSync(compilerPath, ["-p", project, option, "--pretty", "false"], {
+        cwd: directory,
+        encoding: "utf8",
+        maxBuffer: 32 * 1024 * 1024,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+      if (result.error !== undefined || result.status !== 0) {
+        throw new Error("prepared output TypeScript inputs cannot be enumerated", {
+          cause: result.error,
+        });
+      }
+      return result.stdout;
+    };
+    configurations.push(JSON.parse(query("--showConfig")));
+    for (const path of query("--listFilesOnly").split(/\r?\n/u).filter(Boolean)) {
+      if (!isAbsolute(path)) throw new Error("prepared output TypeScript input path is invalid");
+      const file = resolve(path);
+      // Dependency declarations emitted by this build are already bound as outputs.
+      if (outputs.some((output) => file.startsWith(`${output}${sep}`))) continue;
+      files.add(file);
+    }
+  }
+  return {
+    files: [...files].toSorted((left, right) => (left < right ? -1 : left > right ? 1 : 0)),
+    configurations,
+  };
+}
+
+function inputDigest(root, compilerPath) {
   const entries = [];
   function visit(directory) {
     for (const entry of readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
@@ -140,6 +193,25 @@ function inputDigest(root) {
   }
 
   const hash = createHash("sha256");
+  const compiler = compilerInputs(root, compilerPath);
+  const styles = scanStyleBundleInputs(root);
+  for (const file of compiler.files) {
+    entries.push([
+      "file",
+      relative(root, file).split(sep).join("/"),
+      digestFile(file, "TypeScript input"),
+    ]);
+  }
+  for (const file of styles.files) {
+    const path = resolve(root, file.path);
+    const fromRoot = relative(root, path);
+    if (isAbsolute(fromRoot) || fromRoot === ".." || fromRoot.startsWith(`..${sep}`)) {
+      throw new Error("prepared output style input path is invalid");
+    }
+    entries.push(["file", fromRoot.split(sep).join("/"), digestFile(path, "style input")]);
+  }
+  hash.update(JSON.stringify(compiler.configurations));
+  hash.update(JSON.stringify(styles));
   for (const entry of entries.toSorted((left, right) => {
     const leftPath = left[1];
     const rightPath = right[1];
@@ -204,13 +276,13 @@ function toolchain(root) {
   };
 }
 
-function inputState(root = ROOT) {
+function inputState(root = ROOT, identity = toolchain(root)) {
   const canonicalRoot = realpathSync(root);
   return {
     schemaVersion: SCHEMA_VERSION,
     root: canonicalRoot,
-    inputsSha256: inputDigest(canonicalRoot),
-    toolchain: toolchain(canonicalRoot),
+    inputsSha256: inputDigest(canonicalRoot, identity.compiler.path),
+    toolchain: identity,
   };
 }
 
@@ -230,12 +302,7 @@ function markerPath(root) {
 }
 
 function outputDigest(root) {
-  const packagesRoot = join(root, "packages");
-  const packages = readdirSync(packagesRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .map((entry) => join(packagesRoot, entry.name))
-    .filter((directory) => existsSync(join(directory, "package.json")))
-    .toSorted();
+  const packages = packageDirectories(root);
   if (packages.length === 0) throw new Error("prepared output packages are missing");
   const hash = createHash("sha256");
   let nativePackage;
@@ -307,7 +374,9 @@ export function recordPreparedOutputs(root = ROOT, beforeBuild) {
   if (beforeBuild === undefined) {
     throw new Error("prepared build input identity must be captured before building");
   }
-  const beforeOutputHash = inputState(root);
+  const identity = toolchain(root);
+  assertSameInputs(beforeBuild.toolchain, identity, "build");
+  const beforeOutputHash = inputState(root, identity);
   assertSameInputs(beforeBuild, beforeOutputHash, "build");
   const outputsSha256 = outputDigest(realpathSync(root));
   assertSameInputs(beforeBuild, inputState(root), "build");
@@ -347,7 +416,11 @@ export function assertPreparedOutputs(root = ROOT) {
     }
     throw error;
   }
-  const beforeOutputHash = inputState(root);
+  const identity = toolchain(root);
+  if (JSON.stringify(recorded?.toolchain) !== JSON.stringify(identity)) {
+    throw new Error("prepared package outputs are stale; run npm run build");
+  }
+  const beforeOutputHash = inputState(root, identity);
   const outputsSha256 = outputDigest(realpathSync(root));
   assertSameInputs(beforeOutputHash, inputState(root), "verification");
   if (JSON.stringify(recorded) !== JSON.stringify({ ...beforeOutputHash, outputsSha256 })) {
