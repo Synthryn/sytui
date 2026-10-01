@@ -478,6 +478,80 @@ function fakeSession(
   };
 }
 
+function standaloneInputFixture(
+  kind: "records" | "semantic",
+  recovery: boolean,
+  onDelivery?: () => void | Promise<void>,
+) {
+  const source = new FakeSource();
+  const fixture = fakeSession({
+    appliedCommits: true,
+    ...(recovery ? { drainErrorTransaction: "1" } : {}),
+  });
+  const seen: string[] = [];
+  const session: NativeSessionHandle = {
+    ...fixture.session,
+    drainInputEventsWithProvenance: (maximum) => {
+      const bytes = fixture.session.drainInputEvents(maximum);
+      if (bytes.length === 0) return { bytes, admissions: [], events: [] };
+      return {
+        bytes: kind === "semantic" ? bytes : new Uint8Array(),
+        admissions: [
+          {
+            sequence: "1",
+            admissionId: "read-1",
+            transaction: "1",
+            sceneRevision: "0",
+            rootEpoch: "0",
+          },
+        ],
+        ...(kind === "records"
+          ? {
+              events: [
+                {
+                  sequence: "1",
+                  routeGeneration: "native",
+                  event: { type: "text" as const, text: "x", routeGeneration: "native" },
+                  target: null,
+                },
+              ],
+            }
+          : {}),
+      };
+    },
+  };
+  const orchestrator = createNativeOrchestrator({
+    source,
+    session,
+    reconciler: { reconcile: () => Uint8Array.of(1), dispose: () => undefined },
+    ...(kind === "records"
+      ? {
+          onInputRecords: () => {
+            seen.push("records");
+            return onDelivery?.();
+          },
+        }
+      : {
+          onInput: () => {
+            seen.push("semantic");
+            return onDelivery?.();
+          },
+        }),
+    onCommitFailure: () => {
+      fixture.enqueueInput(encodedKey(1n));
+      return { submission: Uint8Array.of(9), recoveryFor: "1" };
+    },
+  });
+  return {
+    orchestrator,
+    source,
+    seen,
+    enqueueAfterFlush: () => {
+      if (!recovery) fixture.enqueueInput(encodedKey(1n));
+    },
+  };
+}
+
 describe("native orchestrator", () => {
   it("retains immutable motion intents while normalizing legacy results", () => {
     const producerSubmission = Uint8Array.of(7);
@@ -1548,6 +1622,42 @@ describe("native orchestrator", () => {
     expect(orchestrator.closed).toBe(false);
     expect(errors).toHaveLength(0);
     await orchestrator.disposeAsync();
+  });
+
+  it.each([
+    { kind: "records", recovery: false },
+    { kind: "records", recovery: true },
+    { kind: "semantic", recovery: false },
+    { kind: "semantic", recovery: true },
+  ] as const)(
+    "delivers positive-admission standalone $kind input with recovery=$recovery",
+    async ({ kind, recovery }) => {
+      const fixture = standaloneInputFixture(kind, recovery);
+      await fixture.orchestrator.flush();
+      fixture.enqueueAfterFlush();
+      await fixture.orchestrator.whenIdle();
+      expect(fixture.seen).toEqual([kind]);
+      await fixture.orchestrator.disposeAsync();
+    },
+  );
+
+  it("joins standalone input before releasing resources and retains its failure identity", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const failure = new Error("input callback failed during disposal");
+    const fixture = standaloneInputFixture("records", false, () => {
+      entered.resolve();
+      return release.promise;
+    });
+    await fixture.orchestrator.flush();
+    fixture.enqueueAfterFlush();
+    await entered.promise;
+    const disposing = fixture.orchestrator.disposeAsync();
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    expect(fixture.source.disposed).toBe(false);
+    release.reject(failure);
+    await expect(disposing).rejects.toBe(failure);
+    expect(fixture.source.disposed).toBe(true);
   });
 
   it("holds reconciliation, input, and resize behind an applied recovery witness", async () => {

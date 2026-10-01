@@ -32,6 +32,7 @@ test("allows publication coordination only through the private host subpath", ()
   });
   for (const name of [
     "MAX_NATIVE_INPUT_ADMISSIONS",
+    "NativeInputIdleError",
     "attachNativeRecordHitTest",
     "getNativeInputPublicationTransport",
     "registerNativeInputPublicationTransport",

@@ -27,6 +27,7 @@ import {
   attachNativeBatchRouteCancellation,
   attachNativeEventRouteCancellation,
   attachNativeRecordHitTest,
+  attachNativeRecordRouteCancellation,
 } from "../src/native-input-private.ts";
 import { nativeInputDrain } from "../src/native-input.ts";
 
@@ -284,7 +285,86 @@ function expectErrorMessage(cause: unknown, pattern: RegExp): void {
   expect(String(cause)).toMatch(pattern);
 }
 
+function queuedNativeRouteFixture(kind: "records" | "semantic", change: "supersede" | "cancel") {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const seen: string[] = [];
+  const host = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+    onKeyAsync: async (event) => {
+      if (event.key === "blocker") {
+        entered.resolve();
+        await release.promise;
+      } else seen.push(event.key);
+      return true;
+    },
+  });
+  if (!host.replaceArtifacts(artifacts()).ok) throw new Error("artifact publication failed");
+  const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+  if (!bridge.publish(evidence()).ok) throw new Error("native publication failed");
+  const cancellation = new NativeInputRouteCancellation();
+  const record = nativeInputRecord(1, {
+    type: "key",
+    key: "queued",
+    modifiers: [],
+    routeGeneration: "native-source",
+  });
+  attachNativeRecordRouteCancellation(record, cancellation);
+  const event = keyEvent(null, "queued");
+  const batch: SemanticEventBatch = { revision: { major: 0, minor: 1 }, events: [event] };
+  attachNativeBatchRouteCancellation(batch, cancellation);
+  return {
+    host,
+    entered,
+    release,
+    seen,
+    enqueue: () =>
+      kind === "records"
+        ? bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)])
+        : bridge.dispatchBatchAsync(batch, [nativeInputAdmission(1)]),
+    changeAuthority: () => {
+      if (change === "cancel") cancellation.cancel();
+      else {
+        const previous = evidence();
+        if (!bridge.publish({ ...previous, commit: { ...previous.commit, transaction: "2" } }).ok)
+          throw new Error("native superseding publication failed");
+      }
+    },
+  };
+}
+
 describe("native interaction route bridge", () => {
+  it.each([
+    { kind: "records", change: "supersede" },
+    { kind: "records", change: "cancel" },
+    { kind: "semantic", change: "supersede" },
+    { kind: "semantic", change: "cancel" },
+  ] as const)(
+    "checks $change when queued $kind input actually starts",
+    async ({ kind, change }) => {
+      const fixture = queuedNativeRouteFixture(kind, change);
+      const blocker = fixture.host.dispatchAsync({
+        type: "key",
+        key: "blocker",
+        modifiers: [],
+        routeGeneration: "other-interaction",
+      });
+      await fixture.entered.promise;
+      const queued = fixture.enqueue();
+      fixture.changeAuthority();
+      fixture.release.resolve();
+      await blocker;
+      expect(await queued).toMatchObject([
+        { ok: false, error: { code: "interaction-target-invalid" } },
+      ]);
+      expect(fixture.seen).toEqual([]);
+      await fixture.host.close();
+    },
+  );
+
   it("projects native geometry while preserving TypeScript command semantics", () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });

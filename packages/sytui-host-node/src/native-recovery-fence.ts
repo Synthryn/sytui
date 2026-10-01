@@ -1,9 +1,10 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import type { NativeCommitSubmission, NativeInputAdmission, NativeInputRecord } from "./native.ts";
 import type { NativeCommitEvidence } from "./native-interaction-evidence.ts";
 import type { NativeMotionIntent } from "@sytui/jsx";
 import type { SemanticEventBatch } from "./event-decoder.ts";
 import {
-  NativeInputRouteCancellation,
+  type NativeInputRouteCancellation,
   MAX_NATIVE_INPUT_ADMISSIONS,
 } from "./native-input-private.ts";
 import {
@@ -115,6 +116,8 @@ export class NativeRecoveryFence<TReason> {
   #replayingWorkCount = 0;
   #inputAdmissionCount = 0;
   #publishedCommit: NativeCommitEvidence | null = null;
+  #publicationAuthorityAttached = false;
+  readonly #inputContext = new AsyncLocalStorage<NativeRecoveryFenceInput>();
   #routeIdentity: object | null = null;
   #routeIdentityGeneration = 0;
   #activeInput: NativeRecoveryFenceInput | null = null;
@@ -198,23 +201,24 @@ export class NativeRecoveryFence<TReason> {
   ): false | void | Promise<void> {
     if (this.#replayFailed) return false;
     try {
-      const cancellation = new NativeInputRouteCancellation();
       const snapshot = snapshotNativeRecoveryBatch(batch, admissions);
-      const segments = nativeInputBatchSegments(snapshot.batch, snapshot.admissions, cancellation);
+      const segments = nativeInputBatchSegments(snapshot.batch, snapshot.admissions);
       if (!this.#reserveInputCapacity(snapshot.batch.events.length)) return false;
       const segmentBytes = segments.map((segment) =>
         nativeInputBatchSegmentGraphBytes(segment.batch, segment.admissions),
       );
       const segmentGraphBytes = segmentBytes.reduce((total, retained) => total + retained, 0);
       const totalRetainedGraphBytes =
-        Math.max(snapshot.retainedGraphBytes, segmentGraphBytes) + NATIVE_INPUT_ROUTE_TOKEN_BYTES;
+        Math.max(snapshot.retainedGraphBytes, segmentGraphBytes) +
+        segments.length * NATIVE_INPUT_ROUTE_TOKEN_BYTES;
       const unassignedGraphBytes = Math.max(0, snapshot.retainedGraphBytes - segmentGraphBytes);
       if (!this.#canRetainInput(totalRetainedGraphBytes)) return false;
       const group: NativeRecoveryInputGroup = { remainingSegments: segments.length };
       for (const [index, segment] of segments.entries()) {
         const retainedGraphBytes =
           (segmentBytes[index] ?? 0) +
-          (index === 0 ? NATIVE_INPUT_ROUTE_TOKEN_BYTES + unassignedGraphBytes : 0);
+          NATIVE_INPUT_ROUTE_TOKEN_BYTES +
+          (index === 0 ? unassignedGraphBytes : 0);
         this.#inputs.push(
           Object.freeze({
             kind: "batch",
@@ -223,7 +227,7 @@ export class NativeRecoveryFence<TReason> {
             group,
             publication: segment.publication,
             routeIdentity: this.#routeIdentityGeneration,
-            cancellation,
+            cancellation: segment.cancellation,
             admissionCount: segment.batch.events.length,
             retainedGraphBytes,
             retainedBytes: retainedGraphBytes,
@@ -249,8 +253,7 @@ export class NativeRecoveryFence<TReason> {
     if (this.#replayFailed) return false;
     if (records.length === 0) return;
     try {
-      const cancellation = new NativeInputRouteCancellation();
-      const snapshot = snapshotNativeRecoveryRecords(records, admissions, cancellation);
+      const snapshot = snapshotNativeRecoveryRecords(records, admissions);
       const segments = nativeInputRecordSegments(snapshot.records, snapshot.admissions);
       if (!this.#reserveInputCapacity(snapshot.records.length)) return false;
       const segmentBytes = segments.map((segment) =>
@@ -258,7 +261,8 @@ export class NativeRecoveryFence<TReason> {
       );
       const segmentGraphBytes = segmentBytes.reduce((total, retained) => total + retained, 0);
       const totalRetainedGraphBytes =
-        Math.max(snapshot.retainedGraphBytes, segmentGraphBytes) + NATIVE_INPUT_ROUTE_TOKEN_BYTES;
+        Math.max(snapshot.retainedGraphBytes, segmentGraphBytes) +
+        segments.length * NATIVE_INPUT_ROUTE_TOKEN_BYTES;
       const unassignedGraphBytes = Math.max(0, snapshot.retainedGraphBytes - segmentGraphBytes);
       if (!this.#canRetainInput(totalRetainedGraphBytes)) return false;
       const group: NativeRecoveryInputGroup = { remainingSegments: segments.length };
@@ -266,7 +270,8 @@ export class NativeRecoveryFence<TReason> {
       for (const [index, segment] of segments.entries()) {
         const retainedGraphBytes =
           (segmentBytes[index] ?? 0) +
-          (index === 0 ? NATIVE_INPUT_ROUTE_TOKEN_BYTES + unassignedGraphBytes : 0);
+          NATIVE_INPUT_ROUTE_TOKEN_BYTES +
+          (index === 0 ? unassignedGraphBytes : 0);
         this.#inputs.push(
           Object.freeze({
             kind: "records",
@@ -275,7 +280,7 @@ export class NativeRecoveryFence<TReason> {
             group,
             publication: segment.publication,
             routeIdentity: this.#routeIdentityGeneration,
-            cancellation,
+            cancellation: segment.cancellation,
             admissionCount: segment.records.length,
             retainedGraphBytes,
             retainedBytes: retainedGraphBytes,
@@ -293,6 +298,14 @@ export class NativeRecoveryFence<TReason> {
     return;
   }
 
+  attachPublicationAuthority(): void {
+    this.#publicationAuthorityAttached = true;
+  }
+
+  isCurrentInputRoute(): boolean {
+    return this.#activeInput !== null && this.#inputContext.getStore() === this.#activeInput;
+  }
+
   notifyPublished(commit: NativeCommitEvidence | null): void {
     this.#publishedCommit = commit;
     if (commit !== null && this.#inputs.length > 0 && !this.#options.isClosed())
@@ -306,36 +319,36 @@ export class NativeRecoveryFence<TReason> {
     return this.cancelInputs();
   }
 
-  cancelInputs(rootEpoch?: string): boolean {
-    if (rootEpoch !== undefined) {
-      const queuedMatches = this.#inputs.some((input) =>
-        inputAdmissionsHaveRootEpoch(input.admissions, rootEpoch),
-      );
-      const activeMatches =
-        this.#activeInput !== null &&
-        inputAdmissionsHaveRootEpoch(this.#activeInput.admissions, rootEpoch);
-      if (!queuedMatches && !activeMatches) return false;
-    } else if (this.#inputs.length === 0 && this.#activeInput === null) {
-      return false;
+  cancelInputs(
+    rootEpoch?: string,
+    onCancelled?: (admissions: readonly NativeInputAdmission[] | undefined) => void,
+  ): boolean {
+    const matches = (input: NativeRecoveryFenceInput): boolean =>
+      rootEpoch === undefined || inputAdmissionsHaveRootEpoch(input.admissions, rootEpoch);
+    let changed = false;
+    for (const input of this.#inputs.slice()) {
+      if (!matches(input)) continue;
+      changed = true;
+      input.cancellation.cancel();
+      this.#dropQueuedInput(input);
+      onCancelled?.(input.admissions);
     }
-    for (const input of this.#inputs) input.cancellation.cancel();
-    this.#releaseQueuedInputs();
-    if (
-      this.#activeInput !== null &&
-      (rootEpoch === undefined ||
-        inputAdmissionsHaveRootEpoch(this.#activeInput.admissions, rootEpoch))
-    )
+    if (this.#activeInput !== null && matches(this.#activeInput)) {
+      changed = true;
       this.#activeInput.cancellation.cancel();
-    this.#options.onInputsReady?.();
-    return true;
+      onCancelled?.(this.#activeInput.admissions);
+    }
+    if (changed) this.#options.onInputsReady?.();
+    this.#resolveInputsIdle();
+    return changed;
   }
 
   hasInputWork(): boolean {
     return this.#inputs.length > 0 || this.#activeInput !== null;
   }
 
-  hasActiveInput(): boolean {
-    return this.#activeInput !== null;
+  get inputDeliveryOperation(): Promise<void> | null {
+    return this.#inputDrain;
   }
 
   whenInputsIdle(): Promise<void> {
@@ -382,24 +395,20 @@ export class NativeRecoveryFence<TReason> {
     });
   }
 
-  #releaseQueuedInputs(): void {
-    for (const input of this.#inputs) {
-      const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
-      this.#queuedSubmissionBytes -= retainedBytes;
-      this.#queuedGraphBytes -= input.retainedGraphBytes;
-      this.#inputAdmissionCount -= input.admissionCount;
-      this.#completeInputSegment(input.group);
-    }
-    this.#inputs.splice(0);
-    this.#resolveInputsIdle();
-  }
-
   #resolveInputsIdle(): void {
     if (this.hasInputWork() || this.#inputDrain !== null) return;
+    if (this.#options.isClosed()) this.#inputContext.disable();
     const resolve = this.#resolveInputIdle;
     this.#resolveInputIdle = null;
     this.#inputIdle = null;
     resolve?.();
+  }
+
+  #publicationPending(input: NativeRecoveryFenceInput): boolean {
+    return (
+      this.#publicationAuthorityAttached &&
+      nativeInputPublicationPending(input.publication, this.#publishedCommit)
+    );
   }
 
   #hasDispatchableInput(): boolean {
@@ -408,8 +417,7 @@ export class NativeRecoveryFence<TReason> {
       input !== undefined &&
       this.#barrier === null &&
       !this.#options.isClosed() &&
-      (input.routeIdentity !== this.#routeIdentityGeneration ||
-        !nativeInputPublicationPending(input.publication, this.#publishedCommit))
+      (input.routeIdentity !== this.#routeIdentityGeneration || !this.#publicationPending(input))
     );
   }
 
@@ -422,12 +430,13 @@ export class NativeRecoveryFence<TReason> {
         this.#dropQueuedInput(input);
         continue;
       }
-      if (nativeInputPublicationPending(input.publication, this.#publishedCommit)) return;
+      if (this.#publicationPending(input)) return;
       const active = this.#takeInput();
       if (active === undefined) return;
       this.#activeInput = active;
       try {
-        if (!active.cancellation.cancelled) await this.#deliverInput(active);
+        if (!active.cancellation.cancelled)
+          await this.#inputContext.run(active, () => this.#deliverInput(active));
       } catch (error: unknown) {
         active.cancellation.cancel();
         this.cancelInputs();
@@ -440,8 +449,9 @@ export class NativeRecoveryFence<TReason> {
   }
 
   #dropQueuedInput(input: NativeRecoveryFenceInput): void {
-    if (this.#inputs[0] !== input) return;
-    this.#inputs.shift();
+    const index = this.#inputs.indexOf(input);
+    if (index < 0) return;
+    this.#inputs.splice(index, 1);
     const retainedBytes = input.retainedBytes ?? input.retainedGraphBytes;
     this.#queuedSubmissionBytes -= retainedBytes;
     this.#queuedGraphBytes -= input.retainedGraphBytes;

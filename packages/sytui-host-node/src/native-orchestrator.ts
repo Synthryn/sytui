@@ -1,3 +1,4 @@
+import { NativeInputIdleError } from "./native-input-private.ts";
 import type { NativeCallbackRegistry } from "./callback-registry.ts";
 import {
   resolveNativeSessionOwnership,
@@ -312,13 +313,12 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     // Drive the edge so admitted worker work cannot remain undrained.
     await this.#slice.waitForIdle();
   }
-  /** Joins input callbacks, except an active route cannot join itself. */
+  /** Joins native work and callbacks; a callback cannot join its own completion. */
   async whenIdle(): Promise<void> {
+    if (this.#recoveryFence.isCurrentInputRoute()) throw new NativeInputIdleError();
     while (true) {
       await this.#whenSchedulerIdle();
-      if (this.#recoveryFence.hasActiveInput()) return;
       await this.#recoveryFence.whenInputsIdle();
-      if (this.#recoveryFence.hasActiveInput()) return;
       if (!this.pending) return;
     }
   }
@@ -364,7 +364,11 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         failures.push(error);
         this.#recordError(error);
       }
-      if (this.#runOperation === null && !this.#deferredSessionDispose) {
+      if (
+        this.#runOperation === null &&
+        this.#recoveryFence.inputDeliveryOperation === null &&
+        !this.#deferredSessionDispose
+      ) {
         if (failures.length > 0) {
           failures.push(...disposeNativeOrchestratorRemaining(this.#disposalContext()));
           const failure = aggregateDisposeFailures(failures);
@@ -405,6 +409,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   #disposalContext(): NativeOrchestratorDisposalContext {
     return {
       runOperation: this.#runOperation,
+      inputOperation: this.#recoveryFence.inputDeliveryOperation,
       disposeSlice: () => this.#slice.disposeAsync(),
       getDisposeOperation: () => this.#disposeOperation,
       setDisposeOperation: (operation) => void (this.#disposeOperation = operation),

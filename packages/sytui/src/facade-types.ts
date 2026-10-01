@@ -545,6 +545,10 @@ export interface SytuiApp<State> {
   run(): Promise<SytuiRunReceipt>;
   close(): Promise<SytuiCloseReport>;
   invalidate(): Promise<SytuiWriteReceipt | null>;
+  /**
+   * Join rendering and native input completion. Native input callbacks cannot
+   * join themselves: use invalidate for repaint and await whenIdle outside the callback.
+   */
   whenIdle(): Promise<void>;
   /** Close the terminal and restore owned input/mode/listener state. */
   dispose(): Promise<SytuiCloseReport>;

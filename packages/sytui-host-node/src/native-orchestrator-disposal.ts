@@ -29,6 +29,7 @@ export function aggregateDisposeFailures(failures: readonly unknown[]): Error | 
 
 export interface NativeOrchestratorDisposalContext extends NativeOrchestratorRemainingDisposalContext {
   readonly runOperation: Promise<void> | null;
+  readonly inputOperation: Promise<void> | null;
   readonly disposeSlice: () => Promise<void>;
   readonly getDisposeOperation: () => Promise<void> | null;
   readonly setDisposeOperation: (operation: Promise<void> | null) => void;
@@ -89,6 +90,14 @@ export async function finishNativeOrchestratorDispose(
   } catch (error: unknown) {
     failures.push(error);
     context.recordError(error);
+  }
+  if (context.inputOperation !== null) {
+    try {
+      await context.inputOperation;
+    } catch (error: unknown) {
+      failures.push(error);
+      context.recordError(error);
+    }
   }
   failures.push(...disposeNativeOrchestratorRemaining(context));
   if (failures.length === 1) throw failures[0];

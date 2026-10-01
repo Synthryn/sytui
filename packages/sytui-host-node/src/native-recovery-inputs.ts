@@ -6,7 +6,7 @@ import {
   attachNativeEventRouteCancellation,
   attachNativeRecordHitTest,
   attachNativeRecordRouteCancellation,
-  type NativeInputRouteCancellation,
+  NativeInputRouteCancellation,
   nativeRecordHitTest,
 } from "./native-input-private.ts";
 import { cloneNativeSnapshotWithSize } from "./native-recovery-snapshot.ts";
@@ -33,15 +33,17 @@ export interface NativeRecoveryInputRecordSegment {
   readonly records: readonly NativeInputRecord[];
   readonly admissions: readonly NativeInputAdmission[] | undefined;
   readonly publication: NativeInputPublicationWatermark | null;
+  readonly cancellation: NativeInputRouteCancellation;
 }
 
 export interface NativeRecoveryInputBatchSegment {
   readonly batch: SemanticEventBatch;
   readonly admissions: readonly NativeInputAdmission[] | undefined;
   readonly publication: NativeInputPublicationWatermark | null;
+  readonly cancellation: NativeInputRouteCancellation;
 }
 
-// Account for shared cancellation and segment-group objects outside snapshots.
+// Bound cancellation-token and segment-group bookkeeping outside snapshots.
 export const NATIVE_INPUT_ROUTE_TOKEN_BYTES = 64;
 
 const MAX_NATIVE_INPUT_WATERMARK = (1n << 64n) - 1n;
@@ -66,41 +68,36 @@ export function snapshotNativeRecoveryBatch(
   };
 }
 
+function batchSegment(
+  batch: SemanticEventBatch,
+  admissions: readonly NativeInputAdmission[] | undefined,
+): NativeRecoveryInputBatchSegment {
+  const cancellation = new NativeInputRouteCancellation();
+  attachNativeBatchRouteCancellation(batch, cancellation);
+  for (const event of batch.events) attachNativeEventRouteCancellation(event, cancellation);
+  return Object.freeze({
+    batch,
+    admissions,
+    publication: nativeInputPublicationWatermark(admissions),
+    cancellation,
+  });
+}
+
 export function nativeInputBatchSegments(
   batch: SemanticEventBatch,
   admissions: readonly NativeInputAdmission[] | undefined,
-  cancellation: NativeInputRouteCancellation,
 ): readonly NativeRecoveryInputBatchSegment[] {
-  if (admissions === undefined || admissions.length !== batch.events.length) {
-    attachNativeBatchRouteCancellation(batch, cancellation);
-    for (const event of batch.events) attachNativeEventRouteCancellation(event, cancellation);
-    return [
-      Object.freeze({
-        batch,
-        admissions,
-        publication: nativeInputPublicationWatermark(admissions),
-      }),
-    ];
-  }
-  if (batch.events.length === 0) {
-    attachNativeBatchRouteCancellation(batch, cancellation);
-    return [
-      Object.freeze({
-        batch,
-        admissions,
-        publication: nativeInputPublicationWatermark(admissions),
-      }),
-    ];
-  }
+  if (
+    admissions === undefined ||
+    admissions.length !== batch.events.length ||
+    batch.events.length === 0
+  )
+    return [batchSegment(batch, admissions)];
   const segments: NativeRecoveryInputBatchSegment[] = [];
   let start = 0;
   while (start < batch.events.length) {
     const first = admissions[start];
-    if (first === undefined) {
-      attachNativeBatchRouteCancellation(batch, cancellation);
-      for (const event of batch.events) attachNativeEventRouteCancellation(event, cancellation);
-      return [Object.freeze({ batch, admissions, publication: null })];
-    }
+    if (first === undefined) return [batchSegment(batch, admissions)];
     let end = start + 1;
     while (end < batch.events.length) {
       const admission = admissions[end];
@@ -113,20 +110,14 @@ export function nativeInputBatchSegments(
         break;
       end += 1;
     }
-    const segmentAdmissions = Object.freeze(admissions.slice(start, end));
-    const segmentBatch = Object.freeze({
-      revision: batch.revision,
-      events: Object.freeze(batch.events.slice(start, end)),
-    });
-    attachNativeBatchRouteCancellation(segmentBatch, cancellation);
-    for (const event of segmentBatch.events)
-      attachNativeEventRouteCancellation(event, cancellation);
     segments.push(
-      Object.freeze({
-        batch: segmentBatch,
-        admissions: segmentAdmissions,
-        publication: nativeInputPublicationWatermark(segmentAdmissions),
-      }),
+      batchSegment(
+        Object.freeze({
+          revision: batch.revision,
+          events: Object.freeze(batch.events.slice(start, end)),
+        }),
+        Object.freeze(admissions.slice(start, end)),
+      ),
     );
     start = end;
   }
@@ -146,7 +137,6 @@ export function nativeInputBatchSegmentGraphBytes(
 export function snapshotNativeRecoveryRecords(
   records: readonly NativeInputRecord[],
   admissions: readonly NativeInputAdmission[] | undefined,
-  cancellation: NativeInputRouteCancellation,
 ): NativeRecoveryRecordsSnapshot {
   const recordsSnapshot = cloneNativeSnapshotWithSize(records);
   if (!isNativeInputRecordArray(recordsSnapshot.value)) {
@@ -171,7 +161,6 @@ export function snapshotNativeRecoveryRecords(
         hitTestGraphBytes += hitTestSnapshot.graphBytes;
       }
     }
-    attachNativeRecordRouteCancellation(record, cancellation);
   }
   return {
     records: recordsSnapshot.value,
@@ -181,20 +170,31 @@ export function snapshotNativeRecoveryRecords(
   };
 }
 
+function recordSegment(
+  records: readonly NativeInputRecord[],
+  admissions: readonly NativeInputAdmission[] | undefined,
+): NativeRecoveryInputRecordSegment {
+  const cancellation = new NativeInputRouteCancellation();
+  for (const record of records) attachNativeRecordRouteCancellation(record, cancellation);
+  return Object.freeze({
+    records,
+    admissions,
+    publication: nativeInputPublicationWatermark(admissions),
+    cancellation,
+  });
+}
+
 export function nativeInputRecordSegments(
   records: readonly NativeInputRecord[],
   admissions: readonly NativeInputAdmission[] | undefined,
 ): readonly NativeRecoveryInputRecordSegment[] {
-  if (admissions === undefined || admissions.length !== records.length) {
-    return [Object.freeze({ records, admissions, publication: null })];
-  }
+  if (admissions === undefined || admissions.length !== records.length)
+    return [recordSegment(records, admissions)];
   const segments: NativeRecoveryInputRecordSegment[] = [];
   let start = 0;
   while (start < records.length) {
     const first = admissions[start];
-    if (first === undefined) {
-      return [Object.freeze({ records, admissions, publication: null })];
-    }
+    if (first === undefined) return [recordSegment(records, admissions)];
     let end = start + 1;
     while (end < records.length) {
       const admission = admissions[end];
@@ -207,13 +207,11 @@ export function nativeInputRecordSegments(
         break;
       end += 1;
     }
-    const segmentAdmissions = Object.freeze(admissions.slice(start, end));
     segments.push(
-      Object.freeze({
-        records: Object.freeze(records.slice(start, end)),
-        admissions: segmentAdmissions,
-        publication: nativeInputPublicationWatermark(segmentAdmissions),
-      }),
+      recordSegment(
+        Object.freeze(records.slice(start, end)),
+        Object.freeze(admissions.slice(start, end)),
+      ),
     );
     start = end;
   }

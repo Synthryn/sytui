@@ -7,7 +7,12 @@ import type {
   NativeInputRecord,
 } from "../src/native.ts";
 import type { NativeHitTestReceipt } from "../src/native-public-types.ts";
-import { attachNativeRecordHitTest, nativeRecordHitTest } from "../src/native-input-private.ts";
+import {
+  attachNativeRecordHitTest,
+  nativeRecordHitTest,
+  nativeRecordRouteCancellation,
+  nativeEventRouteCancellation,
+} from "../src/native-input-private.ts";
 import { NativeRecoveryFence } from "../src/native-recovery-fence.ts";
 import type { SemanticEventBatch } from "../src/event-decoder.ts";
 import {
@@ -159,6 +164,76 @@ function replayFixture(kind: ReplayFailureKind): ReplayFixture {
   expect(fence.routeBatch(batch, undefined)).toBeUndefined();
   expect(fence.routeBatch(batch, undefined)).toBeUndefined();
   return { fence, token, attempts, errors, failure };
+}
+
+function mixedRootFenceFixture(kind: "records" | "semantic") {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const seen: string[] = [];
+  const cancelledAfterDelivery: boolean[] = [];
+  let activeCancelled: (() => boolean) | undefined;
+  const deliver = async (sequences: readonly string[], cancelled: () => boolean): Promise<void> => {
+    seen.push(...sequences);
+    if (sequences[0] === "1") {
+      activeCancelled = cancelled;
+      entered.resolve();
+      await release.promise;
+    }
+    cancelledAfterDelivery.push(cancelled());
+  };
+  const fence = new NativeRecoveryFence<string>({
+    maxPending: 2,
+    isClosed: () => false,
+    admitSubmission: () => undefined,
+    deliverBatch: (value) =>
+      deliver(
+        value.events.map((event) => event.sequence.toString()),
+        () => value.events.some((event) => nativeEventRouteCancellation(event)?.cancelled === true),
+      ),
+    deliverRecords: (records) =>
+      deliver(
+        records.map((record) => record.sequence),
+        () => records.some((record) => nativeRecordRouteCancellation(record)?.cancelled === true),
+      ),
+    replayResize: () => Promise.resolve(),
+    onReplayError: (error) => {
+      throw error;
+    },
+    onReleased: () => undefined,
+  });
+  fence.attachPublicationAuthority();
+  fence.notifyPublished(nativePublication("11"));
+  const admissions = [
+    { sequence: "1", transaction: "11", sceneRevision: "11", rootEpoch: "10" },
+    { sequence: "2", transaction: "11", sceneRevision: "11", rootEpoch: "20" },
+    { sequence: "3", transaction: "11", sceneRevision: "11", rootEpoch: "10" },
+  ];
+  return {
+    fence,
+    entered,
+    release,
+    seen,
+    cancelledAfterDelivery,
+    activeCancelled: () => activeCancelled?.(),
+    enqueue: () =>
+      kind === "records"
+        ? fence.routeRecords(
+            [nativeTextRecord("1", "a"), nativeTextRecord("2", "b"), nativeTextRecord("3", "c")],
+            admissions,
+          )
+        : fence.routeBatch(
+            {
+              revision: { major: 0, minor: 1 },
+              events: admissions.map((admission) => ({
+                kind: "resize" as const,
+                sequence: BigInt(admission.sequence),
+                columns: 80,
+                rows: 24,
+              })),
+            },
+            admissions,
+          ),
+  };
 }
 
 describe("native recovery fence", () => {
@@ -590,6 +665,7 @@ describe("native recovery fence", () => {
       target: null,
     };
 
+    fence.attachPublicationAuthority();
     fence.notifyPublished(nativePublication("11"));
     expect(fence.routeBatch(semanticBatch, [admission])).toBeUndefined();
     expect(fence.routeRecords([record], [admission])).toBeUndefined();
@@ -617,6 +693,7 @@ describe("native recovery fence", () => {
       },
       onReleased: () => undefined,
     });
+    fence.attachPublicationAuthority();
     fence.notifyPublished(nativePublication("11"));
     expect(
       fence.routeRecords(
@@ -658,6 +735,7 @@ describe("native recovery fence", () => {
         { kind: "resize", sequence: 2n, columns: 80, rows: 24 },
       ],
     };
+    fence.attachPublicationAuthority();
     fence.notifyPublished(nativePublication("11"));
     expect(
       fence.routeBatch(batchValue, [
@@ -672,6 +750,26 @@ describe("native recovery fence", () => {
     await fence.drainDeferredInputs();
     expect(delivered).toEqual(["1", "2"]);
   });
+
+  it.each(["records", "semantic"] as const)(
+    "cancels only matching roots in one mixed-root %s drain",
+    async (kind) => {
+      const fixture = mixedRootFenceFixture(kind);
+      expect(fixture.enqueue()).toBeUndefined();
+      const drain = fixture.fence.drainDeferredInputs();
+      await fixture.entered.promise;
+      const idle = fixture.fence.whenInputsIdle();
+      expect(fixture.fence.cancelInputs("20")).toBe(true);
+      expect(fixture.activeCancelled()).toBe(false);
+      expect(fixture.fence.hasInputWork()).toBe(true);
+      fixture.release.resolve();
+      await drain;
+      await idle;
+      expect(fixture.seen).toEqual(["1", "3"]);
+      expect(fixture.cancelledAfterDelivery).toEqual([false, false]);
+      expect(fixture.fence.hasInputWork()).toBe(false);
+    },
+  );
 
   it("rejects oversized deferred input payloads before retention", () => {
     const { fence } = fenceFixture(cloneReason);

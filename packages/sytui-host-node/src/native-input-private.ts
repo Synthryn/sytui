@@ -5,6 +5,17 @@ const routeCancellations = new WeakMap<object, NativeInputRouteCancellation>();
 const MAX_NATIVE_INPUT_OFFSET = "18446744073709551615";
 export const MAX_NATIVE_INPUT_ADMISSIONS = 4_096;
 
+export class NativeInputIdleError extends Error {
+  readonly code = "SYTUI_NATIVE_INPUT_IDLE_REENTRANT";
+
+  constructor() {
+    super(
+      "native input cannot join its own completion; use invalidate for repaint and await whenIdle outside the input callback",
+    );
+    this.name = "NativeInputIdleError";
+  }
+}
+
 export class NativeInputRouteCancellation {
   #cancelled = false;
 

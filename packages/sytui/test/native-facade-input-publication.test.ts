@@ -144,6 +144,14 @@ class ControlledInputSession extends FakeNativeSession {
     };
   }
 
+  queueRecords(
+    records: readonly NativeInputRecord[],
+    admissions: readonly NativeInputAdmission[],
+  ): void {
+    this.#drain = { events: records, admissions };
+    this.enqueueInput(Uint8Array.of(1));
+  }
+
   waitForNextDrain(): Promise<void> {
     const barrier = Promise.withResolvers<void>();
     this.#drainWaiters.push(barrier.resolve);
@@ -343,6 +351,51 @@ describe("native facade input publication ordering", () => {
     await fixture.bridge.dispose();
   });
 
+  it("external idle joins a blocked handler and its native reconciliation", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const fixture = createPublicationFixture(async () => {
+      entered.resolve();
+      await release.promise;
+    });
+    await fixture.bridge.start();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await entered.promise;
+    let idleSettled = false;
+    const idle = fixture.bridge.whenIdle().then(() => {
+      idleSettled = true;
+      return undefined;
+    });
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.flush();
+    next.onCommit?.();
+    expect(idleSettled).toBe(false);
+    release.resolve();
+    await input;
+    await idle;
+    expect(idleSettled).toBe(true);
+    expect(fixture.session.contexts.at(-1)?.targetBindings?.[0]?.publicNode).toBe("2");
+    await fixture.bridge.dispose();
+  });
+
+  it("rejects public callback self-idle with a remedy but keeps repaint usable", async () => {
+    let app: SytuiApp<null> | null = null;
+    const fixture = createPublicationFixture(async () => {
+      await expect(required(app, "public app missing").whenIdle()).rejects.toThrow(
+        "await whenIdle outside the input callback",
+      );
+      await required(app, "public app missing").invalidate();
+    });
+    app = attachNativeFacade(appFixture("closed").app, fixture.bridge);
+    await fixture.bridge.start();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    expect(requireInputResult(await input).receipts).toHaveLength(1);
+    expect(fixture.bridge.lastError).toBeNull();
+    await fixture.bridge.whenIdle();
+    await fixture.bridge.dispose();
+  });
+
   it("rejects an older admission instead of waiting or replaying it", async () => {
     const keys: string[] = [];
     const fixture = createPublicationFixture((key) => keys.push(key));
@@ -366,6 +419,51 @@ describe("native facade input publication ordering", () => {
 
     expect(result.receipts).toEqual([]);
     expect(keys).toEqual([]);
+    await fixture.bridge.dispose();
+  });
+
+  it("keeps an unrelated active physical read when a queued root aborts", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const keys: string[] = [];
+    const fixture = createPublicationFixture(async (key) => {
+      keys.push(key);
+      entered.resolve();
+      await release.promise;
+    });
+    await fixture.bridge.start();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await entered.promise;
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.flush();
+    const applied = required(fixture.session.lastAppliedCommit(), "prepared native commit missing");
+    const drained = fixture.session.waitForNextDrain();
+    fixture.session.queueRecords(
+      [
+        {
+          sequence: "2",
+          routeGeneration: "native-source",
+          event: { type: "key", key: "other", modifiers: [], routeGeneration: "native-source" },
+          target: null,
+        },
+      ],
+      [
+        {
+          sequence: "2",
+          admissionId: "other-read",
+          transaction: applied.transaction,
+          sceneRevision: applied.sceneRevision,
+          rootEpoch: applied.rootEpoch,
+        },
+      ],
+    );
+    await drained;
+    next.onAbort?.();
+    release.resolve();
+    expect(requireInputResult(await input).receipts).toHaveLength(1);
+    await fixture.bridge.whenIdle();
+    expect(keys).toEqual(["x"]);
     await fixture.bridge.dispose();
   });
 

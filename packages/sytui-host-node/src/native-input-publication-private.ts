@@ -1,15 +1,24 @@
+import type { NativeInputAdmission } from "./native.ts";
 import type { NativeCommitEvidence } from "./native-interaction-evidence.ts";
-import { attachNativeRecordHitTest, MAX_NATIVE_INPUT_ADMISSIONS } from "./native-input-private.ts";
+import {
+  attachNativeRecordHitTest,
+  MAX_NATIVE_INPUT_ADMISSIONS,
+  NativeInputIdleError,
+} from "./native-input-private.ts";
 import type { NativeRecoveryFence } from "./native-recovery-fence.ts";
 
-export { attachNativeRecordHitTest, MAX_NATIVE_INPUT_ADMISSIONS };
+export { attachNativeRecordHitTest, MAX_NATIVE_INPUT_ADMISSIONS, NativeInputIdleError };
 
 export interface NativeInputPublicationTransport {
+  readonly attachPublicationAuthority: () => void;
+  readonly isCurrentRoute: () => boolean;
   readonly notifyPublished: (commit: NativeCommitEvidence | null) => void;
   readonly setRouteIdentity: (identity: object | null) => boolean;
-  readonly cancel: (rootEpoch?: string) => boolean;
+  readonly cancel: (
+    rootEpoch?: string,
+    onCancelled?: (admissions: readonly NativeInputAdmission[] | undefined) => void,
+  ) => boolean;
   readonly hasPending: () => boolean;
-  readonly hasActive: () => boolean;
   readonly whenIdle: () => Promise<void>;
 }
 
@@ -22,11 +31,15 @@ export function registerNativeInputPublicationTransport<TReason>(
   transports.set(
     orchestrator,
     Object.freeze({
+      attachPublicationAuthority: () => fence.attachPublicationAuthority(),
+      isCurrentRoute: () => fence.isCurrentInputRoute(),
       notifyPublished: (commit: NativeCommitEvidence | null) => fence.notifyPublished(commit),
       setRouteIdentity: (identity: object | null) => fence.setRouteIdentity(identity),
-      cancel: (rootEpoch?: string) => fence.cancelInputs(rootEpoch),
+      cancel: (
+        rootEpoch?: string,
+        onCancelled?: (admissions: readonly NativeInputAdmission[] | undefined) => void,
+      ) => fence.cancelInputs(rootEpoch, onCancelled),
       hasPending: () => fence.hasInputWork(),
-      hasActive: () => fence.hasActiveInput(),
       whenIdle: () => fence.whenInputsIdle(),
     }),
   );

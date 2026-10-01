@@ -1,3 +1,4 @@
+import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
 import type {
   NativeInteractionRouteBridge,
   NativeOrchestrator,
@@ -88,12 +89,12 @@ export class NativeFacadeOperations<State> {
 
   async whenIdle(): Promise<void> {
     const runtime = this.#runtime;
+    if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
     assertNativeFacadeRuntimeHealthy(runtime);
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
-      if (!runtime.nativeInputCallbacks.hasActiveRoute())
-        await this.waitForNativeInputRoutes(orchestrator);
+      await this.waitForNativeInputRoutes(orchestrator);
       await runtime.rootCommitTail;
       await runtime.output.queueAndSettle();
     }
@@ -622,15 +623,10 @@ export class NativeFacadeOperations<State> {
     do {
       await orchestrator.whenIdle();
       await runtime.rootCommitTail;
-      // Input handlers may await facade idle; never join a handler already on this route.
-      if (runtime.nativeInputCallbacks.hasActiveRoute()) return;
       await runtime.nativeInputCallbacks.whenRoutesIdle();
       await orchestrator.whenIdle();
       await runtime.rootCommitTail;
-    } while (
-      runtime.nativeInputCallbacks.hasDeferredRoutes() &&
-      !runtime.nativeInputCallbacks.hasActiveRoute()
-    );
+    } while (runtime.nativeInputCallbacks.hasDeferredRoutes());
   }
 
   private requestBackgroundDrain(): void {
