@@ -193,6 +193,7 @@ export class NativeFacadeRuntime<State> {
       suppressNativeResize: this.suppressNativeResize,
       disposed: () => this.disposed,
       disposing: () => this.disposing,
+      onDeferredRouteError: (error) => this.recordError(error),
     });
     this.resizeNativeInput = createNativeFacadeResizeHandler({
       committedViewport: this.committedViewport,
@@ -228,6 +229,7 @@ export class NativeFacadeRuntime<State> {
   }
 
   recordError(error: unknown): void {
+    this.nativeInputCallbacks.cancelDeferredRoutes(error);
     recordNativeFacadeRuntimeError(this, error);
   }
 

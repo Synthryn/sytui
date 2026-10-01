@@ -1,0 +1,391 @@
+import { describe, expect, it, vi } from "vitest";
+
+import {
+  type InputInteractionArtifactSnapshot,
+  InputInteractionHost,
+  type NativeAppliedCommit,
+  type NativeInputAdmission,
+  type NativeInputRecord,
+  type NativeHitTestReceipt,
+  type NativeTargetBinding,
+  type NodeTerminalNativeInputIngress,
+  type NodeTerminalNativeInputResult,
+} from "@sytui/host-node";
+import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import { Button } from "@sytui/ui";
+import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
+import { createSytuiRenderRoot } from "../src/index.ts";
+import { attachNativeRecordHitTest } from "../../sytui-host-node/src/native-input-private.ts";
+import {
+  requireNativeIngress,
+  sourceFixture,
+  FakeNativeSession,
+  renderContext,
+} from "./native-facade-fixtures.ts";
+
+function required<Value>(value: Value | null | undefined, message: string): Value {
+  if (value === null || value === undefined) throw new Error(message);
+  return value;
+}
+
+function requireInputResult(
+  value: void | NodeTerminalNativeInputResult,
+): NodeTerminalNativeInputResult {
+  if (value === undefined) throw new Error("native input admission returned no result");
+  return value;
+}
+
+function withButtonHitRegion(
+  artifacts: InputInteractionArtifactSnapshot,
+): InputInteractionArtifactSnapshot {
+  const target = required(artifacts.targets[0], "rendered button target missing");
+  if (artifacts.hitRegions.some((region) => region.targetId === target.nodeId)) return artifacts;
+  return Object.freeze({
+    ...artifacts,
+    hitRegions: Object.freeze([
+      ...artifacts.hitRegions,
+      Object.freeze({
+        targetId: target.nodeId,
+        ownerId: target.nodeId,
+        rect: Object.freeze({ column: 0, row: 0, width: 1, height: 1 }),
+        layer: "content" as const,
+        paintOrder: 0,
+        visible: true,
+        pointerEvents: "auto" as const,
+      }),
+    ]),
+  });
+}
+
+type RecordFixtureFactory = (
+  applied: NativeAppliedCommit,
+  binding: NativeTargetBinding | undefined,
+  sequence: string,
+  admissionId: string,
+) => Readonly<{
+  readonly event: NativeInputRecord["event"];
+  readonly target: NativeInputRecord["target"];
+  readonly hitTest?: NativeHitTestReceipt;
+}>;
+
+class ControlledInputSession extends FakeNativeSession {
+  recordFactory: RecordFixtureFactory | null = null;
+  nextAdmissionWatermark: Pick<
+    NativeInputAdmission,
+    "transaction" | "sceneRevision" | "rootEpoch"
+  > | null = null;
+  #sequence = 0;
+  #drainWaiters: Array<() => void> = [];
+  #drain: Readonly<{
+    readonly events: readonly NativeInputRecord[];
+    readonly admissions: readonly NativeInputAdmission[];
+  }> | null = null;
+
+  override feedInputWithAdmission(bytes: Uint8Array) {
+    this.fedInput.push(new Uint8Array(bytes));
+    const applied = this.lastAppliedCommit();
+    if (applied === null) throw new Error("native commit missing");
+    const sequence = String(++this.#sequence);
+    const admissionId = `read-${sequence}`;
+    const binding = this.contexts.at(-1)?.targetBindings?.[0];
+    const fixture = this.recordFactory?.(applied, binding, sequence, admissionId);
+    this.recordFactory = null;
+    const record: NativeInputRecord = {
+      sequence,
+      routeGeneration: "native-source",
+      event:
+        fixture?.event ??
+        ({ type: "key", key: "x", modifiers: [], routeGeneration: "native-source" } as const),
+      target:
+        fixture !== undefined
+          ? fixture.target
+          : binding === undefined
+            ? null
+            : {
+                session: applied.sessionGeneration,
+                node: binding.publicNode,
+                generation: binding.generation,
+              },
+    };
+    if (fixture?.hitTest !== undefined) attachNativeRecordHitTest(record, fixture.hitTest);
+    const admissionWatermark = this.nextAdmissionWatermark ?? applied;
+    this.nextAdmissionWatermark = null;
+    this.#drain = {
+      events: [record],
+      admissions: [
+        {
+          sequence,
+          admissionId,
+          transaction: admissionWatermark.transaction,
+          sceneRevision: admissionWatermark.sceneRevision,
+          rootEpoch: admissionWatermark.rootEpoch,
+        },
+      ],
+    };
+    this.enqueueInput(Uint8Array.of(1));
+    return { count: 1, admissionId };
+  }
+
+  override drainInputEventsWithProvenance(maximum: number) {
+    super.drainInputEvents(maximum);
+    const drain = this.#drain;
+    this.#drain = null;
+    this.#drainWaiters.shift()?.();
+    return {
+      bytes: new Uint8Array(),
+      events: drain?.events ?? [],
+      admissions: drain?.admissions ?? [],
+    };
+  }
+
+  waitForNextDrain(): Promise<void> {
+    const barrier = Promise.withResolvers<void>();
+    this.#drainWaiters.push(barrier.resolve);
+    return barrier.promise;
+  }
+}
+
+type TrackedRoot = ReturnType<typeof trackNativeRoot>;
+type TrackedOutput = ReturnType<TrackedRoot["renderRoot"]>;
+
+function createPublicationFixture(onKey: (key: string) => void): Readonly<{
+  readonly bridge: ReturnType<typeof createNativeFacadeBridge>;
+  readonly ingress: () => NodeTerminalNativeInputIngress;
+  readonly interaction: InputInteractionHost;
+  readonly renderButton: (id: bigint) => TrackedOutput;
+  readonly session: ControlledInputSession;
+}> {
+  const interaction = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+    onKey: (event) => onKey(event.key),
+  });
+  const renderer = createSytuiRenderRoot({ defaultViewport: { columns: 80, rows: 24 } });
+  const context = {
+    ...renderContext,
+    interaction: { ...renderContext.interaction, viewport: { columns: 80, rows: 24 } },
+  };
+  const tracked = trackNativeRoot((root, rootContext) => {
+    const output = renderer(root, rootContext);
+    const artifacts = output.artifacts;
+    const committedArtifacts = artifacts === undefined ? undefined : withButtonHitRegion(artifacts);
+    return {
+      ...output,
+      ...(committedArtifacts === undefined ? {} : { artifacts: committedArtifacts }),
+      onCommit: (): void => {
+        if (committedArtifacts === undefined)
+          throw new Error("render output has no interaction artifacts");
+        const replaced = interaction.replaceArtifacts(committedArtifacts);
+        if (!replaced.ok) throw new Error(replaced.error.code);
+        output.onCommit?.();
+      },
+    };
+  });
+  const renderButton = (id: bigint): TrackedOutput =>
+    tracked.renderRoot(
+      Button({ id, commandId: `button-${id.toString(10)}`, label: "button", children: "button" }),
+      context,
+    );
+  const first = renderButton(1n);
+  if (first.artifacts === undefined) throw new Error("initial render has no artifacts");
+  first.onPrepare?.();
+  first.onCommit?.();
+
+  const session = new ControlledInputSession();
+  let inputIngress: NodeTerminalNativeInputIngress | null = null;
+  const bridge = createNativeFacadeBridge({
+    source: sourceFixture({ current: null }),
+    viewport: { columns: 80, rows: 24 },
+    rootProvider: tracked.rootProvider,
+    rootCommitSource: tracked,
+    interaction,
+    motionAuthoring: {
+      compile: (input) => ({
+        policy: input.policy ?? "full",
+        transitions: [],
+        keyframes: [],
+        animations: [],
+        diagnostics: [],
+      }),
+    },
+    sessionFactory: () => session,
+    inputIngressHost: {
+      attachNativeInputIngress: (next) => {
+        inputIngress = next;
+        return () => {
+          inputIngress = null;
+        };
+      },
+    },
+  });
+  return {
+    bridge,
+    ingress: () => requireNativeIngress(inputIngress),
+    interaction,
+    renderButton,
+    session,
+  };
+}
+
+describe("native facade input publication ordering", () => {
+  it("routes a captured target and hit receipt once after matching publication", async () => {
+    const keys: string[] = [];
+    const fixture = createPublicationFixture((key) => keys.push(key));
+    const dispatch = vi.spyOn(fixture.interaction, "dispatchAsync");
+    await fixture.bridge.start();
+
+    const next = fixture.renderButton(2n);
+    const artifacts = required(next.artifacts, "next render has no artifacts");
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+    required(fixture.session.lastAppliedCommit(), "next native commit missing");
+    required(
+      fixture.session.contexts
+        .at(-1)
+        ?.targetBindings?.find((candidate) => candidate.publicNode === "2"),
+      "native target binding missing",
+    );
+    const region = required(
+      artifacts.hitRegions.find((candidate) => candidate.targetId === 2n),
+      "native hit region missing",
+    );
+    const drained = fixture.session.waitForNextDrain();
+    fixture.session.recordFactory = (commit, targetBinding, sequence, admissionId) => {
+      const boundTarget = required(targetBinding, "native target binding missing");
+      const target = {
+        session: commit.sessionGeneration,
+        node: boundTarget.publicNode,
+        generation: boundTarget.generation,
+      };
+      const column = region.rect.column;
+      const row = region.rect.row;
+      return {
+        event: {
+          type: "mouse",
+          action: "move",
+          button: "none",
+          column,
+          row,
+          delta: 0,
+          modifiers: [],
+          pointerId: 1,
+          routeGeneration: "native-source",
+        },
+        target,
+        hitTest: {
+          sequence,
+          admissionId,
+          transaction: commit.transaction,
+          sessionGeneration: commit.sessionGeneration,
+          sceneRevision: commit.sceneRevision,
+          rootEpoch: commit.rootEpoch,
+          pointerId: "1",
+          target,
+          owner: target,
+          column,
+          row,
+          visibleRect: region.rect,
+          layer: region.layer,
+          paintOrder: region.paintOrder,
+          captured: false,
+        },
+      };
+    };
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x1b));
+    await drained;
+
+    next.onCommit?.();
+    const result = requireInputResult(await input);
+    await fixture.bridge.whenIdle();
+
+    expect(dispatch).toHaveBeenCalledTimes(1);
+    expect(result.receipts).toHaveLength(1);
+    expect(required(result.receipts[0], "native input receipt missing").targetId).toBe(2n);
+    expect(keys).toEqual([]);
+    await fixture.bridge.dispose();
+  });
+
+  it("rejects an older admission instead of waiting or replaying it", async () => {
+    const keys: string[] = [];
+    const fixture = createPublicationFixture((key) => keys.push(key));
+    await fixture.bridge.start();
+    const previous = required(fixture.session.lastAppliedCommit(), "initial native commit missing");
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+    next.onCommit?.();
+    await fixture.bridge.whenIdle();
+
+    fixture.session.nextAdmissionWatermark = {
+      transaction: previous.transaction,
+      sceneRevision: previous.sceneRevision,
+      rootEpoch: previous.rootEpoch,
+    };
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+    const result = requireInputResult(await input);
+
+    expect(result.receipts).toEqual([]);
+    expect(keys).toEqual([]);
+    await fixture.bridge.dispose();
+  });
+
+  it("rejects a waiting record when its prepared root aborts", async () => {
+    const keys: string[] = [];
+    const fixture = createPublicationFixture((key) => keys.push(key));
+    await fixture.bridge.start();
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+    next.onAbort?.();
+
+    await expect(input).rejects.toThrow("native input admission root was aborted");
+    await fixture.bridge.whenIdle();
+    expect(keys).toEqual([]);
+    await fixture.bridge.dispose();
+  });
+
+  it("rejects a waiting input on disposal without replay", async () => {
+    const keys: string[] = [];
+    const fixture = createPublicationFixture((key) => keys.push(key));
+    await fixture.bridge.start();
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+    await fixture.bridge.dispose();
+
+    await expect(input).rejects.toThrow("native facade bridge disposed");
+    next.onCommit?.();
+    expect(keys).toEqual([]);
+  });
+
+  it("surfaces failures from a deferred interaction route", async () => {
+    const fixture = createPublicationFixture(() => {
+      throw new Error("input handler failed");
+    });
+    await fixture.bridge.start();
+    const next = fixture.renderButton(2n);
+    next.onPrepare?.();
+    await fixture.bridge.whenIdle();
+
+    const drained = fixture.session.waitForNextDrain();
+    const input = fixture.ingress().feedInput(Uint8Array.of(0x78));
+    await drained;
+    next.onCommit?.();
+
+    await expect(input).rejects.toBeInstanceOf(Error);
+    await expect(fixture.bridge.waitForFailure()).rejects.toBeInstanceOf(Error);
+    await fixture.bridge.dispose();
+  });
+});

@@ -13,6 +13,7 @@ import type {
 } from "@sytui/host-node";
 import type { UIElement } from "./public-types.ts";
 import { isCtrlCInterruptKey } from "./interrupt-key.ts";
+import { routeNativeInputRecordsInOrder } from "./native-facade-input-records.ts";
 
 export interface NativeInputAdmissionContext {
   readonly transaction: string;
@@ -38,7 +39,7 @@ export interface PendingNativeInput {
   readonly queued: PendingNativeInputEntry[];
 }
 
-interface PendingNativeInputEntry {
+export interface PendingNativeInputEntry {
   readonly sourceIndex: number;
   readonly event: InputParserEvent | null;
   readonly admissionId: string | null;
@@ -46,16 +47,13 @@ interface PendingNativeInputEntry {
   receipt: InputInteractionReceipt | null;
 }
 
-interface NativeInputRouteWork {
+export interface NativeInputRouteWork {
   readonly consumed: readonly boolean[];
   readonly belongsToRead: readonly boolean[];
   readonly pendingEntries: readonly PendingNativeInputEntry[];
 }
 
 type NativeRouteResults = Awaited<ReturnType<NativeInteractionRouteBridge["dispatchBatchAsync"]>>;
-type NativeRecordRouteResults = Awaited<
-  ReturnType<NativeInteractionRouteBridge["dispatchInputRecordsBatchAsync"]>
->;
 
 export interface NativeInputRouteState {
   readonly routeBridge: NativeInteractionRouteBridge | null;
@@ -64,6 +62,11 @@ export interface NativeInputRouteState {
   readonly consumeInterrupts: boolean;
   readonly admitPointerRecord?: ((offset: string | null | undefined) => boolean) | null;
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
+  readonly deferNativeInputRecords?: (
+    records: readonly NativeInputRecord[],
+    admissions: readonly NativeInputAdmission[],
+    route: () => Promise<void>,
+  ) => boolean;
   readonly setPending: (pending: PendingNativeInput | null) => void;
 }
 
@@ -159,10 +162,49 @@ export async function routeNativeInputRecords(
       belongsToRead: Object.freeze(recordBelongsToRead),
       pendingEntries,
     };
-    await routeNativeInputRecordsInOrder(state, routeBridge, records, resolvedAdmissions, work);
-    if (pendingAtStart !== null && !pendingAtStart.settled) {
-      pendingAtStart.queued.push(...pendingEntries.map((entry) => Object.freeze(entry)));
-      settleNativeInput(state, pendingAtStart);
+    let start = 0;
+    while (start < records.length) {
+      const first = resolvedAdmissions[start];
+      if (first === undefined) throw new Error("native input record admission is incomplete");
+      let end = start + 1;
+      while (end < records.length) {
+        const current = resolvedAdmissions[end];
+        if (
+          current === undefined ||
+          current.transaction !== first.transaction ||
+          current.sceneRevision !== first.sceneRevision ||
+          current.rootEpoch !== first.rootEpoch
+        ) {
+          break;
+        }
+        end += 1;
+      }
+      const segmentRecords = records.slice(start, end);
+      const segmentAdmissions = resolvedAdmissions.slice(start, end);
+      const segmentEntries = pendingEntries
+        .slice(start, end)
+        .map((entry, index) => ({ ...entry, sourceIndex: index }));
+      const segmentWork: NativeInputRouteWork = {
+        consumed: work.consumed.slice(start, end),
+        belongsToRead: work.belongsToRead.slice(start, end),
+        pendingEntries: segmentEntries,
+      };
+      const route = async (): Promise<void> => {
+        await routeNativeInputRecordsInOrder(
+          state,
+          routeBridge,
+          segmentRecords,
+          segmentAdmissions,
+          segmentWork,
+        );
+        if (pendingAtStart !== null && !pendingAtStart.settled) {
+          pendingAtStart.queued.push(...segmentEntries.map((entry) => Object.freeze(entry)));
+          settleNativeInput(state, pendingAtStart);
+        }
+      };
+      if (state.deferNativeInputRecords?.(segmentRecords, segmentAdmissions, route) !== true)
+        await route();
+      start = end;
     }
   } catch (error: unknown) {
     if (pendingAtStart !== null && pendingAtStart === state.pending && !pendingAtStart.settled) {
@@ -202,17 +244,6 @@ function shouldConsumeNativeRecord(
     return true;
   if (consumeInterrupts && isNativeInputRecordInterrupt(record)) return true;
   return record.event.type === "resize" && (pending === null || !belongsToRead);
-}
-
-function consumeNativeRecord(
-  routeBridge: NativeInteractionRouteBridge,
-  record: NativeInputRecord,
-  admission: NativeInputAdmission | undefined,
-): void {
-  const result = routeBridge.dispatchInputRecordConsumed(record, admission);
-  if (!result.ok && result.error.code !== "interaction-target-invalid") {
-    throw new Error(result.error.remedy);
-  }
 }
 
 function isNativeInputRecordInterrupt(record: NativeInputRecord): boolean {
@@ -325,63 +356,6 @@ async function routeNativeInputInOrder(
   else await state.suppressNativeResize(route);
 }
 
-async function routeNativeInputRecordsInOrder(
-  state: NativeInputRouteState,
-  routeBridge: NativeInteractionRouteBridge,
-  records: readonly NativeInputRecord[],
-  admissions: readonly NativeInputAdmission[],
-  work: NativeInputRouteWork,
-): Promise<void> {
-  const routableRecords: NativeInputRecord[] = [];
-  const routableAdmissions: NativeInputAdmission[] = [];
-  const routableIndexes: number[] = [];
-  const routableBelongsToRead: boolean[] = [];
-  const routeRoutable = async (): Promise<void> => {
-    if (routableRecords.length === 0) return;
-    const routeAdmissions =
-      routableAdmissions.length === routableRecords.length ? routableAdmissions : [];
-    let results: NativeRecordRouteResults = Object.freeze([]);
-    const route = async (): Promise<void> => {
-      results = await routeBridge.dispatchInputRecordsBatchAsync(routableRecords, routeAdmissions);
-    };
-    await route();
-    recordNativeRecordRouteReceipts(
-      routableRecords,
-      routableIndexes,
-      routableBelongsToRead,
-      work.pendingEntries,
-      results,
-    );
-    routableRecords.length = 0;
-    routableAdmissions.length = 0;
-    routableIndexes.length = 0;
-    routableBelongsToRead.length = 0;
-  };
-  const route = async (): Promise<void> => {
-    for (const [index, record] of records.entries()) {
-      const consumed = work.consumed[index];
-      const admission = admissions[index];
-      if (consumed === undefined || admission === undefined)
-        throw new Error("native input record route work is incomplete");
-      if (consumed) {
-        await routeRoutable();
-        consumeNativeRecord(routeBridge, record, admission);
-        continue;
-      }
-      routableRecords.push(record);
-      routableAdmissions.push(admission);
-      routableIndexes.push(index);
-      const belongsToRead = work.belongsToRead[index];
-      if (belongsToRead === undefined)
-        throw new Error("native input record route work is incomplete");
-      routableBelongsToRead.push(belongsToRead);
-    }
-    await routeRoutable();
-  };
-  if (state.suppressNativeResize === undefined) await route();
-  else await state.suppressNativeResize(route);
-}
-
 function shouldConsumeNativeEvent(
   consumeInterrupts: boolean,
   event: SemanticEvent,
@@ -423,29 +397,6 @@ function recordNativeRouteReceipts(
         throw new Error(result.error.remedy);
       }
     } else if (result.value !== null && routableBelongsToRead[index]) {
-      const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
-      if (entry !== undefined) entry.receipt = result.value;
-    }
-  }
-}
-
-function recordNativeRecordRouteReceipts(
-  records: readonly NativeInputRecord[],
-  routableIndexes: readonly number[],
-  routableBelongsToRead: readonly boolean[],
-  pendingEntries: readonly PendingNativeInputEntry[],
-  results: NativeRecordRouteResults,
-): void {
-  if (results.length !== records.length)
-    throw new Error("native input record route returned an incomplete result set");
-  for (const [index, result] of results.entries()) {
-    const sourceIndex = routableIndexes[index];
-    if (sourceIndex === undefined) throw new Error("native input record route has no source index");
-    if (!result.ok) {
-      if (result.error.code !== "interaction-target-invalid") {
-        throw new Error(result.error.remedy);
-      }
-    } else if (routableBelongsToRead[index]) {
       const entry = pendingEntries.find((candidate) => candidate.sourceIndex === sourceIndex);
       if (entry !== undefined) entry.receipt = result.value;
     }
