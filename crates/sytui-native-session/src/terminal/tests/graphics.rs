@@ -297,7 +297,7 @@ fn host_route_rebind_uses_monotonic_native_probe_time() {
         }
         NativeTerminalBackend::Physical { .. } => unreachable!("injected terminal"),
     }
-    terminal.last_probe_timestamp = 5;
+    terminal.set_runtime_kitty_time_for_test(6);
 
     terminal
         .bind_host_route_witness(
@@ -464,7 +464,7 @@ fn kitty_upload_error_downgrades_and_cleans_before_cells() {
     assert!(initial.windows(4).any(|window| window == b"a=t,"));
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: upload rejected"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: upload rejected"))
         .expect_err("upload error reply");
     assert!(error.message().contains("upload"));
     assert!(terminal.trusted_graphics.is_none());
@@ -498,7 +498,7 @@ fn kitty_malformed_upload_reply_downgrades_without_emitting_more_graphics() {
     let _ = terminal.take_output(usize::MAX).expect("initial output");
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", ""), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", ""))
         .expect_err("malformed upload reply");
     assert!(error.message().contains("malformed"));
     assert!(terminal.trusted_graphics.is_none());
@@ -526,11 +526,11 @@ fn kitty_placement_error_downgrades_and_cleans_before_cells() {
         .expect("graphics frame");
     let _ = terminal.take_output(usize::MAX).expect("initial output");
     terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"))
         .expect("upload acknowledgement");
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "EINVAL: placement rejected"), 2)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "EINVAL: placement rejected"))
         .expect_err("placement error reply");
     assert!(error.message().contains("placement"));
     assert!(terminal.trusted_graphics.is_none());
@@ -559,10 +559,10 @@ fn kitty_delete_error_retains_ownership_for_retry_and_close() {
         .expect("graphics frame");
     let _ = terminal.take_output(usize::MAX).expect("initial output");
     terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"))
         .expect("upload acknowledgement");
     terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"), 2)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"))
         .expect("placement acknowledgement");
 
     terminal
@@ -572,7 +572,7 @@ fn kitty_delete_error_retains_ownership_for_retry_and_close() {
     assert!(!terminal.graphics.has_state());
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"), 3)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"))
         .expect_err("delete error reply");
     assert!(error.message().contains("delete"));
     assert!(terminal.graphics_cleanup.is_some());
@@ -682,10 +682,7 @@ fn earlier_runtime_kitty_failure_cleans_later_frame_candidates() {
     let _ = terminal.take_output(usize::MAX).expect("moved output");
 
     terminal
-        .observe_probe_record(
-            &kitty_reply(7, "kitty", "Gi=1", "EINVAL: initial upload rejected"),
-            1,
-        )
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: initial upload rejected"))
         .expect_err("initial upload error");
     assert!(terminal.graphics_cleanup.is_some());
 
@@ -752,7 +749,7 @@ fn quiet_runtime_kitty_reply_still_accepts_negative_acknowledgements() {
         )
         .expect("quiet reply tracking");
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"))
         .expect_err("quiet reply error");
     assert!(error.message().contains("upload"));
     assert!(terminal.trusted_graphics.is_none());
@@ -786,9 +783,7 @@ fn silent_runtime_kitty_q2_has_no_expectations_or_reply_deadline() {
         terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
         terminal.poll_runtime_kitty_replies_now().expect("silent q2 expiry poll");
         assert!(terminal.trusted_graphics.is_some());
-        assert!(
-            terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload), 1).is_ok()
-        );
+        assert!(terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload)).is_ok());
         assert!(terminal.trusted_graphics.is_some());
     }
 }

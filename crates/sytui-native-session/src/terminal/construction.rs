@@ -85,6 +85,7 @@ impl NativeTerminal {
         maximum_output: usize,
         graphics_route: NativeGraphicsRoute,
     ) -> BindingResult<Self> {
+        let runtime_kitty_clock = RuntimeKittyClock::new();
         let (_, platform) = physical.split();
         let session_platform = PhysicalSessionPlatform::new(platform.clone());
         let restoration_owner =
@@ -104,7 +105,7 @@ impl NativeTerminal {
                 .map_err(|_| {
                     BindingError::invalid_state("native physical probe generation invalid")
                 })?;
-        session.reconnect_probes(generation, 0).map_err(|error| {
+        session.reconnect_probes(generation, runtime_kitty_clock.now_ms()).map_err(|error| {
             BindingError::invalid_state(format!("native physical probe generation failed: {error}"))
         })?;
         let mut terminal = Self {
@@ -118,11 +119,10 @@ impl NativeTerminal {
             positioned_output_committed: None,
             graphics_cleanup: None,
             runtime_kitty_frames: VecDeque::new(),
-            runtime_kitty_clock: RuntimeKittyClock::new(),
+            runtime_kitty_clock,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
-            last_probe_timestamp: 0,
             resize_generation: 0,
             graphics_evidence_closed: false,
             #[cfg(test)]
@@ -165,7 +165,6 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
-            last_probe_timestamp: 0,
             resize_generation: 0,
             graphics_evidence_closed: false,
             #[cfg(test)]
@@ -192,7 +191,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
-        self.start_next_graphics_probe(0)
+        self.start_next_graphics_probe()
     }
 
     /// Replace host route identity and restart probes under a native-only generation.
@@ -218,7 +217,7 @@ impl NativeTerminal {
             return Ok(());
         }
 
-        let at_ms = self.last_probe_timestamp;
+        let at_ms = self.runtime_kitty_clock.now_ms();
         let reconnect = match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
                 session.reconnect_probes(generation.clone(), at_ms)
@@ -256,7 +255,7 @@ impl NativeTerminal {
         };
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(kitty);
-        if self.start_next_graphics_probe(self.last_probe_timestamp).is_err() {
+        if self.start_next_graphics_probe().is_err() {
             self.disable_graphics_probes();
         }
         Ok(())
@@ -271,7 +270,8 @@ impl NativeTerminal {
         })
     }
 
-    pub(crate) fn start_next_graphics_probe(&mut self, at_ms: u64) -> BindingResult<()> {
+    pub(crate) fn start_next_graphics_probe(&mut self) -> BindingResult<()> {
+        let at_ms = self.runtime_kitty_clock.now_ms();
         if let Some(submission) = self
             .geometry_probe
             .as_ref()
@@ -365,8 +365,8 @@ impl NativeTerminal {
     pub(crate) fn observe_probe_record(
         &mut self,
         record: &TerminalInputEvent,
-        at_ms: u64,
     ) -> BindingResult<()> {
+        let at_ms = self.runtime_kitty_clock.now_ms();
         let timeout_error = self.poll_runtime_kitty_replies()?;
         let reply_error = self.observe_runtime_kitty_reply(record)?;
         let runtime_error = reply_error.or(timeout_error);
@@ -382,7 +382,6 @@ impl NativeTerminal {
         .map_err(|error| {
             BindingError::invalid_state(format!("native graphics probe polling failed: {error}"))
         })?;
-        self.last_probe_timestamp = at_ms;
         for event in &events {
             if let Some(probe) = self.geometry_probe.as_mut() {
                 probe.probe_event(event);
@@ -395,7 +394,7 @@ impl NativeTerminal {
             self.reset_graphics_probes_after_resize()?;
         } else {
             self.update_trusted_graphics();
-            self.start_next_graphics_probe(at_ms)?;
+            self.start_next_graphics_probe()?;
         }
         runtime_error.map_or(Ok(()), Err)
     }
@@ -423,7 +422,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
-        self.start_next_graphics_probe(self.last_probe_timestamp)
+        self.start_next_graphics_probe()
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {

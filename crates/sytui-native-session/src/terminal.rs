@@ -156,9 +156,6 @@ pub(super) struct NativeTerminal {
     graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
     kitty_probe: Option<KittyGraphicsProbe>,
-    // Probe ids have their own monotonic namespace; runtime image ids remain
-    // owned by the retained Kitty bridge and are never allocated here.
-    last_probe_timestamp: u64,
     resize_generation: u64,
     graphics_evidence_closed: bool,
     #[cfg(test)]
