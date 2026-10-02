@@ -58,28 +58,39 @@ struct Case {
 }
 
 impl Case {
-    fn new(label: &str) -> Self {
+    fn try_create(root: PathBuf) -> std::io::Result<Self> {
         let guard = TEST_MUTEX.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        fs::create_dir(&root)?;
+        if let Err(error) = fs::set_permissions(&root, fs::Permissions::from_mode(0o700)) {
+            let _ = fs::remove_dir(&root);
+            return Err(error);
+        }
+        Ok(Self { _guard: guard, root })
+    }
+
+    fn new(label: &str) -> Self {
         let root = std::env::temp_dir().join(format!(
             "sytui-cleanup-journal-{label}-{}-{}",
             std::process::id(),
             CASE.fetch_add(1, Ordering::Relaxed)
         ));
-        fs::create_dir(&root).expect("create case root");
-        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("set case root mode");
-        Self { _guard: guard, root }
+        Self::try_create(root).expect("create case root")
     }
 
     fn remove_stage(&self, suffix: &str) -> PathBuf {
-        let stage = self.root.join(format!("{REMOVE_PREFIX}{suffix}"));
-        fs::create_dir(&stage).expect("create removal stage");
-        let entry = stage.join("entry");
-        fs::create_dir(&entry).expect("create removal entry");
-        let identity = fs::metadata(&entry).expect("removal entry identity");
-        fs::write(stage.join(REMOVE_RECORD), terminal_remove_record(&identity))
-            .expect("write removal record");
-        stage
+        create_remove_stage(&self.root, suffix)
     }
+}
+
+fn create_remove_stage(root: &Path, suffix: &str) -> PathBuf {
+    let stage = root.join(format!("{REMOVE_PREFIX}{suffix}"));
+    fs::create_dir(&stage).expect("create removal stage");
+    let entry = stage.join("entry");
+    fs::create_dir(&entry).expect("create removal entry");
+    let identity = fs::metadata(&entry).expect("removal entry identity");
+    fs::write(stage.join(REMOVE_RECORD), terminal_remove_record(&identity))
+        .expect("write removal record");
+    stage
 }
 
 fn terminal_remove_record(identity: &fs::Metadata) -> String {
@@ -157,26 +168,22 @@ fn create_fifo(path: &Path) {
     clippy::disallowed_methods,
     reason = "A private environment selector keeps FIFO race coverage in its supervised child."
 )]
-fn supervise_validation_test(test_name: &str, fixture_label: &str) -> bool {
+fn supervise_validation_test(test_name: &str, fixture_label: &str, run: impl FnOnce(&Path)) {
     const CHILD_ENV: &str = "SYTUI_1904_VALIDATION_FIFO_CHILD";
 
-    if std::env::var_os(CHILD_ENV).is_some() {
-        return false;
+    if let Some(root) = std::env::var_os(CHILD_ENV) {
+        run(Path::new(&root));
+        return;
     }
+    let case = Case::new(fixture_label);
     let mut child = Command::new(std::env::current_exe().expect("current test executable"))
         .args(["--exact", test_name, "--nocapture"])
-        .env(CHILD_ENV, "1")
+        .env(CHILD_ENV, &case.root)
         .stdout(Stdio::null())
         .stderr(Stdio::null())
         .spawn()
         .expect("spawn validation FIFO child");
-    let child_id = child.id();
-    let result = wait_for_fifo_child(&mut child);
-    let fixture =
-        std::env::temp_dir().join(format!("sytui-cleanup-journal-{fixture_label}-{child_id}-0"));
-    let _ = fs::remove_dir_all(fixture);
-    assert_eq!(result, ChildResult::Completed(true));
-    true
+    assert_eq!(wait_for_fifo_child(&mut child), ChildResult::Completed(true));
 }
 
 fn replace_file_with_fifo(path: &Path, saved: &Path) {
@@ -204,49 +211,47 @@ fn preplanted_journal_fifo_refuses_without_writer() {
 
 #[test]
 fn remove_record_fifo_replacement_after_stat_is_refused() {
-    if supervise_validation_test(
+    supervise_validation_test(
         "cleanup_journal::tests::remove_record_fifo_replacement_after_stat_is_refused",
         "record-fifo-race",
-    ) {
-        return;
-    }
-    let case = Case::new("record-fifo-race");
-    let stage = case.remove_stage("race");
-    let record = stage.join(REMOVE_RECORD);
-    let saved = stage.join("record.saved");
-    let before = fs::read(&record).expect("read original record");
-    let hook_record = record.clone();
-    let hook_saved = saved.clone();
-    after_file_stat_for_test(move || replace_file_with_fifo(&hook_record, &hook_saved));
+        |root| {
+            let stage = create_remove_stage(root, "race");
+            let record = stage.join(REMOVE_RECORD);
+            let saved = stage.join("record.saved");
+            let before = fs::read(&record).expect("read original record");
+            let hook_record = record.clone();
+            let hook_saved = saved.clone();
+            after_file_stat_for_test(move || replace_file_with_fifo(&hook_record, &hook_saved));
 
-    assert_eq!(
-        validate_remove_stage(&stage, &CleanupBudget::new()),
-        Err(CleanupJournalOutcome::Unknown)
+            assert_eq!(
+                validate_remove_stage(&stage, &CleanupBudget::new()),
+                Err(CleanupJournalOutcome::Unknown)
+            );
+            assert_eq!(fs::read(saved).expect("read preserved record"), before);
+            assert!(fs::symlink_metadata(record).expect("stat FIFO").file_type().is_fifo());
+        },
     );
-    assert_eq!(fs::read(saved).expect("read preserved record"), before);
-    assert!(fs::symlink_metadata(record).expect("stat FIFO").file_type().is_fifo());
 }
 
 #[test]
 fn receipt_fifo_replacement_after_stat_is_refused() {
-    if supervise_validation_test(
+    supervise_validation_test(
         "cleanup_journal::tests::receipt_fifo_replacement_after_stat_is_refused",
         "receipt-fifo-race",
-    ) {
-        return;
-    }
-    let case = Case::new("receipt-fifo-race");
-    let receipt = case.root.join("receipt");
-    let saved = case.root.join("receipt.saved");
-    fs::write(&receipt, format!("{TRASH_RECEIPT_HEADER}\n")).expect("write receipt");
-    let before = fs::read(&receipt).expect("read original receipt");
-    let hook_receipt = receipt.clone();
-    let hook_saved = saved.clone();
-    after_file_stat_for_test(move || replace_file_with_fifo(&hook_receipt, &hook_saved));
+        |root| {
+            let receipt = root.join("receipt");
+            let saved = root.join("receipt.saved");
+            fs::write(&receipt, format!("{TRASH_RECEIPT_HEADER}\n")).expect("write receipt");
+            let before = fs::read(&receipt).expect("read original receipt");
+            let hook_receipt = receipt.clone();
+            let hook_saved = saved.clone();
+            after_file_stat_for_test(move || replace_file_with_fifo(&hook_receipt, &hook_saved));
 
-    assert_eq!(validate_receipt_file(&receipt), Err(CleanupJournalOutcome::Unknown));
-    assert_eq!(fs::read(saved).expect("read preserved receipt"), before);
-    assert!(fs::symlink_metadata(receipt).expect("stat FIFO").file_type().is_fifo());
+            assert_eq!(validate_receipt_file(&receipt), Err(CleanupJournalOutcome::Unknown));
+            assert_eq!(fs::read(saved).expect("read preserved receipt"), before);
+            assert!(fs::symlink_metadata(receipt).expect("stat FIFO").file_type().is_fifo());
+        },
+    );
 }
 
 #[test]
@@ -257,6 +262,40 @@ fn receipt_reader_keeps_valid_regular_and_empty_receipts() {
     assert_eq!(validate_receipt_file(&receipt), Ok(()));
     fs::write(&receipt, []).expect("empty receipt");
     assert_eq!(validate_receipt_file(&receipt), Ok(()));
+}
+
+#[test]
+fn case_creation_preserves_an_existing_directory() {
+    let root = loop {
+        let candidate = std::env::temp_dir().join(format!(
+            "sytui-cleanup-journal-case-collision-{}-{}",
+            std::process::id(),
+            CASE.fetch_add(1, Ordering::Relaxed)
+        ));
+        match fs::create_dir(&candidate) {
+            Ok(()) => break candidate,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+            Err(error) => assert_eq!(
+                error.kind(),
+                std::io::ErrorKind::AlreadyExists,
+                "create collision fixture"
+            ),
+        }
+    };
+    let marker = root.join("owner-marker");
+    fs::write(&marker, b"keep").expect("write collision marker");
+
+    let result = Case::try_create(root.clone());
+    let refused = matches!(
+        &result,
+        Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists
+    );
+    drop(result);
+    let preserved = fs::read(&marker).ok().as_deref() == Some(b"keep");
+    let _ = fs::remove_dir_all(&root);
+
+    assert!(refused, "case creation accepted an existing directory");
+    assert!(preserved, "case creation removed the existing directory");
 }
 
 #[test]

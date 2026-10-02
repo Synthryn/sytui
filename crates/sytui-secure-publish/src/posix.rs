@@ -837,6 +837,11 @@ mod tests {
     struct Case(PathBuf);
 
     impl Case {
+        fn try_create(root: PathBuf) -> std::io::Result<Self> {
+            fs::create_dir(&root)?;
+            Ok(Self(root))
+        }
+
         fn new() -> Self {
             let temp = fs::canonicalize(std::env::temp_dir()).expect("canonicalize temp directory");
             let root = temp.join(format!(
@@ -844,8 +849,7 @@ mod tests {
                 std::process::id(),
                 CASE.fetch_add(1, Ordering::Relaxed)
             ));
-            fs::create_dir(&root).expect("create publisher test directory");
-            Self(root)
+            Self::try_create(root).expect("create publisher test directory")
         }
     }
 
@@ -884,25 +888,20 @@ mod tests {
         clippy::disallowed_methods,
         reason = "A private environment selector keeps the FIFO regression running only in its supervised child."
     )]
-    fn supervise_test_child(test_name: &str) -> bool {
-        if std::env::var_os(TEST_CHILD_ENV).is_some() {
-            return false;
+    fn run_fifo_test(test_name: &str, stat_number: usize) {
+        if let Some(root) = std::env::var_os(TEST_CHILD_ENV) {
+            run_fifo_replacement(Path::new(&root), stat_number);
+            return;
         }
+        let case = Case::new();
         let mut child = Command::new(std::env::current_exe().expect("current test executable"))
             .args(["--exact", test_name, "--nocapture"])
-            .env(TEST_CHILD_ENV, "1")
+            .env(TEST_CHILD_ENV, &case.0)
             .stdout(Stdio::null())
             .stderr(Stdio::null())
             .spawn()
             .expect("spawn FIFO test child");
-        let child_id = child.id();
-        let result = wait_for_child(&mut child);
-        let fixture = fs::canonicalize(std::env::temp_dir())
-            .expect("canonicalize temp directory")
-            .join(format!("sytui-1904-publisher-{child_id}-0"));
-        let _ = fs::remove_dir_all(fixture);
-        assert_eq!(result, ChildResult::Completed(true));
-        true
+        assert_eq!(wait_for_child(&mut child), ChildResult::Completed(true));
     }
 
     fn create_fifo(path: &Path) {
@@ -916,12 +915,11 @@ mod tests {
         create_fifo(path);
     }
 
-    fn run_fifo_replacement(stat_number: usize) {
-        let case = Case::new();
-        let staging = case.0.join("staging");
+    fn run_fifo_replacement(root: &Path, stat_number: usize) {
+        let staging = root.join("staging");
         let file = staging.join("payload");
         let saved = staging.join("payload.saved");
-        let destination = case.0.join("destination");
+        let destination = root.join("destination");
         fs::create_dir(&staging).expect("create staging directory");
         fs::write(&file, b"validated payload").expect("write staged file");
 
@@ -962,18 +960,46 @@ mod tests {
 
     #[test]
     fn scan_directory_refuses_fifo_replacement_after_stat() {
-        if supervise_test_child("posix::tests::scan_directory_refuses_fifo_replacement_after_stat")
-        {
-            return;
-        }
-        run_fifo_replacement(1);
+        run_fifo_test("posix::tests::scan_directory_refuses_fifo_replacement_after_stat", 1);
     }
 
     #[test]
     fn copy_file_refuses_fifo_replacement_after_stat() {
-        if supervise_test_child("posix::tests::copy_file_refuses_fifo_replacement_after_stat") {
-            return;
-        }
-        run_fifo_replacement(2);
+        run_fifo_test("posix::tests::copy_file_refuses_fifo_replacement_after_stat", 2);
+    }
+
+    #[test]
+    fn case_creation_preserves_an_existing_directory() {
+        let temp = fs::canonicalize(std::env::temp_dir()).expect("canonicalize temp directory");
+        let root = loop {
+            let candidate = temp.join(format!(
+                "sytui-1904-case-collision-{}-{}",
+                std::process::id(),
+                CASE.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&candidate) {
+                Ok(()) => break candidate,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => assert_eq!(
+                    error.kind(),
+                    std::io::ErrorKind::AlreadyExists,
+                    "create collision fixture"
+                ),
+            }
+        };
+        let marker = root.join("owner-marker");
+        fs::write(&marker, b"keep").expect("write collision marker");
+
+        let result = Case::try_create(root.clone());
+        let refused = matches!(
+            &result,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists
+        );
+        drop(result);
+        let preserved = fs::read(&marker).ok().as_deref() == Some(b"keep");
+        let _ = fs::remove_dir_all(&root);
+
+        assert!(refused, "case creation accepted an existing directory");
+        assert!(preserved, "case creation removed the existing directory");
     }
 }
