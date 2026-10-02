@@ -223,6 +223,11 @@ const dragPtySkipReason =
   (DRAG_PYTHON_AVAILABLE.error !== undefined || DRAG_PYTHON_AVAILABLE.status !== 0
     ? `skipped: ${DRAG_PYTHON} cannot allocate a stdlib PTY`
     : undefined);
+const cleanupPtySkipReason = !POSIX_PLATFORMS.has(process.platform)
+  ? "skipped: owned PTY cleanup requires POSIX"
+  : DRAG_PYTHON_AVAILABLE.error !== undefined || DRAG_PYTHON_AVAILABLE.status !== 0
+    ? `skipped: ${DRAG_PYTHON} is unavailable`
+    : undefined;
 const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
 const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
@@ -343,6 +348,21 @@ void test(
       assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
       assert.match(result.stdout, new RegExp(`at ${columns} columns: PASS`, "u"));
     }
+  },
+);
+
+void test(
+  "drag PTY cleanup escalates, reaps its owned process group, and closes its descriptor",
+  { skip: cleanupPtySkipReason, timeout: 5_000 },
+  () => {
+    const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-cleanup"], {
+      cwd: EXAMPLE_ROOT,
+      encoding: "utf8",
+      timeout: 3_000,
+    });
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /owned PTY child cleanup: PASS/u);
   },
 );
 

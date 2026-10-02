@@ -161,14 +161,20 @@ def pump(master, screen, output, seconds=0.05):
     screen.feed(chunk)
 
 
+def child_exit_status(child):
+    # WNOWAIT pins the child PID until cleanup has finished signaling its group.
+    status = os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+    return status.si_status if status is not None and status.si_pid == child else None
+
+
 def wait_until(master, child, screen, output, predicate, description, timeout=6):
     deadline = time.monotonic() + timeout
     while time.monotonic() < deadline:
         pump(master, screen, output)
         if predicate():
             return
-        waited, status = os.waitpid(child, os.WNOHANG)
-        if waited == child:
+        status = child_exit_status(child)
+        if status is not None:
             raise AssertionError(f"PTY app exited before {description}: {status}")
     raise AssertionError(f"PTY timed out waiting for {description}; visible screen:\n{screen.text()}")
 
@@ -404,6 +410,49 @@ def print_failure_evidence(master, trace_path, output):
         print(f"PTY failure evidence: {json.dumps(evidence, sort_keys=True)}", file=sys.stderr)
     except Exception as error:
         print(f"PTY failure evidence unavailable: {error!r}", file=sys.stderr)
+
+
+def cleanup_owned_child(child, master):
+    try:
+        try:
+            status = child_exit_status(child)
+        except ChildProcessError:
+            return
+        try:
+            os.killpg(child, signal.SIGTERM)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            # Some POSIX hosts reject signals to a group containing only its exited leader.
+            if status is None:
+                raise
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            if status is None:
+                try:
+                    status = child_exit_status(child)
+                except ChildProcessError:
+                    return
+            time.sleep(0.01)
+        try:
+            os.killpg(child, signal.SIGKILL)
+        except ProcessLookupError:
+            pass
+        except PermissionError:
+            if status is None:
+                raise
+        deadline = time.monotonic() + 0.5
+        while time.monotonic() < deadline:
+            try:
+                waited, _ = os.waitpid(child, os.WNOHANG)
+            except ChildProcessError:
+                return
+            if waited == child:
+                return
+            time.sleep(0.01)
+        raise TimeoutError("PTY child did not exit after SIGKILL")
+    finally:
+        os.close(master)
 
 
 def pointer_step(master, child, screen, output, trace_path, phase, item_id, code, point, suffix):
@@ -738,15 +787,9 @@ def test_width(node, program, columns, consumer=None):
             raise
         finally:
             if not finished:
-                try:
-                    os.killpg(child, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    os.waitpid(child, 0)
-                except ChildProcessError:
-                    pass
-            os.close(master)
+                cleanup_owned_child(child, master)
+            else:
+                os.close(master)
 
         print(f"PTY drag/drop, keyboard, public resize cancel, and restoration at {columns} columns: PASS")
 
@@ -864,15 +907,9 @@ def test_physical_resize(node, program, consumer=None):
             raise
         finally:
             if not finished:
-                try:
-                    os.killpg(child, signal.SIGTERM)
-                except ProcessLookupError:
-                    pass
-                try:
-                    os.waitpid(child, 0)
-                except ChildProcessError:
-                    pass
-            os.close(master)
+                cleanup_owned_child(child, master)
+            else:
+                os.close(master)
 
 
 def main():
@@ -890,5 +927,85 @@ def main():
     test_width(node, program, columns, consumer)
 
 
+def test_child_cleanup():
+    def supervise_cleanup(child, master):
+        def force_cleanup():
+            try:
+                os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+            except ChildProcessError:
+                return
+            try:
+                os.killpg(child, signal.SIGKILL)
+            except ProcessLookupError:
+                pass
+            except PermissionError:
+                pass
+            try:
+                os.waitpid(child, 0)
+            except ChildProcessError:
+                pass
+
+        def timeout_cleanup(_signum, _frame):
+            force_cleanup()
+            raise TimeoutError("cleanup test timed out")
+
+        previous_handler = signal.signal(signal.SIGALRM, timeout_cleanup)
+        previous_alarm = signal.alarm(2)
+        try:
+            cleanup_owned_child(child, master)
+        finally:
+            signal.alarm(0)
+            force_cleanup()
+            signal.signal(signal.SIGALRM, previous_handler)
+            if previous_alarm:
+                signal.alarm(previous_alarm)
+
+    def verify_cleanup(child, master, started, timeout):
+        if timeout is not None and time.monotonic() - started > timeout:
+            raise AssertionError("ignored-SIGTERM cleanup exceeded its bound")
+        try:
+            os.fstat(master)
+        except OSError:
+            pass
+        else:
+            raise AssertionError("PTY cleanup leaked its master descriptor")
+        try:
+            os.waitpid(child, os.WNOHANG)
+        except ChildProcessError:
+            pass
+        else:
+            raise AssertionError("PTY cleanup child was not reaped")
+        try:
+            os.killpg(child, 0)
+        except ProcessLookupError:
+            pass
+        else:
+            raise AssertionError("PTY cleanup left its process group running")
+
+    child, master = pty.fork()
+    if child == 0:
+        signal.signal(signal.SIGTERM, signal.SIG_IGN)
+        os.write(1, b"ready")
+        while True:
+            time.sleep(1)
+    if not os.read(master, 64).startswith(b"ready"):
+        raise AssertionError("PTY cleanup child failed to start")
+    started = time.monotonic()
+    supervise_cleanup(child, master)
+    verify_cleanup(child, master, started, 1.5)
+
+    child, master = pty.fork()
+    if child == 0:
+        os._exit(0)
+    while child_exit_status(child) is None:
+        time.sleep(0.01)
+    supervise_cleanup(child, master)
+    verify_cleanup(child, master, time.monotonic(), None)
+
+
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--test-cleanup"]:
+        test_child_cleanup()
+        print("owned PTY child cleanup: PASS")
+    else:
+        main()
