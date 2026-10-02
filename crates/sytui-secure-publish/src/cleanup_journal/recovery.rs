@@ -34,13 +34,22 @@ impl CleanupJournalTransaction {
 
     /// Reconcile crash residue and finish recorded stages within the fixed budget.
     pub fn reconcile(&mut self) -> CleanupJournalResult {
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         let outcome = self.reconcile_inner();
         self.result(outcome)
     }
 
     /// Reserve capacity before one recognized stage is created.
     pub fn reserve(&mut self, kind: CleanupStageKind) -> CleanupJournalResult {
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         let reconciled = self.reconcile_inner();
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         if !matches!(
             reconciled,
             CleanupJournalOutcome::Disposed
@@ -69,6 +78,9 @@ impl CleanupJournalTransaction {
         device: u64,
         inode: u64,
     ) -> CleanupJournalResult {
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         let mut budget = CleanupBudget::new();
         let candidates = match self.scan_candidates(&budget) {
             Ok(candidates) => candidates,
@@ -119,6 +131,9 @@ impl CleanupJournalTransaction {
 
     /// Finish one exact recorded stage. Missing stages are finalized durably.
     pub fn finalize(&mut self, device: u64, inode: u64) -> CleanupJournalResult {
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         let Some(index) = self
             .journal
             .live
@@ -134,6 +149,9 @@ impl CleanupJournalTransaction {
 
     /// Mark one exact, still-attested live stage for manual recovery.
     pub fn preserve(&mut self, device: u64, inode: u64) -> CleanupJournalResult {
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         let Some(index) = self
             .journal
             .live
@@ -164,6 +182,9 @@ impl CleanupJournalTransaction {
 
     /// Re-attest the exact stage before accepting its durable manual-recovery marker.
     pub fn attest_preserved(&self, device: u64, inode: u64) -> CleanupJournalResult {
+        if self.invalidated {
+            return self.result(CleanupJournalOutcome::Unknown);
+        }
         let Some(stage) =
             self.journal.live.iter().find(|stage| stage.device == device && stage.inode == inode)
         else {

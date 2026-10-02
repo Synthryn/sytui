@@ -217,6 +217,7 @@ pub struct CleanupJournalTransaction {
     pub(super) lock_fd: OwnedFd,
     pub(super) root_identity: RootIdentity,
     pub(super) journal: JournalPayload,
+    pub(super) invalidated: bool,
 }
 
 pub(super) fn monotonic_ns() -> i128 {

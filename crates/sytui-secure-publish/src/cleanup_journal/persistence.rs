@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::cell::Cell;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::OwnedFd;
@@ -25,12 +27,58 @@ use super::validation::{
     validate_replace_target,
 };
 
+#[cfg(test)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(super) enum PublishFailurePoint {
+    Open,
+    Write,
+    FileSync,
+    Rename,
+    RootSync,
+}
+
+#[cfg(test)]
+thread_local! {
+    static PUBLISH_FAILURE: Cell<Option<PublishFailurePoint>> = const { Cell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn fail_next_publish_at(point: PublishFailurePoint) {
+    PUBLISH_FAILURE.with(|failure| failure.set(Some(point)));
+}
+
+#[cfg(test)]
+pub(super) fn clear_publish_failure() {
+    PUBLISH_FAILURE.with(|failure| failure.set(None));
+}
+
+#[cfg(test)]
+fn fail_publish_at(point: PublishFailurePoint) -> bool {
+    PUBLISH_FAILURE.with(|failure| {
+        if failure.get() == Some(point) {
+            failure.set(None);
+            true
+        } else {
+            false
+        }
+    })
+}
+
 impl CleanupJournalTransaction {
     pub(super) fn publish(&mut self) -> Result<(), CleanupJournalOutcome> {
-        self.validate_authority()?;
-        self.journal.generation =
-            self.journal.generation.checked_add(1).ok_or(CleanupJournalOutcome::Conflict)?;
-        self.publish_current()
+        if self.invalidated {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+        let result = (|| {
+            self.validate_authority()?;
+            self.journal.generation =
+                self.journal.generation.checked_add(1).ok_or(CleanupJournalOutcome::Conflict)?;
+            self.publish_current()
+        })();
+        if result.is_err() {
+            self.invalidated = true;
+        }
+        result
     }
 
     pub(super) fn publish_bootstrap(&mut self) -> Result<(), CleanupJournalOutcome> {
@@ -43,6 +91,9 @@ impl CleanupJournalTransaction {
     }
 
     pub(super) fn publish_current(&self) -> Result<(), CleanupJournalOutcome> {
+        if self.invalidated {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
         let slot = usize::try_from(self.journal.generation % JOURNAL_SLOT_COUNT as u64)
             .map_err(|_| CleanupJournalOutcome::Conflict)?;
         let envelope = JournalEnvelope {
@@ -58,21 +109,41 @@ impl CleanupJournalTransaction {
         }
         let temporary = unique_name(JOURNAL_TEMP_PREFIX);
         let slot_name = journal_slot_name(slot);
+        #[cfg(test)]
+        if fail_publish_at(PublishFailurePoint::Open) {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
         let fd = openat(
             &self.root_fd,
             temporary.as_str(),
             OFlags::WRONLY | OFlags::CREATE | OFlags::EXCL | OFlags::NOFOLLOW | OFlags::CLOEXEC,
             Mode::RUSR | Mode::WUSR,
         )
-        .map_err(|_| CleanupJournalOutcome::Retained)?;
+        .map_err(|_| CleanupJournalOutcome::Unknown)?;
         let mut file = file_from_owned(fd);
         let result = (|| {
-            file.write_all(&bytes).map_err(|_| CleanupJournalOutcome::Retained)?;
-            file.sync_all().map_err(|_| CleanupJournalOutcome::Retained)?;
+            #[cfg(test)]
+            if fail_publish_at(PublishFailurePoint::Write) {
+                return Err(CleanupJournalOutcome::Unknown);
+            }
+            file.write_all(&bytes).map_err(|_| CleanupJournalOutcome::Unknown)?;
+            #[cfg(test)]
+            if fail_publish_at(PublishFailurePoint::FileSync) {
+                return Err(CleanupJournalOutcome::Unknown);
+            }
+            file.sync_all().map_err(|_| CleanupJournalOutcome::Unknown)?;
             validate_replace_target(&self.root_fd, &slot_name, self.root_identity.uid)?;
+            #[cfg(test)]
+            if fail_publish_at(PublishFailurePoint::Rename) {
+                return Err(CleanupJournalOutcome::Unknown);
+            }
             fs::rename(self.root_path.join(&temporary), self.root_path.join(&slot_name))
-                .map_err(|_| CleanupJournalOutcome::Retained)?;
-            fsync(&self.root_fd).map_err(|_| CleanupJournalOutcome::Retained)?;
+                .map_err(|_| CleanupJournalOutcome::Unknown)?;
+            #[cfg(test)]
+            if fail_publish_at(PublishFailurePoint::RootSync) {
+                return Err(CleanupJournalOutcome::Unknown);
+            }
+            fsync(&self.root_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
             self.validate_authority()
         })();
         if result.is_err() {
@@ -105,7 +176,7 @@ impl CleanupJournalTransaction {
 
     pub(super) fn result(&self, outcome: CleanupJournalOutcome) -> CleanupJournalResult {
         CleanupJournalResult {
-            outcome,
+            outcome: if self.invalidated { CleanupJournalOutcome::Unknown } else { outcome },
             reserved: self.journal.reserved.len(),
             live: self.journal.live.len(),
         }
@@ -211,6 +282,7 @@ pub(super) fn begin_cleanup_journal_posix(
         lock_fd,
         root_identity,
         journal,
+        invalidated: false,
     };
     if lock_created {
         transaction.publish_bootstrap().map_err(BeginError::Outcome)?;
