@@ -163,6 +163,7 @@ impl TextDeltaBuffer {
                 maximum: MAX_TEXT_DELTA_BYTES,
             });
         }
+        let revision = self.revision.checked_add(1).ok_or(TextDeltaError::RevisionExhausted)?;
         let truncated = match delta {
             TextDelta::Replace(_) => {
                 let end = utf8_prefix_end(source, self.maximum);
@@ -188,7 +189,7 @@ impl TextDeltaBuffer {
             }
         };
         self.truncated |= truncated;
-        self.revision = self.revision.checked_add(1).ok_or(TextDeltaError::RevisionExhausted)?;
+        self.revision = revision;
         Ok(TextDeltaReceipt { revision: self.revision, bytes: self.text.len(), truncated })
     }
 }
@@ -258,10 +259,14 @@ mod tests {
     fn cancellation_and_source_limits_are_checked_before_mutation() {
         let mut stream = TextDeltaBuffer::new("ok", 8).expect("stream");
         stream.cancel();
+        stream.revision = u64::MAX;
+        let unchanged = stream.clone();
         assert_eq!(stream.apply(TextDelta::append("later")), Err(TextDeltaError::Cancelled));
-        assert_eq!(stream.text(), "ok");
+        assert_eq!(stream, unchanged);
 
         let mut stream = TextDeltaBuffer::new("ok", 8).expect("stream");
+        stream.revision = u64::MAX;
+        let unchanged = stream.clone();
         assert_eq!(
             stream.apply(TextDelta::append(&"x".repeat(super::MAX_TEXT_DELTA_BYTES + 1))),
             Err(TextDeltaError::SourceTooLarge {
@@ -269,6 +274,25 @@ mod tests {
                 maximum: super::MAX_TEXT_DELTA_BYTES,
             })
         );
-        assert_eq!(stream.text(), "ok");
+        assert_eq!(stream, unchanged);
+    }
+
+    #[test]
+    fn revision_exhaustion_leaves_append_replace_and_truncation_state_unchanged() {
+        let cases = [
+            (TextDelta::append(" later"), "seed", 16),
+            (TextDelta::replace("next"), "seed", 16),
+            (TextDelta::append("123456"), "seed", 8),
+            (TextDelta::replace("123456789"), "seed", 8),
+        ];
+
+        for (delta, initial, maximum) in cases {
+            let mut stream = TextDeltaBuffer::new(initial, maximum).expect("stream");
+            stream.revision = u64::MAX;
+            let unchanged = stream.clone();
+
+            assert_eq!(stream.apply(delta), Err(TextDeltaError::RevisionExhausted));
+            assert_eq!(stream, unchanged);
+        }
     }
 }
