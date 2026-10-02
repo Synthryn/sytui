@@ -148,6 +148,74 @@ fn cell_frame_width_matches_native_graphemes_before_queueing() {
 }
 
 #[test]
+fn cell_frame_rejects_wide_head_before_continuation() {
+    let frame = cell_frame_with_profile(
+        2,
+        DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+        4,
+        1,
+        &[(1, 2, "界".as_bytes()), (1, 2, "界".as_bytes()), (2, 0, b""), (0, 1, b" ")],
+    );
+    assert_rejected_cell_frame_preserves_receipt_and_transaction(&frame);
+}
+
+#[test]
+fn cell_frame_rejects_narrow_head_before_continuation() {
+    let frame = cell_frame_with_profile(
+        2,
+        DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+        3,
+        1,
+        &[(1, 2, "界".as_bytes()), (1, 1, b"a"), (2, 0, b"")],
+    );
+    assert_rejected_cell_frame_preserves_receipt_and_transaction(&frame);
+}
+
+#[test]
+fn cell_frame_rejects_missing_continuation_at_row_boundary() {
+    let frame = cell_frame_with_profile(
+        2,
+        DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+        2,
+        2,
+        &[(1, 2, "界".as_bytes()), (1, 1, b"a"), (0, 1, b" "), (0, 1, b" ")],
+    );
+    assert_rejected_cell_frame_preserves_receipt_and_transaction(&frame);
+}
+
+fn assert_rejected_cell_frame_preserves_receipt_and_transaction(frame: &[u8]) {
+    let (mut runtime, mut session, mut error) = open_runtime_session(4, 2);
+    let mut receipt = SytuiCommitReceipt::default();
+    let first_frame = cell_frame(1);
+    assert_eq!(submit_cell_frame(session, &first_frame, &mut receipt, &mut error), SYTUI_STATUS_OK);
+    let prior_receipt = receipt;
+
+    assert_eq!(
+        submit_cell_frame(session, frame, &mut receipt, &mut error),
+        SYTUI_STATUS_PROTOCOL_ERROR
+    );
+    assert_eq!(receipt, prior_receipt);
+
+    let next_frame = cell_frame(2);
+    assert_eq!(submit_cell_frame(session, &next_frame, &mut receipt, &mut error), SYTUI_STATUS_OK);
+    assert_eq!(receipt.transaction, 2);
+
+    let mut events = SytuiEventDrain::default();
+    // SAFETY: The descriptor/error pointers are writable local storage and the
+    // session remains live until cleanup below.
+    assert_eq!(
+        unsafe { sytui_session_drain_events(session, 4, &mut events, &mut error) },
+        SYTUI_STATUS_OK
+    );
+    assert_eq!(events.len, 2);
+    // SAFETY: The descriptor was returned by the preceding drain and is
+    // released exactly once.
+    assert_eq!(unsafe { sytui_event_drain_release(&mut events, &mut error) }, SYTUI_STATUS_OK);
+
+    release_runtime_session(&mut runtime, &mut session, &mut error);
+}
+
+#[test]
 fn cell_frame_grapheme_validation_keeps_unicode_rejections() {
     let cases = [
         ("a", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),

@@ -221,12 +221,12 @@ pub(crate) fn validate_cell_frame(bytes: &[u8]) -> Result<CellFrameHeader, Failu
             return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
         }
         let column = index % u32::from(columns);
-        if column == 0 {
-            continuation = false;
+        if column == 0 && continuation {
+            return Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR));
         }
         match kind {
             0 if width == 1 && (text.is_empty() || text == " ") && !continuation => {}
-            1 if (width == 1 || width == 2) && !text.is_empty() => {
+            1 if !continuation && (width == 1 || width == 2) && !text.is_empty() => {
                 validate_cell_frame_grapheme(text, width, profile)?;
                 if width == 2 {
                     if column + 1 >= u32::from(columns) {
