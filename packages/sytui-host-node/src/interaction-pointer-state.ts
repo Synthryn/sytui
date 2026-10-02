@@ -1,4 +1,8 @@
 import {
+  admitInteractionInput,
+  cancelInteractionPointer,
+} from "@sytui/core/_private/interaction-admission";
+import {
   type InteractionInput,
   type InteractionResult,
   type PointerOutcome,
@@ -54,11 +58,14 @@ export function hasActivePointerForRoute(
 export function dispatchPointerLifecycle(
   pointer: PointerRouter,
   input: Extract<InteractionInput, { readonly kind: "pointer" | "wheel" }>,
+  authorize?: () => InteractionResult<boolean>,
 ): InteractionResult<PointerOutcome> {
+  admitInteractionInput(input, authorize);
   if (input.kind === "wheel") return pointer.wheel(input);
   if (input.phase === "press") return pointer.press(input);
   if (input.phase === "release") return pointer.release(input);
-  if (input.phase === "cancel") return pointer.cancel(input.pointerId);
+  if (input.phase === "cancel")
+    return cancelInteractionPointer(pointer, input.pointerId, authorize);
   return pointer.move(input);
 }
 

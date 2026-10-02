@@ -1,3 +1,7 @@
+import {
+  interactionAdmission,
+  type InteractionAdmission,
+} from "./interaction-admission-private.ts";
 import { validateTargetReplacement } from "./interaction-reconciliation.ts";
 import type { VisualLayer } from "./interaction-pointer.ts";
 import {
@@ -257,6 +261,7 @@ export class EventDispatcher {
 
   dispatch(targetId: NodeId, input: InteractionInput): InteractionResult<EventDispatchResult> {
     this.#listenerFailure = null;
+    const admission = interactionAdmission(input);
     const targetKey = decimalId(targetId);
     if (!this.#targets.has(targetKey)) {
       return failure(
@@ -309,13 +314,13 @@ export class EventDispatcher {
     }
     for (const nodeId of capturePath) {
       if (nodeId === targetId) break;
-      if (!this.invoke(nodeId, "capture", event)) break;
+      if (!this.invoke(nodeId, "capture", event, admission)) break;
       if (event.propagationStopped) break;
     }
-    if (!event.propagationStopped) this.invoke(targetId, "target", event);
+    if (!event.propagationStopped) this.invoke(targetId, "target", event, admission);
     if (!event.propagationStopped) {
       for (const nodeId of path.slice(1)) {
-        if (!this.invoke(nodeId, "bubble", event)) break;
+        if (!this.invoke(nodeId, "bubble", event, admission)) break;
         if (event.propagationStopped) break;
       }
     }
@@ -331,11 +336,18 @@ export class EventDispatcher {
     nodeId: NodeId,
     phase: InteractionEventPhase,
     event: SyntheticInteractionEvent,
+    admission?: InteractionAdmission,
   ): boolean {
     const bucket = this.#listeners.get(decimalId(nodeId));
     if (bucket === undefined) return true;
     event.setCurrentTarget(nodeId, phase);
     for (const listener of bucket[phase]) {
+      const allowed = admission?.();
+      if (allowed !== undefined && !allowed.ok) {
+        this.#listenerFailure = allowed.error;
+        event.stopImmediatePropagation();
+        return false;
+      }
       try {
         listener(event);
       } catch (cause: unknown) {

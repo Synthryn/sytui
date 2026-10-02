@@ -103,6 +103,7 @@ function authorityFixture(
     hitTester,
     seen,
     registrySeen,
+    dispatcher,
     publish,
     invalidate: (change: Invalidation) => {
       switch (change) {
@@ -157,6 +158,69 @@ function authorityFixture(
       return bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)]);
     },
   };
+}
+
+function listenerInput(
+  fixture: ReturnType<typeof authorityFixture>,
+  delivery: Delivery,
+  input: Input,
+) {
+  if (delivery === "semantic")
+    return fixture.bridge.dispatchBatchAsync(
+      {
+        revision: { major: 0, minor: 1 },
+        events: [input === "key" ? keyEvent(1n, "Enter") : pointerEvent(1n, "press", 3)],
+      },
+      [nativeInputAdmission(1)],
+    );
+  const record =
+    input === "key"
+      ? nativeInputRecord(1, {
+          type: "key",
+          key: "Enter",
+          modifiers: [],
+          routeGeneration: "native-1",
+        })
+      : nativeInputRecord(
+          1,
+          {
+            type: "mouse",
+            action: "press",
+            button: "primary",
+            column: 3,
+            row: 2,
+            delta: 0,
+            modifiers: [],
+            pointerId: 1,
+            routeGeneration: "native-1",
+          },
+          {
+            ...nativeHitTest(1n, 1),
+            column: 3,
+            visibleRect: { column: 1, row: 1, width: 5, height: 3 },
+          },
+        );
+  return fixture.bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)]);
+}
+
+function completionInput(
+  fixture: ReturnType<typeof authorityFixture>,
+  type: "text" | "composition",
+) {
+  const event: InputParserEvent =
+    type === "text"
+      ? { type: "text", text: "ab", routeGeneration: "native-1" }
+      : {
+          type: "text",
+          text: "ab",
+          composition: "start",
+          preedit: "ab",
+          routeGeneration: "native-1",
+        };
+  return fixture.bridge.dispatchInputRecordsBatchAsync(
+    [nativeInputRecord(1, event)],
+    [nativeInputAdmission(1)],
+  );
 }
 
 function compositionFixture() {
@@ -259,6 +323,179 @@ describe("native interaction execution authority", () => {
       }
     },
   );
+
+  it.each([
+    { delivery: "records", input: "key" },
+    { delivery: "semantic", input: "key" },
+    { delivery: "records", input: "pointer" },
+    { delivery: "semantic", input: "pointer" },
+  ] as const)(
+    "fences each $delivery $input listener after an authorized listener publishes",
+    async ({ delivery, input }) => {
+      const fixture = authorityFixture();
+      const called: string[] = [];
+      expect(
+        fixture.dispatcher.addListener(1n, "target", () => {
+          called.push("first");
+          fixture.publish();
+        }).ok,
+      ).toBe(true);
+      expect(
+        fixture.dispatcher.addListener(1n, "target", () => {
+          called.push("stale-second");
+        }).ok,
+      ).toBe(true);
+      const results = await listenerInput(fixture, delivery, input);
+      expect(called).toEqual(["first"]);
+      expect(results[0]).toMatchObject({
+        ok: false,
+        error: { code: "interaction-target-invalid" },
+      });
+      fixture.bridge.close();
+      await fixture.host.close();
+    },
+  );
+
+  it("emits native focus blur/focus transitions exactly once", async () => {
+    const hooks: string[] = [];
+    const fixture = authorityFixture(
+      {},
+      {
+        ...artifacts(),
+        lifecycleTargets: [
+          {
+            nodeId: 1n,
+            metadata: {
+              onBlur: () => {
+                hooks.push("blur1");
+              },
+            },
+          },
+          {
+            nodeId: 2n,
+            metadata: {
+              onFocus: () => {
+                hooks.push("focus2");
+              },
+            },
+          },
+        ],
+      },
+    );
+    expect(
+      await fixture.bridge.dispatchBatchAsync(
+        {
+          revision: { major: 0, minor: 1 },
+          events: [{ kind: "focus", sequence: 1n, target: identity(2n), focused: true }],
+        },
+        [nativeInputAdmission(1)],
+      ),
+    ).toMatchObject([{ ok: true, value: { targetId: 2n } }]);
+    expect(hooks).toEqual(["blur1", "focus2"]);
+    fixture.bridge.close();
+    await fixture.host.close();
+  });
+
+  it.each(["text", "composition"] as const)(
+    "retains authorized $type completion after successor publication",
+    async (type) => {
+      const called: string[] = [];
+      let publish = noPublication;
+      const fixture = authorityFixture({
+        onTextAsync: (event) => {
+          called.push(event.text);
+          publish();
+          return true;
+        },
+      });
+      publish = fixture.publish;
+      const result = await completionInput(fixture, type);
+      expect(called).toEqual(["ab"]);
+      expect(result).toMatchObject([{ ok: true, value: { route: "text", handled: true } }]);
+      fixture.bridge.close();
+      await fixture.host.close();
+    },
+  );
+
+  it("fences each cancellation listener without constraining publication cleanup", async () => {
+    const fixture = pendingPointerFixture();
+    expect(
+      (
+        await fixture.host.dispatchAsync({
+          type: "mouse",
+          action: "press",
+          button: "primary",
+          column: 1,
+          row: 1,
+          delta: 0,
+          modifiers: [],
+          pointerId: 1,
+          routeGeneration: "native-1",
+        })
+      ).ok,
+    ).toBe(true);
+    const called: string[] = [];
+    expect(
+      fixture.dispatcher.addListener(1n, "target", () => {
+        called.push("first");
+        fixture.publish();
+      }).ok,
+    ).toBe(true);
+    expect(
+      fixture.dispatcher.addListener(1n, "target", () => {
+        called.push("stale-second");
+      }).ok,
+    ).toBe(true);
+    const record = nativeInputRecord(1, {
+      type: "signal",
+      signal: "suspend",
+      routeGeneration: "native-1",
+    });
+    expect(
+      await fixture.bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)]),
+    ).toMatchObject([{ ok: false, error: { code: "interaction-target-invalid" } }]);
+    expect(called).toEqual(["first"]);
+    fixture.release.resolve();
+    fixture.bridge.close();
+    await fixture.host.close();
+  });
+
+  it("reauthorizes resize before its synchronous callback after pointer cancellation", async () => {
+    const resized: string[] = [];
+    const fixture = authorityFixture({
+      onResize: () => {
+        resized.push("resize");
+      },
+    });
+    expect(
+      (
+        await fixture.host.dispatchAsync({
+          type: "mouse",
+          action: "press",
+          button: "primary",
+          column: 3,
+          row: 2,
+          delta: 0,
+          modifiers: [],
+          pointerId: 1,
+          routeGeneration: "native-1",
+        })
+      ).ok,
+    ).toBe(true);
+    expect(fixture.dispatcher.addListener(1n, "target", fixture.publish).ok).toBe(true);
+    const record = nativeInputRecord(1, {
+      type: "resize",
+      columns: 80,
+      rows: 24,
+      routeGeneration: "native-1",
+    });
+    expect(
+      await fixture.bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)]),
+    ).toMatchObject([{ ok: false, error: { code: "interaction-target-invalid" } }]);
+    expect(resized).toEqual([]);
+    fixture.bridge.close();
+    await fixture.host.close();
+  });
 
   it("captures preparation ownership separately for queued admissions sharing an event", async () => {
     const fixture = authorityFixture();

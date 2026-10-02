@@ -1,3 +1,8 @@
+import {
+  admitInteractionInput,
+  interactionAdmission,
+  type InteractionAdmission,
+} from "./interaction-admission-private.ts";
 import { keySignature, normalizeKeyStroke, type CommandRegistry } from "./interaction-commands.ts";
 import {
   type CompositeKeyContract,
@@ -149,6 +154,17 @@ export class KeyboardRouter {
     input: Extract<InteractionInput, { readonly kind: "keyboard" }>,
     context: CommandContext,
   ): InteractionResult<KeyboardOutcome> {
+    const admission = interactionAdmission(input);
+    const allowed = admission?.();
+    if (allowed !== undefined && !allowed.ok) return allowed;
+    return this.dispatchAdmitted(input, context, admission);
+  }
+
+  private dispatchAdmitted(
+    input: Extract<InteractionInput, { readonly kind: "keyboard" }>,
+    context: CommandContext,
+    admission?: InteractionAdmission,
+  ): InteractionResult<KeyboardOutcome> {
     // The caller's context can be retained from a previous pointer or
     // programmatic dispatch. Predicate eligibility must observe the same
     // keyboard route that the final command dispatch receives.
@@ -222,7 +238,12 @@ export class KeyboardRouter {
     );
     if (!command.ok) {
       if (command.error.code === "interaction-command-missing") {
-        const bubbled = this.dispatchEscapeToAncestor(keyboardContext, normalized, focusedNodeId);
+        const bubbled = this.dispatchEscapeToAncestor(
+          keyboardContext,
+          normalized,
+          focusedNodeId,
+          admission,
+        );
         if (!bubbled.ok) return bubbled;
         if (bubbled.value !== null) return success(bubbled.value);
         return success(
@@ -238,15 +259,20 @@ export class KeyboardRouter {
       return command;
     }
     const targetId = command.value.targetId;
-    if (targetId === null) {
+    if (targetId === null)
       return success(
         Object.freeze({ targetId: null, command: command.value, event: null, handled: true }),
       );
-    }
-    const event = this.#dispatcher.dispatch(targetId, {
-      kind: "keyboard",
-      sequence: commandSequence,
-    });
+    const event = this.#dispatcher.dispatch(
+      targetId,
+      admitInteractionInput(
+        {
+          kind: "keyboard",
+          sequence: commandSequence,
+        },
+        admission,
+      ),
+    );
     if (!event.ok) return event;
     return success(
       Object.freeze({
@@ -262,6 +288,7 @@ export class KeyboardRouter {
     context: CommandContext,
     normalized: readonly KeyStroke[],
     focusedNodeId: NodeId | null,
+    admission?: InteractionAdmission,
   ): InteractionResult<KeyboardOutcome | null> {
     const stroke = normalized[0];
     if (
@@ -300,10 +327,16 @@ export class KeyboardRouter {
           }),
         );
       }
-      const event = this.#dispatcher.dispatch(invocationTargetId, {
-        kind: "keyboard",
-        sequence: normalized,
-      });
+      const event = this.#dispatcher.dispatch(
+        invocationTargetId,
+        admitInteractionInput(
+          {
+            kind: "keyboard",
+            sequence: normalized,
+          },
+          admission,
+        ),
+      );
       if (!event.ok) return event;
       return success(
         Object.freeze({

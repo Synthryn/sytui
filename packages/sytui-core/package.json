@@ -31,7 +31,11 @@
       "types": "./dist/native-background-trace-private.d.ts",
       "import": "./dist/native-background-trace-private.js"
     },
-    "./package.json": "./package.json"
+    "./package.json": "./package.json",
+    "./_private/interaction-admission": {
+      "types": "./dist/interaction-admission-private.d.ts",
+      "import": "./dist/interaction-admission-private.js"
+    }
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",

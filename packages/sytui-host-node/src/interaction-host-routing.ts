@@ -140,6 +140,7 @@ export function createHostMouseDispatchOptions(
     onMouseAsync: options.onMouseAsync,
     lifecycle: options.lifecycle,
     isCurrent: () => options.isCurrent(dispatchGeneration),
+    authorizeCallbacks: options.lifecycleContext(dispatchGeneration).authorizeCallbacks,
     pointer: options.pointer,
     pointerTargetAllowed: options.pointerTargetAllowed,
     beforeFocus: () => cancelInteractionComposition(options.lifecycleContext()),

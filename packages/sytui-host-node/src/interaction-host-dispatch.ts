@@ -213,8 +213,8 @@ export async function dispatchHostEventAsync(
   try {
     const admitted = currentDispatch(context, event, dispatchGeneration);
     if (admitted !== null) return admitted;
-    const previousFocus = context.focus.state.focusedNodeId;
-    const previousHover = hoverOwnerFor(context.pointer);
+    let previousFocus = context.focus.state.focusedNodeId;
+    let previousHover = hoverOwnerFor(context.pointer);
     if (event.type === "mouse" && context.operations.pendingPointerCancellation !== null) {
       const cancellation = await context.operations.pendingPointerCancellation;
       if (!cancellation.ok) return failure(cancellation.error);
@@ -232,7 +232,11 @@ export async function dispatchHostEventAsync(
     const preparation = context.nativeScope?.prepare?.({
       focusNode: context.focusNativeTarget,
     });
-    if (preparation !== undefined && !preparation.ok) return preparation;
+    if (preparation !== undefined) {
+      if (!preparation.ok) return preparation;
+      previousFocus = context.focus.state.focusedNodeId;
+      previousHover = hoverOwnerFor(context.pointer);
+    }
     const prepared = currentDispatch(context, event, dispatchGeneration);
     if (prepared !== null) return prepared;
     context.nativeHitTest.set(

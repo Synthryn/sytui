@@ -282,6 +282,7 @@ export class InputInteractionHost {
       onText: this.#onText,
       onTextAsync: this.#onTextAsync,
       lifecycle: scope?.lifecycle ?? this.#lifecycle,
+      authorizeCallbacks: scope?.validate,
       cancelPointer: () => this.cancelPointer(),
       cancelPointerAsync: () =>
         this.#operations.cancelPointerAsync(
@@ -308,7 +309,7 @@ export class InputInteractionHost {
       setRouteGeneration: (generation: string) => {
         this.#routeGeneration = generation;
       },
-      isCurrent: (generation: number) => this.isCurrentDispatch(generation, scope),
+      isCurrent: (generation: number) => this.isCurrentDispatch(generation),
     };
     return createInteractionHostLifecycleContext(options, dispatchGeneration);
   }
