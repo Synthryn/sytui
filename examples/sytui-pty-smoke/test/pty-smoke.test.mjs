@@ -37,7 +37,10 @@ const DRAG_PTY_SCRIPT = join(EXAMPLE_ROOT, "test", "drag-pty-smoke.py");
 const PHYSICAL_RESIZE_APP = join(EXAMPLE_ROOT, "test", "physical-resize-app.mjs");
 const DRAG_PUBLIC_CONSUMER = process.env.SYTUI_PTY_PUBLIC_CONSUMER ?? "";
 const DRAG_PYTHON = process.env.PYTHON ?? "python3";
-const DRAG_PYTHON_AVAILABLE = spawnSync(DRAG_PYTHON, ["--version"], { encoding: "utf8" });
+const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
+const DRAG_PYTHON_CAPABILITY_CHECK = POSIX_PLATFORMS.has(process.platform)
+  ? spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--check-cleanup-support"], { encoding: "utf8" })
+  : null;
 const PACKED_SMOKE = join(EXAMPLE_ROOT, "test", "packed-install-smoke.mjs");
 const PACKED_CONPTY_SMOKE = join(EXAMPLE_ROOT, "test", "packed-conpty-smoke.mjs");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
@@ -49,7 +52,6 @@ const FRAME_END = "\u001b[?2026l";
 const TIMEOUT_MS = 8_000;
 const NODE_PTY_PROBE_TIMEOUT_MS = 1_000;
 const NODE_PTY_PROBE_OUTPUT = "sytui-pty-probe";
-const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd", "sunos"]);
 const SCENARIOS = Object.freeze([
   Object.freeze({ name: "q", input: "q", mode: "q" }),
   Object.freeze({ name: "Ctrl-C", input: "\u0003", mode: "ctrl-c" }),
@@ -218,16 +220,23 @@ const fallbackPtySkipReason =
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
-const dragPtySkipReason =
-  physicalPtyGuardSkipReason ??
-  (DRAG_PYTHON_AVAILABLE.error !== undefined || DRAG_PYTHON_AVAILABLE.status !== 0
-    ? `skipped: ${DRAG_PYTHON} cannot allocate a stdlib PTY`
-    : undefined);
+const cleanupCapabilityGuardSkipReason = !POSIX_PLATFORMS.has(process.platform)
+  ? "skipped: cleanup capability guard requires POSIX"
+  : DRAG_PYTHON_CAPABILITY_CHECK === null ||
+      DRAG_PYTHON_CAPABILITY_CHECK.error !== undefined ||
+      DRAG_PYTHON_CAPABILITY_CHECK.status === null
+    ? `skipped: ${DRAG_PYTHON} could not run the cleanup capability probe`
+    : undefined;
 const cleanupPtySkipReason = !POSIX_PLATFORMS.has(process.platform)
   ? "skipped: owned PTY cleanup requires POSIX"
-  : DRAG_PYTHON_AVAILABLE.error !== undefined || DRAG_PYTHON_AVAILABLE.status !== 0
-    ? `skipped: ${DRAG_PYTHON} is unavailable`
-    : undefined;
+  : DRAG_PYTHON_CAPABILITY_CHECK === null ||
+      DRAG_PYTHON_CAPABILITY_CHECK.error !== undefined ||
+      DRAG_PYTHON_CAPABILITY_CHECK.status === null
+    ? `skipped: ${DRAG_PYTHON} could not run the cleanup capability probe`
+    : DRAG_PYTHON_CAPABILITY_CHECK.status !== 0
+      ? `skipped: ${DRAG_PYTHON_CAPABILITY_CHECK.stderr.trim() || "Python cleanup capabilities are unavailable; set PYTHON to a compatible interpreter"}`
+      : undefined;
+const dragPtySkipReason = physicalPtyGuardSkipReason ?? cleanupPtySkipReason;
 const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
 const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
@@ -348,6 +357,41 @@ void test(
       assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
       assert.match(result.stdout, new RegExp(`at ${columns} columns: PASS`, "u"));
     }
+  },
+);
+
+void test(
+  "drag PTY Python preflight reports unsupported cleanup capabilities with a remedy",
+  { skip: cleanupCapabilityGuardSkipReason, timeout: 5_000 },
+  () => {
+    const check = DRAG_PYTHON_CAPABILITY_CHECK;
+    assert.notEqual(check, null);
+    if (check === null) {
+      throw new Error("cleanup capability probe was unavailable");
+    }
+    assert.equal(check.error, undefined, check.error?.message);
+    assert.notEqual(check.status, null);
+    if (check.status === 0) {
+      assert.match(check.stdout, /drag PTY cleanup capabilities: PASS/u);
+    } else {
+      assert.equal(check.status, 2, check.stderr);
+      assert.match(check.stderr, /requires .*set PYTHON to a compatible interpreter/u);
+    }
+  },
+);
+
+void test(
+  "drag PTY entry paths reject missing waitid before creating processes or descriptors",
+  { skip: cleanupCapabilityGuardSkipReason, timeout: 5_000 },
+  () => {
+    const result = spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--test-capability-guard"], {
+      cwd: EXAMPLE_ROOT,
+      encoding: "utf8",
+      timeout: 3_000,
+    });
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /cleanup capability guard: PASS/u);
   },
 );
 

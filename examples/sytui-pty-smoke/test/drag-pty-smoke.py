@@ -16,6 +16,31 @@ from pathlib import Path
 
 ACTIVE_INPUTS = []
 ACTIVE_CHECKPOINTS = []
+CLEANUP_WAITID_FLAGS = ("P_PID", "WEXITED", "WNOHANG", "WNOWAIT")
+
+
+def cleanup_capability_error():
+    missing = []
+    if not callable(getattr(os, "waitid", None)):
+        missing.append("os.waitid")
+    missing.extend(
+        f"os.{name}"
+        for name in CLEANUP_WAITID_FLAGS
+        if not isinstance(getattr(os, name, None), int)
+    )
+    if not missing:
+        return None
+    return (
+        f"drag PTY cleanup requires {', '.join(missing)}; "
+        "use Python 3.13+ on macOS or another interpreter with these POSIX waitid APIs; "
+        "set PYTHON to a compatible interpreter"
+    )
+
+
+def require_cleanup_capabilities():
+    message = cleanup_capability_error()
+    if message is not None:
+        raise RuntimeError(message)
 
 
 class TerminalScreen:
@@ -529,6 +554,7 @@ def test_coordinate_publication(node, app_path, directory):
 
 
 def test_width(node, program, columns, consumer=None):
+    require_cleanup_capabilities()
     ACTIVE_INPUTS.clear()
     ACTIVE_CHECKPOINTS.clear()
     with tempfile.TemporaryDirectory(prefix="sytui-drag-pty-", dir=consumer) as directory:
@@ -807,6 +833,7 @@ def test_width(node, program, columns, consumer=None):
 
 
 def test_physical_resize(node, program, consumer=None):
+    require_cleanup_capabilities()
     with tempfile.TemporaryDirectory(prefix="sytui-physical-resize-pty-", dir=consumer) as directory:
         trace_path = os.path.join(directory, "events.jsonl")
         app_path = program
@@ -928,6 +955,19 @@ def test_physical_resize(node, program, consumer=None):
 
 
 def main():
+    arguments = sys.argv[1:]
+    if arguments == ["--test-capability-guard"]:
+        test_cleanup_capability_guard()
+        print("cleanup capability guard: PASS")
+        return
+    require_cleanup_capabilities()
+    if arguments == ["--check-cleanup-support"]:
+        print("drag PTY cleanup capabilities: PASS")
+        return
+    if arguments == ["--test-cleanup"]:
+        test_child_cleanup()
+        print("owned PTY child cleanup: PASS")
+        return
     if len(sys.argv) not in (4, 5, 6):
         raise SystemExit("usage: drag-pty-smoke.py NODE APP COLUMNS [PUBLIC_CONSUMER] [physical]")
     if len(sys.argv) == 6:
@@ -943,6 +983,8 @@ def main():
 
 
 def test_child_cleanup():
+    require_cleanup_capabilities()
+
     def force_cleanup(children):
         for child in children:
             try:
@@ -1115,9 +1157,65 @@ def test_child_cleanup():
             )
 
 
+def test_cleanup_capability_guard():
+    original_argv = sys.argv
+    had_waitid = hasattr(os, "waitid")
+    original_waitid = getattr(os, "waitid", None)
+    originals = []
+    resource_calls = []
+
+    def forbidden(name):
+        def reject(*_args, **_kwargs):
+            resource_calls.append(name)
+            raise AssertionError(f"resource used before capability check: {name}")
+
+        return reject
+
+    for module, names in (
+        (pty, ("fork", "openpty")),
+        (os, ("fork", "forkpty", "openpty", "open", "pipe")),
+        (subprocess, ("Popen", "run")),
+        (tempfile, ("TemporaryDirectory",)),
+    ):
+        for name in names:
+            if hasattr(module, name):
+                originals.append((module, name, getattr(module, name)))
+                setattr(module, name, forbidden(f"{module.__name__}.{name}"))
+
+    os.waitid = None
+    sys.argv = [original_argv[0], "node", "app", "20"]
+    expected = cleanup_capability_error()
+    try:
+        if expected is None:
+            raise AssertionError("missing waitid was not detected")
+        for start in (
+            main,
+            lambda: test_width("node", "app", 20),
+            lambda: test_physical_resize("node", "app"),
+            test_child_cleanup,
+        ):
+            try:
+                start()
+            except RuntimeError as error:
+                if str(error) != expected:
+                    raise AssertionError(f"unstable capability failure: {error}") from error
+            else:
+                raise AssertionError("unsupported cleanup capability was accepted")
+        if resource_calls:
+            raise AssertionError(f"resource created before capability rejection: {resource_calls}")
+    finally:
+        sys.argv = original_argv
+        if had_waitid:
+            os.waitid = original_waitid
+        else:
+            del os.waitid
+        for module, name, original in reversed(originals):
+            setattr(module, name, original)
+
+
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--test-cleanup"]:
-        test_child_cleanup()
-        print("owned PTY child cleanup: PASS")
-    else:
+    try:
         main()
+    except RuntimeError as error:
+        print(str(error), file=sys.stderr)
+        raise SystemExit(2) from None
