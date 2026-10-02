@@ -113,6 +113,173 @@ fn eight_bit_string_controls_are_consumed_to_st_and_recover() {
 }
 
 #[test]
+fn string_terminators_recover_after_the_escape_byte_limit() {
+    let limits = ChildVtLimits { max_escape_bytes: 8, ..ChildVtLimits::DEFAULT };
+    for (introducer, family) in [
+        (&b"\x1b]"[..], ChildVtControlFamily::Osc),
+        (&b"\x1b_"[..], ChildVtControlFamily::Apc),
+        (&b"\x1bP"[..], ChildVtControlFamily::Dcs),
+    ] {
+        for body_len in [4, 5, 6] {
+            let mut input = introducer.to_vec();
+            input.extend_from_slice(&[b'x'; 6][..body_len]);
+            input.extend_from_slice(b"\x1b\\OK");
+
+            let mut parser = ChildVtParser::with_limits(limits).expect("valid limits");
+            let feed = parser.feed(&input);
+            let mut expected_diagnostics = vec![ChildVtDiagnostic {
+                kind: ChildVtDiagnosticKind::Unsupported,
+                family,
+                byte: None,
+            }];
+            if body_len >= 5 {
+                expected_diagnostics.push(ChildVtDiagnostic {
+                    kind: ChildVtDiagnosticKind::SequenceLimit,
+                    family,
+                    byte: None,
+                });
+            }
+
+            assert_eq!(feed.operations, vec![ChildVtOperation::Text(String::from("OK"))]);
+            assert_eq!(feed.diagnostics, expected_diagnostics);
+            assert_eq!(feed.accepted_bytes, input.len());
+            assert_eq!(feed.dropped_bytes, 0);
+            assert_eq!(parser.limits(), limits);
+            assert_eq!(parser.state(), ChildVtParserState::Ground);
+            assert_eq!(parser.pending_len(), 0);
+        }
+    }
+}
+
+#[test]
+fn split_string_st_recovers_when_backslash_crosses_the_byte_limit() {
+    let limits = ChildVtLimits { max_escape_bytes: 8, ..ChildVtLimits::DEFAULT };
+    for (introducer, family, state) in [
+        (&b"\x1b]"[..], ChildVtControlFamily::Osc, ChildVtParserState::Osc),
+        (&b"\x1b_"[..], ChildVtControlFamily::Apc, ChildVtParserState::Apc),
+        (&b"\x1bP"[..], ChildVtControlFamily::Dcs, ChildVtParserState::Dcs),
+    ] {
+        let mut parser = ChildVtParser::with_limits(limits).expect("valid limits");
+        let mut prefix = introducer.to_vec();
+        prefix.extend_from_slice(b"xxxxx\x1b");
+
+        let first = parser.feed(&prefix);
+        assert!(first.operations.is_empty());
+        assert_eq!(
+            first.diagnostics,
+            vec![ChildVtDiagnostic {
+                kind: ChildVtDiagnosticKind::Unsupported,
+                family,
+                byte: None,
+            }]
+        );
+        assert_eq!(parser.state(), state);
+        assert_eq!(parser.pending_len(), limits.max_escape_bytes);
+
+        let second = parser.feed(b"\\OK");
+        assert_eq!(second.operations, vec![ChildVtOperation::Text(String::from("OK"))]);
+        assert_eq!(
+            second.diagnostics,
+            vec![ChildVtDiagnostic {
+                kind: ChildVtDiagnosticKind::SequenceLimit,
+                family,
+                byte: None,
+            }]
+        );
+        assert_eq!(second.accepted_bytes, 3);
+        assert_eq!(second.dropped_bytes, 0);
+        assert_eq!(parser.state(), ChildVtParserState::Ground);
+        assert_eq!(parser.pending_len(), 0);
+    }
+}
+
+#[test]
+fn discarded_strings_recognize_terminators_after_escape() {
+    let limits = ChildVtLimits { max_escape_bytes: 8, ..ChildVtLimits::DEFAULT };
+    for (introducer, family) in [
+        (&b"\x1b]"[..], ChildVtControlFamily::Osc),
+        (&b"\x1b_"[..], ChildVtControlFamily::Apc),
+        (&b"\x1bP"[..], ChildVtControlFamily::Dcs),
+    ] {
+        for (ending, osc_only) in [
+            (&b"\x9cOK"[..], false),
+            (&b"\x07OK"[..], true),
+            (&b"\x18OK"[..], false),
+            (&b"\x1aOK"[..], false),
+        ] {
+            if osc_only && family != ChildVtControlFamily::Osc {
+                continue;
+            }
+            let mut parser = ChildVtParser::with_limits(limits).expect("valid limits");
+            let mut oversized = introducer.to_vec();
+            oversized.extend_from_slice(b"xxxxxxx");
+            let first = parser.feed(&oversized);
+            assert_eq!(parser.state(), ChildVtParserState::Discard);
+            assert!(parser.pending_len() <= limits.max_escape_bytes);
+            assert_eq!(first.accepted_bytes, oversized.len());
+            assert_eq!(first.dropped_bytes, 0);
+            assert_eq!(
+                first.diagnostics,
+                vec![
+                    ChildVtDiagnostic {
+                        kind: ChildVtDiagnosticKind::Unsupported,
+                        family,
+                        byte: None,
+                    },
+                    ChildVtDiagnostic {
+                        kind: ChildVtDiagnosticKind::SequenceLimit,
+                        family,
+                        byte: None,
+                    },
+                ]
+            );
+
+            assert!(parser.feed(b"\x1b").operations.is_empty());
+            assert_eq!(parser.state(), ChildVtParserState::Discard);
+
+            let recovered = parser.feed(ending);
+            assert_eq!(recovered.operations, vec![ChildVtOperation::Text(String::from("OK"))]);
+            assert!(recovered.diagnostics.is_empty());
+            assert_eq!(recovered.accepted_bytes, ending.len());
+            assert_eq!(recovered.dropped_bytes, 0);
+            assert_eq!(parser.state(), ChildVtParserState::Ground);
+            assert_eq!(parser.pending_len(), 0);
+            assert_eq!(parser.limits(), limits);
+        }
+    }
+}
+
+#[test]
+fn discarded_string_requires_a_complete_st_before_emitting_text() {
+    let limits = ChildVtLimits { max_escape_bytes: 8, ..ChildVtLimits::DEFAULT };
+    let input = b"\x1b]xxxxx\x1bx\\hidden\x1b\\OK";
+    let mut parser = ChildVtParser::with_limits(limits).expect("valid limits");
+    let feed = parser.feed(input);
+
+    assert_eq!(feed.operations, vec![ChildVtOperation::Text(String::from("OK"))]);
+    assert_eq!(
+        feed.diagnostics,
+        vec![
+            ChildVtDiagnostic {
+                kind: ChildVtDiagnosticKind::Unsupported,
+                family: ChildVtControlFamily::Osc,
+                byte: None,
+            },
+            ChildVtDiagnostic {
+                kind: ChildVtDiagnosticKind::SequenceLimit,
+                family: ChildVtControlFamily::Osc,
+                byte: None,
+            },
+        ]
+    );
+    assert_eq!(feed.accepted_bytes, input.len());
+    assert_eq!(feed.dropped_bytes, 0);
+    assert_eq!(parser.limits(), limits);
+    assert_eq!(parser.state(), ChildVtParserState::Ground);
+    assert_eq!(parser.pending_len(), 0);
+}
+
+#[test]
 fn eight_bit_csi_is_supported_without_becoming_text() {
     let feed = ChildVtParser::new().feed(b"left\x9b2Aright");
     assert_eq!(

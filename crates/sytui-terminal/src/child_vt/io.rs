@@ -363,6 +363,24 @@ impl ChildVtParser {
         };
         if self.string_escape {
             self.sequence_len = self.sequence_len.saturating_add(1);
+            if byte == b'\\'
+                || byte == 0x9C
+                || (kind == StringKind::Osc && byte == 0x07)
+                || matches!(byte, 0x18 | 0x1A)
+            {
+                if self.sequence_len > self.limits.max_escape_bytes {
+                    self.sequence_len = self.limits.max_escape_bytes;
+                    self.diagnostic(
+                        result,
+                        ChildVtDiagnosticKind::SequenceLimit,
+                        kind.family(),
+                        None,
+                    );
+                }
+                self.reset_state();
+                return;
+            }
+            self.string_escape = byte == 0x1B;
             if self.sequence_len > self.limits.max_escape_bytes {
                 self.sequence_len = self.limits.max_escape_bytes;
                 self.mark_discard(
@@ -373,17 +391,7 @@ impl ChildVtParser {
                 );
                 return;
             }
-            self.string_escape = false;
-            if byte == b'\\' {
-                self.reset_state();
-                return;
-            }
-            if byte == 0x9C {
-                self.reset_state();
-                return;
-            }
-            if byte == 0x1B {
-                self.string_escape = true;
+            if self.string_escape {
                 return;
             }
         } else if byte == 0x1B {
@@ -457,7 +465,12 @@ impl ChildVtParser {
                 }
             }
             DiscardKind::String(string_kind) => {
-                if self.string_escape {
+                if byte == 0x9C
+                    || matches!(byte, 0x18 | 0x1A)
+                    || (string_kind == StringKind::Osc && byte == 0x07)
+                {
+                    self.reset_state();
+                } else if self.string_escape {
                     self.string_escape = false;
                     if byte == b'\\' {
                         self.reset_state();
@@ -466,11 +479,6 @@ impl ChildVtParser {
                     }
                 } else if byte == 0x1B {
                     self.string_escape = true;
-                } else if (string_kind == StringKind::Osc && byte == 0x07)
-                    || byte == 0x9C
-                    || matches!(byte, 0x18 | 0x1A)
-                {
-                    self.reset_state();
                 }
             }
         }
