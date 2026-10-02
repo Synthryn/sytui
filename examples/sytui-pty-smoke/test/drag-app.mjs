@@ -11,6 +11,11 @@ if (coordinatePath === undefined || tracePath === undefined) {
   throw new Error("PTY drag observation paths are required");
 }
 
+const nodeIds = new Map([
+  ["alpha", 21n],
+  ["beta", 22n],
+]);
+
 const nativeRouteHistory = [];
 
 function mouseEventSummary(event) {
@@ -312,6 +317,11 @@ if (process.env.SYTUI_PTY_DRAG_ROUTE_TRACE_TEST === "1") {
   process.exit(0);
 }
 
+if (process.env.SYTUI_PTY_DRAG_PUBLICATION_TEST === "1") {
+  verifyCoordinatePublication();
+  process.exit(0);
+}
+
 function terminalState() {
   return execFileSync("stty", ["-g"], {
     encoding: "utf8",
@@ -321,10 +331,6 @@ function terminalState() {
 
 const initialTerminalState = terminalState();
 
-const nodeIds = new Map([
-  ["alpha", 21n],
-  ["beta", 22n],
-]);
 const itemIds = new Map([
   ["21", "alpha"],
   ["22", "beta"],
@@ -361,9 +367,15 @@ const source = createAppSource({
       className: "col gap-1",
       children: [
         Text({ text: narrow ? "Tab, Up/Down" : "Tab to focus; use Up/Down or drag" }),
-        Text({ text: `Order ${state.items.map((item) => item.id).join("/")}` }),
-        Text({ text: `viewport ${viewport.columns}x${viewport.rows}` }),
-        Text({ text: status }),
+        Text({
+          text: `Order ${state.items.map((item) => item.id).join("/")}`,
+          semantics: { role: "region", name: "item order" },
+        }),
+        Text({
+          text: `viewport ${viewport.columns}x${viewport.rows}`,
+          semantics: { role: "region", name: "viewport" },
+        }),
+        Text({ text: status, semantics: { role: "status", name: "drag status", live: "off" } }),
         ...state.items.map((item) => {
           const nodeId = nodeIds.get(item.id);
           if (nodeId === undefined) return null;
@@ -568,24 +580,147 @@ function pointFor(id, artifacts) {
   return {
     column: left + Math.floor((right - left - 1) / 2) + 1,
     row: top + Math.floor((bottom - top - 1) / 2) + 1,
+    region: {
+      sceneRevision: artifacts.sceneRevision,
+      targetId: String(region.targetId),
+      ownerId: String(region.ownerId),
+      rect: region.rect,
+      clipRect: region.clipRect ?? null,
+    },
+  };
+}
+
+function publicationWitness(frameId, artifacts) {
+  if (frameId === null || artifacts === null || artifacts === undefined) return null;
+  assert.equal(artifacts.accessibility.revision, artifacts.sceneRevision);
+  return {
+    frameId,
+    sceneRevision: artifacts.sceneRevision,
+    accessibilityRevision: artifacts.accessibility.revision,
+  };
+}
+
+function coordinatesForPublication(frameId, artifacts) {
+  const publication = publicationWitness(frameId, artifacts);
+  if (publication === null) return undefined;
+
+  const lines = artifacts.accessibility.textualProjection
+    .toSorted((left, right) => left.order - right.order)
+    .map(({ text }) => text);
+  const order = lines
+    .find((line) => line.startsWith("Order "))
+    ?.match(/^Order (alpha|beta)\/(alpha|beta)$/u);
+  const viewport = lines
+    .find((line) => line.startsWith("viewport "))
+    ?.match(/^viewport ([1-9][0-9]*)x([1-9][0-9]*)$/u);
+  const status = lines.find((line) =>
+    /^(?:Ready|Drop rejected|Drop accepted|Drag cancelled|Moved(?: (?:alpha|beta))? (?:up|down)|Dragging (?:alpha|beta)|Dropped (?:alpha|beta) before (?:alpha|beta))$/u.test(
+      line,
+    ),
+  );
+  if (
+    order === undefined ||
+    order[1] === order[2] ||
+    viewport === undefined ||
+    status === undefined
+  ) {
+    return undefined;
+  }
+
+  const alpha = pointFor("alpha", artifacts);
+  const beta = pointFor("beta", artifacts);
+  if (alpha === undefined || beta === undefined) return undefined;
+  return {
+    publication,
+    state: {
+      sceneRevision: artifacts.accessibility.revision,
+      viewport: { columns: Number(viewport[1]), rows: Number(viewport[2]) },
+      items: [order[1], order[2]],
+      status,
+    },
+    alpha,
+    beta,
   };
 }
 
 function writeCoordinates() {
   const artifacts = app?.interaction.artifacts;
-  if (artifacts === undefined) return;
-  const coordinates = {
-    viewport: currentViewport,
-    items: source.getSnapshot().items.map((item) => item.id),
-    status: source.getSnapshot().status,
-    alpha: pointFor("alpha", artifacts),
-    beta: pointFor("beta", artifacts),
-  };
-  if (coordinates.alpha === undefined || coordinates.beta === undefined) return;
+  if (artifacts === undefined || artifacts === null) return;
+  const coordinates = coordinatesForPublication(app?.snapshot.frameId ?? null, artifacts);
+  if (coordinates === undefined) return;
   const serialized = JSON.stringify(coordinates);
   if (serialized === lastCoordinates) return;
   writeFileSync(coordinatePath, serialized);
   lastCoordinates = serialized;
+}
+
+function verifyCoordinatePublication() {
+  const liveStateAfterRestore = {
+    items: ["alpha", "beta"],
+    status: "Moved beta down",
+  };
+  const artifacts = (sceneRevision, items, status, alphaRow, betaRow) => ({
+    sceneRevision,
+    accessibility: {
+      revision: sceneRevision,
+      textualProjection: [
+        { order: 0, text: `Order ${items.join("/")}` },
+        { order: 1, text: "viewport 20x24" },
+        { order: 2, text: status },
+      ],
+    },
+    hitRegions: ["alpha", "beta"].map((id) => ({
+      visible: true,
+      targetId: `${id}-target`,
+      ownerId: String(nodeIds.get(id)),
+      paintOrder: 1,
+      rect: {
+        column: 1,
+        row: id === "alpha" ? alphaRow : betaRow,
+        width: id === "alpha" ? 5 : 4,
+        height: 1,
+      },
+    })),
+  });
+  const previous = coordinatesForPublication(
+    "frame-11",
+    artifacts("11", ["beta", "alpha"], "Moved up", 13, 9),
+  );
+  assert.notEqual(previous, undefined);
+  assert.deepEqual(previous.publication, {
+    frameId: "frame-11",
+    sceneRevision: "11",
+    accessibilityRevision: "11",
+  });
+  assert.deepEqual(previous.state, {
+    sceneRevision: "11",
+    viewport: { columns: 20, rows: 24 },
+    items: ["beta", "alpha"],
+    status: "Moved up",
+  });
+  assert.deepEqual(previous.beta, {
+    column: 3,
+    row: 10,
+    region: {
+      sceneRevision: "11",
+      targetId: "beta-target",
+      ownerId: "22",
+      rect: { column: 1, row: 9, width: 4, height: 1 },
+      clipRect: null,
+    },
+  });
+  assert.notDeepEqual(previous.state.items, liveStateAfterRestore.items);
+  assert.notEqual(previous.state.status, liveStateAfterRestore.status);
+
+  const restored = coordinatesForPublication(
+    "frame-12",
+    artifacts("12", ["alpha", "beta"], "Moved down", 9, 13),
+  );
+  assert.notEqual(restored, undefined);
+  assert.deepEqual(restored.state.items, liveStateAfterRestore.items);
+  assert.equal(restored.state.status, "Moved down");
+  assert.equal(restored.beta.row, 14);
+  assert.equal(restored.beta.region.sceneRevision, "12");
 }
 
 app = createApp({

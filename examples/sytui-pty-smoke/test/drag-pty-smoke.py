@@ -246,16 +246,91 @@ def wait_coordinates(master, child, screen, output, coordinate_path, columns, or
         coordinates = read_coordinates(coordinate_path)
         if coordinates is None:
             return False
+        state = coordinates.get("state", {})
+        publication = coordinates.get("publication", {})
         return (
-            coordinates.get("viewport", {}).get("columns") == columns
-            and coordinates.get("items") == order
-            and coordinates.get("status") == status
+            state.get("sceneRevision") == publication.get("sceneRevision")
+            == publication.get("accessibilityRevision")
+            and state.get("viewport", {}).get("columns") == columns
+            and state.get("viewport", {}).get("rows") == 24
+            and state.get("items") == order
+            and state.get("status") == status
             and coordinates.get("alpha") is not None
             and coordinates.get("beta") is not None
         )
 
     wait_until(master, child, screen, output, ready, f"{columns}-column hit regions for {order}")
+    assert_coordinate_witness(coordinates)
     return coordinates
+
+
+def rectangle_contains(point, rectangle):
+    if rectangle is None:
+        return True
+    column = point["column"] - 1
+    row = point["row"] - 1
+    return (
+        rectangle["column"] <= column < rectangle["column"] + rectangle["width"]
+        and rectangle["row"] <= row < rectangle["row"] + rectangle["height"]
+    )
+
+
+def assert_coordinate_witness(coordinates):
+    publication = coordinates["publication"]
+    revision = publication["sceneRevision"]
+    assert isinstance(publication["frameId"], str) and publication["frameId"]
+    assert publication["accessibilityRevision"] == revision
+    assert coordinates["state"]["sceneRevision"] == revision
+    for item_id, owner_id in (("alpha", "21"), ("beta", "22")):
+        point = coordinates[item_id]
+        region = point["region"]
+        assert region["sceneRevision"] == revision
+        assert region["ownerId"] == owner_id
+        assert rectangle_contains(point, region["rect"])
+        assert rectangle_contains(point, region["clipRect"])
+        assert isinstance(region["targetId"], str) and region["targetId"]
+    assert not rectangle_contains(coordinates["beta"], coordinates["alpha"]["region"]["rect"])
+    assert not rectangle_contains(coordinates["alpha"], coordinates["beta"]["region"]["rect"])
+
+
+def wait_pointer_route_receipt(master, child, screen, output, trace_path, start, coordinates, item_id):
+    point = coordinates[item_id]
+    region = point["region"]
+    column = point["column"] - 1
+    row = point["row"] - 1
+
+    def matches(event):
+        if event.get("kind") != "mouse-receipt":
+            return False
+        return any(
+            receipt.get("event", {}).get("action") == "press"
+            and receipt.get("event", {}).get("column") == column
+            and receipt.get("event", {}).get("row") == row
+            and receipt.get("targetId") == region["targetId"]
+            and receipt.get("pointer", {}).get("ownerId") == region["ownerId"]
+            for receipt in event.get("routedReceipts") or []
+        )
+
+    receipt = wait_action(
+        master,
+        child,
+        screen,
+        output,
+        trace_path,
+        start,
+        matches,
+        f"accepted {item_id} pointer receipt",
+    )
+    route = next(
+        routed
+        for routed in receipt["routedReceipts"]
+        if routed.get("event", {}).get("action") == "press"
+        and routed.get("event", {}).get("column") == column
+        and routed.get("event", {}).get("row") == row
+        and routed.get("targetId") == region["targetId"]
+        and routed.get("pointer", {}).get("ownerId") == region["ownerId"]
+    )
+    assert route["viewport"] == coordinates["state"]["viewport"]
 
 
 def wait_screen(master, child, screen, output, marker):
@@ -368,6 +443,33 @@ def test_native_route_trace(node, app_path, directory):
         )
 
 
+def test_coordinate_publication(node, app_path, directory):
+    trace_path = os.path.join(directory, "coordinate-publication-self-test.jsonl")
+    Path(trace_path).touch()
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "SYTUI_PTY_DRAG_COORDINATES": os.path.join(directory, "unused-coordinates.json"),
+            "SYTUI_PTY_DRAG_TRACE": trace_path,
+            "SYTUI_PTY_DRAG_PUBLICATION_TEST": "1",
+        }
+    )
+    result = subprocess.run(
+        [node, app_path],
+        cwd=directory,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=6,
+        check=False,
+    )
+    if result.returncode != 0 or result.stdout or result.stderr:
+        raise AssertionError(
+            f"coordinate publication self-check failed: {result.returncode}; "
+            f"stdout={result.stdout!r}; stderr={result.stderr!r}"
+        )
+
+
 def test_width(node, program, columns, consumer=None):
     ACTIVE_INPUTS.clear()
     ACTIVE_CHECKPOINTS.clear()
@@ -380,6 +482,7 @@ def test_width(node, program, columns, consumer=None):
             shutil.copyfile(program, app_path)
         if columns == 20:
             test_native_route_trace(node, app_path, directory)
+            test_coordinate_publication(node, app_path, directory)
         Path(trace_path).touch()
         environment = os.environ.copy()
         environment.update(
@@ -478,10 +581,15 @@ def test_width(node, program, columns, consumer=None):
                 master, child, screen, output, trace_path, "keyboard", focused_item, reverse_start
             )
             assert restored["dispatchOk"] is True and restored["items"] == ["alpha", "beta"]
+            restore_direction = "down" if key_name == "up" else "up"
+            logical_restore_status = f"Moved {focused_item} {restore_direction}"
+            assert restored["status"] == logical_restore_status
             wait_screen(master, child, screen, output, "Order alpha/beta")
-            restore_status = "Moved down" if key_name == "up" else "Moved up"
-            if columns >= 40:
-                restore_status = f"Moved {focused_item} {restore_status.removeprefix('Moved ')}"
+            restore_status = (
+                f"Moved {restore_direction}"
+                if columns < 40
+                else logical_restore_status
+            )
             wait_screen(master, child, screen, output, restore_status)
             send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-reject")
             points = wait_coordinates(
@@ -492,13 +600,18 @@ def test_width(node, program, columns, consumer=None):
                 coordinate_path,
                 columns,
                 ["alpha", "beta"],
-                "Moved beta down",
+                restore_status,
             )
 
+            invalid_press_start = len(read_json_lines(trace_path))
             invalid_press = pointer_step(
                 master, child, screen, output, trace_path, "press", "beta", 0, points["beta"], "M"
             )
             assert invalid_press["inputRoute"] == "pointer"
+            assert invalid_press["itemId"] == "beta"
+            wait_pointer_route_receipt(
+                master, child, screen, output, trace_path, invalid_press_start, points, "beta"
+            )
             pointer_step(
                 master, child, screen, output, trace_path, "move", "beta", 32, {"column": 1, "row": 1}, "M"
             )
@@ -530,8 +643,13 @@ def test_width(node, program, columns, consumer=None):
                 ["alpha", "beta"],
                 "Drop rejected",
             )
-            pointer_step(
+            valid_press_start = len(read_json_lines(trace_path))
+            valid_press = pointer_step(
                 master, child, screen, output, trace_path, "press", "beta", 0, points["beta"], "M"
+            )
+            assert valid_press["itemId"] == "beta"
+            wait_pointer_route_receipt(
+                master, child, screen, output, trace_path, valid_press_start, points, "beta"
             )
             pointer_step(
                 master, child, screen, output, trace_path, "move", "beta", 32, points["alpha"], "M"
@@ -542,6 +660,7 @@ def test_width(node, program, columns, consumer=None):
             assert valid_release["dispatchOk"] is True
             assert valid_release["targetId"] == "alpha"
             assert valid_release["items"] == ["beta", "alpha"]
+            assert valid_release["status"] == "Dropped beta before alpha"
             wait_screen(
                 master,
                 child,
@@ -559,7 +678,7 @@ def test_width(node, program, columns, consumer=None):
                 coordinate_path,
                 columns,
                 ["beta", "alpha"],
-                "Dropped beta before alpha",
+                "Drop accepted" if columns < 40 else "Dropped beta before alpha",
             )
 
             pointer_step(
