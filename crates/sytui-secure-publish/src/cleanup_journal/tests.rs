@@ -92,7 +92,7 @@ fn terminal_remove_record(identity: &fs::Metadata) -> String {
 
 impl Drop for Case {
     fn drop(&mut self) {
-        clear_publish_failure();
+        clear_journal_io_failure();
         let _ = fs::remove_dir_all(&self.root);
     }
 }
@@ -249,15 +249,15 @@ fn assert_invalidated_operations(transaction: &mut CleanupJournalTransaction) {
 #[test]
 fn publication_failures_fail_closed_and_reopen_without_generation_gaps() {
     for (point, label, generation, reserved) in [
-        (PublishFailurePoint::Open, "publish-open", 1, 0),
-        (PublishFailurePoint::Write, "publish-write", 1, 0),
-        (PublishFailurePoint::FileSync, "publish-file-sync", 1, 0),
-        (PublishFailurePoint::Rename, "publish-rename", 1, 0),
-        (PublishFailurePoint::RootSync, "publish-root-sync", 2, 1),
+        (JournalIoFailurePoint::TemporaryOpen, "publish-open", 1, 0),
+        (JournalIoFailurePoint::Write, "publish-write", 1, 0),
+        (JournalIoFailurePoint::FileSync, "publish-file-sync", 1, 0),
+        (JournalIoFailurePoint::Rename, "publish-rename", 1, 0),
+        (JournalIoFailurePoint::PublishRootSync, "publish-root-sync", 2, 1),
     ] {
         let case = Case::new(label);
         let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
-        fail_next_publish_at(point);
+        fail_next_journal_io_at(point);
         assert_eq!(
             transaction.reserve(CleanupStageKind::Remove).outcome,
             CleanupJournalOutcome::Unknown,
@@ -285,7 +285,7 @@ fn failed_commit_is_not_loaded_as_live_and_reconciles_after_reopen() {
     let stage = case.remove_stage("commitfailure");
     let identity = fs::metadata(&stage).expect("stage identity");
 
-    fail_next_publish_at(PublishFailurePoint::FileSync);
+    fail_next_journal_io_at(JournalIoFailurePoint::FileSync);
     assert_eq!(
         transaction.commit(CleanupStageKind::Remove, identity.dev(), identity.ino()).outcome,
         CleanupJournalOutcome::Unknown
@@ -305,6 +305,44 @@ fn failed_commit_is_not_loaded_as_live_and_reconciles_after_reopen() {
     assert_eq!(reopened.journal.live[0].inode, identity.ino());
 }
 
+fn assert_reopen_sync_fails(case: &Case) {
+    fail_next_journal_io_at(JournalIoFailurePoint::BeginRootSync);
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+}
+
+#[test]
+fn post_rename_commit_requires_durable_reopen_before_idempotent_success() {
+    let case = Case::new("commit-root-sync-failure");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(
+        transaction.reserve(CleanupStageKind::Remove).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    let stage = case.remove_stage("commitrootsync");
+    let identity = fs::metadata(&stage).expect("stage identity");
+
+    fail_next_journal_io_at(JournalIoFailurePoint::PublishRootSync);
+    assert_eq!(
+        transaction.commit(CleanupStageKind::Remove, identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Unknown
+    );
+    assert!(transaction.invalidated);
+    assert_invalidated_operations(&mut transaction);
+    drop(transaction);
+
+    assert_reopen_sync_fails(&case);
+    assert_reopen_sync_fails(&case);
+    let mut reopened = begin_cleanup_journal(&case.root).expect("durably reopen transaction");
+    assert_eq!(reopened.journal.generation, 3);
+    assert!(reopened.journal.reserved.is_empty());
+    assert_eq!(reopened.journal.live.len(), 1);
+    assert_eq!(
+        reopened.commit(CleanupStageKind::Remove, identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    assert_eq!(reopened.reconcile().outcome, CleanupJournalOutcome::Retained);
+}
+
 #[test]
 fn failed_preserve_cannot_be_acknowledged_until_reopen() {
     let case = Case::new("preserve-failure");
@@ -313,7 +351,7 @@ fn failed_preserve_cannot_be_acknowledged_until_reopen() {
     let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
     assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
 
-    fail_next_publish_at(PublishFailurePoint::FileSync);
+    fail_next_journal_io_at(JournalIoFailurePoint::FileSync);
     assert_eq!(
         transaction.preserve(identity.dev(), identity.ino()).outcome,
         CleanupJournalOutcome::Unknown
@@ -333,6 +371,38 @@ fn failed_preserve_cannot_be_acknowledged_until_reopen() {
         reopened.attest_preserved(identity.dev(), identity.ino()).outcome,
         CleanupJournalOutcome::Preserved
     );
+}
+
+#[test]
+fn post_rename_preserve_requires_durable_reopen_before_idempotent_success() {
+    let case = Case::new("preserve-root-sync-failure");
+    let stage = case.remove_stage("preserverootsync");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+
+    fail_next_journal_io_at(JournalIoFailurePoint::PublishRootSync);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Unknown
+    );
+    assert!(transaction.invalidated);
+    assert_invalidated_operations(&mut transaction);
+    drop(transaction);
+
+    assert_reopen_sync_fails(&case);
+    let mut reopened = begin_cleanup_journal(&case.root).expect("durably reopen transaction");
+    assert_eq!(reopened.journal.generation, 3);
+    assert!(reopened.journal.live[0].preserved);
+    assert_eq!(
+        reopened.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    assert_eq!(
+        reopened.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    assert_eq!(reopened.reconcile().outcome, CleanupJournalOutcome::Preserved);
 }
 
 #[test]

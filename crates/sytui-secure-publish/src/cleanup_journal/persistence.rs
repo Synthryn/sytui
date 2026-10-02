@@ -29,32 +29,33 @@ use super::validation::{
 
 #[cfg(test)]
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(super) enum PublishFailurePoint {
-    Open,
+pub(super) enum JournalIoFailurePoint {
+    TemporaryOpen,
     Write,
     FileSync,
     Rename,
-    RootSync,
+    PublishRootSync,
+    BeginRootSync,
 }
 
 #[cfg(test)]
 thread_local! {
-    static PUBLISH_FAILURE: Cell<Option<PublishFailurePoint>> = const { Cell::new(None) };
+    static JOURNAL_IO_FAILURE: Cell<Option<JournalIoFailurePoint>> = const { Cell::new(None) };
 }
 
 #[cfg(test)]
-pub(super) fn fail_next_publish_at(point: PublishFailurePoint) {
-    PUBLISH_FAILURE.with(|failure| failure.set(Some(point)));
+pub(super) fn fail_next_journal_io_at(point: JournalIoFailurePoint) {
+    JOURNAL_IO_FAILURE.with(|failure| failure.set(Some(point)));
 }
 
 #[cfg(test)]
-pub(super) fn clear_publish_failure() {
-    PUBLISH_FAILURE.with(|failure| failure.set(None));
+pub(super) fn clear_journal_io_failure() {
+    JOURNAL_IO_FAILURE.with(|failure| failure.set(None));
 }
 
 #[cfg(test)]
-fn fail_publish_at(point: PublishFailurePoint) -> bool {
-    PUBLISH_FAILURE.with(|failure| {
+fn fail_journal_io_at(point: JournalIoFailurePoint) -> bool {
+    JOURNAL_IO_FAILURE.with(|failure| {
         if failure.get() == Some(point) {
             failure.set(None);
             true
@@ -110,7 +111,7 @@ impl CleanupJournalTransaction {
         let temporary = unique_name(JOURNAL_TEMP_PREFIX);
         let slot_name = journal_slot_name(slot);
         #[cfg(test)]
-        if fail_publish_at(PublishFailurePoint::Open) {
+        if fail_journal_io_at(JournalIoFailurePoint::TemporaryOpen) {
             return Err(CleanupJournalOutcome::Unknown);
         }
         let fd = openat(
@@ -123,24 +124,24 @@ impl CleanupJournalTransaction {
         let mut file = file_from_owned(fd);
         let result = (|| {
             #[cfg(test)]
-            if fail_publish_at(PublishFailurePoint::Write) {
+            if fail_journal_io_at(JournalIoFailurePoint::Write) {
                 return Err(CleanupJournalOutcome::Unknown);
             }
             file.write_all(&bytes).map_err(|_| CleanupJournalOutcome::Unknown)?;
             #[cfg(test)]
-            if fail_publish_at(PublishFailurePoint::FileSync) {
+            if fail_journal_io_at(JournalIoFailurePoint::FileSync) {
                 return Err(CleanupJournalOutcome::Unknown);
             }
             file.sync_all().map_err(|_| CleanupJournalOutcome::Unknown)?;
             validate_replace_target(&self.root_fd, &slot_name, self.root_identity.uid)?;
             #[cfg(test)]
-            if fail_publish_at(PublishFailurePoint::Rename) {
+            if fail_journal_io_at(JournalIoFailurePoint::Rename) {
                 return Err(CleanupJournalOutcome::Unknown);
             }
             fs::rename(self.root_path.join(&temporary), self.root_path.join(&slot_name))
                 .map_err(|_| CleanupJournalOutcome::Unknown)?;
             #[cfg(test)]
-            if fail_publish_at(PublishFailurePoint::RootSync) {
+            if fail_journal_io_at(JournalIoFailurePoint::PublishRootSync) {
                 return Err(CleanupJournalOutcome::Unknown);
             }
             fsync(&self.root_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
@@ -274,6 +275,11 @@ pub(super) fn begin_cleanup_journal_posix(
         Err(_) => return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown)),
     }
     validate_lock_descriptor(&root_fd, &lock_fd, root_identity)?;
+    #[cfg(test)]
+    if fail_journal_io_at(JournalIoFailurePoint::BeginRootSync) {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+    }
+    fsync(&root_fd).map_err(|_| BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
     let journal = load_journal(&root_fd, root_identity, lock_created)?;
     let mut transaction = CleanupJournalTransaction {
         _process_guard: process_guard,
