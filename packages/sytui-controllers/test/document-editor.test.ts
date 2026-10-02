@@ -914,6 +914,73 @@ describe("DocumentEditorInputController", () => {
     });
   });
 
+  it("does not cut after the clipboard writer disposes the input", () => {
+    const editor = new DocumentEditorController("old text");
+    const input = new DocumentEditorInputController({ editor, cursor: 3 });
+    expect(input.setSelection(0, 3)).toMatchObject({ ok: true });
+
+    let calls = 0;
+    const result = input.cut((text) => {
+      calls += 1;
+      expect(text).toBe("old");
+      expect(input.dispose()).toMatchObject({ ok: true });
+      return true;
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "disposed", operation: "editor-input.cut" },
+    });
+    expect(calls).toBe(1);
+    expect(editor.readText({ start: 0, end: 8 })).toMatchObject({ ok: true, value: "old text" });
+    expect(input.snapshot).toMatchObject({ revision: 0n, selectedLength: 3, canUndo: false });
+    expect(input.undo()).toMatchObject({
+      ok: false,
+      error: { code: "disposed", operation: "editor-input.undo" },
+    });
+  });
+
+  it("does not cut while the clipboard writer starts a composition", () => {
+    const editor = new DocumentEditorController("old text");
+    const input = new DocumentEditorInputController({ editor, cursor: 3 });
+    expect(input.setSelection(0, 3)).toMatchObject({ ok: true });
+
+    let calls = 0;
+    let composition: ReturnType<typeof input.dispatch> | undefined;
+    const result = input.cut((text) => {
+      calls += 1;
+      expect(text).toBe("old");
+      composition = input.dispatch({ kind: "command", commandId: "input.composition-start" });
+      return true;
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: {
+        code: "invalid-input",
+        operation: "editor-input.cut",
+        expected: ["no active composition"],
+        received: ["active composition"],
+      },
+    });
+    expect(composition).toMatchObject({ ok: true });
+    expect(calls).toBe(1);
+    expect(editor.readText({ start: 0, end: 8 })).toMatchObject({ ok: true, value: "old text" });
+    expect(input.snapshot).toMatchObject({
+      revision: 0n,
+      selectedLength: 3,
+      canUndo: false,
+      composition: {
+        start: 0,
+        end: 3,
+        text: "",
+        cursor: 0,
+        selectionStart: 0,
+        selectionEnd: 0,
+      },
+    });
+  });
+
   it("rebases bounded history revisions across multiple undo and redo steps", () => {
     const editor = new DocumentEditorController("abc");
     const input = new DocumentEditorInputController(editor);

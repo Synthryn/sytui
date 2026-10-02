@@ -265,38 +265,16 @@ export class DocumentEditorInputController {
   }
 
   copy(): DocumentResult<string> {
-    const active = this.active("editor-input.copy");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        documentError(
-          "invalid-input",
-          "editor-input.copy",
-          ["no active composition"],
-          ["active composition"],
-          "end or cancel the composition before copying",
-        ),
-      );
-    }
+    const ready = this.clipboardPreflight("editor-input.copy", "copying");
+    if (!ready.ok) return ready;
     const range = this.selectionRange();
     if (range.start === range.end) return success("");
     return this.#editor.readText(range);
   }
 
   cut(writer: DocumentEditorInputClipboardWriter): DocumentResult<DocumentEditorInputSnapshot> {
-    const active = this.active("editor-input.cut");
-    if (!active.ok) return active;
-    if (this.#composition !== null) {
-      return failure(
-        documentError(
-          "invalid-input",
-          "editor-input.cut",
-          ["no active composition"],
-          ["active composition"],
-          "end or cancel the composition before cutting",
-        ),
-      );
-    }
+    const ready = this.clipboardPreflight("editor-input.cut", "cutting");
+    if (!ready.ok) return ready;
     const range = this.selectionRange();
     if (range.start === range.end) return success(this.#snapshot);
     const revision = this.#editor.snapshot.revision,
@@ -317,6 +295,8 @@ export class DocumentEditorInputController {
     }
     const unchanged = this.requireRevision(revision, "editor-input.cut");
     if (!unchanged.ok) return unchanged;
+    const stillReady = this.clipboardPreflight("editor-input.cut", "cutting");
+    if (!stillReady.ok) return stillReady;
     return this.insertRange(range, "", this.#cursor, this.#anchor);
   }
 
@@ -760,6 +740,26 @@ export class DocumentEditorInputController {
           ["a non-reentrant editor input operation"],
           ["listener notification in progress"],
           "schedule the editor input operation after the listener returns",
+        ),
+      );
+    }
+    return success(true);
+  }
+
+  private clipboardPreflight(
+    operation: "editor-input.copy" | "editor-input.cut",
+    action: "copying" | "cutting",
+  ): DocumentResult<true> {
+    const active = this.active(operation);
+    if (!active.ok) return active;
+    if (this.#composition !== null) {
+      return failure(
+        documentError(
+          "invalid-input",
+          operation,
+          ["no active composition"],
+          ["active composition"],
+          `end or cancel the composition before ${action}`,
         ),
       );
     }
