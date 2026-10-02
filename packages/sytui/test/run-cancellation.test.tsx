@@ -99,7 +99,9 @@ async function withTimeout<Value>(operation: Promise<Value>): Promise<Value> {
 }
 
 async function waitForInputListener(input: TestInput, running: Promise<unknown>): Promise<void> {
-  if (input.listenerCount("data") > 0) return;
+  const listenerCount = input.listenerCount("data");
+  expect(listenerCount).toBeLessThanOrEqual(1);
+  if (listenerCount === 1) return;
 
   const ready = Promise.withResolvers<void>();
   // `newListener` fires before insertion; this continuation runs after `.on` completes.
@@ -129,6 +131,28 @@ async function waitForInputListener(input: TestInput, running: Promise<unknown>)
 }
 
 describe("run cancellation input readiness", () => {
+  it("accepts one listener already attached", async () => {
+    const input = new TestInput();
+    input.on("data", () => undefined);
+
+    await expect(
+      waitForInputListener(input, new Promise<never>(() => undefined)),
+    ).resolves.toBeUndefined();
+    expect(input.listenerCount("newListener")).toBe(0);
+  });
+
+  it("rejects duplicate listeners already attached", async () => {
+    const input = new TestInput();
+    input.on("data", () => undefined);
+    input.on("data", () => undefined);
+
+    await expect(
+      waitForInputListener(input, new Promise<never>(() => undefined)),
+    ).rejects.toBeInstanceOf(Error);
+    expect(input.listenerCount("data")).toBe(2);
+    expect(input.listenerCount("newListener")).toBe(0);
+  });
+
   it("waits for delayed listener registration without a deadline", async () => {
     const input = new TestInput();
     const registerListener = Promise.withResolvers<void>();
