@@ -1,5 +1,5 @@
 use std::collections::HashMap;
-use std::ffi::{CStr, CString};
+use std::ffi::{CStr, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
@@ -119,7 +119,7 @@ struct ObservedEntry {
 }
 
 fn system(action: &str, error: Errno) -> String {
-    format!("{action} failed: {error}; retry after resolving the filesystem condition")
+    format!("{action} failed: {error}")
 }
 
 fn integrity(message: &str) -> String {
@@ -287,6 +287,16 @@ fn stage_name(destination_name: &CStr) -> Result<CString, String> {
     CString::new(bytes).map_err(|_| integrity("private staging name contains NUL bytes"))
 }
 
+fn private_stage_path(destination: &Path, name: &CStr) -> PathBuf {
+    destination.with_file_name(OsStr::from_bytes(name.to_bytes()))
+}
+
+fn stage_recovery_error(error: &str, path: &Path) -> String {
+    format!(
+        "{error}; recovery path: {path:?}; the stage may be incomplete, moved, or replaced; inspect this path, its contents, and its parent; remove only a confirmed failed publication stage manually before retrying, and preserve any replacement or unknown entry"
+    )
+}
+
 fn entry_absent(directory: &Directory, name: &CStr, label: &str) -> Result<(), String> {
     match statat(directory.node.fd.as_ref(), name, AtFlags::SYMLINK_NOFOLLOW) {
         Ok(_) => Err(integrity(label)),
@@ -311,11 +321,18 @@ fn prepare_destination(
     parent.ensure()?;
     entry_absent(&parent, &destination_name, "destination already exists")?;
     let private_name = stage_name(&destination_name)?;
-    entry_absent(&parent, &private_name, "private staging sibling is already in use")?;
-    mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode())
-        .map_err(|error| system("creating private destination staging", error))?;
-    let private = parent.open_child(&private_name, "opening private destination staging")?;
-    parent.assert_child(&private_name, private.node.identity)?;
+    let recovery_path = private_stage_path(path, &private_name);
+    entry_absent(&parent, &private_name, "private staging sibling is already in use")
+        .map_err(|error| stage_recovery_error(&error, &recovery_path))?;
+    mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode()).map_err(|error| {
+        stage_recovery_error(&system("creating private destination staging", error), &recovery_path)
+    })?;
+    let private = parent
+        .open_child(&private_name, "opening private destination staging")
+        .map_err(|error| stage_recovery_error(&error, &recovery_path))?;
+    if let Err(error) = parent.assert_child(&private_name, private.node.identity) {
+        return Err(stage_recovery_error(&error, &recovery_path));
+    }
     Ok((private, parent, destination_name, private_name))
 }
 
@@ -378,15 +395,27 @@ fn hash_fd(fd: &OwnedFd, action: &str) -> Result<([u8; 32], u64), String> {
     Ok((hasher.finalize().into(), bytes_read))
 }
 
+fn hex_nibble(byte: u8) -> Option<u8> {
+    match byte {
+        b'0'..=b'9' => Some(byte - b'0'),
+        b'a'..=b'f' => Some(byte - b'a' + 10),
+        b'A'..=b'F' => Some(byte - b'A' + 10),
+        _ => None,
+    }
+}
+
 fn parse_digest(value: &str) -> Result<[u8; 32], String> {
-    if value.len() != 64 {
+    let bytes = value.as_bytes();
+    if bytes.len() != 64 {
         return Err(integrity("expected inventory digest is not SHA-256"));
     }
     let mut digest = [0_u8; 32];
-    for (index, slot) in digest.iter_mut().enumerate() {
-        let offset = index * 2;
-        *slot = u8::from_str_radix(&value[offset..offset + 2], 16)
-            .map_err(|_| integrity("expected inventory digest is not hexadecimal"))?;
+    for (slot, pair) in digest.iter_mut().zip(bytes.chunks_exact(2)) {
+        let high = hex_nibble(pair[0])
+            .ok_or_else(|| integrity("expected inventory digest is not hexadecimal"))?;
+        let low = hex_nibble(pair[1])
+            .ok_or_else(|| integrity("expected inventory digest is not hexadecimal"))?;
+        *slot = (high << 4) | low;
     }
     Ok(digest)
 }
@@ -629,6 +658,11 @@ fn copy_file(
     let destination_fd =
         openat(destination.node.fd.as_ref(), name, file_write_flags(), file_mode())
             .map_err(|error| system("creating private published file", error))?;
+    let destination_identity =
+        Identity::from_stat(&stat_fd(&destination_fd, "checking private destination file")?);
+    if destination_identity.kind != FileType::RegularFile {
+        return Err(integrity("private destination file changed type"));
+    }
     seek(&source_fd, SeekFrom::Start(0)).map_err(|error| system("rewinding source file", error))?;
     let mut buffer = vec![0_u8; 64 * 1024];
     loop {
@@ -683,7 +717,9 @@ fn copy_directory(
                 child_source.ensure()?;
                 source.assert_child(name, child_source.node.identity)?;
             }
-            ObservedKind::File => copy_file(source, destination, name, &relative, inventory)?,
+            ObservedKind::File => {
+                copy_file(source, destination, name, &relative, inventory)?;
+            }
         }
     }
     assert_directory_children(source, prefix, inventory)?;
@@ -716,20 +752,26 @@ pub(crate) fn publish(
     compare_inventory(&observed, &expected, true)?;
     let (private, parent, destination_name, private_name) =
         prepare_destination(destination, expected_parent)?;
-    copy_directory(&source, &private, "", &observed)?;
-    verify_destination(&private, &expected)?;
-    private.ensure()?;
-    parent.ensure()?;
-    parent.assert_child(&private_name, private.node.identity)?;
-    verify_destination(&private, &expected)?;
-    entry_absent(&parent, &destination_name, "destination was replaced before publication")?;
-    renameat_with(
-        parent.node.fd.as_ref(),
-        &private_name,
-        parent.node.fd.as_ref(),
-        &destination_name,
-        RenameFlags::NOREPLACE,
-    )
-    .map_err(|error| system("publishing final destination", error))?;
-    Ok(())
+    let recovery_path = private_stage_path(destination, &private_name);
+    let result = (|| {
+        copy_directory(&source, &private, "", &observed)?;
+        verify_destination(&private, &expected)?;
+        private.ensure()?;
+        parent.ensure()?;
+        parent.assert_child(&private_name, private.node.identity)?;
+        verify_destination(&private, &expected)?;
+        entry_absent(&parent, &destination_name, "destination was replaced before publication")?;
+        renameat_with(
+            parent.node.fd.as_ref(),
+            &private_name,
+            parent.node.fd.as_ref(),
+            &destination_name,
+            RenameFlags::NOREPLACE,
+        )
+        .map_err(|error| system("publishing final destination", error))
+    })();
+    match result {
+        Ok(()) => Ok(()),
+        Err(error) => Err(stage_recovery_error(&error, &recovery_path)),
+    }
 }
