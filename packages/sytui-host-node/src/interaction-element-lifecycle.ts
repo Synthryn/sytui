@@ -84,12 +84,18 @@ export class InputInteractionElementLifecycle {
     return success(true);
   }
 
-  invoke(nodeId: bigint, hook: LifecycleHook): InteractionResult<boolean> {
+  invoke(
+    nodeId: bigint,
+    hook: LifecycleHook,
+    authorize?: () => InteractionResult<boolean>,
+  ): InteractionResult<boolean> {
     if (this.#disposed) return success(false);
     const metadata = this.#metadataByNode.get(nodeId.toString(10));
     if (metadata === undefined) return success(false);
     const callback = metadata[hook];
     if (callback === undefined) return success(false);
+    const allowed = authorize?.();
+    if (allowed !== undefined && !allowed.ok) return allowed;
     try {
       callback.call(metadata);
       return success(true);
@@ -98,12 +104,20 @@ export class InputInteractionElementLifecycle {
     }
   }
 
-  transitionFocus(previous: bigint | null, next: bigint | null): InteractionResult<boolean> {
-    return this.#transition(previous, next, "onBlur", "onFocus");
+  transitionFocus(
+    previous: bigint | null,
+    next: bigint | null,
+    authorize?: () => InteractionResult<boolean>,
+  ): InteractionResult<boolean> {
+    return this.#transition(previous, next, "onBlur", "onFocus", authorize);
   }
 
-  transitionPointer(previous: bigint | null, next: bigint | null): InteractionResult<boolean> {
-    return this.#transition(previous, next, "onPointerLeave", "onPointerEnter");
+  transitionPointer(
+    previous: bigint | null,
+    next: bigint | null,
+    authorize?: () => InteractionResult<boolean>,
+  ): InteractionResult<boolean> {
+    return this.#transition(previous, next, "onPointerLeave", "onPointerEnter", authorize);
   }
 
   /** Retire all current subscriptions and callbacks before host teardown. */
@@ -186,15 +200,16 @@ export class InputInteractionElementLifecycle {
     next: bigint | null,
     leave: LifecycleHook,
     enter: LifecycleHook,
+    authorize?: () => InteractionResult<boolean>,
   ): InteractionResult<boolean> {
     if (this.#disposed || previous === next) return success(false);
     const failures: InteractionError[] = [];
     if (previous !== null) {
-      const result = this.invoke(previous, leave);
+      const result = this.invoke(previous, leave, authorize);
       if (!result.ok) failures.push(result.error);
     }
     if (next !== null) {
-      const result = this.invoke(next, enter);
+      const result = this.invoke(next, enter, authorize);
       if (!result.ok) failures.push(result.error);
     }
     if (failures.length > 0) return failure(failures[0]);

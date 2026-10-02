@@ -84,6 +84,7 @@ export class InputInteractionHostOperations {
     result: InteractionResult<InputInteractionReceipt>,
     previousFocus: bigint | null,
     previousHover: bigint | null,
+    authorize?: () => InteractionResult<boolean>,
   ): InteractionResult<InputInteractionReceipt> {
     return finishInteractionLifecycle(
       this.#options.elementLifecycle,
@@ -92,6 +93,7 @@ export class InputInteractionHostOperations {
       result,
       previousFocus,
       previousHover,
+      authorize,
     );
   }
 
@@ -108,7 +110,10 @@ export class InputInteractionHostOperations {
     );
   }
 
-  focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
+  focusNode(
+    nodeId: bigint | null,
+    authorize?: () => InteractionResult<boolean>,
+  ): InteractionResult<bigint | null> {
     const previousFocus = this.#options.focus.state.focusedNodeId;
     const previousHover = this.#hoverOwner();
     if (nodeId !== null) {
@@ -127,10 +132,16 @@ export class InputInteractionHostOperations {
         );
       }
     }
+    const beforeComposition = authorize?.();
+    if (beforeComposition !== undefined && !beforeComposition.ok) return beforeComposition;
     const composition = cancelInteractionComposition(this.#options.lifecycleContext());
     if (!composition.ok) return failure(composition.error);
+    const beforeCancellation = authorize?.();
+    if (beforeCancellation !== undefined && !beforeCancellation.ok) return beforeCancellation;
     const cancelled = this.cancelPointer();
     if (!cancelled.ok) return failure(cancelled.error);
+    const beforeFocus = authorize?.();
+    if (beforeFocus !== undefined && !beforeFocus.ok) return beforeFocus;
     const focused = this.#options.focus.focus(nodeId);
     if (!focused.ok) return focused;
     const lifecycle = finishDirectInteractionLifecycle(
@@ -139,6 +150,7 @@ export class InputInteractionHostOperations {
       this.#options.pointer,
       previousFocus,
       previousHover,
+      authorize,
     );
     return lifecycle.ok ? focused : failure(lifecycle.error);
   }
@@ -150,18 +162,21 @@ export class InputInteractionHostOperations {
     );
   }
 
-  async cancelPointerAsync(dispatchGeneration: number): Promise<InteractionResult<PointerOutcome>> {
-    if (!this.#options.isCurrentDispatch(dispatchGeneration)) {
+  async cancelPointerAsync(
+    dispatchGeneration: number,
+    options?: MouseDispatchOptions<InputInteractionReceipt>,
+  ): Promise<InteractionResult<PointerOutcome>> {
+    if (!this.#options.isCurrentDispatch(dispatchGeneration) || options?.isCurrent?.() === false) {
       return success(emptyPointerOutcome());
     }
     if (this.#pendingPointerCancellation !== null) {
       return dispatchPointerCancellationAsync(
-        this.#options.mouseDispatchOptions(dispatchGeneration),
+        options ?? this.#options.mouseDispatchOptions(dispatchGeneration),
         this.#options.lastPointerMetadata(),
       );
     }
     const operation = dispatchPointerCancellationAsync(
-      this.#options.mouseDispatchOptions(dispatchGeneration),
+      options ?? this.#options.mouseDispatchOptions(dispatchGeneration),
       this.#options.lastPointerMetadata(),
     );
     this.#pendingPointerCancellation = operation;
@@ -175,9 +190,10 @@ export class InputInteractionHostOperations {
   synchronizeRouteAsync(
     routeGeneration: string,
     dispatchGeneration: number,
+    context?: LifecycleContext,
   ): Promise<InteractionResult<boolean>> {
     return synchronizeInteractionRouteAsync(
-      this.#options.lifecycleContext(dispatchGeneration),
+      context ?? this.#options.lifecycleContext(dispatchGeneration),
       routeGeneration,
     );
   }

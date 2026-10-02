@@ -1,3 +1,4 @@
+import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type { CommandInvocation, InteractionError, InteractionResult } from "@sytui/core";
 
 const HANDLER_CAUSES = new WeakMap<InteractionError, unknown>();
@@ -162,6 +163,7 @@ export async function invokeCommandAsync(
 }
 
 export function handlerError(operation: string, cause: unknown): InteractionError {
+  if (cause instanceof NativeDispatchAuthorityError) return cause.error;
   const received =
     cause instanceof Error ? "handler threw an Error" : "handler threw an unknown value";
   const error = Object.freeze({

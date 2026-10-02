@@ -38,9 +38,18 @@ export function finishInteractionLifecycle(
   result: InteractionResult<InputInteractionReceipt>,
   previousFocus: bigint | null,
   previousHover: bigint | null,
+  authorize?: () => InteractionResult<boolean>,
 ): InteractionResult<InputInteractionReceipt> {
-  const focusTransition = lifecycle.transitionFocus(previousFocus, focus.state.focusedNodeId);
-  const pointerTransition = lifecycle.transitionPointer(previousHover, hoverOwnerFor(pointer));
+  const focusTransition = lifecycle.transitionFocus(
+    previousFocus,
+    focus.state.focusedNodeId,
+    authorize,
+  );
+  const pointerTransition = lifecycle.transitionPointer(
+    previousHover,
+    hoverOwnerFor(pointer),
+    authorize,
+  );
   if (!result.ok) return result;
   if (!focusTransition.ok) return failure(focusTransition.error);
   if (!pointerTransition.ok) return failure(pointerTransition.error);
@@ -54,10 +63,19 @@ export function finishDirectInteractionLifecycle(
   pointer: PointerRouter,
   previousFocus: bigint | null,
   previousHover: bigint | null,
+  authorize?: () => InteractionResult<boolean>,
 ): InteractionResult<boolean> {
-  const focusTransition = lifecycle.transitionFocus(previousFocus, focus.state.focusedNodeId);
+  const focusTransition = lifecycle.transitionFocus(
+    previousFocus,
+    focus.state.focusedNodeId,
+    authorize,
+  );
   if (!focusTransition.ok) return focusTransition;
-  const pointerTransition = lifecycle.transitionPointer(previousHover, hoverOwnerFor(pointer));
+  const pointerTransition = lifecycle.transitionPointer(
+    previousHover,
+    hoverOwnerFor(pointer),
+    authorize,
+  );
   if (!pointerTransition.ok) return pointerTransition;
   const lifecycleFailure = lifecycle.takeFailure();
   return lifecycleFailure === null ? success(true) : failure(lifecycleFailure);
