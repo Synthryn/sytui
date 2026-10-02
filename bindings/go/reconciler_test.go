@@ -138,6 +138,122 @@ func TestReconcilerEmitsAndRemovesStyleClasses(t *testing.T) {
 	}
 }
 
+func TestReconcilerRemovesClearedAuthoredValues(t *testing.T) {
+	reconciler, err := NewReconciler(ReconcilerOptions{SessionID: 8})
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	identity := "root/key:target"
+	values := Node{
+		Kind: KindView,
+		Key:  "target",
+		Properties: map[string]PropertyValue{
+			"ariaLabel":    {Kind: PropertyValueText, Text: "Continue"},
+			"semanticRole": {Kind: PropertyValueText, Text: "button"},
+			"title":        {Kind: PropertyValueText, Text: "Submit"},
+		},
+		Styles: map[string]PropertyValue{
+			"background": {Kind: PropertyValueText, Text: "blue"},
+			"color":      {Kind: PropertyValueText, Text: "white"},
+			"fontWeight": {Kind: PropertyValueText, Text: "bold"},
+		},
+	}
+	first, err := reconciler.Reconcile(View(values))
+	if err != nil {
+		t.Fatalf("first reconcile: %v", err)
+	}
+	initialHandle := first.Handles[identity]
+	unchanged, err := reconciler.Reconcile(View(values))
+	if err != nil {
+		t.Fatalf("unchanged reconcile: %v", err)
+	}
+	if unchanged.Handles[identity] != initialHandle || hasMutation(unchanged.Batch.Operations, MutationTagRemoveProperty) || hasMutation(unchanged.Batch.Operations, MutationTagRemoveStyle) {
+		t.Fatalf("unchanged node emitted removals or changed identity: %+v", unchanged.Batch.Operations)
+	}
+
+	values.Properties = map[string]PropertyValue{"title": {Kind: PropertyValueText, Text: "Submit"}}
+	values.Styles = map[string]PropertyValue{"color": {Kind: PropertyValueText, Text: "white"}}
+	partial, err := reconciler.Reconcile(View(values))
+	if err != nil {
+		t.Fatalf("partial reconcile: %v", err)
+	}
+	if partial.Handles[identity] != initialHandle {
+		t.Fatalf("partial update changed handle: %+v", partial.Handles[identity])
+	}
+	removedStyles := mutationsOfKind(partial.Batch.Operations, MutationTagRemoveStyle)
+	if len(removedStyles) != 2 || removedStyles[0].Name != "background" || removedStyles[1].Name != "fontWeight" {
+		t.Fatalf("removed styles = %+v", removedStyles)
+	}
+	removedProperties := mutationsOfKind(partial.Batch.Operations, MutationTagRemoveProperty)
+	if len(removedProperties) != 2 || removedProperties[0].Name != "ariaLabel" || removedProperties[1].Name != "semanticRole" {
+		t.Fatalf("removed properties = %+v", removedProperties)
+	}
+	for _, operation := range append(removedStyles, removedProperties...) {
+		if operation.Handle != initialHandle {
+			t.Fatalf("removal targeted %+v, want retained handle %+v", operation.Handle, initialHandle)
+		}
+	}
+	if !hasPropertyValue(partial.Batch.Operations, MutationTagSetProperty, "title") || !hasPropertyValue(partial.Batch.Operations, MutationTagSetStyle, "color") {
+		t.Fatalf("partial update did not retain remaining values: %+v", partial.Batch.Operations)
+	}
+
+	values.Properties = map[string]PropertyValue{}
+	values.Styles = nil
+	cleared, err := reconciler.Reconcile(View(values))
+	if err != nil {
+		t.Fatalf("clear reconcile: %v", err)
+	}
+	if cleared.Handles[identity] != initialHandle || !hasPropertyValue(cleared.Batch.Operations, MutationTagRemoveProperty, "title") || !hasPropertyValue(cleared.Batch.Operations, MutationTagRemoveStyle, "color") {
+		t.Fatalf("nil/empty clear did not remove remaining values on retained handle: %+v", cleared.Batch.Operations)
+	}
+	repeated, err := reconciler.Reconcile(View(values))
+	if err != nil {
+		t.Fatalf("repeated clear reconcile: %v", err)
+	}
+	if len(repeated.Batch.Operations) != 1 || repeated.Batch.Operations[0].Kind != MutationTagCommit || repeated.Handles[identity] != initialHandle {
+		t.Fatalf("repeated clear was not a stable commit-only update: %+v", repeated.Batch.Operations)
+	}
+}
+
+func TestReconcilerDoesNotRemoveAuthoredValuesForNewOrReplacedNodes(t *testing.T) {
+	reconciler, err := NewReconciler(ReconcilerOptions{SessionID: 9})
+	if err != nil {
+		t.Fatalf("new reconciler: %v", err)
+	}
+	initial := Node{
+		Kind:       KindView,
+		Key:        "target",
+		Properties: map[string]PropertyValue{"semanticRole": {Kind: PropertyValueText, Text: "button"}},
+		Styles:     map[string]PropertyValue{"background": {Kind: PropertyValueText, Text: "blue"}},
+	}
+	first, err := reconciler.Reconcile(View(initial))
+	if err != nil {
+		t.Fatalf("first reconcile: %v", err)
+	}
+	if hasMutation(first.Batch.Operations, MutationTagRemoveProperty) || hasMutation(first.Batch.Operations, MutationTagRemoveStyle) {
+		t.Fatalf("new node emitted removals: %+v", first.Batch.Operations)
+	}
+	replaced, err := reconciler.Reconcile(View(KeyedText("target", "replacement")))
+	if err != nil {
+		t.Fatalf("replacement reconcile: %v", err)
+	}
+	if replaced.Handles["root/key:target"] == first.Handles["root/key:target"] || !hasMutation(replaced.Batch.Operations, MutationTagDelete) || !hasMutation(replaced.Batch.Operations, MutationTagCreateText) {
+		t.Fatalf("node was not replaced: before=%+v after=%+v operations=%+v", first.Handles["root/key:target"], replaced.Handles["root/key:target"], replaced.Batch.Operations)
+	}
+	if hasMutation(replaced.Batch.Operations, MutationTagRemoveProperty) || hasMutation(replaced.Batch.Operations, MutationTagRemoveStyle) {
+		t.Fatalf("replacement emitted authored-value removals: %+v", replaced.Batch.Operations)
+	}
+}
+
+func hasPropertyValue(operations []Mutation, kind MutationKind, name string) bool {
+	for _, operation := range operations {
+		if operation.Kind == kind && operation.Name == name {
+			return true
+		}
+	}
+	return false
+}
+
 func TestEncodeMutationBatchGatesStyleClassesByProtocolRevision(t *testing.T) {
 	_, err := EncodeMutationBatch(MutationBatch{
 		Revision: Version{Major: ProtocolMajor, Minor: 2},

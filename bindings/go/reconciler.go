@@ -509,7 +509,7 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 			if nextRecord.styleClasses != "" {
 				*operations = append(*operations, Mutation{Kind: MutationTagSetStyleClasses, Handle: nextRecord.handle, StyleClasses: nextRecord.styleClasses})
 			}
-			emitNodeValues(nextRecord, operations)
+			emitNodeValues(nextRecord, nil, operations)
 			if nextRecord.callbackToken != 0 {
 				*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 			}
@@ -525,7 +525,7 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 		if previous.styleClasses != nextRecord.styleClasses {
 			*operations = append(*operations, Mutation{Kind: MutationTagSetStyleClasses, Handle: nextRecord.handle, StyleClasses: nextRecord.styleClasses})
 		}
-		emitNodeValues(nextRecord, operations)
+		emitNodeValues(nextRecord, &previous, operations)
 		if nextRecord.callbackToken != 0 && nextRecord.callbackToken != previous.callbackToken {
 			*operations = append(*operations, Mutation{Kind: MutationTagCallback, Handle: nextRecord.handle, Token: nextRecord.callbackToken})
 		}
@@ -538,16 +538,30 @@ func (r *Reconciler) emitCreatesAndUpdates(next map[string]retainedNode, order [
 	}
 }
 
-func emitNodeValues(node retainedNode, operations *[]Mutation) {
+func emitNodeValues(node retainedNode, previous *retainedNode, operations *[]Mutation) {
 	for _, name := range sortedPropertyNames(node.styles) {
 		*operations = append(*operations, Mutation{
 			Kind: MutationTagSetStyle, Handle: node.handle, Name: name, Value: node.styles[name],
 		})
 	}
+	if previous != nil {
+		for _, name := range sortedPropertyNames(previous.styles) {
+			if _, exists := node.styles[name]; !exists {
+				*operations = append(*operations, Mutation{Kind: MutationTagRemoveStyle, Handle: node.handle, Name: name})
+			}
+		}
+	}
 	for _, name := range sortedPropertyNames(node.properties) {
 		*operations = append(*operations, Mutation{
 			Kind: MutationTagSetProperty, Handle: node.handle, Name: name, Value: node.properties[name],
 		})
+	}
+	if previous != nil {
+		for _, name := range sortedPropertyNames(previous.properties) {
+			if _, exists := node.properties[name]; !exists {
+				*operations = append(*operations, Mutation{Kind: MutationTagRemoveProperty, Handle: node.handle, Name: name})
+			}
+		}
 	}
 }
 
