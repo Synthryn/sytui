@@ -12,8 +12,9 @@ run receipt. It installs the default interrupt handling for the run.
 
 `createApp({ source, ...options })` creates an app for a caller-owned
 lifecycle. Call `run`, `start`, `step`, and `close` or `dispose` explicitly;
-it does not install process signal handlers for the caller. The explicit-name
-aliases `runSytuiApp` and `createSytuiApp` have the same behavior.
+the caller owns interrupt handling, and `createApp` does not install process
+signal handlers. The explicit-name aliases `runSytuiApp` and `createSytuiApp`
+have the same behavior.
 
 Use `createApp` when an embedding application already owns process signals or
 terminal modes. A high-level runner that must leave process signals with its
@@ -40,8 +41,9 @@ The returned app exposes:
 - `step()` to advance one deterministic host step;
 - `run()` to continue until the source or host closes;
 - `close()` and `dispose()` as idempotent close operations;
-- `invalidate()` to request a repaint after an external source change;
-- `whenIdle()` to wait for queued host work;
+- `invalidate()` to request a repaint after an external change;
+- `whenIdle()` to join queued rendering and native input completion, from
+  outside the input callback;
 - `interaction` for typed keyboard, text, paste, pointer, focus, and resize
   dispatch;
 - `styleEnvironment` for resolved terminal style capabilities.
@@ -85,6 +87,12 @@ try {
 function and derives a replacement from the current state. Both operations
 notify subscribers synchronously and are ignored after the source has been
 disposed. The normal lifecycle disposes the source at most once.
+
+Input callbacks can also update the source with `updateState` or call
+`app.invalidate()` to request a repaint. A `null` invalidate result inside a
+callback is not a publication acknowledgement. Do not await `app.whenIdle()`
+or app cleanup from the callback being processed; the caller can await idle
+after it returns, then close the app and restore the terminal modes it owns.
 
 Define semantic commands once in the keymap and use the same command registry
 for keyboard dispatch, visible legends, and command-palette rows. A pending
