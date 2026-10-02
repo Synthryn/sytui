@@ -134,6 +134,66 @@ describe("StructuredToolPartController", () => {
     });
   });
 
+  it("counts initial and appended error payloads once using UTF-8 bytes", () => {
+    const errorPart: StructuredToolPart = {
+      id: "p",
+      messageId: "m",
+      callId: "c",
+      attemptToken: "a",
+      kind: "error",
+      status: "failed",
+      error: "é",
+    };
+    const publicRepro = { ...errorPart, error: "x" };
+    const exact = new StructuredToolPartController({ parts: [publicRepro], maxBytes: 5 });
+    expect(exact.snapshot).toMatchObject({ bytes: 5, trimmed: 0, parts: [publicRepro] });
+
+    const initial = new StructuredToolPartController({ parts: [errorPart], maxBytes: 6 });
+    expect(initial.snapshot).toMatchObject({ bytes: 6, trimmed: 0, parts: [errorPart] });
+
+    const appended = new StructuredToolPartController({ maxBytes: 6 });
+    expect(appended.append(errorPart)).toMatchObject({ ok: true });
+    expect(appended.snapshot).toMatchObject({ bytes: 6, parts: [errorPart] });
+    expect(appended.append({ ...errorPart, id: "large", error: "xxxx" })).toMatchObject({
+      ok: false,
+      error: { code: "controller-invalid-input" },
+    });
+    expect(appended.snapshot.bytes).toBe(6);
+  });
+
+  it("recounts updated errors once and preserves non-error payloads beside errors", () => {
+    const errorPart: StructuredToolPart = {
+      id: "p",
+      messageId: "m",
+      callId: "c",
+      attemptToken: "a",
+      kind: "error",
+      status: "failed",
+      error: "é",
+    };
+    const updated = new StructuredToolPartController({ parts: [errorPart], maxBytes: 8 });
+    expect(updated.snapshot.bytes).toBe(6);
+    expect(updated.update("p", { error: "x" })).toMatchObject({ ok: true });
+    expect(updated.snapshot).toMatchObject({ bytes: 5, parts: [{ kind: "error", error: "x" }] });
+
+    const outputWithError: StructuredToolPart = {
+      id: "p",
+      messageId: "m",
+      callId: "c",
+      attemptToken: "a",
+      kind: "output",
+      status: "failed",
+      output: "o",
+      error: "x",
+    };
+    const preserved = new StructuredToolPartController({ maxBytes: 6 });
+    expect(preserved.append(outputWithError)).toMatchObject({ ok: true });
+    expect(preserved.snapshot).toMatchObject({
+      bytes: 6,
+      parts: [{ kind: "output", output: "o", error: "x" }],
+    });
+  });
+
   it("keeps supplied failure details alongside every payload kind", () => {
     const inputPart: StructuredToolPart = { ...output("input-part"), kind: "input", input: "ls" };
     const outputPart = output("output-part");

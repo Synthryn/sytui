@@ -719,7 +719,6 @@ function partByteLength(part: StructuredToolPart): number {
   ];
   if (part.kind === "input") values.push(part.input);
   if (part.kind === "output") values.push(part.output);
-  if (part.kind === "error") values.push(part.error);
   if (part.kind === "progress") values.push(part.detail);
   if (part.kind === "tool-hint") values.push(part.hint);
   return values.reduce(
