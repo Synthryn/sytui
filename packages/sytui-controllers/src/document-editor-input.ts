@@ -299,11 +299,11 @@ export class DocumentEditorInputController {
     }
     const range = this.selectionRange();
     if (range.start === range.end) return success(this.#snapshot);
-    const copied = this.#editor.readText(range);
+    const revision = this.#editor.snapshot.revision,
+      copied = this.#editor.readText(range, revision);
     if (!copied.ok) return copied;
-    let accepted: boolean;
     try {
-      accepted = writer(copied.value) === true;
+      if (writer(copied.value) !== true) return success(this.#snapshot);
     } catch {
       return failure(
         documentError(
@@ -315,7 +315,8 @@ export class DocumentEditorInputController {
         ),
       );
     }
-    if (!accepted) return success(this.#snapshot);
+    const unchanged = this.requireRevision(revision, "editor-input.cut");
+    if (!unchanged.ok) return unchanged;
     return this.insertRange(range, "", this.#cursor, this.#anchor);
   }
 

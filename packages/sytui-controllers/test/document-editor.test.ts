@@ -857,18 +857,61 @@ describe("DocumentEditorInputController", () => {
 
     expect(input.cut(() => false)).toMatchObject({ ok: true, value: { selectedLength: 2 } });
     expect(editor.readText({ start: 0, end: 4 })).toMatchObject({ ok: true, value: "A😀B" });
+    let throwCalls = 0;
+    expect(
+      input.cut(() => {
+        throwCalls += 1;
+        throw new Error("clipboard failed");
+      }),
+    ).toMatchObject({
+      ok: false,
+      error: { code: "invalid-input", operation: "editor-input.cut" },
+    });
+    expect(throwCalls).toBe(1);
+    expect(editor.readText({ start: 0, end: 4 })).toMatchObject({ ok: true, value: "A😀B" });
 
     let written = "";
+    let writeCalls = 0;
     expect(
       input.cut((text) => {
+        writeCalls += 1;
         written = text;
         return true;
       }),
     ).toMatchObject({ ok: true, value: { selectedLength: 0, canUndo: true } });
+    expect(writeCalls).toBe(1);
     expect(written).toBe("😀");
     expect(editor.readText({ start: 0, end: 2 })).toMatchObject({ ok: true, value: "AB" });
     expect(input.undo()).toMatchObject({ ok: true, value: { selectedLength: 2 } });
     expect(editor.readText({ start: 0, end: 4 })).toMatchObject({ ok: true, value: "A😀B" });
+  });
+
+  it("does not cut replacement text when the clipboard writer changes the document", () => {
+    const editor = new DocumentEditorController("old text");
+    const input = new DocumentEditorInputController({ editor, cursor: 3 });
+    expect(input.setSelection(0, 3)).toMatchObject({ ok: true });
+
+    let calls = 0;
+    const result = input.cut((text) => {
+      calls += 1;
+      expect(text).toBe("old");
+      expect(editor.replace({ start: 0, end: 8 }, "NEW text")).toMatchObject({ ok: true });
+      return true;
+    });
+
+    expect(result).toMatchObject({
+      ok: false,
+      error: { code: "stale-revision", operation: "editor-input.cut" },
+    });
+    expect(calls).toBe(1);
+    expect(editor.readText({ start: 0, end: 8 })).toMatchObject({ ok: true, value: "NEW text" });
+    expect(input.snapshot).toMatchObject({
+      revision: editor.snapshot.revision,
+      cursor: 3,
+      selectionStart: 0,
+      selectionEnd: 3,
+      selectedLength: 3,
+    });
   });
 
   it("rebases bounded history revisions across multiple undo and redo steps", () => {
