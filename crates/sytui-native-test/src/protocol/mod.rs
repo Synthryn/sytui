@@ -706,6 +706,47 @@ mod tests {
         }
     }
 
+    fn witness_visible_child_anchor() -> NativeGeometryVisibleChildAnchor {
+        NativeGeometryVisibleChildAnchor {
+            child: NativeGeometryTarget {
+                node: String::from("42"),
+                generation: String::from("5"),
+                native_node: String::from("9"),
+            },
+            intra_child_row: 3,
+            viewport_row: 7,
+        }
+    }
+
+    fn applied_identity_with_anchor(
+        anchor: Option<NativeGeometryVisibleChildAnchor>,
+    ) -> NativeAppliedCommit {
+        let mut value = applied_identity("same");
+        let mut placement = witness_placement();
+        placement.visible_child_anchor = anchor;
+        value.geometry.placements.push(placement);
+        value
+    }
+
+    fn assert_anchor_change_changes_applied_witness(
+        before: Option<NativeGeometryVisibleChildAnchor>,
+        after: Option<NativeGeometryVisibleChildAnchor>,
+    ) {
+        let before = NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from("1"),
+            node_count: 1,
+            applied: Some(applied_identity_with_anchor(before)),
+        };
+        let after = NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from("1"),
+            node_count: 1,
+            applied: Some(applied_identity_with_anchor(after)),
+        };
+        assert!(!event_witnesses_match(&[after], &event_witnesses(&[before])));
+    }
+
     #[test]
     fn native_geometry_json_preserves_visible_child_anchor_identity_and_offsets() {
         let mut placement = witness_placement();
@@ -809,6 +850,69 @@ mod tests {
             }];
             assert!(!event_witnesses_match(&actual, &expected));
         }
+    }
+
+    #[test]
+    fn applied_fingerprint_includes_visible_child_anchor_presence() {
+        assert_anchor_change_changes_applied_witness(None, Some(witness_visible_child_anchor()));
+    }
+
+    #[test]
+    fn applied_fingerprint_includes_visible_child_anchor_node() {
+        let before = witness_visible_child_anchor();
+        let mut after = before.clone();
+        after.child.node = String::from("43");
+        assert_anchor_change_changes_applied_witness(Some(before), Some(after));
+    }
+
+    #[test]
+    fn applied_fingerprint_includes_visible_child_anchor_generation() {
+        let before = witness_visible_child_anchor();
+        let mut after = before.clone();
+        after.child.generation = String::from("6");
+        assert_anchor_change_changes_applied_witness(Some(before), Some(after));
+    }
+
+    #[test]
+    fn applied_fingerprint_includes_visible_child_anchor_native_node() {
+        let before = witness_visible_child_anchor();
+        let mut after = before.clone();
+        after.child.native_node = String::from("10");
+        assert_anchor_change_changes_applied_witness(Some(before), Some(after));
+    }
+
+    #[test]
+    fn applied_fingerprint_includes_visible_child_anchor_intra_child_row() {
+        let before = witness_visible_child_anchor();
+        let mut after = before.clone();
+        after.intra_child_row = 4;
+        assert_anchor_change_changes_applied_witness(Some(before), Some(after));
+    }
+
+    #[test]
+    fn applied_fingerprint_includes_visible_child_anchor_viewport_row() {
+        let before = witness_visible_child_anchor();
+        let mut after = before.clone();
+        after.viewport_row = 8;
+        assert_anchor_change_changes_applied_witness(Some(before), Some(after));
+    }
+
+    #[test]
+    fn applied_fingerprint_is_deterministic_for_unchanged_visible_child_anchor() {
+        let value = witness_visible_child_anchor();
+        let expected = event_witnesses(&[NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from("1"),
+            node_count: 1,
+            applied: Some(applied_identity_with_anchor(Some(value.clone()))),
+        }]);
+        let actual = [NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from("1"),
+            node_count: 1,
+            applied: Some(applied_identity_with_anchor(Some(value))),
+        }];
+        assert!(event_witnesses_match(&actual, &expected));
     }
 
     #[cfg(target_os = "macos")]

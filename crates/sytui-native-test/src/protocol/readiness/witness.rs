@@ -139,6 +139,14 @@ pub(crate) fn fingerprint_geometry(
         fingerprint_u32(hasher, placement.source_order);
         fingerprint_bool(hasher, placement.backdrop);
         fingerprint_optional_target(hasher, placement.modal_scope.as_ref());
+        fingerprint_optional_target(
+            hasher,
+            placement.visible_child_anchor.as_ref().map(|anchor| &anchor.child),
+        );
+        if let Some(anchor) = placement.visible_child_anchor.as_ref() {
+            fingerprint_u32(hasher, anchor.intra_child_row);
+            fingerprint_u32(hasher, anchor.viewport_row);
+        }
     }
     fingerprint_len(hasher, value.hit_regions.len());
     for region in &value.hit_regions {
