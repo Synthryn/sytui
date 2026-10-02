@@ -26,10 +26,17 @@ const SOURCE_ROOTS: [&str; 14] = [
 fn main() -> Result<(), Box<dyn Error>> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let mut sources = Vec::new();
+    let mut source_directories = Vec::new();
     for relative in SOURCE_ROOTS {
-        collect_sources(root, Path::new(relative), &mut sources)?;
+        collect_sources(root, Path::new(relative), &mut sources, &mut source_directories)?;
     }
     sources.sort();
+    source_directories.sort();
+    source_directories.dedup();
+    // File watches miss additions and removals within the declared roots.
+    for relative in source_directories {
+        println!("cargo:rerun-if-changed={}", relative.display());
+    }
     let mut source = Sha256::new();
     for relative in sources {
         println!("cargo:rerun-if-changed={}", relative.display());
@@ -62,18 +69,24 @@ fn cargo_environment() -> Result<(String, String), std::env::VarError> {
     Ok((std::env::var("TARGET")?, std::env::var("PROFILE")?))
 }
 
-fn collect_sources(root: &Path, relative: &Path, output: &mut Vec<PathBuf>) -> io::Result<()> {
+fn collect_sources(
+    root: &Path,
+    relative: &Path,
+    output: &mut Vec<PathBuf>,
+    directories: &mut Vec<PathBuf>,
+) -> io::Result<()> {
     let path = root.join(relative);
     if path.is_file() {
         output.push(relative.to_path_buf());
         return Ok(());
     }
+    directories.push(relative.to_path_buf());
     let mut entries = fs::read_dir(&path)?.collect::<Result<Vec<_>, _>>()?;
     entries.sort_by_key(std::fs::DirEntry::file_name);
     for entry in entries {
         let child = relative.join(entry.file_name());
         if entry.file_type()?.is_dir() {
-            collect_sources(root, &child, output)?;
+            collect_sources(root, &child, output, directories)?;
         } else if entry.file_type()?.is_file() {
             output.push(child);
         }
