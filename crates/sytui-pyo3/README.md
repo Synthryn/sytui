@@ -11,6 +11,18 @@ authority = session.snapshot()  # Rust-owned scene, focus, input, and semantics
 session.close()
 ```
 
+The `pyproject.toml` build uses Maturin. When building the extension directly
+with Cargo, set `PYO3_BUILD_EXTENSION_MODULE=1` so the module resolves Python
+API symbols from the running interpreter instead of linking `libpython`. Do
+not rename the output of a plain `cargo build` to `.so`; it uses embedding mode.
+
+```sh
+PYO3_BUILD_EXTENSION_MODULE=1 cargo build --manifest-path crates/sytui-pyo3/Cargo.toml --locked
+```
+
+Do not set this variable for the embedded Rust test harness; run
+`cargo test -p sytui-pyo3 --locked` with the default build mode.
+
 `Session.submit()` is the canonical name; `submit_batch()` remains an alias.
 Use `session.callbacks` as the canonical registry accessor;
 `session.callback_registry()` accesses the same underlying registry.

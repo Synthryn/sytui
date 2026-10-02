@@ -1,6 +1,8 @@
 use std::path::Path;
 
 fn main() -> Result<(), String> {
+    pyo3_build_config::add_extension_module_link_args();
+
     if !target_is_windows() {
         if let Some(lib_dir) = pyo3_build_config::get().lib_dir() {
             if !Path::new(lib_dir).is_dir() {
