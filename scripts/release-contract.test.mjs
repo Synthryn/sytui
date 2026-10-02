@@ -610,38 +610,29 @@ void test("rejects no-op and partial critical release scripts", () => {
       rootManifest.scripts.check = canonicalCheck;
       writeFileSync(rootManifestPath, `${JSON.stringify(rootManifest)}\n`);
 
-      const packageManifest = JSON.parse(readFileSync(packageManifestPath, "utf8"));
-      packageManifest.scripts.test = "true";
-      writeFileSync(packageManifestPath, `${JSON.stringify(packageManifest)}\n`);
-      assert.throws(
-        () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /canonical validator/u,
-      );
-
-      packageManifest.scripts.test = REQUIRED_PACKAGE_TEST_SCRIPT;
-      packageManifest.scripts.build = "true";
-      writeFileSync(packageManifestPath, `${JSON.stringify(packageManifest)}\n`);
-      assert.throws(
-        () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /canonical validator/u,
-      );
-
       const exampleManifestPath = join(fixture, "examples/sytui-showcase/package.json");
-      const exampleManifest = JSON.parse(readFileSync(exampleManifestPath, "utf8"));
-      exampleManifest.scripts.test = "true";
-      writeFileSync(exampleManifestPath, `${JSON.stringify(exampleManifest)}\n`);
-      assert.throws(
-        () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /canonical validator/u,
-      );
+      for (const mutation of [
+        { path: packageManifestPath, name: "sytui", script: "test" },
+        { path: packageManifestPath, name: "sytui", script: "build" },
+        { path: exampleManifestPath, name: "@example/sytui-showcase", script: "test" },
+      ]) {
+        const manifest = JSON.parse(readFileSync(mutation.path, "utf8"));
+        const originalScripts = { ...manifest.scripts };
+        assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
+        manifest.scripts[mutation.script] = "true";
+        writeFileSync(mutation.path, `${JSON.stringify(manifest)}\n`);
+        assert.throws(() => assertReleaseContract(fixture, { rustExecution: execution }), {
+          message: `release ${mutation.name} script ${mutation.script} is not the canonical validator`,
+        });
+        manifest.scripts = originalScripts;
+        writeFileSync(mutation.path, `${JSON.stringify(manifest)}\n`);
+        assert.doesNotThrow(() => assertReleaseContract(fixture, { rustExecution: execution }));
+      }
     });
   } finally {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
-
-const REQUIRED_PACKAGE_TEST_SCRIPT =
-  "npm run build && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-import.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs";
 
 void test("rejects repointed workspace links and extra internal lock edges", () => {
   const cases = [
