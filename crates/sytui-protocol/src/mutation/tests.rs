@@ -232,6 +232,100 @@ fn style_parameter_update_round_trips_every_typed_value_kind() {
 }
 
 #[test]
+fn style_parameter_length_scanner_rejects_out_of_range_values_before_decode() {
+    let maximum_dimension = crate::MAX_STYLE_PARAMETER_DIMENSION;
+    let maximum_percent = crate::MAX_STYLE_PARAMETER_PERCENT_BASIS_POINTS;
+    let maximum_flex = crate::MAX_STYLE_PARAMETER_FLEX_WEIGHT;
+    let cases = [
+        (
+            StyleParameterLength::Fixed(maximum_dimension),
+            StyleParameterLength::Fixed(maximum_dimension + 1),
+            2,
+            maximum_dimension + 1,
+        ),
+        (
+            StyleParameterLength::Percent(maximum_percent),
+            StyleParameterLength::Percent(maximum_percent + 1),
+            2,
+            maximum_percent + 1,
+        ),
+        (
+            StyleParameterLength::Flex { grow: maximum_flex, shrink: 0 },
+            StyleParameterLength::Flex { grow: maximum_flex + 1, shrink: 0 },
+            2,
+            maximum_flex + 1,
+        ),
+        (
+            StyleParameterLength::Flex { grow: 0, shrink: maximum_flex },
+            StyleParameterLength::Flex { grow: 0, shrink: maximum_flex + 1 },
+            2 + U32_BYTES,
+            maximum_flex + 1,
+        ),
+    ];
+    let parameter = StyleParameterId::new(1, 2, 0, 0).expect("parameter identity");
+    let value_offset = MUTATION_HEADER_BYTES + 1 + style_parameter_id_size();
+
+    for (accepted, invalid, field_offset, invalid_number) in cases {
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetStyleParameter {
+                    parameter,
+                    value: StyleParameterValue::Length(accepted),
+                },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("maximum style length");
+        let mut encoded = batch.encode().expect("encode maximum style length");
+        assert_eq!(MutationBatch::decode(&encoded).expect("decode maximum"), batch);
+
+        let truncated_value = &encoded[value_offset..value_offset + field_offset];
+        let mut cursor = 0;
+        assert!(matches!(
+            scan_style_parameter_value(
+                truncated_value,
+                &mut cursor,
+                crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            ),
+            Err(ProtocolError::Codec(CodecError::Truncated { .. }))
+        ));
+        assert!(matches!(
+            MutationBatch::decode(&encoded[..value_offset + field_offset]),
+            Err(ProtocolError::Codec(CodecError::Truncated { .. }))
+        ));
+
+        encoded[value_offset + field_offset..value_offset + field_offset + U32_BYTES]
+            .copy_from_slice(&invalid_number.to_le_bytes());
+        let expected =
+            StyleParameterValue::Length(invalid).validate().expect_err("over-maximum style length");
+        assert_eq!(
+            MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::SetStyleParameter {
+                        parameter,
+                        value: StyleParameterValue::Length(invalid),
+                    },
+                    Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+                ],
+            ),
+            Err(expected),
+        );
+        let mut cursor = 0;
+        assert_eq!(
+            scan_style_parameter_value(
+                &encoded[value_offset..],
+                &mut cursor,
+                crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            ),
+            Err(expected),
+        );
+        assert_eq!(MutationBatch::decode(&encoded), Err(expected));
+    }
+}
+
+#[test]
 fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
     let parameter = StyleParameterId::new(1, 2, 0, 0).expect("parameter identity");
     let empty_text =

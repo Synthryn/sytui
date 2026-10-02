@@ -458,20 +458,22 @@ pub(super) fn scan_style_parameter_value(
         }
         crate::STYLE_PARAMETER_VALUE_TAG_LENGTH => {
             let kind = take(bytes, cursor, 1)?[0];
-            match kind {
-                crate::STYLE_PARAMETER_LENGTH_TAG_AUTO => 0,
-                crate::STYLE_PARAMETER_LENGTH_TAG_FIXED
-                | crate::STYLE_PARAMETER_LENGTH_TAG_PERCENT => {
-                    read_u32(bytes, cursor)?;
-                    0
+            let length = match kind {
+                crate::STYLE_PARAMETER_LENGTH_TAG_AUTO => crate::StyleParameterLength::Auto,
+                crate::STYLE_PARAMETER_LENGTH_TAG_FIXED => {
+                    crate::StyleParameterLength::Fixed(read_u32(bytes, cursor)?)
                 }
-                crate::STYLE_PARAMETER_LENGTH_TAG_FLEX => {
-                    read_u32(bytes, cursor)?;
-                    read_u32(bytes, cursor)?;
-                    0
+                crate::STYLE_PARAMETER_LENGTH_TAG_PERCENT => {
+                    crate::StyleParameterLength::Percent(read_u32(bytes, cursor)?)
                 }
+                crate::STYLE_PARAMETER_LENGTH_TAG_FLEX => crate::StyleParameterLength::Flex {
+                    grow: read_u32(bytes, cursor)?,
+                    shrink: read_u32(bytes, cursor)?,
+                },
                 _ => return Err(CodecError::InvalidOperation { tag }.into()),
-            }
+            };
+            crate::StyleParameterValue::Length(length).validate()?;
+            0
         }
         crate::STYLE_PARAMETER_VALUE_TAG_COLOR => {
             take(bytes, cursor, 4)?;
