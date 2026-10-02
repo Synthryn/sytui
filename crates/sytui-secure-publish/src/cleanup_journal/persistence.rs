@@ -481,12 +481,16 @@ pub(super) fn unique_name(prefix: &str) -> String {
 }
 
 pub(super) fn read_descriptor(fd: &OwnedFd, limit: usize) -> std::io::Result<Vec<u8>> {
-    let cloned = rustix::io::dup(fd).map_err(std::io::Error::from)?;
+    let cloned = duplicate_read_descriptor(fd)?;
     let mut file = file_from_owned(cloned);
     file.seek(SeekFrom::Start(0))?;
     let mut bytes = Vec::new();
     file.take(limit as u64).read_to_end(&mut bytes)?;
     Ok(bytes)
+}
+
+pub(super) fn duplicate_read_descriptor(fd: &OwnedFd) -> std::io::Result<OwnedFd> {
+    rustix::io::fcntl_dupfd_cloexec(fd, 0).map_err(std::io::Error::from)
 }
 
 pub(super) fn file_from_owned(fd: OwnedFd) -> File {

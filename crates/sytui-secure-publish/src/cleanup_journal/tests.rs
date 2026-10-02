@@ -14,6 +14,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
 use std::time::{Duration, Instant};
 
+use rustix::fs::{Mode, OFlags, open};
+use rustix::io::{FdFlags, fcntl_getfd};
 use rustix::process::geteuid;
 use sha2::{Digest, Sha256};
 
@@ -388,6 +390,24 @@ fn close_on_exec_prevents_child_lock_inheritance() {
     assert!(acquired.is_some(), "exec child inherited the cleanup lock");
     drop(acquired);
     assert!(child.wait().expect("wait exec child").success());
+}
+
+#[test]
+fn read_descriptor_duplicate_is_close_on_exec() {
+    let case = Case::new("read-descriptor-cloexec");
+    let path = case.root.join("journal");
+    fs::write(&path, b"journal-data").expect("write journal");
+    let fd = open(&path, OFlags::RDONLY | OFlags::CLOEXEC, Mode::empty())
+        .expect("open close-on-exec journal");
+    assert!(fcntl_getfd(&fd).expect("read journal descriptor flags").contains(FdFlags::CLOEXEC));
+
+    let cloned = duplicate_read_descriptor(&fd).expect("duplicate journal descriptor");
+    assert!(
+        fcntl_getfd(&cloned)
+            .expect("read duplicated journal descriptor flags")
+            .contains(FdFlags::CLOEXEC)
+    );
+    assert_eq!(read_descriptor(&fd, 7).expect("read journal descriptor"), b"journal");
 }
 
 #[test]
