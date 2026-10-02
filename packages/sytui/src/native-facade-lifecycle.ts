@@ -1,3 +1,4 @@
+import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
 import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
@@ -110,6 +111,7 @@ export function attachNativeFacade<State>(
         await app.whenIdle();
         await bridge.whenIdle();
       } catch (cause: unknown) {
+        if (cause instanceof NativeInputIdleError) throw cause;
         return observeNativeFailure(closeAfterFailure(app, bridge, cause));
       }
     },
@@ -259,7 +261,6 @@ async function closeWithBridge<State>(
   if (app.snapshot.state === "closed") bridge.hostClosed();
   const disposalStatus = nativeFacadeDisposalStatus(bridge);
   if (
-    disposalStatus !== "complete" &&
     bridge.lastError !== null &&
     bridge.lastError !== reportedNativeFailure &&
     !containsFailure(failures, bridge.lastError)

@@ -258,6 +258,7 @@ export async function startNativeFacade<State>(
       transactionAllocator,
     );
     context.setOrchestrator(orchestrator);
+    context.nativeInputCallbacks.setRouteIdentity(routeBridge);
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
     const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
     const hasMouseModeLease = mouseModeLease.kind === "required";
@@ -498,17 +499,33 @@ function createNativeFacadeStartOrchestrator<State>(
       pendingCommitQueue: context.pendingCommitQueue,
       pendingCommits: context.pendingCommits,
     }),
-    onCommitFailure: (transaction, recoveryRequired, error) =>
-      handleNativeFacadeCommitFailure({
-        transaction,
-        recoveryRequired,
-        error,
-        pendingCommits: context.pendingCommits,
-        pendingCommitQueue: context.pendingCommitQueue,
-        pendingPublications: context.pendingNativePublications,
-        recoveryTransactions: context.nativeRecovery,
-        onRecoverableError: context.recordRecoverableOutputError,
-      }),
+    onCommitFailure: (transaction, recoveryRequired, error) => {
+      const rootEpoch =
+        transaction === null
+          ? undefined
+          : context.pendingCommits.get(transaction)?.context.rootEpoch;
+      try {
+        return handleNativeFacadeCommitFailure({
+          transaction,
+          recoveryRequired,
+          error,
+          pendingCommits: context.pendingCommits,
+          pendingCommitQueue: context.pendingCommitQueue,
+          pendingPublications: context.pendingNativePublications,
+          recoveryTransactions: context.nativeRecovery,
+          onRecoverableError: context.recordRecoverableOutputError,
+        });
+      } finally {
+        const inputFailure = new Error("native commit failed before input publication", {
+          cause: error,
+        });
+        if (recoveryRequired === true || rootEpoch === undefined) {
+          context.nativeInputCallbacks.cancelDeferredRoutesForFailure(inputFailure);
+        } else {
+          context.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(rootEpoch, inputFailure);
+        }
+      }
+    },
     onTerminalFailure: (error) => {
       const startup = context.isStarting();
       if (startup) context.markTerminalDisposalPending();

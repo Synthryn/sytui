@@ -1,4 +1,9 @@
-import type { NativeInteractionRouteBridge, NativeSessionHandle } from "@sytui/host-node";
+import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
+import type {
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  NativeSessionHandle,
+} from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import {
@@ -84,11 +89,12 @@ export class NativeFacadeOperations<State> {
 
   async whenIdle(): Promise<void> {
     const runtime = this.#runtime;
+    if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
     assertNativeFacadeRuntimeHealthy(runtime);
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
-      await orchestrator.whenIdle();
+      await this.waitForNativeInputRoutes(orchestrator);
       await runtime.rootCommitTail;
       await runtime.output.queueAndSettle();
     }
@@ -299,6 +305,7 @@ export class NativeFacadeOperations<State> {
   private disposeResources(): Promise<void> {
     const runtime = this.#runtime;
     runtime.disposing = true;
+    runtime.nativeInputCallbacks.cancelDeferredRoutes(new Error("native facade bridge disposed"));
     const releaseNativeMouseModeLease = runtime.nativeMouseModeLeaseRelease;
     const nativeRouteBridge = runtime.nativeRouteBridge;
     const preparedRoot = runtime.preparedRootCommit;
@@ -557,6 +564,7 @@ export class NativeFacadeOperations<State> {
 
   private abortRootCommit(commit: NativeRootCommit): void {
     const runtime = this.#runtime;
+    runtime.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(String(commit.epoch));
     abortNativeFacadeRootCommit(commit, {
       abortedRootEpochs: runtime.abortedRootEpochs,
       discardOverlayFollowups: (rootEpoch) =>
@@ -608,6 +616,17 @@ export class NativeFacadeOperations<State> {
         assertNativeFacadeHealthy(runtime.failure, runtime.orchestrator?.lastError),
       recordError: (error) => this.recordError(error),
     });
+  }
+
+  private async waitForNativeInputRoutes(orchestrator: NativeOrchestrator): Promise<void> {
+    const runtime = this.#runtime;
+    do {
+      await orchestrator.whenIdle();
+      await runtime.rootCommitTail;
+      await runtime.nativeInputCallbacks.whenRoutesIdle();
+      await orchestrator.whenIdle();
+      await runtime.rootCommitTail;
+    } while (runtime.nativeInputCallbacks.hasDeferredRoutes());
   }
 
   private requestBackgroundDrain(): void {

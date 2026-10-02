@@ -1,7 +1,13 @@
+import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import type { InteractionError, InteractionResult } from "@sytui/core";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
+import {
+  type NativeInputRouteCancellation,
+  nativeBatchRouteCancellation,
+  nativeEventRouteCancellation,
+} from "./native-input-private.ts";
 import { compareReceiptTarget, nativeInputEvent } from "./native-interaction-events.ts";
 import {
   dispatchNativeInputRecordConsumed,
@@ -495,7 +501,7 @@ export class NativeInteractionRouteBridge {
     admissions: readonly NativeInputAdmission[] = [],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
     const underlying = dispatchNativeInputRecordsBatchAsync(
-      this.nativeInputRecordRouteContext(),
+      () => this.nativeInputRecordRouteContext(),
       records,
       admissions,
     );
@@ -668,8 +674,27 @@ export class NativeInteractionRouteBridge {
     admissions: readonly NativeInputAdmission[],
   ): Promise<readonly InteractionResult<NativeInteractionDispatchValue>[]> {
     const results: InteractionResult<NativeInteractionDispatchValue>[] = [];
-    for (const [index, event] of batch.events.entries())
-      results.push(await this.#dispatchAsync(event, admissions[index]));
+    const cancellation = nativeBatchRouteCancellation(batch);
+    for (const [index, event] of batch.events.entries()) {
+      if (
+        cancellation?.cancelled === true ||
+        nativeEventRouteCancellation(event)?.cancelled === true
+      ) {
+        results.push(
+          failure(
+            routeError(
+              "interaction-target-invalid",
+              "interaction.native.route",
+              "an uncancelled input route",
+              "route cancelled",
+              "discard cancelled native input and wait for a fresh admission",
+            ),
+          ),
+        );
+        continue;
+      }
+      results.push(await this.#dispatchAsync(event, admissions[index], cancellation));
+    }
     return Object.freeze(results);
   }
 
@@ -742,16 +767,48 @@ export class NativeInteractionRouteBridge {
   async #dispatchAsync(
     event: SemanticEvent,
     admission?: NativeInputAdmission,
+    cancellation?: NativeInputRouteCancellation,
   ): Promise<InteractionResult<NativeInteractionDispatchValue>> {
     const route = this.prepareRoute(event, admission);
     if (!route.ok) return route;
     if (route.value.suppressed) return success(null);
     try {
-      if (event.kind === "focus" && event.focused && route.value.target !== null) {
-        const focused = this.#interaction.focusNode(route.value.target.node);
-        if (!focused.ok) return focused;
-      }
       const input = nativeInputEvent(event, this.#routeGeneration);
+      attachNativeDispatchGuard(input, () => {
+        if (
+          cancellation?.cancelled === true ||
+          nativeEventRouteCancellation(event)?.cancelled === true
+        )
+          return targetError(
+            "interaction.native.route",
+            "an uncancelled input route",
+            "route cancelled",
+          );
+        const artifacts = this.#interaction.artifacts;
+        if (
+          this.#closed ||
+          this.#evidence !== route.value.evidence ||
+          artifacts === null ||
+          artifacts.sceneRevision !== route.value.artifacts.sceneRevision
+        )
+          return targetError(
+            "interaction.native.route",
+            "the admitted native authority",
+            "authority changed before dispatch",
+          );
+        const identity = validateEventIdentity(
+          event,
+          this.#sessionGeneration,
+          artifacts,
+          route.value.evidence,
+        );
+        if (!identity.ok) return identity;
+        if (event.kind === "focus" && event.focused && route.value.target !== null) {
+          const focused = this.#interaction.focusNode(route.value.target.node);
+          if (!focused.ok) return focused;
+        }
+        return success(true);
+      });
       const result = await this.#interaction.dispatchAsync(input);
       if (!result.ok) return result;
       return compareReceiptTarget(result.value, route.value.target);

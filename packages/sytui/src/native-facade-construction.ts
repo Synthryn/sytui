@@ -183,6 +183,7 @@ export class NativeFacadeRuntime<State> {
       inputAdmissions: this.inputAdmissions,
       lastNativeCommit: () => this.lastNativeCommit,
       maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
+      orchestrator: () => this.orchestrator,
       pending: () => this.pendingNativeInput,
       rejectPending: (error) => this.rejectPendingNativeInput(error),
       routeBridge: () => this.nativeRouteBridge,
@@ -228,6 +229,7 @@ export class NativeFacadeRuntime<State> {
   }
 
   recordError(error: unknown): void {
+    this.nativeInputCallbacks.cancelDeferredRoutes(error);
     recordNativeFacadeRuntimeError(this, error);
   }
 

@@ -11,7 +11,7 @@ export async function drainNativeFacadeAfterIdle(options: {
   const orchestrator = options.orchestrator;
   if (orchestrator === null || options.disposed()) return;
   try {
-    await orchestrator.whenIdle();
+    await orchestrator.flush();
     if (options.disposed()) return;
     await options.queueOutput();
     options.flushPublications();

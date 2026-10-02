@@ -1,3 +1,4 @@
+import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import type { InteractionError, InteractionResult } from "@sytui/core";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { InputParserEvent } from "./input-parser-types.ts";
@@ -8,7 +9,7 @@ import {
   type NativeIdentityIndex,
   type NativeInputAdmission,
 } from "./native-interaction-evidence.ts";
-import { nativeRecordHitTest } from "./native-input-private.ts";
+import { nativeRecordHitTest, nativeRecordRouteCancellation } from "./native-input-private.ts";
 import type { NativeHitTestReceipt } from "./native-public-types.ts";
 import {
   attachNativeHitTest as attachValidatedHitTest,
@@ -330,14 +331,13 @@ export interface NativeInputRecordRouteContext {
   readonly setLastEventSequence: (sequence: bigint) => void;
 }
 
-export function prepareNativeInputRecord(
+function prepareNativeInputRecordAuthority(
   context: NativeInputRecordRouteContext,
   record: NativeInputRecord,
   admission?: NativeInputAdmission,
 ): InteractionResult<{
   readonly event: InputParserEvent;
   readonly target: SemanticEventTarget | null;
-  readonly sequence: bigint;
 }> {
   if (context.closed)
     return staleError("interaction.native.route", "an open bridge", "bridge is closed");
@@ -350,8 +350,6 @@ export function prepareNativeInputRecord(
       `scene revision ${evidence.sceneRevision}`,
       artifacts.sceneRevision,
     );
-  const sequence = validateInputRecordSequence(record, context.previousSequence());
-  if (!sequence.ok) return sequence;
   if (admission !== undefined) {
     const admitted = validateInputRecordAdmission(admission, evidence, record);
     if (!admitted.ok) return admitted;
@@ -389,8 +387,22 @@ export function prepareNativeInputRecord(
   return success({
     event,
     target,
-    sequence: sequence.value,
   });
+}
+
+export function prepareNativeInputRecord(
+  context: NativeInputRecordRouteContext,
+  record: NativeInputRecord,
+  admission?: NativeInputAdmission,
+): InteractionResult<{
+  readonly event: InputParserEvent;
+  readonly target: SemanticEventTarget | null;
+  readonly sequence: bigint;
+}> {
+  const sequence = validateInputRecordSequence(record, context.previousSequence());
+  if (!sequence.ok) return sequence;
+  const route = prepareNativeInputRecordAuthority(context, record, admission);
+  return route.ok ? success({ ...route.value, sequence: sequence.value }) : route;
 }
 
 function compareReceiptTarget(
@@ -443,13 +455,34 @@ function inputRecordAdmissionFailure(
 }
 
 async function dispatchNativeInputRecordAsync(
-  context: NativeInputRecordRouteContext,
+  contextForRecord: () => NativeInputRecordRouteContext,
   record: NativeInputRecord,
   admission?: NativeInputAdmission,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
+  const context = contextForRecord();
   const route = prepareNativeInputRecord(context, record, admission);
   if (!route.ok) return route;
   context.setLastEventSequence(route.value.sequence);
+  attachNativeDispatchGuard(route.value.event, () => {
+    const current = contextForRecord();
+    if (nativeRecordRouteCancellation(record)?.cancelled === true)
+      return staleError(
+        "interaction.native.route",
+        "an uncancelled input route",
+        "route cancelled",
+      );
+    if (
+      current.routeGeneration !== context.routeGeneration ||
+      current.evidence !== context.evidence
+    )
+      return staleError(
+        "interaction.native.route",
+        "the admitted native authority",
+        "authority changed before dispatch",
+      );
+    const checked = prepareNativeInputRecordAuthority(current, record, admission);
+    return checked.ok ? success(true) : checked;
+  });
   try {
     const result = await context.interaction.dispatchAsync(route.value.event);
     if (!result.ok) return result;
@@ -460,12 +493,13 @@ async function dispatchNativeInputRecordAsync(
 }
 
 export async function dispatchNativeInputRecordsBatchAsync(
-  context: NativeInputRecordRouteContext,
+  contextForRecord: () => NativeInputRecordRouteContext,
   records: readonly NativeInputRecord[],
   admissions: readonly NativeInputAdmission[] = [],
 ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
-  if (records.length > context.maxEvents) {
-    const rejected = inputRecordLimitFailure(context.maxEvents, records.length);
+  const initialContext = contextForRecord();
+  if (records.length > initialContext.maxEvents) {
+    const rejected = inputRecordLimitFailure(initialContext.maxEvents, records.length);
     return Object.freeze(records.map(() => rejected));
   }
   if (admissions.length !== 0 && admissions.length !== records.length) {
@@ -473,8 +507,15 @@ export async function dispatchNativeInputRecordsBatchAsync(
     return Object.freeze(records.map(() => rejected));
   }
   const results: InteractionResult<InputInteractionReceipt>[] = [];
-  for (const [index, record] of records.entries())
-    results.push(await dispatchNativeInputRecordAsync(context, record, admissions[index]));
+  for (const [index, record] of records.entries()) {
+    if (nativeRecordRouteCancellation(record)?.cancelled === true) {
+      results.push(
+        staleError("interaction.native.route", "an uncancelled input route", "route cancelled"),
+      );
+      continue;
+    }
+    results.push(await dispatchNativeInputRecordAsync(contextForRecord, record, admissions[index]));
+  }
   return Object.freeze(results);
 }
 

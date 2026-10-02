@@ -6,11 +6,13 @@ import {
   type NativeInputDeadline,
   type NativeInputRecord,
   type NativeInteractionRouteBridge,
+  type NativeOrchestrator,
   type NativeSessionHandle,
   type NodeTerminalNativeInputResult,
   type SemanticEventBatch,
   nativeSessionOptionalInputCapabilities,
 } from "@sytui/host-node";
+import { getNativeInputPublicationTransport } from "@sytui/host-node/_private/native-input-publication";
 import {
   admitNativeInput,
   feedNativeInput as feedNativeInputOperation,
@@ -26,6 +28,7 @@ export interface NativeFacadeInputCallbackState {
   readonly inputAdmissions: NativeInputAdmission[];
   readonly lastNativeCommit: () => NativeCommitEvidence | null;
   readonly maxAdmissions: number;
+  readonly orchestrator: () => NativeOrchestrator | null;
   readonly pending: () => PendingNativeInput | null;
   readonly rejectPending: (error: unknown) => void;
   readonly routeBridge: () => NativeInteractionRouteBridge | null;
@@ -62,6 +65,14 @@ export interface NativeFacadeInputCallbacks {
     preedit: string,
     cursor?: number,
   ) => void | Promise<NodeTerminalNativeInputResult>;
+  readonly notifyNativeCommitPublished: (commit: NativeCommitEvidence | null) => void;
+  readonly cancelDeferredRoutes: (error?: unknown) => void;
+  readonly cancelDeferredRoutesForRootEpoch: (rootEpoch: string, error?: unknown) => void;
+  readonly cancelDeferredRoutesForFailure: (error?: unknown) => void;
+  readonly setRouteIdentity: (identity: object | null) => void;
+  readonly hasDeferredRoutes: () => boolean;
+  readonly isCurrentRoute: () => boolean;
+  readonly whenRoutesIdle: () => Promise<void>;
 }
 
 export function createNativeFacadeInputCallbacks(
@@ -88,83 +99,120 @@ export function createNativeFacadeInputCallbacks(
       admissions,
     );
   };
-  const feedNativeInput = (bytes: Uint8Array): void | Promise<NodeTerminalNativeInputResult> => {
-    if (state.disposed() && !state.disposing()) {
-      throw new Error("native facade bridge is disposed");
-    }
-    const session = state.session();
-    if (session === null) throw new Error("native input arrived before the native session started");
-    return feedNativeInputOperation(nativeInputFeedState(state, session), bytes);
-  };
-  const pendingDeadlineNativeInput = (): NativeInputDeadline => {
-    const session = state.session();
-    if (session === null)
-      throw new Error("native input deadline requested before the native session started");
-    const pendingDeadline = nativeSessionOptionalInputCapabilities(session).pendingInputDeadline;
-    if (pendingDeadline === undefined) {
-      throw new Error("native session does not expose input deadline ownership");
-    }
-    return pendingDeadline.call(session);
-  };
-  const advanceNativeInput = (
-    generation: string,
-  ): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = state.session();
-    if (session === null)
-      throw new Error("native input advance requested before the native session started");
-    const advance = nativeSessionOptionalInputCapabilities(session).advanceInput;
-    if (advance === undefined)
-      throw new Error("native session does not expose input deadline advance");
-    return admitNativeInput(nativeInputFeedState(state, session), () =>
-      advance.call(session, generation),
-    );
-  };
-  const eofNativeInput = (): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = state.session();
-    if (session === null) throw new Error("native input arrived before the native session started");
-    const eof = nativeSessionOptionalInputCapabilities(session).eof;
-    if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
-    return admitNativeInput(nativeInputFeedState(state, session), () => eof.call(session));
-  };
-  const signalNativeInput = (
-    signal: InputParserSignal,
-  ): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = state.session();
-    if (session === null) throw new Error("native input arrived before the native session started");
-    const nativeSignal = nativeSessionOptionalInputCapabilities(session).signal;
-    if (nativeSignal === undefined)
-      throw new Error("native session does not expose signal input ownership");
-    return admitNativeInput(nativeInputFeedState(state, session), () =>
-      nativeSignal.call(session, signal),
-    );
-  };
-  const compositionNativeInput = (
-    phase: InputCompositionPhase,
-    preedit: string,
-    cursor = 0,
-  ): void | Promise<NodeTerminalNativeInputResult> => {
-    const session = state.session();
-    if (session === null) throw new Error("native input arrived before the native session started");
-    const composition = nativeSessionOptionalInputCapabilities(session).composition;
-    if (composition === undefined)
-      throw new Error("native session does not expose composition input ownership");
-    return admitNativeInput(nativeInputFeedState(state, session), () =>
-      composition.call(session, phase, preedit, cursor),
-    );
-  };
   return Object.freeze({
+    ...nativeInputSessionCallbacks(state),
     setPointerRecordAdmission: (admit: ((offset: string | null | undefined) => boolean) | null) => {
       admitPointerRecord = admit;
     },
     routeNativeInput,
     routeNativeInputRecords,
-    feedNativeInput,
-    pendingDeadlineNativeInput,
-    advanceNativeInput,
-    eofNativeInput,
-    signalNativeInput,
-    compositionNativeInput,
+    notifyNativeCommitPublished: (commit: NativeCommitEvidence | null) => {
+      const transport = getNativeInputPublicationTransport(state.orchestrator());
+      if (commit === null) {
+        transport?.notifyPublished(null);
+        if (transport?.cancel())
+          rejectPendingInput(state, new Error("native input publication was invalidated"));
+      } else transport?.notifyPublished(commit);
+    },
+    cancelDeferredRoutes: (error?: unknown) => cancelDeferredRoutes(state, error),
+    cancelDeferredRoutesForRootEpoch: (rootEpoch: string, error?: unknown) =>
+      cancelDeferredRoutes(
+        state,
+        error ?? new Error("native input admission root was aborted"),
+        rootEpoch,
+      ),
+    cancelDeferredRoutesForFailure: (error?: unknown) =>
+      cancelDeferredRoutes(
+        state,
+        error ?? new Error("native commit failed before input publication"),
+      ),
+    setRouteIdentity: (identity: object | null) => {
+      const changed =
+        getNativeInputPublicationTransport(state.orchestrator())?.setRouteIdentity(identity) ??
+        false;
+      if (changed)
+        rejectPendingInput(state, new Error("native input route changed before publication"));
+    },
+    hasDeferredRoutes: () =>
+      getNativeInputPublicationTransport(state.orchestrator())?.hasPending() ?? false,
+    isCurrentRoute: () =>
+      getNativeInputPublicationTransport(state.orchestrator())?.isCurrentRoute() ?? false,
+    whenRoutesIdle: () =>
+      getNativeInputPublicationTransport(state.orchestrator())?.whenIdle() ?? Promise.resolve(),
   });
+}
+
+function nativeInputSessionCallbacks(
+  state: NativeFacadeInputCallbackState,
+): Pick<
+  NativeFacadeInputCallbacks,
+  | "feedNativeInput"
+  | "pendingDeadlineNativeInput"
+  | "advanceNativeInput"
+  | "eofNativeInput"
+  | "signalNativeInput"
+  | "compositionNativeInput"
+> {
+  return {
+    feedNativeInput: (bytes) => {
+      if (state.disposed() && !state.disposing())
+        throw new Error("native facade bridge is disposed");
+      const session = state.session();
+      if (session === null)
+        throw new Error("native input arrived before the native session started");
+      return feedNativeInputOperation(nativeInputFeedState(state, session), bytes);
+    },
+    pendingDeadlineNativeInput: () => {
+      const session = state.session();
+      if (session === null)
+        throw new Error("native input deadline requested before the native session started");
+      const deadline = nativeSessionOptionalInputCapabilities(session).pendingInputDeadline;
+      if (deadline === undefined)
+        throw new Error("native session does not expose input deadline ownership");
+      return deadline.call(session);
+    },
+    advanceNativeInput: (generation) => {
+      const session = state.session();
+      if (session === null)
+        throw new Error("native input advance requested before the native session started");
+      const advance = nativeSessionOptionalInputCapabilities(session).advanceInput;
+      if (advance === undefined)
+        throw new Error("native session does not expose input deadline advance");
+      return admitNativeInput(nativeInputFeedState(state, session), () =>
+        advance.call(session, generation),
+      );
+    },
+    eofNativeInput: () => {
+      const session = state.session();
+      if (session === null)
+        throw new Error("native input arrived before the native session started");
+      const eof = nativeSessionOptionalInputCapabilities(session).eof;
+      if (eof === undefined) throw new Error("native session does not expose EOF input ownership");
+      return admitNativeInput(nativeInputFeedState(state, session), () => eof.call(session));
+    },
+    signalNativeInput: (signal) => {
+      const session = state.session();
+      if (session === null)
+        throw new Error("native input arrived before the native session started");
+      const nativeSignal = nativeSessionOptionalInputCapabilities(session).signal;
+      if (nativeSignal === undefined)
+        throw new Error("native session does not expose signal input ownership");
+      return admitNativeInput(nativeInputFeedState(state, session), () =>
+        nativeSignal.call(session, signal),
+      );
+    },
+    compositionNativeInput: (phase, preedit, cursor = 0) => {
+      const session = state.session();
+      if (session === null)
+        throw new Error("native input arrived before the native session started");
+      const composition = nativeSessionOptionalInputCapabilities(session).composition;
+      if (composition === undefined)
+        throw new Error("native session does not expose composition input ownership");
+      return admitNativeInput(nativeInputFeedState(state, session), () =>
+        composition.call(session, phase, preedit, cursor),
+      );
+    },
+  };
 }
 
 function nativeInputRouteState(
@@ -180,6 +228,35 @@ function nativeInputRouteState(
     suppressNativeResize: state.suppressNativeResize,
     setPending: state.setPending,
   };
+}
+
+function cancelDeferredRoutes(
+  state: NativeFacadeInputCallbackState,
+  error?: unknown,
+  rootEpoch?: string,
+): void {
+  const failure = error ?? new Error("native input publication was cancelled");
+  getNativeInputPublicationTransport(state.orchestrator())?.cancel(rootEpoch, (admissions) => {
+    const pending = state.pending();
+    if (pending === null) return;
+    if (
+      rootEpoch === undefined ||
+      (pending.admissionId === null
+        ? pending.admissionContext?.rootEpoch === rootEpoch
+        : admissions?.some(
+            (admission) =>
+              admission.admissionId === pending.admissionId && admission.rootEpoch === rootEpoch,
+          ))
+    )
+      rejectPendingInput(state, failure);
+  });
+}
+
+function rejectPendingInput(state: NativeFacadeInputCallbackState, error: unknown): void {
+  const pending = state.pending();
+  if (pending === null) return;
+  pending.settled = true;
+  state.rejectPending(error);
 }
 
 function nativeInputFeedState(
