@@ -98,6 +98,89 @@ async function withTimeout<Value>(operation: Promise<Value>): Promise<Value> {
   }
 }
 
+async function waitForInputListener(input: TestInput, running: Promise<unknown>): Promise<void> {
+  if (input.listenerCount("data") > 0) return;
+
+  const ready = Promise.withResolvers<void>();
+  // `newListener` fires before insertion; this continuation runs after `.on` completes.
+  const observeListener = (eventName: string | symbol): void => {
+    if (eventName !== "data") return;
+    input.removeListener("newListener", observeListener);
+    ready.resolve();
+  };
+  input.on("newListener", observeListener);
+
+  try {
+    await Promise.race([
+      ready.promise,
+      running.then(
+        () => {
+          throw new Error("run settled before its input listener attached");
+        },
+        (cause: unknown) => {
+          throw cause;
+        },
+      ),
+    ]);
+  } finally {
+    input.removeListener("newListener", observeListener);
+  }
+  expect(input.listenerCount("data")).toBe(1);
+}
+
+describe("run cancellation input readiness", () => {
+  it("waits for delayed listener registration without a deadline", async () => {
+    const input = new TestInput();
+    const registerListener = Promise.withResolvers<void>();
+    const running = (async () => {
+      await registerListener.promise;
+      input.on("data", () => undefined);
+      return "started";
+    })();
+    const readiness = waitForInputListener(input, running);
+    let readinessSettled = false;
+    void readiness.then(
+      () => (readinessSettled = true),
+      () => (readinessSettled = true),
+    );
+
+    await Promise.resolve();
+    const settledBeforeRegistration = readinessSettled;
+    registerListener.resolve();
+
+    await readiness;
+    await expect(running).resolves.toBe("started");
+    expect(settledBeforeRegistration).toBe(false);
+    expect(input.listenerCount("data")).toBe(1);
+    expect(input.listenerCount("newListener")).toBe(0);
+  });
+
+  it("fails when run resolves before listener registration", async () => {
+    const input = new TestInput();
+    const running = Promise.withResolvers<void>();
+    const readiness = waitForInputListener(input, running.promise);
+
+    running.resolve();
+
+    await expect(readiness).rejects.toThrow("run settled before its input listener attached");
+    expect(input.listenerCount("newListener")).toBe(0);
+    expect(input.listenerCount("data")).toBe(0);
+  });
+
+  it("preserves run rejection before listener registration without leaking observers", async () => {
+    const input = new TestInput();
+    const running = Promise.withResolvers<void>();
+    const failure = new Error("run failed before input listener startup");
+    const readiness = waitForInputListener(input, running.promise);
+
+    running.reject(failure);
+
+    await expect(readiness).rejects.toBe(failure);
+    expect(input.listenerCount("newListener")).toBe(0);
+    expect(input.listenerCount("data")).toBe(0);
+  });
+});
+
 describe("sytui run lifecycle cancellation", () => {
   beforeEach(() => {
     vi.stubEnv("COLORTERM", "");
@@ -142,7 +225,7 @@ describe("sytui run lifecycle cancellation", () => {
       source: staticSource(<text>ready</text>),
     });
 
-    await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 100 });
+    await waitForInputListener(input, running);
     input.emit("data", new TextEncoder().encode(sequence));
 
     await expect(running).resolves.toMatchObject({ outcome: "closed", inputEvents: 1 });
@@ -179,7 +262,7 @@ describe("sytui run lifecycle cancellation", () => {
       source: staticSource(<text>ready</text>),
     });
 
-    await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 100 });
+    await waitForInputListener(input, running);
     input.emit("data", Uint8Array.from([0x0d]));
     await handlerStarted.promise;
 
@@ -211,8 +294,10 @@ describe("sytui run lifecycle cancellation", () => {
       source: staticSource(<text>ready</text>),
     });
 
+    const starting = app.start();
     const running = app.run();
-    await vi.waitFor(() => expect(input.listenerCount("data")).toBe(1), { timeout: 100 });
+    await starting;
+    expect(input.listenerCount("data")).toBe(1);
     const dispatch = app.interaction.dispatch({
       routeGeneration: "1",
       signal: "terminate",
