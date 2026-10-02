@@ -365,11 +365,10 @@ def wait_for_phase(master, child, screen, output, trace_path, phase, item_id, pr
 
 def wait_for_process_exit(master, child, screen, output, trace_path, timeout=6):
     deadline = time.monotonic() + timeout
-    status = None
     while time.monotonic() < deadline:
         pump(master, screen, output)
-        waited, status = os.waitpid(child, os.WNOHANG)
-        if waited == child:
+        status = os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+        if status is not None and status.si_pid == child:
             events = read_json_lines(trace_path)
             restoration = next(
                 (event for event in events if event.get("kind") == "restoration"), None
@@ -441,18 +440,28 @@ def cleanup_owned_child(child, master):
         except PermissionError:
             if status is None:
                 raise
+        reaped_leader = False
         deadline = time.monotonic() + 0.5
         while time.monotonic() < deadline:
             try:
-                waited, _ = os.waitpid(child, os.WNOHANG)
+                waited, _ = os.waitpid(-child, os.WNOHANG)
             except ChildProcessError:
-                return
+                if reaped_leader:
+                    return
+                raise
             if waited == child:
-                return
+                reaped_leader = True
             time.sleep(0.01)
         raise TimeoutError("PTY child did not exit after SIGKILL")
     finally:
         os.close(master)
+
+
+def reap_owned_child(child):
+    waited, status = os.waitpid(child, os.WNOHANG)
+    if waited != child:
+        raise TimeoutError("PTY child exited before its final reap")
+    return status
 
 
 def pointer_step(master, child, screen, output, trace_path, phase, item_id, code, point, suffix):
@@ -771,12 +780,12 @@ def test_width(node, program, columns, consumer=None):
             wait_screen(master, child, screen, output, "Drag cancelled")
             send(master, b"q")
             status = wait_for_process_exit(master, child, screen, output, trace_path)
-            finished = True
-            if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+            if status.si_code != os.CLD_EXITED or status.si_status != 0:
                 raise AssertionError(f"PTY app exited unexpectedly: {status}")
             for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
                 if mode not in output:
                     raise AssertionError(f"PTY mode was not restored: {mode!r}")
+            finished = True
         except Exception:
             try:
                 print_failure_evidence(master, trace_path, output)
@@ -789,7 +798,10 @@ def test_width(node, program, columns, consumer=None):
             if not finished:
                 cleanup_owned_child(child, master)
             else:
-                os.close(master)
+                try:
+                    reap_owned_child(child)
+                finally:
+                    os.close(master)
 
         print(f"PTY drag/drop, keyboard, public resize cancel, and restoration at {columns} columns: PASS")
 
@@ -893,14 +905,14 @@ def test_physical_resize(node, program, consumer=None):
 
             send(master, b"q")
             status = wait_for_process_exit(master, child, screen, output, trace_path)
-            finished = True
-            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+            assert status.si_code == os.CLD_EXITED and status.si_status == 0, status
             assert termios.tcgetattr(master) == initial_termios
             run = next(event for event in read_json_lines(trace_path) if event.get("kind") == "run")
             assert run["outcome"] == "closed", run
             for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
                 if mode not in output:
                     raise AssertionError(f"PTY mode was not restored: {mode!r}")
+            finished = True
         except Exception:
             print(f"Action trace: {read_json_lines(trace_path)}", file=sys.stderr)
             print(f"PTY output tail: {bytes(output[-2500:])!r}", file=sys.stderr)
@@ -909,7 +921,10 @@ def test_physical_resize(node, program, consumer=None):
             if not finished:
                 cleanup_owned_child(child, master)
             else:
-                os.close(master)
+                try:
+                    reap_owned_child(child)
+                finally:
+                    os.close(master)
 
 
 def main():
@@ -928,39 +943,42 @@ def main():
 
 
 def test_child_cleanup():
-    def supervise_cleanup(child, master):
-        def force_cleanup():
+    def force_cleanup(children):
+        for child in children:
             try:
-                os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
+                status = os.waitid(os.P_PID, child, os.WEXITED | os.WNOHANG | os.WNOWAIT)
             except ChildProcessError:
-                return
-            try:
-                os.killpg(child, signal.SIGKILL)
-            except ProcessLookupError:
-                pass
-            except PermissionError:
-                pass
+                continue
+            if status is None or status.si_pid != child:
+                try:
+                    os.kill(child, signal.SIGKILL)
+                except (ProcessLookupError, PermissionError):
+                    pass
             try:
                 os.waitpid(child, 0)
             except ChildProcessError:
                 pass
 
+    def supervise_cleanup(child, master, verify, descendants=()):
+        owned_children = (child, *descendants)
+
         def timeout_cleanup(_signum, _frame):
-            force_cleanup()
+            force_cleanup(owned_children)
             raise TimeoutError("cleanup test timed out")
 
         previous_handler = signal.signal(signal.SIGALRM, timeout_cleanup)
         previous_alarm = signal.alarm(2)
         try:
             cleanup_owned_child(child, master)
+            verify()
         finally:
             signal.alarm(0)
-            force_cleanup()
+            force_cleanup(owned_children)
             signal.signal(signal.SIGALRM, previous_handler)
             if previous_alarm:
                 signal.alarm(previous_alarm)
 
-    def verify_cleanup(child, master, started, timeout):
+    def verify_cleanup(child, master, started, timeout, descendants=()):
         if timeout is not None and time.monotonic() - started > timeout:
             raise AssertionError("ignored-SIGTERM cleanup exceeded its bound")
         try:
@@ -969,18 +987,75 @@ def test_child_cleanup():
             pass
         else:
             raise AssertionError("PTY cleanup leaked its master descriptor")
-        try:
-            os.waitpid(child, os.WNOHANG)
-        except ChildProcessError:
-            pass
-        else:
+        for owned_child in (child, *descendants):
+            try:
+                os.waitid(
+                    os.P_PID,
+                    owned_child,
+                    os.WEXITED | os.WNOHANG | os.WNOWAIT,
+                )
+            except ChildProcessError:
+                continue
             raise AssertionError("PTY cleanup child was not reaped")
-        try:
-            os.killpg(child, 0)
-        except ProcessLookupError:
-            pass
-        else:
-            raise AssertionError("PTY cleanup left its process group running")
+        deadline = time.monotonic() + 0.5
+        while True:
+            try:
+                os.killpg(child, 0)
+            except ProcessLookupError:
+                return
+            except PermissionError:
+                pass
+            if time.monotonic() >= deadline:
+                raise AssertionError("PTY cleanup left its process group running")
+            time.sleep(0.01)
+
+    def spawn_restoration_failure_group():
+        master, slave = pty.openpty()
+        leader_ready_read, leader_ready_write = os.pipe()
+        descendant_ready_read, descendant_ready_write = os.pipe()
+        release_read, release_write = os.pipe()
+        child = os.fork()
+        if child == 0:
+            os.close(master)
+            os.close(slave)
+            os.close(leader_ready_read)
+            os.close(descendant_ready_read)
+            os.close(descendant_ready_write)
+            os.close(release_write)
+            os.setpgid(0, 0)
+            os.write(leader_ready_write, b"leader")
+            os.close(leader_ready_write)
+            os.read(release_read, 1)
+            os.close(release_read)
+            os._exit(0)
+        os.close(leader_ready_write)
+        os.close(release_read)
+        if os.read(leader_ready_read, 6) != b"leader":
+            raise AssertionError("PTY cleanup leader failed to start")
+        os.close(leader_ready_read)
+        descendant = os.fork()
+        if descendant == 0:
+            os.close(master)
+            os.close(slave)
+            os.close(descendant_ready_read)
+            os.close(release_write)
+            os.setpgid(0, child)
+            signal.signal(signal.SIGHUP, signal.SIG_IGN)
+            signal.signal(signal.SIGTERM, signal.SIG_IGN)
+            os.write(descendant_ready_write, b"ready")
+            os.close(descendant_ready_write)
+            while True:
+                time.sleep(1)
+        os.close(descendant_ready_write)
+        if os.read(descendant_ready_read, 5) != b"ready":
+            raise AssertionError("PTY cleanup descendant failed to start")
+        os.close(descendant_ready_read)
+        os.write(release_write, b"exit")
+        os.close(release_write)
+        os.close(slave)
+        while child_exit_status(child) is None:
+            time.sleep(0.01)
+        return child, descendant, master
 
     child, master = pty.fork()
     if child == 0:
@@ -991,16 +1066,53 @@ def test_child_cleanup():
     if not os.read(master, 64).startswith(b"ready"):
         raise AssertionError("PTY cleanup child failed to start")
     started = time.monotonic()
-    supervise_cleanup(child, master)
-    verify_cleanup(child, master, started, 1.5)
+    supervise_cleanup(child, master, lambda: verify_cleanup(child, master, started, 1.5))
 
     child, master = pty.fork()
     if child == 0:
         os._exit(0)
     while child_exit_status(child) is None:
         time.sleep(0.01)
-    supervise_cleanup(child, master)
-    verify_cleanup(child, master, time.monotonic(), None)
+    supervise_cleanup(child, master, lambda: verify_cleanup(child, master, 0, None))
+
+    child, descendant, master = spawn_restoration_failure_group()
+    with tempfile.TemporaryDirectory(prefix="sytui-cleanup-failure-") as directory:
+        trace_path = os.path.join(directory, "events.jsonl")
+        Path(trace_path).write_text(
+            json.dumps({"kind": "restoration", "equal": False}) + "\n",
+            encoding="utf-8",
+        )
+        try:
+            try:
+                wait_for_process_exit(
+                    master,
+                    child,
+                    TerminalScreen(20, 24),
+                    bytearray(),
+                    trace_path,
+                )
+            except AssertionError as error:
+                if "terminal mode restoration failed" not in str(error):
+                    raise
+            else:
+                raise AssertionError("failed restoration fixture unexpectedly passed")
+            if child_exit_status(child) is None:
+                raise AssertionError("restoration validation reaped the process-group leader")
+            descendant_status = os.waitid(
+                os.P_PID,
+                descendant,
+                os.WEXITED | os.WNOHANG | os.WNOWAIT,
+            )
+            if descendant_status is not None and descendant_status.si_pid == descendant:
+                raise AssertionError("restoration fixture descendant exited before cleanup")
+        finally:
+            started = time.monotonic()
+            supervise_cleanup(
+                child,
+                master,
+                lambda: verify_cleanup(child, master, started, 1.5, (descendant,)),
+                (descendant,),
+            )
 
 
 if __name__ == "__main__":
