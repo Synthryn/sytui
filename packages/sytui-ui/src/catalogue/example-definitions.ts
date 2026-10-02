@@ -16,7 +16,6 @@ export const APP_SHELL_DEFINITION: CatalogueDefinition = definition(
   AppShell,
   "AppShell",
   "layout",
-  "AppShell component.",
   ["columns", "rows", "navbar", "sidebar", "children"],
   layoutStates,
   [
@@ -48,7 +47,6 @@ export const PANEL_DEFINITION: CatalogueDefinition = definition(
   Panel,
   "Panel",
   "layout",
-  "Panel component.",
   ["children", "label"],
   layoutStates,
   [
@@ -76,7 +74,6 @@ export const BUTTON_DEFINITION: CatalogueDefinition = definition(
   Button,
   "Button",
   "forms",
-  "Button component.",
   ["children", "label", "disabled", "partStyles"],
   interactiveStates,
   [
@@ -113,7 +110,6 @@ export const INPUT_DEFINITION: CatalogueDefinition = definition(
   Input,
   "Input",
   "forms",
-  "Input component.",
   [
     "value",
     "placeholder",
@@ -146,6 +142,7 @@ const inputExample = [
     label="search query"
     partStyles={{ input: { className: "focus:underline" } }}
     placeholder="Search builds"
+    value="release"
   />,
 ];`,
       {
@@ -171,7 +168,6 @@ export const COMPOSER_DEFINITION: CatalogueDefinition = definition(
   Composer,
   "Composer",
   "forms",
-  "Composer component.",
   composerProps,
   interactiveStates,
   [
@@ -190,6 +186,7 @@ const composerExample = [
     partStyles={{ editor: { className: "focus:underline" } }}
     placeholder="Ask about this build"
     submitCommandId="message.send"
+    value="Review the latest build"
   />,
 ];`,
       {
@@ -218,7 +215,6 @@ export const DIALOG_DEFINITION: CatalogueDefinition = definition(
   dialogImplementation,
   "Dialog",
   "overlays",
-  "Dialog component.",
   [
     "children",
     "open",

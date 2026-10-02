@@ -42,6 +42,7 @@ import {
   mergeNativeInputResults,
   nativeEventsReceipt,
 } from "./host-node-read-receipts.ts";
+import { inputArrivalRanges } from "./stdio-utils.ts";
 
 type ReadRace =
   | Readonly<{ readonly kind: "closed" }>
@@ -210,17 +211,23 @@ export class NodeHostReader {
       try {
         deadline = this.createInputDeadline(deadlineAtMs, this.#readClock());
       } catch (cause: unknown) {
-        this.rememberHandleRead(
-          context.operation,
-          context.nativeInputIngress,
-          context.nativeInputIngressEpoch,
-          context.nativeInputIngressToken,
+        this.#pendingHandleRead = context;
+        return unavailableReceipt(
+          toHostError("schedule parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
         );
-        return unavailableReceipt(toHostError("schedule parser deadline", cause));
       }
     }
-    const observed = await this.awaitHandleRead(context.operation, deadline);
-    deadline?.cancel();
+    let observed: ReadRace;
+    try {
+      observed = await this.awaitHandleRead(context.operation, deadline);
+    } catch (cause: unknown) {
+      this.#pendingHandleRead = context;
+      return unavailableReceipt(
+        toHostError("await parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE"),
+      );
+    } finally {
+      deadline?.cancel();
+    }
     return this.consumeHandleRead(context, observed, deadlineAtMs);
   }
 
@@ -295,17 +302,15 @@ export class NodeHostReader {
     deadlineAtMs: number | null,
   ): Promise<NodeHostReadReceipt> {
     if (observed.kind === "deadline") {
-      this.rememberHandleRead(
-        context.operation,
-        context.nativeInputIngress,
-        context.nativeInputIngressEpoch,
-        context.nativeInputIngressToken,
-      );
+      this.#pendingHandleRead = context;
       if (this.handleReadFenceChanged(context)) {
         return this.inactiveHandleRead(context);
       }
+      const deadlineError = this.inputDeadlineError(deadlineAtMs);
+      if (deadlineError !== null) return unavailableReceipt(deadlineError);
+      const now = deadlineAtMs === null ? this.#readClock() : deadlineAtMs;
       try {
-        const timestamp = deadlineAtMs ?? this.#readClock();
+        const timestamp = deadlineAtMs ?? now;
         const nativeInputIngress = context.nativeInputIngress;
         if (nativeInputIngress === null)
           return eventsReceipt(this.#session.advanceInput(timestamp));
@@ -375,12 +380,12 @@ export class NodeHostReader {
       if (result.outcome === "input") {
         this.enqueueInput(result.input);
       } else {
-        this.rememberHandleRead(
-          Promise.resolve(observed.result),
-          context.nativeInputIngress,
-          context.nativeInputIngressEpoch,
-          context.nativeInputIngressToken,
-        );
+        this.#pendingHandleRead = {
+          operation: Promise.resolve(observed.result),
+          nativeInputIngress: context.nativeInputIngress,
+          nativeInputIngressEpoch: context.nativeInputIngressEpoch,
+          nativeInputIngressToken: context.nativeInputIngressToken,
+        };
       }
       return unavailableReceipt(toHostError("read terminal input", cause));
     }
@@ -397,18 +402,19 @@ export class NodeHostReader {
     }
   }
 
-  private rememberHandleRead(
-    operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>,
-    nativeInputIngress: NodeTerminalNativeInputIngress | null,
-    nativeInputIngressEpoch: number,
-    nativeInputIngressToken: object | null,
-  ): void {
-    this.#pendingHandleRead = {
-      operation,
-      nativeInputIngress,
-      nativeInputIngressEpoch,
-      nativeInputIngressToken,
-    };
+  private inputDeadlineError(deadlineAtMs: number | null): NodeTerminalHostError | null {
+    if (deadlineAtMs === null) return null;
+    try {
+      if (this.#readClock() >= deadlineAtMs) return null;
+    } catch (cause: unknown) {
+      return toHostError("verify parser deadline", cause, "SYTUI_HOST_TEARDOWN_FAILURE");
+    }
+    return new NodeTerminalHostError(
+      "SYTUI_HOST_TEARDOWN_FAILURE",
+      "a parser deadline timer that expires no earlier than its deadline",
+      "the parser deadline timer expired early",
+      "repair or replace the injected teardown scheduler",
+    );
   }
 
   private nativeInputFenceChanged(
@@ -457,6 +463,8 @@ export class NodeHostReader {
         const canContinue = (): boolean =>
           this.canContinueNativeInput(nativeInputIngress, ingressEpoch, ingressToken);
         if (!canContinue()) return this.inactiveInputReceipt();
+        const arrivalRanges =
+          result.input instanceof Uint8Array ? inputArrivalRanges(result.input) : undefined;
         const prepared = this.prepareNativeInput(result.input);
         try {
           const expired = nativeInputDeadlineExpired(
@@ -475,7 +483,7 @@ export class NodeHostReader {
             : undefined;
           if (!canContinue()) return this.inactiveInputReceipt();
           const nativeResult = await this.trackNativeInputAdmission(() =>
-            nativeInputIngress.feedInput(prepared.input),
+            nativeInputIngress.feedInput(prepared.input, arrivalRanges),
           );
           if (!canContinue()) return this.inactiveInputReceipt();
           refreshNativeInputDeadline(
@@ -629,15 +637,7 @@ export class NodeHostReader {
 
   private createInputDeadline(deadlineAtMs: number, now: number): InputDeadlineTimer {
     const timeoutMs = Math.max(0, deadlineAtMs - now);
-    let timer: NodeHostTeardownTimer;
-    try {
-      timer = requireTeardownTimer(this.#scheduler.schedule(timeoutMs));
-    } catch {
-      return Object.freeze({
-        expired: Promise.resolve(),
-        cancel: () => undefined,
-      });
-    }
+    const timer: NodeHostTeardownTimer = requireTeardownTimer(this.#scheduler.schedule(timeoutMs));
     return Object.freeze({
       expired: timer.expired,
       cancel: () => {

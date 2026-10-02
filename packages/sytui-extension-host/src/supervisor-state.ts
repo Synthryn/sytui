@@ -16,7 +16,7 @@ const COMPONENT_RUNNER_HANDLE_TOKEN = {};
 export interface ComponentSupervisor {
   readonly snapshot: ComponentSupervisorSnapshot;
   start(): Promise<ComponentHostResult<ComponentStartReceipt>>;
-  dispatch(value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>>;
+  dispatch(value: string): Promise<ComponentHostResult<ComponentTurnReceipt>>;
   completeTask(value: unknown): ComponentHostResult<ComponentTaskReceipt>;
   cancelTask(value: unknown): ComponentHostResult<ComponentTaskReceipt>;
   restart(): Promise<ComponentHostResult<ComponentRestartReceipt>>;

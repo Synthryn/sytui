@@ -58,8 +58,9 @@ pub use pixel_surface::{
 #[cfg(all(feature = "napi", target_os = "linux"))]
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::{
-    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,
-    NativeSession,
+    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
+    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
+    NativeSession, NativeVectorGraphicsEvidence,
 };
 #[cfg(feature = "standalone")]
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
@@ -75,6 +76,7 @@ pub use style_registry::{
     NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
     NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
 };
+pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]
 pub(crate) use terminal::{OutputDelayHook, RestorationHook};
 
@@ -85,3 +87,6 @@ pub use types::*;
 #[cfg(all(test, feature = "napi"))]
 #[path = "lib/tests/mod.rs"]
 mod tests;
+
+#[cfg(all(test, feature = "napi"))]
+pub(crate) use tests::support::TestValueExt;

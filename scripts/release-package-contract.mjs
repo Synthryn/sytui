@@ -20,21 +20,22 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   build: "node scripts/build-packages.mjs",
   "build:typescript": "node scripts/build-typescript-packages.mjs",
   typecheck: "tsc -p tsconfig.json --noEmit",
-  test: "vitest run --passWithNoTests --config vitest.config.ts && npm run test:release && npm run test --workspaces --if-present",
+  test: "npm run test:release && node --test scripts/dense-community-fixture.test.mjs && npm run test --workspaces --if-present",
+  "test:prepared": "node scripts/run-prepared-package-tests.mjs --root",
   "catalogue:check":
     "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && npm run catalogue:test",
   "python:style-schema:check": "node scripts/generate-python-style-schema.mjs --check",
   "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
   "test:release":
-    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/tailwind-compat.test.mjs scripts/tailwind-compatibility-contract.test.mjs scripts/tailwind-property-order.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/packaged-closure.test.mjs scripts/clean.test.mjs scripts/local-package-bundle.test.mjs scripts/check-rust.test.mjs",
+    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/tailwind-compat.test.mjs scripts/tailwind-compatibility-contract.test.mjs scripts/tailwind-property-order.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/prepared-output.test.mjs scripts/packaged-closure.test.mjs scripts/clean.test.mjs scripts/local-package-bundle.test.mjs scripts/checkout-bootstrap.test.mjs scripts/check-rust.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspaces --if-present",
   "check:rust": "node scripts/check-rust.mjs",
   "check:removal": "node scripts/check-removal.mjs",
   check:
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   "@sytui/controllers": Object.freeze({
@@ -48,7 +49,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --deny-warnings src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "npm run build && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/retained-host-removal.test.mjs",
+    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/retained-host-removal.test.mjs",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
   "@sytui/extension-host": Object.freeze({
@@ -70,7 +71,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     "build:typescript": "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --deny-warnings src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "vitest run --config vitest.config.ts && node --test test/public-import.test.mjs",
+    test: "vitest run --config vitest.config.ts && node --test test/native-import-cycle.test.mjs test/public-import.test.mjs",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
   "@sytui/jsx": Object.freeze({
@@ -106,7 +107,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --deny-warnings src test",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "npm run build && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/public-callable-types.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs test/selective-entrypoints.test.mjs",
+    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test test/public-import.test.mjs test/public-callable-types.test.mjs test/product-docs.test.mjs test/question-queue-public-import.test.mjs test/selective-entrypoints.test.mjs",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
   sytui: Object.freeze({
@@ -114,7 +115,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "npm run build && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
+    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
   }),
 });

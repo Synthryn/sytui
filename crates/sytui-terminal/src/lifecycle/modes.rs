@@ -143,10 +143,14 @@ where
             screen_geometry,
             state: LifecycleState::Active,
             intent,
+            physical_mode_session: true,
+            mouse_tracking: false,
+            sgr_mouse: false,
             control_retry: 0,
             output: OutputState::default(),
             output_fenced: false,
             suspend_snapshot: None,
+            restore_on_drop: true,
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
@@ -249,10 +253,14 @@ where
             screen_geometry,
             state: LifecycleState::Active,
             intent: RestoreIntent::default(),
+            physical_mode_session: false,
+            mouse_tracking: false,
+            sgr_mouse: false,
             control_retry: 0,
             output: OutputState::default(),
             output_fenced: false,
             suspend_snapshot: None,
+            restore_on_drop: true,
             probes,
             probe_input: VecDeque::new(),
             probe_input_bytes: 0,
@@ -271,7 +279,7 @@ where
         self.state == LifecycleState::Active
     }
 
-    /// Returns the modes this session still owns and must restore.
+    /// Returns raw, screen, output, and cursor modes represented in the restore view.
     #[must_use]
     pub const fn restore_intent(&self) -> RestoreIntent {
         self.pending_restore_intent()
@@ -632,6 +640,16 @@ where
         }
         if snapshot.intent.cursor_hidden {
             if let Err(error) = self.set_cursor_visible(false) {
+                return self.rollback_reacquire(
+                    error,
+                    raw_attempted,
+                    raw_acquired,
+                    alternate_attempted,
+                );
+            }
+        }
+        if snapshot.mouse_tracking || snapshot.sgr_mouse {
+            if let Err(error) = self.set_mouse_modes(snapshot.mouse_tracking, snapshot.sgr_mouse) {
                 return self.rollback_reacquire(
                     error,
                     raw_attempted,

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DataGridColumnHeader component.
+Label one data-grid column and expose its resize handle when the layout allows it.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -15,14 +15,18 @@ DataGridColumnHeader component.
 
 ## Props
 
-- `column`
-- `viewportColumns`
-- `compact`
-- `disabled`
-- `focusable`
-- `resizeCommandId`
-- `resizeStep`
-- `label`
+| Prop              | Type                                                   | Required | Default                     |
+| ----------------- | ------------------------------------------------------ | -------- | --------------------------- |
+| `column`          | `DataGridColumnLayout &#124; DataGridColumnDefinition` | Yes      | `Not documented`            |
+| `viewportColumns` | `number`                                               | No       | `Not documented`            |
+| `compact`         | `boolean`                                              | No       | `Not documented`            |
+| `disabled`        | `boolean`                                              | No       | `false`                     |
+| `focusable`       | `boolean`                                              | No       | `false`                     |
+| `resizeCommandId` | `string`                                               | No       | `"data-grid.column.resize"` |
+| `resizeStep`      | `number`                                               | No       | `1`                         |
+| `label`           | `string`                                               | No       | `Not documented`            |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -70,18 +74,4 @@ DataGridColumnHeader component.
   column={{ id: "name", label: "Name", width: "content", resizable: true }}
   viewportColumns={80}
 />
-```
-
-Props:
-
-```json
-{
-  "column": {
-    "id": "name",
-    "label": "Name",
-    "width": "content",
-    "resizable": true
-  },
-  "viewportColumns": 80
-}
 ```

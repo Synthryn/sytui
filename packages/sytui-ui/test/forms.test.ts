@@ -9,9 +9,10 @@ import {
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
+import { TextInputController } from "@sytui/controllers";
+import { inputControllerMetadataFor, type UIElement } from "@sytui/jsx";
 import { createActionRegistry, Input, Stack, Text } from "../src/index.ts";
 import { Form, FormField } from "../src/forms.ts";
-import { type UIElement } from "@sytui/jsx";
 
 const VIEWPORTS = [20, 40, 80, 120] as const;
 
@@ -37,6 +38,18 @@ function stringId(element: UIElement): string {
 }
 
 describe("@sytui/ui forms", () => {
+  it("retains input controller metadata through FormField control clones", () => {
+    const controller = new TextInputController();
+    const input = Input({ label: "Name", controller });
+    const field = FormField({ label: "Name", children: input });
+    const enhancedInput = childAt(field, 1);
+
+    expect(enhancedInput.kind).toBe("input");
+    expect(enhancedInput).not.toBe(input);
+    expect(inputControllerMetadataFor(input)?.controller).toBe(controller);
+    expect(inputControllerMetadataFor(enhancedInput)?.controller).toBe(controller);
+  });
+
   it("keeps labels, help, errors, and disabled state semantic", () => {
     const field = FormField({
       label: "Email",

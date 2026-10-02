@@ -1,4 +1,11 @@
-import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
+import {
+  freezeNativeArtifactValue,
+  type NativeArtifactIdentity,
+} from "./native-artifact-identity.ts";
+import { bindingCandidate } from "./native-session-adapter.ts";
+import { sealedExecutableFactory } from "./native-sealed-executable.ts";
+import { styleBundleValidator } from "./native-style-bundle.ts";
+import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
 import {
   bindNativeCustomSurfaceSession,
   nativeCustomSurfaceSession,
@@ -19,12 +26,12 @@ import {
   nativePixelSurfaceAdapter,
   recoverNativePixelSurfaceSession,
 } from "./native-pixel-surface-private.ts";
+import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {
   nativeSessionHandle,
-  NativeLoaderError,
   registerLoadedNativeSession,
-  type NativeSessionHandle,
-} from "./native.ts";
+} from "./native-session-runtime-private.ts";
+import type { NativeSessionHandle } from "./native-public-types.ts";
 import type {
   NativeStyleRegistryHandle,
   NativeStyleRegistryRegistrationInput,
@@ -33,8 +40,12 @@ import {
   isNativeMotionAuthoring,
   type NativeMotionAuthoringHandle,
 } from "./native-motion-private.ts";
-import { loadedNativeRetirement } from "./native-retirement.ts";
-import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
+import { loadedNativeEntryRemoval, loadedNativeRetirement } from "./native-retirement.ts";
+import type {
+  NativeEntryRemovalRequest,
+  NativeRetirementRequest,
+  NativeRetirementResult,
+} from "./native-retirement-types.ts";
 import { loadedNativeCleanupJournal } from "./native-cleanup-journal.ts";
 import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
 type NativeSessionConstructor = new () => unknown;
@@ -197,6 +208,10 @@ export function loadedNativeSession(
     declare readonly pendingOutput: NativeSessionHandle["pendingOutput"];
     declare readonly lastFrameRevision: NativeSessionHandle["lastFrameRevision"];
     declare readonly terminalObservation?: NativeSessionHandle["terminalObservation"];
+    declare readonly bindHostRouteWitness?: NativeSessionHandle["bindHostRouteWitness"];
+    declare readonly nativeVectorGraphicsEvidence?: NativeSessionHandle["nativeVectorGraphicsEvidence"];
+    declare readonly setMouseModeLease?: NativeSessionHandle["setMouseModeLease"];
+    declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
     declare readonly wakeCount: NativeSessionHandle["wakeCount"];
@@ -376,6 +391,17 @@ export function loadedNativeRetirementBinding(
     : { retireEntry: loadedNativeRetirement(nativeRetireEntry, artifactPath) };
 }
 
+export function loadedNativeEntryRemovalBinding(
+  nativeRemoveEntry: ((...args: readonly unknown[]) => unknown) | undefined,
+  artifactPath: string,
+): {
+  readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
+} {
+  return nativeRemoveEntry === undefined
+    ? {}
+    : { removeEntry: loadedNativeEntryRemoval(nativeRemoveEntry, artifactPath) };
+}
+
 export function loadedNativeCleanupJournalBinding(
   NativeTransaction: (new () => unknown) | undefined,
   artifactPath: string,
@@ -449,4 +475,78 @@ function nativeCustomPaintMethod(value: object, key: string): unknown {
     current = Reflect.getPrototypeOf(current);
   }
   return undefined;
+}
+
+export function asNativeBinding(
+  value: unknown,
+  artifactPath: string,
+  artifactIdentity?: NativeArtifactIdentity,
+): NativeBinding {
+  const candidate = bindingCandidate(value);
+  if (candidate === null) {
+    throw new NativeLoaderError(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "the artifact did not expose create and NativeSession Node-API exports",
+      artifactPath,
+    );
+  }
+  const create = candidate.create;
+  const nativeSessionConstructor = candidate.NativeSession;
+  const nativeCustomPaintRegistryConstructor =
+    candidate.NativeCustomPaintRegistry ?? candidate.CustomPaintRegistry;
+  const nativeMotionAuthoringConstructor =
+    candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
+  const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
+  let binding: NativeBinding | undefined;
+  const receiverGuard: NativeSessionReceiverGuard = (receiver: unknown): void => {
+    if (receiver !== binding) {
+      throw new TypeError("native binding method called with an invalid receiver");
+    }
+  };
+  const createdBinding: NativeBinding = {
+    NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
+    ...(typeof nativeCustomPaintRegistryConstructor === "function"
+      ? {
+          NativeCustomPaintRegistry: loadedNativeCustomPaintRegistry(
+            nativeCustomPaintRegistryConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
+    ...loadedNativeStyleRegistryBinding(
+      candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
+      artifactPath,
+    ),
+    ...(typeof nativeMotionAuthoringConstructor === "function"
+      ? {
+          NativeMotionAuthoring: loadedNativeMotionAuthoring(
+            nativeMotionAuthoringConstructor,
+            artifactPath,
+          ),
+        }
+      : {}),
+    ...loadedNativeRetirementBinding(
+      typeof nativeRetireEntry === "function" ? nativeRetireEntry : undefined,
+      artifactPath,
+    ),
+    ...loadedNativeCleanupJournalBinding(
+      typeof candidate.NativeCleanupJournalTransaction === "function"
+        ? candidate.NativeCleanupJournalTransaction
+        : undefined,
+      artifactPath,
+    ),
+    create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
+      receiverGuard(this);
+      return nativeSessionHandle(
+        create.call(null, options),
+        artifactPath,
+        artifactIdentity,
+        options?.headless,
+      );
+    },
+    ...styleBundleValidator(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
+    ...sealedExecutableFactory(candidate, artifactPath, receiverGuard, invalidNativeArtifact),
+  };
+  binding = freezeNativeArtifactValue(createdBinding, artifactIdentity, receiverGuard);
+  return binding;
 }

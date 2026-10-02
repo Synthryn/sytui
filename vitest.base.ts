@@ -39,6 +39,9 @@ const packagePaths = {
   facadeUi: fileURLToPath(new URL("./packages/sytui/src/ui.ts", import.meta.url)),
   spec: fileURLToPath(new URL("./packages/sytui-spec/src/index.ts", import.meta.url)),
   core: fileURLToPath(new URL("./packages/sytui-core/src/index.ts", import.meta.url)),
+  coreNativeBackgroundTrace: fileURLToPath(
+    new URL("./packages/sytui-core/src/native-background-trace-private.ts", import.meta.url),
+  ),
   controllers: fileURLToPath(new URL("./packages/sytui-controllers/src/index.ts", import.meta.url)),
   jsx: fileURLToPath(new URL("./packages/sytui-jsx/src/index.ts", import.meta.url)),
   primitives: fileURLToPath(new URL("./packages/sytui-primitives/src/index.ts", import.meta.url)),
@@ -58,6 +61,10 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^sytui$/u, replacement: packagePaths.facade },
     { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
     { find: /^@sytui\/spec$/u, replacement: packagePaths.spec },
+    {
+      find: /^@sytui\/core\/_private\/native-background-trace$/u,
+      replacement: packagePaths.coreNativeBackgroundTrace,
+    },
     { find: /^@sytui\/core$/u, replacement: packagePaths.core },
     { find: /^@sytui\/controllers$/u, replacement: packagePaths.controllers },
     { find: /^@sytui\/jsx$/u, replacement: packagePaths.jsx },

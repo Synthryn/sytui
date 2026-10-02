@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StructuredToolParts component.
+Follow the named parts of a structured tool call as they stream into view.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,9 +15,19 @@ StructuredToolParts component.
 
 ## Props
 
-- `parts`
-- `entries`
-- `followTail`
+| Prop              | Type                            | Required | Default           |
+| ----------------- | ------------------------------- | -------- | ----------------- |
+| `controller`      | `StructuredToolPartController`  | No       | `Not documented`  |
+| `parts`           | `readonly StructuredToolPart[]` | No       | `Not documented`  |
+| `entries`         | `readonly AgentStreamEntry[]`   | No       | `Not documented`  |
+| `label`           | `string`                        | No       | `"tool parts"`    |
+| `maxMaterialized` | `number`                        | No       | `128`             |
+| `offset`          | `number`                        | No       | `0`               |
+| `followTail`      | `boolean`                       | No       | `true`            |
+| `emptyLabel`      | `string`                        | No       | `"no tool parts"` |
+| `columns`         | `number`                        | No       | `Not documented`  |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +66,4 @@ StructuredToolParts component.
 
 ```tsx
 <StructuredToolParts />
-```
-
-Props:
-
-```json
-{}
 ```

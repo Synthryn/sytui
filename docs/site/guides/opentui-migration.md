@@ -7,10 +7,12 @@ facade owns terminal interaction and lifecycle, and the catalogue defines
 component behavior.
 
 Use this matrix to choose the new boundary before translating individual
-components. OpenTUI details below follow its current [OpenTUI quickstart],
+components. Existing OpenTUI mappings follow its current [OpenTUI quickstart],
 [renderables], [layout], [React bindings], [OpenTUI lifecycle], [keyboard input],
-and [colors] documentation. Recheck those references when upgrading OpenTUI;
-its component inventory and package support can change.
+and [colors] documentation. The media and terminal-feature mappings also follow
+the official [OpenTUI image], [OpenTUI embedded terminal], and [OpenTUI
+notifications] docs. Recheck those references when upgrading OpenTUI; its
+component inventory and package support can change.
 
 ## Migration matrix
 
@@ -39,6 +41,106 @@ SyTUI details.
 | `SelectRenderable` / `TabSelectRenderable`                 | `List`, `Combobox`, `RadioGroup`, or `Tabs`                | Choose by whether the user is choosing, filtering, or switching a view. These are not interchangeable aliases.                     |
 | `ScrollBoxRenderable`                                      | `ScrollArea` or a component with its own scroll controller | Preserve scroll ownership, keyboard behavior, and viewport bounds. `overflow: scroll` alone is not a scroll model.                 |
 | `MarkdownRenderable` / `CodeRenderable` / `DiffRenderable` | `Markdown`, `CodeBlock`, or `Diff`                         | Confirm syntax, wrapping, selection, and output fallback against the local catalogue before porting options.                       |
+
+### Rich media and terminal features
+
+- **Images:** OpenTUI's Core `ImageRenderable` and React/Solid `<image>` render image
+  data using Kitty, Sixel, or Unicode blocks. In SyTUI, use [`Image`](../reference/components/image.md)
+  (also exported as [`Media`](../reference/components/media.md)) with a
+  host-provided `MediaCapabilities` and a matching active `MediaLease`.
+  Preserve meaningful `alt` text and explicit cell `bounds`; without the
+  admitted capability and lease, SyTUI renders sanitized `alt` text. This does
+  not claim OpenTUI protocol or transport parity.
+- **Embedded terminal:** OpenTUI's [`EmbeddedTerminalRenderable`][OpenTUI embedded terminal] parses child VT output into a terminal screen in the render
+  tree; it is not a process or PTY and is unavailable in OpenTUI React/Solid.
+  SyTUI has no public embedded-terminal equivalent; keep this feature
+  intentionally deferred under `SYTUI-1535` rather than claiming terminal-session
+  parity.
+- **Desktop notifications:** OpenTUI's [`notification API`][OpenTUI notifications] uses `renderer.triggerNotification(message, title?)` to send a
+  terminal-mediated OSC request; the terminal decides whether a desktop
+  notification appears. SyTUI has no terminal desktop-notification API.
+  [`Toast`](../reference/components/toast.md) and
+  [`ToastStack`](../reference/components/toast-stack.md) are in-terminal UI
+  surfaces, not desktop notifications.
+
+### Host-owned Media handoff
+
+SyTUI does not discover graphics support, decode images, or emit a terminal
+image protocol. Bind a fresh route snapshot from the host that owns the active
+terminal session. This application-owned adapter supplies the current
+capabilities, a decimal session generation, and the host lease callback:
+
+```ts
+import {
+  createMediaCapabilityHandoff,
+  createMediaSource,
+  Media,
+  type MediaCapabilities,
+  type MediaHostLease,
+  type MediaRequest,
+} from "sytui/ui";
+
+type TerminalMediaRoute = {
+  readonly generation: string;
+  readonly capabilities: MediaCapabilities;
+  acquire(request: MediaRequest): MediaHostLease | null;
+};
+
+export function createBuildPreview(route: TerminalMediaRoute, pngBase64: string) {
+  const source = createMediaSource({ mimeType: "image/png", data: pngBase64 });
+  const bounds = { columns: 14, rows: 5 };
+  const cancellation = new AbortController();
+  const handoff = createMediaCapabilityHandoff({
+    capabilities: route.capabilities,
+    acquire: (request) => route.acquire(request),
+  });
+  const lease = handoff.acquire(source, bounds, route.generation, cancellation.signal);
+  const view = Media({
+    alt: "Build preview",
+    bounds,
+    capabilities: handoff.capabilities,
+    columns: 20,
+    fallback: "No preview",
+    generation: route.generation,
+    ...(lease === null ? {} : { lease }),
+    source,
+  });
+
+  return {
+    view,
+    cancel(): void {
+      cancellation.abort();
+    },
+    release(): void {
+      lease?.release();
+    },
+    dispose(): void {
+      handoff.dispose();
+    },
+  };
+}
+```
+
+`TerminalMediaRoute` is the application's adapter, not a SyTUI host API. Its
+capability snapshot and `acquire` callback must belong to the same active
+output route; use the current decimal session generation (for example, `"7"`)
+for both acquisition and rendering. It must be `"0"` or 1-20 digits without a
+leading zero. The host callback owns decoding and protocol output, must honor
+`request.signal` and `request.limits`, and returns a releaseable surface lease
+only when that output route supports `request.protocol`; otherwise return
+`null`. Pass the full image's standard base64 payload as `pngBase64`. A changed
+source, bounds, or session needs a new lease.
+
+For SSH, tmux without graphics passthrough, or any route without confirmed
+graphics support, report `{ images: false, profile: "cell" }`. The handoff then
+does not call `acquire`, and `Media` renders its bounded `fallback` text (the
+`alt` text by default). Do not infer graphics support from `TERM` or a terminal
+name. With no source or matching lease the cell fallback remains visible;
+`loading` and `error`/`errorLabel` select the loading and failure placeholders.
+Call `cancel()` to abort host work, `release()` after removing that surface, or
+`dispose()` when its owner closes. Disposal may throw `MediaCleanupError` with
+unresolved leases in its receipt; retain the returned preview and retry
+`dispose()` if the host can recover.
 
 These are candidate concepts, not drop-in replacements. The generated
 [`sytui/ui` catalogue] is authoritative for the current names and contracts;
@@ -176,6 +278,9 @@ flow documented in [lifecycle].
 [OpenTUI lifecycle]: https://opentui.com/docs/core-concepts/lifecycle/
 [keyboard input]: https://opentui.com/docs/core-concepts/keyboard/
 [colors]: https://opentui.com/docs/core-concepts/colors/
+[OpenTUI image]: https://opentui.com/docs/components/image/
+[OpenTUI embedded terminal]: https://opentui.com/docs/components/embedded-terminal/
+[OpenTUI notifications]: https://opentui.com/docs/core-concepts/notifications/
 [`sytui/ui` catalogue]: ../reference/ui.md
 [terminal model]: ../concepts/terminal-model.md
 [common workflows]: common-workflows.md

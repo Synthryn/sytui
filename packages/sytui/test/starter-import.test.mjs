@@ -16,6 +16,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import test, { after } from "node:test";
+import { assertPreparedOutputs, PREPARED_OUTPUTS_ENV } from "../../../scripts/prepared-output.mjs";
 
 const execFileAsync = promisify(execFile);
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
@@ -67,6 +68,25 @@ const setupDiagnostics = Object.freeze({
 await runPackedPhase(setupDiagnostics, "package build setup", () =>
   buildLocalRuntimePackagesOnce(setupDiagnostics),
 );
+
+function assertStarterRenderAtColumns(facade, app, columns) {
+  const viewport = { columns, rows: 24 };
+  const rootElement = app.source.render(app.source.getSnapshot(), { viewport });
+  assert.equal(rootElement.kind, "view");
+  const output = facade.createSytuiRenderRoot({ theme: app.STARTER_THEME })(rootElement, {
+    events: [],
+    interaction: { focusedNodeId: null, terminalFocused: true, viewport },
+    previousFrame: null,
+    reason: "initial",
+  });
+  assert.equal(output.nativeOnly, true);
+  assert.ok(output.scene);
+  const foregrounds = output.scene.nodes.map((node) => node.style.paint.foreground);
+  assert.ok(
+    foregrounds.includes("truecolor:56d6c9"),
+    `generated theme did not apply its brand color: ${foregrounds.join(", ")}`,
+  );
+}
 
 async function runWithEof(command, arguments_, options) {
   const child = spawn(command, arguments_, {
@@ -271,11 +291,10 @@ test("generated app builds and imports in a clean temporary directory", async ()
       },
     );
     const app = await import(pathToFileURL(join(destination, "dist", "app.js")).href);
+    const facade = await import("sytui");
     assert.equal(typeof app.source.render, "function");
-    const rootElement = app.source.render(app.source.getSnapshot(), {
-      viewport: { columns: 20, rows: 8 },
-    });
-    assert.equal(rootElement.kind, "view");
+    assertStarterRenderAtColumns(facade, app, 20);
+    assertStarterRenderAtColumns(facade, app, 120);
   } finally {
     await rm(root, { force: true, recursive: true });
   }
@@ -563,6 +582,11 @@ function commandAvailable(command) {
 }
 
 async function buildLocalRuntimePackages(context) {
+  if (process.env[PREPARED_OUTPUTS_ENV] === "1") {
+    assertPreparedOutputs(repositoryRoot);
+    context.diagnostic("using verified root package outputs");
+    return;
+  }
   for (const packageDirectory of localRuntimePackages) {
     await runPackedPhase(context, `package build ${packageDirectory}`, () =>
       execFileAsync(

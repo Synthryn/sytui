@@ -1,6 +1,6 @@
 use super::{
-    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, NodeId, NodeKind,
-    RetainedNode,
+    BTreeSet, Engine, EngineError, EngineResult, EngineState, HostHandle, LayoutScrollIntent,
+    NodeId, NodeKind, NodeSnapshotRef, RetainedNode,
 };
 
 impl Engine {
@@ -11,6 +11,48 @@ impl Engine {
             .iter()
             .filter_map(|id| self.state.nodes.get(id).map(|node| node.handle))
             .collect()
+    }
+
+    /// Visits nodes reachable from retained roots in deterministic preorder.
+    ///
+    /// The visitor borrows node text, properties, and class source directly
+    /// from the retained tree. Returning `false` stops traversal and makes the
+    /// method return `false`; `true` means every retained scene node was visited.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if retained tree structure references a missing node.
+    pub fn visit_scene<'a>(
+        &'a self,
+        mut visitor: impl FnMut(NodeSnapshotRef<'a>) -> bool,
+    ) -> EngineResult<bool> {
+        for root in &self.state.roots {
+            if !self.visit_scene_node(*root, &mut visitor)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
+    }
+
+    fn visit_scene_node<'a>(
+        &'a self,
+        id: NodeId,
+        visitor: &mut impl FnMut(NodeSnapshotRef<'a>) -> bool,
+    ) -> EngineResult<bool> {
+        let node = self
+            .state
+            .nodes
+            .get(&id)
+            .ok_or_else(|| EngineError::internal("retained scene node disappeared"))?;
+        if !visitor(NodeSnapshotRef::from_retained(node)) {
+            return Ok(false);
+        }
+        for child in &node.children {
+            if !self.visit_scene_node(*child, visitor)? {
+                return Ok(false);
+            }
+        }
+        Ok(true)
     }
 }
 
@@ -231,6 +273,8 @@ impl EngineState {
                 .nodes
                 .remove(child)
                 .ok_or_else(|| EngineError::internal("retained subtree node disappeared"))?;
+            self.pending_scroll_intents
+                .remove(&LayoutScrollIntent::new(child.get(), node.handle.generation().get()));
             self.handles
                 .as_mut()
                 .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
@@ -429,5 +473,92 @@ impl EngineState {
             self.walk_reachable(*child, reachable)?;
         }
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, MAX_TEXT_BYTES, Mutation, MutationBatch,
+        NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
+    };
+
+    fn handle(node: u64) -> HostHandle {
+        HostHandle::new(
+            SessionId::new(1).expect("session"),
+            NodeId::new(node).expect("node"),
+            NodeGeneration::new(1).expect("generation"),
+        )
+    }
+
+    fn text(value: &str) -> BoundedText {
+        BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text")
+    }
+
+    #[test]
+    fn scene_visitor_reuses_retained_payload_allocations() {
+        let root = handle(1);
+        let child = handle(2);
+        let mut engine = Engine::new();
+        let batch = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: root },
+                Mutation::CreateText { handle: child, parent: root, text: text("content") },
+                Mutation::SetProperty {
+                    handle: child,
+                    name: text("semanticName"),
+                    value: PropertyValue::Text(text("label")),
+                },
+                Mutation::SetStyleClasses { handle: child, source: text("p-1") },
+                Mutation::Append { parent: root, child },
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("batch");
+        engine.apply_batch(&batch).expect("scene applies");
+
+        let mut found = false;
+        assert!(
+            engine
+                .visit_scene(|node| {
+                    if node.handle() != child {
+                        return true;
+                    }
+                    found = true;
+                    let text_pointer = node.text().expect("text").as_ptr();
+                    let property_pointer = match node.properties().get("semanticName") {
+                        Some(PropertyValue::Text(value)) => value.as_str().as_ptr(),
+                        _ => panic!("semantic name is retained"),
+                    };
+                    let classes_pointer = node.class_source().as_ptr();
+                    let mut nested_found = false;
+                    assert!(
+                        !engine
+                            .visit_scene(|nested| {
+                                if nested.handle() != child {
+                                    return true;
+                                }
+                                nested_found = true;
+                                assert_eq!(nested.text().expect("text").as_ptr(), text_pointer);
+                                let nested_property_pointer =
+                                    match nested.properties().get("semanticName") {
+                                        Some(PropertyValue::Text(value)) => value.as_str().as_ptr(),
+                                        _ => panic!("semantic name is retained"),
+                                    };
+                                assert_eq!(nested_property_pointer, property_pointer);
+                                assert_eq!(nested.class_source().as_ptr(), classes_pointer);
+                                false
+                            })
+                            .expect("nested scene visit")
+                    );
+                    assert!(nested_found);
+                    true
+                })
+                .expect("scene visit")
+        );
+        assert!(found);
     }
 }

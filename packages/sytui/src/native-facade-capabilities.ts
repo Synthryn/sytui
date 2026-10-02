@@ -28,7 +28,9 @@ export class NativeFacadeCapabilities<State> {
   }
 
   setStyleEnvironment(styleEnvironment: StyleEnvironment): void {
-    this.#runtime.styleEnvironment = styleEnvironment;
+    const current = this.#runtime.styleEnvironment;
+    for (const key of Object.keys(current)) Reflect.deleteProperty(current, key);
+    Object.assign(current, styleEnvironment);
   }
 
   setOutputProfile(profile: NativeOutputProfile): void {
@@ -94,6 +96,8 @@ export class NativeFacadeCapabilities<State> {
   setLastNativeCommit(commit: NativeCommitEvidence | null): void {
     const runtime = this.#runtime;
     runtime.lastNativeCommit = commit;
+    runtime.nativeInputCallbacks.notifyNativeCommitPublished(commit);
+    if (commit === null) runtime.onAcceptedAppliedCommit?.(null);
     const frame = commit?.nativeFrame ?? null;
     if (frame === runtime.publishedSelectionFrame) return;
     runtime.publishedSelectionFrame = frame;

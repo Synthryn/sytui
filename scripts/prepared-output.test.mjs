@@ -1,0 +1,398 @@
+import assert from "node:assert/strict";
+import { createHash } from "node:crypto";
+import { createRequire } from "node:module";
+import { spawnSync } from "node:child_process";
+import {
+  cpSync,
+  lstatSync,
+  mkdtempSync,
+  mkdirSync,
+  readFileSync,
+  realpathSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { fileURLToPath } from "node:url";
+import { dirname, join, resolve } from "node:path";
+import { tmpdir } from "node:os";
+import { test } from "node:test";
+import {
+  assertPreparedOutputs,
+  capturePreparedInputs,
+  recordPreparedOutputs,
+} from "./prepared-output.mjs";
+import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
+
+const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
+const PACKAGE_TEST_RUNNER = fileURLToPath(
+  new URL("./run-prepared-package-tests.mjs", import.meta.url),
+);
+const repositoryRequire = createRequire(join(REPOSITORY_ROOT, "package.json"));
+const COMPILER_PACKAGE = `@typescript/typescript-${process.platform}-${process.arch}`;
+
+function write(root, path, contents) {
+  const target = join(root, path);
+  mkdirSync(join(target, ".."), { recursive: true });
+  writeFileSync(target, contents);
+}
+
+function fixture() {
+  const root = mkdtempSync(join(tmpdir(), "sytui-prepared-output-"));
+  const initialized = spawnSync("git", ["init", "--quiet"], { cwd: root });
+  if (initialized.error !== undefined || initialized.status !== 0) {
+    throw new Error("prepared output fixture could not initialize Git", {
+      cause: initialized.error,
+    });
+  }
+  for (const [path, contents] of [
+    [".gitignore", "packages/demo/src/debug/probe.ts\n"],
+    ["package.json", "{}\n"],
+    ["package-lock.json", "{}\n"],
+    ["Cargo.toml", "[workspace]\n"],
+    ["Cargo.lock", "version = 4\n"],
+    ["release-toolchain.json", "{}\n"],
+    ["rust-toolchain.toml", '[toolchain]\nchannel = "stable"\n'],
+    ["tsconfig.base.json", "{}\n"],
+    ["tsconfig.json", "{}\n"],
+    ["tsconfig.sytui.json", "{}\n"],
+    ["node_modules/@types/node/package.json", '{"name":"@types/node"}\n'],
+    ["node_modules/@types/node/index.d.ts", "declare const process: unknown;\n"],
+    ["node_modules/@types/react/package.json", '{"name":"@types/react"}\n'],
+    ["node_modules/@types/react/index.d.ts", "export type ReactNode = unknown;\n"],
+    ["node_modules/csstype/package.json", '{"name":"csstype"}\n'],
+    ["node_modules/csstype/index.d.ts", "export type Properties = unknown;\n"],
+    ["node_modules/undici-types/package.json", '{"name":"undici-types"}\n'],
+    ["node_modules/undici-types/index.d.ts", "export type Dispatcher = unknown;\n"],
+    [
+      "packages/demo/package.json",
+      '{"name":"demo","scripts":{"build":"tsc -p tsconfig.build.json"}}\n',
+    ],
+    [
+      "packages/demo/tsconfig.build.json",
+      '{"compilerOptions":{"outDir":"dist","rootDir":"src"},"include":["src/**/*.ts","src/**/*.tsx","src/**/.*.ts"]}\n',
+    ],
+    ["packages/demo/src/view.tsx", "export const View = () => <div />;\n"],
+    ["packages/demo/src/debug/probe.ts", "export const probe = true;\n"],
+    ["packages/demo/dist/view.js", 'export const View = () => jsx("div");\n'],
+    [
+      "packages/sytui-host-node/package.json",
+      '{"name":"@sytui/host-node","scripts":{"build":"npm run build:typescript && npm run build:native","build:typescript":"tsc -p tsconfig.build.json"},"native":{"artifact":"dist/native/sytui-napi.node"}}\n',
+    ],
+    [
+      "packages/sytui-host-node/tsconfig.build.json",
+      '{"compilerOptions":{"outDir":"dist","rootDir":"src"},"include":["src/**/*.ts"]}\n',
+    ],
+    ["packages/sytui-host-node/src/index.ts", "export {};\n"],
+    ["packages/sytui-host-node/dist/index.js", "export {};\n"],
+    ["packages/sytui-host-node/dist/native/sytui-napi.node", "native artifact\n"],
+    ["packages/sytui-host-node/dist/native/provenance.json", "{}\n"],
+    ["crates/engine/src/lib.rs", "pub fn run() {}\n"],
+    ["scripts/build-packages.mjs", "build\n"],
+    ["spec/sytui/manifest.json", "{}\n"],
+  ]) {
+    write(root, path, contents);
+  }
+  for (const name of ["typescript", COMPILER_PACKAGE]) {
+    cpSync(
+      dirname(repositoryRequire.resolve(`${name}/package.json`)),
+      join(root, "node_modules", name),
+      {
+        recursive: true,
+      },
+    );
+  }
+  write(root, "node_modules/typescript/lib/tsc.js", "compiler\n");
+  const ignoredSource = spawnSync(
+    "git",
+    ["check-ignore", "-q", "packages/demo/src/debug/probe.ts"],
+    { cwd: root },
+  );
+  assert.equal(ignoredSource.status, 0, ignoredSource.stderr?.toString());
+  return root;
+}
+
+void test("prepared outputs bind build inputs, toolchain, and emitted package artifacts", () => {
+  const root = fixture();
+  try {
+    const beforeBuild = capturePreparedInputs(root);
+    const nodePath = realpathSync(process.execPath);
+    const nodeMetadata = lstatSync(nodePath);
+    assert.equal(
+      beforeBuild.toolchain.nodeSha256,
+      `${nodeMetadata.mode & 0o777}:${createHash("sha256")
+        .update(readFileSync(nodePath))
+        .digest("hex")}`,
+    );
+    recordPreparedOutputs(root, beforeBuild);
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
+
+    for (const path of [
+      "packages/demo/src/view.tsx",
+      "packages/demo/src/debug/probe.ts",
+      "crates/engine/src/lib.rs",
+      "spec/sytui/manifest.json",
+      "scripts/build-packages.mjs",
+      "rust-toolchain.toml",
+      "release-toolchain.json",
+      "node_modules/typescript/lib/tsc.js",
+      `node_modules/@typescript/typescript-${process.platform}-${process.arch}/lib/${process.platform === "win32" ? "tsc.exe" : "tsc"}`,
+      "node_modules/@types/node/index.d.ts",
+      "node_modules/csstype/index.d.ts",
+      "node_modules/undici-types/index.d.ts",
+      "packages/demo/dist/view.js",
+      "packages/sytui-host-node/dist/native/sytui-napi.node",
+      "packages/sytui-host-node/dist/native/provenance.json",
+    ]) {
+      const file = join(root, path);
+      const original = readFileSync(file);
+      writeFileSync(file, Buffer.concat([original, Buffer.from("\n// build input changed\n")]));
+      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u, path);
+      writeFileSync(file, original);
+      assert.doesNotThrow(() => assertPreparedOutputs(root));
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("prepared outputs ignore npm workspace invocation flags but bind npm files", () => {
+  const root = fixture();
+  const previousExec = process.env.npm_execpath;
+  const previousAgent = process.env.npm_config_user_agent;
+  const npmPath = join(root, "node_modules/npm/bin/npm-cli.js");
+  try {
+    write(root, "node_modules/npm/package.json", '{"name":"npm","version":"10.9.8"}\n');
+    write(root, "node_modules/npm/bin/npm-cli.js", "export {};\n");
+    process.env.npm_execpath = npmPath;
+    process.env.npm_config_user_agent = "npm/10.9.8 workspaces/false";
+    recordPreparedOutputs(root, capturePreparedInputs(root));
+    process.env.npm_config_user_agent = "npm/10.9.8 workspaces/true";
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
+    writeFileSync(npmPath, "export const changed = true;\n");
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+    writeFileSync(npmPath, "export {};\n");
+    write(root, "node_modules/npm/package.json", '{"name":"npm","version":"10.9.9"}\n');
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+  } finally {
+    if (previousExec === undefined) delete process.env.npm_execpath;
+    else process.env.npm_execpath = previousExec;
+    if (previousAgent === undefined) delete process.env.npm_config_user_agent;
+    else process.env.npm_config_user_agent = previousAgent;
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("prepared outputs bind real showcase style sources outside package build roots", () => {
+  const root = fixture();
+  const path = "examples/sytui-showcase/src/themes.ts";
+  try {
+    write(root, path, readFileSync(join(REPOSITORY_ROOT, path)));
+    const bundlePath = "packages/sytui-host-node/dist/style-bundle.bin";
+    const nativePath = "packages/sytui-host-node/dist/native/sytui-napi.node";
+    write(root, bundlePath, "existing bundle\n");
+    const native = readFileSync(join(root, nativePath));
+    assert.ok(scanStyleBundleInputs(root).files.some((file) => file.path === path));
+    assert.equal(readFileSync(join(root, bundlePath), "utf8"), "existing bundle\n");
+    assert.deepEqual(readFileSync(join(root, nativePath)), native);
+    recordPreparedOutputs(root, capturePreparedInputs(root));
+    write(
+      root,
+      path,
+      `${readFileSync(join(root, path), "utf8")}\nexport const extraStyle = "bg-red-500";\n`,
+    );
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("prepared outputs bind canonical scanner inputs on addition and deletion", () => {
+  const root = fixture();
+  try {
+    for (const path of ["docs/guide.md", "bindings/python/view.py", "README.md"]) {
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      write(root, path, '"bg-red-500"\n');
+      assert.ok(scanStyleBundleInputs(root).files.some((file) => file.path === path));
+      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      rmSync(join(root, path));
+      assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("prepared outputs bind compiler-included ignored basenames on change, addition, and deletion", () => {
+  const root = fixture();
+  try {
+    for (const path of ["packages/demo/src/dist/probe.ts", "packages/demo/src/.env-helper.ts"]) {
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      write(root, path, "export const probe = true;\n");
+      const compiler = join(
+        root,
+        "node_modules",
+        COMPILER_PACKAGE,
+        "lib",
+        process.platform === "win32" ? "tsc.exe" : "tsc",
+      );
+      const inventory = spawnSync(
+        compiler,
+        ["-p", "packages/demo/tsconfig.build.json", "--listFilesOnly"],
+        { cwd: root, encoding: "utf8" },
+      );
+      assert.equal(inventory.status, 0, `${inventory.stdout}\n${inventory.stderr}`);
+      assert.ok(inventory.stdout.includes(join(root, path)), path);
+      assert.throws(
+        () => assertPreparedOutputs(root),
+        /prepared package outputs are stale/u,
+        `added ${path}`,
+      );
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      write(root, path, "export const probe = false;\n");
+      assert.throws(
+        () => assertPreparedOutputs(root),
+        /prepared package outputs are stale/u,
+        `changed ${path}`,
+      );
+      recordPreparedOutputs(root, capturePreparedInputs(root));
+      rmSync(join(root, path));
+      assert.throws(
+        () => assertPreparedOutputs(root),
+        /prepared package outputs are stale/u,
+        `deleted ${path}`,
+      );
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("workspace toolchain identity resolves the TypeScript platform executable and declarations", () => {
+  const state = capturePreparedInputs(REPOSITORY_ROOT);
+  const require = createRequire(join(REPOSITORY_ROOT, "package.json"));
+  const compilerManifest = require.resolve(
+    `@typescript/typescript-${process.platform}-${process.arch}/package.json`,
+  );
+  const compilerPath = realpathSync(
+    join(dirname(compilerManifest), "lib", process.platform === "win32" ? "tsc.exe" : "tsc"),
+  );
+  assert.equal(state.toolchain.compiler.path, compilerPath);
+  assert.match(state.toolchain.compiler.sha256, /^\d+:[a-f0-9]{64}$/u);
+  assert.match(state.toolchain.nodeSha256, /^\d+:[a-f0-9]{64}$/u);
+  assert.deepEqual(
+    state.toolchain.declarations.map(({ name }) => name),
+    ["@types", "csstype", "undici-types"],
+  );
+});
+
+void test("prepared outputs fail closed when the marker or a package build is missing", () => {
+  const root = fixture();
+  try {
+    assert.throws(() => assertPreparedOutputs(root), /prepared output marker is missing/u);
+    recordPreparedOutputs(root, capturePreparedInputs(root));
+    rmSync(join(root, "packages/demo/dist/view.js"));
+    assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("workspace dist growth during a clean build is tracked as output, not input", () => {
+  const root = fixture();
+  try {
+    const beforeBuild = capturePreparedInputs(root);
+    writeFileSync(join(root, "packages/demo/dist/generated.js"), "export {};\n");
+    recordPreparedOutputs(root, beforeBuild);
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("prepared outputs cannot certify source changes made during the build", () => {
+  const root = fixture();
+  try {
+    const beforeBuild = capturePreparedInputs(root);
+    writeFileSync(join(root, "packages/demo/src/view.tsx"), "export const View = () => null;\n");
+    assert.throws(
+      () => recordPreparedOutputs(root, beforeBuild),
+      /prepared build inputs or toolchain changed during build/u,
+    );
+    assert.throws(() => assertPreparedOutputs(root), /prepared output marker is missing/u);
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("starter import root tests verify prepared outputs before skipping package builds", () => {
+  const source = readFileSync(
+    join(REPOSITORY_ROOT, "packages/sytui/test/starter-import.test.mjs"),
+    "utf8",
+  );
+  const preparedBranch = source.indexOf('if (process.env[PREPARED_OUTPUTS_ENV] === "1")');
+  const verification = source.indexOf("assertPreparedOutputs(repositoryRoot)", preparedBranch);
+  const buildLoop = source.indexOf(
+    "for (const packageDirectory of localRuntimePackages)",
+    preparedBranch,
+  );
+  assert.notEqual(preparedBranch, -1);
+  assert.ok(verification > preparedBranch && verification < buildLoop);
+  assert.ok(buildLoop > preparedBranch);
+  const buildFunctionEnd = source.indexOf("\n}\n\nfunction createFreshBuildPromise", buildLoop);
+  assert.ok(buildFunctionEnd > buildLoop);
+  const buildCommands = source.slice(buildLoop, buildFunctionEnd);
+  assert.equal((buildCommands.match(/"run",/gu) ?? []).length, 1);
+  assert.equal((buildCommands.match(/"build",/gu) ?? []).length, 1);
+});
+
+void test("root builds fingerprint inputs before building and record outputs afterward", () => {
+  const source = readFileSync(join(REPOSITORY_ROOT, "scripts/build-packages.mjs"), "utf8");
+  const capture = source.indexOf("const preparedInputs = capturePreparedInputs(ROOT)");
+  const packages = source.indexOf("buildPackages();", capture);
+  const styles = source.indexOf("buildStyleBundle();", packages);
+  const record = source.indexOf("recordPreparedOutputs(ROOT, preparedInputs)", styles);
+  assert.ok(capture >= 0 && capture < packages);
+  assert.ok(packages < styles && styles < record);
+});
+
+void test("root prepared tests verify package identity before and after the assertions", () => {
+  const source = readFileSync(
+    join(REPOSITORY_ROOT, "scripts/run-prepared-package-tests.mjs"),
+    "utf8",
+  );
+  const rootRunner = source.indexOf("function runRootTests()");
+  const beforeTests = source.indexOf("assertPreparedOutputs(ROOT)", rootRunner);
+  const tests = source.indexOf('runNpm(["run", "test"]', beforeTests);
+  const afterTests = source.indexOf("assertPreparedOutputs(ROOT)", tests);
+  assert.ok(rootRunner >= 0 && rootRunner < beforeTests);
+  assert.ok(beforeTests < tests && tests < afterTests);
+});
+
+void test("standalone package tests keep running their package build", () => {
+  const packageRoot = mkdtempSync(join(tmpdir(), "sytui-standalone-package-test-"));
+  try {
+    write(
+      packageRoot,
+      "package.json",
+      JSON.stringify({
+        name: "standalone-fixture",
+        scripts: {
+          build: "node -e \"require('node:fs').writeFileSync('build-ran.txt', 'yes')\"",
+        },
+      }),
+    );
+    const environment = { ...process.env };
+    delete environment.SYTUI_USE_PREPARED_OUTPUTS;
+    const result = spawnSync(process.execPath, [PACKAGE_TEST_RUNNER], {
+      cwd: packageRoot,
+      env: environment,
+      encoding: "utf8",
+    });
+    assert.equal(result.error, undefined, result.stderr);
+    assert.equal(result.status, 0, result.stderr);
+    assert.equal(readFileSync(join(packageRoot, "build-ran.txt"), "utf8"), "yes");
+  } finally {
+    rmSync(packageRoot, { force: true, recursive: true });
+  }
+});

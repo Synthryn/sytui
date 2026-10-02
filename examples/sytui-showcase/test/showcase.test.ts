@@ -1,7 +1,13 @@
 import { EventEmitter } from "node:events";
 import { describe, expect, it } from "vitest";
 import { captureFrameText, testRender } from "@sytui/testing";
-import { countScreenErases, createTerminalModel, frameRows, frameText } from "./terminal-model.mjs";
+import {
+  countScreenErases,
+  createTerminalModel,
+  frameRows,
+  frameText,
+  type TerminalModelCellObservation,
+} from "./terminal-model.mjs";
 import {
   createShowcaseApp,
   createShowcaseModel,
@@ -33,6 +39,20 @@ const VISUAL_VIEWPORTS = Object.freeze([
   Object.freeze({ columns: 40, rows: 16 }),
   Object.freeze({ columns: 20, rows: 16 }),
 ]);
+
+function effectiveStyleForText(frame: Parameters<typeof captureFrameText>[0], text: string) {
+  const lines = captureFrameText(frame).split("\n");
+  const row = lines.findIndex((line) => line.includes(text));
+  if (row < 0) throw new Error(`showcase frame is missing ${text}`);
+  const line = lines[row];
+  if (line === undefined) throw new Error(`showcase frame row ${row} is missing`);
+  const startColumn = line.indexOf(text);
+  const span = frame.spans.find((entry) => entry.row === row && entry.startColumn === startColumn);
+  if (span === undefined) throw new Error(`showcase frame has no cell for ${text}`);
+  const style = frame.styles.find((entry) => entry.id === span.styleId);
+  if (style === undefined) throw new Error(`showcase frame has no style for ${text}`);
+  return style;
+}
 
 describe("SyTUI showcase consumer", () => {
   it("uses only the public runtime roots", () => {
@@ -373,6 +393,65 @@ describe("SyTUI showcase consumer", () => {
     expect(terminal.snapshot()).toEqual(["text"]);
   });
 
+  it("observes per-cell SGR paint across writes and erases", () => {
+    const cells: TerminalModelCellObservation[] = [];
+    const sgr: (readonly number[])[] = [];
+    const terminal = createTerminalModel(4, 1, {
+      onCell: (cell) => cells.push(cell),
+      onSgr: (parameters) => sgr.push(parameters),
+    });
+
+    terminal.replay(
+      "\u001b[38;5;6;48;5;8;1mA\u001b[22mB\u001b[49mC\u001b[48;5;4m\u001b[1;1H\u001b[2K",
+    );
+
+    expect(sgr).toEqual([[38, 5, 6, 48, 5, 8, 1], [22], [49], [48, 5, 4]]);
+    expect(cells.slice(0, 3)).toMatchObject([
+      {
+        kind: "write",
+        column: 0,
+        character: "A",
+        style: { foreground: "cyan", background: "bright-black", attributes: ["bold"] },
+      },
+      {
+        kind: "write",
+        column: 1,
+        character: "B",
+        style: { foreground: "cyan", background: "bright-black", attributes: [] },
+      },
+      {
+        kind: "write",
+        column: 2,
+        character: "C",
+        style: { foreground: "cyan", background: "default", attributes: [] },
+      },
+    ]);
+    expect(
+      cells.slice(3).every((cell) => cell.kind === "erase" && cell.style.background === "blue"),
+    ).toBe(true);
+  });
+
+  it("rejects unsupported and malformed SGR instead of dropping terminal paint", () => {
+    const visible = createTerminalModel(1, 1);
+    visible.replay("\u001b[36;100;1mX");
+    expect(visible.snapshot()).toEqual(["X"]);
+
+    const concealed = createTerminalModel(1, 1);
+    expect(() => concealed.replay("\u001b[36;100;1;8mX")).toThrow(
+      /unsupported terminal model SGR parameter: 8/u,
+    );
+    expect(concealed.snapshot()).toEqual([" "]);
+    expect(() => createTerminalModel(1, 1).replay("\u001b[38;5;999mX")).toThrow(
+      /malformed terminal model SGR indexed color/u,
+    );
+    expect(() => createTerminalModel(1, 1).replay("\u001b[38;5mX")).toThrow(
+      /malformed terminal model SGR indexed color/u,
+    );
+    expect(() => createTerminalModel(1, 1).replay("\u001b[36;?mX")).toThrow(
+      /malformed terminal model SGR parameter/u,
+    );
+  });
+
   it("shares command actions between pointer and keyboard routes", async () => {
     const pointerModel = createShowcaseModel();
     const pointerRenderer = testRender(pointerModel.source, {
@@ -516,6 +595,87 @@ describe("SyTUI showcase consumer", () => {
         expect(renderer.output.rendered.theme.colorDepth).toBe(themeCase.theme.colorDepth);
         expect(renderer.output.rendered.styleEnvironment.noColor).toBe(themeCase.noColor);
         expect(captureFrameText(renderer.frame)).toContain("no-color");
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+        model.dispose();
+      }
+    }
+  });
+
+  it("uses profile-appropriate description and helper paint across color profiles", () => {
+    const themeCases = [
+      {
+        theme: SHOWCASE_THEME,
+        environment: undefined,
+        mutedForeground: "ansi256:250",
+        helperForeground: "cyan",
+        background: "black",
+        helperBackground: "ansi256:56",
+        colorDepth: "ansi256",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_LIGHT_THEME,
+        environment: undefined,
+        mutedForeground: "ansi256:244",
+        helperForeground: "blue",
+        background: "bright-white",
+        helperBackground: "ansi256:56",
+        colorDepth: "ansi256",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_THEME,
+        environment: { colorDepth: "truecolor" as const },
+        mutedForeground: "ansi256:250",
+        helperForeground: "cyan",
+        background: "black",
+        helperBackground: "truecolor:432dd7",
+        colorDepth: "truecolor",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_LIGHT_THEME,
+        environment: { colorDepth: "truecolor" as const },
+        mutedForeground: "ansi256:244",
+        helperForeground: "blue",
+        background: "bright-white",
+        helperBackground: "truecolor:432dd7",
+        colorDepth: "truecolor",
+        attributes: ["dim"],
+      },
+      {
+        theme: SHOWCASE_NO_COLOR_THEME,
+        environment: { colorDepth: "monochrome" as const, noColor: true, ascii: true },
+        mutedForeground: "default",
+        helperForeground: "default",
+        background: "default",
+        helperBackground: "default",
+        colorDepth: "monochrome",
+        attributes: ["dim", "inverse"],
+      },
+    ];
+
+    for (const themeCase of themeCases) {
+      const model = createShowcaseModel();
+      const renderer = testRender(model.source, {
+        viewport: { columns: 80, rows: 32 },
+        actions: model.actions,
+        styleEnvironment: themeCase.environment,
+        theme: themeCase.theme,
+      });
+      try {
+        expect(effectiveStyleForText(renderer.frame, "renderer and contracts")).toMatchObject({
+          foreground: themeCase.mutedForeground,
+          background: themeCase.background,
+          attributes: themeCase.attributes,
+        });
+        expect(effectiveStyleForText(renderer.frame, "rounded · border · hover")).toMatchObject({
+          foreground: themeCase.helperForeground,
+          background: themeCase.helperBackground,
+        });
+        expect(renderer.output.rendered.styleEnvironment.colorDepth).toBe(themeCase.colorDepth);
+        expect(effectiveStyleForText(renderer.frame, "overview").attributes).toContain("inverse");
       } finally {
         expect(renderer.dispose().ok).toBe(true);
         model.dispose();

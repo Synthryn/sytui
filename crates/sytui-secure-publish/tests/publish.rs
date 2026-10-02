@@ -310,26 +310,32 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
     let root_metadata = fs::metadata(&root).expect("stat authority root");
     let source_parent_path = authority_path(&source, source_parent.as_raw_fd());
     let stage_parent_path = authority_path(&stage, stage_parent.as_raw_fd());
-    let outcome = sytui_secure_publish::retire(
-        &source_parent_path,
-        "entry",
+    let outcome = sytui_secure_publish::retire(sytui_secure_publish::RetirementRequest {
+        source_parent: sytui_secure_publish::RetirementAuthority {
+            path: &source_parent_path,
+            identity: sytui_secure_publish::ExpectedIdentity {
+                device: source_parent_metadata.dev(),
+                inode: source_parent_metadata.ino(),
+            },
+        },
+        source_name: "entry",
         source_identity,
-        &stage_parent_path,
-        "retired",
-        sytui_secure_publish::ExpectedIdentity {
-            device: source_parent_metadata.dev(),
-            inode: source_parent_metadata.ino(),
+        stage_parent: sytui_secure_publish::RetirementAuthority {
+            path: &stage_parent_path,
+            identity: sytui_secure_publish::ExpectedIdentity {
+                device: stage_parent_metadata.dev(),
+                inode: stage_parent_metadata.ino(),
+            },
         },
-        sytui_secure_publish::ExpectedIdentity {
-            device: stage_parent_metadata.dev(),
-            inode: stage_parent_metadata.ino(),
+        stage_name: "retired",
+        authority_root: sytui_secure_publish::RetirementAuthority {
+            path: &root,
+            identity: sytui_secure_publish::ExpectedIdentity {
+                device: root_metadata.dev(),
+                inode: root_metadata.ino(),
+            },
         },
-        &root,
-        sytui_secure_publish::ExpectedIdentity {
-            device: root_metadata.dev(),
-            inode: root_metadata.ino(),
-        },
-    );
+    });
     assert_eq!(
         outcome,
         sytui_secure_publish::RetirementOutcome::Retired {
@@ -339,6 +345,94 @@ fn retires_an_attested_entry_without_replacing_the_stage() {
     );
     assert!(!source.join("entry").exists());
     assert!(stage.join("retired").is_dir());
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn preserves_a_replacement_when_the_attested_name_changed() {
+    use std::os::unix::fs::MetadataExt;
+
+    let root = case_directory();
+    let parent = root.join("stage");
+    fs::create_dir(&parent).expect("create parent");
+    let entry = parent.join("entry");
+    let saved = parent.join("saved-original");
+    fs::write(&entry, b"attested").expect("write attested entry");
+    let parent_descriptor = File::open(&parent).expect("open parent");
+    let held_entry = File::open(&entry).expect("open attested entry");
+    let entry_metadata = fs::symlink_metadata(&entry).expect("read entry identity");
+    let parent_metadata = fs::metadata(&parent).expect("read parent identity");
+    let root_metadata = fs::metadata(&root).expect("read root identity");
+    let parent_authority = authority_path(&parent, parent_descriptor.as_raw_fd());
+    let expected_identity = sytui_secure_publish::ExpectedIdentity {
+        device: entry_metadata.dev(),
+        inode: entry_metadata.ino(),
+    };
+
+    fs::rename(&entry, &saved).expect("retain attested identity");
+    fs::write(&entry, b"replacement").expect("write raced replacement");
+    let replacement_metadata = fs::symlink_metadata(&entry).expect("read replacement identity");
+    assert_ne!(replacement_metadata.ino(), expected_identity.inode);
+
+    let outcome = sytui_secure_publish::remove_attested_entry(
+        &parent_authority,
+        "entry",
+        expected_identity,
+        entry_metadata.nlink(),
+        sytui_secure_publish::ExpectedIdentity {
+            device: parent_metadata.dev(),
+            inode: parent_metadata.ino(),
+        },
+        &root,
+        sytui_secure_publish::ExpectedIdentity {
+            device: root_metadata.dev(),
+            inode: root_metadata.ino(),
+        },
+    );
+
+    assert!(matches!(outcome, sytui_secure_publish::RetirementOutcome::Conflict { .. }));
+    assert_eq!(fs::read(&entry).expect("replacement survives"), b"replacement");
+    assert_eq!(fs::read(&saved).expect("attested entry survives"), b"attested");
+    assert_eq!(held_entry.metadata().expect("read held entry").nlink(), 1);
+    fs::remove_dir_all(root).expect("remove test directory");
+}
+
+#[test]
+fn retains_a_matching_entry_when_posix_cannot_unlink_by_identity() {
+    use std::os::unix::fs::MetadataExt;
+
+    let root = case_directory();
+    let parent = root.join("stage");
+    fs::create_dir(&parent).expect("create parent");
+    let entry = parent.join("entry");
+    fs::write(&entry, b"attested").expect("write attested entry");
+    let parent_descriptor = File::open(&parent).expect("open parent");
+    let entry_metadata = fs::symlink_metadata(&entry).expect("read entry identity");
+    let parent_metadata = fs::metadata(&parent).expect("read parent identity");
+    let root_metadata = fs::metadata(&root).expect("read root identity");
+
+    let outcome = sytui_secure_publish::remove_attested_entry(
+        &authority_path(&parent, parent_descriptor.as_raw_fd()),
+        "entry",
+        sytui_secure_publish::ExpectedIdentity {
+            device: entry_metadata.dev(),
+            inode: entry_metadata.ino(),
+        },
+        entry_metadata.nlink(),
+        sytui_secure_publish::ExpectedIdentity {
+            device: parent_metadata.dev(),
+            inode: parent_metadata.ino(),
+        },
+        &root,
+        sytui_secure_publish::ExpectedIdentity {
+            device: root_metadata.dev(),
+            inode: root_metadata.ino(),
+        },
+    );
+
+    assert_eq!(outcome, sytui_secure_publish::RetirementOutcome::Preserved);
+    assert_eq!(fs::read(&entry).expect("attested entry remains"), b"attested");
+    assert_eq!(fs::symlink_metadata(&entry).expect("entry remains").ino(), entry_metadata.ino());
     fs::remove_dir_all(root).expect("remove test directory");
 }
 

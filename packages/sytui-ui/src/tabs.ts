@@ -87,6 +87,7 @@ export const Tabs: CatalogueComponent<TabsProps> = (props: TabsProps): UIElement
     activeIndex,
     columns,
     emptyLabel,
+    focusIndex,
     id: tabListId,
     items,
     label,
@@ -198,6 +199,7 @@ interface TabListRenderOptions {
   readonly active: TabItem | undefined;
   readonly activeIndex: number;
   readonly columns: number;
+  readonly focusIndex: number;
   readonly emptyLabel: string;
   readonly id: UIKey | undefined;
   readonly items: readonly TabItem[];
@@ -212,7 +214,12 @@ function renderTabList(options: TabListRenderOptions): UIElement {
   return NativeScrollArea(
     cleanProps({
       id: options.id,
-      offsetColumn: tabStripOffset(options.items, options.activeIndex, options.columns),
+      offsetColumn: tabStripOffset(
+        options.items,
+        options.activeIndex,
+        options.focusIndex,
+        options.columns,
+      ),
       label: `${options.label} list`,
       children: options.tabChildren,
       className: mergeUIClassName(
@@ -248,17 +255,22 @@ function renderTabList(options: TabListRenderOptions): UIElement {
   );
 }
 
-/** Keep the roving tab stop visible when labels overflow the strip. */
-function tabStripOffset(items: readonly TabItem[], activeIndex: number, columns: number): number {
-  if (activeIndex <= 0 || items.length <= 1) return 0;
+/** Keep the focused tab visible when labels overflow the strip. */
+function tabStripOffset(
+  items: readonly TabItem[],
+  activeIndex: number,
+  focusIndex: number,
+  columns: number,
+): number {
+  if (focusIndex <= 0 || items.length <= 1) return 0;
   const contentWidth = items.reduce(
     (total, item, index) => total + tabLabelWidth(item, index === activeIndex),
     Math.max(0, items.length - 1),
   );
   if (contentWidth <= boundedColumns(columns)) return 0;
   return items
-    .slice(0, activeIndex)
-    .reduce((total, item) => total + tabLabelWidth(item, false) + 1, 0);
+    .slice(0, focusIndex)
+    .reduce((total, item, index) => total + tabLabelWidth(item, index === activeIndex) + 1, 0);
 }
 
 function tabLabelWidth(item: TabItem, selected: boolean): number {

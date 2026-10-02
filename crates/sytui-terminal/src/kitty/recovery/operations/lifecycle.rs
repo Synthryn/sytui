@@ -154,7 +154,7 @@ impl KittyRecovery {
     ///
     /// # Errors
     ///
-    /// Returns the errors from [`Self::reset_for_generation`].
+    /// Returns the errors from `reset_for_generation_local`.
     pub fn reconnect_session<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,
@@ -180,7 +180,7 @@ impl KittyRecovery {
     ///
     /// # Errors
     ///
-    /// Returns the errors from [`Self::reset_for_generation`].
+    /// Returns the errors from `reset_for_generation_local`.
     pub fn reset_for_session<IO, PLATFORM>(
         &mut self,
         session: &TerminalSession<IO, PLATFORM>,

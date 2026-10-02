@@ -94,6 +94,46 @@ impl NodeSnapshot {
     }
 }
 
+/// Borrowed read-only view of one node in a retained scene traversal.
+#[derive(Clone, Copy)]
+pub struct NodeSnapshotRef<'a> {
+    handle: HostHandle,
+    text: Option<&'a str>,
+    properties: &'a BTreeMap<String, PropertyValue>,
+    class_source: &'a str,
+}
+
+impl<'a> NodeSnapshotRef<'a> {
+    pub(crate) fn from_retained(node: &'a RetainedNode) -> Self {
+        Self {
+            handle: node.handle,
+            text: node.text.as_deref(),
+            properties: &node.properties,
+            class_source: &node.class_source,
+        }
+    }
+
+    /// Returns the generation-checked host handle.
+    pub const fn handle(self) -> HostHandle {
+        self.handle
+    }
+
+    /// Returns the retained text, when present.
+    pub const fn text(self) -> Option<&'a str> {
+        self.text
+    }
+
+    /// Returns retained typed host properties without cloning them.
+    pub const fn properties(self) -> &'a BTreeMap<String, PropertyValue> {
+        self.properties
+    }
+
+    /// Returns the retained authored utility class source without cloning it.
+    pub const fn class_source(self) -> &'a str {
+        self.class_source
+    }
+}
+
 #[derive(Clone, Debug)]
 pub(crate) struct RetainedNode {
     pub(crate) handle: HostHandle,

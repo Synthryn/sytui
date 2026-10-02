@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ScrollBarCorner component.
+Fill the junction where horizontal and vertical scroll bars meet.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,7 +15,11 @@ ScrollBarCorner component.
 
 ## Props
 
-- `semantics`
+| Prop        | Type          | Required | Default          |
+| ----------- | ------------- | -------- | ---------------- |
+| `semantics` | `UISemantics` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -49,10 +53,4 @@ ScrollBarCorner component.
 
 ```tsx
 <ScrollBarCorner />
-```
-
-Props:
-
-```json
-{}
 ```

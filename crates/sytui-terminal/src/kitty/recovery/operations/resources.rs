@@ -188,7 +188,6 @@ impl KittyRecovery {
     }
 
     /// Return the terminal image residency ledger.
-    #[must_use]
     pub(in crate::kitty::recovery) fn set_visible_local(
         &mut self,
         resource: GraphicsResourceKey,

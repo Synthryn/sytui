@@ -1,3 +1,4 @@
+import { getNativeInputPublicationTransport } from "@sytui/host-node/_private/native-input-publication";
 import {
   createNativeOrchestrator,
   type NativeInteractionRouteBridge,
@@ -39,7 +40,7 @@ export function createNativeFacadeOrchestrator(
   const onInputRecords = options.routeBridge === null ? undefined : options.onInputRecords;
   const onResizeAcknowledged =
     options.routeBridge === null ? undefined : options.onResizeAcknowledged;
-  return createNativeOrchestrator({
+  const orchestrator = createNativeOrchestrator({
     session: options.session,
     sessionOwnership: options.sessionOwnership,
     source: options.source,
@@ -62,4 +63,8 @@ export function createNativeFacadeOrchestrator(
     rows: options.rows,
     ...(options.onError === undefined ? {} : { onError: options.onError }),
   });
+  const transport = getNativeInputPublicationTransport(orchestrator);
+  if (transport === null) throw new Error("native orchestrator has no input publication transport");
+  transport.attachPublicationAuthority();
+  return orchestrator;
 }

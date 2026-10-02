@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Progress component.
+Communicate how much of a task is complete, or that its duration is not yet known.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,21 +15,25 @@ Progress component.
 
 ## Props
 
-- `value`
-- `min`
-- `max`
-- `indeterminate`
-- `label`
-- `description`
-- `orientation`
-- `columns`
-- `width`
-- `showValue`
-- `frame`
-- `animated`
-- `reducedMotion`
-- `noMotion`
-- `noColor`
+| Prop            | Type                             | Required | Default          |
+| --------------- | -------------------------------- | -------- | ---------------- |
+| `value`         | `number`                         | No       | `Not documented` |
+| `max`           | `number`                         | No       | `100`            |
+| `min`           | `number`                         | No       | `0`              |
+| `indeterminate` | `boolean`                        | No       | `false`          |
+| `label`         | `string`                         | No       | `"progress"`     |
+| `description`   | `string`                         | No       | `Not documented` |
+| `orientation`   | `"horizontal" &#124; "vertical"` | No       | `"horizontal"`   |
+| `columns`       | `number`                         | No       | `Not documented` |
+| `width`         | `number`                         | No       | `32`             |
+| `showValue`     | `boolean`                        | No       | `true`           |
+| `frame`         | `number`                         | No       | `0`              |
+| `animated`      | `boolean`                        | No       | `false`          |
+| `reducedMotion` | `boolean`                        | No       | `false`          |
+| `noMotion`      | `boolean`                        | No       | `false`          |
+| `noColor`       | `boolean`                        | No       | `false`          |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -68,10 +72,4 @@ Progress component.
 
 ```tsx
 <Progress />
-```
-
-Props:
-
-```json
-{}
 ```

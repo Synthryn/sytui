@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Panel component.
+Give a related set of content a labeled surface within the page.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,8 +15,13 @@ Panel component.
 
 ## Props
 
-- `children`
-- `label`
+| Prop        | Type                                                                                                                 | Required | Default          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`     | `string`                                                                                                             | No       | `"panel"`        |
+| `children`  | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `className` | `string`                                                                                                             | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -61,14 +66,4 @@ See the [Keyboard, pointer, and responsive styling cookbook](../../guides/keyboa
 <Panel className="col gap-1 p-1 bg-surface border-border" label="build overview">
   Build overview
 </Panel>
-```
-
-Props:
-
-```json
-{
-  "children": "Build overview",
-  "className": "col gap-1 p-1 bg-surface border-border",
-  "label": "build overview"
-}
 ```

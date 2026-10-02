@@ -6,7 +6,11 @@ import type { TerminalAppRenderContext } from "@sytui/host-node";
 import { cx } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
-import { createSytuiRenderRoot, type SytuiInteractionReceipt } from "../src/index.ts";
+import {
+  createSytuiRenderRoot,
+  projectSytuiCellFrame,
+  type SytuiInteractionReceipt,
+} from "../src/index.ts";
 import type { SytuiRenderOutput } from "../src/facade-types.ts";
 import type { SytuiCellFrame } from "../src/public-types.ts";
 import { requireNativeFrame } from "./native-render-evidence.ts";
@@ -16,6 +20,11 @@ function nativeStyles(
   options?: ComponentTestRendererOptions,
 ): SytuiCellFrame["styles"] {
   return requireNativeFrame(output, options).styles;
+}
+
+function nativeRootFor(output: SytuiRenderOutput): NonNullable<SytuiRenderOutput["nativeRoot"]> {
+  if (output.nativeRoot === undefined) throw new Error("render output omitted the native root");
+  return output.nativeRoot;
 }
 
 const theme: StyleTheme = {
@@ -144,6 +153,16 @@ const hoverUtilityElement = (
   </view>
 );
 
+const opacityStateElement = (
+  <text
+    id={41n}
+    text="opacity"
+    className={cx("fg-accent", "focus:opacity-40", "hover:opacity-80")}
+    semantics={{ role: "button" }}
+    style={{ interaction: { focusable: true } }}
+  />
+);
+
 function pointerMoveReceipt(ownerId: bigint | null, column: number): SytuiInteractionReceipt {
   return {
     command: null,
@@ -251,6 +270,32 @@ describe("public style-state projection", () => {
     });
 
     expect(nativeStyles(active)).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
+  });
+
+  it("rejects opacity only after its public focus or hover variant becomes active", async () => {
+    const renderRoot = createSytuiRenderRoot();
+    const initial = renderRoot(opacityStateElement, baseContext);
+    initial.onCommit?.();
+    const inactive = await projectSytuiCellFrame(nativeRootFor(initial), {
+      viewport: { columns: 20, rows: 4 },
+    });
+    expect(inactive.spans.map((span) => span.text).join("")).toContain("opacity");
+
+    const focused = renderRoot(opacityStateElement, {
+      ...baseContext,
+      interaction: { ...baseContext.interaction, focusedNodeId: 41n },
+    });
+    await expect(
+      projectSytuiCellFrame(nativeRootFor(focused), { viewport: { columns: 20, rows: 4 } }),
+    ).rejects.toMatchObject({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" });
+
+    const hovered = renderRoot(opacityStateElement, {
+      ...baseContext,
+      events: [pointerMoveReceipt(41n, 0)],
+    });
+    await expect(
+      projectSytuiCellFrame(nativeRootFor(hovered), { viewport: { columns: 80, rows: 4 } }),
+    ).rejects.toMatchObject({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" });
   });
 
   it("retains state variants when no-color lowering is enabled", () => {

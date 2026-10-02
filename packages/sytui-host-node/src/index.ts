@@ -156,6 +156,7 @@ export type {
   TerminalProbeQuery,
 } from "./probe.ts";
 export { NodeTerminalHost, NodeTerminalHostError } from "./host-node.ts";
+export type { InputArrivalRange } from "./host-node-contracts.ts";
 export type {
   NodeHostClock,
   NodeHostCloseReport,
@@ -248,6 +249,8 @@ export type {
   TerminalAppSnapshot,
   TerminalAppState,
   TerminalAppStepReceipt,
+  TerminalAppInputAdmissionPolicy,
+  TerminalAppInputRouteIdentity,
 } from "./app.ts";
 export { TerminalAppFacade, createApp, createFacadeInteractionHost, runApp } from "./facade.ts";
 export type {
@@ -372,6 +375,7 @@ export type {
   NativeGeometryScroll,
   NativeGeometrySize,
   NativeGeometryTarget,
+  NativeGeometryVisibleChildAnchor,
   NativeGeometryWitness,
   NativeInteractionGeometry,
   NativeInputDrain,
@@ -380,6 +384,7 @@ export type {
   NativeInputRecord,
   NativeInputTarget,
   NativeHitTestReceipt,
+  NativeMouseModeRestoreStatus,
   NativeLoaderErrorCode,
   NativeLoaderOptions,
   NativeSessionOptions,
@@ -462,6 +467,7 @@ export type {
 export { createNativeOrchestrator, NativeOrchestrator } from "./native-orchestrator.ts";
 export { normalizeNativeOrchestratorReconcileResult } from "./native-orchestrator-contract.ts";
 export type {
+  NativeCommitAdmissionKind,
   NativeOrchestratorOptions,
   NativeMotionSettlement,
   NativeOrchestratorReconcileContext,

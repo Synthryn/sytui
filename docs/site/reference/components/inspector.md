@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Inspector component.
+Present structured values as labeled details, grouped into scannable sections.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,9 +15,20 @@ Inspector component.
 
 ## Props
 
-- `items`
-- `sections`
-- `columns`
+| Prop                   | Type                                   | Required | Default           |
+| ---------------------- | -------------------------------------- | -------- | ----------------- |
+| `items`                | `readonly InspectorItem[]`             | No       | `Not documented`  |
+| `sections`             | `readonly InspectorSection[]`          | No       | `Not documented`  |
+| `label`                | `string`                               | No       | `"inspector"`     |
+| `columns`              | `number`                               | No       | `Not documented`  |
+| `emptyLabel`           | `string`                               | No       | `"no properties"` |
+| `maxItems`             | `number`                               | No       | `2048`            |
+| `maxSections`          | `number`                               | No       | `256`             |
+| `maxDepth`             | `number`                               | No       | `8`               |
+| `sensitiveValuePolicy` | `"mask" &#124; "redact" &#124; "show"` | No       | `"redact"`        |
+| `redactedLabel`        | `string`                               | No       | `"[redacted]"`    |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +67,4 @@ Inspector component.
 
 ```tsx
 <Inspector />
-```
-
-Props:
-
-```json
-{}
 ```

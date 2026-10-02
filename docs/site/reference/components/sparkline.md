@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Sparkline component.
+Summarize a numeric series as a compact trend that fits beside related data.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,21 +15,25 @@ Sparkline component.
 
 ## Props
 
-- `series`
-- `values`
-- `label`
-- `alt`
-- `description`
-- `columns`
-- `width`
-- `min`
-- `max`
-- `mode`
-- `emptyLabel`
-- `showSummary`
-- `customPaint`
-- `forceCell`
-- `partStyles`
+| Prop          | Type                                                                            | Required | Default          |
+| ------------- | ------------------------------------------------------------------------------- | -------- | ---------------- |
+| `series`      | `readonly SparklineDatum[]`                                                     | No       | `Not documented` |
+| `values`      | `readonly SparklineValue[]`                                                     | No       | `Not documented` |
+| `label`       | `string`                                                                        | No       | `"sparkline"`    |
+| `alt`         | `string`                                                                        | No       | `Not documented` |
+| `description` | `string`                                                                        | No       | `Not documented` |
+| `columns`     | `number`                                                                        | No       | `Not documented` |
+| `width`       | `number`                                                                        | No       | `32`             |
+| `min`         | `number`                                                                        | No       | `Not documented` |
+| `max`         | `number`                                                                        | No       | `Not documented` |
+| `mode`        | `"blocks" &#124; "braille"`                                                     | No       | `"blocks"`       |
+| `emptyLabel`  | `string`                                                                        | No       | `"no data"`      |
+| `showSummary` | `boolean`                                                                       | No       | `false`          |
+| `customPaint` | `null &#124; UIElement`                                                         | No       | `Not documented` |
+| `forceCell`   | `boolean`                                                                       | No       | `false`          |
+| `partStyles`  | `Readonly<Partial<Record<"plot" &#124; "root" &#124; "summary", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -69,10 +73,4 @@ Sparkline component.
 
 ```tsx
 <Sparkline />
-```
-
-Props:
-
-```json
-{}
 ```

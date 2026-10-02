@@ -11,7 +11,7 @@ use rustix::fs::{
 };
 use rustix::io::Errno;
 
-use crate::{ExpectedIdentity, RetirementOutcome};
+use crate::{ExpectedIdentity, RetirementAuthority, RetirementOutcome, RetirementRequest};
 
 fn directory_flags() -> OFlags {
     OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW
@@ -35,6 +35,16 @@ struct Identity {
     device: u64,
     inode: u64,
     kind: FileType,
+}
+
+struct RemoveRequest<'a> {
+    parent_path: &'a Path,
+    name: &'a str,
+    expected_identity: ExpectedIdentity,
+    expected_links: u64,
+    parent_identity: ExpectedIdentity,
+    authority_root: &'a Path,
+    root_identity: ExpectedIdentity,
 }
 
 impl Identity {
@@ -246,17 +256,24 @@ fn classify_retirement_error(error: Errno, identity: Option<Identity>) -> Retire
     RetirementOutcome::Retryable
 }
 
-pub(crate) fn retire(
-    source_parent: &Path,
-    source_name: &str,
-    source_identity: ExpectedIdentity,
-    stage_parent: &Path,
-    stage_name: &str,
-    parent_identity: ExpectedIdentity,
-    stage_identity: ExpectedIdentity,
-    authority_root: &Path,
-    root_identity: ExpectedIdentity,
-) -> RetirementOutcome {
+pub(crate) fn retire(request: RetirementRequest<'_>) -> RetirementOutcome {
+    retire_with_rename(&request, |source_parent, source_name, stage_parent, stage_name| {
+        renameat_with(source_parent, source_name, stage_parent, stage_name, RenameFlags::NOREPLACE)
+    })
+}
+
+fn retire_with_rename<F>(request: &RetirementRequest<'_>, rename: F) -> RetirementOutcome
+where
+    F: FnOnce(&OwnedFd, &CStr, &OwnedFd, &CStr) -> Result<(), Errno>,
+{
+    let RetirementRequest {
+        source_parent: RetirementAuthority { path: source_parent, identity: parent_identity },
+        source_name,
+        source_identity,
+        stage_parent: RetirementAuthority { path: stage_parent, identity: stage_identity },
+        stage_name,
+        authority_root: RetirementAuthority { path: authority_root, identity: root_identity },
+    } = *request;
     let source_name = match CString::new(source_name) {
         Ok(name) if !name.as_bytes().is_empty() && !name.as_bytes().contains(&b'/') => name,
         _ => return RetirementOutcome::Unsupported,
@@ -317,12 +334,11 @@ pub(crate) fn retire(
             inode: Some(destination.inode),
         };
     }
-    match renameat_with(
+    match rename(
         source_parent.node.fd.as_ref(),
         &source_name,
         stage_parent.node.fd.as_ref(),
         &stage_name,
-        RenameFlags::NOREPLACE,
     ) {
         Ok(()) => {
             match statat(stage_parent.node.fd.as_ref(), &stage_name, AtFlags::SYMLINK_NOFOLLOW) {
@@ -343,5 +359,366 @@ pub(crate) fn retire(
             }
         }
         Err(error) => classify_retirement_error(error, Some(source)),
+    }
+}
+
+pub(crate) fn remove_attested_entry(
+    parent_path: &Path,
+    name: &str,
+    expected_identity: ExpectedIdentity,
+    expected_links: u64,
+    parent_identity: ExpectedIdentity,
+    authority_root: &Path,
+    root_identity: ExpectedIdentity,
+) -> RetirementOutcome {
+    remove_attested_entry_after_check(
+        &RemoveRequest {
+            parent_path,
+            name,
+            expected_identity,
+            expected_links,
+            parent_identity,
+            authority_root,
+            root_identity,
+        },
+        || {},
+    )
+}
+
+fn remove_attested_entry_after_check<F>(
+    request: &RemoveRequest<'_>,
+    after_final_check: F,
+) -> RetirementOutcome
+where
+    F: FnOnce(),
+{
+    let RemoveRequest {
+        parent_path,
+        name,
+        expected_identity,
+        expected_links,
+        parent_identity,
+        authority_root,
+        root_identity,
+    } = *request;
+    let name = match CString::new(name) {
+        Ok(name) if !name.as_bytes().is_empty() && !name.as_bytes().contains(&b'/') => name,
+        _ => return RetirementOutcome::Unsupported,
+    };
+    if expected_links == 0 {
+        return RetirementOutcome::Unsupported;
+    }
+    let root = match open_authority_root(authority_root, root_identity) {
+        Ok(root) => root,
+        Err(outcome) => return outcome,
+    };
+    let root_target = match authority_target(authority_root) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    let parent_target = match authority_target(parent_path) {
+        Ok(target) => target,
+        Err(outcome) => return outcome,
+    };
+    if !authority_is_below(&root_target, &parent_target) {
+        return RetirementOutcome::Unsupported;
+    }
+    if root.ensure().is_err() {
+        return RetirementOutcome::Retryable;
+    }
+    let parent = match open_retained_directory(parent_path, parent_identity) {
+        Ok(parent) => parent,
+        Err(outcome) => return outcome,
+    };
+    let before = match statat(parent.node.fd.as_ref(), &name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, None),
+    };
+    let before_identity = Identity::from_stat(&before);
+    if before_identity.kind != FileType::RegularFile
+        || before_identity.device != expected_identity.device
+        || before_identity.inode != expected_identity.inode
+        || u64::from(before.st_nlink) != expected_links
+    {
+        return RetirementOutcome::Conflict {
+            device: Some(before_identity.device),
+            inode: Some(before_identity.inode),
+        };
+    }
+    let entry = match openat(
+        parent.node.fd.as_ref(),
+        &name,
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        Mode::empty(),
+    ) {
+        Ok(entry) => entry,
+        Err(error) => return classify_retirement_error(error, Some(before_identity)),
+    };
+    let opened = match fstat(&entry) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, Some(before_identity)),
+    };
+    let opened_identity = Identity::from_stat(&opened);
+    if opened_identity.kind != FileType::RegularFile
+        || opened_identity.device != expected_identity.device
+        || opened_identity.inode != expected_identity.inode
+        || u64::from(opened.st_nlink) != expected_links
+    {
+        return RetirementOutcome::Conflict {
+            device: Some(opened_identity.device),
+            inode: Some(opened_identity.inode),
+        };
+    }
+    let current = match statat(parent.node.fd.as_ref(), &name, AtFlags::SYMLINK_NOFOLLOW) {
+        Ok(stat) => stat,
+        Err(error) => return classify_retirement_error(error, Some(opened_identity)),
+    };
+    let current_identity = Identity::from_stat(&current);
+    if current_identity != opened_identity || u64::from(current.st_nlink) != expected_links {
+        return RetirementOutcome::Conflict {
+            device: Some(current_identity.device),
+            inode: Some(current_identity.inode),
+        };
+    }
+    // POSIX has no unlink-by-inode operation. Same-EUID writers can replace
+    // this mutable name after the final check, so retain the journaled entry.
+    after_final_check();
+    RetirementOutcome::Preserved
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        reason = "focused filesystem security tests require concise setup assertions"
+    )]
+
+    use std::fs::{self, File};
+    use std::os::fd::{AsRawFd, RawFd};
+    use std::os::unix::fs::MetadataExt;
+    use std::path::{Path, PathBuf};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    use super::*;
+
+    static CASE: AtomicUsize = AtomicUsize::new(0);
+
+    struct Case {
+        root: PathBuf,
+        source: PathBuf,
+        stage: PathBuf,
+        source_parent: File,
+        stage_parent: File,
+    }
+
+    impl Case {
+        fn new(label: &str) -> Self {
+            let root = fs::canonicalize(std::env::temp_dir())
+                .expect("canonical temp directory")
+                .join(format!(
+                    "sytui-retirement-{label}-{}-{}",
+                    std::process::id(),
+                    CASE.fetch_add(1, Ordering::Relaxed)
+                ));
+            let source = root.join("source");
+            let stage = root.join("stage");
+            fs::create_dir(&root).expect("create root");
+            fs::create_dir(&source).expect("create source parent");
+            fs::create_dir(&stage).expect("create stage parent");
+            let source_parent = File::open(&source).expect("open source parent");
+            let stage_parent = File::open(&stage).expect("open stage parent");
+            Self { root, source, stage, source_parent, stage_parent }
+        }
+
+        fn source_authority(&self) -> PathBuf {
+            authority_path(&self.source, self.source_parent.as_raw_fd())
+        }
+
+        fn stage_authority(&self) -> PathBuf {
+            authority_path(&self.stage, self.stage_parent.as_raw_fd())
+        }
+
+        fn identities(
+            &self,
+            entry: &Path,
+        ) -> (ExpectedIdentity, ExpectedIdentity, ExpectedIdentity) {
+            let source_parent = fs::metadata(&self.source).expect("source parent identity");
+            let root = fs::metadata(&self.root).expect("root identity");
+            let entry = fs::symlink_metadata(entry).expect("source identity");
+            (
+                ExpectedIdentity { device: entry.dev(), inode: entry.ino() },
+                ExpectedIdentity { device: source_parent.dev(), inode: source_parent.ino() },
+                ExpectedIdentity { device: root.dev(), inode: root.ino() },
+            )
+        }
+
+        fn retire_with(
+            &self,
+            identity: ExpectedIdentity,
+            root_identity: ExpectedIdentity,
+            rename: impl FnOnce(&OwnedFd, &CStr, &OwnedFd, &CStr) -> Result<(), Errno>,
+        ) -> RetirementOutcome {
+            let source_parent = self.source_authority();
+            let stage_parent = self.stage_authority();
+            let stage_metadata = fs::metadata(&self.stage).expect("stage parent identity");
+            retire_with_rename(
+                &RetirementRequest {
+                    source_parent: RetirementAuthority {
+                        path: &source_parent,
+                        identity: self.identities(&self.source.join("entry")).1,
+                    },
+                    source_name: "entry",
+                    source_identity: identity,
+                    stage_parent: RetirementAuthority {
+                        path: &stage_parent,
+                        identity: ExpectedIdentity {
+                            device: stage_metadata.dev(),
+                            inode: stage_metadata.ino(),
+                        },
+                    },
+                    stage_name: "retired",
+                    authority_root: RetirementAuthority {
+                        path: &self.root,
+                        identity: root_identity,
+                    },
+                },
+                rename,
+            )
+        }
+    }
+
+    impl Drop for Case {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.root);
+        }
+    }
+
+    fn authority_path(path: &Path, descriptor: RawFd) -> PathBuf {
+        if cfg!(target_os = "linux") {
+            PathBuf::from(format!("/proc/self/fd/{descriptor}"))
+        } else {
+            path.to_path_buf()
+        }
+    }
+
+    fn identity(path: &Path) -> ExpectedIdentity {
+        let metadata = fs::symlink_metadata(path).expect("entry identity");
+        ExpectedIdentity { device: metadata.dev(), inode: metadata.ino() }
+    }
+
+    #[test]
+    fn preserves_a_replacement_raced_after_the_final_removal_check() {
+        let case = Case::new("post-check-replacement");
+        let entry = case.source.join("entry");
+        let saved = case.source.join("attested-original");
+        fs::write(&entry, b"attested").expect("write attested entry");
+        let metadata = fs::symlink_metadata(&entry).expect("attested metadata");
+        let parent_metadata = fs::metadata(&case.source).expect("parent metadata");
+        let root_metadata = fs::metadata(&case.root).expect("root metadata");
+
+        let outcome = remove_attested_entry_after_check(
+            &RemoveRequest {
+                parent_path: &case.source_authority(),
+                name: "entry",
+                expected_identity: identity(&entry),
+                expected_links: metadata.nlink(),
+                parent_identity: ExpectedIdentity {
+                    device: parent_metadata.dev(),
+                    inode: parent_metadata.ino(),
+                },
+                authority_root: &case.root,
+                root_identity: ExpectedIdentity {
+                    device: root_metadata.dev(),
+                    inode: root_metadata.ino(),
+                },
+            },
+            || {
+                fs::rename(&entry, &saved).expect("retain attested entry");
+                fs::write(&entry, b"foreign replacement").expect("write replacement");
+            },
+        );
+
+        assert_eq!(outcome, RetirementOutcome::Preserved);
+        assert_eq!(fs::read(&entry).expect("replacement survives"), b"foreign replacement");
+        assert_eq!(fs::read(&saved).expect("attested entry survives"), b"attested");
+    }
+
+    #[test]
+    fn preserves_source_and_collision_created_after_the_stage_check() {
+        let case = Case::new("stage-collision");
+        let source = case.source.join("entry");
+        let destination = case.stage.join("retired");
+        fs::write(&source, b"source").expect("write source");
+        let (source_identity, _, root_identity) = case.identities(&source);
+
+        let outcome = case.retire_with(
+            source_identity,
+            root_identity,
+            |source_parent, source_name, stage_parent, stage_name| {
+                fs::write(&destination, b"foreign collision").expect("create collision");
+                renameat_with(
+                    source_parent,
+                    source_name,
+                    stage_parent,
+                    stage_name,
+                    RenameFlags::NOREPLACE,
+                )
+            },
+        );
+
+        assert!(matches!(outcome, RetirementOutcome::Conflict { .. }));
+        assert_eq!(fs::read(&source).expect("source survives"), b"source");
+        assert_eq!(fs::read(&destination).expect("collision survives"), b"foreign collision");
+    }
+
+    #[test]
+    fn preserves_a_source_replacement_raced_after_the_identity_check() {
+        let case = Case::new("source-replacement");
+        let source = case.source.join("entry");
+        let saved = case.source.join("attested-original");
+        let destination = case.stage.join("retired");
+        fs::write(&source, b"attested").expect("write source");
+        let (source_identity, _, root_identity) = case.identities(&source);
+
+        let outcome = case.retire_with(
+            source_identity,
+            root_identity,
+            |source_parent, source_name, stage_parent, stage_name| {
+                fs::rename(&source, &saved).expect("retain attested source");
+                fs::write(&source, b"foreign replacement").expect("write replacement");
+                renameat_with(
+                    source_parent,
+                    source_name,
+                    stage_parent,
+                    stage_name,
+                    RenameFlags::NOREPLACE,
+                )
+            },
+        );
+
+        assert!(matches!(outcome, RetirementOutcome::Conflict { .. }));
+        assert_eq!(fs::read(&saved).expect("attested source survives"), b"attested");
+        assert_eq!(
+            fs::read(&destination).expect("replacement remains staged"),
+            b"foreign replacement"
+        );
+        assert!(!source.exists());
+    }
+
+    #[test]
+    fn unsupported_no_replace_rename_preserves_source_and_stage() {
+        let case = Case::new("unsupported-no-replace");
+        let source = case.source.join("entry");
+        let destination = case.stage.join("retired");
+        fs::write(&source, b"source").expect("write source");
+        let (source_identity, _, root_identity) = case.identities(&source);
+
+        let outcome =
+            case.retire_with(source_identity, root_identity, |_, _, _, _| Err(Errno::NOSYS));
+
+        assert_eq!(outcome, RetirementOutcome::Unsupported);
+        assert_eq!(fs::read(&source).expect("source survives"), b"source");
+        assert!(!destination.exists());
     }
 }

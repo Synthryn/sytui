@@ -22,8 +22,10 @@ import {
   shorterPrefix,
 } from "./interaction-commands-validation.ts";
 import {
+  captureCommandDefinition,
   createCommandLegend,
   freezeStoredCommand,
+  snapshotCommandDefinition,
   type CommandLegendEntry,
 } from "./interaction-commands-serialization.ts";
 
@@ -61,15 +63,18 @@ export class CommandRegistryModel {
   }
 
   register(definition: CommandDefinition): InteractionResult<CommandRegistration> {
-    const invalid = invalidCommandDefinition(definition);
+    const captured = captureCommandDefinition(definition);
+    if (!captured.ok) return captured;
+    const snapshot = captured.value;
+    const invalid = invalidCommandDefinition(snapshot);
     if (invalid !== null) return failure(invalid);
-    if (this.#commands.has(definition.id)) {
+    if (this.#commands.has(snapshot.id)) {
       return failure(
         errorRecord(
           "interaction-command-invalid",
           "interaction.command.register",
           ["an unused command identifier"],
-          [definition.id],
+          [snapshot.id],
           "remove the existing command or choose a new stable ID",
         ),
       );
@@ -87,7 +92,7 @@ export class CommandRegistryModel {
     }
     const keyboard: string[] = [];
     const keyboardSequences: KeyStroke[][] = [];
-    for (const binding of definition.keyboardRoutes ?? []) {
+    for (const binding of snapshot.keyboardRoutes ?? []) {
       const sequence: KeyStroke[] = [];
       for (const stroke of bindingKeys(binding)) {
         const normalized = normalizeKeyStroke(stroke);
@@ -99,7 +104,7 @@ export class CommandRegistryModel {
       keyboard.push(signature.value);
       keyboardSequences.push(sequence);
     }
-    const pointer = (definition.pointerRoutes ?? []).map(pointerSignature);
+    const pointer = (snapshot.pointerRoutes ?? []).map(pointerSignature);
     const bindingCount = keyboard.length + pointer.length;
     if (this.totalBindingCount() + bindingCount > this.#maxBindings) {
       return failure(
@@ -112,14 +117,14 @@ export class CommandRegistryModel {
         ),
       );
     }
-    const stored = freezeStoredCommand(definition, keyboard, keyboardSequences, pointer);
+    const stored = freezeStoredCommand(snapshot, keyboard, keyboardSequences, pointer);
     const pendingConflicts: CommandConflictDiagnostic[] = [];
     for (const existing of this.#commands.values()) {
       const sameKeyboard = [...new Set(keyboard)].filter((s) => existing.keyboard.includes(s));
       for (const signature of sameKeyboard) {
         if (
-          commandsOverlap(existing.definition, definition) &&
-          sourceRank(existing.definition.source) === sourceRank(definition.source)
+          commandsOverlap(existing.definition, snapshot) &&
+          sourceRank(existing.definition.source) === sourceRank(snapshot.source)
         ) {
           return failure(
             errorRecord(
@@ -131,20 +136,20 @@ export class CommandRegistryModel {
             ),
           );
         }
-        if (commandsOverlap(existing.definition, definition)) {
+        if (commandsOverlap(existing.definition, snapshot)) {
           pendingConflicts.push(
-            this.conflict("keyboard", signature, existing.definition, definition),
+            this.conflict("keyboard", signature, existing.definition, snapshot),
           );
         }
       }
       pendingConflicts.push(
-        ...this.keyboardPrefixConflicts(existing.definition, definition, keyboard),
+        ...this.keyboardPrefixConflicts(existing.definition, snapshot, keyboard),
       );
       const samePointer = [...new Set(pointer)].filter((s) => existing.pointer.includes(s));
       for (const signature of samePointer) {
         if (
-          commandsOverlap(existing.definition, definition) &&
-          sourceRank(existing.definition.source) === sourceRank(definition.source)
+          commandsOverlap(existing.definition, snapshot) &&
+          sourceRank(existing.definition.source) === sourceRank(snapshot.source)
         ) {
           return failure(
             errorRecord(
@@ -156,16 +161,14 @@ export class CommandRegistryModel {
             ),
           );
         }
-        if (commandsOverlap(existing.definition, definition)) {
-          pendingConflicts.push(
-            this.conflict("pointer", signature, existing.definition, definition),
-          );
+        if (commandsOverlap(existing.definition, snapshot)) {
+          pendingConflicts.push(this.conflict("pointer", signature, existing.definition, snapshot));
         }
       }
     }
     this.#conflicts.push(...pendingConflicts);
-    this.commit(definition.id, stored);
-    return success(Object.freeze({ commandId: definition.id, bindingCount }));
+    this.commit(snapshot.id, stored);
+    return success(Object.freeze({ commandId: snapshot.id, bindingCount }));
   }
 
   unregister(commandId: string): InteractionResult<boolean> {
@@ -203,7 +206,8 @@ export class CommandRegistryModel {
   }
 
   get(commandId: string): CommandDefinition | undefined {
-    return this.#commands.get(commandId)?.definition;
+    const definition = this.#commands.get(commandId)?.definition;
+    return definition === undefined ? undefined : snapshotCommandDefinition(definition);
   }
 
   list(): readonly CommandDefinition[] {
@@ -219,7 +223,7 @@ export class CommandRegistryModel {
       }
       definitions.splice(index, 0, stored.definition);
     }
-    return Object.freeze(definitions);
+    return Object.freeze(definitions.map(snapshotCommandDefinition));
   }
 
   legend(): readonly CommandLegendEntry[] {

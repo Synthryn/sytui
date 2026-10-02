@@ -7,6 +7,129 @@ import { acquireNativeSessionLease } from "../src/native-session-lease.ts";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 
+function physicalNativeSession(
+  columns = 20,
+  rows = 4,
+): Readonly<{
+  readonly session: FramedFakeNativeSession;
+  readonly observationCalls: () => number;
+}> {
+  const session = new FramedFakeNativeSession();
+  let observationCalls = 0;
+  Object.defineProperty(session, "terminalObservation", {
+    value: () => {
+      observationCalls += 1;
+      return {
+        route: "posix",
+        columns,
+        rows,
+        colorDepth: "truecolor",
+        inputIsTerminal: true,
+        outputIsTerminal: true,
+        headless: false,
+        hostRoute: null,
+        hostRouteGeneration: null,
+        hostRouteEpoch: null,
+        nativeSessionGeneration: "1",
+        nativeRouteGeneration: "direct",
+        resizeGeneration: "0",
+      };
+    },
+  });
+  let mouseModeActive = false;
+  Object.defineProperty(session, "setMouseModeLease", {
+    value: (request: { readonly operation: "acquire" | "release" }) => {
+      mouseModeActive = request.operation === "acquire";
+      return Promise.resolve();
+    },
+  });
+  Object.defineProperty(session, "mouseModeRestoreStatus", {
+    value: () => (mouseModeActive ? "Unknown" : "ConfirmedRestored"),
+  });
+  return Object.freeze({ session, observationCalls: () => observationCalls });
+}
+
+function provedSshNativeSession(initialProofAvailable = true): Readonly<{
+  readonly session: FramedFakeNativeSession;
+  readonly setProof: (available: boolean) => void;
+}> {
+  const session = new FramedFakeNativeSession();
+  let witness: {
+    readonly route: string;
+    readonly routeGeneration: string;
+    readonly epoch: string;
+  } | null = null;
+  let proofAvailable = initialProofAvailable;
+  let columns = 20;
+  let rows = 4;
+  let resizeGeneration = 0;
+  const originalResize = session.resize.bind(session);
+  Object.defineProperties(session, {
+    terminalObservation: {
+      value: () => ({
+        route: process.platform === "win32" ? "windows" : "posix",
+        columns,
+        rows,
+        colorDepth: "truecolor",
+        inputIsTerminal: true,
+        outputIsTerminal: true,
+        headless: false,
+        hostRoute: witness?.route ?? null,
+        hostRouteGeneration: witness?.routeGeneration ?? null,
+        hostRouteEpoch: witness?.epoch ?? null,
+        nativeSessionGeneration: "1",
+        nativeRouteGeneration: witness === null ? "direct" : "native-graphics-1",
+        resizeGeneration: String(resizeGeneration),
+      }),
+    },
+    bindHostRouteWitness: {
+      value: (next: typeof witness): boolean => {
+        witness = next;
+        return true;
+      },
+    },
+    nativeVectorGraphicsEvidence: {
+      value: () =>
+        proofAvailable && witness !== null
+          ? {
+              ...witness,
+              nativeSessionGeneration: "1",
+              nativeRouteGeneration: "native-graphics-1",
+              resizeGeneration: String(resizeGeneration),
+            }
+          : null,
+    },
+    resize: {
+      value: (nextColumns: number, nextRows: number) => {
+        const result = originalResize(nextColumns, nextRows);
+        columns = nextColumns;
+        rows = nextRows;
+        resizeGeneration += 1;
+        proofAvailable = false;
+        return result;
+      },
+    },
+  });
+  registerLoadedNativeSession(session);
+  return Object.freeze({
+    session,
+    setProof: (available: boolean): void => {
+      proofAvailable = available;
+    },
+  });
+}
+
+async function waitForColorDepth(
+  app: Readonly<{ readonly styleEnvironment: Readonly<{ readonly colorDepth?: string }> }>,
+  expected: string,
+): Promise<void> {
+  for (let attempt = 0; attempt < 32; attempt += 1) {
+    if (app.styleEnvironment.colorDepth === expected) return;
+    await new Promise<void>((resolve) => setImmediate(resolve));
+  }
+  throw new Error(`color depth did not become ${expected}`);
+}
+
 describe("public native session injection", () => {
   it("borrows a supplied session", () => {
     const session = new FramedFakeNativeSession();
@@ -26,6 +149,45 @@ describe("public native session injection", () => {
     expect(() => resolvePublicNativeSession(session)).toThrow(
       "native session injection was rejected",
     );
+  });
+
+  it("keeps missing observation generations unknown and rejects them for SSH trust", async () => {
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const configuration = resolvePublicNativeSession(session);
+    expect(configuration.observation).toMatchObject({
+      route: "native",
+      hostRoute: null,
+      hostRouteGeneration: null,
+      hostRouteEpoch: null,
+      nativeSessionGeneration: "0",
+      nativeRouteGeneration: "unknown",
+      resizeGeneration: "0",
+    });
+
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput(), {
+        nativeSession: session,
+        remote: false,
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          route: "ssh",
+          term: "xterm-256color",
+        },
+      }),
+    });
+
+    await app.start();
+    await app.whenIdle();
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    await app.close();
   });
 
   it("creates and owns at most one factory session", () => {
@@ -65,6 +227,12 @@ describe("public native session injection", () => {
         inputIsTerminal: true,
         outputIsTerminal: true,
         headless: false,
+        hostRoute: null,
+        hostRouteGeneration: null,
+        hostRouteEpoch: null,
+        nativeSessionGeneration: "1",
+        nativeRouteGeneration: "direct",
+        resizeGeneration: "0",
       }),
     });
     registerLoadedNativeSession(session);
@@ -87,6 +255,195 @@ describe("public native session injection", () => {
     await app.dispose();
     expect(factory).not.toHaveBeenCalled();
     expect(session.disposeCalls()).toBe(0);
+  });
+
+  it("adopts a factory session's current physical color observation before rendering", async () => {
+    const { session, observationCalls } = physicalNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const base = appOptions(new TestInput(), new TestOutput(), {
+      nativeSession: factory,
+      remote: false,
+    });
+    const app = createApp({ ...base, styleEnvironment: { colorScheme: "light" } });
+
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    await app.start();
+    await app.whenIdle();
+
+    expect(factory).toHaveBeenCalledOnce();
+    expect(observationCalls()).toBeGreaterThan(0);
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: false,
+      colorDepth: "truecolor",
+      colorScheme: "light",
+      noColor: false,
+    });
+    expect(session.contexts.at(-1)).toMatchObject({ colorDepth: "truecolor", noColor: false });
+    await app.close();
+    expect(session.disposeCalls()).toBe(1);
+  });
+
+  it("admits only current same-session Kitty SSH proof and downgrades after resize", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const native = provedSshNativeSession();
+    let label = "first";
+    const base = appOptions(input, output, {
+      nativeSession: () => native.session,
+      remote: false,
+      environment: {
+        inputIsTTY: true,
+        noColor: false,
+        outputIsTTY: true,
+        platform: process.platform,
+        rawModeAvailable: true,
+        route: "ssh",
+        term: "xterm-kitty",
+      },
+    });
+    const app = createApp({
+      ...base,
+      source: { ...base.source, getSnapshot: () => ({ label }) },
+    });
+
+    await app.start();
+    await app.whenIdle();
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "truecolor", noColor: false });
+    expect(native.session.contexts.at(-1)).toMatchObject({
+      colorDepth: "truecolor",
+      noColor: false,
+    });
+
+    output.columns = 21;
+    output.rows = 5;
+    input.columns = 21;
+    input.rows = 5;
+    const resizeStep = app.step();
+    output.emit("resize");
+    await resizeStep;
+    await app.whenIdle();
+    label = "resized";
+    await app.invalidate();
+    await app.whenIdle();
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "monochrome", noColor: true });
+    expect(native.session.contexts.at(-1)).toMatchObject({
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+
+    native.setProof(true);
+    label = "restored";
+    await app.invalidate();
+    await app.whenIdle();
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "truecolor", noColor: false });
+    expect(native.session.contexts.at(-1)).toMatchObject({
+      colorDepth: "truecolor",
+      noColor: false,
+    });
+    await app.close();
+    expect(native.session.disposeCalls()).toBe(1);
+  });
+
+  it("promotes Kitty SSH color after a probe-only native read", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const native = provedSshNativeSession(false);
+    const app = createApp({
+      ...appOptions(input, output, {
+        nativeSession: () => native.session,
+        remote: false,
+        environment: {
+          inputIsTTY: true,
+          noColor: false,
+          outputIsTTY: true,
+          platform: process.platform,
+          rawModeAvailable: true,
+          route: "ssh",
+          term: "xterm-kitty",
+        },
+      }),
+    });
+
+    await app.start();
+    expect(app.styleEnvironment.colorDepth).toBe("monochrome");
+    native.setProof(true);
+    const step = app.step();
+    input.emit("data", Uint8Array.of(0x1b, 0x5b, 0x30, 0x6e));
+    await step;
+    await waitForColorDepth(app, "truecolor");
+    await app.whenIdle();
+    expect(app.styleEnvironment).toMatchObject({ colorDepth: "truecolor", noColor: false });
+    expect(native.session.contexts.at(-1)).toMatchObject({
+      colorDepth: "truecolor",
+      noColor: false,
+    });
+    await app.close();
+  });
+
+  it("rejects a factory observation that no longer matches the resized route", async () => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const { session } = physicalNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const app = createApp({
+      ...appOptions(input, output, { nativeSession: factory, remote: false }),
+    });
+
+    output.columns = 21;
+    output.rows = 5;
+    await app.start();
+    await app.whenIdle();
+
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    expect(session.contexts.at(-1)).toMatchObject({ colorDepth: "monochrome", noColor: true });
+    await app.close();
+    expect(session.disposeCalls()).toBe(1);
+  });
+
+  it.each([
+    { label: "NO_COLOR", route: undefined, noColor: true },
+    { label: "SSH", route: "ssh" as const, noColor: false },
+  ])("keeps $label factory observations conservative", async ({ route, noColor }) => {
+    const input = new TestInput();
+    const output = new TestOutput();
+    const { session } = physicalNativeSession();
+    registerLoadedNativeSession(session);
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const app = createApp({
+      ...appOptions(input, output, {
+        nativeSession: factory,
+        remote: false,
+        environment: {
+          inputIsTTY: true,
+          noColor,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          route,
+          term: "xterm-256color",
+        },
+      }),
+    });
+
+    await app.start();
+    await app.whenIdle();
+
+    expect(app.styleEnvironment).toMatchObject({
+      ascii: true,
+      colorDepth: "monochrome",
+      noColor: true,
+    });
+    await app.close();
   });
 
   it("surfaces a native factory failure at start, not construction", async () => {

@@ -569,7 +569,7 @@ describe("@sytui/ui headless controllers", () => {
       kind: "scroll-area",
       props: {
         offsetRow: 0,
-        semantics: { role: "region", name: "results", value: "row 0" },
+        semantics: { role: "region", name: "results", value: "row 0 of 100" },
         style: {
           layout: { direction: "column", overflow: "scroll" },
           interaction: { focusable: true, pointerEvents: "auto" },
@@ -577,7 +577,14 @@ describe("@sytui/ui headless controllers", () => {
         bindings: [
           {
             commandId: "virtualization.scroll",
-            keyboardRoutes: [{ keys: ["ArrowUp"] }, { keys: ["ArrowDown"] }],
+            keyboardRoutes: [
+              { keys: ["ArrowUp"] },
+              { keys: ["ArrowDown"] },
+              { keys: ["PageUp"] },
+              { keys: ["PageDown"] },
+              { keys: ["Home"] },
+              { keys: ["End"] },
+            ],
             pointerRoutes: [{ gesture: "scroll", button: null }],
           },
         ],

@@ -22,6 +22,11 @@ const CARGO_LOCK = join(REPOSITORY_ROOT, "Cargo.lock");
 const INVENTORY_PATH = join(HOST_ROOT, "native-dependency-inventory.json");
 const LICENSE_SOURCE_PATH = join(HOST_ROOT, "native-license-sources.json");
 const ROOT_NOTICE_PATH = join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES");
+const UNICODE_LINE_BREAK_SOURCE_PATH = join(
+  REPOSITORY_ROOT,
+  "spec/sytui/unicode/LineBreak-17.0.0.txt",
+);
+const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-LICENSE.txt");
 const NATIVE_PACKAGE_NAME = provenanceSchema.packageName;
 const NATIVE_CRATE_NAME = provenanceSchema.crate;
 const LOCKED_DEPENDENCY_ROOT = "sytui-napi";
@@ -680,6 +685,18 @@ export function renderNativeNotice(inventory) {
         lines.push(`#### ${file.path}`, "", file.text.trimEnd(), "");
     }
   }
+  const lineBreakSha256 = sha256(readFileSync(UNICODE_LINE_BREAK_SOURCE_PATH));
+  const unicodeLicense = readFileSync(UNICODE_LICENSE_PATH, "utf8").trimEnd();
+  lines.push(
+    "## Unicode 17.0.0 line-break data",
+    "",
+    "Copyright © 2025 Unicode®, Inc.",
+    "Source: https://www.unicode.org/Public/17.0.0/ucd/LineBreak.txt",
+    `Source SHA-256: ${lineBreakSha256}`,
+    "",
+    unicodeLicense,
+    "",
+  );
   return `${lines.join("\n").trimEnd()}\n`;
 }
 

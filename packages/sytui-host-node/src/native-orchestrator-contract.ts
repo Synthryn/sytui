@@ -67,6 +67,8 @@ export type NativeOrchestratorReconcileReason =
   | Readonly<{ readonly kind: "source"; readonly commit: NativeOrchestratorSourceCommit }>
   | Readonly<{ readonly kind: "native"; readonly events: readonly unknown[] }>;
 
+export type NativeCommitAdmissionKind = "reconciliation" | "motion";
+
 export interface NativeOrchestratorReconciler {
   reconcile(
     reason: NativeOrchestratorReconcileReason,
@@ -81,7 +83,9 @@ export interface NativeOrchestratorScheduler {
   readonly lastError: unknown;
   whenIdle(): Promise<void>;
   flush(): Promise<void>;
+  /** Request shutdown without waiting for callbacks or native resource release. */
   dispose(): void;
+  /** Join shutdown outside input callbacks; reentrant calls reject with a remedy. */
   disposeAsync(): Promise<void>;
   resize(columns: number, rows: number): void;
   wake(): Promise<NativeSliceDrainReport>;
@@ -115,6 +119,7 @@ export interface NativeOrchestratorOptions {
     acknowledgement: NativeCommitAcknowledgement,
     submission?: NativeSliceCommitSubmission,
     recoveryFor?: string,
+    kind?: NativeCommitAdmissionKind,
   ) => void;
   /**
    * Settles an admitted mutation when native output fails before its event.
@@ -133,6 +138,8 @@ export interface NativeOrchestratorOptions {
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason,
     applied: NativeAppliedCommit,
+    kind?: NativeCommitAdmissionKind,
+    submission?: NativeCommitSubmission | Uint8Array,
   ) => void | Promise<void>;
   /** Observes control-plane resize acknowledgements before their event drains. */
   readonly onResizeAcknowledged?: (

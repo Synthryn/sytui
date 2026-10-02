@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-RichTextBlocks component.
+Display a sequence of rich text blocks as one readable document or list.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,16 +15,20 @@ RichTextBlocks component.
 
 ## Props
 
-- `blocks`
-- `label`
-- `selectable`
-- `selection`
-- `search`
-- `columns`
-- `gap`
-- `wrap`
-- `noColor`
-- `partStyles`
+| Prop         | Type                                                                                                                           | Required | Default          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------- |
+| `blocks`     | `readonly RichTextBlockBase[]`                                                                                                 | Yes      | `Not documented` |
+| `label`      | `string`                                                                                                                       | No       | `Not documented` |
+| `selectable` | `boolean`                                                                                                                      | No       | `Not documented` |
+| `selection`  | `RichTextSourceRange`                                                                                                          | No       | `Not documented` |
+| `search`     | `string &#124; RichTextSearchOptions`                                                                                          | No       | `Not documented` |
+| `columns`    | `number`                                                                                                                       | No       | `Not documented` |
+| `gap`        | `number`                                                                                                                       | No       | `Not documented` |
+| `wrap`       | `boolean`                                                                                                                      | No       | `Not documented` |
+| `noColor`    | `boolean`                                                                                                                      | No       | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"item" &#124; "list" &#124; "marker" &#124; "paragraph" &#124; "quote" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -69,11 +73,5 @@ RichTextBlocks component.
 ### RichTextBlocks
 
 ```tsx
-<RichTextBlocks />
-```
-
-Props:
-
-```json
-{}
+<RichTextBlocks blocks={[]} columns={80} />
 ```

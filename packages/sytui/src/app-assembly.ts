@@ -5,6 +5,9 @@ import {
   parseTerminalDimensions,
   readStreamDimensions,
   type InputParserLimits,
+  type InputInteractionHostOptions,
+  type InputInteractionArtifactSnapshot,
+  type NativeAppliedCommit,
   type NodeHostReadReceipt,
   type NodeTerminalApp,
   type NodeTerminalOutputOwnership,
@@ -20,8 +23,9 @@ import {
   type createInterruptLifecycle,
   type SytuiInteractionLifecycle,
 } from "./app-lifecycle.ts";
+import { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
 import type { TextSelectionController } from "@sytui/controllers";
-import type { createActionInteractionOptions } from "./input-binding.ts";
+import { createActionInteractionOptions } from "./input-binding.ts";
 import {
   attachPublicNativeApp,
   CONSERVATIVE_NATIVE_OBSERVATION,
@@ -30,7 +34,7 @@ import {
   type PublicNativeSessionConfiguration,
 } from "./native-public-bridge.ts";
 import type { trackNativeRoot } from "./native-facade.ts";
-import type { createPublicInteraction } from "./public-interaction.ts";
+import { createPublicInteraction } from "./public-interaction.ts";
 import {
   DEFAULT_FOOTER_HEIGHT,
   DEFAULT_RESOURCE_PROFILE,
@@ -228,6 +232,70 @@ export function resolvePublicTerminalPolicy(
   );
 }
 
+export function createSytuiAppInteraction<State>(
+  options: Readonly<{
+    readonly actions: SytuiAppOptions<State>["actions"];
+    readonly actionPolicy: SytuiAppOptions<State>["actionPolicy"];
+    readonly bindings: Parameters<typeof createActionInteractionOptions>[3];
+    readonly currentArtifacts: () => InputInteractionArtifactSnapshot | null;
+    readonly currentFocusedNodeId: () => bigint | null;
+    readonly dimensions: TerminalDimensions;
+    readonly existingInteractionOptions: InputInteractionHostOptions | undefined;
+    readonly initiallyAdmitted: boolean;
+    readonly interactionLifecycle: SytuiInteractionLifecycle;
+    readonly invalidate: () => void;
+    readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
+    readonly lifecycle: InterruptLifecycle;
+    readonly onNativeResize: (columns: number, rows: number) => void;
+    readonly textSelection: TextSelectionController;
+  }>,
+): Readonly<{
+  readonly interactionOptions: ReturnType<typeof createActionInteractionOptions>;
+  readonly publicInteraction: ReturnType<typeof createPublicInteraction>[0];
+  readonly interactionSurface: ReturnType<typeof createPublicInteraction>[1];
+  readonly suppressNativeResize: ReturnType<typeof createPublicInteraction>[2];
+  readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
+  readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
+}> {
+  const interactionOptions = createActionInteractionOptions(
+    options.existingInteractionOptions,
+    options.actions,
+    options.actionPolicy,
+    options.bindings,
+    options.currentArtifacts,
+    options.currentFocusedNodeId,
+    () => ({ signal: options.interactionLifecycle.signal }),
+  );
+  const [
+    publicInteraction,
+    interactionSurface,
+    suppressNativeResize,
+    setNativePointerInputAdmission,
+    admitHostInputEvents,
+  ] = createPublicInteraction(
+    options.existingInteractionOptions,
+    interactionOptions,
+    options.dimensions,
+    options.keymap,
+    options.lifecycle.requestClose,
+    options.interactionLifecycle,
+    options.onNativeResize,
+    options.invalidate,
+    options.textSelection,
+    options.invalidate,
+    undefined,
+    options.initiallyAdmitted,
+  );
+  return {
+    interactionOptions,
+    publicInteraction,
+    interactionSurface,
+    suppressNativeResize,
+    setNativePointerInputAdmission,
+    admitHostInputEvents,
+  };
+}
+
 export interface PublicAppAssemblyRequest<State> {
   readonly advanced: SytuiAdvancedAppOptions | undefined;
   readonly canonicalRenderOptions: SytuiRenderOptions;
@@ -243,12 +311,16 @@ export interface PublicAppAssemblyRequest<State> {
   readonly jobControlOptions: JobControlOptions;
   readonly onAssembled: (assembled: NodeTerminalApp<State, PublicTypes.UIElement>) => void;
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
   readonly source: PublicTypes.AppSource<State>;
   readonly styleEnvironment: PublicTypes.StyleEnvironment | undefined;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
+  readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
   readonly textSelection: TextSelectionController;
   readonly ownsTextSelection: boolean;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
@@ -272,6 +344,8 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
   }
   const advanced = nativeAssemblyOptions(request.advanced, nativeSession);
   let callbacks: ReturnType<typeof bindJobControlCallbacks> = [() => undefined, () => undefined];
+  let forceNativeFullFrameAfterNextRoot: (() => void) | null = null;
+  let refreshAfterNativeRead: (() => void) | null = null;
   try {
     const assembled = assembleConfiguredPublicNodeApp({
       advanced,
@@ -279,10 +353,16 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       terminalDimensions: request.configuredDimensions,
       interaction: request.interaction,
       beforeSourceCleanup: request.interactionLifecycle.close,
-      jobControlResume: () => callbacks[1](),
+      jobControlResume: () => {
+        forceNativeFullFrameAfterNextRoot?.();
+        callbacks[1]();
+      },
       jobControlOptions: request.jobControlOptions,
       jobControlSuspended: () => callbacks[0](),
-      onRead: request.onRead,
+      onRead: (receipt) => {
+        request.onRead?.(receipt);
+        refreshAfterNativeRead?.();
+      },
       parserLimits: request.parserLimits,
       renderRoot: request.renderRoot,
       resourceProfile: normalizeTerminalResourceProfile(
@@ -291,8 +371,12 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       source: request.source,
       styleEnvironment: request.styleEnvironment,
     });
+    assembled.app.app.setInputAdmissionPolicy(request.admitHostInputEvents);
     request.onAssembled(assembled);
     callbacks = bindJobControlCallbacks(assembled.app);
+    const nativeVectorGraphicsEvidence = createNativeVectorGraphicsEvidenceSource(
+      assembled.capabilities,
+    );
     const interactionApp = bindAssembledPublicApp<State>(
       assembled,
       request.interactionSurface,
@@ -301,11 +385,12 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       request.interactionOptions,
       request.interactionLifecycle,
       request.textSelection,
+      nativeVectorGraphicsEvidence,
       request.ownsTextSelection,
     );
     request.onInteractionApp(interactionApp);
     if (hasDeferredAdmissionFailure) throw deferredAdmissionFailure;
-    return attachPublicNativeApp({
+    const nativeApp = attachPublicNativeApp({
       assembled,
       consumeInterrupts: request.advanced?.interrupts?.enabled !== false,
       dimensions: request.dimensions,
@@ -314,10 +399,17 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       styleEnvironment: assembled.app.styleEnvironment,
       source: request.source,
       suppressNativeResize: request.suppressNativeResize,
+      setNativePointerInputAdmission: request.setNativePointerInputAdmission,
       theme: request.canonicalRenderOptions.theme,
       trackedRoot: request.trackedRoot,
       textSelection: request.textSelection,
+      nativeVectorGraphicsEvidence,
+      onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
+      onAcceptedMotionCommit: request.onAcceptedMotionCommit,
     });
+    forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
+    refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
+    return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });
   } catch (cause: unknown) {
     try {
       nativeSession.disposeIfUnstarted?.();

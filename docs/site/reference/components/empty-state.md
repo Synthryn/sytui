@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-EmptyState component.
+Explain why a collection has no content and point readers toward a useful next step.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,10 +15,14 @@ EmptyState component.
 
 ## Props
 
-- `label`
-- `message`
-- `description`
-- `partStyles`
+| Prop          | Type                                                                                   | Required | Default          |
+| ------------- | -------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`       | `string`                                                                               | No       | `Not documented` |
+| `message`     | `string`                                                                               | No       | `Not documented` |
+| `description` | `string`                                                                               | No       | `Not documented` |
+| `partStyles`  | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -55,11 +59,5 @@ EmptyState component.
 ### EmptyState
 
 ```tsx
-<EmptyState />
-```
-
-Props:
-
-```json
-{}
+<EmptyState message={"Nothing here"} />
 ```

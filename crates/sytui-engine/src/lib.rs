@@ -212,9 +212,9 @@ pub use layout::{
     LayoutErrorKind, LayoutInset, LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits,
     LayoutNode, LayoutOverflow, LayoutOverlay, LayoutPlacement, LayoutPosition,
     LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutSize, LayoutViewport, LayoutWorkStats, MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES,
-    MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION,
-    MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutScrollIntent, LayoutSize, LayoutViewport, LayoutVisibleChildAnchor, LayoutWorkStats,
+    MAX_INTRINSIC_DEPTH, MAX_INTRINSIC_ENTRIES, MAX_INTRINSIC_VISITS, MAX_INTRINSIC_WEIGHT,
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use line_layout::{
     LineBreakOpportunity, LineLayoutError, MAX_LINE_COLUMNS, WrappedLine, hard_bound,
@@ -239,7 +239,7 @@ pub use motion_interpolation::{
     interpolate_style_value, sample_compiled_keyframes, sample_compiled_keyframes_at,
     sample_compiled_transition_value, sample_compiled_values, sample_motion_timing,
 };
-pub use node::{NodeKind, NodeSnapshot};
+pub use node::{NodeKind, NodeSnapshot, NodeSnapshotRef};
 pub use paint::{
     CellSurface, Clip, ClipChain, ClipChainNode, ClipCoordinateSpace, ClipId, ClipShape, ClipSpace,
     Gradient, GradientStop, Image, MAX_GRADIENT_POSITION, MAX_PAINT_CLIP_DEPTH, MAX_PAINT_CLIPS,

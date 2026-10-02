@@ -4,6 +4,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
+  admitCanonicalContractValue,
   canonicalizeContractJson,
   canonicalizeContractValue,
   computeManifestDigest,
@@ -551,6 +552,17 @@ describe("SyTUI canonical boundary values", () => {
     expect(roundTrip.sha256).toBe(fixture.sha256);
     const validated = requireSuccess(validateContractValue(fixture.schemaId, fixture.value));
     expect(Object.isFrozen(validated)).toBe(true);
+  });
+
+  it("returns the validated value with its canonical representation", () => {
+    const fixture = requireValidVector("SceneSnapshot");
+    const admitted = requireSuccess(admitCanonicalContractValue(fixture.schemaId, fixture.value));
+
+    expect(admitted.value).toEqual(
+      requireSuccess(validateContractValue(fixture.schemaId, fixture.value)),
+    );
+    expect(admitted.canonicalJson).toBe(fixture.canonicalJson);
+    expect(admitted.sha256).toBe(fixture.sha256);
   });
 
   it("uses RFC 8785 string ordering and ECMAScript number serialization", () => {

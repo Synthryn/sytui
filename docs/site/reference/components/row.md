@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Row component.
+Arrange child content horizontally with a consistent gap between items.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,9 +15,14 @@ Row component.
 
 ## Props
 
-- `children`
-- `gap`
-- `partStyles`
+| Prop         | Type                                                                                                                 | Required | Default          |
+| ------------ | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `children`   | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `label`      | `string`                                                                                                             | No       | `Not documented` |
+| `gap`        | `number`                                                                                                             | No       | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"content" &#124; "root", UIPartStyle>>>`                                                    | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +61,4 @@ Row component.
 
 ```tsx
 <Row />
-```
-
-Props:
-
-```json
-{}
 ```

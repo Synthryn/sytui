@@ -24,7 +24,14 @@ const source = createAppSource({
   },
 });
 
-const app = createApp({ source });
+const app = createApp({
+  source,
+  interactionOptions: {
+    onKey: ({ key }) => {
+      if (key === "Enter") source.updateState(() => ({ message: "submitted" }));
+    },
+  },
+});
 try {
   await app.run();
 } finally {
@@ -44,9 +51,16 @@ semantic layout over a separate resize event listener. For a fixed narrow
 layout, test at 20 columns and keep labels and failure text visible rather than
 clipping them.
 
-`close()` is idempotent and restores terminal state. Put it in `finally` so
-errors, EOF, and interrupts take the same cleanup path. `dispose()` is an alias
-for closing an app; use one of them, not a second terminal lifecycle.
+`updateState` in `onKey` schedules a repaint. For an external change that does
+not update the source, `app.invalidate()` requests one; a `null` result inside
+an input callback is not confirmation that a frame was published. If you need
+to wait, call `await app.whenIdle()` from the app owner after the callback
+returns, not from inside the callback.
+
+`close()` is idempotent and restores terminal state owned by the app. Put it in
+`finally`; with `createApp`, the caller also owns interrupt handling. Use
+`runApp` for default interrupt handling. `dispose()` is an alias for closing
+an app; use one of them, not a second terminal lifecycle.
 
 Next: make the dashboard readable at each width in [Style the screen with
 utilities](styling.md).

@@ -1,5 +1,16 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "paths": {
+      "@sytui/host-node/_private/native-cell-opacity-error": [
+        "../sytui-host-node/dist/native-cell-opacity-error-private.d.ts"
+      ],
+      "@sytui/host-node/_private/native-input-publication": [
+        "../sytui-host-node/dist/native-input-publication-private.d.ts"
+      ]
+    }
+  },
   "include": ["src/**/*.ts"]
 }

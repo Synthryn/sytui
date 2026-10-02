@@ -1,5 +1,6 @@
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
+import { setStyleBackground } from "./native-background-trace-private.ts";
 import {
   StyleInputError,
   invalid,
@@ -89,7 +90,7 @@ export function applyPaintUtility(
   }
   const background = utilityValue(utility, "bg");
   if (background !== undefined) {
-    target.paint.background = background;
+    setStyleBackground(target, background);
     return true;
   }
   const border = utilityValue(utility, "border");

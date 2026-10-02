@@ -1,7 +1,9 @@
 export type NativeRetirementOutcome =
   | "retired"
+  | "removed"
   | "missing"
   | "retryable"
+  | "preserved"
   | "conflict"
   | "unsupported";
 
@@ -16,6 +18,19 @@ export interface NativeRetirementRequest {
   readonly parentInode: bigint;
   readonly stageDevice: bigint;
   readonly stageInode: bigint;
+  readonly authorityRoot: string;
+  readonly rootDevice: bigint;
+  readonly rootInode: bigint;
+}
+
+export interface NativeEntryRemovalRequest {
+  readonly parent: string;
+  readonly name: string;
+  readonly device: bigint;
+  readonly inode: bigint;
+  readonly links: bigint;
+  readonly parentDevice: bigint;
+  readonly parentInode: bigint;
   readonly authorityRoot: string;
   readonly rootDevice: bigint;
   readonly rootInode: bigint;

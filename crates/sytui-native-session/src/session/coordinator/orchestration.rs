@@ -101,6 +101,14 @@ impl NativeSession {
             .map(|state| state.receipt))
     }
 
+    /// Return the native terminal's current evidence about mouse-mode cleanup.
+    #[must_use]
+    pub fn mouse_mode_restore_status_handle(
+        &self,
+    ) -> crate::terminal::NativeMouseModeRestoreStatus {
+        self.worker.restoration_owner.mouse_mode_restore_status()
+    }
+
     pub fn dispose_handle(&self) -> BindingResult<()> {
         self.dispose_gate.run(|| self.dispose_once())
     }
@@ -161,7 +169,12 @@ impl NativeSession {
         self.wake_count.store(0, Ordering::Release);
         self.pixel_surfaces.clear()?;
         self.wake_cleanup_complete.store(true, Ordering::Release);
-        Ok(())
+        self.worker.restoration_owner.confirm_mouse_restore_after_platform_restore();
+        if self.worker.restoration_owner.mouse_restore_unresolved() {
+            Err(BindingError::invalid_state("native mouse mode restoration is unknown"))
+        } else {
+            Ok(())
+        }
     }
 }
 
@@ -201,5 +214,43 @@ pub(in crate::session) fn abort_wake_handler(
         WakeHandlerInner::Standalone => Ok(()),
         #[cfg(test)]
         WakeHandlerInner::Test(_) => Ok(()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::super::super::NativeSession;
+    use crate::terminal::NativeMouseModeRestoreStatus;
+
+    #[test]
+    fn mouse_restore_status_is_explicit_and_survives_disposal() {
+        let session = NativeSession::with_event_limit(2);
+
+        assert_eq!(
+            session.mouse_mode_restore_status_handle(),
+            NativeMouseModeRestoreStatus::Unknown,
+        );
+        session.dispose_handle().expect("headless session disposes");
+        assert_eq!(
+            session.mouse_mode_restore_status_handle(),
+            NativeMouseModeRestoreStatus::ConfirmedRestored,
+        );
+    }
+
+    #[test]
+    fn disposal_reports_a_retained_unknown_mouse_restore_status() {
+        let session = NativeSession::with_event_limit(2);
+        session.worker.restoration_owner.begin_mouse_mode_acquire();
+        session.worker.restoration_owner.record_mouse_recovery_attempt();
+
+        let error = session
+            .dispose_handle()
+            .expect_err("unknown mouse state must not be reported as restored");
+
+        assert_eq!(error.message(), "native mouse mode restoration is unknown");
+        assert_eq!(
+            session.mouse_mode_restore_status_handle(),
+            NativeMouseModeRestoreStatus::Unknown,
+        );
     }
 }

@@ -12,6 +12,7 @@ import {
   type UISemantics,
   type UIStyle,
 } from "@sytui/jsx";
+import { retainOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import { boundedGraphemePrefix, graphemeMetrics, lineRanges } from "@sytui/controllers";
 import {
   cells,
@@ -28,6 +29,7 @@ import { applyPartStyleToChild, cleanProps, editorBindings } from "./component-u
 import type { CatalogueComponent, EditorProps, PopoverProps } from "./component-types.ts";
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { dialogBindings } from "./dialog.ts";
+import { invokerRelationshipGenerated } from "./dialog-style.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
 import { mergeUIClassName } from "./theme.ts";
@@ -79,16 +81,17 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
       }),
     );
   }
+  const restorationTarget = controller?.snapshot.invokerId ?? invokerId;
   const sourceSemantics = popoverSemantics(
     rest.semantics,
     description,
     role,
     label,
-    controller?.snapshot.invokerId ?? invokerId,
+    restorationTarget,
   );
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   const narrow = responsiveMode(boundedColumns(columns)) === "narrow";
-  return NativeOverlay(
+  const overlay = NativeOverlay(
     cleanProps({
       ...rest,
       children: popoverChildren(children, contentAnchorId, label, layer, partStyles),
@@ -102,6 +105,12 @@ export const Popover: CatalogueComponent<PopoverProps> = (props: PopoverProps): 
         bindings ?? dialogBindings(closeCommandId, dismissible, dismissible, `close ${label}`),
     }),
   );
+  return restorationTarget === undefined || restorationTarget === null
+    ? overlay
+    : retainOverlayInvokerMetadata(overlay, {
+        generatedRelationship: invokerRelationshipGenerated(rest.semantics, restorationTarget),
+        invokerId: restorationTarget,
+      });
 };
 
 function popoverSemantics(
@@ -115,7 +124,7 @@ function popoverSemantics(
   if (
     invokerId !== undefined &&
     invokerId !== null &&
-    !relationships.some((relationship) => String(relationship) === String(invokerId))
+    invokerRelationshipGenerated(source, invokerId)
   ) {
     relationships.push(invokerId);
   }

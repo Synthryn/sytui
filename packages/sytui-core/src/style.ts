@@ -25,11 +25,13 @@ import {
   expandValidatedUtilityGroups,
   finalizeStyle,
   resolveRecipe,
+  type MutableStyle,
   validateUtilitySources,
 } from "./style-utilities.ts";
-import { styleVariantContext } from "./style-variants.ts";
+import { styleVariantContext, type StyleVariantContext } from "./style-variants.ts";
 import { orderStyleUtilities } from "./style-utility-order.ts";
 import { cellFallbackForPaint } from "./style-rich.ts";
+import { recordNativeBackgroundTrace } from "./native-background-trace-private.ts";
 import {
   applyStyleCompileCascade,
   type MatchedStylesheetRuleInput,
@@ -693,34 +695,21 @@ function compileUncached(
     [input.classUtilities ?? input.className, input.utilities].filter(
       (source): source is string | readonly string[] => source !== undefined,
     );
-  const expandedUtilities = expandValidatedUtilityGroups(
+  const utilities = applyStyleUtilities(
+    mutable,
     utilitySources,
     theme,
     motionAuthoring !== undefined,
+    state,
+    capabilities,
+    conditions,
+    variantContext,
   );
-  const utilities = expandedUtilities.map(({ utility }) => utility);
-  const validatedLeaves = new Map<string, (typeof expandedUtilities)[number]>();
-  for (const leaf of expandedUtilities) {
-    if (!validatedLeaves.has(leaf.utility)) validatedLeaves.set(leaf.utility, leaf);
-  }
-  const utilityGroups = new Map<number, string[]>();
-  for (const { utility, group } of expandedUtilities) {
-    const values = utilityGroups.get(group) ?? [];
-    values.push(utility);
-    utilityGroups.set(group, values);
-  }
-  for (const group of utilityGroups.values()) {
-    for (const utility of orderStyleUtilities(group, {}, variantContext)) {
-      const leaf = validatedLeaves.get(utility);
-      if (leaf === undefined) invalid("a validated utility leaf", utility);
-      applyValidatedUtility(mutable, leaf, state, capabilities, conditions, variantContext);
-    }
-  }
   // Keep rich and legacy structured style fields on their existing path. The
   // integration pass below adds their scalar declarations to the cascade so
   // external CSS cannot accidentally bypass inline precedence.
   applyAuthorStyle(mutable, input.style, "typed style");
-  applyStyleCompileCascade(mutable, input);
+  const backgroundDeclaration = finalizeBackgroundDeclaration(mutable, input);
   const compilation = finalizeStyle(
     mutable,
     theme,
@@ -732,12 +721,68 @@ function compileUncached(
   );
   const cued = addMonochromeStateCue(compilation, state, capabilities, environment);
   const lowered = lowerCompilationColors(cued, capabilities, environment);
-  return contractSuccess(
-    Object.freeze({
-      ...lowered,
-      style: toDeclaredStyle(lowered.ir),
-    }),
-  );
+  const result = Object.freeze({
+    ...lowered,
+    style: toDeclaredStyle(lowered.ir),
+  });
+  recordNativeBackgroundTrace(result, backgroundDeclaration);
+  return contractSuccess(result);
+}
+
+function applyStyleUtilities(
+  target: MutableStyle,
+  utilitySources: readonly (string | readonly string[])[],
+  theme: ResolvedTheme,
+  allowMotion: boolean,
+  state: StyleState,
+  capabilities: StyleCapabilities,
+  conditions: ReadonlySet<string>,
+  variantContext: StyleVariantContext,
+): readonly string[] {
+  const leaves = expandValidatedUtilityGroups(utilitySources, theme, allowMotion);
+  const utilities = leaves.map(({ utility }) => utility);
+  const validatedLeaves = new Map<string, (typeof leaves)[number]>();
+  for (const leaf of leaves) {
+    if (!validatedLeaves.has(leaf.utility)) validatedLeaves.set(leaf.utility, leaf);
+  }
+  const groups = new Map<number, string[]>();
+  for (const { utility, group } of leaves) {
+    const values = groups.get(group) ?? [];
+    values.push(utility);
+    groups.set(group, values);
+  }
+  for (const group of groups.values()) {
+    for (const utility of orderStyleUtilities(group, {}, variantContext)) {
+      const leaf = validatedLeaves.get(utility);
+      if (leaf === undefined) invalid("a validated utility leaf", utility);
+      applyValidatedUtility(target, leaf, state, capabilities, conditions, variantContext);
+    }
+  }
+  return utilities;
+}
+
+function finalizeBackgroundDeclaration(
+  target: MutableStyle,
+  input: StyleCompileInput,
+): string | undefined {
+  const beforeCascade = target.backgroundDeclaration;
+  const cascade = applyStyleCompileCascade(target, input);
+  const background = cascade.get("background-color");
+  const utilityWinner =
+    background?.origin === "utility" && background.selector === undefined && !background.important;
+  if (utilityWinner) return beforeCascade;
+  if (target.backgroundDeclaration === "inherit") return "inherit";
+  const cssWinner =
+    background?.important === true ||
+    background?.selector !== undefined ||
+    (background !== undefined && "rawValue" in background);
+  if (cssWinner) {
+    const resolved = target.paint.background;
+    return isSupportedTerminalColor(resolved)
+      ? lowerTerminalColor(resolved, "truecolor")
+      : resolved;
+  }
+  return target.backgroundDeclaration;
 }
 
 function createStyleState(input: Partial<StyleState> | undefined): StyleState {

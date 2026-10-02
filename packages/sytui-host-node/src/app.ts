@@ -8,6 +8,7 @@ import {
   type TerminalRenderExecutionOptions,
 } from "./app-render-publication.ts";
 import { isOwnedNativeLoaderError } from "./native-loader-error.ts";
+import { isOwnedNativeCursorCapabilityError } from "./native-cell-opacity-error.ts";
 import type { EncoderProfile } from "./platform-profile.ts";
 import type {
   NodeHostCloseReport,
@@ -90,6 +91,17 @@ export interface TerminalAppOptions {
   readonly beforeInitialRender?: () => void | Promise<void>;
   readonly beforeHostClose?: () => void | Promise<void>;
 }
+
+export interface TerminalAppInputRouteIdentity {
+  readonly route: string;
+  readonly routeGeneration: string;
+  readonly epoch: string;
+}
+
+export type TerminalAppInputAdmissionPolicy = (
+  events: readonly InputParserEvent[],
+  route: TerminalAppInputRouteIdentity,
+) => readonly InputParserEvent[];
 
 export interface TerminalAppRequestRenderOptions {
   /**
@@ -188,6 +200,7 @@ export class TerminalApp {
   #stepTail: Promise<void> = Promise.resolve();
   #state: TerminalAppState = "new";
   #transactionNumber = 0;
+  #inputAdmissionPolicy: TerminalAppInputAdmissionPolicy | null = null;
 
   constructor(options: TerminalAppOptions) {
     this.#host = options.host;
@@ -211,6 +224,14 @@ export class TerminalApp {
       );
     }
     this.#beforeHostClose = callback;
+  }
+
+  /** @internal Install one route-fenced host input admission policy before startup. */
+  setInputAdmissionPolicy(policy: TerminalAppInputAdmissionPolicy): void {
+    if (this.#state !== "new" || this.#inputAdmissionPolicy !== null) {
+      throw this.invalidState("setInputAdmissionPolicy", this.#state);
+    }
+    this.#inputAdmissionPolicy = policy;
   }
 
   get snapshot(): TerminalAppSnapshot {
@@ -282,7 +303,7 @@ export class TerminalApp {
         this.#state = "failed";
       }
       await this.closeInternal("automatic");
-      if (isOwnedNativeLoaderError(cause)) throw cause;
+      if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw toAppError("start terminal app", cause);
     }
   }
@@ -474,7 +495,7 @@ export class TerminalApp {
     await this.start();
     if (this.#state !== "active") throw this.lifecycleCancellation("step");
     const lifecycleGeneration = this.#lifecycleGeneration;
-    const input = await this.#host.read();
+    const input = this.admitHostInput(await this.#host.read());
     if (input.outcome !== "events") {
       return Object.freeze({
         events: Object.freeze([]),
@@ -535,6 +556,19 @@ export class TerminalApp {
   private async requestRenderOnce(): Promise<NodeHostWriteReceipt | null> {
     if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
     return this.renderFrame("refresh", []);
+  }
+
+  private admitHostInput(input: NodeHostReadReceipt): NodeHostReadReceipt {
+    const policy = this.#inputAdmissionPolicy;
+    if (policy === null || input.outcome !== "events" || input.nativeRouted === true) return input;
+    const capabilities = this.#host.snapshot.capabilities;
+    const events = policy(input.events, {
+      route: capabilities.route,
+      routeGeneration: capabilities.routeGeneration,
+      epoch: capabilities.epoch,
+    });
+    if (events === input.events) return input;
+    return Object.freeze({ ...input, events: Object.freeze([...events]) });
   }
 
   private async requestRenderSeries(): Promise<NodeHostWriteReceipt | null> {
@@ -703,6 +737,7 @@ export class TerminalApp {
     try {
       return await this.#host.write(transaction);
     } catch (cause: unknown) {
+      if (isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw new TerminalAppError(
         "SYTUI_APP_WRITE_FAILURE",
         "a terminal host that accepts the encoded transaction",
@@ -716,7 +751,7 @@ export class TerminalApp {
     try {
       return await this.#host.writeNativeOnly(transaction);
     } catch (cause: unknown) {
-      if (isOwnedNativeLoaderError(cause)) throw cause;
+      if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw new TerminalAppError(
         "SYTUI_APP_WRITE_FAILURE",
         "a terminal host that accepts the native output transaction",

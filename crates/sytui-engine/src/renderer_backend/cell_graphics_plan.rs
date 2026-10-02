@@ -469,14 +469,15 @@ impl RendererBackendPlan {
     /// Return whether the adapter must retire any graphics state before
     /// publishing the cell artifact.
     #[must_use]
-    pub const fn requires_graphics_cleanup(&self) -> bool {
-        matches!(self.selected_backend(), RendererBackendKind::Cell)
-            && (self.is_cell_only_fallback() || self.selection.is_fallback())
+    pub fn requires_graphics_cleanup(&self) -> bool {
+        self.placement_commands.iter().any(|command| !command.is_place())
+            || (matches!(self.selected_backend(), RendererBackendKind::Cell)
+                && (self.is_cell_only_fallback() || self.selection.is_fallback()))
     }
 
     /// Compatibility spelling for [`Self::requires_graphics_cleanup`].
     #[must_use]
-    pub const fn needs_graphics_cleanup(&self) -> bool {
+    pub fn needs_graphics_cleanup(&self) -> bool {
         self.requires_graphics_cleanup()
     }
 

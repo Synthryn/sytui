@@ -4,7 +4,11 @@ import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
 import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
-import type { NativeRetirementRequest, NativeRetirementResult } from "./native-retirement-types.ts";
+import type {
+  NativeEntryRemovalRequest,
+  NativeRetirementRequest,
+  NativeRetirementResult,
+} from "./native-retirement-types.ts";
 import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
 
 export type NativeSessionOwnership = "app" | "caller";
@@ -39,6 +43,8 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly MotionAuthoring?: new () => unknown;
   readonly retire_entry?: (...args: readonly unknown[]) => unknown;
   readonly retireEntry?: (...args: readonly unknown[]) => unknown;
+  readonly remove_entry?: (...args: readonly unknown[]) => unknown;
+  readonly removeEntry?: (...args: readonly unknown[]) => unknown;
   readonly NativeCleanupJournalTransaction?: new () => unknown;
 }
 
@@ -122,8 +128,16 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly lastAppliedCommit?: (...args: readonly unknown[]) => unknown;
   readonly terminal_observation?: (...args: readonly unknown[]) => unknown;
   readonly terminalObservation?: (...args: readonly unknown[]) => unknown;
+  readonly bind_host_route_witness?: (...args: readonly unknown[]) => unknown;
+  readonly bindHostRouteWitness?: (...args: readonly unknown[]) => unknown;
+  readonly native_vector_graphics_evidence?: (...args: readonly unknown[]) => unknown;
+  readonly nativeVectorGraphicsEvidence?: (...args: readonly unknown[]) => unknown;
   readonly hit_test?: (...args: readonly unknown[]) => unknown;
   readonly hitTest?: (...args: readonly unknown[]) => unknown;
+  readonly set_mouse_mode_lease?: (...args: readonly unknown[]) => unknown;
+  readonly setMouseModeLease?: (...args: readonly unknown[]) => unknown;
+  readonly mouse_mode_restore_status?: (...args: readonly unknown[]) => unknown;
+  readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
   readonly snapshot?: (...args: readonly unknown[]) => unknown;
   readonly peek_output_with_provenance?: (...args: readonly unknown[]) => unknown;
   readonly peekOutputWithProvenance?: (...args: readonly unknown[]) => unknown;
@@ -143,6 +157,7 @@ export interface NativeBinding {
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
+  readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
   readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
 }
 
@@ -164,6 +179,10 @@ export type NativeOptionalSessionMethods = Pick<
   | "composition"
   | "lastAppliedCommit"
   | "terminalObservation"
+  | "bindHostRouteWitness"
+  | "nativeVectorGraphicsEvidence"
+  | "setMouseModeLease"
+  | "mouseModeRestoreStatus"
   | "hitTest"
   | "snapshot"
   | "startMotion"

@@ -60,7 +60,24 @@ export function gridDefinitions(states: readonly string[]): readonly CatalogueDe
     columns: [8, 8],
     rows: [1],
     viewportColumns: 20,
-    children: [sample, Text({ text: "Grid" })],
+    children: ["Grid", "Grid"],
   };
-  return [component(Grid, "Grid", "layout", props, states, sampleProps, sampleProps)];
+  return [
+    component(
+      Grid,
+      "Grid",
+      "layout",
+      props,
+      states,
+      { ...sampleProps, children: [sample, Text({ text: "Grid" })] },
+      sampleProps,
+      [],
+      undefined,
+      undefined,
+      `<Grid label="grid" columns={[8, 8]} rows={[1]} viewportColumns={20}>
+  <Text text="Grid" />
+  <Text text="Grid" />
+</Grid>`,
+    ),
+  ];
 }

@@ -174,6 +174,11 @@ export function writeMinimalReleaseFixture() {
     join(fixture, "packages/sytui/release-metadata.json"),
   );
   mkdirSync(join(fixture, "spec/sytui"), { recursive: true });
+  const unicodeData = join(fixture, "spec/sytui/unicode");
+  mkdirSync(unicodeData, { recursive: true });
+  for (const file of ["LineBreak-17.0.0.txt", "UNICODE-LICENSE.txt"]) {
+    cpSync(join(ROOT, "spec/sytui/unicode", file), join(unicodeData, file));
+  }
   for (const file of [
     "tailwind-compat.json",
     "tailwind-compat-0.5.json",
@@ -192,6 +197,9 @@ export function writeMinimalReleaseFixture() {
     "tailwind-compatibility-contract-0.13.json",
     "tailwind-compatibility-contract-0.14.json",
     "tailwind-compatibility-contract-0.15.json",
+    "tailwind-compatibility-contract-0.16.json",
+    "tailwind-compatibility-contract-0.17.json",
+    "tailwind-compatibility-contract-0.18.json",
     "tailwind-compatibility-revision-ledger.json",
     "tailwind-property-order.json",
     "tailwind-terminal-mapping.json",
@@ -205,6 +213,9 @@ export function writeMinimalReleaseFixture() {
     "tailwind-terminal-mapping-0.12.json",
     "tailwind-terminal-mapping-0.13.json",
     "tailwind-terminal-mapping-0.14.json",
+    "tailwind-terminal-mapping-0.15.json",
+    "tailwind-terminal-mapping-0.17.json",
+    "tailwind-terminal-mapping-0.18.json",
     "tailwind-compat-tailwind-build.html",
     "tailwind-compat-tailwind-docs.html",
     "tailwind-compat-tailwind-responsive.html",

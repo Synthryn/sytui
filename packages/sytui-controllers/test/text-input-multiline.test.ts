@@ -51,6 +51,28 @@ describe("TextInputController multiline wrapping", () => {
     expect(controller.snapshot.value).toBe(value);
   });
 
+  it("wraps and reveals a ZWJ grapheme whose join is invalidated by a combining mark", () => {
+    const value = "x👶🏿̈‍👶🏿y";
+    const metrics = graphemeMetrics(value);
+    expect(metrics.widths).toEqual([1, 4, 1]);
+    expect(
+      visualLineRanges(value, metrics.boundaries, metrics.widths, 4).map((line) =>
+        value.slice(line.start, line.end),
+      ),
+    ).toEqual(["x", "👶🏿̈‍👶🏿", "y"]);
+
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width: 4, height: 2 },
+    });
+    expect(controller.snapshot).toMatchObject({
+      cursor: value.length,
+      caret: { line: 2, column: 1 },
+      viewport: { topLine: 1, width: 4, height: 2 },
+    });
+  });
+
   it("keeps hard newlines in the source while moving through soft rows", () => {
     const value = "abcdef\nxy";
     const controller = new TextInputController({
@@ -65,6 +87,38 @@ describe("TextInputController multiline wrapping", () => {
     key(controller, "ArrowDown");
     expect(controller.snapshot).toMatchObject({ cursor: 7, caret: { line: 2, column: 0 } });
     expect(controller.snapshot.value).toBe(value);
+  });
+
+  it("uses the selected Unicode profile for incremental wrapping and caret reveal", () => {
+    const controller = new TextInputController({
+      value: "a",
+      multiline: true,
+      unicodeProfile: "sytui-unicode-17-cjk-wide-v1",
+      viewport: { width: 3, height: 1 },
+    });
+
+    command(controller, "input.insert", "··");
+
+    expect(controller.snapshot).toMatchObject({
+      value: "a··",
+      cursor: 3,
+      caret: { line: 1, column: 2 },
+      viewport: { topLine: 1, leftColumn: 0, width: 3, height: 1 },
+    });
+  });
+
+  it.each([
+    ["\u001b", 4],
+    ["\u0080", 6],
+  ])("uses native escaped widths for text input control %j", (value, width) => {
+    expect(graphemeMetrics(value).widths).toEqual([width]);
+    const controller = new TextInputController({
+      value,
+      multiline: true,
+      viewport: { width, height: 1 },
+    });
+
+    expect(controller.snapshot.caret).toEqual({ line: 0, column: width });
   });
 
   it("keeps a cursor at a soft-wrap boundary on the preceding native row", () => {

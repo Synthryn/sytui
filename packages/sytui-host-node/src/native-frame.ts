@@ -1,4 +1,4 @@
-import { NativeLoaderError } from "./native.ts";
+import { NativeLoaderError } from "./native-loader-error.ts";
 import {
   isUnicodeProfileId,
   unicodeProfileGraphemeWidths,

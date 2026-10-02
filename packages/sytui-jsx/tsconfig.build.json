@@ -1,5 +1,13 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "paths": {
+      "@sytui/core/_private/native-background-trace": [
+        "../sytui-core/dist/native-background-trace-private.d.ts"
+      ]
+    }
+  },
   "include": ["src/**/*.ts"]
 }

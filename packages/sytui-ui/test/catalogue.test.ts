@@ -12,6 +12,8 @@ import {
   StatusBar,
   Text,
   Tree,
+  UI_THEME_PRESETS,
+  withUIThemeGlyphs,
 } from "../src/index.ts";
 import { CustomPaint, type UIElement, type UIPropValue } from "@sytui/jsx";
 import type { CustomPaintNode } from "@sytui/core";
@@ -340,6 +342,57 @@ describe("@sytui/ui component catalogue", () => {
     );
     expect(rendered.cellFrame).toMatchObject({ columns: 20, rows: 4 });
     expect(projectUi(chart).nodes.some((node) => node.semantics?.role === "chart")).toBe(true);
+  });
+
+  it("renders the documented ASCII series recipe with an accessible summary from 20 to 120 columns", () => {
+    const theme = withUIThemeGlyphs(UI_THEME_PRESETS.dark);
+    const series = [
+      {
+        id: "builds",
+        label: "Builds",
+        kind: "bar" as const,
+        points: [
+          { id: "mon", label: "Mon", value: 12 },
+          { id: "tue", label: "Tue", value: 18 },
+          { id: "wed", label: "Wed", value: 9 },
+          { id: "thu", label: "Thu", value: 21 },
+        ],
+      },
+    ];
+
+    for (const { columns, visibleText } of [
+      { columns: 20, visibleText: "Mon: 12" },
+      { columns: 80, visibleText: "#" },
+      { columns: 120, visibleText: "#" },
+    ]) {
+      const chart = Chart({
+        label: "weekly builds",
+        columns,
+        className: "w-full bg-surface border-border",
+        width: 32,
+        profile: "ascii",
+        series,
+      });
+      expect(chart.props).toMatchObject({
+        semantics: {
+          role: "chart",
+          name: "weekly builds",
+          value: "Mon: 12, Tue: 18, Wed: 9, Thu: 21",
+        },
+      });
+
+      const rendered = requireRender(
+        renderNative(chart, {
+          styleEnvironment: { noColor: true, ascii: true },
+          theme,
+          viewport: { columns, rows: 8 },
+        }),
+      );
+      expect(rendered.cellFrame).toMatchObject({ columns, rows: 8 });
+      expect(rendered.rendered.styleEnvironment.noColor).toBe(true);
+      const text = rendered.cellFrame.spans.map((span) => span.text).join("");
+      expect(text).toContain(visibleText);
+    }
   });
 
   it("bounds the maximum chart semantic summary without splitting Unicode", () => {

@@ -20,6 +20,7 @@ const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
 const PACKAGES = [
   ["@sytui/spec", resolve(REPOSITORY_ROOT, "packages/sytui-spec")],
   ["@sytui/core", resolve(REPOSITORY_ROOT, "packages/sytui-core")],
+  ["@sytui/jsx", resolve(REPOSITORY_ROOT, "packages/sytui-jsx")],
   ["@sytui/host-node", PACKAGE_ROOT],
 ];
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -27,6 +28,7 @@ const PACKED_HOST_SEGMENT = JSON.stringify(`${sep}node_modules${sep}@sytui${sep}
 
 const VERIFY_SOURCE = String.raw`
 import assert from "node:assert/strict";
+import { Buffer } from "node:buffer";
 import { createHash } from "node:crypto";
 import { existsSync, readFileSync, realpathSync, writeFileSync } from "node:fs";
 import { dirname, join, sep } from "node:path";
@@ -126,10 +128,40 @@ assert.equal(typeof host.createNativeOrchestrator, "function");
 const sessions = [host.createNativeSession({ headless: true }), binding.create({ headless: true })];
 for (const session of sessions) {
   assert.equal(session.isDisposed(), false);
+  const observation = session.terminalObservation();
+  assert.deepEqual(Object.keys(observation).sort(), [
+    "route",
+    "columns",
+    "rows",
+    "colorDepth",
+    "inputIsTerminal",
+    "outputIsTerminal",
+    "headless",
+    "hostRoute",
+    "hostRouteGeneration",
+    "hostRouteEpoch",
+    "nativeSessionGeneration",
+    "nativeRouteGeneration",
+    "resizeGeneration",
+  ].sort());
+  assert.equal(observation.headless, true);
+  assert.equal(observation.colorDepth, null);
+  assert.equal(observation.inputIsTerminal, false);
+  assert.equal(observation.outputIsTerminal, false);
+  assert.equal(observation.hostRoute, null);
+  assert.equal(observation.hostRouteGeneration, null);
+  assert.equal(observation.hostRouteEpoch, null);
+  assert.match(observation.nativeSessionGeneration, /^(0|[1-9]\d{0,19})$/u);
+  assert.ok(BigInt(observation.nativeSessionGeneration) <= 18_446_744_073_709_551_615n);
+  assert.equal(typeof observation.nativeRouteGeneration, "string");
+  assert.ok(observation.nativeRouteGeneration.length > 0);
+  assert.equal(observation.resizeGeneration, "0");
+  session.dispose();
+  assert.equal(session.isDisposed(), true);
   session.dispose();
   assert.equal(session.isDisposed(), true);
   assert.throws(
-    () => session.dispose(),
+    () => session.commit(Buffer.from(firstBatch())),
     (error) =>
       error?.message.includes("SYTUI_NAPI_INVALID_STATE") &&
       error?.message.includes("native session is already disposed"),

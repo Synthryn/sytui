@@ -369,7 +369,11 @@ impl CustomCellSurface {
     /// including the previous output after a replacement.
     #[must_use]
     pub fn damage_regions(&self) -> Vec<PaintRect> {
-        self.previous_damage.into_iter().chain(std::iter::once(self.damage)).collect()
+        if self.node.visible_bounds().is_some() {
+            self.previous_damage.into_iter().chain(std::iter::once(self.damage)).collect()
+        } else {
+            self.previous_damage.into_iter().collect()
+        }
     }
 }
 
@@ -385,7 +389,7 @@ pub struct CustomRasterSurfaceInput {
     /// Unpremultiplied row-major RGBA bytes.
     pub rgba: Vec<u8>,
     /// Logical destination bounds in cell coordinates. Admission projects
-    /// these edges to device pixels using the scoped [`PixelGeometry`].
+    /// these edges to device pixels using the scoped [`crate::PixelGeometry`].
     pub bounds: PaintRect,
     /// Logical damage that contains every visible cell in this update.
     pub damage: PaintRect,

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CompactActions component.
+Keep a group of actions in a small footprint and reveal the full set when needed.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,11 +15,30 @@ CompactActions component.
 
 ## Props
 
-- `items`
-- `columns`
-- `rows`
-- `expanded`
-- `open`
+| Prop               | Type                                 | Required | Default          |
+| ------------------ | ------------------------------------ | -------- | ---------------- |
+| `items`            | `readonly CompactActionItem[]`       | Yes      | `Not documented` |
+| `columns`          | `number`                             | No       | `Not documented` |
+| `rows`             | `number`                             | No       | `Not documented` |
+| `label`            | `string`                             | No       | `Not documented` |
+| `expanded`         | `boolean`                            | No       | `Not documented` |
+| `focused`          | `boolean`                            | No       | `Not documented` |
+| `open`             | `boolean`                            | No       | `Not documented` |
+| `drawerController` | `DialogController`                   | No       | `Not documented` |
+| `invokerId`        | `string &#124; number &#124; bigint` | No       | `Not documented` |
+| `selectedId`       | `string &#124; number &#124; bigint` | No       | `Not documented` |
+| `controller`       | `ListController`                     | No       | `Not documented` |
+| `maxVisibleItems`  | `number`                             | No       | `Not documented` |
+| `toggleCommandId`  | `string`                             | No       | `Not documented` |
+| `closeCommandId`   | `string`                             | No       | `Not documented` |
+| `executeCommandId` | `string`                             | No       | `Not documented` |
+| `scrollCommandId`  | `string`                             | No       | `Not documented` |
+| `overflowLabel`    | `string`                             | No       | `Not documented` |
+| `emptyLabel`       | `string`                             | No       | `Not documented` |
+| `legendLabel`      | `string`                             | No       | `Not documented` |
+| `showLegend`       | `boolean`                            | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -61,11 +80,9 @@ CompactActions component.
 ### CompactActions
 
 ```tsx
-<CompactActions />
-```
-
-Props:
-
-```json
-{}
+<CompactActions
+  columns={80}
+  rows={8}
+  items={[{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }]}
+/>
 ```

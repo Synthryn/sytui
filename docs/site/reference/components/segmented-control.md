@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-SegmentedControl component.
+Switch between a small set of related modes without opening a separate menu.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,9 +15,15 @@ SegmentedControl component.
 
 ## Props
 
-- `items`
-- `activeId`
-- `orientation`
+| Prop          | Type                                 | Required | Default          |
+| ------------- | ------------------------------------ | -------- | ---------------- |
+| `label`       | `string`                             | No       | `"segments"`     |
+| `items`       | `readonly SegmentedControlItem[]`    | Yes      | `Not documented` |
+| `activeId`    | `string &#124; number &#124; bigint` | No       | `Not documented` |
+| `emptyLabel`  | `string`                             | No       | `"no segments"`  |
+| `orientation` | `"horizontal" &#124; "vertical"`     | No       | `"horizontal"`   |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -57,11 +63,5 @@ SegmentedControl component.
 ### SegmentedControl
 
 ```tsx
-<SegmentedControl />
-```
-
-Props:
-
-```json
-{}
+<SegmentedControl items={[]} />
 ```

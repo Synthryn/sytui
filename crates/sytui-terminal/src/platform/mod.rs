@@ -8,9 +8,19 @@
 
 use core::fmt;
 use std::io;
+#[cfg(unix)]
+use std::process::{Child, Command, Stdio};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
+#[cfg(unix)]
+use std::sync::mpsc;
+#[cfg(unix)]
+use std::thread;
+#[cfg(unix)]
+use std::time::{Duration, Instant};
 
+#[cfg(unix)]
+use crate::MonotonicClock;
 use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
 
 #[cfg(unix)]
@@ -204,10 +214,10 @@ impl TerminalObservation {
 
 /// Resolve capabilities from observations that do not require a probe reply.
 ///
-/// The terminal type and color environment are explicit host declarations, so
-/// they are treated as evidence only when the corresponding stream is a TTY.
-/// Features that cannot be proven remain `Unknown` and therefore resolve to
-/// unsupported in [`TerminalCapabilities::from_probe`].
+/// Terminal identity can inform color declarations but cannot establish
+/// optional control-sequence support. Features that cannot be proven remain
+/// `Unknown` and therefore resolve to unsupported in
+/// [`TerminalCapabilities::from_probe`].
 #[expect(
     clippy::disallowed_methods,
     reason = "The terminal capability boundary is the sole owner of ambient process environment evidence."
@@ -218,27 +228,294 @@ pub(crate) fn capabilities_from_environment(
     raw_mode: CapabilityEvidence,
 ) -> TerminalCapabilities {
     let terminal_type = std::env::var("TERM").ok();
-    let vt_output = output_is_terminal
-        && terminal_type.as_deref().is_some_and(|term| !term.is_empty() && term != "dumb");
+    let color_terminal = std::env::var("COLORTERM").ok();
     let no_color = std::env::var_os("NO_COLOR").is_some_and(|value| !value.is_empty());
-    let color_depth = if !vt_output || no_color {
+    #[cfg(unix)]
+    let terminfo_truecolor = output_is_terminal
+        && !no_color
+        && !color_terminal.as_deref().is_some_and(is_truecolor_declaration)
+        && terminal_type.as_deref().map(str::trim).is_some_and(|term| {
+            !term.eq_ignore_ascii_case("dumb")
+                && !term.eq_ignore_ascii_case("unknown")
+                && terminfo_declares_truecolor(term)
+        });
+    #[cfg(not(unix))]
+    let terminfo_truecolor = false;
+    let locale_available = std::env::var_os("LC_ALL")
+        .or_else(|| std::env::var_os("LC_CTYPE"))
+        .or_else(|| std::env::var_os("LANG"))
+        .is_some_and(|locale| !locale.is_empty());
+
+    capabilities_from_environment_values(
+        input_is_terminal,
+        output_is_terminal,
+        raw_mode,
+        TerminalEnvironment {
+            terminal_type: terminal_type.as_deref(),
+            color_terminal: color_terminal.as_deref(),
+            no_color,
+            terminfo_truecolor,
+            locale_available,
+        },
+    )
+}
+
+#[derive(Clone, Copy)]
+struct TerminalEnvironment<'a> {
+    terminal_type: Option<&'a str>,
+    color_terminal: Option<&'a str>,
+    no_color: bool,
+    terminfo_truecolor: bool,
+    locale_available: bool,
+}
+
+fn is_truecolor_declaration(value: &str) -> bool {
+    value.eq_ignore_ascii_case("truecolor") || value.eq_ignore_ascii_case("24bit")
+}
+
+#[cfg(unix)]
+const TERMINFO_QUERY_TIMEOUT_MICROS: u64 = 100_000;
+#[cfg(unix)]
+const TERMINFO_QUERY_POLL_INTERVAL_MICROS: u64 = 5_000;
+#[cfg(unix)]
+const TERMINFO_QUERY_REAP_TIMEOUT_MICROS: u64 = 100_000;
+// Use the system binary directly; terminal-controlled PATH entries are not trusted.
+#[cfg(unix)]
+const SYSTEM_TPUT_PATH: &str = "/usr/bin/tput";
+#[cfg(unix)]
+static TERMINFO_REAPER_OWNER: AtomicU64 = AtomicU64::new(0);
+#[cfg(unix)]
+static TERMINFO_REAPER_EPOCH: AtomicU64 = AtomicU64::new(0);
+
+#[cfg(unix)]
+struct TerminfoReaper {
+    sender: mpsc::SyncSender<Child>,
+    token: u64,
+    transferred: bool,
+}
+
+#[cfg(unix)]
+impl TerminfoReaper {
+    fn transfer(mut self, child: Child) {
+        match self.sender.send(child) {
+            Ok(()) => self.transferred = true,
+            Err(mpsc::SendError(mut child)) => {
+                // A reaper that unexpectedly vanished cannot safely abandon its child.
+                let _ = child.kill();
+                reap_terminfo_child(child);
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+impl Drop for TerminfoReaper {
+    fn drop(&mut self) {
+        if !self.transferred {
+            release_terminfo_reaper_slot(self.token);
+        }
+    }
+}
+
+#[cfg(unix)]
+fn release_terminfo_reaper_slot(token: u64) {
+    let _ = TERMINFO_REAPER_OWNER.compare_exchange(token, 0, Ordering::AcqRel, Ordering::Acquire);
+}
+
+#[cfg(unix)]
+fn prepare_terminfo_reaper() -> Option<TerminfoReaper> {
+    prepare_terminfo_reaper_with(|| {})
+}
+
+#[cfg(unix)]
+fn prepare_terminfo_reaper_with(
+    before_reaper: impl FnOnce() + Send + 'static,
+) -> Option<TerminfoReaper> {
+    // ponytail: one outstanding probe bounds stalled children and waiters; raise only if concurrent physical opens matter.
+    let token = TERMINFO_REAPER_EPOCH
+        .fetch_update(Ordering::AcqRel, Ordering::Acquire, |epoch| epoch.checked_add(1))
+        .ok()?
+        .checked_add(1)?;
+    if TERMINFO_REAPER_OWNER
+        .compare_exchange(0, token, Ordering::AcqRel, Ordering::Acquire)
+        .is_err()
+    {
+        return None;
+    }
+    let (sender, receiver) = mpsc::sync_channel::<Child>(1);
+    if thread::Builder::new()
+        .name("sytui-terminfo-reaper".into())
+        .spawn(move || {
+            let handoff = receiver.recv();
+            before_reaper();
+            if let Ok(child) = handoff {
+                reap_terminfo_child(child);
+            }
+            release_terminfo_reaper_slot(token);
+        })
+        .is_err()
+    {
+        release_terminfo_reaper_slot(token);
+        return None;
+    }
+    Some(TerminfoReaper { sender, token, transferred: false })
+}
+
+#[cfg(unix)]
+fn reap_terminfo_child(mut child: Child) {
+    loop {
+        match child.wait() {
+            Ok(_) => break,
+            Err(error) if error.raw_os_error() == Some(rustix::io::Errno::CHILD.raw_os_error()) => {
+                break;
+            }
+            Err(_) => {
+                let _ = child.kill();
+                thread::park_timeout(Duration::from_millis(100));
+            }
+        }
+    }
+}
+
+#[cfg(unix)]
+#[derive(Debug)]
+struct TerminfoClock(Instant);
+
+#[cfg(unix)]
+impl MonotonicClock for TerminfoClock {
+    fn now_micros(&self) -> u64 {
+        u64::try_from(self.0.elapsed().as_micros()).unwrap_or(u64::MAX)
+    }
+}
+
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The physical adapter needs a monotonic deadline before a session clock exists."
+)]
+fn terminfo_clock() -> TerminfoClock {
+    TerminfoClock(Instant::now())
+}
+
+#[cfg(unix)]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The bounded child probe must yield while polling instead of busy-spinning."
+)]
+fn wait_for_terminfo_query(duration_micros: u64) {
+    thread::sleep(Duration::from_micros(duration_micros));
+}
+
+#[cfg(unix)]
+fn terminfo_declares_truecolor(terminal_type: &str) -> bool {
+    let clock = terminfo_clock();
+    terminfo_query_with(
+        terminal_type,
+        &clock,
+        TERMINFO_QUERY_TIMEOUT_MICROS,
+        wait_for_terminfo_query,
+        Child::try_wait,
+        prepare_terminfo_reaper,
+        |terminal_type| {
+            Command::new(SYSTEM_TPUT_PATH)
+                .args(["-T", terminal_type, "Tc"])
+                .stdin(Stdio::null())
+                .stdout(Stdio::null())
+                .stderr(Stdio::null())
+                .spawn()
+                .ok()
+        },
+    )
+}
+
+#[cfg(unix)]
+fn terminfo_query_with(
+    terminal_type: &str,
+    clock: &impl MonotonicClock,
+    timeout_micros: u64,
+    mut wait: impl FnMut(u64),
+    mut poll: impl FnMut(&mut Child) -> io::Result<Option<std::process::ExitStatus>>,
+    prepare_reaper: impl FnOnce() -> Option<TerminfoReaper>,
+    spawn: impl FnOnce(&str) -> Option<Child>,
+) -> bool {
+    if terminal_type.is_empty()
+        || terminal_type.len() > 256
+        || !terminal_type
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || b"._+-@".contains(&byte))
+    {
+        return false;
+    }
+
+    let Some(reaper) = prepare_reaper() else { return false };
+    let Some(mut child) = spawn(terminal_type) else { return false };
+    let started = clock.now_micros();
+    loop {
+        match poll(&mut child) {
+            Ok(Some(status)) => return status.success(),
+            Ok(None) => {}
+            Err(_) => break,
+        }
+
+        let elapsed = clock.now_micros().saturating_sub(started);
+        let remaining = timeout_micros.saturating_sub(elapsed);
+        if remaining == 0 {
+            break;
+        }
+        wait(remaining.min(TERMINFO_QUERY_POLL_INTERVAL_MICROS));
+    }
+
+    let _ = child.kill();
+    let kill_started = clock.now_micros();
+    let mut child_reaped = false;
+    loop {
+        match poll(&mut child) {
+            Ok(Some(_)) => {
+                child_reaped = true;
+                break;
+            }
+            Err(_) => break,
+            Ok(None) => {}
+        }
+
+        let elapsed = clock.now_micros().saturating_sub(kill_started);
+        let remaining = TERMINFO_QUERY_REAP_TIMEOUT_MICROS.saturating_sub(elapsed);
+        if remaining == 0 {
+            break;
+        }
+        wait(remaining.min(TERMINFO_QUERY_POLL_INTERVAL_MICROS));
+    }
+    if !child_reaped {
+        reaper.transfer(child);
+    }
+    false
+}
+
+fn capabilities_from_environment_values(
+    input_is_terminal: bool,
+    output_is_terminal: bool,
+    raw_mode: CapabilityEvidence,
+    environment: TerminalEnvironment<'_>,
+) -> TerminalCapabilities {
+    let terminal_type = environment
+        .terminal_type
+        .map(str::trim)
+        .filter(|term| !term.is_empty())
+        .map(str::to_ascii_lowercase);
+    let vt_output = output_is_terminal
+        && terminal_type.as_deref().is_some_and(|term| term != "dumb" && term != "unknown");
+    let color_depth = if !vt_output || environment.no_color {
         None
-    } else if std::env::var("COLORTERM").ok().is_some_and(|term| {
-        term.eq_ignore_ascii_case("truecolor") || term.eq_ignore_ascii_case("24bit")
-    }) {
+    } else if environment.color_terminal.is_some_and(is_truecolor_declaration)
+        || environment.terminfo_truecolor
+    {
         Some(TerminalColorDepth::TrueColor)
     } else if terminal_type.as_deref().is_some_and(|term| term.contains("256color")) {
         Some(TerminalColorDepth::Ansi256)
     } else {
         Some(TerminalColorDepth::Ansi16)
     };
-    let unicode = output_is_terminal
-        && std::env::var_os("LC_ALL")
-            .or_else(|| std::env::var_os("LC_CTYPE"))
-            .or_else(|| std::env::var_os("LANG"))
-            .is_some_and(|locale| !locale.is_empty());
-    let vt_evidence =
-        if vt_output { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown };
+    let unicode = output_is_terminal && environment.locale_available;
     TerminalCapabilities::from_probe(crate::TerminalCapabilityProbe {
         color_depth,
         unicode: if unicode { CapabilityEvidence::Supported } else { CapabilityEvidence::Unknown },
@@ -247,11 +524,11 @@ pub(crate) fn capabilities_from_environment(
         } else {
             CapabilityEvidence::Unknown
         },
-        cursor: vt_evidence,
-        mouse: vt_evidence,
-        bracketed_paste: vt_evidence,
-        synchronized_output: vt_evidence,
-        alternate_screen: vt_evidence,
+        cursor: CapabilityEvidence::Unknown,
+        mouse: CapabilityEvidence::Unknown,
+        bracketed_paste: CapabilityEvidence::Unknown,
+        synchronized_output: CapabilityEvidence::Unknown,
+        alternate_screen: CapabilityEvidence::Unknown,
         raw_mode: if input_is_terminal { raw_mode } else { CapabilityEvidence::Unknown },
     })
 }
@@ -263,16 +540,273 @@ pub(crate) fn adapter_io_error(operation: &'static str, error: &io::Error) -> Te
 
 #[cfg(test)]
 mod tests {
+    #[cfg(unix)]
+    use std::cell::Cell;
+    #[cfg(unix)]
+    use std::process::{Child, Command, Stdio};
+    #[cfg(unix)]
+    use std::sync::atomic::Ordering;
+    #[cfg(unix)]
+    use std::sync::mpsc;
     use std::sync::{Arc, Barrier, Mutex};
     use std::thread;
+    #[cfg(unix)]
+    use std::time::{Duration, Instant};
 
+    #[cfg(unix)]
     use super::{
-        TerminalAdapterError, TerminalObservation, TerminalOwnershipLease, TerminalRoute,
-        capabilities_from_environment,
+        TERMINFO_QUERY_REAP_TIMEOUT_MICROS, TERMINFO_REAPER_OWNER, prepare_terminfo_reaper,
+        prepare_terminfo_reaper_with, release_terminfo_reaper_slot, terminfo_query_with,
     };
-    use crate::{CapabilityEvidence, TerminalCapabilities, TerminalSize};
+    use super::{
+        TerminalAdapterError, TerminalEnvironment, TerminalObservation, TerminalOwnershipLease,
+        TerminalRoute, capabilities_from_environment, capabilities_from_environment_values,
+    };
+    #[cfg(unix)]
+    use crate::MonotonicClock;
+    use crate::{CapabilityEvidence, TerminalCapabilities, TerminalColorDepth, TerminalSize};
+    #[cfg(unix)]
+    use rustix::process::{Pid, WaitOptions, waitpid};
 
     static OWNERSHIP_TEST_LOCK: Mutex<()> = Mutex::new(());
+    #[cfg(unix)]
+    static TERMINFO_TEST_LOCK: Mutex<()> = Mutex::new(());
+
+    #[cfg(unix)]
+    #[derive(Default)]
+    struct FakeClock(Cell<u64>);
+
+    #[cfg(unix)]
+    impl FakeClock {
+        fn advance(&self, micros: u64) {
+            self.0.set(self.0.get().saturating_add(micros));
+        }
+    }
+
+    #[cfg(unix)]
+    impl MonotonicClock for FakeClock {
+        fn now_micros(&self) -> u64 {
+            self.0.get()
+        }
+    }
+
+    #[cfg(unix)]
+    fn shell_child(script: &str) -> Option<Child> {
+        Command::new("/bin/sh")
+            .args(["-c", script])
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .ok()
+    }
+
+    #[cfg(unix)]
+    fn completed_shell_child(script: &str) -> Option<Child> {
+        let mut child = shell_child(script)?;
+        child.wait().ok()?;
+        Some(child)
+    }
+
+    #[cfg(unix)]
+    fn fake_clock_query(
+        terminal_type: &str,
+        timeout_micros: u64,
+        spawn: impl FnOnce(&str) -> Option<Child>,
+    ) -> (bool, u64) {
+        let clock = FakeClock::default();
+        let result = terminfo_query_with(
+            terminal_type,
+            &clock,
+            timeout_micros,
+            |micros| clock.advance(micros),
+            Child::try_wait,
+            prepare_terminfo_reaper,
+            spawn,
+        );
+        (result, clock.now_micros())
+    }
+
+    #[cfg(unix)]
+    #[expect(clippy::disallowed_methods, reason = "The test bounds background reaper completion.")]
+    fn wait_for_reaper_slot() {
+        let deadline = Instant::now() + Duration::from_secs(2);
+        while TERMINFO_REAPER_OWNER.load(Ordering::Acquire) != 0 {
+            assert!(Instant::now() < deadline, "terminfo reaper did not finish");
+            thread::yield_now();
+        }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_query_is_bounded_and_fails_closed() {
+        let _guard = TERMINFO_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        let mut invalid_name_spawned = false;
+        let clock = FakeClock::default();
+        assert!(!terminfo_query_with(
+            "xterm-kitty;false",
+            &clock,
+            1_000_000,
+            |_| {},
+            Child::try_wait,
+            prepare_terminfo_reaper,
+            |_| {
+                invalid_name_spawned = true;
+                None
+            },
+        ));
+        assert!(!invalid_name_spawned);
+        assert!(!fake_clock_query("xterm-kitty", 1_000_000, |_| None).0);
+
+        assert!(
+            fake_clock_query("xterm-kitty", 1_000_000, |_| { completed_shell_child("exit 0") }).0
+        );
+        assert!(
+            !fake_clock_query("xterm-kitty", 1_000_000, |_| { completed_shell_child("exit 1") }).0
+        );
+
+        let (timed_out, elapsed) =
+            fake_clock_query("xterm-kitty", 20_000, |_| shell_child("while :; do printf x; done"));
+        assert!(!timed_out);
+        assert!(elapsed >= 20_000);
+        assert!(elapsed <= 20_000 + TERMINFO_QUERY_REAP_TIMEOUT_MICROS);
+        wait_for_reaper_slot();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_rapid_reopen_keeps_new_slot_when_old_reaper_exits() {
+        let _guard = TERMINFO_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        wait_for_reaper_slot();
+        let clock = FakeClock::default();
+        let (ready_sender, ready_receiver) = mpsc::channel();
+        let (release_sender, release_receiver) = mpsc::channel();
+        let old_token = Cell::new(0);
+        assert!(terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            20_000,
+            |_| {},
+            Child::try_wait,
+            || {
+                let reaper = prepare_terminfo_reaper_with(move || {
+                    ready_sender.send(()).expect("old reaper ready");
+                    release_receiver.recv().expect("old reaper released");
+                })?;
+                old_token.set(reaper.token);
+                Some(reaper)
+            },
+            |_| completed_shell_child("exit 0"),
+        ));
+        ready_receiver.recv_timeout(Duration::from_secs(2)).expect("old reaper waiting");
+
+        assert!(fake_clock_query("xterm-kitty", 20_000, |_| completed_shell_child("exit 0")).0);
+        let current = prepare_terminfo_reaper().expect("new slot after synchronous reap");
+        release_terminfo_reaper_slot(old_token.get());
+        assert_eq!(TERMINFO_REAPER_OWNER.load(Ordering::Acquire), current.token);
+        release_sender.send(()).expect("release old reaper");
+        drop(current);
+        wait_for_reaper_slot();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_reaped_after_bounded_kill_reopens_without_wait() {
+        let _guard = TERMINFO_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        wait_for_reaper_slot();
+        let clock = FakeClock::default();
+        let mut polls = 0;
+        assert!(!terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            0,
+            |_| {},
+            |child| {
+                polls += 1;
+                if polls == 1 { Ok(None) } else { child.try_wait() }
+            },
+            prepare_terminfo_reaper,
+            |_| completed_shell_child("exit 0"),
+        ));
+        assert_eq!(polls, 2);
+        assert!(fake_clock_query("xterm-kitty", 20_000, |_| completed_shell_child("exit 0")).0);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_reaper_setup_failure_never_spawns_child() {
+        let clock = FakeClock::default();
+        let mut child_spawned = false;
+        assert!(!terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            20_000,
+            |_| {},
+            Child::try_wait,
+            || None,
+            |_| {
+                child_spawned = true;
+                None
+            },
+        ));
+        assert!(!child_spawned);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn terminfo_timeout_hands_delayed_child_to_background_reaper() {
+        let _guard = TERMINFO_TEST_LOCK.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+        wait_for_reaper_slot();
+        let clock = FakeClock::default();
+        let (received_sender, received_receiver) = mpsc::channel();
+        let (release_sender, release_receiver) = mpsc::channel();
+        let child_pid = Cell::new(None);
+        let result = terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            20_000,
+            |micros| clock.advance(micros),
+            |_| Ok(None),
+            || {
+                prepare_terminfo_reaper_with(move || {
+                    let _ = received_sender.send(());
+                    let _ = release_receiver.recv();
+                })
+            },
+            |_| {
+                let child = Command::new("/bin/sleep")
+                    .arg("30")
+                    .stdin(Stdio::null())
+                    .stdout(Stdio::null())
+                    .stderr(Stdio::null())
+                    .spawn()
+                    .ok()?;
+                child_pid.set(Some(Pid::from_child(&child)));
+                Some(child)
+            },
+        );
+        assert!(!result);
+        assert_eq!(clock.now_micros(), 20_000 + TERMINFO_QUERY_REAP_TIMEOUT_MICROS);
+        received_receiver.recv_timeout(Duration::from_secs(2)).expect("background child ownership");
+        let mut second_child_spawned = false;
+        assert!(!terminfo_query_with(
+            "xterm-kitty",
+            &clock,
+            20_000,
+            |_| {},
+            Child::try_wait,
+            prepare_terminfo_reaper,
+            |_| {
+                second_child_spawned = true;
+                None
+            },
+        ));
+        assert!(!second_child_spawned);
+        release_sender.send(()).expect("release background reap");
+        wait_for_reaper_slot();
+        let pid = child_pid.get().expect("child PID");
+        assert!(matches!(waitpid(Some(pid), WaitOptions::NOHANG), Err(rustix::io::Errno::CHILD)));
+    }
 
     #[test]
     fn physical_terminal_ownership_admits_only_one_concurrent_session() {
@@ -355,6 +889,96 @@ mod tests {
             capabilities_from_environment(false, false, CapabilityEvidence::Supported);
 
         assert_eq!(capabilities, TerminalCapabilities::unavailable());
+    }
+
+    #[test]
+    fn terminal_name_normalization_does_not_enable_optional_modes() {
+        let capabilities = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("  VT100  "),
+                color_terminal: None,
+                no_color: false,
+                terminfo_truecolor: false,
+                locale_available: true,
+            },
+        );
+
+        assert_eq!(capabilities.color_depth, TerminalColorDepth::Ansi16);
+        assert!(capabilities.raw_mode);
+        assert!(capabilities.keyboard);
+        assert!(capabilities.unicode);
+        assert!(!capabilities.cursor);
+        assert!(!capabilities.mouse);
+        assert!(!capabilities.bracketed_paste);
+        assert!(!capabilities.synchronized_output);
+        assert!(!capabilities.alternate_screen);
+    }
+
+    #[test]
+    fn term_256_color_matching_uses_normalized_name() {
+        let capabilities = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some(" XTERM-256COLOR "),
+                color_terminal: None,
+                no_color: false,
+                terminfo_truecolor: false,
+                locale_available: false,
+            },
+        );
+
+        assert_eq!(capabilities.color_depth, TerminalColorDepth::Ansi256);
+        assert!(!capabilities.alternate_screen);
+    }
+
+    #[test]
+    fn terminfo_truecolor_requires_positive_evidence_and_respects_no_color() {
+        let terminfo_truecolor = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("xterm-kitty"),
+                color_terminal: None,
+                no_color: false,
+                terminfo_truecolor: true,
+                locale_available: true,
+            },
+        );
+        assert_eq!(terminfo_truecolor.color_depth, TerminalColorDepth::TrueColor);
+
+        let unknown_terminal = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("unknown"),
+                color_terminal: None,
+                no_color: false,
+                terminfo_truecolor: false,
+                locale_available: true,
+            },
+        );
+        assert_eq!(unknown_terminal.color_depth, TerminalColorDepth::Monochrome);
+
+        let no_color = capabilities_from_environment_values(
+            true,
+            true,
+            CapabilityEvidence::Supported,
+            TerminalEnvironment {
+                terminal_type: Some("xterm-kitty"),
+                color_terminal: None,
+                no_color: true,
+                terminfo_truecolor: true,
+                locale_available: true,
+            },
+        );
+        assert_eq!(no_color.color_depth, TerminalColorDepth::Monochrome);
     }
 
     #[test]

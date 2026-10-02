@@ -53,7 +53,7 @@ fn remap_image_only_below_text_z(ordered: &mut [KittyStackingEntry]) {
         }
         let slot = below_text_count.saturating_sub(below_text_rank);
         let slot = i32::try_from(slot).unwrap_or(i32::MAX);
-        entry.effective_z_index = Some(slot.saturating_neg());
+        *entry = entry.with_effective_z_index(slot.saturating_neg());
         below_text_rank = below_text_rank.saturating_add(1);
     }
 }

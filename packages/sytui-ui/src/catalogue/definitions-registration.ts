@@ -1,28 +1,22 @@
 import { CenteredStage } from "../centered-stage.ts";
-import { Alert, ConfirmDialog, Toast } from "../feedback.ts";
 import { Form, FormField } from "../forms.ts";
 import { Checkbox } from "../checkbox.ts";
 import { CodeBlock } from "../code-block.ts";
 import { ContextMenu } from "../context-menu.ts";
 import { Diff } from "../diff.ts";
-import { DocumentEditor } from "../document-editor-view.ts";
 import { Inspector } from "./inspector.ts";
 import { Chart } from "./chart.ts";
 import { CommandPalette } from "./palette.ts";
 import { CompactActions } from "../compact-actions.ts";
-import { StatusBar } from "./status.ts";
 import { Tree } from "./tree.ts";
 import { Radio, Switch, Text } from "../controls.ts";
 import { Editor, Popover } from "../overlays.ts";
-import { EmptyState, FailureState, LoadingState, StatusState } from "../states.ts";
 import { KeyboardLegend } from "../legend.ts";
 import { Keymap } from "../keymap.ts";
 import { KeyHint } from "../key-hint.ts";
 import { List } from "../list.ts";
 import { Markdown } from "../markdown.ts";
 import { Menu } from "../menu.ts";
-import { Progress } from "../progress.ts";
-import { Gauge } from "../gauge.ts";
 import { PromptCompletion, PromptHistory, PromptTools } from "../prompt-tools.ts";
 import { RichText } from "../rich-text.ts";
 import { ScrollArea } from "../scroll-area.ts";
@@ -37,20 +31,10 @@ import { Box, Column, Overlay, Row, Spacer } from "../layout-primitives.ts";
 import { Table } from "../table.ts";
 import { Tabs } from "../tabs.ts";
 import { ThemePicker, ThemePreview } from "../theme-picker.ts";
-import { ToastStack } from "../toast-stack.ts";
 import { Transcript } from "../transcript.ts";
 import { WhichKey } from "../which-key.ts";
 import { QRCode } from "../qr-code.ts";
 import { AsciiHeading } from "../ascii-heading.ts";
-import {
-  Accordion,
-  Badge,
-  Divider,
-  Meter,
-  Pagination,
-  Spinner,
-  Tooltip,
-} from "../catalogue-phase2.ts";
 import { component, createCatalogueContract, definition, example } from "./registry-support.ts";
 import {
   APP_SHELL_DEFINITION,
@@ -63,10 +47,7 @@ import {
 import {
   CODE_BLOCK_PROPS,
   CHART_PROPS,
-  GAUGE_PROPS,
   MARKDOWN_PROPS,
-  MEDIA_PROPS,
-  PROGRESS_PROPS,
   RICH_TEXT_PROPS,
 } from "./rich-content-props.ts";
 import { richContentDefinitions } from "./rich-content-definitions.ts";
@@ -76,7 +57,7 @@ import {
   KEYMAP_EXAMPLE,
   KEYMAP_PROPS,
 } from "./navigation-props.ts";
-import { CHECKBOX_PROPS, SELECT_PROPS, STATUS_BAR_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
+import { CHECKBOX_PROPS, SELECT_PROPS, TRANSCRIPT_PROPS } from "./s16-props.ts";
 import { s16FollowupDefinitions } from "./s16-followup-definitions.ts";
 import { gridDefinitions, sliderDefinitions } from "./slider-definitions.ts";
 import { surfaceDefinitions } from "./surface-definitions.ts";
@@ -85,21 +66,19 @@ import {
   CONTEXT_MENU_PROPS,
   DRAWER_PROPS,
   EDITOR_PROPS,
-  METER_PROPS,
   MENU_PROPS,
-  PAGINATION_PROPS,
   RADIO_PROPS,
   SECRET_INPUT_PROPS,
-  SPINNER_PROPS,
-  STATE_HELPER_PROPS,
-  STATUS_STATE_PROPS,
   SWITCH_PROPS,
   TABS_PROPS,
   QR_CODE_PROPS,
   ASCII_HEADING_PROPS,
 } from "./public-props.ts";
 import { synchronizedDefinitions } from "./synchronized-definitions.ts";
+import { dataDefinitions } from "./definitions-registration-data.ts";
 import { agentDefinitions } from "./definitions-registration-agent.ts";
+import { feedbackDefinitions } from "./definitions-registration-feedback.ts";
+import { MEDIA_STATE_DEFINITIONS, MEDIA_STATES } from "./lifecycle-state-definitions.ts";
 import type { CatalogueContract, CatalogueDefinition } from "./registry-types.ts";
 import {
   collectionStates,
@@ -111,24 +90,19 @@ import {
   MARKDOWN_CONTRACT,
   sampleText,
   theme,
-  virtualSource,
 } from "./definitions-model.ts";
 import {
-  documentEditorExample,
   drawerImplementation,
-  imageImplementation,
-  mediaImplementation,
   responsiveShellImplementation,
   sheetImplementation,
-  virtualizedListImplementation,
 } from "./definitions-lookup.ts";
+
 const SPACER_PROPS = ["style", "className"] as const;
 const SPACER_EXAMPLE = Object.freeze({ className: "grow" });
 const SPACER_DEFINITION = definition(
   Spacer,
   "Spacer",
   "layout",
-  "Spacer component.",
   SPACER_PROPS,
   ["default"],
   [example(Spacer, "Spacer", '<Spacer className="grow" />', SPACER_EXAMPLE)],
@@ -156,7 +130,14 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     "layout",
     ["columns", "sidebar", "children", "narrowMode"],
     layoutStates,
-    { columns: 80, sidebar: sampleText, children: sampleText },
+    { columns: 80, sidebar: Text({ text: "Navigation" }), children: "Build dashboard" },
+    { columns: 80, sidebar: "Navigation", children: "Build dashboard" },
+    [],
+    undefined,
+    undefined,
+    `<ResponsiveShell columns={80} sidebar={<Text text="Navigation" />}>
+  Build dashboard
+</ResponsiveShell>`,
   ),
   component(
     Stack,
@@ -281,9 +262,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     { columns: 80, children: sampleText },
   ),
   component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
-  component(RichText, "RichText", "content", RICH_TEXT_PROPS, contentStates, {
-    runs: [{ text: "Example" }],
-  }),
+  component(
+    RichText,
+    "RichText",
+    "content",
+    RICH_TEXT_PROPS,
+    contentStates,
+    {
+      runs: [{ text: "Example" }],
+    },
+    { runs: [{ text: "Example" }] },
+  ),
   component(
     Markdown,
     "Markdown",
@@ -296,9 +285,17 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     undefined,
     MARKDOWN_CONTRACT,
   ),
-  component(CodeBlock, "CodeBlock", "content", CODE_BLOCK_PROPS, contentStates, {
-    code: "const value = 1;",
-  }),
+  component(
+    CodeBlock,
+    "CodeBlock",
+    "content",
+    CODE_BLOCK_PROPS,
+    contentStates,
+    {
+      code: "const value = 1;",
+    },
+    { code: "const value = 1;" },
+  ),
   component(Diff, "Diff", "content", ["source", "label", "maxLines"], contentStates, {
     source: "",
   }),
@@ -356,18 +353,24 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       rows: 8,
       items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
     },
+    {
+      columns: 80,
+      rows: 8,
+      items: [{ id: "build", label: "Build", commandId: "project.build", keys: ["b"] }],
+    },
   ),
-  component(mediaImplementation, "Media", "content", MEDIA_PROPS, contentStates, {
-    alt: "Preview",
-    bounds: { columns: 4, rows: 2 },
-  }),
-  component(imageImplementation, "Image", "content", MEDIA_PROPS, contentStates, {
-    alt: "Preview",
-    bounds: { columns: 4, rows: 2 },
-  }),
-  component(ThemePreview, "ThemePreview", "content", ["theme", "environment"], contentStates, {
-    theme,
-  }),
+  component(
+    ThemePreview,
+    "ThemePreview",
+    "content",
+    ["theme", "environment"],
+    contentStates,
+    {
+      theme,
+    },
+    { theme },
+  ),
+  ...MEDIA_STATE_DEFINITIONS,
   BUTTON_DEFINITION,
   INPUT_DEFINITION,
   component(Editor, "Editor", "forms", EDITOR_PROPS, interactiveStates, {
@@ -398,6 +401,13 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ],
     interactiveStates,
     { label: "Name", children: sampleText },
+    { label: "Name", children: "Example" },
+    [],
+    undefined,
+    undefined,
+    `<FormField label="Name">
+  <Text text="Example" />
+</FormField>`,
   ),
   component(Checkbox, "Checkbox", "forms", CHECKBOX_PROPS, interactiveStates, {
     label: "Enabled",
@@ -413,16 +423,25 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
   component(SecretInput, "SecretInput", "forms", SECRET_INPUT_PROPS, interactiveStates, {
     label: "Token",
   }),
-  component(Select, "Select", "forms", SELECT_PROPS, collectionStates, {
-    items: [],
-  }),
-  ...s16FollowupDefinitions(contentStates, collectionStates),
+  component(
+    Select,
+    "Select",
+    "forms",
+    SELECT_PROPS,
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
+  ...s16FollowupDefinitions(MEDIA_STATES, collectionStates),
   component(
     SegmentedControl,
     "SegmentedControl",
     "forms",
     ["items", "activeId", "orientation"],
     collectionStates,
+    { items: [] },
     { items: [] },
   ),
   component(
@@ -434,6 +453,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     {
       items: [],
     },
+    { items: [] },
   ),
   component(
     Table,
@@ -492,13 +512,30 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["items", "selectedId", "selectedIds", "maxVisibleItems", "controller", "partStyles"],
     collectionStates,
     { items: [] },
+    { items: [] },
   ),
-  component(Menu, "Menu", "navigation", MENU_PROPS, collectionStates, {
-    items: [],
-  }),
-  component(ContextMenu, "ContextMenu", "navigation", CONTEXT_MENU_PROPS, collectionStates, {
-    items: [],
-  }),
+  component(
+    Menu,
+    "Menu",
+    "navigation",
+    MENU_PROPS,
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
+  component(
+    ContextMenu,
+    "ContextMenu",
+    "navigation",
+    CONTEXT_MENU_PROPS,
+    collectionStates,
+    {
+      items: [],
+    },
+    { items: [] },
+  ),
   component(
     CommandPalette,
     "CommandPalette",
@@ -547,135 +584,10 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
       children: sampleText,
     },
   ),
-  component(Alert, "Alert", "feedback", ["message", "tone", "label"], feedbackStates, {
-    message: "Ready",
-  }),
-  component(
-    ConfirmDialog,
-    "ConfirmDialog",
-    "feedback",
-    ["message", "open", "severity"],
-    feedbackStates,
-    { message: "Continue?", open: true },
-  ),
-  component(
-    Toast,
-    "Toast",
-    "feedback",
-    ["message", "tone", "label", "open", "dismissible", "reducedMotion", "partStyles"],
-    feedbackStates,
-    { message: "Saved", columns: 80 },
-  ),
-  component(
-    ToastStack,
-    "ToastStack",
-    "feedback",
-    ["items", "columns", "emptyLabel", "reducedMotion", "partStyles"],
-    feedbackStates,
-    { items: [], columns: 80 },
-  ),
-  component(Progress, "Progress", "feedback", PROGRESS_PROPS, feedbackStates, {
-    value: 50,
-    columns: 80,
-  }),
-  component(Gauge, "Gauge", "feedback", GAUGE_PROPS, feedbackStates, { value: 50, columns: 80 }),
-  component(StatusBar, "StatusBar", "feedback", STATUS_BAR_PROPS, feedbackStates, {
-    items: [],
-  }),
-  component(StatusState, "StatusState", "feedback", STATUS_STATE_PROPS, feedbackStates, {
-    kind: "loading",
-  }),
-  component(EmptyState, "EmptyState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
-    message: "Nothing here",
-  }),
-  component(LoadingState, "LoadingState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
-    message: "Loading",
-  }),
-  component(FailureState, "FailureState", "feedback", STATE_HELPER_PROPS, feedbackStates, {
-    message: "Unavailable",
-  }),
-  component(
-    Badge,
-    "Badge",
-    "feedback",
-    [
-      "children",
-      "label",
-      "count",
-      "maxCount",
-      "tone",
-      "status",
-      "variant",
-      "removable",
-      "disabled",
-      "focusable",
-      "noColor",
-      "partStyles",
-    ],
-    feedbackStates,
-    { label: "New", columns: 80 },
-  ),
-  component(Divider, "Divider", "feedback", ["orientation", "length", "columns"], feedbackStates, {
-    columns: 80,
-  }),
-  component(Spinner, "Spinner", "feedback", SPINNER_PROPS, feedbackStates, { label: "Loading" }),
-  component(Meter, "Meter", "feedback", METER_PROPS, feedbackStates, {
-    value: 0.5,
-    columns: 80,
-  }),
-  component(Pagination, "Pagination", "feedback", PAGINATION_PROPS, collectionStates, {
-    page: 1,
-    pageCount: 1,
-    columns: 80,
-  }),
-  component(Accordion, "Accordion", "feedback", ["items", "expandedIds"], collectionStates, {
-    items: [],
-  }),
-  component(
-    Tooltip,
-    "Tooltip",
-    "feedback",
-    ["content", "label", "open", "controller", "reducedMotion", "children"],
-    interactiveStates,
-    { id: "tooltip-example", content: "Help", open: true, children: sampleText },
-  ),
+  ...feedbackDefinitions,
   ...agentDefinitions,
   ...synchronizedDefinitions(collectionStates),
-  component(
-    virtualizedListImplementation,
-    "VirtualizedList",
-    "data",
-    [
-      "source",
-      "viewport",
-      "renderItem",
-      "selection",
-      "selectionController",
-      "activeId",
-      "focusedId",
-      "selectedIds",
-      "selectionAnchorId",
-      "partStyles",
-    ],
-    collectionStates,
-    {
-      source: virtualSource,
-      viewport: { columns: 80, rows: 8 },
-      renderItem: (value: string): string => value,
-    },
-    { source: "virtual source", viewport: { columns: 80, rows: 8 } },
-  ),
-  component(
-    DocumentEditor,
-    "DocumentEditor",
-    "data",
-    ["controller", "viewport", "selection"],
-    interactiveStates,
-    {},
-    { controller: "DocumentEditorController" },
-    ["DocumentEditorView"],
-    documentEditorExample,
-  ),
+  ...dataDefinitions(),
   component(
     PromptCompletion,
     "PromptCompletion",
@@ -700,9 +612,18 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     ["themes", "selectedId", "columns"],
     collectionStates,
     { themes: [], columns: 80 },
+    { themes: [], columns: 80 },
   ),
-  component(WhichKey, "WhichKey", "agent", ["inspection", "prefix", "columns"], collectionStates, {
-    inspection,
-    columns: 80,
-  }),
+  component(
+    WhichKey,
+    "WhichKey",
+    "agent",
+    ["inspection", "prefix", "columns"],
+    collectionStates,
+    {
+      inspection,
+      columns: 80,
+    },
+    { inspection, columns: 80 },
+  ),
 ]);

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Chart component.
+Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,40 +15,44 @@ Chart component.
 
 ## Props
 
-- `points`
-- `series`
-- `model`
-- `label`
-- `columns`
-- `height`
-- `width`
-- `maxValue`
-- `valueSuffix`
-- `emptyLabel`
-- `invalidLabel`
-- `filteredLabel`
-- `maxInputPoints`
-- `maxOutputPoints`
-- `showValues`
-- `customPaint`
-- `forceCell`
-- `mode`
-- `profile`
-- `unicodeProfile`
-- `maxRows`
-- `showAxes`
-- `showLegend`
-- `interaction`
-- `selection`
-- `activeId`
-- `focusedId`
-- `selectedId`
-- `selectedIds`
-- `pointerOrigin`
-- `interactive`
-- `disabled`
-- `tooltip`
-- `partStyles`
+| Prop              | Type                                                                                                                                            | Required | Default          |
+| ----------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `points`          | `readonly ChartPoint[]`                                                                                                                         | No       | `Not documented` |
+| `series`          | `readonly ChartSeriesInput[]`                                                                                                                   | No       | `Not documented` |
+| `model`           | `ChartModel`                                                                                                                                    | No       | `Not documented` |
+| `label`           | `string`                                                                                                                                        | No       | `Not documented` |
+| `columns`         | `number`                                                                                                                                        | No       | `Not documented` |
+| `height`          | `number`                                                                                                                                        | No       | `Not documented` |
+| `width`           | `number`                                                                                                                                        | No       | `Not documented` |
+| `maxValue`        | `number`                                                                                                                                        | No       | `Not documented` |
+| `valueSuffix`     | `string`                                                                                                                                        | No       | `Not documented` |
+| `emptyLabel`      | `string`                                                                                                                                        | No       | `Not documented` |
+| `invalidLabel`    | `string`                                                                                                                                        | No       | `Not documented` |
+| `filteredLabel`   | `string`                                                                                                                                        | No       | `Not documented` |
+| `maxInputPoints`  | `number`                                                                                                                                        | No       | `Not documented` |
+| `maxOutputPoints` | `number`                                                                                                                                        | No       | `Not documented` |
+| `showValues`      | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `customPaint`     | `null &#124; readonly UIElement[] &#124; UIElement`                                                                                             | No       | `Not documented` |
+| `forceCell`       | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `mode`            | `"blocks" &#124; "braille" &#124; "table" &#124; "text"`                                                                                        | No       | `Not documented` |
+| `profile`         | `"ascii" &#124; "auto" &#124; "cell" &#124; "paint" &#124; "sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1" &#124; "unicode"` | No       | `Not documented` |
+| `unicodeProfile`  | `"ascii" &#124; "sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1" &#124; "unicode"`                                            | No       | `Not documented` |
+| `maxRows`         | `number`                                                                                                                                        | No       | `Not documented` |
+| `showAxes`        | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `showLegend`      | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `interaction`     | `ChartInteractionController &#124; ChartInteractionModel`                                                                                       | No       | `Not documented` |
+| `selection`       | `ChartInteractionSelectionState &#124; SelectionController`                                                                                     | No       | `Not documented` |
+| `activeId`        | `null &#124; string &#124; number &#124; bigint`                                                                                                | No       | `Not documented` |
+| `focusedId`       | `null &#124; string &#124; number &#124; bigint`                                                                                                | No       | `Not documented` |
+| `selectedId`      | `null &#124; string &#124; number &#124; bigint`                                                                                                | No       | `Not documented` |
+| `selectedIds`     | `readonly UIKey[]`                                                                                                                              | No       | `Not documented` |
+| `pointerOrigin`   | `Readonly<{ readonly x: number; readonly y: number; }>`                                                                                         | No       | `Not documented` |
+| `interactive`     | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `disabled`        | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `tooltip`         | `false &#124; true &#124; ChartTooltipOptions`                                                                                                  | No       | `Not documented` |
+| `partStyles`      | `ChartPartStyles`                                                                                                                               | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -104,10 +108,4 @@ Chart component.
 
 ```tsx
 <Chart />
-```
-
-Props:
-
-```json
-{}
 ```

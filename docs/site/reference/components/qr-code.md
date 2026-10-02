@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-QRCode component.
+Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,13 +15,17 @@ QRCode component.
 
 ## Props
 
-- `content`
-- `errorCorrectionLevel`
-- `quietZone`
-- `scale`
-- `columns`
-- `fallbackContent`
-- `label`
+| Prop                   | Type                                   | Required | Default                |
+| ---------------------- | -------------------------------------- | -------- | ---------------------- |
+| `content`              | `string`                               | No       | `""`                   |
+| `errorCorrectionLevel` | `"H" &#124; "L" &#124; "M" &#124; "Q"` | No       | `"M"`                  |
+| `quietZone`            | `number`                               | No       | `4`                    |
+| `scale`                | `number`                               | No       | `1`                    |
+| `columns`              | `number`                               | No       | `Not documented`       |
+| `fallbackContent`      | `string`                               | No       | `"Resize for QR code"` |
+| `label`                | `string`                               | No       | `"QR code"`            |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -58,14 +62,5 @@ QRCode component.
 ### QRCode
 
 ```tsx
-<QRCode />
-```
-
-Props:
-
-```json
-{
-  "content": "https://sytui.dev",
-  "columns": 80
-}
+<QRCode content={"https://sytui.dev"} columns={80} />
 ```

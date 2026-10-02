@@ -173,6 +173,26 @@ function createBuildInputValidator(context) {
     assertExactKeys,
     assertDigestRecord,
   } = context;
+  const validCargoBuildArguments = (value, target) => {
+    const expected = [...schema.build.cargoArgs, target];
+    if (!Array.isArray(value)) return false;
+    if (canonicalJson(value) === canonicalJson(expected)) return true;
+    if (
+      value.length !== expected.length + 2 ||
+      !expected.every((argument, index) => value[index] === argument) ||
+      value[expected.length] !== "--jobs"
+    ) {
+      return false;
+    }
+    const jobs = value[expected.length + 1];
+    if (typeof jobs !== "string" || !/^[1-9][0-9]*$/u.test(jobs)) return false;
+    const parsed = Number(jobs);
+    return (
+      Number.isSafeInteger(parsed) &&
+      parsed >= schema.build.cargoJobs.minimum &&
+      parsed <= schema.build.cargoJobs.maximum
+    );
+  };
   return function assertNativeBuildInputsShape(value, label) {
     const build = assertExactKeys(value, schema.fields.buildInputs, label);
     if (
@@ -191,7 +211,7 @@ function createBuildInputValidator(context) {
       !Array.isArray(build.cargoArgs) ||
       build.cargoArgs.length === 0 ||
       build.cargoArgs.some((argument) => typeof argument !== "string" || argument === "") ||
-      canonicalJson(build.cargoArgs) !== canonicalJson([...schema.build.cargoArgs, build.target])
+      !validCargoBuildArguments(build.cargoArgs, build.target)
     ) {
       throw new Error(`native provenance ${label} values are invalid`);
     }
@@ -733,7 +753,6 @@ function createCellValidator(context, assertNativeBuildInputsShape, assertProven
       build.incremental !== false ||
       build.target !== cell.target ||
       build.cargoPackage !== NATIVE_CRATE_NAME ||
-      canonicalJson(build.cargoArgs) !== canonicalJson([...schema.build.cargoArgs, cell.target]) ||
       canonicalJson(build) !== canonicalJson(verifiedAttestation.build)
     )
       throw new Error("native provenance build metadata build inputs are invalid");

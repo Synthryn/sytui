@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-PromptHistory component.
+Recall an earlier prompt without leaving the active composition flow.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,9 +15,20 @@ PromptHistory component.
 
 ## Props
 
-- `entries`
-- `open`
-- `columns`
+| Prop              | Type                            | Required | Default                   |
+| ----------------- | ------------------------------- | -------- | ------------------------- |
+| `label`           | `string`                        | No       | `"prompt history"`        |
+| `entries`         | `readonly PromptHistoryEntry[]` | No       | `Not documented`          |
+| `controller`      | `PromptHistoryController`       | No       | `Not documented`          |
+| `open`            | `boolean`                       | No       | `Not documented`          |
+| `emptyLabel`      | `string`                        | No       | `"no prompt history"`     |
+| `selectCommandId` | `string`                        | No       | `"prompt.history.select"` |
+| `acceptCommandId` | `string`                        | No       | `"prompt.history.accept"` |
+| `closeCommandId`  | `string`                        | No       | `"prompt.history.close"`  |
+| `columns`         | `number`                        | No       | `Not documented`          |
+| `maxVisibleItems` | `number`                        | No       | `Not documented`          |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -57,10 +68,4 @@ PromptHistory component.
 
 ```tsx
 <PromptHistory />
-```
-
-Props:
-
-```json
-{}
 ```

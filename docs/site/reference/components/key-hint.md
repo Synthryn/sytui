@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-KeyHint component.
+Show a command's shortcut and whether that shortcut is available in the current environment.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,23 +15,27 @@ KeyHint component.
 
 ## Props
 
-- `route`
-- `routes`
-- `hints`
-- `commandId`
-- `label`
-- `description`
-- `protocol`
-- `platform`
-- `available`
-- `disabled`
-- `separator`
-- `unavailableLabel`
-- `maxRoutes`
-- `wrap`
-- `noColor`
-- `columns`
-- `partStyles`
+| Prop               | Type                                                                                                  | Required | Default               |
+| ------------------ | ----------------------------------------------------------------------------------------------------- | -------- | --------------------- |
+| `route`            | `KeyHintRoute`                                                                                        | No       | `Not documented`      |
+| `routes`           | `readonly KeyHintRoute[]`                                                                             | No       | `Not documented`      |
+| `hints`            | `readonly KeymapKeyHint[]`                                                                            | No       | `Not documented`      |
+| `commandId`        | `string`                                                                                              | No       | `Not documented`      |
+| `label`            | `string`                                                                                              | No       | `"keyboard shortcut"` |
+| `description`      | `string`                                                                                              | No       | `Not documented`      |
+| `protocol`         | `"classic" &#124; "enhanced"`                                                                         | No       | `"enhanced"`          |
+| `platform`         | `"generic" &#124; "linux" &#124; "mac" &#124; "macos" &#124; "windows"`                               | No       | `"generic"`           |
+| `available`        | `boolean`                                                                                             | No       | `Not documented`      |
+| `disabled`         | `boolean`                                                                                             | No       | `false`               |
+| `separator`        | `string`                                                                                              | No       | `" / "`               |
+| `unavailableLabel` | `string`                                                                                              | No       | `"unavailable"`       |
+| `maxRoutes`        | `number`                                                                                              | No       | `Not documented`      |
+| `wrap`             | `boolean`                                                                                             | No       | `false`               |
+| `noColor`          | `boolean`                                                                                             | No       | `false`               |
+| `columns`          | `number`                                                                                              | No       | `Not documented`      |
+| `partStyles`       | `Readonly<Partial<Record<"key" &#124; "root" &#124; "separator" &#124; "unavailable", UIPartStyle>>>` | No       | `Not documented`      |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -72,10 +76,4 @@ KeyHint component.
 
 ```tsx
 <KeyHint />
-```
-
-Props:
-
-```json
-{}
 ```

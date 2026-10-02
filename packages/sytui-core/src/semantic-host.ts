@@ -9,10 +9,12 @@ import {
 } from "@sytui/spec";
 
 import {
+  addSceneIdMembership,
   emptySceneIdScopes,
+  emptySceneIdMembership,
   findReusedSceneId,
-  mergeSceneIdScopes,
   normalizeSceneCandidate,
+  type SceneIdMembership,
   type SceneIdScopes,
 } from "./scene-admission.ts";
 
@@ -35,7 +37,7 @@ export interface SemanticHostState {
 
 export class SemanticHost {
   #state: SemanticHostState;
-  #historicalIds: SceneIdScopes;
+  #historicalIds: SceneIdMembership;
 
   constructor(sessionGeneration: bigint) {
     if (sessionGeneration < 0n) {
@@ -47,7 +49,7 @@ export class SemanticHost {
       invalidationEpoch: 0n,
       sessionGeneration,
     });
-    this.#historicalIds = emptySceneIdScopes();
+    this.#historicalIds = emptySceneIdMembership();
   }
 
   get state(): SemanticHostState {
@@ -127,7 +129,7 @@ export class SemanticHost {
       sessionGeneration: candidateGeneration,
       value: normalized.value.value,
     });
-    this.#historicalIds = mergeSceneIdScopes(this.#historicalIds, normalized.value.ids);
+    addSceneIdMembership(this.#historicalIds, normalized.value.ids);
     this.#state = freezeState({
       committed,
       committedRevision: candidateRevision,

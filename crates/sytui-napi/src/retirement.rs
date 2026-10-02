@@ -3,7 +3,10 @@
 use std::path::Path;
 
 use napi_derive::napi;
-use sytui_secure_publish::{ExpectedIdentity, RetirementOutcome, retire};
+use sytui_secure_publish::{
+    ExpectedIdentity, RetirementAuthority, RetirementOutcome, RetirementRequest,
+    remove_attested_entry, retire,
+};
 
 use crate::BindingError;
 
@@ -22,6 +25,22 @@ pub struct NativeRetirementRequest {
     pub parent_inode: String,
     pub stage_device: String,
     pub stage_inode: String,
+    pub authority_root: String,
+    pub root_device: String,
+    pub root_inode: String,
+}
+
+/// A request to remove one regular entry beneath a retained directory.
+#[derive(Debug)]
+#[napi(object)]
+pub struct NativeEntryRemovalRequest {
+    pub parent: String,
+    pub name: String,
+    pub device: String,
+    pub inode: String,
+    pub links: String,
+    pub parent_device: String,
+    pub parent_inode: String,
     pub authority_root: String,
     pub root_device: String,
     pub root_inode: String,
@@ -53,11 +72,19 @@ fn result(outcome: RetirementOutcome) -> NativeRetirementResult {
             device: Some(device.to_string()),
             inode: Some(inode.to_string()),
         },
+        RetirementOutcome::Removed { device, inode } => NativeRetirementResult {
+            outcome: String::from("removed"),
+            device: Some(device.to_string()),
+            inode: Some(inode.to_string()),
+        },
         RetirementOutcome::Missing => {
             NativeRetirementResult { outcome: String::from("missing"), device: None, inode: None }
         }
         RetirementOutcome::Retryable => {
             NativeRetirementResult { outcome: String::from("retryable"), device: None, inode: None }
+        }
+        RetirementOutcome::Preserved => {
+            NativeRetirementResult { outcome: String::from("preserved"), device: None, inode: None }
         }
         RetirementOutcome::Conflict { device, inode } => NativeRetirementResult {
             outcome: String::from("conflict"),
@@ -72,6 +99,26 @@ fn result(outcome: RetirementOutcome) -> NativeRetirementResult {
     }
 }
 
+/// Remove one attested regular entry via its retained parent descriptor.
+#[napi]
+pub fn remove_entry(request: NativeEntryRemovalRequest) -> napi::Result<NativeRetirementResult> {
+    let entry_identity = identity(&request.device, &request.inode, "entry")?;
+    let links = request.links.parse::<u64>().map_err(|_| {
+        BindingError::invalid_input("entry link count is not an unsigned 64-bit integer")
+    })?;
+    let parent_identity = identity(&request.parent_device, &request.parent_inode, "parent")?;
+    let root_identity = identity(&request.root_device, &request.root_inode, "root")?;
+    Ok(result(remove_attested_entry(
+        Path::new(&request.parent),
+        &request.name,
+        entry_identity,
+        links,
+        parent_identity,
+        Path::new(&request.authority_root),
+        root_identity,
+    )))
+}
+
 /// Retire one identity-bound entry with the host platform no-replace rename.
 #[napi]
 pub fn retire_entry(request: NativeRetirementRequest) -> napi::Result<NativeRetirementResult> {
@@ -79,15 +126,21 @@ pub fn retire_entry(request: NativeRetirementRequest) -> napi::Result<NativeReti
     let parent_identity = identity(&request.parent_device, &request.parent_inode, "parent")?;
     let stage_identity = identity(&request.stage_device, &request.stage_inode, "stage")?;
     let root_identity = identity(&request.root_device, &request.root_inode, "root")?;
-    Ok(result(retire(
-        Path::new(&request.source_parent),
-        &request.source_name,
+    Ok(result(retire(RetirementRequest {
+        source_parent: RetirementAuthority {
+            path: Path::new(&request.source_parent),
+            identity: parent_identity,
+        },
+        source_name: &request.source_name,
         source_identity,
-        Path::new(&request.stage_parent),
-        &request.stage_name,
-        parent_identity,
-        stage_identity,
-        Path::new(&request.authority_root),
-        root_identity,
-    )))
+        stage_parent: RetirementAuthority {
+            path: Path::new(&request.stage_parent),
+            identity: stage_identity,
+        },
+        stage_name: &request.stage_name,
+        authority_root: RetirementAuthority {
+            path: Path::new(&request.authority_root),
+            identity: root_identity,
+        },
+    })))
 }

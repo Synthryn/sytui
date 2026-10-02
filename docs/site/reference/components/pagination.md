@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Pagination component.
+Move through a multi-page result set and expose the current page and available range.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,17 +15,21 @@ Pagination component.
 
 ## Props
 
-- `page`
-- `pageCount`
-- `label`
-- `columns`
-- `disabled`
-- `showEdges`
-- `selectCommandId`
-- `previousCommandId`
-- `nextCommandId`
-- `firstCommandId`
-- `lastCommandId`
+| Prop                | Type      | Required | Default                 |
+| ------------------- | --------- | -------- | ----------------------- |
+| `page`              | `number`  | Yes      | `Not documented`        |
+| `pageCount`         | `number`  | Yes      | `Not documented`        |
+| `label`             | `string`  | No       | `"pagination"`          |
+| `columns`           | `number`  | No       | `Not documented`        |
+| `disabled`          | `boolean` | No       | `false`                 |
+| `showEdges`         | `boolean` | No       | `true`                  |
+| `selectCommandId`   | `string`  | No       | `"pagination.select"`   |
+| `previousCommandId` | `string`  | No       | `"pagination.previous"` |
+| `nextCommandId`     | `string`  | No       | `"pagination.next"`     |
+| `firstCommandId`    | `string`  | No       | `"pagination.first"`    |
+| `lastCommandId`     | `string`  | No       | `"pagination.last"`     |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -50,7 +54,8 @@ Pagination component.
 
 ## Semantics
 
-- `status`
+- `toolbar`
+- `button`
 
 ## Recipes
 
@@ -62,11 +67,5 @@ Pagination component.
 ### Pagination
 
 ```tsx
-<Pagination />
-```
-
-Props:
-
-```json
-{}
+<Pagination page={1} pageCount={1} columns={80} />
 ```

@@ -5,6 +5,7 @@ import {
   type NativeSessionOwnership,
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
+  type NativeAppliedCommit,
   type NativeTerminalObservation,
   type NativeTerminalModes,
   type NodeTerminalApp,
@@ -21,6 +22,12 @@ import type * as PublicTypes from "./public-types.ts";
 import type { SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
+import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
+import type { PublicNativePointerAdmission } from "./public-interaction.ts";
+
+type NativeVectorGraphicsEvidenceSource = ReturnType<
+  typeof createNativeVectorGraphicsEvidenceSource
+>;
 
 const PUBLIC_NATIVE_SESSION_CONFIGURATIONS = new WeakSet<object>();
 
@@ -32,6 +39,12 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   inputIsTerminal: false,
   outputIsTerminal: false,
   headless: true,
+  hostRoute: null,
+  hostRouteGeneration: null,
+  hostRouteEpoch: null,
+  nativeSessionGeneration: "0",
+  nativeRouteGeneration: "unknown",
+  resizeGeneration: "0",
 });
 
 export interface PublicNativeSessionConfiguration {
@@ -132,6 +145,12 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       inputIsTerminal: true,
       outputIsTerminal: true,
       headless: false,
+      hostRoute: null,
+      hostRouteGeneration: null,
+      hostRouteEpoch: null,
+      nativeSessionGeneration: "0",
+      nativeRouteGeneration: "unknown",
+      resizeGeneration: "0",
     });
   }
   const value = observation.call(session);
@@ -225,13 +244,23 @@ export function createPublicNativeBridge<State>(
   trackedRoot: ReturnType<typeof trackNativeRoot>,
   assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
   suppressNativeResize: (operation: () => Promise<void>) => Promise<void>,
+  updateNativePointerInputAdmission: (
+    admitted: boolean,
+    admission?: PublicNativePointerAdmission | null,
+  ) => void,
   consumeInterrupts: boolean,
   theme: PublicTypes.SytuiTheme | undefined,
   styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined,
   nativeSession: PublicNativeSessionConfiguration,
+  nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource,
   textSelection?: TextSelectionController,
+  onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void,
+  onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void,
 ): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
+  let closed = false;
+  const updateStyleEnvironment = (session: NativeSessionHandle): void =>
+    updatePublicNativeStyleEnvironment(session, assembled, nativeBridge);
   nativeBridge = createNativeFacadeBridge({
     source,
     viewport: dimensions,
@@ -242,21 +271,27 @@ export function createPublicNativeBridge<State>(
     sessionFactory: nativeSession.sessionFactory,
     sessionOwnership: nativeSession.sessionOwnership,
     nativeOutputOwnership: nativeSession.terminalOwnership,
+    onAcceptedAppliedCommit,
+    onAcceptedMotionCommit,
     onSessionLease: (session) => {
       if (nativeSession.terminalOwnership === "native") {
-        const observation = nativeObservation(session);
-        assembled.app.setNativeObservation(observation);
-        nativeBridge?.setStyleEnvironment(assembled.app.styleEnvironment);
-        nativeBridge?.setOutputProfile(
-          nativeOutputProfile(observation, assembled.selection.profile),
-        );
+        nativeVectorGraphicsEvidence.bindSession(session);
+        const refresh = (): void => {
+          if (!closed) updateStyleEnvironment(session);
+        };
+        if (assembled.selection.route === "ssh") assembled.app.setBeforeRender(refresh);
+        else assembled.app.setBeforeFirstRender(refresh);
       }
       nativeSession.markHandedOff?.(session);
     },
-    onSessionLeaseFailure: nativeSession.disposeIfUnstarted,
+    onSessionLeaseFailure: () => {
+      closed = true;
+      nativeVectorGraphicsEvidence.bindSession(null);
+      nativeSession.disposeIfUnstarted?.();
+    },
     profile: nativeOutputProfile(nativeSession.observation, assembled.selection.profile),
     capabilitySnapshot: () =>
-      assembled.capabilities.snapshot.capabilities satisfies NativeCapabilitySnapshot,
+      currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
     modes: assembled.selection.modes satisfies NativeTerminalModes,
     ...(textSelection === undefined
       ? {}
@@ -266,6 +301,14 @@ export function createPublicNativeBridge<State>(
         }),
     consumeInterrupts,
     inputIngressHost: assembled.host,
+    setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
+      setNativePointerAdmissionForCurrentRoute(
+        assembled,
+        nativeSession.terminalOwnership,
+        updateNativePointerInputAdmission,
+        admitted,
+        suppressHostParsedPointers,
+      ),
     suppressNativeResize,
     renderDimensions: () => {
       const renderedDimensions = sessionRenderDimensions(assembled.session.snapshot);
@@ -285,7 +328,11 @@ export function createPublicNativeBridge<State>(
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
     onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
     onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
-    onError: (error) => assembled.host.rejectNativeOutputAuthority(error),
+    onError: (error) => {
+      closed = true;
+      nativeVectorGraphicsEvidence.bindSession(null);
+      assembled.host.rejectNativeOutputAuthority(error);
+    },
   });
   const bridge = nativeBridge;
   if (bridge === null) throw new Error("native facade bridge was not created");
@@ -294,6 +341,7 @@ export function createPublicNativeBridge<State>(
   assembled.host.attachNativeOutputAuthority(() => bridge.start());
   return (
     assembled.app.setBeforeHostClose(async () => {
+      closed = true;
       nativeSession.disposeIfUnstarted?.();
       // Native disposal failures are included in the attached facade's close
       // report; they must not prevent the physical host from detaching its
@@ -307,10 +355,75 @@ export function createPublicNativeBridge<State>(
         // boundary. Re-throw unexpected failures so this hook never hides a
         // failure that cannot be represented in that boundary.
         if (bridge.lastError === null) throw cause;
+      } finally {
+        nativeVectorGraphicsEvidence.bindSession(null);
       }
     }),
     bridge
   );
+}
+
+function currentNativeCapabilitySnapshot<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  syncRoute: () => boolean,
+): NativeCapabilitySnapshot {
+  const snapshot = assembled.capabilities.snapshot;
+  syncRoute();
+  return Object.freeze({
+    route: snapshot.route,
+    routeGeneration: snapshot.routeGeneration,
+    evidence: snapshot.capabilities.evidence,
+  });
+}
+
+function updatePublicNativeStyleEnvironment<State>(
+  session: NativeSessionHandle,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  bridge: NativeFacadeBridge<State> | null,
+): void {
+  const observation =
+    bridge?.session === session
+      ? currentNativeObservation(session, assembled)
+      : CONSERVATIVE_NATIVE_OBSERVATION;
+  const snapshot = assembled.capabilities.snapshot;
+  assembled.app.setNativeObservation(
+    observation,
+    assembled.selection.route === "ssh"
+      ? {
+          session,
+          route: snapshot.route,
+          routeGeneration: snapshot.routeGeneration,
+          epoch: snapshot.epoch,
+        }
+      : undefined,
+  );
+  bridge?.setStyleEnvironment(assembled.app.styleEnvironment);
+  bridge?.setOutputProfile(nativeOutputProfile(observation, assembled.selection.profile));
+}
+
+function currentNativeObservation<State>(
+  session: NativeSessionHandle,
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+): NativeTerminalObservation {
+  const before = assembled.session.snapshot;
+  const observation = nativeObservation(session);
+  const current = assembled.session.snapshot;
+  const geometry = assembled.stdio?.handle.geometry;
+  const columns = geometry?.terminalWidth ?? current.geometry.terminalWidth;
+  const rows = geometry?.terminalHeight ?? current.geometry.terminalHeight;
+  const nativeRoute = process.platform === "win32" ? "windows" : "posix";
+  if (
+    before.routeGeneration !== current.routeGeneration ||
+    observation.route !== nativeRoute ||
+    observation.headless ||
+    !observation.inputIsTerminal ||
+    !observation.outputIsTerminal ||
+    observation.columns !== columns ||
+    observation.rows !== rows
+  ) {
+    return CONSERVATIVE_NATIVE_OBSERVATION;
+  }
+  return observation;
 }
 
 function nativeOutputProfile(
@@ -364,13 +477,45 @@ export interface PublicNativeAppOptions<State> {
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment> | undefined;
   readonly source: PublicTypes.AppSource<State>;
   readonly suppressNativeResize: (operation: () => Promise<void>) => Promise<void>;
+  readonly setNativePointerInputAdmission: (
+    admitted: boolean,
+    admission?: PublicNativePointerAdmission | null,
+  ) => void;
   readonly theme: PublicTypes.SytuiTheme | undefined;
   readonly trackedRoot: ReturnType<typeof trackNativeRoot>;
+  readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   readonly textSelection?: TextSelectionController;
+}
+
+function setNativePointerAdmissionForCurrentRoute<State>(
+  assembled: NodeTerminalApp<State, PublicTypes.UIElement>,
+  owner: NodeTerminalOutputOwnership,
+  update: (admitted: boolean, admission?: PublicNativePointerAdmission | null) => void,
+  admitted: boolean,
+  suppressHostParsedPointers: boolean,
+): void {
+  const snapshot = assembled.capabilities.snapshot;
+  update(admitted, {
+    owner,
+    lease: suppressHostParsedPointers
+      ? "unacknowledged"
+      : owner === "native" && admitted
+        ? "acknowledged"
+        : "not-required",
+    route: {
+      route: snapshot.route,
+      routeGeneration: snapshot.routeGeneration,
+      epoch: snapshot.epoch,
+    },
+  });
 }
 
 export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<State>): Readonly<{
   readonly app: SytuiApp<State>;
+  readonly forceNativeFullFrameAfterNextRoot: () => void;
+  readonly refreshAfterNativeRead: () => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
   const bridge = createPublicNativeBridge(
@@ -379,14 +524,69 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.trackedRoot,
     options.assembled,
     options.suppressNativeResize,
+    options.setNativePointerInputAdmission,
     options.consumeInterrupts,
     options.theme,
     options.styleEnvironment,
     resolvePublicNativeSession(options.nativeSession),
+    options.nativeVectorGraphicsEvidence,
     options.textSelection,
+    options.onAcceptedAppliedCommit,
+    options.onAcceptedMotionCommit,
   );
+  const pendingRefreshes = new Map<string, Promise<void>>();
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
-    resize: (columns: number, rows: number): void => bridge.resize(columns, rows),
+    forceNativeFullFrameAfterNextRoot: (): void => bridge.forceNativeFullFrameAfterNextRoot(),
+    refreshAfterNativeRead: (): void => {
+      const assembled = options.assembled;
+      const session = bridge.session;
+      if (
+        assembled.selection.route !== "ssh" ||
+        bridge.disposed ||
+        session === null ||
+        assembled.app.snapshot.state !== "active"
+      )
+        return;
+      const witness = assembled.capabilities.snapshot;
+      const key = JSON.stringify([witness.route, witness.routeGeneration, witness.epoch]);
+      if (pendingRefreshes.has(key)) return;
+      const refresh = bridge
+        .whenIdle()
+        .then(async () => {
+          const current = assembled.capabilities.snapshot;
+          if (
+            bridge.disposed ||
+            bridge.session !== session ||
+            assembled.app.snapshot.state !== "active" ||
+            current.route !== witness.route ||
+            current.routeGeneration !== witness.routeGeneration ||
+            current.epoch !== witness.epoch
+          )
+            return;
+          const before = assembled.app.styleEnvironment;
+          updatePublicNativeStyleEnvironment(session, assembled, bridge);
+          const after = assembled.app.styleEnvironment;
+          if (before.colorDepth !== after.colorDepth || before.noColor !== after.noColor) {
+            await assembled.app.invalidate();
+          }
+          return undefined;
+        })
+        .catch((cause: unknown) => {
+          if (assembled.app.snapshot.state === "active")
+            assembled.host.rejectNativeOutputAuthority(cause);
+        })
+        .finally(() => {
+          pendingRefreshes.delete(key);
+        });
+      pendingRefreshes.set(key, refresh);
+    },
+    resize: (columns: number, rows: number): void => {
+      if (options.assembled.selection.route === "ssh") {
+        options.assembled.app.setNativeObservation(CONSERVATIVE_NATIVE_OBSERVATION);
+        bridge.setStyleEnvironment(options.assembled.app.styleEnvironment);
+      }
+      bridge.resize(columns, rows);
+    },
   });
 }

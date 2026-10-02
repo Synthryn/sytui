@@ -41,12 +41,12 @@ func cloneTarget(target []*Target) (*Target, error) {
 	return &value, nil
 }
 
-func dispatchLimit(values []int) (int, error) {
+func dispatchLimit(values []int, defaultLimit int) (int, error) {
 	if len(values) > 1 {
 		return 0, fmt.Errorf("%w: one dispatch limit is allowed", ErrInvalidLimit)
 	}
 	if len(values) == 0 || values[0] == 0 {
-		return DefaultMaxDispatch, nil
+		return defaultLimit, nil
 	}
 	if values[0] < 0 || values[0] > MaxPendingCallbacks {
 		return 0, fmt.Errorf("%w: dispatch limit must be between 1 and %d", ErrInvalidLimit, MaxPendingCallbacks)

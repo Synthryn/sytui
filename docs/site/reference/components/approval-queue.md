@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ApprovalQueue component.
+Review pending agent requests together, with a concise empty state when none need attention.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,9 +15,18 @@ ApprovalQueue component.
 
 ## Props
 
-- `requests`
-- `maxVisible`
-- `emptyLabel`
+| Prop               | Type                         | Required | Default                  |
+| ------------------ | ---------------------------- | -------- | ------------------------ |
+| `controller`       | `ApprovalQueueController`    | No       | `Not documented`         |
+| `requests`         | `readonly ApprovalRequest[]` | No       | `Not documented`         |
+| `label`            | `string`                     | No       | `"pending approvals"`    |
+| `emptyLabel`       | `string`                     | No       | `"no approvals pending"` |
+| `maxVisible`       | `number`                     | No       | `64`                     |
+| `approveCommandId` | `string`                     | No       | `"approval.approve"`     |
+| `rejectCommandId`  | `string`                     | No       | `"approval.reject"`      |
+| `deferCommandId`   | `string`                     | No       | `"approval.defer"`       |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -55,10 +64,4 @@ ApprovalQueue component.
 
 ```tsx
 <ApprovalQueue />
-```
-
-Props:
-
-```json
-{}
 ```

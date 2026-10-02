@@ -148,6 +148,54 @@ fn cell_frame_width_matches_native_graphemes_before_queueing() {
 }
 
 #[test]
+fn cell_frame_grapheme_validation_keeps_unicode_rejections() {
+    let cases = [
+        ("a", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("a\u{301}", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("\u{301}", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("ab", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), false),
+        ("·", 2, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), false),
+        ("·", 2, CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("👩\u{200d}💻", 2, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
+    ];
+
+    for (text, width, profile, accepted) in cases {
+        let (columns, cells) = if width == 2 {
+            (2, vec![(1, width, text.as_bytes()), (2, 0, b"")])
+        } else {
+            (1, vec![(1, width, text.as_bytes())])
+        };
+        let frame = cell_frame_with_profile(1, profile, columns, 1, &cells);
+        assert_eq!(validate_cell_frame(&frame).is_ok(), accepted, "{text:?}");
+    }
+
+    for text in [
+        "\u{061c}", "\u{200e}", "\u{200f}", "\u{202a}", "\u{202e}", "\u{2066}", "\u{2069}",
+        "\u{2028}", "\u{2029}",
+    ] {
+        let frame = cell_frame_with_profile(
+            1,
+            DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+            1,
+            1,
+            &[(1, 1, text.as_bytes())],
+        );
+        assert_eq!(validate_cell_frame(&frame), Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)));
+    }
+
+    for text in [&[0xff][..], b"\t"] {
+        let frame = cell_frame_with_profile(
+            1,
+            DEFAULT_UNICODE_PROFILE.hash.as_bytes(),
+            1,
+            1,
+            &[(1, 1, text)],
+        );
+        assert_eq!(validate_cell_frame(&frame), Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)));
+    }
+}
+
+#[test]
 fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
     let (mut runtime, mut session, mut error) = open_runtime_session(1, 1);
     let mut receipt = SytuiCommitReceipt::default();
@@ -159,10 +207,12 @@ fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
         SYTUI_STATUS_PROTOCOL_ERROR
     );
 
-    let frame = cell_frame(1);
+    let mut frame = cell_frame(1);
+    let expected_frame = frame.clone();
     assert_eq!(submit_cell_frame(session, &frame, &mut receipt, &mut error), SYTUI_STATUS_OK);
     assert_eq!(receipt.accepted, 1);
     assert_eq!(receipt.transaction, 1);
+    frame.fill(0xff);
 
     let sentinel = receipt;
     let duplicate = cell_frame(1);
@@ -199,6 +249,12 @@ fn cell_frame_ingestion_is_bounded_monotonic_and_owned() {
     );
     assert_eq!(output.transaction, 1);
     assert_eq!(usize::try_from(output.len).unwrap_or_else(|_| unreachable!()), frame.len());
+    assert!(!output.bytes.is_null());
+    // SAFETY: The returned output pointer and length remain valid until release.
+    assert_eq!(
+        unsafe { std::slice::from_raw_parts(output.bytes, expected_frame.len()) },
+        expected_frame
+    );
     // SAFETY: The descriptor was returned by the preceding drain and is
     // released exactly once.
     assert_eq!(unsafe { sytui_output_release(&mut output, &mut error) }, SYTUI_STATUS_OK);

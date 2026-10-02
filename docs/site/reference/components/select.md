@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Select component.
+Choose one or more values from a navigable list, with optional filtering and loading states.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,26 +15,30 @@ Select component.
 
 ## Props
 
-- `label`
-- `items`
-- `selectedId`
-- `selectedIds`
-- `selectionMode`
-- `multiple`
-- `open`
-- `placeholder`
-- `emptyLabel`
-- `maxVisibleItems`
-- `typeahead`
-- `clearable`
-- `clearCommandId`
-- `error`
-- `disabled`
-- `controller`
-- `openCommandId`
-- `closeCommandId`
-- `selectCommandId`
-- `partStyles`
+| Prop              | Type                                                                                                                                                                                                                                     | Required | Default              |
+| ----------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | -------------------- |
+| `label`           | `string`                                                                                                                                                                                                                                 | No       | `"select"`           |
+| `items`           | `readonly SelectItem[]`                                                                                                                                                                                                                  | Yes      | `Not documented`     |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                                                                                                                                                                     | No       | `Not documented`     |
+| `selectedIds`     | `readonly UIKey[]`                                                                                                                                                                                                                       | No       | `Not documented`     |
+| `selectionMode`   | `"multiple" &#124; "single"`                                                                                                                                                                                                             | No       | `Not documented`     |
+| `multiple`        | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `open`            | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `placeholder`     | `string`                                                                                                                                                                                                                                 | No       | `"select an option"` |
+| `emptyLabel`      | `string`                                                                                                                                                                                                                                 | No       | `"no options"`       |
+| `maxVisibleItems` | `number`                                                                                                                                                                                                                                 | No       | `Not documented`     |
+| `typeahead`       | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `clearable`       | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `clearCommandId`  | `string`                                                                                                                                                                                                                                 | No       | `"select.clear"`     |
+| `error`           | `string`                                                                                                                                                                                                                                 | No       | `Not documented`     |
+| `disabled`        | `boolean`                                                                                                                                                                                                                                | No       | `false`              |
+| `controller`      | `SelectionController`                                                                                                                                                                                                                    | No       | `Not documented`     |
+| `openCommandId`   | `string`                                                                                                                                                                                                                                 | No       | `"select.open"`      |
+| `closeCommandId`  | `string`                                                                                                                                                                                                                                 | No       | `"select.close"`     |
+| `selectCommandId` | `string`                                                                                                                                                                                                                                 | No       | `"select.select"`    |
+| `partStyles`      | `Readonly<Partial<Record<"backdrop" &#124; "clear" &#124; "content" &#124; "error" &#124; "group" &#124; "item" &#124; "options" &#124; "panel" &#124; "popover" &#124; "root" &#124; "trigger" &#124; "triggerContent", UIPartStyle>>>` | No       | `Not documented`     |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -94,11 +98,5 @@ Select component.
 ### Select
 
 ```tsx
-<Select />
-```
-
-Props:
-
-```json
-{}
+<Select items={[]} />
 ```

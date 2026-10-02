@@ -112,12 +112,12 @@ describe("@sytui/ui resizable region", () => {
 
     expect(affordances).toHaveLength(commands.length);
     for (const [, label] of commands) {
-      expect(
-        affordances.find((button) => button.props.label === label)?.props.semantics,
-      ).toMatchObject({
+      const button = affordances.find((candidate) => candidate.props.label === label);
+      expect(button?.props.semantics).toMatchObject({
         role: "button",
         name: label,
       });
+      expect(button?.props.style).toMatchObject({ interaction: { focusable: false } });
     }
     const scene = projectUi(region);
     const registry = createActionRegistry();

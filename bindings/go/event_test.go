@@ -256,6 +256,44 @@ func TestCallbackTargetFiltersOnlyWhenRegistered(t *testing.T) {
 	}
 }
 
+func TestCallbackDispatchUsesConfiguredDefaultLimit(t *testing.T) {
+	registry, err := NewCallbackRegistry(CallbackOptions{MaxPerDispatch: 1})
+	if err != nil {
+		t.Fatalf("new registry: %v", err)
+	}
+	defer registry.Close()
+
+	var calls atomic.Int32
+	handle, err := registry.RegisterWithToken(45, func(Event) { calls.Add(1) })
+	if err != nil {
+		t.Fatalf("register callback: %v", err)
+	}
+	for sequence := uint64(1); sequence <= 3; sequence++ {
+		if _, err := registry.Enqueue(keyEventBatch(sequence, handle.Token())); err != nil {
+			t.Fatalf("enqueue event %d: %v", sequence, err)
+		}
+	}
+
+	if report, err := registry.Dispatch(context.Background(), 2); err != nil || report.Dispatched != 2 || report.Pending != 1 {
+		t.Fatalf("explicit dispatch = %+v, %v", report, err)
+	}
+	if report, err := registry.Dispatch(context.Background()); err != nil || report.Dispatched != 1 || report.Pending != 0 {
+		t.Fatalf("default dispatch = %+v, %v", report, err)
+	}
+
+	for sequence := uint64(4); sequence <= 5; sequence++ {
+		if _, err := registry.Enqueue(keyEventBatch(sequence, handle.Token())); err != nil {
+			t.Fatalf("enqueue event %d: %v", sequence, err)
+		}
+	}
+	if report, err := registry.Dispatch(context.Background(), 0); err != nil || report.Dispatched != 1 || report.Pending != 1 {
+		t.Fatalf("zero-limit dispatch = %+v, %v", report, err)
+	}
+	if calls.Load() != 4 {
+		t.Fatalf("callback calls = %d, want 4", calls.Load())
+	}
+}
+
 func TestCallbackRetargetDropsDequeuedContendedWork(t *testing.T) {
 	registry, err := NewCallbackRegistry(CallbackOptions{MaxPerDispatch: 2})
 	if err != nil {

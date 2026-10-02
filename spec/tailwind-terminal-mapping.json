@@ -1,8 +1,8 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.13",
+  "revision": "0.16",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.10",
+  "styleCatalog": "sytui.style-catalog@0.11",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -37,7 +37,7 @@
       "description": "The namespace is retained as a typed PaintIR rich intent.",
       "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
       "reason": "The namespace is retained as a typed PaintIR rich intent.",
-      "remedy": "Use a pixel-geometry or interactive-graphics route; provide a cell alternative when needed."
+      "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
     },
     "approximated-cell-fallback": {
       "label": "approximated cell fallback",
@@ -5624,23 +5624,23 @@
     {
       "property": "opacity",
       "family": "tailwind-paint",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "source": "styleir-layout-catalog@0.4",
       "requiredCapabilities": [
-        "none"
+        "composited-media"
       ],
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       },
       "namespace": "opacity",
-      "catalogFallback": "enhanced-cell"
+      "catalogFallback": "composited-media"
     },
     {
       "property": "order",
@@ -21566,16 +21566,16 @@
       ],
       "flags": [],
       "property": "flex-direction",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -21626,16 +21626,16 @@
       ],
       "flags": [],
       "property": "flex-direction",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -34203,16 +34203,16 @@
       ],
       "flags": [],
       "property": "opacity",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -54342,16 +54342,16 @@
       ],
       "flags": [],
       "property": "opacity",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -54372,16 +54372,16 @@
       ],
       "flags": [],
       "property": "opacity",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -54402,16 +54402,16 @@
       ],
       "flags": [],
       "property": "opacity",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -54432,16 +54432,16 @@
       ],
       "flags": [],
       "property": "opacity",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -59610,16 +59610,16 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "flex-direction",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -59695,16 +59695,16 @@
       "kind": "static",
       "source": "tailwindcss.utilities",
       "property": "flex-direction",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -63163,16 +63163,16 @@
       "kind": "functional",
       "source": "tailwindcss.utilities",
       "property": "opacity",
-      "classification": "approximated-cell-fallback",
+      "classification": "exact-rich",
       "route": {
-        "cell": "cell-fallback",
+        "cell": "diagnostic",
         "rich": "paintir",
-        "reason": "Opacity is retained as a typed PaintIR intent with an explicit deterministic cell fallback."
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
-        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
-        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -71398,5 +71398,5 @@
       }
     }
   ],
-  "mappingDigest": "09cf831c515d9bc06fbc5502adc4bb891d867b14fabe599bb327412180ea1cef"
+  "mappingDigest": "42a8f16604e79f649e89f2265d509c8c5d68636ebce0cc06a713a7efdd4d2923"
 }

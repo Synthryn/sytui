@@ -189,7 +189,10 @@ export {
   VirtualizationController,
   type VirtualizationControllerOptions,
   type VirtualizationDispatch,
+  type VirtualizationMeasuredCommit,
+  type VirtualizationMeasuredTarget,
   type VirtualizationSnapshot,
+  type VirtualizationVisibleChildAnchor,
 } from "./virtualization.ts";
 export {
   CellRangeController,

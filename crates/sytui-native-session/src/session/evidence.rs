@@ -3,6 +3,23 @@ use super::types::*;
 use super::*;
 
 impl NativeSession {
+    /// Return only positive media and compositing evidence for the current host route.
+    ///
+    /// Unbound, stale, headless, closed, or otherwise unproven state returns `None`.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when native session state cannot be read.
+    pub fn native_vector_graphics_evidence_handle(
+        &self,
+    ) -> BindingResult<Option<NativeVectorGraphicsEvidence>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        Ok(native_vector_graphics_evidence_snapshot(&state))
+    }
+
     pub fn last_frame_revision_handle(&self) -> BindingResult<Option<u64>> {
         let state = self
             .state
@@ -386,9 +403,29 @@ impl NativeSession {
     /// mutex. This is used only by the synchronous component-test compatibility
     /// boundary; production hosts use the wake-driven asynchronous scheduler.
     pub fn wait_for_commit_handle(&self, transaction: &str) -> BindingResult<bool> {
+        self.wait_for_commit_until(transaction, COMPLETION_WAIT_TIMEOUT)
+    }
+
+    /// Wait for one exact commit completion with a bounded standalone-helper
+    /// timeout. Production hosts use `wait_for_commit_handle` instead.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the transaction is malformed or session
+    /// state cannot be read.
+    #[cfg(feature = "standalone")]
+    pub fn wait_for_commit_with_timeout_handle(
+        &self,
+        transaction: &str,
+        timeout: Duration,
+    ) -> BindingResult<bool> {
+        self.wait_for_commit_until(transaction, timeout)
+    }
+
+    fn wait_for_commit_until(&self, transaction: &str, timeout: Duration) -> BindingResult<bool> {
         let transaction = parse_binding_id(transaction, "commit transaction", false)?;
         let transaction = transaction.to_string();
-        let deadline = completion_deadline();
+        let deadline = completion_deadline(timeout);
         let mut state = self
             .state
             .lock()
@@ -529,5 +566,167 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))
             .map(|state| state.last_graphics.clone())
+    }
+}
+
+fn native_vector_graphics_evidence_snapshot(
+    state: &SessionState,
+) -> Option<NativeVectorGraphicsEvidence> {
+    if state.terminal_observation.as_ref()?.headless {
+        return None;
+    }
+    let evidence = state.native_graphics_evidence.as_ref()?;
+    native_vector_graphics_evidence_is_current(state, evidence).then(|| evidence.clone())
+}
+
+pub(crate) fn native_vector_graphics_evidence_is_current(
+    state: &SessionState,
+    evidence: &NativeVectorGraphicsEvidence,
+) -> bool {
+    if state.disposed
+        || state.worker_failure.is_some()
+        || state.output_desynchronized
+        || state
+            .work
+            .iter()
+            .any(|work| matches!(work, PendingWork::Input(_) | PendingWork::Resize { .. }))
+    {
+        return false;
+    }
+    let Some(witness) = state.host_route_witness.as_ref() else { return false };
+    evidence.route == witness.route
+        && evidence.route_generation == witness.route_generation
+        && evidence.epoch == witness.epoch
+        && evidence.native_session_generation == state.input_parser.session_generation().to_string()
+        && evidence.native_route_generation == state.input_parser.route_generation()
+}
+
+#[cfg(test)]
+mod graphics_evidence_tests {
+    use super::super::types::{CommitContext, PendingInput, PendingWork, SessionState};
+    use super::{
+        native_vector_graphics_evidence_is_current, native_vector_graphics_evidence_snapshot,
+    };
+    use crate::{NativeHostRouteWitness, NativeTerminalObservation, NativeVectorGraphicsEvidence};
+    use sytui_terminal::{InputEvent, InputParser, InputReplyKind, TerminalInputEvent};
+
+    fn witness() -> NativeHostRouteWitness {
+        NativeHostRouteWitness {
+            route: String::from("host-route"),
+            route_generation: String::from("2"),
+            epoch: String::from("9"),
+        }
+    }
+
+    fn evidence(witness: &NativeHostRouteWitness) -> NativeVectorGraphicsEvidence {
+        NativeVectorGraphicsEvidence {
+            route: witness.route.clone(),
+            route_generation: witness.route_generation.clone(),
+            epoch: witness.epoch.clone(),
+            native_session_generation: String::from("4"),
+            native_route_generation: String::from("native-graphics-1"),
+            resize_generation: String::from("3"),
+        }
+    }
+
+    fn state(headless: bool) -> SessionState {
+        let mut state = SessionState::with_event_limit(2);
+        state.input_parser =
+            InputParser::with_generation(4, "native-graphics-1").expect("parser generation");
+        state.terminal_observation = Some(NativeTerminalObservation {
+            route: String::from("physical"),
+            columns: 80,
+            rows: 24,
+            color_depth: None,
+            input_is_terminal: true,
+            output_is_terminal: true,
+            headless,
+            host_route: None,
+            host_route_generation: None,
+            host_route_epoch: None,
+            native_session_generation: String::from("4"),
+            native_route_generation: String::from("native-graphics-1"),
+            resize_generation: String::from("3"),
+        });
+        state
+    }
+
+    #[test]
+    fn publishes_only_positive_evidence_matching_the_current_witness() {
+        let witness_a = witness();
+        let mut state = state(false);
+        state.host_route_witness = Some(witness_a.clone());
+        state.native_graphics_evidence = Some(evidence(&witness_a));
+        assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness_a)));
+
+        state.host_route_witness =
+            Some(NativeHostRouteWitness { route_generation: String::from("3"), ..witness_a });
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+
+        let witness_b = witness();
+        state.host_route_witness = Some(witness_b.clone());
+        let outdated_proof = NativeVectorGraphicsEvidence {
+            native_route_generation: String::from("native-graphics-0"),
+            ..evidence(&witness_b)
+        };
+        assert!(!native_vector_graphics_evidence_is_current(&state, &outdated_proof));
+    }
+
+    #[test]
+    fn missing_headless_closed_or_desynchronized_state_is_unknown() {
+        let witness = witness();
+        let mut state = state(false);
+        state.host_route_witness = Some(witness.clone());
+        state.native_graphics_evidence = Some(evidence(&witness));
+
+        state.terminal_observation.as_mut().expect("observation").headless = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+        state.terminal_observation.as_mut().expect("observation").headless = false;
+
+        state.disposed = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+        state.disposed = false;
+        state.output_desynchronized = true;
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+    }
+
+    #[test]
+    fn batch_with_later_negative_probe_reply_hides_earlier_positive_evidence() {
+        let witness = witness();
+        let mut state = state(false);
+        state.host_route_witness = Some(witness.clone());
+        state.native_graphics_evidence = Some(evidence(&witness));
+        assert_eq!(native_vector_graphics_evidence_snapshot(&state), Some(evidence(&witness)));
+
+        for (sequence, payload) in [(1, "OK"), (2, "ERR")] {
+            state.work.push_back(PendingWork::Input(PendingInput {
+                protocol_event: None,
+                record: TerminalInputEvent {
+                    session_generation: 4,
+                    route_generation: String::from("native-graphics-1"),
+                    event: InputEvent::Reply {
+                        kind: InputReplyKind::Apc,
+                        command: String::from("i=17"),
+                        payload: String::from(payload),
+                    },
+                },
+                input_offset: None,
+                sequence,
+                target: None,
+                hit_test: None,
+                admission_id: 1,
+                transaction: 0,
+                context: CommitContext::default(),
+                pixel_authority_epoch: 1,
+                resident_bytes: 0,
+            }));
+        }
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+
+        let _ = state.work.pop_front();
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
+        state.native_graphics_evidence = None;
+        let _ = state.work.pop_front();
+        assert!(native_vector_graphics_evidence_snapshot(&state).is_none());
     }
 }

@@ -1,20 +1,16 @@
 import { readFileSync } from "node:fs";
 import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import {
-  asNativeBinding,
-  NATIVE_BUILD_CONFIGURATION,
-  NativeLoaderError,
-  type NativeBinding,
-  type NativeLoaderOptions,
-  type NativeSessionOptions,
-  type NativeSessionHandle,
-} from "./native.ts";
+import { asNativeBinding } from "./native-binding.ts";
+import { NativeLoaderError } from "./native-loader-error.ts";
+import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
+import type { NativeLoaderOptions, NativeSessionHandle } from "./native-public-types.ts";
 import {
   selectAttestedProvenanceCell as selectProvenanceCell,
   verifiedNativeArtifactIdentity,
 } from "./native-artifact-identity.ts";
 import {
+  NATIVE_BUILD_CONFIGURATION,
   assertRuntimeSupported,
   currentPlatformSelection,
   nativeCell,
@@ -823,7 +819,13 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
     (message, path) => nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, path),
   );
   const binding = asNativeBinding(loaded, artifactPath, artifactIdentity);
-  nativeBindingCache.admit(cacheKey, binding, admission.fingerprints, admission.paths);
+  nativeBindingCache.admit(
+    cacheKey,
+    binding,
+    admission.fingerprints,
+    admission.paths,
+    admission.optionalPaths,
+  );
   return binding;
 }
 

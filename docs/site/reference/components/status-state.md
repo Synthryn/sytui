@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StatusState component.
+Use one consistent region to present empty, loading, and failure outcomes for content.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,15 +15,20 @@ StatusState component.
 
 ## Props
 
-- `kind`
-- `label`
-- `message`
-- `description`
-- `partStyles`
+| Prop          | Type                                                                                   | Required | Default          |
+| ------------- | -------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `kind`        | `"empty" &#124; "failure" &#124; "loading"`                                            | Yes      | `Not documented` |
+| `label`       | `string`                                                                               | No       | `Not documented` |
+| `message`     | `string`                                                                               | No       | `Not documented` |
+| `description` | `string`                                                                               | No       | `Not documented` |
+| `partStyles`  | `Readonly<Partial<Record<"description" &#124; "message" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
 - `default`
+- `empty`
 - `loading`
 - `failure`
 
@@ -37,6 +42,7 @@ StatusState component.
 
 - `data-part`
 - `data-state`
+- `data-empty`
 - `data-loading`
 - `data-failure`
 
@@ -55,14 +61,30 @@ StatusState component.
 
 ## Examples
 
-### StatusState
+### Empty results
 
 ```tsx
-<StatusState />
+<StatusState
+  kind="empty"
+  label="Job results"
+  message="No matching jobs"
+  description="Try removing filters"
+/>
 ```
 
-Props:
+### Loading results
 
-```json
-{}
+```tsx
+<StatusState kind="loading" label="Job results" message="Loading jobs..." />
+```
+
+### Failed results
+
+```tsx
+<StatusState
+  kind="failure"
+  label="Job results"
+  message="Jobs unavailable"
+  description="Retry the request"
+/>
 ```

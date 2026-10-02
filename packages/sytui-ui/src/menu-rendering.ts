@@ -29,20 +29,22 @@ import type { MenuItem, MenuProps } from "./component-types.ts";
 import { menuItemState, submenuNodeId, type MenuRenderOptions } from "./menu-model.ts";
 import { menuItemBindings } from "./menu-interaction.ts";
 import { menuItemChildren } from "./menu-layout.ts";
-import {
-  actionIndexBefore,
-  actionableItems,
-  isCheckableItem,
-  itemLabel,
-  menuItemKind,
-} from "./menu-validation.ts";
+import { actionableItems, isCheckableItem, itemLabel, menuItemKind } from "./menu-validation.ts";
 
 export function renderEntries(options: MenuRenderOptions): UIElement[] {
+  return renderEntriesWithActionCount(options).entries;
+}
+
+function renderEntriesWithActionCount(options: MenuRenderOptions): {
+  readonly entries: UIElement[];
+  readonly actionCount: number;
+} {
   const result: UIElement[] = [];
+  let actionCount = 0;
   options.items.forEach((item, index) => {
     const entryOptions = {
       ...options,
-      actionIndexOffset: options.actionIndexOffset + actionIndexBefore(options.items, index),
+      actionIndexOffset: options.actionIndexOffset + actionCount,
     };
     const entryKind = menuItemKind(item);
     if (entryKind === "separator") {
@@ -51,15 +53,18 @@ export function renderEntries(options: MenuRenderOptions): UIElement[] {
     }
     if (entryKind === "group") {
       const group = renderGroup(item, index, entryOptions);
-      if (group !== undefined) result.push(group);
+      actionCount += group.actionCount;
+      if (group.element !== undefined) result.push(group.element);
       return;
     }
-    if (!menuItemInWindow(entryOptions, options)) return;
-    const element = renderItem(item, index, entryOptions);
-    result.push(element.item);
-    if (element.submenu !== undefined) result.push(element.submenu);
+    if (menuItemInWindow(entryOptions, options)) {
+      const element = renderItem(item, index, entryOptions);
+      result.push(element.item);
+      if (element.submenu !== undefined) result.push(element.submenu);
+    }
+    actionCount += 1;
   });
-  return result;
+  return { entries: result, actionCount };
 }
 
 function menuItemInWindow(item: MenuRenderOptions, window: MenuRenderOptions): boolean {
@@ -205,7 +210,7 @@ function renderGroup(
   item: MenuItem,
   index: number,
   options: MenuRenderOptions,
-): UIElement | undefined {
+): { readonly element: UIElement | undefined; readonly actionCount: number } {
   const groupItems = item.items ?? item.submenu ?? item.children ?? [];
   const label = itemLabel(item, "group");
   const groupOptions: MenuRenderOptions = {
@@ -218,38 +223,42 @@ function renderGroup(
     selection: options.selection,
     selectedId: options.selectedId,
   };
-  const entries = renderEntries(groupOptions);
-  if (entries.length === 0) return undefined;
+  const rendered = renderEntriesWithActionCount(groupOptions);
+  const { entries } = rendered;
+  if (entries.length === 0) return { element: undefined, actionCount: rendered.actionCount };
   const content: UIChild[] = [];
   if (item.label !== undefined && item.label.trim().length > 0) {
     content.push(applyPartStyle(Text({ text: item.label }), options.partStyles?.content));
   }
   content.push(...entries);
-  return scopedView(
-    cleanProps({
-      label,
-      children: content,
-      style: mergeInteraction(mergeLayout(undefined, { direction: "column", overflow: "clip" }), {
-        disabled: options.disabled,
-        focusable: false,
-      }),
-      semantics: withRole(
-        withRelationships(
-          {},
-          entries
-            .filter((entry) => entry.kind === "view")
-            .map((entry) => entry.props.id)
-            .filter(isUIKey),
-        ),
-        "region",
+  return {
+    actionCount: rendered.actionCount,
+    element: scopedView(
+      cleanProps({
         label,
-      ),
-    }),
-    options.ownerId,
-    "menu-group",
-    item.id,
-    index,
-  );
+        children: content,
+        style: mergeInteraction(mergeLayout(undefined, { direction: "column", overflow: "clip" }), {
+          disabled: options.disabled,
+          focusable: false,
+        }),
+        semantics: withRole(
+          withRelationships(
+            {},
+            entries
+              .filter((entry) => entry.kind === "view")
+              .map((entry) => entry.props.id)
+              .filter(isUIKey),
+          ),
+          "region",
+          label,
+        ),
+      }),
+      options.ownerId,
+      "menu-group",
+      item.id,
+      index,
+    ),
+  };
 }
 
 function isUIKey(value: unknown): value is UIKey {

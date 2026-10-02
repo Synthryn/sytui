@@ -12,6 +12,7 @@ import {
   ProcessView,
   PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER,
 } from "../src/process-view.ts";
+import { normalizeOutput } from "../src/process-view-validation.ts";
 import { LogViewer, LogViewerController } from "../src/log-viewer.ts";
 import { renderNative, semanticRole } from "./helpers.ts";
 
@@ -73,6 +74,32 @@ function buttonForCommand(element: UIElement, commandId: string): UIElement {
   if (button === undefined) throw new Error(`missing button ${commandId}`);
   return button;
 }
+
+function trackIndexedReads<T>(values: T[]): { readonly values: T[]; readonly indices: number[] } {
+  const indices: number[] = [];
+  const tracked = new Proxy(values, {
+    get(target, property, receiver) {
+      if (typeof property === "string" && /^(0|[1-9]\d*)$/u.test(property))
+        indices.push(Number(property));
+      const result: unknown = Reflect.get(target, property, receiver);
+      return result;
+    },
+  });
+  return { values: tracked, indices };
+}
+
+const processViewHistorySources = [
+  {
+    source: "output",
+    render: (history: readonly ProcessSessionOutputChunk[]) =>
+      ProcessView({ output: history, columns: 80, maxMaterialized: 2 }),
+  },
+  {
+    source: "outputChunks",
+    render: (history: readonly ProcessSessionOutputChunk[]) =>
+      ProcessView({ outputChunks: history, columns: 80, maxMaterialized: 2 }),
+  },
+];
 
 describe("ProcessView", () => {
   it.each([
@@ -285,6 +312,22 @@ describe("ProcessView", () => {
     expect(textOf(view)).not.toContain("�");
   });
 
+  it("drops orphaned UTF-8 continuations at the retained-history boundary", () => {
+    const output: ProcessSessionOutputChunk[] = Array.from(
+      { length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS + 1 },
+      () => ({ generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0x78]) }),
+    );
+    output[0] = { generation: 1n, stream: "stdout", bytes: new Uint8Array([0xf0]) };
+    output[1] = { generation: 1n, stream: "stdout", bytes: new Uint8Array([0x9f]) };
+    const normalized = normalizeOutput(output);
+
+    expect(normalized.omitted).toBe(true);
+    expect(normalized.entries).toHaveLength(MAX_PROCESS_VIEW_OUTPUT_CHUNKS - 1);
+    expect(normalized.entries[0]?.message).toBe("x");
+    expect(normalized.entries.some((entry) => entry.message?.includes("�"))).toBe(false);
+    expect(normalized.entries.at(-1)?.message).toBe("x");
+  });
+
   it("drops split continuation prefixes at a byte-limit boundary", () => {
     const chunks = [
       { generation: 1n, stream: "stdout" as const, bytes: new Uint8Array([0xf0]) },
@@ -361,6 +404,39 @@ describe("ProcessView", () => {
     ).toBe(false);
     expect(textOf(view)).toContain("legitimate output");
   });
+
+  it.each(processViewHistorySources)(
+    "reads only the retained suffix of large $source history",
+    ({ render }) => {
+      const length = MAX_PROCESS_VIEW_OUTPUT_CHUNKS + 5;
+      const history: ProcessSessionOutputChunk[] = Array.from({ length }, (_, index) => ({
+        generation: 1n,
+        stream: "stdout" as const,
+        bytes: new TextEncoder().encode(String(index)),
+      }));
+      history[length - 1] = {
+        generation: 1n,
+        stream: "stderr",
+        bytes: new TextEncoder().encode("failure"),
+      };
+      const { values, indices: accesses } = trackIndexedReads(history);
+      const view = render(values);
+      const outputIndex = view.children.findIndex((child) => semanticRole(child) === "log");
+
+      expect(accesses).toEqual(
+        Array.from(
+          { length: MAX_PROCESS_VIEW_OUTPUT_CHUNKS },
+          (_, index) => index + length - MAX_PROCESS_VIEW_OUTPUT_CHUNKS,
+        ),
+      );
+      expect(outputIndex).toBeGreaterThanOrEqual(0);
+      expect(textOf(view)).toContain(PROCESS_VIEW_OUTPUT_TRUNCATION_MARKER);
+      expect(childAt(view, outputIndex).children.map(textOf)).toEqual([
+        `[stdout] INFO ${length - 2}`,
+        "[stderr] ERROR failure",
+      ]);
+    },
+  );
 
   it("adds a bounded stream cue to narrow no-color logs", () => {
     const view = LogViewer({

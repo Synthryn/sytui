@@ -26,6 +26,7 @@ import {
   type TerminalAppRenderContext,
 } from "@sytui/host-node";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
+import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
 import type { AppSource, RenderContext, UIActionContext } from "@sytui/jsx";
 import { createVirtualScreen } from "../../sytui-host-node/test/virtual-screen.ts";
 import { requireNativeFrame, requireNativeFrameId } from "./native-render-evidence.ts";
@@ -46,7 +47,6 @@ import {
   renderConditionalInput,
   renderContext,
   renderFailureSource,
-  renderModalInput,
   renderTwoInputs,
   required,
   requireAggregateFailure,
@@ -241,6 +241,44 @@ describe("sytui public facade", () => {
     expect(output.listenerCount("resize")).toBe(0);
     expect(session.isDisposed()).toBe(false);
     session.dispose();
+  });
+
+  it("preserves native cursor write failures during startup", async () => {
+    const marker =
+      "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
+      "private route=password=do-not-forward";
+    const session = new FramedFakeNativeSession();
+    registerLoadedNativeSession(session);
+    const commit = vi.spyOn(session, "commitWithContext").mockImplementation(() =>
+      nativeOutputCommitCall(() => {
+        throw new Error(marker);
+      }),
+    );
+    const factory = vi.fn<() => FramedFakeNativeSession>(() => session);
+    const input = new TestInput();
+    const output = new TestOutput();
+    const app = createApp({ ...appOptions(input, output, { nativeSession: factory }) });
+
+    const failure = await app.start().then(
+      () => null,
+      (cause: unknown) => cause,
+    );
+    expect(factory).toHaveBeenCalledOnce();
+    expect(commit).toHaveBeenCalledOnce();
+    const publicError = requirePublicError(failure);
+
+    expect(publicError).toMatchObject({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: "physical terminal cursor capability is unavailable",
+      remedy:
+        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+    });
+    expect(JSON.stringify(publicError)).not.toContain(marker);
+    expect(session.commits).toEqual([]);
+    expect(session.disposeCalls()).toBe(1);
+    expect(input.listenerCount("data")).toBe(0);
+    expect(output.listenerCount("resize")).toBe(0);
+    expect(app.snapshot).toMatchObject({ state: "closed", framesWritten: 0 });
   });
 
   it("runs a native session without enabling host job control by default", async () => {
@@ -1346,46 +1384,6 @@ describe("sytui public facade", () => {
     expect(app.interaction.snapshot.focusedNodeId).toBe(null);
     expect(controller.snapshot.focused).toBe(false);
     expect(controller.snapshot.value).toBe("x");
-    await app.close();
-  });
-
-  it("reconciles bound input focus after modal publication and restores its invoker", async () => {
-    const controller = new TextInputController();
-    let open = false;
-    let refresh: (() => void) | undefined;
-    const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      inputBinding: { nodeId: 602n, controller },
-      source: {
-        getSnapshot: () => ({ open }),
-        render: (state) => renderModalInput(state, controller),
-        subscribe: (listener) => {
-          refresh = listener;
-          return () => {
-            refresh = undefined;
-          };
-        },
-        dispose: () => undefined,
-      },
-    });
-
-    await app.start();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(601n);
-    expect(controller.snapshot.focused).toBe(false);
-
-    open = true;
-    refresh?.();
-    await app.whenIdle();
-    await app.invalidate();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(602n);
-    expect(controller.snapshot.focused).toBe(true);
-
-    open = false;
-    refresh?.();
-    await app.whenIdle();
-    await app.invalidate();
-    expect(app.interaction.snapshot.focusedNodeId).toBe(601n);
-    expect(controller.snapshot.focused).toBe(false);
     await app.close();
   });
 

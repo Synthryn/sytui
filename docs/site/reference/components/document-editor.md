@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DocumentEditor component.
+Edit a document through a controller-backed view with cursor, viewport, and selection state.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -15,9 +15,22 @@ DocumentEditor component.
 
 ## Props
 
-- `controller`
-- `viewport`
-- `selection`
+| Prop              | Type                                                            | Required | Default                    |
+| ----------------- | --------------------------------------------------------------- | -------- | -------------------------- |
+| `controller`      | `DocumentEditorController &#124; DocumentEditorInputController` | Yes      | `Not documented`           |
+| `label`           | `string`                                                        | No       | `"document editor"`        |
+| `placeholder`     | `string`                                                        | No       | `Not documented`           |
+| `disabled`        | `boolean`                                                       | No       | `false`                    |
+| `viewport`        | `DocumentEditorViewportInput`                                   | No       | `Not documented`           |
+| `caret`           | `DocumentEditorPosition`                                        | No       | `Not documented`           |
+| `selection`       | `DocumentEditorSelection`                                       | No       | `Not documented`           |
+| `undoCommandId`   | `string`                                                        | No       | `Not documented`           |
+| `redoCommandId`   | `string`                                                        | No       | `Not documented`           |
+| `scrollCommandId` | `string`                                                        | No       | `"document-editor.scroll"` |
+| `saveCommandId`   | `string`                                                        | No       | `"document-editor.save"`   |
+| `cancelCommandId` | `string`                                                        | No       | `"document-editor.cancel"` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -54,13 +67,9 @@ DocumentEditor component.
 ### DocumentEditor
 
 ```tsx
-<DocumentEditor />
-```
+import { DocumentEditorController } from "sytui/ui";
 
-Props:
+const controller = new DocumentEditorController("Example document");
 
-```json
-{
-  "controller": "DocumentEditorController"
-}
+<DocumentEditor controller={controller} />;
 ```

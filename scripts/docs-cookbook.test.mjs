@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { createRequire } from "node:module";
-import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import { spawnSync } from "node:child_process";
 import test from "node:test";
@@ -9,14 +9,9 @@ const SCRIPT_ROOT = dirname(new URL(import.meta.url).pathname);
 const REPOSITORY_ROOT = resolve(SCRIPT_ROOT, "..");
 const SITE_ROOT = resolve(REPOSITORY_ROOT, "docs/site");
 const GUIDE_ROOT = resolve(SITE_ROOT, "guides");
-const TYPESCRIPT_CLI = resolve(
-  createRequire(import.meta.url).resolve("typescript"),
-  "..",
-  "..",
-  "bin",
-  "tsc",
-);
-const TSX_CLI = resolve(REPOSITORY_ROOT, "node_modules/tsx/dist/cli.mjs");
+const require = createRequire(import.meta.url);
+const TYPESCRIPT_CLI = resolve(require.resolve("typescript"), "..", "..", "bin", "tsc");
+const TSX_CLI = resolve(dirname(require.resolve("tsx/package.json")), "dist/cli.mjs");
 const GUIDE_FILES = [
   "animation-and-motion.md",
   "common-workflows.md",
@@ -61,7 +56,9 @@ function snippets(document) {
 }
 
 function withScratchDirectory(prefix, callback) {
-  const scratch = mkdtempSync(resolve(REPOSITORY_ROOT, `.cache/${prefix}-`));
+  const cacheDirectory = resolve(REPOSITORY_ROOT, ".cache");
+  mkdirSync(cacheDirectory, { recursive: true });
+  const scratch = mkdtempSync(resolve(cacheDirectory, `${prefix}-`));
   try {
     return callback(scratch);
   } finally {
@@ -142,6 +139,13 @@ function assertCookbookLinks() {
     for (const [, target] of document.matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)) {
       assertCookbookLink(guideFile, target);
     }
+    if (guideFile === "common-workflows.md") {
+      const recipe = snippets(document).find(({ source }) => source.includes("ReviewScreen"));
+      assert.match(
+        recipe?.source ?? "",
+        /(?=[\s\S]*"review\.file\.parser":[\s\S]*?selectedFile: "src\/parser\.ts"[\s\S]*?threadOpen: false)defaultAction="cancel"[\s\S]*"review\.post\.open"[\s\S]*confirmationOpen: true[\s\S]*"review\.post\.cancel"[\s\S]*confirmationOpen: false[\s\S]*"review\.post\.confirm"[\s\S]*draft\.snapshot\.value\.trim\(\)[\s\S]*postedComment: comment/u,
+      );
+    }
   }
 }
 
@@ -172,10 +176,84 @@ void test("keeps the animation recipe on public application roots", () => {
   assert.doesNotMatch(document, /from\s+["']@sytui\/(?:host-node|jsx|ui)["']/u);
 });
 
-void test("keeps cookbook links inside the rendered guide", assertCookbookLinks);
+void test("keeps cookbook links and review drafts safe", assertCookbookLinks);
 
 void test("executes the featured testing recipe", () =>
   withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));
+
+function executeMediaHandoffRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "opentui-migration.md"), "utf8");
+  const recipe = snippets(document).find(({ source }) => source.includes("createBuildPreview"));
+  assert.ok(recipe !== undefined, "opentui-migration.md has no Media handoff recipe");
+  const fixture = resolve(scratch, "media-handoff-recipe.ts");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeCookbookTsconfig(tsconfig);
+  const contract = String.raw`
+import assert from "node:assert/strict";
+
+const pngBase64 = "iVBORw0KGgo=";
+let unsupportedAcquires = 0;
+const unsupported = createBuildPreview(
+  {
+    generation: "7",
+    capabilities: { images: false, profile: "cell" },
+    acquire() {
+      unsupportedAcquires += 1;
+      return null;
+    },
+  },
+  pngBase64,
+);
+assert.equal(JSON.stringify(unsupported.view).includes("No preview"), true);
+unsupported.dispose();
+assert.equal(unsupportedAcquires, 0);
+
+const releases = [];
+let requestSignal;
+const supportedRoute = {
+  generation: "8",
+  capabilities: { images: true, profile: "media" },
+  acquire(request) {
+    requestSignal = request.signal;
+    return {
+      id: "media/cookbook",
+      protocol: request.protocol,
+      release() {
+        releases.push("media/cookbook");
+      },
+    };
+  },
+};
+const cancelled = createBuildPreview(supportedRoute, pngBase64);
+cancelled.cancel();
+assert.equal(requestSignal?.aborted, true);
+assert.deepEqual(releases, ["media/cookbook"]);
+cancelled.dispose();
+assert.deepEqual(releases, ["media/cookbook"]);
+
+const closed = createBuildPreview(supportedRoute, pngBase64);
+closed.release();
+closed.dispose();
+assert.deepEqual(releases, ["media/cookbook", "media/cookbook"]);
+
+const disposed = createBuildPreview(supportedRoute, pngBase64);
+disposed.dispose();
+assert.deepEqual(releases, ["media/cookbook", "media/cookbook", "media/cookbook"]);
+`;
+  writeFileSync(fixture, `${recipe.source}\n${contract}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `Media handoff consumer contract failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("executes the public Media handoff with no-graphics and disposal paths", () =>
+  withScratchDirectory("sytui-media-handoff-run", executeMediaHandoffRecipe));
 
 function executeKeyboardPointerResponsiveRecipe(scratch) {
   const document = readFileSync(resolve(GUIDE_ROOT, "keyboard-pointer-responsive.md"), "utf8");
@@ -328,6 +406,116 @@ void test("renders keyboard-pointer responsive recipe at 20 columns", () =>
     executeKeyboardPointerResponsiveRecipe,
   ));
 
+function executeResponsiveAppShellRecipe(scratch) {
+  const document = readFileSync(resolve(GUIDE_ROOT, "responsive-layout.md"), "utf8");
+  const recipe = snippets(document)[0];
+  assert.ok(recipe !== undefined, "responsive-layout.md has no AppShell recipe");
+  const fixture = resolve(scratch, "responsive-appshell-recipe.tsx");
+  const tsconfig = resolve(scratch, "tsconfig.json");
+  writeFileSync(
+    tsconfig,
+    JSON.stringify({
+      compilerOptions: {
+        target: "ES2022",
+        module: "NodeNext",
+        moduleResolution: "NodeNext",
+        jsx: "react-jsx",
+        jsxImportSource: "sytui",
+      },
+    }),
+    "utf8",
+  );
+  const renderCheck = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+function requireCommand(result, commandId, inputRoute, commandTargets) {
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error("input route failed for " + commandId);
+  const command = result.value.command;
+  assert.ok(command !== null, "input route did not produce a command");
+  assert.equal(command.inputRoute, inputRoute);
+  const target = commandTargets.find((candidate) => candidate.commandId === command.commandId);
+  assert.ok(target !== undefined, "command target was not published");
+  assert.equal(target.semanticCommandId, commandId);
+  assert.equal(target.actionId.toString(), command.actionId);
+  assert.equal(target.nodeId.toString(), command.targetId.toString());
+}
+
+const renderer = createComponentTestRenderer(source, {
+  actions,
+  styleEnvironment: { mouse: true, noColor: true },
+  viewport: { columns: 20, rows: 24 },
+});
+try {
+  assert.equal(renderer.output.frame.columns, 20);
+  assert.equal(source.getSnapshot().drawerOpen, false);
+  assert.equal(renderer.screen.queryByRole("menu", { name: "nav" }), null);
+
+  const toggle = renderer.screen.getByRole("button", { name: "open nav" });
+  assert.equal((await renderer.user.keyboard("Tab")).ok, true);
+  assert.equal(renderer.screen.queryFocused(), toggle.nodeId);
+  const toggleTargets = renderer.output.interaction.commandTargets;
+  assert.equal(
+    toggleTargets.filter((target) => target.semanticCommandId === "navigation.drawer.toggle")
+      .length,
+    1,
+  );
+  const keyboardOpen = await renderer.user.keyboard("Enter");
+  requireCommand(keyboardOpen, "navigation.drawer.toggle", "keyboard", toggleTargets);
+  assert.equal(source.getSnapshot().drawerOpen, true);
+  const modalScope = renderer.output.interaction.focusScopes.findLast((scope) => scope.modal);
+  assert.ok(modalScope !== undefined, "drawer did not create a modal focus scope");
+  const focusedNodeId = renderer.screen.queryFocused();
+  assert.notEqual(focusedNodeId, null);
+  assert.ok(modalScope.nodeIds.includes(BigInt(focusedNodeId)));
+
+  const escapeTargets = renderer.output.interaction.commandTargets;
+  const escapeClose = await renderer.user.keyboard("Escape");
+  requireCommand(escapeClose, "navigation.drawer.close", "keyboard", escapeTargets);
+  assert.equal(source.getSnapshot().drawerOpen, false);
+
+  const pointerToggleTargets = renderer.output.interaction.commandTargets;
+  const pointerOpen = await renderer.user.clickTarget(
+    renderer.screen.getByRole("button", { name: "open nav" }),
+  );
+  requireCommand(pointerOpen, "navigation.drawer.toggle", "pointer", pointerToggleTargets);
+  assert.equal(source.getSnapshot().drawerOpen, true);
+  const cancelTargets = renderer.output.interaction.commandTargets;
+  const pointerCancel = await renderer.user.clickTarget(
+    renderer.screen.getByRole("button", { name: "close nav" }),
+  );
+  requireCommand(pointerCancel, "navigation.drawer.close", "pointer", cancelTargets);
+  assert.equal(source.getSnapshot().drawerOpen, false);
+
+  for (const columns of [80, 120]) {
+    assert.equal((await renderer.user.resize(columns, 24)).ok, true);
+    assert.equal(renderer.output.frame.columns, columns);
+    assert.equal(renderer.screen.queryByRole("button", { name: "open nav" }), null);
+    assert.equal(renderer.screen.queryByRole("menu", { name: "nav" }), null);
+    assert.equal(renderer.screen.text.split("Projects").length - 1, 1);
+    assert.equal(renderer.screen.text.includes("Workspace overview"), true);
+  }
+} finally {
+  assert.equal(renderer.dispose().ok, true);
+}
+source.dispose();
+`;
+  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
+  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+  });
+  assert.equal(
+    result.status,
+    0,
+    `AppShell drawer recipe failed:\n${result.stdout}${result.stderr}`,
+  );
+}
+
+void test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
+  withScratchDirectory("sytui-appshell-recipe", executeResponsiveAppShellRecipe));
+
 function executeWebsiteChatRecipe(scratch) {
   const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");
   const recipe = snippets(document)[0];
@@ -351,85 +539,85 @@ function executeWebsiteChatRecipe(scratch) {
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
-function requireCommand(result, commandId, commandTargets, inputRoute) {
+function requireCommand(result, commandId, inputRoute) {
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error("input route failed for " + commandId);
-  const command = result.value.command;
-  assert.ok(command !== null, "input route did not produce a command");
-  assert.equal(command.inputRoute, inputRoute);
-  assert.notEqual(command.actionId, null);
-  assert.notEqual(command.targetId, null);
-  const target = commandTargets.find((candidate) => candidate.commandId === command.commandId);
-  assert.ok(target !== undefined, "command target was not published");
-  assert.equal(target.semanticCommandId, commandId);
-  assert.equal(target.actionId.toString(), command.actionId);
-  assert.equal(target.nodeId.toString(), command.targetId.toString());
+  assert.equal(result.value.command?.commandId, commandId);
+  assert.equal(result.value.command?.inputRoute, inputRoute);
 }
+const activate = async (renderer, name, commandId) =>
+  requireCommand(
+    await renderer.user.clickTarget(renderer.screen.getByRole("button", { name })),
+    commandId,
+    "pointer",
+  );
 
-for (const columns of [120, 40]) {
-  const seen = [];
-  const renderer = createComponentTestRenderer(WebsiteChat({ columns }), {
-    actions: {
-      "chat.context.toggle": () => seen.push("chat.context.toggle"),
-      "chat.send": () => seen.push("chat.send"),
-    },
-    viewport: { columns, rows: 24 },
+for (const columns of [120, 80, 40, 20]) {
+  history.product = makeHistory("product");
+  history.support = makeHistory("support");
+  CHAT_ACTIONS["chat.thread.product"]();
+  const renderContext = { viewport: { columns, rows: 24 } };
+  const view = () => chatSource.render(chatSource.getSnapshot(), renderContext);
+  const renderer = createComponentTestRenderer(view(), {
+    actions: CHAT_ACTIONS,
+    viewport: renderContext.viewport,
   });
   try {
-    assert.equal(renderer.output.frame.columns, columns);
-    assert.equal(renderer.output.frame.rows, 24);
-    assert.equal(
-      renderer.output.accessibility.nodes.some((node) => node.name === "messages"),
-      true,
-    );
-    assert.equal(
-      renderer.output.accessibility.nodes.some((node) => node.name === "message composer"),
-      true,
-    );
+    assert.deepEqual([renderer.output.frame.columns, renderer.output.frame.rows], [columns, 24]);
+    assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "messages"));
+    assert.ok(renderer.output.accessibility.nodes.some((node) => node.name === "message composer"));
 
-    const contextButton = renderer.screen.getByRole("button", { name: "toggle context" });
-    const contextPointer = await renderer.user.clickTarget(contextButton);
-    requireCommand(
-      contextPointer,
-      "chat.context.toggle",
-      renderer.output.interaction.commandTargets,
-      "pointer",
+    await activate(renderer, "Support thread", "chat.thread.support");
+    renderer.rerender(view());
+    assert.match(renderer.screen.captureText(), /Support[\s\S]*guide note/u);
+    const historyChildren = chatSource.getSnapshot().messages;
+    const tailOffset = timeline.snapshot.offset;
+    await activate(renderer, "older messages", "chat.timeline.older");
+    assert.equal(timeline.snapshot.offset, tailOffset - timeline.snapshot.viewportSize);
+    requireCommand(await renderer.user.keyboard("o"), "chat.timeline.older", "keyboard");
+    assert.equal(timeline.snapshot.offset, tailOffset - 2 * timeline.snapshot.viewportSize);
+    assert.equal(chatSource.getSnapshot().messages, historyChildren);
+    assert.equal(chatSource.getSnapshot().followTail, false);
+    await activate(renderer, "latest messages", "chat.timeline.latest");
+    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
+    assert.deepEqual(
+      chatSource.getSnapshot().messages.map((message) => message.id),
+      historyChildren.map((message) => message.id),
     );
-    const contextKeyboard = await renderer.user.keyboard("Control+K");
+    requireCommand(await renderer.user.keyboard("n"), "chat.timeline.latest", "keyboard");
+    assert.equal(chatSource.getSnapshot().followTail, true);
+
+    const timelineRegion = renderer.screen.getByRole("region", { name: "messages" });
+    assert.equal((await renderer.user.clickTarget(timelineRegion)).ok, true);
     requireCommand(
-      contextKeyboard,
-      "chat.context.toggle",
-      renderer.output.interaction.commandTargets,
+      await renderer.user.keyboard("End"),
+      "virtualization.scroll",
       "keyboard",
     );
-
-    const composerInput = renderer.screen.getByRole("textbox", {
-      name: "message composer input",
+    const tailId = 30_000 + columns;
+    appendChatMessage("support", { id: tailId, role: "assistant", content: "new reply" });
+    renderer.rerender(view());
+    assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, tailId);
+    assert.equal(timeline.snapshot.offset, timeline.snapshot.maxOffset);
+    const bounds = timelineRegion.node?.bounds;
+    assert.ok(bounds !== null && bounds !== undefined, "timeline has visible cell bounds");
+    const wheel = await renderer.user.pointer({
+      action: "wheel",
+      column: bounds.column,
+      row: bounds.row,
+      delta: -1,
     });
-    const focused = await renderer.user.clickTarget(composerInput);
-    assert.equal(focused.ok, true);
-    const sendKeyboard = await renderer.user.keyboard("Control+Enter");
-    requireCommand(
-      sendKeyboard,
-      "chat.send",
-      renderer.output.interaction.commandTargets,
-      "keyboard",
-    );
-
-    const sendButton = renderer.screen.getByRole("button", { name: "send" });
-    const sendPointer = await renderer.user.clickTarget(sendButton);
-    requireCommand(
-      sendPointer,
-      "chat.send",
-      renderer.output.interaction.commandTargets,
-      "pointer",
-    );
-    assert.deepEqual(seen, [
-      "chat.context.toggle",
-      "chat.context.toggle",
-      "chat.send",
-      "chat.send",
-    ]);
+    requireCommand(wheel, "virtualization.scroll", "pointer");
+    assert.equal(chatSource.getSnapshot().followTail, false);
+    const parkedMessages = chatSource.getSnapshot().messages;
+    const pendingId = 31_000 + columns;
+    appendChatMessage("support", { id: pendingId, role: "assistant", content: "later reply" });
+    assert.equal(chatSource.getSnapshot().messages, parkedMessages);
+    assert.equal(chatSource.getSnapshot().pending, 1);
+    renderer.rerender(view());
+    await activate(renderer, "new messages 1", "chat.timeline.latest");
+    assert.equal(chatSource.getSnapshot().messages.at(-1)?.id, pendingId);
+    assert.equal(chatSource.getSnapshot().pending, 0);
   } finally {
     const disposed = renderer.dispose();
     assert.equal(disposed.ok, true);

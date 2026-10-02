@@ -17,10 +17,18 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
-import { addBunWorkerProvenance, assertLegalAssets, assertPackedArchive } from "./pack-check.mjs";
+import {
+  addBunWorkerProvenance,
+  assertLegalAssets,
+  assertPackedArchive,
+  assertPackedLegalAssets,
+} from "./pack-check.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
-import { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host-check.mjs";
+import {
+  PACKED_EXTENSION_HOST_CONTRACT,
+  PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+} from "./pack-extension-host-check.mjs";
 import {
   assertPackedRemoval,
   assertRepositoryRemoval,
@@ -129,6 +137,34 @@ test("checks source and native package notices against their canonical files", (
   for (const directory of [sourceDirectory, nativeDirectory]) {
     const manifest = JSON.parse(readFileSync(join(directory, "package.json"), "utf8"));
     assert.doesNotThrow(() => assertLegalAssets({ directory, manifest }));
+  }
+});
+
+test("packed native legal assets include the canonical Unicode data attribution", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-unicode-notice-"));
+  const nativeNotice = readFileSync(join(REPOSITORY_ROOT, "THIRD-PARTY-NOTICES"), "utf8");
+  const unicodeSection = nativeNotice.indexOf("\n## Unicode 17.0.0 line-break data\n");
+  assert.notEqual(unicodeSection, -1);
+  try {
+    const validDirectory = join(temporaryDirectory, "valid");
+    mkdirSync(validDirectory);
+    writePackedSourceFixture(validDirectory, nativeNotice);
+    const validTarball = packFixture(validDirectory);
+    assert.doesNotThrow(() =>
+      assertPackedLegalAssets("@sytui/host-node", validTarball, process.env),
+    );
+
+    const missingDirectory = join(temporaryDirectory, "missing-unicode-notice");
+    mkdirSync(missingDirectory);
+    const noticeWithoutUnicode = `${nativeNotice.slice(0, unicodeSection).trimEnd()}\n`;
+    writePackedSourceFixture(missingDirectory, noticeWithoutUnicode);
+    const missingTarball = packFixture(missingDirectory);
+    assert.throws(
+      () => assertPackedLegalAssets("@sytui/host-node", missingTarball, process.env),
+      /packed @sytui\/host-node THIRD-PARTY-NOTICES differs from canonical attribution/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
   }
 });
 
@@ -476,5 +512,36 @@ test("packed primordial admission does not serialize a successful supervisor", (
   assert.match(
     PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
     /serializeCanonicalJson\(\{\s*code: legitimateResult\.error\.code,/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /legitimateHost\.dispatch\(\s*serializeCanonicalJson\(\{/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /assert\.equal\(legitimateTurn\.error\.code, "SYTUI_COMPONENT_TRAP"\)/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
+    /assert\.equal\(legitimateHost\.snapshot\.phase, "failed"\)/u,
+  );
+});
+
+test("packed lifecycle contract serializes trapped and restarted turns", () => {
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /assert\.equal\(lifecycleTurn\.error\.code, "SYTUI_COMPONENT_TRAP"/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /assert\.equal\(lifecycleHost\.snapshot\.phase, "failed"\)/u,
+  );
+  assert.match(
+    PACKED_EXTENSION_HOST_CONTRACT,
+    /const lifecycleSecondTurn = await lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{\s*instanceId: "packed\.instance",\s*generation: "2"/u,
   );
 });

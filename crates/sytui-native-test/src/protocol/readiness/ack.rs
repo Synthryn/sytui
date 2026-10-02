@@ -349,62 +349,58 @@ pub(crate) fn apply_readiness_ack_progress(
     server: &mut Server,
     progress: &mut ReadinessAckProgress,
 ) -> Result<Option<Value>, RequestError> {
-    loop {
-        while progress.next_event_batch < progress.event_batches.len() {
-            let witnesses = &progress.event_batches[progress.next_event_batch];
-            let count = u32::try_from(witnesses.len())
-                .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
-            let preview =
-                server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
-            if !event_witnesses_match(&preview, witnesses) {
-                return Err(RequestError::internal(
-                    "event queue changed during readiness acknowledgement",
-                ));
-            }
-            let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-            if !event_witnesses_match(&events, witnesses) {
-                return Err(RequestError::internal(
-                    "event queue changed during readiness acknowledgement",
-                ));
-            }
-            for event in &events {
-                if let Some(applied) = event.applied.as_ref() {
-                    sync_retained_targets(server, applied);
-                }
-            }
-            progress.next_event_batch += 1;
-            if let Some(remaining) = progress.failure_after_batches.as_mut() {
-                if *remaining == 1 {
-                    progress.failure_after_batches = None;
-                    return Err(RequestError::state(
-                        "injected readiness acknowledgement failure; retry the same acknowledgement",
-                    ));
-                }
-                *remaining -= 1;
+    while progress.next_event_batch < progress.event_batches.len() {
+        let witnesses = &progress.event_batches[progress.next_event_batch];
+        let count = u32::try_from(witnesses.len())
+            .map_err(|_| RequestError::internal("readiness event count exceeds uint32"))?;
+        let preview = server.session_ref()?.preview_events_handle(count).map_err(map_binding)?;
+        if !event_witnesses_match(&preview, witnesses) {
+            return Err(RequestError::internal(
+                "event queue changed during readiness acknowledgement",
+            ));
+        }
+        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
+        if !event_witnesses_match(&events, witnesses) {
+            return Err(RequestError::internal(
+                "event queue changed during readiness acknowledgement",
+            ));
+        }
+        for event in &events {
+            if let Some(applied) = event.applied.as_ref() {
+                sync_retained_targets(server, applied);
             }
         }
-        while progress.next_output_record < progress.output_records.len() {
-            let expected = &progress.output_records[progress.next_output_record];
-            let maximum = u32::try_from(expected.bytes.len())
-                .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
-            let actual = server
-                .session_ref()?
-                .drain_output_with_provenance_handle(maximum)
-                .map_err(map_binding)?
-                .ok_or_else(|| {
-                    RequestError::internal("output queue changed during readiness acknowledgement")
-                })?;
-            if readiness_output_witness(actual) != *expected {
-                return Err(RequestError::internal(
-                    "output provenance changed during readiness acknowledgement",
+        progress.next_event_batch += 1;
+        if let Some(remaining) = progress.failure_after_batches.as_mut() {
+            if *remaining == 1 {
+                progress.failure_after_batches = None;
+                return Err(RequestError::state(
+                    "injected readiness acknowledgement failure; retry the same acknowledgement",
                 ));
             }
-            progress.next_output_record += 1;
+            *remaining -= 1;
         }
-        let (pending_events, _, pending_output) = diagnostics_counts(server.session_ref()?)?;
-        if pending_events == 0 && pending_output == 0 {
-            break;
+    }
+    while progress.next_output_record < progress.output_records.len() {
+        let expected = &progress.output_records[progress.next_output_record];
+        let maximum = u32::try_from(expected.bytes.len())
+            .map_err(|_| RequestError::internal("readiness output size exceeds uint32"))?;
+        let actual = server
+            .session_ref()?
+            .drain_output_with_provenance_handle(maximum)
+            .map_err(map_binding)?
+            .ok_or_else(|| {
+                RequestError::internal("output queue changed during readiness acknowledgement")
+            })?;
+        if readiness_output_witness(actual) != *expected {
+            return Err(RequestError::internal(
+                "output provenance changed during readiness acknowledgement",
+            ));
         }
+        progress.next_output_record += 1;
+    }
+    let (pending_events, _, pending_output) = diagnostics_counts(server.session_ref()?)?;
+    if pending_events != 0 || pending_output != 0 {
         return Err(RequestError::state(
             "readiness acknowledgement observed unplanned native evidence",
         ));

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-List component.
+Present a collection as individually selectable items with keyboard navigation.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,10 +15,20 @@ List component.
 
 ## Props
 
-- `items`
-- `selectedId`
-- `navigation`
-- `partStyles`
+| Prop              | Type                                                           | Required | Default          |
+| ----------------- | -------------------------------------------------------------- | -------- | ---------------- |
+| `label`           | `string`                                                       | No       | `"list"`         |
+| `items`           | `readonly ListItem[]`                                          | Yes      | `Not documented` |
+| `selectedId`      | `string &#124; number &#124; bigint`                           | No       | `Not documented` |
+| `emptyLabel`      | `string`                                                       | No       | `"no items"`     |
+| `maxVisibleItems` | `number`                                                       | No       | `Not documented` |
+| `navigation`      | `boolean`                                                      | No       | `true`           |
+| `focusAllItems`   | `boolean`                                                      | No       | `false`          |
+| `scrollCommandId` | `string`                                                       | No       | `Not documented` |
+| `controller`      | `ListController`                                               | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"item" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -60,11 +70,5 @@ List component.
 ### List
 
 ```tsx
-<List />
-```
-
-Props:
-
-```json
-{}
+<List items={[]} />
 ```

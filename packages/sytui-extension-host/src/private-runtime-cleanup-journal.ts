@@ -89,6 +89,30 @@ export function finalizeHeldPrivateRuntimeCleanupStage(
   return journal.handle.finalize(BigInt(device), BigInt(inode)).outcome === "disposed";
 }
 
+/** Mark a journaled stage as terminally preserved for manual recovery. */
+export function preservePrivateRuntimeCleanupStage(
+  journal: PrivateRuntimeCleanupStageJournal,
+  device: number,
+  inode: number,
+): NativeCleanupJournalOutcome {
+  if (journal.closed) return "unknown";
+  if (!Number.isSafeInteger(device) || device < 0 || !Number.isSafeInteger(inode) || inode < 0)
+    return "unknown";
+  return journal.handle.preserve(BigInt(device), BigInt(inode)).outcome;
+}
+
+/** Re-attest a stage before accepting its durable manual-recovery marker. */
+export function attestPrivateRuntimeCleanupStagePreserved(
+  journal: PrivateRuntimeCleanupStageJournal,
+  device: number,
+  inode: number,
+): NativeCleanupJournalOutcome {
+  if (journal.closed) return "unknown";
+  if (!Number.isSafeInteger(device) || device < 0 || !Number.isSafeInteger(inode) || inode < 0)
+    return "unknown";
+  return journal.handle.attestPreserved(BigInt(device), BigInt(inode)).outcome;
+}
+
 /** Clear a held reservation after its filesystem artifacts have been rolled back. */
 export function rollbackPrivateRuntimeCleanupStage(
   journal: PrivateRuntimeCleanupStageJournal,

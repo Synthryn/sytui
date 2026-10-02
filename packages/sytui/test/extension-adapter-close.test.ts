@@ -1,11 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
+import { serializeCanonicalJson } from "@sytui/spec";
 
 import {
   componentFailure,
   componentSuccess,
   loadComponentRunnerHandle,
   type ComponentCloseReceipt,
-  type ComponentDispatchInput,
   type ComponentExecutionGate,
   type ComponentHostResult,
   type ComponentRestartReceipt,
@@ -127,7 +127,7 @@ class RetryableCloseSupervisor implements ComponentSupervisor {
     return Promise.resolve(hostFailure("component.start"));
   }
 
-  dispatch(_value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+  dispatch(_value: string): Promise<ComponentHostResult<ComponentTurnReceipt>> {
     return Promise.resolve(hostFailure("component.turn"));
   }
 
@@ -174,16 +174,22 @@ class RetryableCloseSupervisor implements ComponentSupervisor {
 class SuccessfulCloseSupervisor implements ComponentSupervisor {
   readonly snapshot = EMPTY_SNAPSHOT;
   #closeAttempts = 0;
+  #dispatchInput: string | null = null;
 
   get closeAttempts(): number {
     return this.#closeAttempts;
+  }
+
+  get dispatchInput(): string | null {
+    return this.#dispatchInput;
   }
 
   start(): Promise<ComponentHostResult<ComponentStartReceipt>> {
     return Promise.resolve(hostFailure("component.start"));
   }
 
-  dispatch(_value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+  dispatch(value: string): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+    this.#dispatchInput = value;
     return Promise.resolve(hostFailure("component.turn"));
   }
 
@@ -219,7 +225,7 @@ class MalformedCloseSupervisor implements ComponentSupervisor {
     return Promise.resolve(hostFailure("component.start"));
   }
 
-  dispatch(_value: unknown): Promise<ComponentHostResult<ComponentTurnReceipt>> {
+  dispatch(_value: string): Promise<ComponentHostResult<ComponentTurnReceipt>> {
     return Promise.resolve(hostFailure("component.turn"));
   }
 
@@ -314,6 +320,26 @@ describe("public extension adapter close retry", () => {
     mockState.supervisor = null;
   });
 
+  it("forwards dispatch JSON text immediately to the private supervisor", async () => {
+    const supervisor = new SuccessfulCloseSupervisor();
+    mockState.supervisor = supervisor;
+    const adapter = requireAdapter(
+      createSytuiExtensionAdapter({
+        manifest: null,
+        policy: null,
+        runner: runnerHandle(),
+        executionGate: executionGate(),
+      }),
+    );
+    const value =
+      '{"expectedRevision":null,"generation":"1","instanceId":"instance.test","payload":{}}';
+
+    const dispatched = adapter.dispatch(value);
+
+    expect(supervisor.dispatchInput).toBe(value);
+    await dispatched;
+  });
+
   it("registers the owner signal before acquiring supervisor authority", () => {
     const supervisor = new SuccessfulCloseSupervisor();
     mockState.supervisor = supervisor;
@@ -399,12 +425,14 @@ describe("public extension adapter close retry", () => {
     expect(
       await Promise.all([
         adapter.start(),
-        adapter.dispatch({
-          instanceId: EMPTY_SNAPSHOT.instanceId,
-          generation: EMPTY_SNAPSHOT.generation,
-          expectedRevision: null,
-          payload: {},
-        } satisfies ComponentDispatchInput),
+        adapter.dispatch(
+          serializeCanonicalJson({
+            instanceId: EMPTY_SNAPSHOT.instanceId,
+            generation: EMPTY_SNAPSHOT.generation,
+            expectedRevision: null,
+            payload: {},
+          }),
+        ),
         adapter.restart(),
       ]),
     ).toMatchObject([closed, closed, closed]);
@@ -455,12 +483,14 @@ describe("public extension adapter close retry", () => {
       error: { code: "SYTUI_EXTENSION_ADAPTER_CLOSED", redacted: true },
     });
     expect(
-      await adapter.dispatch({
-        instanceId: EMPTY_SNAPSHOT.instanceId,
-        generation: EMPTY_SNAPSHOT.generation,
-        expectedRevision: null,
-        payload: {},
-      } satisfies ComponentDispatchInput),
+      await adapter.dispatch(
+        serializeCanonicalJson({
+          instanceId: EMPTY_SNAPSHOT.instanceId,
+          generation: EMPTY_SNAPSHOT.generation,
+          expectedRevision: null,
+          payload: {},
+        }),
+      ),
     ).toMatchObject({
       ok: false,
       error: { code: "SYTUI_EXTENSION_ADAPTER_CLOSED", redacted: true },

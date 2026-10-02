@@ -1,4 +1,9 @@
-import type { JsonObject, JsonValue } from "@sytui/spec";
+import {
+  parseJsonStrict,
+  serializeCanonicalJson,
+  type JsonObject,
+  type JsonValue,
+} from "@sytui/spec";
 
 import {
   componentFailure,
@@ -9,7 +14,7 @@ import {
   type ComponentTaskRequest,
   type ComponentTaskSettlementInput,
 } from "./contracts.ts";
-import { canonicalByteLength, normalizeComponentJson } from "./policy.ts";
+import { normalizeComponentJson } from "./policy.ts";
 
 export interface RunnerUsage {
   readonly memoryBytes: number;
@@ -43,11 +48,107 @@ const MAX_TIMER_DELAY_MICROS = 60_000_000;
 const MAX_DIAGNOSTIC_MESSAGE = 256;
 const UINT64_MAX = 18_446_744_073_709_551_615n;
 const TEXT_ENCODER = new TextEncoder();
+const STRING_CHAR_CODE_AT = String.prototype["charCodeAt"];
+const REFLECT_APPLY = Reflect.apply;
+const MAX_PENDING_DISPATCH_FRAMES = 16;
+
+export function preflightDispatchFrame(
+  value: unknown,
+  limit: number,
+  pendingBytes: number,
+  pendingFrames: number,
+  context: Readonly<{ readonly instanceId?: string; readonly generation?: string }>,
+): ComponentHostResult<number> {
+  if (typeof value !== "string") {
+    return componentFailure(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+      "invalid-input",
+      "component.turn",
+      ["canonical JSON text"],
+      ["non-string dispatch input"],
+      "send the complete Component dispatch as canonical JSON text",
+      context,
+      "never",
+      "rejected",
+    );
+  }
+  const frameBytes = dispatchTextByteLength(value, limit);
+  if (frameBytes === null) {
+    return componentFailure(
+      "SYTUI_COMPONENT_RESOURCE_LIMIT",
+      "resource-limit",
+      "component.turn",
+      [`messageBytes no greater than ${limit}`],
+      ["messageBytes greater than the configured limit"],
+      "reduce the canonical Component dispatch JSON text",
+      context,
+      "bounded",
+      "rejected",
+    );
+  }
+  const pendingBytesExceeded = frameBytes > limit - pendingBytes;
+  const pendingFramesExceeded = pendingFrames >= MAX_PENDING_DISPATCH_FRAMES;
+  if (pendingBytesExceeded || pendingFramesExceeded) {
+    return componentFailure(
+      "SYTUI_COMPONENT_RESOURCE_LIMIT",
+      "resource-limit",
+      "component.turn",
+      [
+        `pendingFrameBytes no greater than ${limit}`,
+        `pendingFrames no greater than ${MAX_PENDING_DISPATCH_FRAMES}`,
+      ],
+      [
+        ...(pendingBytesExceeded ? ["pendingFrameBytes exceeds the configured limit"] : []),
+        ...(pendingFramesExceeded ? ["pendingFrames exceeds the configured limit"] : []),
+      ],
+      "retry after pending Component turns complete",
+      context,
+      "bounded",
+      "rejected",
+    );
+  }
+  return componentSuccess(frameBytes);
+}
 
 export function parseDispatchInput(value: unknown): ComponentHostResult<ComponentDispatchInput> {
-  const normalized = normalizeComponentJson(value, "component.turn");
-  if (!normalized.ok) return normalized;
-  const object = asObject(normalized.value);
+  if (typeof value !== "string") {
+    return componentFailure(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+      "invalid-input",
+      "component.turn",
+      ["canonical JSON text"],
+      ["non-string dispatch input"],
+      "send the complete Component dispatch as canonical JSON text",
+    );
+  }
+  const parsed = parseJsonStrict(value);
+  if (!parsed.ok) {
+    if (parsed.error.class === "resource-limit") {
+      return componentFailure(
+        "SYTUI_COMPONENT_RESOURCE_LIMIT",
+        "resource-limit",
+        "component.turn",
+        parsed.error.expected,
+        ["dispatch JSON exceeds the strict parser limit"],
+        "reduce the canonical Component dispatch JSON text",
+        {},
+        "bounded",
+        "rejected",
+      );
+    }
+    return componentFailure(
+      "SYTUI_COMPONENT_INVALID_INPUT",
+      "invalid-input",
+      "component.turn",
+      ["valid canonical JSON text"],
+      ["malformed dispatch JSON"],
+      "send a complete valid Component dispatch as canonical JSON text",
+    );
+  }
+  if (serializeCanonicalJson(parsed.value) !== value) {
+    return invalidProtocol("component.turn", "canonical JSON text", "noncanonical dispatch JSON");
+  }
+  const object = asObject(parsed.value);
   if (
     object === null ||
     !hasExactKeys(object, ["expectedRevision", "generation", "instanceId", "payload"])
@@ -360,15 +461,27 @@ function parseUsage(value: JsonValue | undefined): RunnerUsage | null {
     : Object.freeze({ memoryBytes, executionMicros, hostCallMicros, events });
 }
 
-export function dispatchByteLength(input: ComponentDispatchInput): number {
-  return canonicalByteLength(
-    Object.freeze({
-      instanceId: input.instanceId,
-      generation: input.generation,
-      expectedRevision: input.expectedRevision,
-      payload: input.payload,
-    }),
-  );
+export function dispatchTextByteLength(value: string, limit: number): number | null {
+  // UTF-8 text cannot be shorter than its UTF-16 code-unit count.
+  if (value.length > limit) return null;
+  let bytes = 0;
+  const charCodeArguments: [number] = [0];
+  for (let index = 0; index < value.length; index += 1) {
+    charCodeArguments[0] = index;
+    const code = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, charCodeArguments);
+    if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (code >= 0xd800 && code <= 0xdbff) {
+      charCodeArguments[0] = index + 1;
+      const nextCode = REFLECT_APPLY(STRING_CHAR_CODE_AT, value, charCodeArguments);
+      if (nextCode >= 0xdc00 && nextCode <= 0xdfff) {
+        bytes += 4;
+        index += 1;
+      } else bytes += 3;
+    } else bytes += 3;
+    if (bytes > limit) return null;
+  }
+  return bytes;
 }
 
 export function sceneRevision(scene: JsonValue): string | null {

@@ -23,6 +23,7 @@ pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) measurement_cache: &'cache mut IntrinsicMeasurementCache,
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
+    pub(crate) scroll_intents: &'previous BTreeSet<(u64, u64)>,
     pub(crate) allow_reuse: bool,
     pub(crate) measurement_visits: usize,
     pub(crate) base_measurements: BTreeMap<IntrinsicBaseKey, SizeRat>,
@@ -44,6 +45,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         viewport: LayoutViewport,
         previous: Option<&'previous LayoutSnapshot>,
         dirty_ids: &'previous BTreeSet<u64>,
+        scroll_intents: &'previous BTreeSet<(u64, u64)>,
         allow_reuse: bool,
     ) -> Result<Self, LayoutError> {
         if viewport.columns > limits.max_dimension {
@@ -65,6 +67,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
             measurement_cache,
             previous,
             dirty_ids,
+            scroll_intents,
             allow_reuse,
             measurement_visits: 0,
             base_measurements: BTreeMap::new(),

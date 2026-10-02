@@ -5,7 +5,7 @@ use super::{
     clear_state_with_python, close_awaitable, ensure_open, ensure_owner, event_error, lock_state,
     resequence_event, running_asyncio_loop, validate_asyncio_loop,
 };
-use crate::{SytuiError, extract_bounded_bytes};
+use crate::{extract_bounded_bytes, sytui_error};
 use pyo3::{prelude::*, types::PyAnyMethods, types::PyCFunction};
 use std::{sync::Arc, thread};
 use sytui_protocol::{EventBatch, SemanticEvent};
@@ -131,7 +131,8 @@ impl CallbackRegistry {
         let current_loop = running_asyncio_loop(py)?;
         let event_loop = match loop_object {
             Some(event_loop) if !event_loop.is(current_loop.bind(py)) => {
-                return Err(SytuiError::new_err(
+                return Err(sytui_error(
+                    "runtime.asyncio",
                     "runtime.asyncio: supplied loop is not the current running loop",
                 ));
             }
@@ -285,7 +286,10 @@ impl CallbackRegistry {
             ensure_owner(&state)?;
             ensure_open(&state)?;
             if state.dispatching {
-                return Err(SytuiError::new_err("callback dispatch is already active"));
+                return Err(sytui_error(
+                    "callback.dispatch.active",
+                    "callback dispatch is already active",
+                ));
             }
             state.dispatching = true;
             maximum.unwrap_or(state.max_per_dispatch).min(state.max_per_dispatch)

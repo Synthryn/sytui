@@ -1,7 +1,7 @@
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
-/// Immutable terminal facts captured before the native session admits frames.
+/// Generation-stamped native terminal facts from one session, route and viewport.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeTerminalObservation {
@@ -12,6 +12,12 @@ pub struct NativeTerminalObservation {
     pub input_is_terminal: bool,
     pub output_is_terminal: bool,
     pub headless: bool,
+    pub host_route: Option<String>,
+    pub host_route_generation: Option<String>,
+    pub host_route_epoch: Option<String>,
+    pub native_session_generation: String,
+    pub native_route_generation: String,
+    pub resize_generation: String,
 }
 
 /// One route-scoped capability observation carried across the native boundary.
@@ -117,6 +123,15 @@ pub struct NativeGeometryWitness {
     pub rows: u32,
 }
 
+/// Generation-bound direct child and row offsets for one visible scroll anchor.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeGeometryVisibleChildAnchor {
+    pub child: NativeGeometryTarget,
+    pub intra_child_row: u32,
+    pub viewport_row: u32,
+}
+
 /// One retained placement with its generation and bounded cell geometry.
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
@@ -139,6 +154,8 @@ pub struct NativeGeometryPlacement {
     pub backdrop: bool,
     /// Generation-bound modal scope for this placement, when present.
     pub modal_scope: Option<NativeGeometryTarget>,
+    /// One visible direct-child anchor for a vertically scrollable placement.
+    pub visible_child_anchor: Option<NativeGeometryVisibleChildAnchor>,
 }
 
 /// Native hit geometry derived from one applied layout solve.

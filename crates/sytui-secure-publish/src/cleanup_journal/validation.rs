@@ -185,7 +185,7 @@ pub(super) fn validate_owner_backup_stage(path: &Path) -> Result<(), CleanupJour
         let metadata =
             fs::symlink_metadata(entry.path()).map_err(|_| CleanupJournalOutcome::Unknown)?;
         if !metadata.is_file() {
-            return Err(CleanupJournalOutcome::Unknown);
+            return Err(CleanupJournalOutcome::Conflict);
         }
         if (metadata.dev(), metadata.ino()) != expected {
             return Err(CleanupJournalOutcome::Conflict);

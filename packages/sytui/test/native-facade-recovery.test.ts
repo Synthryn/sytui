@@ -83,7 +83,7 @@ function pendingSubmission(context: NativeCommitContext): NativeCommitSubmission
 }
 
 describe("native facade recovery", () => {
-  it("keeps detached motion-frame admissions out of ordinary facade tracking", () => {
+  it("skips contextual motion admissions but rejects unrelated facade commits", () => {
     const pending = pendingCommit(1n);
     const pendingCommitQueue = [pending];
     const pendingCommits = new Map<string, NativeFacadePendingCommit>();
@@ -95,10 +95,22 @@ describe("native facade recovery", () => {
       pendingCommits,
     });
 
-    handler({ accepted: true, transaction: "2", queued: 1, woke: true }, Uint8Array.of(9));
+    const motionSubmission: NativeCommitSubmission = {
+      bytes: Uint8Array.of(9),
+      context: { ...pending.context, fullFrame: true, recoveryOfTransaction: "1" },
+    };
+    handler(
+      { accepted: true, transaction: "2", queued: 1, woke: true },
+      motionSubmission,
+      undefined,
+      "motion",
+    );
 
     expect(pendingCommitQueue).toEqual([pending]);
     expect(pendingCommits).toEqual(new Map());
+    expect(() =>
+      handler({ accepted: true, transaction: "3", queued: 1, woke: true }, motionSubmission),
+    ).toThrow("native admission cannot be linked to its retained commit");
     handler(
       { accepted: true, transaction: "1", queued: 1, woke: true },
       {

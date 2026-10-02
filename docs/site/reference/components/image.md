@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Image component.
+Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,28 +15,35 @@ Image component.
 
 ## Props
 
-- `source`
-- `alt`
-- `bounds`
-- `fallback`
-- `fit`
-- `crop`
-- `loading`
-- `error`
-- `loadingLabel`
-- `errorLabel`
-- `forceCell`
-- `profile`
-- `capabilities`
-- `generation`
-- `lease`
-- `partStyles`
+| Prop           | Type                                                                                   | Required | Default          |
+| -------------- | -------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `columns`      | `number`                                                                               | No       | `Not documented` |
+| `capabilities` | `MediaCapabilities`                                                                    | No       | `Not documented` |
+| `generation`   | `string`                                                                               | No       | `Not documented` |
+| `lease`        | `MediaLease`                                                                           | No       | `Not documented` |
+| `partStyles`   | `Readonly<Partial<Record<"content" &#124; "placeholder" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+| `alt`          | `string`                                                                               | Yes      | `Not documented` |
+| `bounds`       | `MediaBounds`                                                                          | Yes      | `Not documented` |
+| `fallback`     | `string`                                                                               | No       | `Not documented` |
+| `fit`          | `"contain" &#124; "cover" &#124; "fill" &#124; "none" &#124; "scale-down"`             | No       | `Not documented` |
+| `crop`         | `ImageCrop`                                                                            | No       | `Not documented` |
+| `loading`      | `boolean`                                                                              | No       | `Not documented` |
+| `error`        | `string`                                                                               | No       | `Not documented` |
+| `loadingLabel` | `string`                                                                               | No       | `Not documented` |
+| `errorLabel`   | `string`                                                                               | No       | `Not documented` |
+| `forceCell`    | `boolean`                                                                              | No       | `Not documented` |
+| `profile`      | `"cell" &#124; "media"`                                                                | No       | `Not documented` |
+| `source`       | `MediaSource`                                                                          | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
 - `default`
 - `empty`
 - `truncated`
+- `loading`
+- `failure`
 
 ## Parts
 
@@ -50,6 +57,8 @@ Image component.
 - `data-state`
 - `data-empty`
 - `data-truncated`
+- `data-loading`
+- `data-failure`
 
 ## Events
 
@@ -66,14 +75,30 @@ Image component.
 
 ## Examples
 
-### Image
+### Empty preview
 
 ```tsx
-<Image />
+<Image alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />
 ```
 
-Props:
+### Loading preview
 
-```json
-{}
+```tsx
+<Image
+  alt="Build preview"
+  bounds={{ columns: 8, rows: 3 }}
+  loading={true}
+  loadingLabel="Loading preview..."
+/>
+```
+
+### Failed preview
+
+```tsx
+<Image
+  alt="Build preview"
+  bounds={{ columns: 8, rows: 3 }}
+  error="decoder unavailable"
+  errorLabel="Preview unavailable"
+/>
 ```

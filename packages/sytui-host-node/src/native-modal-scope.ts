@@ -114,23 +114,37 @@ export function projectNativeModalFocusScopes(
       scopeNode: scopeNode ?? null,
     };
   });
+  const ordered = projected
+    .toSorted((left, right) => {
+      if (left.scope.id === "root") return -1;
+      if (right.scope.id === "root") return 1;
+      const leftRank = left.scopeNode === null ? undefined : ranks.get(left.scopeNode);
+      const rightRank = right.scopeNode === null ? undefined : ranks.get(right.scopeNode);
+      if (leftRank === undefined && rightRank === undefined) return left.index - right.index;
+      if (leftRank === undefined) return -1;
+      if (rightRank === undefined) return 1;
+      return (
+        leftRank.zIndex - rightRank.zIndex ||
+        leftRank.sourceOrder - rightRank.sourceOrder ||
+        left.scope.id.localeCompare(right.scope.id)
+      );
+    })
+    .map(({ scope }) => scope);
+  const scopesById = new Map(ordered.map((scope) => [scope.id, scope]));
   return Object.freeze(
-    projected
-      .toSorted((left, right) => {
-        if (left.scope.id === "root") return -1;
-        if (right.scope.id === "root") return 1;
-        const leftRank = left.scopeNode === null ? undefined : ranks.get(left.scopeNode);
-        const rightRank = right.scopeNode === null ? undefined : ranks.get(right.scopeNode);
-        if (leftRank === undefined && rightRank === undefined) return left.index - right.index;
-        if (leftRank === undefined) return -1;
-        if (rightRank === undefined) return 1;
-        return (
-          leftRank.zIndex - rightRank.zIndex ||
-          leftRank.sourceOrder - rightRank.sourceOrder ||
-          left.scope.id.localeCompare(right.scope.id)
-        );
-      })
-      .map(({ scope }) => scope),
+    ordered.map((scope) => {
+      if (scope.modal !== true || scope.invokerId === undefined || scope.invokerId === null) {
+        return scope;
+      }
+      const parent =
+        scope.parentId === undefined || scope.parentId === null
+          ? undefined
+          : scopesById.get(scope.parentId);
+      if (parent?.nodeIds.includes(scope.invokerId) === true) return scope;
+      const withoutInvoker = { ...scope };
+      delete withoutInvoker.invokerId;
+      return Object.freeze(withoutInvoker);
+    }),
   );
 }
 

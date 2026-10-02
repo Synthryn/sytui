@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import type { RouteEvidence } from "@sytui/spec";
 import { NodeHostReader } from "../src/host-node-read.ts";
+import { admittedInput } from "../src/stdio-utils.ts";
 import {
   CapabilityLedger,
   InputParser,
@@ -15,6 +16,7 @@ import {
   type NodeTerminalHandle,
   type NodeTerminalHandleReadResult,
   type NodeTerminalNativeInputResult,
+  type InputArrivalRange,
   type PlainRouteConfiguration,
   type WriterSink,
 } from "../src/index.ts";
@@ -24,18 +26,25 @@ const NEVER = new Promise<void>(() => undefined);
 interface Deferred<Value> {
   readonly promise: Promise<Value>;
   resolve(value: Value): void;
+  reject(cause: unknown): void;
 }
 
 function deferred<Value>(): Deferred<Value> {
   let resolvePromise: ((value: Value) => void) | undefined;
-  const promise = new Promise<Value>((resolve) => {
+  let rejectPromise: ((cause: unknown) => void) | undefined;
+  const promise = new Promise<Value>((resolve, reject) => {
     resolvePromise = resolve;
+    rejectPromise = reject;
   });
   return {
     promise,
     resolve(value) {
       if (resolvePromise === undefined) throw new Error("deferred resolver unavailable");
       resolvePromise(value);
+    },
+    reject(cause) {
+      if (rejectPromise === undefined) throw new Error("deferred rejecter unavailable");
+      rejectPromise(cause);
     },
   };
 }
@@ -50,6 +59,12 @@ function sink(): WriterSink {
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("test fixture value unavailable");
   return value;
+}
+
+function arrivedInput(bytes: Uint8Array, ranges: readonly InputArrivalRange[]): Uint8Array {
+  const input = admittedInput(bytes, ranges);
+  if (input === null) throw new Error("stdio input was not admitted");
+  return input.input;
 }
 
 const ROUTE: RouteEvidence = {
@@ -77,6 +92,7 @@ const PLAIN_ROUTE: PlainRouteConfiguration = {
 function publicHost(
   handle: NodeTerminalHandle,
   scheduler: NodeHostTeardownScheduler,
+  now: () => number = () => 10,
 ): NodeTerminalHost {
   const capabilities = new CapabilityLedger({ route: "route-1", routeGeneration: "1" });
   const probes = new ProbeBroker({
@@ -96,7 +112,7 @@ function publicHost(
   return new NodeTerminalHost({
     adapter: PLAIN_ADAPTER,
     capabilities,
-    clock: { now: () => 10 },
+    clock: { now },
     handle,
     probes,
     route: PLAIN_ROUTE,
@@ -116,11 +132,90 @@ function inputReads(followup: Promise<NodeTerminalHandleReadResult>): NodeTermin
   };
 }
 
+function deadlineReader(
+  scheduler: NodeHostTeardownScheduler,
+  readClock: () => number = () => 1,
+): {
+  readonly advances: () => number;
+  readonly continuation: Deferred<NodeTerminalHandleReadResult>;
+  readonly host: NodeHostReader;
+  readonly session: TerminalSession;
+} {
+  const continuation = deferred<NodeTerminalHandleReadResult>();
+  const session = new TerminalSession({
+    parser: new InputParser({ limits: { sequenceTimeoutMs: 10 }, routeGeneration: "1" }),
+    routeGeneration: "1",
+    writer: new SerializedWriter(sink()),
+  });
+  let deadlineState = { pending: false, generation: "0" };
+  let advanceCount = 0;
+  const host = new NodeHostReader({
+    handle: {
+      open: () => ({ outcome: "opened" }),
+      read: inputReads(continuation.promise),
+      close: () => ({ outcome: "closed" }),
+    },
+    onLateIssue: () => undefined,
+    readCancellation: NEVER,
+    readClock,
+    scheduler,
+    session,
+    state: () => "active",
+    teardownTimeoutMs: 100,
+  });
+  host.attachNativeInputIngress({
+    feedInput: () => {
+      deadlineState = { pending: true, generation: "1" };
+    },
+    pendingDeadline: () => deadlineState,
+    advanceInput: () => {
+      advanceCount += 1;
+    },
+    resize: () => undefined,
+  });
+  return { advances: () => advanceCount, continuation, host, session };
+}
+
 describe("native PTY input deadline", () => {
+  it("passes physical arrival witnesses across the host's defensive byte copy", async () => {
+    const original = Uint8Array.of(0x1b, 0x5b, 0x41);
+    const ranges: readonly InputArrivalRange[] = [
+      { start: 0, end: original.byteLength, sequenceStartArrival: 2n },
+    ];
+    const readBytes = arrivedInput(original, ranges);
+    const host = publicHost(
+      {
+        open: () => ({ outcome: "opened" }),
+        read: () => ({ outcome: "input", input: readBytes }),
+        close: () => ({ outcome: "closed" }),
+        inputArrivalWatermark: () => 2n,
+      },
+      { schedule: () => ({ expired: NEVER, cancel: () => undefined }) },
+    );
+    await host.open();
+    expect(host.inputArrivalWatermark()).toBe(2n);
+    let copied: Uint8Array | undefined;
+    let delivered: readonly InputArrivalRange[] | undefined;
+    const release = host.attachNativeInputIngress({
+      feedInput: (bytes, arrivalRanges) => {
+        copied = bytes;
+        delivered = arrivalRanges;
+      },
+      resize: () => undefined,
+    });
+    await host.read();
+    expect(copied).toEqual(original);
+    expect(copied).not.toBe(readBytes);
+    expect(delivered).toEqual(ranges);
+    release();
+    await host.close();
+  });
+
   it("flushes a native lone Escape after the bounded parser deadline", async () => {
     const deadline = deferred<void>();
     const followup = deferred<NodeTerminalHandleReadResult>();
     const scheduled: number[] = [];
+    let now = 1;
     const session = new TerminalSession({
       parser: new InputParser({ limits: { sequenceTimeoutMs: 10 }, routeGeneration: "1" }),
       routeGeneration: "1",
@@ -141,7 +236,7 @@ describe("native PTY input deadline", () => {
       handle,
       onLateIssue: () => undefined,
       readCancellation: NEVER,
-      readClock: () => 1,
+      readClock: () => now,
       scheduler,
       session,
       state: () => "active",
@@ -171,6 +266,7 @@ describe("native PTY input deadline", () => {
     for (let index = 0; index < 16; index += 1) await Promise.resolve();
     expect(scheduled).toEqual([10]);
 
+    now = 11;
     deadline.resolve(undefined);
     await expect(read).resolves.toMatchObject({
       outcome: "events",
@@ -180,6 +276,91 @@ describe("native PTY input deadline", () => {
 
     host.beginClose();
     followup.resolve({ outcome: "eof" });
+    await session.close();
+  });
+
+  it("does not advance a pending Escape when deadline setup fails", async () => {
+    const { advances, continuation, host, session } = deadlineReader({
+      schedule() {
+        throw new Error("scheduler unavailable");
+      },
+    });
+    await session.open();
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    await expect(host.read()).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_TEARDOWN_FAILURE" },
+    });
+    expect(advances()).toBe(0);
+
+    host.beginClose();
+    continuation.resolve({ outcome: "eof" });
+    await session.close();
+  });
+
+  it("returns a typed unavailable receipt and cancels a rejected deadline timer", async () => {
+    const deadline = deferred<void>();
+    let cancellations = 0;
+    const { advances, continuation, host, session } = deadlineReader({
+      schedule() {
+        return {
+          expired: deadline.promise,
+          cancel: () => {
+            cancellations += 1;
+          },
+        };
+      },
+    });
+    await session.open();
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    const read = host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    deadline.reject(new Error("timer failed"));
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_TEARDOWN_FAILURE" },
+    });
+    expect(cancellations).toBe(1);
+    expect(advances()).toBe(0);
+
+    host.beginClose();
+    continuation.resolve({ outcome: "eof" });
+    await session.close();
+  });
+
+  it("does not advance a pending Escape when a deadline timer expires early", async () => {
+    const deadline = deferred<void>();
+    let cancellations = 0;
+    const { advances, continuation, host, session } = deadlineReader(
+      {
+        schedule() {
+          return {
+            expired: deadline.promise,
+            cancel: () => {
+              cancellations += 1;
+            },
+          };
+        },
+      },
+      () => 1,
+    );
+    await session.open();
+
+    await expect(host.read()).resolves.toMatchObject({ outcome: "events", events: [] });
+    const read = host.read();
+    for (let index = 0; index < 8; index += 1) await Promise.resolve();
+    deadline.resolve(undefined);
+    await expect(read).resolves.toMatchObject({
+      outcome: "unavailable",
+      error: { code: "SYTUI_HOST_TEARDOWN_FAILURE" },
+    });
+    expect(cancellations).toBe(1);
+    expect(advances()).toBe(0);
+
+    host.beginClose();
+    continuation.resolve({ outcome: "eof" });
     await session.close();
   });
 
@@ -463,6 +644,7 @@ describe("native PTY input deadline", () => {
     const expiration = deferred<void>();
     const pendingRead = deferred<NodeTerminalHandleReadResult>();
     const calls: string[] = [];
+    let now = 10;
     let oldDeadline = { pending: false, generation: "old-0" };
     let oldFeedCalls = 0;
     let newFeedCalls = 0;
@@ -488,6 +670,7 @@ describe("native PTY input deadline", () => {
           return { expired, cancel: () => undefined };
         },
       },
+      () => now,
     );
     await host.open();
 
@@ -505,6 +688,7 @@ describe("native PTY input deadline", () => {
     const first = host.read();
     for (let index = 0; index < 8; index += 1) await Promise.resolve();
     expect(calls).toEqual(["read", "read"]);
+    now = 20;
     expiration.resolve(undefined);
     await expect(first).resolves.toMatchObject({ outcome: "events", events: [] });
 

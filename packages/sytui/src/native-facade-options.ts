@@ -1,5 +1,6 @@
 import type {
   InputInteractionHost,
+  NativeAppliedCommit,
   NativeOutputWatermark,
   NativeSessionHandle,
   NativeFrameSnapshot,
@@ -16,6 +17,7 @@ import type { NativeFacadeOutputContext } from "./native-facade-context.ts";
 export type NativeInputIngressHost = {
   readonly attachNativeInputIngress: (ingress: NodeTerminalNativeInputIngress) => () => void;
   readonly stopNativeInputAdmissions?: () => Promise<void>;
+  readonly inputArrivalWatermark?: () => bigint | null;
 };
 
 export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputContext {
@@ -30,10 +32,19 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly sessionFactory?: () => NativeSessionHandle;
   readonly sessionOwnership?: NativeSessionOwnership;
   readonly nativeOutputOwnership?: "host" | "native";
+  /** Publishes only facade-accepted applied commits to the owning render context. */
+  readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
+  /** Invalidates measured geometry after a newer applied motion frame. */
+  readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
   /** Called after native session lease ownership is established. */
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   /** Releases an acquired session when lease ownership cannot be established. */
   readonly onSessionLeaseFailure?: () => void;
+  /** Gates pointer dispatch at the owning SyTUI interaction boundary. */
+  readonly setNativePointerInputAdmission?: (
+    admitted: boolean,
+    suppressHostParsedPointers?: boolean,
+  ) => void;
   readonly inputIngressHost?: NativeInputIngressHost;
   /** Optional renderer-wide text selection supplied by the owning host. */
   readonly selection?: () => NativeTextSelection | undefined;

@@ -3,9 +3,9 @@ use super::{
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
     GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
     IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
-    LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats,
-    NodeId, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
-    render,
+    LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
+    LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot, PixelGeometry,
+    RasterPromotionProfile, RenderCacheKey, RenderCacheStats, render,
 };
 
 impl Engine {
@@ -83,7 +83,10 @@ impl Engine {
     pub fn layout(&mut self, viewport: LayoutViewport) -> Result<LayoutResult, LayoutError> {
         let limits = self.state.layout_limits();
         let dirty_ids = self.state.layout_dirty_ids();
-        if dirty_ids.is_empty() && self.state.layout_revision == self.state.revision {
+        if dirty_ids.is_empty()
+            && self.state.pending_scroll_intents.is_empty()
+            && self.state.layout_revision == self.state.revision
+        {
             if let Some(result) = self.state.layout_cache.no_op_result_for_viewport(viewport) {
                 return Ok(result);
             }
@@ -93,16 +96,19 @@ impl Engine {
             .map_err(LayoutError::from)?;
         let request =
             LayoutRequest { viewport, root, conditions: Vec::new(), overlays: Vec::new() };
+        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
             self.state.intrinsic_measurements.limits(),
         )
-        .solve_incremental_with_cache(
+        .solve_incremental_with_cache_and_intents(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
+            &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -132,16 +138,19 @@ impl Engine {
             .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;
         let request = LayoutRequest { viewport, root, conditions: Vec::new(), overlays };
+        let scroll_intents = self.state.pending_scroll_intents.iter().copied().collect::<Vec<_>>();
         let result = LayoutAdapter::with_limits_and_measurement_limits(
             limits,
             self.state.intrinsic_measurements.limits(),
         )
-        .solve_incremental_with_cache(
+        .solve_incremental_with_cache_and_intents(
             &request,
             &mut self.state.layout_cache,
             &dirty_ids,
+            &scroll_intents,
             &mut self.state.intrinsic_measurements,
         )?;
+        self.state.pending_scroll_intents.clear();
         self.state.render_cache.clear();
         self.state.layout_cache.record_mapped_nodes(mapped_nodes);
         self.state.layout_revision = self.state.revision;
@@ -175,6 +184,23 @@ impl Engine {
     /// Return cumulative native layout work counters.
     pub fn layout_work_stats(&self) -> LayoutWorkStats {
         self.state.layout_cache.stats()
+    }
+
+    /// Return visible child anchors when `layout` is the current committed result.
+    ///
+    /// The result must match the retained geometry exactly, and no engine edits
+    /// or scroll intents may be pending. This prevents stale layout snapshots
+    /// from supplying anchors to a later commit.
+    pub fn visible_scroll_anchors(
+        &self,
+        layout: &LayoutResult,
+    ) -> Option<&[LayoutVisibleChildAnchor]> {
+        if self.state.layout_revision != self.state.revision
+            || !self.state.pending_scroll_intents.is_empty()
+        {
+            return None;
+        }
+        self.state.layout_cache.visible_scroll_anchors_for_result(layout)
     }
 
     /// Clear the previous layout result and force the next solve to rebuild.
@@ -212,6 +238,8 @@ impl Engine {
         columns: u16,
         profile: crate::UnicodeProfile,
     ) -> EngineResult<AnsiFrame> {
+        crate::frame_pipeline::validate_cell_opacity(&self.state, None, None, true)
+            .map_err(|error| EngineError::invalid_input(error.to_string()))?;
         render::render(&self.state, columns, profile)
     }
 
@@ -237,11 +265,26 @@ impl Engine {
         &mut self,
         options: FramePipelineOptions,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_frame_with_options_mode(&options, None)
+    }
+
+    fn commit_frame_with_options_mode(
+        &mut self,
+        options: &FramePipelineOptions,
+        graphics: Option<&GraphicsFramePlan>,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        let layout = self.state.current_layout_for_columns(options.columns);
+        crate::frame_pipeline::validate_cell_opacity(
+            &self.state,
+            layout.as_ref(),
+            graphics,
+            false,
+        )?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, &options)?;
+            let composite = crate::frame_pipeline::build_composite(&self.state, options)?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
@@ -249,7 +292,7 @@ impl Engine {
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
-            &options,
+            options,
         )?;
         self.state.last_composite = Some(frame.composite().clone());
         self.state.last_graphics = None;
@@ -362,6 +405,12 @@ impl Engine {
             }
             Err(error) => return Err(error),
         };
+        crate::frame_pipeline::validate_cell_opacity(
+            &self.state,
+            Some(&layout),
+            Some(&graphics),
+            false,
+        )?;
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
@@ -397,6 +446,10 @@ impl Engine {
     /// # Errors
     ///
     /// Returns an error when cell or graphics frame admission fails.
+    #[expect(
+        clippy::needless_pass_by_value,
+        reason = "A graphics-frame build consumes one immutable option snapshot at its boundary."
+    )]
     pub fn commit_frame_with_graphics_plan(
         &mut self,
         options: FramePipelineOptions,
@@ -437,7 +490,8 @@ impl Engine {
                 "manual graphics frame requires the current retained layout",
             )));
         }
-        let frame = self.commit_frame_with_options(options)?.with_graphics(graphics);
+        let frame =
+            self.commit_frame_with_options_mode(&options, Some(&graphics))?.with_graphics(graphics);
         self.state.last_graphics = Some(frame.graphics().clone());
         Ok(frame)
     }

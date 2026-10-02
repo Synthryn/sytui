@@ -1,3 +1,5 @@
+// Configure an attested private runtime root before the process-boundary module loads.
+import * as privateRuntimeTestSetup from "../../sytui-extension-host/test/private-runtime-setup.ts";
 import { describe, expect, it } from "vitest";
 import { createHash } from "node:crypto";
 import {
@@ -19,6 +21,8 @@ import type {
   ComponentExecutionGate,
   ComponentExecutionGateResult,
 } from "../../sytui-extension-host/src/index.ts";
+
+void privateRuntimeTestSetup;
 
 const RESOURCE_PROFILE = Object.freeze({
   profileId: "sytui.extension-test:0.1",
@@ -399,12 +403,14 @@ describe("public extension takeover adapter", () => {
       expect(adapter.snapshot.phase).toBe("running");
       expect((await adapter.close()).ok).toBe(true);
       expect(adapter.snapshot.phase).toBe("closed");
-      const afterClose = await adapter.dispatch({
-        instanceId: "sytui.extension-test.instance",
-        generation: "1",
-        expectedRevision: null,
-        payload: { command: "ignored" },
-      });
+      const afterClose = await adapter.dispatch(
+        serializeCanonicalJson({
+          instanceId: "sytui.extension-test.instance",
+          generation: "1",
+          expectedRevision: null,
+          payload: { command: "ignored" },
+        }),
+      );
       expect(afterClose).toMatchObject({
         ok: false,
         error: { code: "SYTUI_EXTENSION_ADAPTER_CLOSED", redacted: true },

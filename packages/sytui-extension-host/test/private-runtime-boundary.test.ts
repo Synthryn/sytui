@@ -1226,6 +1226,256 @@ describe("private runtime cleanup boundary", () => {
     },
   );
 
+  for (const phase of ["cleanup", "retry"] as const) {
+    for (const replacement of ["regular", "symlink", "hardlink"] as const) {
+      it.skipIf(!supportedNodeWorkerRuntime)(
+        `preserves a ${replacement} replacement raced into owner-backup ${phase} retirement`,
+        async () => {
+          const runtimeRoot = mkdtempSync(
+            join(tmpdir(), `sytui-owner-backup-${phase}-${replacement}-`),
+          );
+          const runtimeUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+          ).href;
+          const cleanupJournalUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime-cleanup-journal.ts", import.meta.url)),
+          ).href;
+          const cleanupUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+          ).href;
+          const quarantineUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+          ).href;
+          const source = [
+            'import fs, { existsSync, linkSync, lstatSync, readFileSync, readlinkSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";',
+            'import { syncBuiltinESMExports } from "node:module";',
+            'import { dirname, join } from "node:path";',
+            `const root = ${JSON.stringify(runtimeRoot)};`,
+            `const phase = ${JSON.stringify(phase)};`,
+            `const replacementKind = ${JSON.stringify(replacement)};`,
+            `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+            `const { reconcilePrivateRuntimeCleanupJournal } = await import(${JSON.stringify(cleanupJournalUrl)});`,
+            `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
+            `const { finishPrivateRuntimeQuarantine, unlinkQuarantineOwnerBackup } = await import(${JSON.stringify(quarantineUrl)});`,
+            "const lease = createPrivateRuntimeLease(); if (lease === null) process.exit(71);",
+            "writeFileSync(`${lease.directory}/entry`, 'x'); const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`); const ownerIdentity = lstatSync(`${lease.directory}/.sytui-owner`); const findStageEntry = () => { const parentName = readdirSync(root).find((name) => name.startsWith('sytui-node-worker-quarantine-')); if (parentName === undefined) return null; const parent = join(root, parentName); const stageName = readdirSync(parent).find((name) => name.startsWith('.sytui-owner-backup-remove-')); return stageName === undefined ? null : join(parent, stageName, 'entry'); };",
+            "let quarantine; let removal; let retryFinish = false;",
+            "if (phase === 'retry') { const originalFstat = fs.fstatSync; let interrupted = false; fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!interrupted && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { interrupted = true; const cause = new Error('forced retirement interruption'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return stats; }; syncBuiltinESMExports(); const initial = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); fs.fstatSync = originalFstat; syncBuiltinESMExports(); if (initial.quarantine === null || !interrupted) process.exit(72); quarantine = initial.quarantine; if (reconcilePrivateRuntimeCleanupJournal() !== 'retained') process.exit(75); }",
+            "const originalFstat = fs.fstatSync; let injected = false; let backupPath = ''; let retainedPath = ''; const sentinelPath = join(root, 'sentinel'); const hardlinkSource = join(root, 'hardlink-source'); writeFileSync(sentinelPath, 'sentinel-preserved'); writeFileSync(hardlinkSource, 'hardlink-preserved', { mode: 0o600 });",
+            "fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!injected && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { injected = true; const parent = dirname(dirname(stageEntry)); backupPath = join(parent, '.sytui-owner-backup'); retainedPath = join(parent, 'owner-backup-raced-original'); if (replacementKind === 'regular') writeFileSync(backupPath, 'regular-replacement', { mode: 0o600 }); else if (replacementKind === 'symlink') symlinkSync(sentinelPath, backupPath); else linkSync(hardlinkSource, backupPath); } return stats; }; syncBuiltinESMExports();",
+            "if (phase === 'cleanup') { removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); quarantine = removal.quarantine; } else { retryFinish = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); }",
+            "if (quarantine === null) process.exit(74);",
+            "const replacementSurvives = !injected ? false : replacementKind === 'regular' ? readFileSync(backupPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(backupPath).isSymbolicLink() && readlinkSync(backupPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(backupPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2;",
+            "const stagedOriginal = findStageEntry(); const originalSurvives = (existsSync(retainedPath) && Buffer.compare(readFileSync(retainedPath), ownerBytes) === 0) || (stagedOriginal !== null && Buffer.compare(readFileSync(stagedOriginal), ownerBytes) === 0);",
+            "const terminalReported = phase === 'cleanup' ? !removal.removed : !retryFinish; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
+            "const stageEntriesAfterRace = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).length;",
+            "fs.fstatSync = originalFstat; syncBuiltinESMExports();",
+            "unlinkSync(backupPath); if (existsSync(retainedPath)) renameSync(retainedPath, quarantine.ownerBackup); const stageToResolve = findStageEntry(); if (stageToResolve !== null) unlinkSync(stageToResolve); const backupFinished = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recoveredJournalOutcome = reconcilePrivateRuntimeCleanupJournal(); const finished = phase === 'cleanup' ? finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupFinished;",
+            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, stageEntriesAfterRace, backupFinished, recoveredJournalOutcome, finished, parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
+          ].join("\n");
+          try {
+            const result = await runProbe(source, {
+              ...process.env,
+              NODE_ENV: "test",
+              SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+              TMPDIR: tmpdir(),
+            });
+            expect(
+              result.status,
+              JSON.stringify({ stdout: result.stdout, stderr: result.stderr }),
+            ).toBe(0);
+            expect(result.stderr).toBe("");
+            expect(result.stdout).toBe(
+              JSON.stringify({
+                injected: true,
+                terminalReported: true,
+                pendingJournalOutcome: "preserved",
+                replacementSurvives: true,
+                originalSurvives: true,
+                stageEntriesAfterRace: 1,
+                backupFinished: true,
+                recoveredJournalOutcome: "disposed",
+                finished: true,
+                parentMissing: phase === "cleanup",
+                sentinel: "sentinel-preserved",
+                hardlinkSourceExists: true,
+              }),
+            );
+          } finally {
+            rmSync(runtimeRoot, { recursive: true, force: true });
+          }
+        },
+      );
+    }
+  }
+
+  for (const phase of ["cleanup", "retry"] as const) {
+    for (const replacement of ["regular", "symlink", "hardlink"] as const) {
+      it.skipIf(!supportedNodeWorkerRuntime)(
+        `preserves a ${replacement} stage-entry replacement before native owner-backup removal during ${phase}`,
+        async () => {
+          const runtimeRoot = mkdtempSync(
+            join(tmpdir(), `sytui-owner-backup-stage-${phase}-${replacement}-`),
+          );
+          const runtimeUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+          ).href;
+          const cleanupJournalUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime-cleanup-journal.ts", import.meta.url)),
+          ).href;
+          const cleanupUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+          ).href;
+          const quarantineUrl = pathToFileURL(
+            fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+          ).href;
+          const source = [
+            'import fs, { existsSync, linkSync, lstatSync, readFileSync, readlinkSync, readdirSync, renameSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";',
+            'import { syncBuiltinESMExports } from "node:module";',
+            'import { join } from "node:path";',
+            `const root = ${JSON.stringify(runtimeRoot)};`,
+            `const phase = ${JSON.stringify(phase)};`,
+            `const replacementKind = ${JSON.stringify(replacement)};`,
+            `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+            `const { reconcilePrivateRuntimeCleanupJournal } = await import(${JSON.stringify(cleanupJournalUrl)});`,
+            `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
+            `const { unlinkQuarantineOwnerBackup } = await import(${JSON.stringify(quarantineUrl)});`,
+            "const lease = createPrivateRuntimeLease(); if (lease === null) process.exit(71);",
+            "writeFileSync(`${lease.directory}/entry`, 'x'); const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`); const ownerIdentity = lstatSync(`${lease.directory}/.sytui-owner`);",
+            "const findStageEntry = () => { const parentName = readdirSync(root).find((name) => name.startsWith('sytui-node-worker-quarantine-')); if (parentName === undefined) return null; const parent = join(root, parentName); const stageName = readdirSync(parent).find((name) => name.startsWith('.sytui-owner-backup-remove-')); return stageName === undefined ? null : join(parent, stageName, 'entry'); };",
+            "let quarantine; let removal; let retryFinish = false;",
+            "if (phase === 'retry') { const originalFstat = fs.fstatSync; let interrupted = false; fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!interrupted && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { interrupted = true; const cause = new Error('forced owner-backup removal interruption'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return stats; }; syncBuiltinESMExports(); const initial = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); fs.fstatSync = originalFstat; syncBuiltinESMExports(); if (initial.quarantine === null || !interrupted) process.exit(72); quarantine = initial.quarantine; if (reconcilePrivateRuntimeCleanupJournal() !== 'retained') process.exit(75); }",
+            "const originalFstat = fs.fstatSync; let injected = false; let stageEntryPath = ''; const savedOriginal = join(root, 'attested-owner-backup'); const sentinelPath = join(root, 'sentinel'); const hardlinkSource = join(root, 'hardlink-source'); writeFileSync(sentinelPath, 'sentinel-preserved'); writeFileSync(hardlinkSource, 'hardlink-preserved', { mode: 0o600 });",
+            "fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!injected && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { injected = true; stageEntryPath = stageEntry; renameSync(stageEntryPath, savedOriginal); if (replacementKind === 'regular') writeFileSync(stageEntryPath, 'regular-replacement', { mode: 0o600 }); else if (replacementKind === 'symlink') symlinkSync(sentinelPath, stageEntryPath); else linkSync(hardlinkSource, stageEntryPath); } return stats; }; syncBuiltinESMExports();",
+            "if (phase === 'cleanup') { removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); quarantine = removal.quarantine; } else { retryFinish = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); }",
+            "if (quarantine === null) process.exit(73);",
+            "const terminalReported = phase === 'cleanup' ? !removal.removed : retryFinish; const replacementSurvives = replacementKind === 'regular' ? readFileSync(stageEntryPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(stageEntryPath).isSymbolicLink() && readlinkSync(stageEntryPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : lstatSync(stageEntryPath).ino === lstatSync(hardlinkSource).ino && lstatSync(hardlinkSource).nlink === 2; const originalSurvives = existsSync(savedOriginal) && Buffer.compare(readFileSync(savedOriginal), ownerBytes) === 0; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
+            "fs.fstatSync = originalFstat; syncBuiltinESMExports(); unlinkSync(stageEntryPath);",
+            "unlinkSync(savedOriginal); const backupRecovered = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recoveredJournalOutcome = reconcilePrivateRuntimeCleanupJournal(); const resumed = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), quarantine, ownerBytes); const recovered = backupRecovered && resumed.removed && resumed.quarantine === null;",
+            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, backupRecovered, recoveredJournalOutcome, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
+          ].join("\n");
+          try {
+            const result = await runProbe(source, {
+              ...process.env,
+              NODE_ENV: "test",
+              SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+              TMPDIR: tmpdir(),
+            });
+            expect(
+              result.status,
+              JSON.stringify({ stdout: result.stdout, stderr: result.stderr }),
+            ).toBe(0);
+            expect(result.stderr).toBe("");
+            expect(result.stdout).toBe(
+              JSON.stringify({
+                injected: true,
+                terminalReported: phase === "cleanup",
+                pendingJournalOutcome: "conflict",
+                replacementSurvives: true,
+                originalSurvives: true,
+                backupRecovered: true,
+                recoveredJournalOutcome: "disposed",
+                recovered: true,
+                stageEntryRemains: false,
+                parentMissing: true,
+                sentinel: "sentinel-preserved",
+                hardlinkSourceExists: true,
+              }),
+            );
+          } finally {
+            rmSync(runtimeRoot, { recursive: true, force: true });
+          }
+        },
+      );
+    }
+  }
+
+  it.skipIf(!supportedNodeWorkerRuntime)(
+    "keeps a journaled owner-backup stage pending when POSIX cannot safely unlink it",
+    async () => {
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-owner-backup-retirement-"));
+      const runtimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const quarantineUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-quarantine.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import fs, { existsSync, linkSync, lstatSync, readFileSync, readdirSync, rmSync, symlinkSync, unlinkSync, writeFileSync } from "node:fs";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+        `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
+        `const { finishPrivateRuntimeQuarantine } = await import(${JSON.stringify(quarantineUrl)});`,
+        "const lease = createPrivateRuntimeLease();",
+        "if (lease === null) process.exit(71);",
+        "writeFileSync(`${lease.directory}/entry`, 'x');",
+        "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
+        "const ownerIdentity = lstatSync(`${lease.directory}/.sytui-owner`); const findStageEntry = () => { const parentName = readdirSync(root).find((name) => name.startsWith('sytui-node-worker-quarantine-')); if (parentName === undefined) return null; const parent = join(root, parentName); const stageName = readdirSync(parent).find((name) => name.startsWith('.sytui-owner-backup-remove-')); return stageName === undefined ? null : join(parent, stageName, 'entry'); };",
+        "const originalFstat = fs.fstatSync; let failedBackupRemoval = false; fs.fstatSync = (fd, ...arguments_) => { const stats = originalFstat(fd, ...arguments_); const stageEntry = findStageEntry(); if (!failedBackupRemoval && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { failedBackupRemoval = true; const cause = new Error('forced owner backup retirement interruption'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return stats; }; syncBuiltinESMExports();",
+        "const removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes);",
+        "fs.fstatSync = originalFstat; syncBuiltinESMExports();",
+        "const quarantine = removal.quarantine; if (quarantine === null) process.exit(72);",
+        "const backupPath = quarantine.ownerBackup;",
+        "const sentinelPath = join(root, 'sentinel'); writeFileSync(sentinelPath, 'preserve');",
+        "const stageNames = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-'));",
+        "const retirementStagedAfterFailure = failedBackupRemoval && !existsSync(backupPath) && stageNames.length === 1 && readdirSync(join(quarantine.parent, stageNames[0])).includes('entry');",
+        "writeFileSync(backupPath, 'foreign', { mode: 0o600 });",
+        "const identityRejected = !finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "const identityPreserved = readFileSync(backupPath, 'utf8') === 'foreign';",
+        "unlinkSync(backupPath); symlinkSync(sentinelPath, backupPath);",
+        "const symlinkRejected = !finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "const symlinkPreserved = lstatSync(backupPath).isSymbolicLink() && readFileSync(sentinelPath, 'utf8') === 'preserve';",
+        "unlinkSync(backupPath); const aliasPath = join(root, 'owner-backup-alias'); writeFileSync(aliasPath, 'foreign-hardlink', { mode: 0o600 }); linkSync(aliasPath, backupPath);",
+        "const linkedRejected = !finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "const aliasNlink = lstatSync(aliasPath).nlink;",
+        "const backupSurvivedAsAlias = existsSync(backupPath) && lstatSync(backupPath).ino === lstatSync(aliasPath).ino;",
+        "unlinkSync(backupPath); unlinkSync(aliasPath);",
+        "const finished = finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
+        "const stageRetained = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).some((name) => readFileSync(join(quarantine.parent, name, 'entry')).equals(ownerBytes));",
+        "const snapshot = { removed: removal.removed, retirementStagedAfterFailure, identityRejected, identityPreserved, symlinkRejected, symlinkPreserved, linkedRejected, aliasNlink, backupSurvivedAsAlias, finished, stageRetained, parentMissing: !existsSync(quarantine.parent), sourceMissing: !existsSync(lease.directory) };",
+        "closePrivateRuntimeQuarantine(quarantine);",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(snapshot));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: tmpdir(),
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            removed: false,
+            retirementStagedAfterFailure: true,
+            identityRejected: true,
+            identityPreserved: true,
+            symlinkRejected: true,
+            symlinkPreserved: true,
+            linkedRejected: true,
+            aliasNlink: 2,
+            backupSurvivedAsAlias: true,
+            finished: false,
+            stageRetained: true,
+            parentMissing: false,
+            sourceMissing: true,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
   it.skipIf(process.platform !== "linux")(
     "retains an attested owner backup when no-replace restoration becomes uncertain",
     async () => {

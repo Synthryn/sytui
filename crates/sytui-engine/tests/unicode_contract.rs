@@ -1,3 +1,5 @@
+use std::fmt::Write as _;
+
 use sytui_engine::{
     CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, MAX_UNICODE_INPUT_BYTES,
     REJECTED_LINE_BREAK_CRATE, REJECTED_LINE_BREAK_UNICODE_VERSION,
@@ -116,6 +118,34 @@ fn all_mandatory_breaks_reset_tab_columns_and_controls_are_escaped() {
 }
 
 #[test]
+fn bidi_controls_are_escaped_without_changing_rtl_letters() {
+    let controls = [
+        '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
+        '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
+    ];
+    let source = format!("א{}م", controls.iter().collect::<String>());
+    let value = segment_utf8(source.as_bytes(), default_unicode_profile());
+    let mut expected = String::from("א");
+    for control in controls {
+        let _ = write!(&mut expected, "\\u{{{:X}}}", u32::from(control));
+    }
+    expected.push('م');
+
+    assert_eq!(
+        value.clusters().iter().map(|cluster| cluster.text.as_str()).collect::<String>(),
+        expected
+    );
+    assert_eq!(value.clusters().len(), controls.len() + 2);
+    for (cluster, control) in value.clusters()[1..=controls.len()].iter().zip(controls) {
+        assert_eq!(cluster.kind, UnicodeClusterKind::Control);
+        assert_eq!(cluster.text, format!("\\u{{{:X}}}", u32::from(control)));
+        assert_eq!(cluster.width, cluster.text.chars().count());
+    }
+    assert_eq!(value.clusters()[0].text, "א");
+    assert_eq!(value.clusters().last().expect("right-to-left text").text, "م");
+}
+
+#[test]
 fn malformed_utf8_uses_replacement_without_losing_source_offsets() {
     let value = segment_utf8(&[0xc3, 0x28, b'a'], default_unicode_profile());
 
@@ -140,8 +170,12 @@ fn unicode_admission_rejects_oversized_payloads_before_decoding() {
 }
 
 #[test]
-fn native_segmentation_matches_the_unicode_17_grapheme_break_corpus() {
+fn native_segmentation_and_widths_match_the_unicode_17_grapheme_contract() {
     let corpus = include_str!("../../../spec/sytui/unicode/GraphemeBreakTest-17.0.0.txt");
+    let width_corpus = include_str!("../../../spec/sytui/unicode/GraphemeWidthTest-17.0.0.txt");
+    let width_rows = width_corpus.lines().filter(|line| !line.starts_with("#")).collect::<Vec<_>>();
+    assert_eq!(width_rows.len(), 766);
+    let profiles = [default_unicode_profile(), CJK_WIDE_UNICODE_PROFILE];
     let mut vector_count = 0;
     for line in corpus.lines() {
         let body = line.split('#').next().unwrap_or_default().trim();
@@ -163,18 +197,36 @@ fn native_segmentation_matches_the_unicode_17_grapheme_break_corpus() {
         }
 
         let mut source = String::new();
-        let mut expected = Vec::with_capacity(groups.len());
+        let mut expected_boundaries = Vec::with_capacity(groups.len());
         for group in groups {
             let start = source.len();
             source.push_str(&group);
-            expected.push((start, source.len()));
+            expected_boundaries.push((start, source.len()));
         }
-        let actual = segment_utf8(source.as_bytes(), default_unicode_profile())
-            .clusters()
-            .iter()
-            .map(|cluster| (cluster.source_start, cluster.source_end))
-            .collect::<Vec<_>>();
-        assert_eq!(actual, expected, "Unicode grapheme vector {vector_count}");
+        let (narrow_widths, wide_widths) =
+            width_rows[vector_count].split_once("|").expect("native width row profiles");
+        let parse_widths = |widths: &str| {
+            widths
+                .split(",")
+                .map(|width| width.parse::<usize>().expect("native grapheme width"))
+                .collect::<Vec<_>>()
+        };
+        let expected_widths = [parse_widths(narrow_widths), parse_widths(wide_widths)];
+        for (profile, profile_widths) in profiles.into_iter().zip(expected_widths) {
+            let actual = segment_utf8(source.as_bytes(), profile);
+            let actual_boundaries = actual
+                .clusters()
+                .iter()
+                .map(|cluster| (cluster.source_start, cluster.source_end))
+                .collect::<Vec<_>>();
+            assert_eq!(
+                actual_boundaries, expected_boundaries,
+                "Unicode grapheme vector {vector_count}"
+            );
+            let actual_widths =
+                actual.clusters().iter().map(|cluster| cluster.width).collect::<Vec<_>>();
+            assert_eq!(actual_widths, profile_widths, "Unicode widths vector {vector_count}");
+        }
         vector_count += 1;
     }
     assert_eq!(vector_count, 766);

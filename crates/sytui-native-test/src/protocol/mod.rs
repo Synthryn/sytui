@@ -317,7 +317,8 @@ mod tests {
     use super::*;
     use sytui_native_session::{
         NativeAnsiSpan, NativeFrameCell, NativeGeometryHitRegion, NativeGeometryPlacement,
-        NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget, NativeGeometryWitness,
+        NativeGeometryScroll, NativeGeometrySize, NativeGeometryTarget,
+        NativeGeometryVisibleChildAnchor, NativeGeometryWitness,
     };
     use sytui_protocol::{
         BoundedText, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch, NodeGeneration, NodeId,
@@ -364,6 +365,13 @@ mod tests {
         panic!("commit did not complete")
     }
 
+    fn empty_session_server() -> Server {
+        let identity = BuildIdentity::load().expect("test executable identity");
+        let mut server = Server::new(identity);
+        server.session = Some(NativeSession::new_headless_handle());
+        server
+    }
+
     fn interactive_server() -> Server {
         let session = SessionId::new(1).expect("session");
         let generation = NodeGeneration::new(1).expect("generation");
@@ -407,7 +415,7 @@ mod tests {
 
     #[test]
     fn readiness_probe_preflights_bounded_receipt_residency() {
-        let server = pending_server();
+        let server = empty_session_server();
         let mut probe = ReadinessProbe::default();
         assert!(probe.preflight_admit().is_ok());
         probe.enable(server.session_ref().expect("session")).expect("enable readiness probe");
@@ -422,7 +430,7 @@ mod tests {
 
     #[test]
     fn readiness_ack_rejects_a_range_above_the_bounded_page() {
-        let server = pending_server();
+        let server = empty_session_server();
         let mut probe = ReadinessProbe::default();
         probe.enable(server.session_ref().expect("session")).expect("enable readiness probe");
         for index in 0..=MAX_DRAIN {
@@ -694,7 +702,34 @@ mod tests {
             source_order: 0,
             backdrop: false,
             modal_scope: None,
+            visible_child_anchor: None,
         }
+    }
+
+    #[test]
+    fn native_geometry_json_preserves_visible_child_anchor_identity_and_offsets() {
+        let mut placement = witness_placement();
+        placement.visible_child_anchor = Some(NativeGeometryVisibleChildAnchor {
+            child: NativeGeometryTarget {
+                node: String::from("42"),
+                generation: String::from("5"),
+                native_node: String::from("9"),
+            },
+            intra_child_row: 3,
+            viewport_row: 7,
+        });
+
+        let value = placement_json(&placement);
+        assert_eq!(
+            value["visibleChildAnchor"],
+            json!({
+                "child": { "node": "42", "generation": "5", "nativeNode": "9" },
+                "intraChildRow": 3,
+                "viewportRow": 7,
+            })
+        );
+        placement.visible_child_anchor = None;
+        assert_eq!(placement_json(&placement)["visibleChildAnchor"], Value::Null);
     }
 
     fn witness_hit_region() -> NativeGeometryHitRegion {

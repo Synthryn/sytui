@@ -16,7 +16,8 @@ import {
   withRole,
 } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
-import { Button, Text } from "./controls.ts";
+import { Text } from "./controls.ts";
+import { pointerButton } from "./pointer-button.ts";
 import { boundedCell } from "./resizable-region-validation.ts";
 import type {
   ResizableRegionAxis,
@@ -110,39 +111,6 @@ export function resizePointerAffordances(
   return Object.freeze(
     actions.map(([commandId, label, glyph]) => pointerButton(commandId, label, glyph, disabled)),
   );
-}
-
-function pointerButton(
-  commandId: string,
-  label: string,
-  glyph: string,
-  disabled: boolean,
-): UIElement {
-  return Button({
-    label,
-    commandId,
-    disabled,
-    style: {
-      layout: {
-        direction: "row",
-        width: cells(1),
-        height: cells(1),
-        padding: 0,
-        overflow: "clip",
-      },
-      interaction: { focusable: false },
-    },
-    bindings: [
-      createActionBinding({
-        commandId,
-        title: label,
-        disabled,
-        keyboardRoutes: Object.freeze([]),
-        pointerRoutes: Object.freeze([{ gesture: "activate", button: "primary" }]),
-      }),
-    ],
-    children: Text({ text: glyph, tone: "muted", selectable: false }),
-  });
 }
 
 function TextMarker(text: string): UIElement {

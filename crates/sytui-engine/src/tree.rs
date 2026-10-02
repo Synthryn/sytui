@@ -25,17 +25,42 @@ use crate::{
     GraphicsFramePlanError, HandleArena, HitRegion, HitTestIndex, HitTestResult,
     IntrinsicMeasurementCache, IntrinsicMeasurementLimits, IntrinsicMeasurementStats,
     InvalidationRevision, InvalidationState, LayoutAdapter, LayoutCache, LayoutError, LayoutLimits,
-    LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport, LayoutWorkStats, MAX_HIT_REGIONS,
-    NodeKind, NodeSnapshot, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
+    LayoutOverlay, LayoutRequest, LayoutResult, LayoutScrollIntent, LayoutViewport,
+    LayoutVisibleChildAnchor, LayoutWorkStats, MAX_HIT_REGIONS, NodeKind, NodeSnapshot,
+    NodeSnapshotRef, PixelGeometry, RasterPromotionProfile, RelationshipNode, RenderCache,
     RenderCacheKey, RenderCacheStats, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
     StyleDynamicClassCompiler, StyleLocalStateKey, StyleLocalVariantContext, StyleProgram,
     StyleProgramId, StyleRelationshipKind, StyleRelationshipPredicate, StyleTheme,
 };
 
 /// Opaque retained engine state.
-#[derive(Clone, Debug, Default)]
+#[derive(Debug, Default)]
 pub struct Engine {
     state: EngineState,
+}
+
+#[cfg(test)]
+std::thread_local! {
+    static ENGINE_STATE_CLONE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };
+}
+
+impl Clone for Engine {
+    fn clone(&self) -> Self {
+        #[cfg(test)]
+        record_engine_state_clone_for_test();
+
+        Self { state: self.state.clone() }
+    }
+}
+
+#[cfg(test)]
+pub(crate) fn record_engine_state_clone_for_test() {
+    ENGINE_STATE_CLONE_COUNT.with(|count| count.set(count.get().saturating_add(1)));
+}
+
+#[cfg(test)]
+pub(crate) fn engine_state_clone_count_for_test() -> usize {
+    ENGINE_STATE_CLONE_COUNT.with(std::cell::Cell::get)
 }
 
 #[derive(Clone, Debug)]
@@ -49,6 +74,7 @@ pub(crate) struct EngineState {
     hit_test: HitTestIndex,
     intrinsic_measurements: IntrinsicMeasurementCache,
     layout_cache: LayoutCache,
+    pending_scroll_intents: BTreeSet<LayoutScrollIntent>,
     layout_revision: InvalidationRevision,
     render_cache: RenderCache,
     last_composite: Option<crate::CompositeFrame>,

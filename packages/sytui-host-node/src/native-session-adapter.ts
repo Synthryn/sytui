@@ -7,6 +7,8 @@ import type {
   NativeInputDrain,
   NativeInputDeadlineMetadata,
   NativeInputFeedAcknowledgement,
+  NativeMouseModeLeaseRequest,
+  NativeMouseModeRestoreStatus,
   NativeResizeAcknowledgement,
   NativeHitTestReceipt,
   NativeSemanticEvent,
@@ -31,6 +33,7 @@ import {
   nativeHitTestReceipt,
 } from "./native-input.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
+import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-adapter.ts";
 import {
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
@@ -50,6 +53,9 @@ import type {
   NativeSessionValue,
 } from "./native-session-types.ts";
 import { nativeResizeAcknowledgement, nativeSemanticEvents } from "./native-session-witness.ts";
+import { nativeCellOpacityCall, nativeOutputCommitCall } from "./native-cell-opacity-error.ts";
+import { cloneNativeCommitContext } from "./native-recovery-snapshot.ts";
+import { nativeTerminalObservation } from "./native-terminal-observation-adapter.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 
@@ -165,54 +171,65 @@ function nativeRevision(
   return value;
 }
 
+function nativeOptionalContextCommit(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "commitWithContext"> {
+  const commitWithContext = value.commit_with_context ?? value.commitWithContext;
+  if (!isFunction(commitWithContext)) return {};
+  return {
+    commitWithContext: guardedNativeMethod<
+      [Uint8Array, NativeCommitContext],
+      NativeCommitAcknowledgement
+    >(receiverGuard, (bytes, context) => {
+      const snapshot = cloneNativeCommitContext(context);
+      return nativeCommitAcknowledgement(
+        nativeOutputCommitCall(() =>
+          commitWithContext.call(
+            value,
+            bytes,
+            snapshot.sessionGeneration,
+            snapshot.sceneRevision,
+            snapshot.rootEpoch,
+            snapshot.columns,
+            snapshot.rows,
+            snapshot.targetBindings,
+            snapshot.frame,
+            snapshot.overlays,
+            snapshot.colorDepth,
+            snapshot.noColor,
+            snapshot.profile,
+            snapshot.unicodeProfile,
+            snapshot.capabilitySnapshot,
+            snapshot.styleStates,
+            snapshot.selection,
+            snapshot.reducedMotion,
+            snapshot.modes,
+            snapshot.fullFrame,
+            snapshot.recoveryOfTransaction,
+          ),
+        ),
+        artifactPath,
+        invalidArtifact,
+      );
+    }),
+  };
+}
+
 function nativeOptionalInputMethods(
   value: NativeSessionValue,
   artifactPath: string,
   receiverGuard: NativeSessionReceiverGuard,
   invalidArtifact: NativeArtifactFailure,
 ): NativeOptionalSessionMethods {
-  const commitWithContext = value.commit_with_context ?? value.commitWithContext;
   const drainInputEventsWithProvenance =
     value.drain_input_events_with_provenance ?? value.drainInputEventsWithProvenance;
   const feedInputWithAdmission = value.feed_input_with_admission ?? value.feedInputWithAdmission;
   const { eof, signal, composition } = value;
   return {
-    ...(isFunction(commitWithContext)
-      ? {
-          commitWithContext: guardedNativeMethod<
-            [Uint8Array, NativeCommitContext],
-            NativeCommitAcknowledgement
-          >(receiverGuard, (bytes, context) =>
-            nativeCommitAcknowledgement(
-              commitWithContext.call(
-                value,
-                bytes,
-                context.sessionGeneration,
-                context.sceneRevision,
-                context.rootEpoch,
-                context.columns,
-                context.rows,
-                context.targetBindings,
-                context.frame,
-                context.overlays,
-                context.colorDepth,
-                context.noColor,
-                context.profile,
-                context.unicodeProfile,
-                context.capabilitySnapshot,
-                context.styleStates,
-                context.selection,
-                context.reducedMotion,
-                context.modes,
-                context.fullFrame,
-                context.recoveryOfTransaction,
-              ),
-              artifactPath,
-              invalidArtifact,
-            ),
-          ),
-        }
-      : {}),
+    ...nativeOptionalContextCommit(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(drainInputEventsWithProvenance)
       ? {
           drainInputEventsWithProvenance: guardedNativeMethod<[number], NativeInputDrain>(
@@ -464,6 +481,8 @@ export function nativeOptionalSessionMethods(
   const terminalObservation = value.terminal_observation ?? value.terminalObservation;
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
+  const setMouseModeLease = value.set_mouse_mode_lease ?? value.setMouseModeLease;
+  const mouseModeRestoreStatus = value.mouse_mode_restore_status ?? value.mouseModeRestoreStatus;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...nativeOptionalOutputRecoveryTransaction(value, artifactPath, invalidArtifact, receiverGuard),
@@ -492,6 +511,32 @@ export function nativeOptionalSessionMethods(
         }
       : {}),
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
+    ...(isFunction(setMouseModeLease)
+      ? {
+          setMouseModeLease: guardedNativeMethod<[NativeMouseModeLeaseRequest], Promise<void>>(
+            receiverGuard,
+            (request) =>
+              nativeMouseModeLeasePromise(
+                setMouseModeLease.call(value, request.operation),
+                artifactPath,
+                invalidArtifact,
+              ),
+          ),
+        }
+      : {}),
+    ...(isFunction(mouseModeRestoreStatus)
+      ? {
+          mouseModeRestoreStatus: guardedNativeMethod<[], NativeMouseModeRestoreStatus>(
+            receiverGuard,
+            () =>
+              nativeMouseModeRestoreStatus(
+                mouseModeRestoreStatus.call(value),
+                artifactPath,
+                invalidArtifact,
+              ),
+          ),
+        }
+      : {}),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(
       lastAppliedCommit,
@@ -513,6 +558,7 @@ export function nativeOptionalSessionMethods(
           ),
         }
       : {}),
+    ...nativeVectorGraphicsEvidenceMethods(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(snapshot)
       ? {
           snapshot: guardedNativeMethod<[], NativeAuthoritySnapshot | null>(receiverGuard, () =>
@@ -524,49 +570,34 @@ export function nativeOptionalSessionMethods(
   };
 }
 
-function nativeTerminalObservation(
+function nativeMouseModeRestoreStatus(
   value: unknown,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
-): NativeTerminalObservation | null {
-  if (value === null) return null;
-  if (!isRecord(value)) {
-    throw invalidArtifact("the artifact returned an invalid terminal observation", artifactPath);
-  }
-  const route = value.route;
-  const columns = value.columns;
-  const rows = value.rows;
-  const colorDepth = value.colorDepth;
-  const inputIsTerminal = value.inputIsTerminal;
-  const outputIsTerminal = value.outputIsTerminal;
-  const headless = value.headless;
-  if (
-    typeof route !== "string" ||
-    route.length === 0 ||
-    !isSafeCount(columns) ||
-    !isSafeCount(rows) ||
-    (colorDepth !== null &&
-      colorDepth !== "monochrome" &&
-      colorDepth !== "ansi16" &&
-      colorDepth !== "ansi256" &&
-      colorDepth !== "truecolor") ||
-    typeof inputIsTerminal !== "boolean" ||
-    typeof outputIsTerminal !== "boolean" ||
-    typeof headless !== "boolean"
-  ) {
+): NativeMouseModeRestoreStatus {
+  if (value === "ConfirmedRestored" || value === "Unknown") return value;
+  throw invalidArtifact("the artifact returned an invalid mouse mode restore status", artifactPath);
+}
+
+function nativeMouseModeLeasePromise(
+  value: unknown,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+): Promise<void> {
+  if (!(value instanceof Promise)) {
     throw invalidArtifact(
-      "the artifact returned malformed terminal observation fields",
+      "the artifact returned a non-promise mouse mode lease completion",
       artifactPath,
     );
   }
-  return Object.freeze({
-    route,
-    columns,
-    rows,
-    colorDepth,
-    inputIsTerminal,
-    outputIsTerminal,
-    headless,
+  return value.then((completion: unknown) => {
+    if (completion !== undefined) {
+      throw invalidArtifact(
+        "the artifact returned an invalid mouse mode lease completion",
+        artifactPath,
+      );
+    }
+    return undefined;
   });
 }
 
@@ -615,7 +646,8 @@ function nativeOptionalAppliedCommit(
   return {
     lastAppliedCommit(this: unknown): NativeAppliedCommit | null {
       receiverGuard(this);
-      return nativeAppliedCommit(value.call(session), artifactPath, invalidArtifact);
+      const result = nativeCellOpacityCall(() => value.call(session));
+      return nativeAppliedCommit(result, artifactPath, invalidArtifact);
     },
   };
 }
@@ -677,12 +709,20 @@ export function nativeRequiredSessionMethods(
       return result;
     }),
     commit: guardedNativeMethod<[Uint8Array], NativeCommitAcknowledgement>(receiverGuard, (bytes) =>
-      nativeCommitAcknowledgement(commit.call(value, bytes), artifactPath, invalidArtifact),
+      nativeCommitAcknowledgement(
+        nativeOutputCommitCall(() => commit.call(value, bytes)),
+        artifactPath,
+        invalidArtifact,
+      ),
     ),
     drainEvents: guardedNativeMethod<[number], readonly NativeSemanticEvent[]>(
       receiverGuard,
       (maximum) =>
-        nativeSemanticEvents(drainEvents.call(value, maximum), artifactPath, invalidArtifact),
+        nativeSemanticEvents(
+          nativeOutputCommitCall(() => drainEvents.call(value, maximum)),
+          artifactPath,
+          invalidArtifact,
+        ),
     ),
     pendingEvents: guardedNativeMethod<[], number>(receiverGuard, () =>
       nativeCount(pendingEvents.call(value), "pending event count", artifactPath, invalidArtifact),

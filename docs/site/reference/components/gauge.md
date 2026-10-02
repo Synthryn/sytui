@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Gauge component.
+Show where a value sits within a bounded range, with optional thresholds and a readable summary.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,22 +15,26 @@ Gauge component.
 
 ## Props
 
-- `value`
-- `min`
-- `max`
-- `range`
-- `label`
-- `description`
-- `orientation`
-- `columns`
-- `width`
-- `showValue`
-- `tone`
-- `thresholds`
-- `threshold`
-- `noColor`
-- `reducedMotion`
-- `noMotion`
+| Prop            | Type                                                                                        | Required | Default          |
+| --------------- | ------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `value`         | `number &#124; readonly [number, number]`                                                   | No       | `Not documented` |
+| `range`         | `readonly [number, number]`                                                                 | No       | `Not documented` |
+| `min`           | `number`                                                                                    | No       | `0`              |
+| `max`           | `number`                                                                                    | No       | `100`            |
+| `label`         | `string`                                                                                    | No       | `"gauge"`        |
+| `description`   | `string`                                                                                    | No       | `Not documented` |
+| `orientation`   | `"horizontal" &#124; "vertical"`                                                            | No       | `"horizontal"`   |
+| `columns`       | `number`                                                                                    | No       | `Not documented` |
+| `width`         | `number`                                                                                    | No       | `24`             |
+| `showValue`     | `boolean`                                                                                   | No       | `true`           |
+| `tone`          | `"accent" &#124; "danger" &#124; "default" &#124; "info" &#124; "success" &#124; "warning"` | No       | `"default"`      |
+| `thresholds`    | `Readonly<Record<string, number>> &#124; readonly GaugeThresholdInput[]`                    | No       | `Not documented` |
+| `threshold`     | `number`                                                                                    | No       | `Not documented` |
+| `noColor`       | `boolean`                                                                                   | No       | `false`          |
+| `reducedMotion` | `boolean`                                                                                   | No       | `false`          |
+| `noMotion`      | `boolean`                                                                                   | No       | `false`          |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -69,10 +73,4 @@ Gauge component.
 
 ```tsx
 <Gauge />
-```
-
-Props:
-
-```json
-{}
 ```

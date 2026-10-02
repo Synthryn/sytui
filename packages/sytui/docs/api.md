@@ -290,7 +290,9 @@ path, use the network, or install process handlers.
   `createSytuiExtensionAdapter` with an execution gate. The adapter
   refuses malformed manifests, incompatible extension API ranges, unavailable
   required capabilities, and invalid host policy before worker startup. It
-  requires a fail-closed OS/process boundary and Node permission checks on a
+  accepts dispatch requests as canonical JSON text and rejects oversized
+  frames before queueing or parsing them. It requires a fail-closed OS/process
+  boundary and Node permission checks on a
   supported POSIX runtime; unsupported platforms and runtimes are refused
   before artifact evaluation. Artifact code has no Node built-in imports or
   filesystem, network, child-process, process, or environment authority. That
@@ -618,6 +620,33 @@ declared theme token or token alias. Supported variant prefixes are `focus:`,
 `mouse:` and `reduced-motion:` for host capability; and `@name:` for a named
 style condition. Prefixes can be composed, for example
 `focus-within:ansi256:border-brand`.
+
+Active opacity below 100% requires an output route that composites PaintIR.
+ANSI cell output fails closed before publication with
+`SYTUI_STYLE_UNSUPPORTED_PROPERTY`: the terminal owns its default background
+and may not reveal it, so alpha cannot be preblended safely. Use
+`opacity-100` for ANSI output or choose a PaintIR compositor; this is not a
+promise of browser CSS compositing. A typed `style.paint.opacity` override
+applies after `className`.
+
+```tsx
+/** @jsxImportSource sytui */
+
+import { Panel } from "sytui/ui";
+
+export function OpacityExamples() {
+  return (
+    <>
+      <Panel className="opacity-50" label="PaintIR alpha" />
+      <Panel
+        className="opacity-50"
+        style={{ paint: { opacity: 1 } }}
+        label="ANSI-safe typed override"
+      />
+    </>
+  );
+}
+```
 
 Direct literal class names intentionally cover one or two utility bodies and a
 small set of three-body forms. Use `cx` for longer or dynamically assembled

@@ -3,17 +3,24 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
+  copyFileSync,
+  closeSync,
+  constants,
+  fstatSync,
   existsSync,
+  lstatSync,
   mkdtempSync,
   mkdirSync,
+  openSync,
   readFileSync,
   readdirSync,
   realpathSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
-import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { basename, delimiter, dirname, isAbsolute, join, relative, resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   assertPackedExportTargets,
@@ -45,6 +52,10 @@ const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const PACKAGE_ROOT = resolve(import.meta.dirname, "..");
 const PACKAGES_ROOT = resolve(PACKAGE_ROOT, "..");
 const REPOSITORY_ROOT = resolve(PACKAGES_ROOT, "..");
+const EXTENSION_HOST_RUNTIME_CLEANUP_SCRIPT = resolve(
+  PACKAGES_ROOT,
+  "sytui-extension-host/test/private-runtime-test-cleanup.py",
+);
 const TYPESCRIPT_CLI = resolve(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const LEGAL_ASSETS = Object.freeze([
   Object.freeze({
@@ -247,6 +258,20 @@ function canonicalAssetPath(name, asset) {
     : asset.canonicalPath;
 }
 
+export function assertPackedLegalAssets(name, tarball, environment) {
+  for (const asset of LEGAL_ASSETS) {
+    const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {
+      cwd: REPOSITORY_ROOT,
+      env: environment,
+      label: `reading packed ${asset.path} for ${name}`,
+    });
+    const canonical = readFileSync(canonicalAssetPath(name, asset), "utf8");
+    if (packed !== canonical) {
+      throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
+    }
+  }
+}
+
 export function assertPackedArchive(
   name,
   sourceManifest,
@@ -305,17 +330,7 @@ export function assertPackedArchive(
   const manifest = packedMetadata(tarball, name, environment);
   assertPackedEntryMetadata(name, sourceManifest, manifest);
   assertPackedExportTargets(name, manifest, files);
-  for (const asset of LEGAL_ASSETS) {
-    const packed = runCommand(TAR_COMMAND, ["-xOf", tarball, `package/${asset.path}`], {
-      cwd: REPOSITORY_ROOT,
-      env: environment,
-      label: `reading packed ${asset.path} for ${name}`,
-    });
-    const canonical = readFileSync(canonicalAssetPath(name, asset), "utf8");
-    if (packed !== canonical) {
-      throw new Error(`packed ${name} ${asset.path} differs from canonical attribution`);
-    }
-  }
+  assertPackedLegalAssets(name, tarball, environment);
   if (name === "@sytui/host-node") {
     assertPackedNativeProvenance(tarball, environment, { requireAggregate });
   }
@@ -392,8 +407,21 @@ function takeoverContractCheckFor(target) {
   return "";
 }
 
+function mediaGuideTypeExample() {
+  const guide = readFileSync(
+    join(REPOSITORY_ROOT, "docs/site/guides/opentui-migration.md"),
+    "utf8",
+  );
+  const recipe = guide.match(
+    /^### Host-owned Media handoff\r?\n[\s\S]*?```ts\r?\n([\s\S]*?)\r?\n```/mu,
+  )?.[1];
+  if (recipe === undefined) throw new Error("OpenTUI guide has no typed Media handoff recipe");
+  return recipe;
+}
+
 function packedTypeExample(name) {
   if (name === "sytui") {
+    const mediaRecipe = mediaGuideTypeExample();
     return `
 import {
   createApp,
@@ -439,6 +467,7 @@ const starter = generateSytuiStarter;
 void app;
 void binding;
 void starter;
+${mediaRecipe}
 `;
   }
   if (name === "@sytui/controllers") {
@@ -522,6 +551,7 @@ function writeConsumerRuntimeVerification(directory, target) {
       ? `
 const facade = await import(packageNames[0]);
 const { jsx, jsxs } = await import([packageNames[0], "jsx-runtime"].join("/"));
+const { UI_THEME_PRESETS } = await import([packageNames[0], "ui"].join("/"));
 const theme = facade.defineTheme({
   id: "packed-facade-theme",
   mode: "dark",
@@ -548,6 +578,65 @@ const stateContext = {
   previousFrame: null,
   reason: "initial",
 };
+const presetTheme = facade.defineTheme({
+  ...UI_THEME_PRESETS.dark,
+  id: "packed-preset-theme",
+  tokens: { ...UI_THEME_PRESETS.dark.tokens, brand: "magenta" },
+});
+const presetRoot = facade.createSytuiRenderRoot({ theme: presetTheme });
+for (const columns of [20, 120]) {
+  const output = presetRoot(jsx("text", { className: "fg-accent", text: "ready" }), {
+    ...stateContext,
+    interaction: { ...stateContext.interaction, viewport: { columns, rows: 4 } },
+  });
+  assert.equal(output.nativeOnly, true);
+  assert.ok(
+    output.scene?.nodes.some(
+      (node) => node.kind === "Text" && node.style.paint.foreground === "magenta",
+    ),
+  );
+}
+const incompleteTheme = facade.defineTheme({
+  id: "packed-incomplete-theme",
+  mode: "dark",
+  colorDepth: "ansi16",
+  tokens: {
+    surface: "black",
+    text: "white",
+    accent: "cyan",
+    "custom-role": "untrusted-theme-value",
+  },
+  glyphs: {},
+});
+assert.throws(
+  () =>
+    facade.createSytuiRenderRoot({ theme: incompleteTheme })(
+      jsx("text", { text: "theme probe" }),
+      stateContext,
+    ),
+  (error) => {
+    assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
+    assert.equal(
+      error.message,
+      "theme is missing required semantic tokens: canvas, raised, muted, heading, focus, selection, border, success, warning, danger",
+    );
+    assert.equal(error.remedy, "start from a built-in UI theme preset and override its token values");
+    assert.equal(error.redacted, true);
+    assert.equal(JSON.stringify(error).includes("untrusted-theme-value"), false);
+    return true;
+  },
+);
+const invalidThemePath = "/private/custom-theme.json";
+const invalidTheme = facade.defineTheme({ ...presetTheme, id: invalidThemePath });
+assert.throws(
+  () =>
+    facade.createSytuiRenderRoot({ theme: invalidTheme })(jsx("text", { text: "path probe" }), stateContext),
+  (error) => {
+    assert.equal(error.code, "SYTUI_APP_RENDER_FAILURE");
+    assert.equal(JSON.stringify(error).includes(invalidThemePath), false);
+    return true;
+  },
+);
 const initialStateElement = jsxs("view", {
   id: 10n,
   className: "bg-surface focus-within:bg-focus",
@@ -725,12 +814,60 @@ function writeConsumer(
   directory,
   tarballs,
   target,
-  { allPackages = false, devDependencies = {} } = {},
+  { allPackages = false, devDependencies = {}, extraPackages = [] } = {},
 ) {
-  const directNames = allPackages ? [...tarballs.keys()] : [target.manifest.name];
+  const directNames = allPackages
+    ? [...tarballs.keys()]
+    : [...new Set([target.manifest.name, ...extraPackages])];
   writeConsumerPackageManifest(directory, directNames, tarballs, { devDependencies });
   writeConsumerRuntimeVerification(directory, target);
   writeConsumerTypeVerification(directory, target);
+}
+
+function copyAppFrameOcclusionPtyTest(consumerDirectory) {
+  const files = [
+    [
+      join(PACKAGE_ROOT, "test/app-frame-occlusion-pty.test.mjs"),
+      join(consumerDirectory, "packages/sytui/test/app-frame-occlusion-pty.test.mjs"),
+    ],
+    [
+      join(PACKAGE_ROOT, "test/app-frame-occlusion-pty-child.mjs"),
+      join(consumerDirectory, "packages/sytui/test/app-frame-occlusion-pty-child.mjs"),
+    ],
+    [
+      join(PACKAGE_ROOT, "test/fixtures/app-frame-occlusion.ts"),
+      join(consumerDirectory, "packages/sytui/test/fixtures/app-frame-occlusion.ts"),
+    ],
+    [
+      join(REPOSITORY_ROOT, "examples/sytui-showcase/test/terminal-model.mjs"),
+      join(consumerDirectory, "examples/sytui-showcase/test/terminal-model.mjs"),
+    ],
+    [
+      join(REPOSITORY_ROOT, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"),
+      join(consumerDirectory, "examples/sytui-pty-smoke/test/node-pty-test-helper.mjs"),
+    ],
+    [
+      join(REPOSITORY_ROOT, "scripts/release-package-contract.mjs"),
+      join(consumerDirectory, "scripts/release-package-contract.mjs"),
+    ],
+  ];
+  for (const [source, destination] of files) {
+    mkdirSync(dirname(destination), { recursive: true });
+    copyFileSync(source, destination);
+  }
+}
+
+function appFrameOcclusionPtyEnvironment(environment) {
+  try {
+    const nodePtyEntry = createRequire(import.meta.url).resolve("node-pty");
+    const nodeModules = dirname(dirname(dirname(nodePtyEntry)));
+    return {
+      ...environment,
+      NODE_PATH: [nodeModules, environment.NODE_PATH].filter(Boolean).join(delimiter),
+    };
+  } catch {
+    return environment;
+  }
 }
 
 function runTypeConsumer(directory, environment, name) {
@@ -774,7 +911,15 @@ export function runPackCheck(
     (entry) => resolve(entry.directory) === targetDirectory,
   );
   if (target === undefined) throw new Error(`not an R1 SyTUI package: ${targetDirectory}`);
-  const buildOrder = packageClosure(target, entries);
+  const packedConsumerTestPackages =
+    target.manifest.name === "sytui" ? ["@sytui/testing", "@sytui/ui"] : [];
+  const buildOrderSet = new Set(packageClosure(target, entries));
+  for (const name of packedConsumerTestPackages) {
+    const testPackage = entries.get(name);
+    if (testPackage === undefined) throw new Error(`missing packed test package: ${name}`);
+    for (const dependency of packageClosure(testPackage, entries)) buildOrderSet.add(dependency);
+  }
+  const buildOrder = [...buildOrderSet];
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-"));
   const cacheDirectory = join(temporaryDirectory, "npm-cache");
   const packsDirectory = join(temporaryDirectory, "packs");
@@ -811,7 +956,13 @@ export function runPackCheck(
       ? undefined
       : packagedClosureArchives(packagedClosureDirectory, buildOrder);
   let registryServer;
+  let extensionHostRuntimeRoot;
+  let extensionHostRuntimeRootSetupStarted = false;
   try {
+    if (target.manifest.name === "@sytui/extension-host" || target.manifest.name === "sytui") {
+      extensionHostRuntimeRootSetupStarted = true;
+      extensionHostRuntimeRoot = createExtensionHostRuntimeRoot(temporaryDirectory);
+    }
     for (const name of buildOrder) {
       const entry = entries.get(name);
       if (entry === undefined) throw new Error(`missing package metadata for ${name}`);
@@ -826,7 +977,14 @@ export function runPackCheck(
       tarballs.set(name, tarball);
       packedManifests.set(name, packedMetadata(tarball, name, environment));
     }
-    let installEnvironment = environment;
+    const extensionHostRuntimeEnvironment =
+      extensionHostRuntimeRoot === undefined
+        ? {}
+        : {
+            NODE_ENV: "test",
+            SYTUI_TEST_PRIVATE_RUNTIME_ROOT: extensionHostRuntimeRoot.path,
+          };
+    let installEnvironment = { ...environment, ...extensionHostRuntimeEnvironment };
     let installArgs = [
       "install",
       "--ignore-scripts",
@@ -839,6 +997,7 @@ export function runPackCheck(
       installArgs = ["install", "--offline", ...installArgs.slice(1)];
       installEnvironment = {
         ...environment,
+        ...extensionHostRuntimeEnvironment,
         npm_config_offline: "true",
         npm_config_registry: "http://127.0.0.1:9/",
       };
@@ -869,12 +1028,14 @@ export function runPackCheck(
       registryServer = launchLocalRegistry(registry);
       installEnvironment = {
         ...environment,
+        ...extensionHostRuntimeEnvironment,
         npm_config_offline: "false",
         npm_config_registry: registryServer.url,
       };
       installArgs = [...installArgs, `--registry=${registryServer.url}`];
       writeConsumer(consumerDirectory, tarballs, target, {
         devDependencies: consumerDevDependencies,
+        extraPackages: packedConsumerTestPackages,
       });
     }
     runCommand(npm.command, [...npm.args, ...installArgs], {
@@ -902,10 +1063,124 @@ export function runPackCheck(
       label: `running ${target.manifest.name} consumer`,
     });
     process.stdout.write(output);
+    if (target.manifest.name === "sytui") {
+      copyAppFrameOcclusionPtyTest(consumerDirectory);
+      const ptyOutput = runCommand(
+        process.execPath,
+        ["--test", "--test-concurrency=1", "test/app-frame-occlusion-pty.test.mjs"],
+        {
+          cwd: join(consumerDirectory, "packages/sytui"),
+          env: appFrameOcclusionPtyEnvironment(consumerEnvironment),
+          label: "running packed AppShell occlusion PTY tests",
+        },
+      );
+      process.stdout.write(ptyOutput);
+    }
     runTypeConsumer(consumerDirectory, consumerEnvironment, target.manifest.name);
   } finally {
     registryServer?.stop();
-    rmSync(temporaryDirectory, { recursive: true, force: true });
+    if (extensionHostRuntimeRoot !== undefined) {
+      removeExtensionHostRuntimeRoot(extensionHostRuntimeRoot);
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    } else if (!extensionHostRuntimeRootSetupStarted) {
+      rmSync(temporaryDirectory, { recursive: true, force: true });
+    }
+  }
+}
+
+function createExtensionHostRuntimeRoot(temporaryDirectory) {
+  if (typeof constants.O_DIRECTORY !== "number" || typeof constants.O_NOFOLLOW !== "number") {
+    throw new Error("packed extension-host runtime fixture requires directory-safe descriptors");
+  }
+  const parentPath = realpathSync(temporaryDirectory);
+  const path = mkdtempSync(join(parentPath, "sytui-extension-host-runtime-"));
+  const flags = constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW;
+  let parentDescriptor;
+  let rootDescriptor;
+  try {
+    parentDescriptor = openSync(parentPath, flags);
+    rootDescriptor = openSync(path, flags);
+    const parent = fstatSync(parentDescriptor);
+    const root = fstatSync(rootDescriptor);
+    const entry = lstatSync(path);
+    if (
+      !parent.isDirectory() ||
+      (process.getuid !== undefined && parent.uid !== process.getuid()) ||
+      (parent.mode & 0o7777) !== 0o700 ||
+      !root.isDirectory() ||
+      entry.isSymbolicLink() ||
+      (process.getuid !== undefined && root.uid !== process.getuid()) ||
+      (root.mode & 0o7777) !== 0o700 ||
+      root.dev !== entry.dev ||
+      root.ino !== entry.ino
+    ) {
+      throw new Error("packed extension-host runtime fixture identity changed during setup");
+    }
+    return {
+      path,
+      name: basename(path),
+      parentPath,
+      parentDevice: parent.dev,
+      parentInode: parent.ino,
+      device: root.dev,
+      inode: root.ino,
+      parentDescriptor,
+      rootDescriptor,
+    };
+  } catch (cause) {
+    if (rootDescriptor !== undefined) closeSync(rootDescriptor);
+    if (parentDescriptor !== undefined) closeSync(parentDescriptor);
+    throw cause;
+  }
+}
+
+function removeExtensionHostRuntimeRoot(root) {
+  try {
+    const parent = fstatSync(root.parentDescriptor);
+    const parentEntry = lstatSync(root.parentPath);
+    if (
+      parent.dev !== root.parentDevice ||
+      parent.ino !== root.parentInode ||
+      parentEntry.isSymbolicLink() ||
+      parentEntry.dev !== root.parentDevice ||
+      parentEntry.ino !== root.parentInode
+    ) {
+      throw new Error("packed extension-host runtime fixture parent identity changed");
+    }
+    const result = spawnSync(
+      "python3",
+      [EXTENSION_HOST_RUNTIME_CLEANUP_SCRIPT, root.name, String(root.device), String(root.inode)],
+      {
+        encoding: "utf8",
+        env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+        stdio: ["ignore", "ignore", "pipe", root.parentDescriptor, root.rootDescriptor],
+      },
+    );
+    if (result.error !== undefined) throw result.error;
+    if (result.status !== 0) {
+      throw new Error(
+        `packed extension-host runtime fixture cleanup failed: ${result.stderr.trim() || String(result.status)}`,
+      );
+    }
+    const finalParent = fstatSync(root.parentDescriptor);
+    const finalParentEntry = lstatSync(root.parentPath);
+    if (
+      finalParent.dev !== root.parentDevice ||
+      finalParent.ino !== root.parentInode ||
+      finalParentEntry.isSymbolicLink() ||
+      finalParentEntry.dev !== root.parentDevice ||
+      finalParentEntry.ino !== root.parentInode
+    ) {
+      throw new Error(
+        "packed extension-host runtime fixture parent identity changed during cleanup",
+      );
+    }
+    if (existsSync(root.path)) {
+      throw new Error("packed extension-host runtime fixture left residue");
+    }
+  } finally {
+    closeSync(root.rootDescriptor);
+    closeSync(root.parentDescriptor);
   }
 }
 

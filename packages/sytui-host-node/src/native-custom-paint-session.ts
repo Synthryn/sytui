@@ -7,7 +7,7 @@ import {
 } from "./native-custom-paint-private.ts";
 import type { NativeSessionValue } from "./native-session-types.ts";
 import { nativeCommitAcknowledgement } from "./native-commit.ts";
-import { NativeLoaderError } from "./native.ts";
+import { NativeLoaderError } from "./native-loader-error.ts";
 
 type NativeArtifactFailure = (message: string, artifactPath: string) => Error;
 type NativeDisposedError = () => Error;

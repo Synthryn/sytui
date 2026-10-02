@@ -99,6 +99,7 @@ impl NativeTerminal {
         Some(plan)
     }
 
+    #[cfg(test)]
     pub(crate) fn write_committed_graphics_frame(
         &mut self,
         cell_bytes: &[u8],
@@ -106,9 +107,31 @@ impl NativeTerminal {
         maximum_writes: usize,
         cancel: &AtomicBool,
     ) -> Result<WriteReceipt, CommittedFrameError> {
+        self.write_committed_graphics_frame_checked(
+            cell_bytes,
+            graphics,
+            maximum_writes,
+            cancel,
+            false,
+        )
+    }
+
+    pub(crate) fn write_committed_graphics_frame_checked(
+        &mut self,
+        cell_bytes: &[u8],
+        graphics: Option<&sytui_engine::GraphicsFramePlan>,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+        cursor_requires_graphics_proof: bool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
         self.poll_runtime_kitty_replies().map_err(CommittedFrameError::Output)?;
         self.recover_graphics_cleanup(maximum_writes, cancel)
             .map_err(CommittedFrameError::Output)?;
+        if cursor_requires_graphics_proof && !self.has_current_physical_graphics_evidence() {
+            return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
+                "physical cursor proof changed before the frame write",
+            )));
+        }
         let maximum_output = self.maximum_output().map_err(CommittedFrameError::Preparation)?;
         let maximum_encoded_bytes = graphics
             .map_or(sytui_terminal::MAX_KITTY_ENCODED_BYTES, |graphics| {

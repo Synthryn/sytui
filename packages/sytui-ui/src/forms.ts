@@ -1,6 +1,7 @@
 import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import {
   createElement,
+  copyInputControllerMetadata,
   Text as NativeText,
   View as NativeView,
   type UIChild,
@@ -375,7 +376,8 @@ function enhanceControl(
 ): UIElement {
   const sourceSemantics = semanticsOf(child);
   const id = idOf(child) ?? suffixedId(ownerId, `control-${String(index)}`);
-  if (sourceSemantics === undefined && id === undefined) return applyPartStyle(child, part);
+  if (sourceSemantics === undefined && id === undefined)
+    return copyInputControllerMetadata(child, applyPartStyle(child, part));
   const semantics =
     sourceSemantics ??
     ({ role: "region", name: `control ${String(index + 1)}` } satisfies UISemantics);
@@ -404,8 +406,8 @@ function enhanceControl(
     child.key,
   );
   const styled = applyPartStyle(next, part);
-  if (!disabled) return styled;
-  return createElement(
+  if (!disabled) return copyInputControllerMetadata(child, styled);
+  const disabledControl = createElement(
     styled.kind,
     cleanProps({
       ...styled.props,
@@ -415,6 +417,7 @@ function enhanceControl(
     styled.children,
     styled.key,
   );
+  return copyInputControllerMetadata(child, disabledControl);
 }
 
 function messageIds(

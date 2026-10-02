@@ -12,7 +12,7 @@ use super::super::{
 use super::super::{NativeWorkerCompletionPhase, NativeWorkerCompletionRecorder};
 use super::output::{
     ansi_color_depth, effective_color_depth_with_fallback, frame_options,
-    pixel_geometry_from_trusted,
+    pixel_geometry_from_trusted, snapshot_cursor_for_current_route,
 };
 use super::validation::{native_hit_regions, topmost_modal_scope};
 
@@ -145,20 +145,23 @@ pub(in crate::session) fn style_route_kind(route: &str) -> Option<StyleRouteKind
     }
 }
 
-pub(in crate::session) fn apply_pending_commit(
-    candidate: &mut Engine,
-    pending: &PendingCommit,
-    terminal: &NativeTerminal,
-    previous_focused_node: Option<HostHandle>,
-    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
-) -> BindingResult<(
+pub(in crate::session) type AppliedPendingCommit = (
     NativeEvent,
     sytui_engine::CommittedFrame,
     NativeAuthoritySnapshot,
     NativeInputDispatcher,
     HitTestIndex,
     Option<HostHandle>,
-)> {
+    bool,
+);
+
+pub(in crate::session) fn apply_pending_commit(
+    candidate: &mut Engine,
+    pending: &PendingCommit,
+    terminal: &NativeTerminal,
+    previous_focused_node: Option<HostHandle>,
+    #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
+) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
     candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
@@ -185,8 +188,12 @@ pub(in crate::session) fn apply_pending_commit(
     .map_err(|error| {
         BindingError::invalid_input(format!("native layout assembly failed: {error}"))
     })?;
+    let scroll_anchors = candidate.visible_scroll_anchors(&layout).ok_or_else(|| {
+        BindingError::internal("native layout anchors do not match the committed geometry")
+    })?;
     let geometry = NativeInteractionGeometry::from_layout(
         &layout,
+        scroll_anchors,
         transaction,
         pending.context.session_generation,
         pending.context.scene_revision,
@@ -203,11 +210,18 @@ pub(in crate::session) fn apply_pending_commit(
         BindingError::invalid_input(format!("native hit geometry assembly failed: {error}"))
     })?;
     #[cfg(feature = "standalone")]
-    if let Some(trace) = completion.as_deref_mut() {
+    if let Some(trace) = completion {
         trace.finish(NativeWorkerCompletionPhase::StyleLayout);
         trace.start(NativeWorkerCompletionPhase::CompositionDamageOutput);
     }
     let options = frame_options(terminal, pending.viewport.columns, &pending.context)?;
+    let snapshot_cursor = snapshot_cursor_for_current_route(terminal, &pending.context);
+    let cursor_requires_graphics_proof = requires_graphics_cursor_proof(
+        options.ansi.capabilities.cursor,
+        terminal.capabilities().cursor,
+        terminal.has_current_physical_graphics_evidence(),
+        snapshot_cursor,
+    );
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
@@ -234,7 +248,15 @@ pub(in crate::session) fn apply_pending_commit(
     let observables = authority_snapshot(candidate, transaction, &pending.context, focused_node)?;
     let input_dispatcher =
         NativeInputDispatcher::from_engine(candidate, &pending.context.target_bindings)?;
-    Ok((event, frame, observables, input_dispatcher, candidate.hit_test_snapshot(), focused_node))
+    Ok((
+        event,
+        frame,
+        observables,
+        input_dispatcher,
+        candidate.hit_test_snapshot(),
+        focused_node,
+        cursor_requires_graphics_proof,
+    ))
 }
 
 pub(in crate::session) fn committed_focus(
@@ -291,4 +313,26 @@ pub(in crate::session) fn scene_handle(
     handles.into_iter().find(|handle| {
         handle.node().get() == identity.id && handle.generation().get() == identity.generation
     })
+}
+
+fn requires_graphics_cursor_proof(
+    cursor_enabled: bool,
+    terminal_cursor: bool,
+    physical_graphics: bool,
+    snapshot_cursor: Option<bool>,
+) -> bool {
+    cursor_enabled && !terminal_cursor && physical_graphics && snapshot_cursor != Some(true)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::requires_graphics_cursor_proof;
+
+    #[test]
+    fn explicit_cursor_snapshot_is_independent_of_graphics_proof() {
+        assert!(requires_graphics_cursor_proof(true, false, true, None));
+        assert!(!requires_graphics_cursor_proof(true, false, true, Some(true)));
+        assert!(!requires_graphics_cursor_proof(true, true, true, None));
+        assert!(!requires_graphics_cursor_proof(false, false, true, Some(true)));
+    }
 }

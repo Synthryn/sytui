@@ -32,6 +32,27 @@ int main(void) {
     uint8_t batch[256] = {};
     uint8_t frame[135] = {};
     uint32_t length = 0;
+    SytuiEventDrain invalid_events = {0};
+    SytuiOutput invalid_output = {0};
+    SytuiSnapshot invalid_snapshot = {0};
+
+    invalid_events.len = 1;
+    if (sytui_event_drain_release(&invalid_events, &error) != SYTUI_STATUS_INVALID_ARGUMENT) return 22;
+    if (invalid_events.events != NULL || invalid_events.len != 1) return 23;
+    invalid_events.len = 0;
+    if (sytui_event_drain_release(&invalid_events, &error) != SYTUI_STATUS_OK) return 24;
+
+    invalid_output.len = 1;
+    if (sytui_output_release(&invalid_output, &error) != SYTUI_STATUS_INVALID_ARGUMENT) return 25;
+    if (invalid_output.bytes != NULL || invalid_output.len != 1) return 26;
+    invalid_output.len = 0;
+    if (sytui_output_release(&invalid_output, &error) != SYTUI_STATUS_OK) return 27;
+
+    invalid_snapshot.len = 1;
+    if (sytui_snapshot_release(&invalid_snapshot, &error) != SYTUI_STATUS_INVALID_ARGUMENT) return 28;
+    if (invalid_snapshot.bytes != NULL || invalid_snapshot.len != 1) return 29;
+    invalid_snapshot.len = 0;
+    if (sytui_snapshot_release(&invalid_snapshot, &error) != SYTUI_STATUS_OK) return 30;
 
     if (sytui_abi_version(&version, &error) != SYTUI_STATUS_OK) return 1;
     if (version.major != SYTUI_C_ABI_MAJOR) return 2;

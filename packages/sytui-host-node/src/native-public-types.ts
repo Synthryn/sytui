@@ -31,7 +31,7 @@ export interface NativeCommitAcknowledgement {
 }
 
 export type NativeColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
-/** Immutable terminal facts captured by the native terminal owner. */
+/** Native terminal facts and the generations that identify the same sample. */
 export interface NativeTerminalObservation {
   readonly route: string;
   readonly columns: number;
@@ -40,7 +40,22 @@ export interface NativeTerminalObservation {
   readonly inputIsTerminal: boolean;
   readonly outputIsTerminal: boolean;
   readonly headless: boolean;
+  readonly hostRoute: string | null;
+  readonly hostRouteGeneration: string | null;
+  readonly hostRouteEpoch: string | null;
+  readonly nativeSessionGeneration: string;
+  readonly nativeRouteGeneration: string;
+  readonly resizeGeneration: string;
 }
+
+/** Change the mouse lease; native admission captures the current input generation. */
+export interface NativeMouseModeLeaseRequest {
+  readonly operation: "acquire" | "release";
+}
+
+/** Native evidence that mouse reporting was restored; `Unknown` needs a caller-owned remedy. */
+export type NativeMouseModeRestoreStatus = "ConfirmedRestored" | "Unknown";
+
 export type NativeOutputProfileKind = "plain" | "ansi" | "terminfo";
 export type NativeOutputProfile =
   | Readonly<{ readonly kind: "plain" }>
@@ -283,6 +298,8 @@ export interface NativeHitTestReceipt {
 export interface NativeInputRecord {
   readonly sequence: string;
   readonly routeGeneration: string;
+  /** Native parser sequence-start byte offset; null when the event has no stream offset. */
+  readonly inputOffset?: string | null;
   readonly event: InputParserEvent;
   readonly target: NativeInputTarget | null;
 }
@@ -314,8 +331,29 @@ export interface NativeSessionHandle {
   /** Verified identity of the artifact that created this session. */
   readonly artifactIdentity?: NativeArtifactIdentity;
   readonly headless?: boolean;
-  /** Native terminal facts captured before the first retained frame. */
+  /** Generation-stamped native terminal facts, refreshed after route binds and resizes. */
   readonly terminalObservation?: () => NativeTerminalObservation | null;
+  /** Bind positive native graphics evidence to the host's current route identity. */
+  readonly bindHostRouteWitness?: (
+    witness: Readonly<{
+      readonly route: string;
+      readonly routeGeneration: string;
+      readonly epoch: string;
+    }> | null,
+  ) => boolean;
+  /** Resolves only after the native worker writes and flushes the lease command. */
+  readonly setMouseModeLease?: (request: NativeMouseModeLeaseRequest) => Promise<void>;
+  /** Reads native worker restoration evidence; disposal success is not restoration proof. */
+  readonly mouseModeRestoreStatus?: () => NativeMouseModeRestoreStatus;
+  /** Read current native vector graphics evidence for the bound host route; null means unknown. */
+  readonly nativeVectorGraphicsEvidence?: () => Readonly<{
+    readonly route: string;
+    readonly routeGeneration: string;
+    readonly epoch: string;
+    readonly nativeSessionGeneration: string;
+    readonly nativeRouteGeneration: string;
+    readonly resizeGeneration: string;
+  }> | null;
   dispose(): void;
   close(): void;
   isDisposed(): boolean;

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ThemePreview component.
+Preview a theme against the active terminal environment before choosing it.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,8 +15,15 @@ ThemePreview component.
 
 ## Props
 
-- `theme`
-- `environment`
+| Prop          | Type               | Required | Default          |
+| ------------- | ------------------ | -------- | ---------------- |
+| `theme`       | `StyleTheme`       | Yes      | `Not documented` |
+| `label`       | `string`           | No       | `Not documented` |
+| `environment` | `StyleEnvironment` | No       | `Not documented` |
+| `maxTokens`   | `number`           | No       | `Not documented` |
+| `maxGlyphs`   | `number`           | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -53,11 +60,7 @@ ThemePreview component.
 ### ThemePreview
 
 ```tsx
-<ThemePreview />
-```
-
-Props:
-
-```json
-{}
+<ThemePreview
+  theme={{ id: "example", mode: "dark", colorDepth: "ansi16", tokens: {}, glyphs: {} }}
+/>
 ```

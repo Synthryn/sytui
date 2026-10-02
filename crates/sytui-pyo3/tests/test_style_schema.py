@@ -60,7 +60,7 @@ class StyleSchemaTests(unittest.TestCase):
         catalog = json.loads(
             (root / "spec/sytui/styleir-layout-catalog.json").read_text(encoding="utf-8")
         )
-        rust_source = (root / "crates/sytui-engine/src/style_catalog.rs").read_text(
+        rust_source = (root / "crates/sytui-engine/src/style_catalog/constants.rs").read_text(
             encoding="utf-8"
         )
         self.assertRegex(

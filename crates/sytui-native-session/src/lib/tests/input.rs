@@ -41,6 +41,43 @@ fn explicit_deadline_advance_flushes_a_lone_escape_without_fabricating_bytes() {
     let batch = EventBatch::decode(&drain.bytes).expect("escape event batch");
     assert_eq!(batch.events().len(), 1);
     assert!(matches!(batch.events()[0], SemanticEvent::Key { .. }));
+    assert_eq!(drain.events[0].input_offset.as_deref(), Some("0"));
+}
+
+#[test]
+fn native_input_offsets_survive_split_pointer_feeds_and_mixed_key_focus_feed() {
+    let session = NativeSession::with_event_limit(8);
+
+    assert_eq!(session.feed_input_handle(b"\x1b[<0;2").expect("partial SGR"), 0);
+    assert_eq!(session.feed_input_handle(b";3M").expect("complete SGR"), 1);
+    assert_eq!(session.feed_input_handle(b"\x1b[M").expect("X10 header"), 0);
+    assert_eq!(session.feed_input_handle(&[96, 33]).expect("partial X10"), 0);
+    assert_eq!(session.feed_input_handle(&[34]).expect("complete X10"), 1);
+    let mixed = [b"\x1b[A".as_slice(), b"\x1b[I"].concat();
+    assert_eq!(session.feed_input_handle(&mixed).expect("ArrowUp and focus"), 2);
+
+    let drain = drain_ready_input(&session, 4);
+    assert_eq!(
+        drain.events.iter().map(|event| event.kind.as_str()).collect::<Vec<_>>(),
+        ["mouse", "mouse", "key", "focus"]
+    );
+    assert_eq!(
+        drain.events.iter().map(|event| event.input_offset.as_deref()).collect::<Vec<_>>(),
+        [Some("0"), Some("9"), Some("15"), Some("18")]
+    );
+    assert_eq!(drain.events[2].key.as_deref(), Some("ArrowUp"));
+    assert_eq!(
+        drain.events.iter().map(|event| event.route_generation.as_str()).collect::<Vec<_>>(),
+        ["0", "0", "0", "0"]
+    );
+    assert_eq!(
+        drain
+            .admissions
+            .iter()
+            .map(|admission| admission.admission_id.as_deref())
+            .collect::<Vec<_>>(),
+        [Some("1"), Some("2"), Some("3"), Some("3")]
+    );
 }
 
 #[test]
@@ -161,6 +198,7 @@ fn native_provenance_drain_preserves_rich_terminal_records() {
     assert_eq!(drain.events[2].command.as_deref(), Some("R"));
     assert_eq!(drain.events[3].control_kind.as_deref(), Some("csi"));
     assert_eq!(drain.events[4].error_code.as_deref(), Some("SYTUI_INPUT_MALFORMED_UTF8"));
+    assert_eq!(drain.events[4].input_offset, None);
     assert_eq!(drain.events[5].signal.as_deref(), Some("suspend"));
     assert_eq!(drain.events[6].composition.as_deref(), Some("start"));
     assert_eq!(drain.events[7].composition.as_deref(), Some("cancel"));

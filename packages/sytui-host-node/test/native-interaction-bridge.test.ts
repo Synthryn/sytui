@@ -20,8 +20,15 @@ import {
   type NativeHitTestReceipt,
   type NativeInteractionEvidence,
   type SemanticEvent,
+  type SemanticEventBatch,
 } from "../src/index.ts";
-import { attachNativeRecordHitTest } from "../src/native-input-private.ts";
+import {
+  NativeInputRouteCancellation,
+  attachNativeBatchRouteCancellation,
+  attachNativeEventRouteCancellation,
+  attachNativeRecordHitTest,
+  attachNativeRecordRouteCancellation,
+} from "../src/native-input-private.ts";
 import { nativeInputDrain } from "../src/native-input.ts";
 
 interface Deferred {
@@ -278,7 +285,86 @@ function expectErrorMessage(cause: unknown, pattern: RegExp): void {
   expect(String(cause)).toMatch(pattern);
 }
 
+function queuedNativeRouteFixture(kind: "records" | "semantic", change: "supersede" | "cancel") {
+  const entered = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const seen: string[] = [];
+  const host = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+    onKeyAsync: async (event) => {
+      if (event.key === "blocker") {
+        entered.resolve();
+        await release.promise;
+      } else seen.push(event.key);
+      return true;
+    },
+  });
+  if (!host.replaceArtifacts(artifacts()).ok) throw new Error("artifact publication failed");
+  const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+  if (!bridge.publish(evidence()).ok) throw new Error("native publication failed");
+  const cancellation = new NativeInputRouteCancellation();
+  const record = nativeInputRecord(1, {
+    type: "key",
+    key: "queued",
+    modifiers: [],
+    routeGeneration: "native-source",
+  });
+  attachNativeRecordRouteCancellation(record, cancellation);
+  const event = keyEvent(null, "queued");
+  const batch: SemanticEventBatch = { revision: { major: 0, minor: 1 }, events: [event] };
+  attachNativeBatchRouteCancellation(batch, cancellation);
+  return {
+    host,
+    entered,
+    release,
+    seen,
+    enqueue: () =>
+      kind === "records"
+        ? bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)])
+        : bridge.dispatchBatchAsync(batch, [nativeInputAdmission(1)]),
+    changeAuthority: () => {
+      if (change === "cancel") cancellation.cancel();
+      else {
+        const previous = evidence();
+        if (!bridge.publish({ ...previous, commit: { ...previous.commit, transaction: "2" } }).ok)
+          throw new Error("native superseding publication failed");
+      }
+    },
+  };
+}
+
 describe("native interaction route bridge", () => {
+  it.each([
+    { kind: "records", change: "supersede" },
+    { kind: "records", change: "cancel" },
+    { kind: "semantic", change: "supersede" },
+    { kind: "semantic", change: "cancel" },
+  ] as const)(
+    "checks $change when queued $kind input actually starts",
+    async ({ kind, change }) => {
+      const fixture = queuedNativeRouteFixture(kind, change);
+      const blocker = fixture.host.dispatchAsync({
+        type: "key",
+        key: "blocker",
+        modifiers: [],
+        routeGeneration: "other-interaction",
+      });
+      await fixture.entered.promise;
+      const queued = fixture.enqueue();
+      fixture.changeAuthority();
+      fixture.release.resolve();
+      await blocker;
+      expect(await queued).toMatchObject([
+        { ok: false, error: { code: "interaction-target-invalid" } },
+      ]);
+      expect(fixture.seen).toEqual([]);
+      await fixture.host.close();
+    },
+  );
+
   it("projects native geometry while preserving TypeScript command semantics", () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
@@ -397,6 +483,125 @@ describe("native interaction route bridge", () => {
     );
   });
 
+  it("revalidates each record after an awaited callback when publication is superseded", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const calls: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: async (event) => {
+        calls.push(event.key);
+        entered.resolve();
+        await release.promise;
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({
+      interaction: host,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+    });
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const records = [
+      nativeInputRecord(1, {
+        type: "key",
+        key: "a",
+        modifiers: [],
+        routeGeneration: "native-source",
+      }),
+      nativeInputRecord(2, {
+        type: "key",
+        key: "b",
+        modifiers: [],
+        routeGeneration: "native-source",
+      }),
+    ];
+    const pending = bridge.dispatchInputRecordsBatchAsync(records, [
+      nativeInputAdmission(1),
+      nativeInputAdmission(2),
+    ]);
+    await entered.promise;
+    const nextEvidence = evidence();
+    expect(
+      bridge.publish({
+        ...nextEvidence,
+        commit: { ...nextEvidence.commit, transaction: "2" },
+      }),
+    ).toEqual({ ok: true, value: true });
+    release.resolve();
+
+    const results = await pending;
+    expect(calls).toEqual(["a"]);
+    expect(results[1]).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    bridge.close();
+    await host.close();
+  });
+
+  it("stops semantic batch delivery after cancellation across an awaited callback", async () => {
+    const entered = deferred();
+    const release = deferred();
+    const calls: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKeyAsync: async (event) => {
+        calls.push(event.key);
+        entered.resolve();
+        await release.promise;
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({
+      interaction: host,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+    });
+    expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
+    const batch: SemanticEventBatch = {
+      revision: { major: 0, minor: 1 },
+      events: [keyEvent(null, "a", 1n, 1n), keyEvent(null, "b", 1n, 2n)],
+    };
+    const cancellation = new NativeInputRouteCancellation();
+    attachNativeBatchRouteCancellation(batch, cancellation);
+    for (const event of batch.events) attachNativeEventRouteCancellation(event, cancellation);
+    const pending = bridge.dispatchBatchAsync(batch, [
+      {
+        sequence: "1",
+        transaction: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+      },
+      {
+        sequence: "2",
+        transaction: "1",
+        sceneRevision: "1",
+        rootEpoch: "1",
+      },
+    ]);
+    await entered.promise;
+    cancellation.cancel();
+    release.resolve();
+
+    const results = await pending;
+    expect(calls).toEqual(["a"]);
+    expect(results[1]).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
+    bridge.close();
+    await host.close();
+  });
+
   it("uses the Rust hit receipt instead of selecting the TypeScript hit map", async () => {
     const { bridge, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
@@ -468,6 +673,65 @@ describe("native interaction route bridge", () => {
     await nativeHost.close();
   });
 
+  it("preserves canonical native parser offsets and rejects missing or malformed offsets", () => {
+    const drain = nativeInputDrain(
+      {
+        bytes: new Uint8Array(),
+        admissions: [nativeInputAdmission(1), nativeInputAdmission(2)],
+        events: [
+          {
+            sequence: "1",
+            route_generation: "native-source",
+            kind: "key",
+            input_offset: "18446744073709551615",
+            key: "ArrowUp",
+            modifiers: [],
+          },
+          {
+            sequence: "2",
+            route_generation: "native-source",
+            kind: "focus",
+            input_offset: "0",
+            focused: true,
+          },
+        ],
+      },
+      "native-input-offsets",
+      (message) => new Error(message),
+    );
+    expect(
+      drain.events?.map((record) => [
+        record.sequence,
+        record.routeGeneration,
+        record.inputOffset,
+        record.event.type,
+      ]),
+    ).toEqual([
+      ["1", "native-source", "18446744073709551615", "key"],
+      ["2", "native-source", "0", "focus"],
+    ]);
+    expect(
+      drain.admissions.map((admission) => [admission.sequence, admission.admissionId]),
+    ).toEqual([
+      ["1", "1"],
+      ["2", "2"],
+    ]);
+
+    const parseRecord = (event: Readonly<Record<string, unknown>>) =>
+      nativeInputDrain(
+        {
+          bytes: new Uint8Array(),
+          admissions: [nativeInputAdmission(1)],
+          events: [{ sequence: "1", route_generation: "native-source", kind: "key", ...event }],
+        },
+        "native-input-offsets",
+        (message) => new Error(message),
+      );
+    for (const input_offset of ["01", "18446744073709551616", 1])
+      expect(() => parseRecord({ input_offset })).toThrow("invalid native parser input offset");
+    expect(() => parseRecord({})).toThrow("without input offset");
+  });
+
   it("keeps an explicit native miss as pass-through", async () => {
     const { bridge, commandsSeen, host } = bridgeFixture();
     expect(bridge.publish(evidence())).toEqual({ ok: true, value: true });
@@ -481,6 +745,7 @@ describe("native interaction route bridge", () => {
             sequence: "1",
             route_generation: "native-source",
             kind: "mouse",
+            input_offset: "0",
             target: releaseHit.target,
             hitTestPresent: true,
             hit_test: releaseHit,
@@ -496,6 +761,7 @@ describe("native interaction route bridge", () => {
             sequence: "2",
             route_generation: "native-source",
             kind: "mouse",
+            input_offset: "9",
             target: null,
             hitTestPresent: true,
             pointer_id: "1",

@@ -85,7 +85,7 @@ function nativeSnapshot(input: StyleRegistryRegistrationInput): Record<string, u
     valueType: entry.valueType,
   }));
   return {
-    catalogRevision: "0.10",
+    catalogRevision: "0.11",
     extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
     extensionBytes: new Uint8Array([2]),
     extensionIdentity: "b".repeat(16),
@@ -93,7 +93,7 @@ function nativeSnapshot(input: StyleRegistryRegistrationInput): Record<string, u
     namespace: input.namespace,
     properties,
     provenance: {
-      catalogRevision: "0.10",
+      catalogRevision: "0.11",
       extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
       extensionRevision: input.extensionRevision,
       namespace: input.namespace,

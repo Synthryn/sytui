@@ -37,11 +37,19 @@
       "types": "./dist/native-cleanup-journal-private.d.ts",
       "import": "./dist/native-cleanup-journal-private.js"
     },
+    "./_private/native-cell-opacity-error": {
+      "types": "./dist/native-cell-opacity-error-private.d.ts",
+      "import": "./dist/native-cell-opacity-error-private.js"
+    },
+    "./_private/native-input-publication": {
+      "types": "./dist/native-input-publication-private.d.ts",
+      "import": "./dist/native-input-publication-private.js"
+    },
     "./package.json": "./package.json"
   },
   "scripts": {
     "build": "npm run build:typescript && npm run build:native",
-    "build:native": "node scripts/build-native.mjs",
+    "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
     "build:native-test": "node scripts/build-native-test.mjs",
     "build:typescript": "tsc -p tsconfig.build.json",
     "lint": "oxlint --type-aware --deny-warnings src test",
@@ -57,7 +65,7 @@
     "runtime:smoke:packed-slice:bun": "bun test/packed-native-slice-smoke.mjs bun",
     "test:native-helper:node": "node test/native-test-helper-smoke.mjs",
     "test:native-helper:bun": "bun test/native-test-helper-smoke.mjs",
-    "test": "vitest run --config vitest.config.ts && node --test test/public-import.test.mjs"
+    "test": "vitest run --config vitest.config.ts && node --test test/native-import-cycle.test.mjs test/public-import.test.mjs"
   },
   "dependencies": {
     "@sytui/core": "0.0.0",

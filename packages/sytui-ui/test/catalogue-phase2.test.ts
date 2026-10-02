@@ -1,4 +1,5 @@
 import { nodeForCommand, projectUi, renderNative, type NativeRendered } from "./helpers.ts";
+import { COMPONENT_CATALOGUE_METADATA } from "@sytui/spec";
 import { describe, expect, it } from "vitest";
 import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import {
@@ -86,6 +87,28 @@ describe("SyTUI phase-two catalogue primitives", () => {
     });
   });
 
+  it("keeps public component role metadata aligned with emitted semantics", () => {
+    const components: readonly (readonly [string, UIElement])[] = [
+      [
+        "Accordion",
+        Accordion({
+          id: "sections",
+          label: "sections",
+          expandedIds: ["details"],
+          items: [{ id: "details", label: "Details", content: Text({ text: "metadata" }) }],
+        }),
+      ],
+      ["Divider", Divider({ columns: 80 })],
+      ["Meter", Meter({ value: 8, max: 10, columns: 80 })],
+      ["Pagination", Pagination({ page: 2, pageCount: 3, columns: 80 })],
+    ];
+
+    for (const [name, component] of components) {
+      const metadata = COMPONENT_CATALOGUE_METADATA.find((entry) => entry.name === name);
+      expect(semanticRoles(component)).toEqual(metadata?.semantics.toSorted());
+    }
+  });
+
   it("routes Escape from the focused tooltip trigger", async () => {
     const scene = projectUi(Tooltip({ id: "help", content: "opens documentation", open: true }));
     const trigger = nodeForCommand(scene, "tooltip.close");
@@ -170,6 +193,14 @@ function clippedRect(
   readonly height: number;
 }> {
   return value ?? { x: 0, y: 0, width: 0, height: 0 };
+}
+
+function semanticRoles(element: UIElement): readonly string[] {
+  const emitted = projectUi(element).nodes.flatMap((node) => {
+    const role = node.semantics?.role;
+    return role === undefined ? [] : [role];
+  });
+  return [...new Set(emitted)].toSorted();
 }
 
 function semanticName(element: UIElement): string | undefined {

@@ -11,6 +11,11 @@ import {
 import type { LengthValue } from "@sytui/spec";
 
 import { compileUIStyleCompilation, type UIElement, type UIPropValue } from "./types.ts";
+import {
+  createNativeBackgroundIntentResolver,
+  type NativeBackgroundIntent,
+  type NativeBackgroundIntentResolver,
+} from "./semantic-native-style.ts";
 import { isNativeDefaultStyle } from "./mutation-batching.ts";
 import type { SlicePropertyValue } from "./mutation-slice.ts";
 
@@ -36,7 +41,9 @@ export class StyleRetention {
   readonly #theme: StyleTheme | undefined;
   readonly #styleEnvironment: StyleEnvironment | undefined;
   readonly #maxCacheEntries: number;
+  readonly #resolveNativeBackgroundIntent: NativeBackgroundIntentResolver;
   readonly #cache = new Map<string, ReadonlyMap<string, SlicePropertyValue>>();
+  readonly #backgroundIntents = new WeakMap<object, NativeBackgroundIntent | null>();
   readonly #motion = new Map<string, MotionCompilation | null>();
 
   constructor(options: StyleRetentionOptions = {}) {
@@ -51,6 +58,7 @@ export class StyleRetention {
     this.#maxCacheEntries = maxCacheEntries;
     this.#theme = options.theme;
     this.#styleEnvironment = options.styleEnvironment;
+    this.#resolveNativeBackgroundIntent = createNativeBackgroundIntentResolver();
     this.#compiler = createStyleCompiler({
       maxCacheEntries,
       ...(options.theme === undefined ? {} : { theme: options.theme }),
@@ -113,6 +121,10 @@ export class StyleRetention {
       throw new StyleRetentionError("style compilation returned no resolved state");
     }
     const resolved = stylePropertyMap(compilation, style);
+    this.#backgroundIntents.set(
+      resolved,
+      this.#resolveNativeBackgroundIntent(style, compilation) ?? null,
+    );
     if (this.#cache.size >= this.#maxCacheEntries) {
       const oldest = this.#cache.keys().next().value;
       if (oldest !== undefined) {
@@ -144,8 +156,14 @@ export class StyleRetention {
   ): ReadonlyMap<string, SlicePropertyValue> {
     const resolved = this.resolve(element, state, includeClassName);
     const authored = authoredStyleKeys(element, includeClassName);
+    const backgroundIntent = this.#backgroundIntents.get(resolved) ?? undefined;
     const compact = new Map<string, SlicePropertyValue>();
     for (const [name, value] of resolved) {
+      if (name === "background" && isNativeDefaultStyle(name, value)) {
+        if (backgroundIntent === undefined) continue;
+        compact.set(name, backgroundIntent === "default" ? value : textValue(backgroundIntent));
+        continue;
+      }
       if (!isNativeDefaultStyle(name, value) || authored.all || authored.keys.has(name)) {
         compact.set(name, value);
       }

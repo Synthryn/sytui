@@ -79,6 +79,7 @@ impl InputParser {
         timestamp: u64,
         events: &mut Vec<TerminalInputEvent>,
     ) -> bool {
+        self.sequence_start_offset = Some(self.current_byte_offset);
         if byte == 0x1b {
             self.flush_text(events);
             self.start_sequence(InputParserState::Escape, timestamp);
@@ -196,6 +197,7 @@ impl InputParser {
             }
             0x1b => {
                 self.emit_key(events, KeyEvent::plain(Key::Escape));
+                self.sequence_start_offset = Some(self.current_byte_offset);
                 self.start_sequence(InputParserState::Escape, timestamp);
                 true
             }
@@ -441,7 +443,7 @@ impl InputParser {
     ) -> bool {
         self.paste_candidate.push(byte);
         if self.paste_candidate == PASTE_END_BYTES {
-            let bytes = self.paste_bytes.clone();
+            let bytes = self.paste_bytes.take_bytes();
             self.abort_pending();
             match String::from_utf8(bytes) {
                 Ok(text) => self.emit(events, InputEvent::Paste(text)),

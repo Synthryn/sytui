@@ -59,7 +59,7 @@ export function createNativeFacadeResizeHandler(
       rows: renderDimensions.rows,
       routeGeneration: options.routeGeneration ?? "0",
     });
-    const result = interaction.dispatch(event);
+    const result = await interaction.dispatchAsync(event);
     if (!result.ok) throw new Error(result.error.remedy);
     return Object.freeze({
       events: Object.freeze([event]),

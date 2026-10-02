@@ -1,3 +1,4 @@
+import { nativeDispatchGuard } from "./interaction-native-dispatch.ts";
 import {
   CompositeKeyRouter,
   KeyboardRouter,
@@ -534,8 +535,13 @@ export class InputInteractionHost {
     event: InputParserEvent,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     const dispatchGeneration = this.#dispatchGeneration;
+    const guard = nativeDispatchGuard(event);
     return this.#dispatchQueue.enqueue(
-      () => dispatchHostEventAsync(this.dispatchContext(), event, dispatchGeneration),
+      () => {
+        const checked = guard?.();
+        if (checked !== undefined && !checked.ok) return Promise.resolve(checked);
+        return dispatchHostEventAsync(this.dispatchContext(), event, dispatchGeneration);
+      },
       () => this.ignoredReceipt(event),
     );
   }

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-DataGrid component.
+Browse large, labeled records with column sizing, sorting, filtering, and loading or empty states.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -15,54 +15,60 @@ DataGrid component.
 
 ## Props
 
-- `columns`
-- `rows`
-- `source`
-- `dataSource`
-- `queryResource`
-- `viewportColumns`
-- `label`
-- `filterQuery`
-- `filterColumnIds`
-- `sortColumnId`
-- `sortDirection`
-- `sort`
-- `filter`
-- `sorts`
-- `filters`
-- `state`
-- `sortCommandId`
-- `renderFilter`
-- `filterContent`
-- `transformRows`
-- `renderCell`
-- `offsetColumn`
-- `queryOffset`
-- `sourceOffset`
-- `offsetRow`
-- `selectedId`
-- `activeId`
-- `activeRowId`
-- `maxMaterializedRows`
-- `maxVisibleRows`
-- `maxVisibleItems`
-- `rowCommandId`
-- `loadingLabel`
-- `errorLabel`
-- `emptyLabel`
-- `navigation`
-- `controller`
-- `columnModel`
-- `columnState`
-- `initialColumnState`
-- `columnResizeCommandId`
-- `columnResizeStep`
+| Prop                    | Type                                                                                                                                                              | Required | Default          |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`                 | `string`                                                                                                                                                          | No       | `Not documented` |
+| `viewportColumns`       | `number`                                                                                                                                                          | No       | `Not documented` |
+| `filterQuery`           | `string`                                                                                                                                                          | No       | `Not documented` |
+| `filterColumnIds`       | `readonly string[]`                                                                                                                                               | No       | `Not documented` |
+| `sortColumnId`          | `string`                                                                                                                                                          | No       | `Not documented` |
+| `sortDirection`         | `"asc" &#124; "ascending" &#124; "desc" &#124; "descending"`                                                                                                      | No       | `Not documented` |
+| `sort`                  | `null &#124; DataGridSortDescriptor &#124; Readonly<{ readonly descriptors: readonly DataGridSortDescriptor[]; }> &#124; readonly DataGridSortDescriptor[]`       | No       | `Not documented` |
+| `filter`                | `null &#124; DataGridFilterDescriptor &#124; Readonly<{ readonly descriptors: readonly DataGridFilterDescriptor[]; }> &#124; readonly DataGridFilterDescriptor[]` | No       | `Not documented` |
+| `sorts`                 | `readonly DataGridSortDescriptor[]`                                                                                                                               | No       | `Not documented` |
+| `filters`               | `readonly DataGridFilterDescriptor[]`                                                                                                                             | No       | `Not documented` |
+| `state`                 | `DataGridState &#124; DataGridStateInput`                                                                                                                         | No       | `Not documented` |
+| `sortCommandId`         | `string`                                                                                                                                                          | No       | `Not documented` |
+| `renderFilter`          | `DataGridFilterRenderer`                                                                                                                                          | No       | `Not documented` |
+| `filterContent`         | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                              | No       | `Not documented` |
+| `transformRows`         | `DataGridRowsTransformer`                                                                                                                                         | No       | `Not documented` |
+| `renderCell`            | `DataGridCellRenderer`                                                                                                                                            | No       | `Not documented` |
+| `offsetColumn`          | `number`                                                                                                                                                          | No       | `Not documented` |
+| `queryOffset`           | `number`                                                                                                                                                          | No       | `Not documented` |
+| `sourceOffset`          | `number`                                                                                                                                                          | No       | `Not documented` |
+| `offsetRow`             | `number`                                                                                                                                                          | No       | `Not documented` |
+| `selectedId`            | `string &#124; number &#124; bigint`                                                                                                                              | No       | `Not documented` |
+| `activeId`              | `string &#124; number &#124; bigint`                                                                                                                              | No       | `Not documented` |
+| `activeRowId`           | `string &#124; number &#124; bigint`                                                                                                                              | No       | `Not documented` |
+| `maxMaterializedRows`   | `number`                                                                                                                                                          | No       | `Not documented` |
+| `maxVisibleRows`        | `number`                                                                                                                                                          | No       | `Not documented` |
+| `maxVisibleItems`       | `number`                                                                                                                                                          | No       | `Not documented` |
+| `rowCommandId`          | `string`                                                                                                                                                          | No       | `Not documented` |
+| `loadingLabel`          | `string`                                                                                                                                                          | No       | `Not documented` |
+| `errorLabel`            | `string`                                                                                                                                                          | No       | `Not documented` |
+| `emptyLabel`            | `string`                                                                                                                                                          | No       | `Not documented` |
+| `navigation`            | `boolean`                                                                                                                                                         | No       | `Not documented` |
+| `controller`            | `TableController`                                                                                                                                                 | No       | `Not documented` |
+| `rows`                  | `readonly DataGridRow[]`                                                                                                                                          | No       | `Not documented` |
+| `source`                | `DataGridSource`                                                                                                                                                  | No       | `Not documented` |
+| `dataSource`            | `DataGridSource`                                                                                                                                                  | No       | `Not documented` |
+| `queryResource`         | `DataGridQueryResource`                                                                                                                                           | No       | `Not documented` |
+| `columns`               | `readonly DataGridColumnDefinition[]`                                                                                                                             | Yes      | `Not documented` |
+| `columnModel`           | `DataGridColumnModel`                                                                                                                                             | No       | `Not documented` |
+| `columnState`           | `DataGridColumnState &#124; DataGridColumnStateInput`                                                                                                             | No       | `Not documented` |
+| `initialColumnState`    | `DataGridColumnStateInput`                                                                                                                                        | No       | `Not documented` |
+| `columnResizeCommandId` | `string`                                                                                                                                                          | No       | `Not documented` |
+| `columnResizeStep`      | `number`                                                                                                                                                          | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
 - `default`
 - `selected`
 - `empty`
+- `loading`
+- `failure`
 
 ## Parts
 
@@ -75,6 +81,8 @@ DataGrid component.
 - `data-state`
 - `data-selected`
 - `data-empty`
+- `data-loading`
+- `data-failure`
 
 ## Events
 
@@ -97,14 +105,50 @@ DataGrid component.
 
 ## Examples
 
-### DataGrid
+### Empty jobs
 
 ```tsx
-<DataGrid />
+<DataGrid
+  columns={[{ id: "job", label: "Job" }]}
+  emptyLabel="No jobs found"
+  label="jobs"
+  rows={[]}
+  viewportColumns={20}
+/>
 ```
 
-Props:
+### Loading jobs
 
-```json
-{}
+```tsx
+import { createDataGridQueryResource } from "sytui/ui";
+const queryResource = createDataGridQueryResource({
+  reader: async () => ({ rows: [], totalCount: 0, start: 0 }),
+});
+void queryResource.request();
+<DataGrid
+  columns={[{ id: "job", label: "Job" }]}
+  label="jobs"
+  loadingLabel="Loading jobs..."
+  queryResource={queryResource}
+  viewportColumns={20}
+/>;
+```
+
+### Failed jobs
+
+```tsx
+import { createDataGridQueryResource } from "sytui/ui";
+const queryResource = createDataGridQueryResource({
+  reader: () => {
+    throw new Error("query unavailable");
+  },
+});
+void queryResource.request();
+<DataGrid
+  columns={[{ id: "job", label: "Job" }]}
+  errorLabel="Jobs unavailable"
+  label="jobs"
+  queryResource={queryResource}
+  viewportColumns={20}
+/>;
 ```

@@ -1,6 +1,6 @@
 {
-  "schemaVersion": "0.6",
-  "buildProvenanceSchemaVersion": "0.5",
+  "schemaVersion": "0.7",
+  "buildProvenanceSchemaVersion": "0.6",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "runtimeAbi": "node-api-4",
@@ -277,6 +277,7 @@
       ],
       "signatureFiles": ["bin/clang", "bin/ld", "bin/nm", "bin/xcrun", "bin/xcode-select"]
     },
+    "cargoJobs": { "minimum": 1, "maximum": 4 },
     "cargoArgs": ["build", "--locked", "--package", "sytui-napi", "--target"]
   },
   "producerToolchains": {

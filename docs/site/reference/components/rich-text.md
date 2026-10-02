@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-RichText component.
+Render styled text runs while retaining selection and search highlighting.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,13 +15,23 @@ RichText component.
 
 ## Props
 
-- `runs`
-- `spans`
-- `label`
-- `children`
-- `selectable`
-- `selection`
-- `search`
+| Prop         | Type                                                                                                                           | Required | Default          |
+| ------------ | ------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------- |
+| `label`      | `string`                                                                                                                       | No       | `"rich text"`    |
+| `selectable` | `boolean`                                                                                                                      | No       | `true`           |
+| `noColor`    | `boolean`                                                                                                                      | No       | `false`          |
+| `blocks`     | `readonly RichTextBlockBase[]`                                                                                                 | No       | `Not documented` |
+| `columns`    | `number`                                                                                                                       | No       | `Not documented` |
+| `gap`        | `number`                                                                                                                       | No       | `Not documented` |
+| `wrap`       | `boolean`                                                                                                                      | No       | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"item" &#124; "list" &#124; "marker" &#124; "paragraph" &#124; "quote" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+| `selection`  | `RichTextSourceRange`                                                                                                          | No       | `Not documented` |
+| `search`     | `string &#124; RichTextSearchOptions`                                                                                          | No       | `Not documented` |
+| `children`   | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`           | No       | `Not documented` |
+| `runs`       | `readonly RichTextRun[]`                                                                                                       | No       | `Not documented` |
+| `spans`      | `readonly RichTextRun[]`                                                                                                       | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -59,11 +69,5 @@ RichText component.
 ### RichText
 
 ```tsx
-<RichText />
-```
-
-Props:
-
-```json
-{}
+<RichText runs={[{ text: "Example" }]} />
 ```

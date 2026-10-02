@@ -1,4 +1,4 @@
-use std::{fmt, sync::Arc};
+use std::{collections::BTreeMap, fmt, sync::Arc};
 
 use crate::{
     GraphicsBudget, GraphicsBudgetError, GraphicsBudgetLimit, MAX_CROSS_PLANE_DAMAGE_REGIONS,
@@ -348,6 +348,7 @@ pub struct GraphicsFramePlan {
     pub(super) resource_bytes: usize,
     pub(super) surface_count: usize,
     pub(super) placements: Vec<GraphicsFramePlacement>,
+    pub(super) opacity_raster_coverage: BTreeMap<u64, (usize, u64)>,
     pub(super) damage: Vec<PaintRect>,
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
 }
@@ -438,6 +439,23 @@ impl GraphicsFramePlan {
     #[must_use]
     pub fn placements(&self) -> &[GraphicsFramePlacement] {
         &self.placements
+    }
+
+    pub(crate) fn record_opacity_raster_coverage(
+        &mut self,
+        opacity_order: u64,
+        placement_source_order: usize,
+    ) {
+        self.opacity_raster_coverage.insert(opacity_order, (placement_source_order, self.revision));
+    }
+
+    pub(crate) fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
+        self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
+            *revision == self.revision
+                && self.placements.iter().any(|placement| {
+                    placement.source_order() == *source_order && placement.is_visible()
+                })
+        })
     }
 
     /// Return bounded pixel damage regions.

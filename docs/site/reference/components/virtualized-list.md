@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-VirtualizedList component.
+Render only the visible window of a large collection while retaining item selection.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `data`
 
 ## Aliases
@@ -15,16 +15,26 @@ VirtualizedList component.
 
 ## Props
 
-- `source`
-- `viewport`
-- `renderItem`
-- `selection`
-- `selectionController`
-- `activeId`
-- `focusedId`
-- `selectedIds`
-- `selectionAnchorId`
-- `partStyles`
+| Prop                  | Type                                                       | Required | Default          |
+| --------------------- | ---------------------------------------------------------- | -------- | ---------------- |
+| `source`              | `VirtualListDataSource<Item>`                              | Yes      | `Not documented` |
+| `viewport`            | `VirtualListViewport`                                      | Yes      | `Not documented` |
+| `renderItem`          | `VirtualizedListRenderItem<Item>`                          | Yes      | `Not documented` |
+| `overscan`            | `number`                                                   | No       | `Not documented` |
+| `rowHeight`           | `number`                                                   | No       | `Not documented` |
+| `selectionController` | `SelectionController`                                      | No       | `Not documented` |
+| `activeId`            | `null &#124; string &#124; number &#124; bigint`           | No       | `Not documented` |
+| `focusedId`           | `null &#124; string &#124; number &#124; bigint`           | No       | `Not documented` |
+| `selectedId`          | `null &#124; string &#124; number &#124; bigint`           | No       | `Not documented` |
+| `selectedIds`         | `readonly VirtualizedListKey[]`                            | No       | `Not documented` |
+| `selectionAnchorId`   | `null &#124; string &#124; number &#124; bigint`           | No       | `Not documented` |
+| `partStyles`          | `VirtualizedListPartStyles`                                | No       | `Not documented` |
+| `label`               | `string`                                                   | No       | `Not documented` |
+| `emptyLabel`          | `string`                                                   | No       | `Not documented` |
+| `controller`          | `SelectionController &#124; VirtualizationController`      | No       | `Not documented` |
+| `selection`           | `SelectionController &#124; VirtualizedListSelectionState` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -64,17 +74,11 @@ VirtualizedList component.
 ### VirtualizedList
 
 ```tsx
-<VirtualizedList />
-```
+const source = { count: 1, getKey: () => "one", getItem: () => "one" };
 
-Props:
-
-```json
-{
-  "source": "virtual source",
-  "viewport": {
-    "columns": 80,
-    "rows": 8
-  }
-}
+<VirtualizedList
+  source={source}
+  viewport={{ columns: 80, rows: 8 }}
+  renderItem={(value: string) => value}
+/>;
 ```

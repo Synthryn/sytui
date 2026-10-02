@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Popover component.
+Reveal a small contextual surface while keeping the surrounding screen in view.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `overlays`
 
 ## Aliases
@@ -15,10 +15,27 @@ Popover component.
 
 ## Props
 
-- `children`
-- `open`
-- `role`
-- `partStyles`
+| Prop              | Type                                                                                                                 | Required | Default           |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
+| `label`           | `string`                                                                                                             | No       | `"popover"`       |
+| `columns`         | `number`                                                                                                             | No       | `Not documented`  |
+| `description`     | `string`                                                                                                             | No       | `Not documented`  |
+| `open`            | `boolean`                                                                                                            | No       | `false`           |
+| `transparent`     | `boolean`                                                                                                            | No       | `false`           |
+| `dismissible`     | `boolean`                                                                                                            | No       | `false`           |
+| `role`            | `"dialog" &#124; "listbox" &#124; "menu" &#124; "region"`                                                            | No       | `"dialog"`        |
+| `layer`           | `"modal" &#124; "popover"`                                                                                           | No       | `"popover"`       |
+| `anchorId`        | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented`  |
+| `anchorKey`       | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented`  |
+| `invokerId`       | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented`  |
+| `placementColumn` | `number`                                                                                                             | No       | `Not documented`  |
+| `placementRow`    | `number`                                                                                                             | No       | `Not documented`  |
+| `closeCommandId`  | `string`                                                                                                             | No       | `"popover.close"` |
+| `controller`      | `DialogController`                                                                                                   | No       | `Not documented`  |
+| `partStyles`      | `Readonly<Partial<Record<"backdrop" &#124; "content" &#124; "root", UIPartStyle>>>`                                  | No       | `Not documented`  |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`  |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -61,10 +78,4 @@ Popover component.
 
 ```tsx
 <Popover />
-```
-
-Props:
-
-```json
-{}
 ```

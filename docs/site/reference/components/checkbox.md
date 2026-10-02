@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Checkbox component.
+Let users independently turn an option on, off, or into an indeterminate state.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,18 +15,22 @@ Checkbox component.
 
 ## Props
 
-- `label`
-- `checked`
-- `defaultChecked`
-- `indeterminate`
-- `disabled`
-- `loading`
-- `error`
-- `noColor`
-- `columns`
-- `unicodeProfile`
-- `commandId`
-- `partStyles`
+| Prop             | Type                                                                 | Required | Default          |
+| ---------------- | -------------------------------------------------------------------- | -------- | ---------------- |
+| `label`          | `string`                                                             | No       | `Not documented` |
+| `checked`        | `boolean`                                                            | No       | `Not documented` |
+| `defaultChecked` | `boolean`                                                            | No       | `Not documented` |
+| `indeterminate`  | `boolean`                                                            | No       | `Not documented` |
+| `disabled`       | `boolean`                                                            | No       | `Not documented` |
+| `loading`        | `boolean`                                                            | No       | `Not documented` |
+| `error`          | `string`                                                             | No       | `Not documented` |
+| `noColor`        | `boolean`                                                            | No       | `Not documented` |
+| `columns`        | `number`                                                             | No       | `Not documented` |
+| `unicodeProfile` | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"` | No       | `Not documented` |
+| `commandId`      | `string`                                                             | No       | `Not documented` |
+| `partStyles`     | `Readonly<Partial<Record<"content" &#124; "root", UIPartStyle>>>`    | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -68,10 +72,4 @@ Checkbox component.
 
 ```tsx
 <Checkbox />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -104,6 +104,9 @@ func validateMutation(revision Version, operation Mutation) error {
 		}
 		return validateStyleParameterValue(value)
 	case MutationTagSetCustomPaint:
+		if revision.Minor < 4 {
+			return fmt.Errorf("%w: set-custom-paint requires mutation protocol revision 0.4 or newer", ErrInvalidNode)
+		}
 		if err := validateHandle(operation.Handle); err != nil {
 			return err
 		}

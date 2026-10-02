@@ -274,6 +274,10 @@ export class StdioTerminalHandle implements NodeTerminalHandle {
     return this.#framing.read(this.#lifecycle.state);
   }
 
+  inputArrivalWatermark(): bigint {
+    return this.#framing.inputArrivalWatermark;
+  }
+
   close(plan: PlatformTeardownPlan): NodeTerminalHandleCloseResult {
     return this.#lifecycle.close(plan);
   }

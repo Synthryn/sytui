@@ -9,6 +9,7 @@ use napi_derive::napi;
 
 use sytui_native_session as core;
 
+pub use core::NativeGeometryVisibleChildAnchor;
 #[cfg(target_os = "linux")]
 pub use core::NativeSealedExecutable;
 pub use core::{
@@ -51,7 +52,10 @@ pub use core::{
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use cleanup_journal::{NativeCleanupJournalResult, NativeCleanupJournalTransaction};
-pub use retirement::{NativeRetirementRequest, NativeRetirementResult, retire_entry};
+pub use retirement::{
+    NativeEntryRemovalRequest, NativeRetirementRequest, NativeRetirementResult, remove_entry,
+    retire_entry,
+};
 
 use core::{CommitContext, NativePixelSurfaceAdmission, NativeSession as CoreNativeSession};
 
@@ -159,7 +163,10 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
 }
 
 mod session;
-pub use session::NativeSession;
+pub use session::{
+    NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeMouseModeRestoreStatus, NativeSession,
+    NativeVectorGraphicsEvidence,
+};
 
 fn native_output_chunk(chunk: core::NativeOutputChunkData) -> NativeOutputChunk {
     NativeOutputChunk {

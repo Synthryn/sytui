@@ -4,7 +4,7 @@
     reason = "focused filesystem contract tests require concise setup assertions"
 )]
 
-use std::fs;
+use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
 use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
@@ -15,11 +15,42 @@ use std::sync::{Mutex, MutexGuard};
 use std::time::Duration;
 
 use rustix::process::geteuid;
+use sha2::{Digest, Sha256};
 
 use super::{encoding::*, model::*, persistence::*, validation::*};
 
 static CASE: AtomicUsize = AtomicUsize::new(0);
 static TEST_MUTEX: Mutex<()> = Mutex::new(());
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct V1LiveStage {
+    kind: CleanupStageKind,
+    relative_path: String,
+    device: u64,
+    inode: u64,
+    directory: bool,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct V1JournalPayload {
+    schema: String,
+    version: u32,
+    generation: u64,
+    root: RootIdentity,
+    reserved: Vec<CleanupStageKind>,
+    live: Vec<V1LiveStage>,
+    cursor: Option<CleanupCursor>,
+}
+
+#[derive(serde::Deserialize, serde::Serialize)]
+struct V1JournalEnvelope {
+    payload: V1JournalPayload,
+    checksum: String,
+}
+
+fn v1_payload_checksum(payload: &V1JournalPayload) -> String {
+    format!("{:x}", Sha256::digest(serde_json::to_vec(payload).expect("serialize v1 payload")))
+}
 
 struct Case {
     _guard: MutexGuard<'static, ()>,
@@ -200,6 +231,163 @@ fn reserve_commit_and_finalize_are_durable() {
 }
 
 #[test]
+fn preserved_stage_is_durable_nonblocking_and_clears_after_manual_removal() {
+    let case = Case::new("preserved");
+    let stage = case.remove_stage("preserved");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    assert_eq!(
+        transaction.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    drop(transaction);
+
+    let mut resumed = begin_cleanup_journal(&case.root).expect("reopen preserved transaction");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Preserved);
+    assert_eq!(resumed.journal.live.len(), 1);
+    assert_eq!(
+        resumed.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    assert_eq!(
+        resumed.reserve(CleanupStageKind::OwnerBackup).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    fs::remove_dir_all(&stage).expect("manual recovery removes preserved stage");
+    assert_eq!(
+        resumed.finalize(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Disposed
+    );
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Disposed);
+    assert!(resumed.journal.live.is_empty());
+    assert!(resumed.journal.reserved.is_empty());
+}
+
+#[test]
+fn preserved_journal_round_trips_through_v1_reader_for_downgrade_recovery() {
+    let case = Case::new("preserved-v1-downgrade");
+    let stage = case.remove_stage("preservedv1");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    drop(transaction);
+
+    let slots = [0, 1].map(|slot| {
+        let path = case.root.join(journal_slot_name(slot));
+        let bytes = fs::read(&path).expect("read preserved journal slot");
+        let legacy: V1JournalEnvelope =
+            serde_json::from_slice(&bytes).expect("v1 reader ignores preservation fields");
+        assert_eq!(v1_payload_checksum(&legacy.payload), legacy.checksum);
+        (legacy.payload.generation, path, legacy)
+    });
+    let (_, latest_path, latest) = slots
+        .into_iter()
+        .max_by_key(|(generation, _, _)| *generation)
+        .expect("select latest v1-readable journal slot");
+    assert_eq!(latest.payload.version, JOURNAL_VERSION);
+    assert_eq!(latest.payload.live.len(), 1);
+    assert_eq!(latest.payload.live[0].relative_path, stage.file_name().unwrap().to_string_lossy());
+    assert!(stage.exists());
+
+    // A v1 reader drops `preserved` and its additive checksum when it writes back.
+    let downgraded = serde_json::to_vec(&latest).expect("serialize v1 journal envelope");
+    fs::write(&latest_path, downgraded).expect("persist v1-compatible journal slot");
+    let mut resumed = begin_cleanup_journal(&case.root).expect("v1 journal permits startup");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert!(stage.join("entry").exists());
+
+    fs::remove_dir_all(&stage).expect("manual recovery removes preserved stage");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Disposed);
+    assert!(resumed.journal.live.is_empty());
+    assert!(resumed.journal.reserved.is_empty());
+}
+
+#[test]
+fn rejects_a_tampered_preserved_stage_marker() {
+    let case = Case::new("preserved-checksum");
+    let stage = case.remove_stage("preservedchecksum");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+    let latest_slot = usize::try_from(transaction.journal.generation % JOURNAL_SLOT_COUNT as u64)
+        .expect("slot index");
+    drop(transaction);
+
+    let path = case.root.join(journal_slot_name(latest_slot));
+    let bytes = fs::read(&path).expect("read preserved journal slot");
+    let mut envelope: JournalEnvelope =
+        serde_json::from_slice(&bytes).expect("parse preserved journal envelope");
+    assert!(envelope.preservation_checksum.is_some());
+    envelope.payload.live[0].preserved = false;
+    fs::write(&path, serde_json::to_vec(&envelope).expect("serialize tampered journal"))
+        .expect("write tampered journal");
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+}
+
+#[test]
+fn preserved_stage_path_replacement_is_conflict_and_is_not_skipped() {
+    let case = Case::new("preserved-replacement");
+    let stage = case.remove_stage("preserved");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Preserved
+    );
+
+    let saved = case.root.join("attested-stage");
+    fs::rename(&stage, &saved).expect("retain attested stage");
+    fs::create_dir(&stage).expect("replace preserved path");
+    fs::write(stage.join("foreign"), b"foreign stage").expect("write foreign marker");
+
+    assert_eq!(
+        transaction.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Conflict
+    );
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Conflict);
+    assert_eq!(fs::read(stage.join("foreign")).expect("foreign stage survives"), b"foreign stage");
+    assert!(saved.join("entry").exists());
+    assert_eq!(transaction.journal.live.len(), 1);
+}
+
+#[test]
+fn cannot_publish_preserved_marker_for_a_replaced_stage_path() {
+    let case = Case::new("preserve-replacement");
+    let stage = case.remove_stage("preserved");
+    let identity = fs::metadata(&stage).expect("stage identity");
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    let saved = case.root.join("attested-stage");
+    fs::rename(&stage, &saved).expect("retain attested stage");
+    fs::create_dir(&stage).expect("replace stage path");
+
+    assert_eq!(
+        transaction.preserve(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Conflict
+    );
+    assert_eq!(
+        transaction.attest_preserved(identity.dev(), identity.ino()).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    assert!(saved.join("entry").exists());
+    assert!(stage.exists());
+}
+
+#[test]
 fn migrates_one_recognized_stage_per_durable_pass() {
     let case = Case::new("migration");
     let first = case.remove_stage("first");
@@ -365,6 +553,51 @@ fn resumes_nested_ownerless_removal_before_finalizing_its_container() {
 }
 
 #[test]
+fn preserves_a_replaced_owner_backup_stage_after_crash_recovery() {
+    let case = Case::new("owner-backup-crash");
+    let quarantine = case.root.join(format!("{QUARANTINE_PREFIX}{}-crash", std::process::id()));
+    fs::create_dir(&quarantine).expect("create quarantine");
+    let source = quarantine.join(OWNER_BACKUP_FILE);
+    fs::write(&source, b"attested owner backup").expect("write owner backup");
+    let source_identity = fs::metadata(&source).expect("owner backup identity");
+    let stage = quarantine.join(format!(
+        "{OWNER_BACKUP_PREFIX}{}-{}-crash",
+        source_identity.dev(),
+        source_identity.ino()
+    ));
+    let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
+    assert_eq!(
+        transaction.reserve(CleanupStageKind::OwnerBackup).outcome,
+        CleanupJournalOutcome::Retained
+    );
+    fs::create_dir(&stage).expect("create owner-backup stage");
+    fs::rename(&source, stage.join("entry")).expect("retire owner backup");
+    File::open(stage.join("entry")).expect("open staged backup").sync_all().expect("sync backup");
+    File::open(&stage).expect("open stage").sync_all().expect("sync stage");
+    File::open(&quarantine).expect("open quarantine").sync_all().expect("sync quarantine");
+    let stage_identity = fs::metadata(&stage).expect("stage identity");
+    assert_eq!(
+        transaction
+            .commit(CleanupStageKind::OwnerBackup, stage_identity.dev(), stage_identity.ino(),)
+            .outcome,
+        CleanupJournalOutcome::Retained
+    );
+    let saved = quarantine.join("attested-owner-backup");
+    fs::rename(stage.join("entry"), &saved).expect("retain attested backup");
+    fs::write(stage.join("entry"), b"foreign replacement").expect("write replacement");
+    drop(transaction);
+
+    let mut resumed = begin_cleanup_journal(&case.root).expect("resume crashed transaction");
+    assert_eq!(resumed.reconcile().outcome, CleanupJournalOutcome::Conflict);
+    assert_eq!(
+        fs::read(stage.join("entry")).expect("staged backup survives"),
+        b"foreign replacement"
+    );
+    assert_eq!(fs::read(saved).expect("attested backup survives"), b"attested owner backup");
+    assert_eq!(resumed.journal.live.len(), 1);
+}
+
+#[test]
 fn resumes_a_journal_larger_than_one_operation_budget() {
     let case = Case::new("budget");
     let mut transaction = begin_cleanup_journal(&case.root).expect("open transaction");
@@ -375,6 +608,7 @@ fn resumes_a_journal_larger_than_one_operation_budget() {
             device: index as u64 + 1,
             inode: index as u64 + 1,
             directory: true,
+            preserved: false,
         })
         .collect();
     transaction.publish().expect("publish oversized journal");
@@ -446,6 +680,7 @@ fn rejects_newer_schema_and_root_mismatch() {
     newer.version = JOURNAL_VERSION + 1;
     let envelope = JournalEnvelope {
         checksum: payload_checksum(&newer).expect("checksum newer journal"),
+        preservation_checksum: preservation_checksum(&newer).expect("preservation checksum"),
         payload: newer,
     };
     let newer_path = case.root.join(journal_slot_name(0));

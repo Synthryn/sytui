@@ -6,10 +6,11 @@ retained runtime. Include `include/sytui_cabi.h` and link the `sytui-cabi`
 
 The caller owns runtime and session pointer slots and releases them with the
 matching `*_release` function. Submitted mutation bytes are borrowed for the
-call. Event arrays and output bytes returned by drain calls are Rust-owned and
-must be released with their matching release function before their descriptor
-is reused. Release functions clear their descriptors and are idempotent for a
-null slot.
+call. Event arrays and output bytes returned by drain calls, and snapshots, are
+Rust-owned and read-only; do not modify the pointer or length fields in their
+descriptors before calling the matching release function. Release
+functions clear their descriptors, which may then be reused, and are idempotent
+for a null slot.
 
 The caller must negotiate `SytuiVersion` with `sytui_runtime_create` before
 using a runtime. The current 0.x range is `0.3` through `0.5`; `0.0` through

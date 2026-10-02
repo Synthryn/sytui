@@ -22,7 +22,9 @@ pub(super) use types::{
     WakeHandler, WakeHandlerInner, capability_value,
 };
 pub use types::{
-    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeOutputChunkData,
+    CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
+    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
+    NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
@@ -97,9 +99,9 @@ use frame_conversion::{
     compact_native_event_resident_bytes,
 };
 use semantic_observables::{
-    authority_snapshot, collect_scene_handles, focusable_node, native_input_dispatch,
-    native_input_observation, property_bool, property_bounded_text, property_text,
-    semantic_focusable_node, set_focus_observables,
+    authority_snapshot, authority_snapshot_text_bytes, collect_scene_handles, focusable_node,
+    native_input_dispatch, native_input_observation, property_bool, property_bounded_text,
+    property_text, semantic_focusable_node, set_focus_observables,
 };
 
 #[cfg(test)]
@@ -320,6 +322,7 @@ mod input_target_tests {
                     text: None,
                 }),
             },
+            input_offset: None,
             sequence,
             target,
             hit_test: None,
@@ -614,32 +617,91 @@ mod viewport_tests {
         atomic::{AtomicBool, Ordering},
     };
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use super::OutputDelayHook;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use super::types::COMPLETION_WAIT_TIMEOUT;
     use super::{
-        CommitContext, NativeSession, NativeTerminalModes, OutputFailureHook, OutputProfileKind,
-        ParsedOutputProfile, PendingWork, RenderDelayHook, ansi_color_depth, effective_color_depth,
+        CommitContext, NativeHostRouteWitness, NativeMouseModeLeaseCommand, NativeSession,
+        NativeTerminalModes, OutputFailureHook, OutputProfileKind, ParsedOutputProfile,
+        PendingWork, RenderDelayHook, ansi_color_depth, authority_snapshot_text_bytes,
+        effective_color_depth,
     };
-    use crate::terminal::NativeTerminalMode;
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    use super::{WakeDispatchHook, WorkerOperationKind, WorkerPanicHook, WorkerPanicPoint};
+    use crate::terminal::{NativeMouseModeRestoreStatus, NativeTerminalMode};
     use crate::{
         BindingErrorKind, NativeCapabilityEvidence, NativeCapabilitySnapshot, NativeCommitContext,
         NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
         NativeMotionTransitionTrack, NativeMotionValue, NativeOutputProfile, NativeStyleDataState,
-        NativeStyleStateEvidence, NativeTargetBinding,
+        NativeStyleStateEvidence, NativeTargetBinding, TestValueExt,
     };
     use sytui_protocol::{
         BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, Mutation, MutationBatch,
         NodeGeneration, NodeId, PropertyValue, SessionId, TransactionId,
     };
+    use sytui_terminal::ProbeGeneration;
 
     fn handle(node: u64) -> HostHandle {
         HostHandle::new(
-            SessionId::new(1).expect("session"),
-            NodeId::new(node).expect("node"),
-            NodeGeneration::new(1).expect("generation"),
+            SessionId::new(1).assert_value("session"),
+            NodeId::new(node).assert_value("node"),
+            NodeGeneration::new(1).assert_value("generation"),
         )
     }
 
     fn text(value: &str) -> BoundedText {
-        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).expect("text")
+        BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).assert_value("text")
+    }
+
+    #[expect(
+        clippy::expect_used,
+        reason = "The test helper exercises the scheduler with a synthetic physical observation."
+    )]
+    fn mark_test_terminal_physical(session: &NativeSession) -> ProbeGeneration {
+        let mut state = session.state.lock().expect("session state");
+        {
+            let observation = state.terminal_observation.as_mut().expect("terminal observation");
+            observation.headless = false;
+            observation.input_is_terminal = true;
+            observation.output_is_terminal = true;
+        }
+        ProbeGeneration::new(
+            state.input_parser.session_generation(),
+            state.input_parser.route_generation().to_owned(),
+        )
+        .expect("current terminal generation")
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn session_with_worker_panic(
+        operation: WorkerOperationKind,
+        point: WorkerPanicPoint,
+    ) -> (NativeSession, Arc<WorkerPanicHook>) {
+        let worker_panic = WorkerPanicHook::new(operation, point);
+        let wake_hook = Arc::new(WakeDispatchHook {
+            armed: AtomicBool::new(false),
+            entered: Arc::new(Barrier::new(2)),
+            release: Arc::new(Barrier::new(2)),
+            worker_panic: Some(Arc::clone(&worker_panic)),
+        });
+        (NativeSession::with_event_limit_and_wake_hook(8, wake_hook), worker_panic)
+    }
+
+    #[track_caller]
+    fn wait_for_ready_input(session: &NativeSession) {
+        let mut completed = false;
+        for _ in 0..100_000 {
+            if session.pending_ready_input_events_handle().assert_value("ready input query") > 0 {
+                let _ = session
+                    .drain_input_events_with_provenance_handle(u32::MAX)
+                    .assert_value("ready input drain");
+                completed = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(completed, "native worker did not publish resize completion");
     }
 
     fn root_batch(transaction: u64) -> Vec<u8> {
@@ -648,13 +710,13 @@ mod viewport_tests {
             vec![
                 Mutation::CreateRoot { handle: handle(1) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("root batch")
+        .assert_value("root batch")
         .encode()
-        .expect("encoded root batch")
+        .assert_value("encoded root batch")
     }
 
     fn dense_text_batch(transaction: u64) -> Vec<u8> {
@@ -667,13 +729,13 @@ mod viewport_tests {
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("dense text batch")
+        .assert_value("dense text batch")
         .encode()
-        .expect("encoded dense text batch")
+        .assert_value("encoded dense text batch")
     }
 
     fn component_like_batch(transaction: u64, role: &str) -> Vec<u8> {
@@ -754,12 +816,12 @@ mod viewport_tests {
             }
         }
         operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("component-like batch")
+            .assert_value("component-like batch")
             .encode()
-            .expect("encoded component-like batch")
+            .assert_value("encoded component-like batch")
     }
 
     fn incompressible_dense_batch(transaction: u64) -> Vec<u8> {
@@ -782,12 +844,12 @@ mod viewport_tests {
             ]);
         }
         operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("incompressible dense batch")
+            .assert_value("incompressible dense batch")
             .encode()
-            .expect("encoded incompressible dense batch")
+            .assert_value("encoded incompressible dense batch")
     }
 
     fn long_child_batch(transaction: u64) -> Vec<u8> {
@@ -801,25 +863,25 @@ mod viewport_tests {
                         "abcdefghijklmnopqrstuvwxyz",
                         sytui_protocol::MAX_TEXT_BYTES,
                     )
-                    .expect("text"),
+                    .assert_value("text"),
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("child batch")
+        .assert_value("child batch")
         .encode()
-        .expect("encoded child batch")
+        .assert_value("encoded child batch")
     }
 
     fn geometry_heavy_batch(transaction: u64, node_count: u64) -> Vec<u8> {
-        let text =
-            BoundedText::try_from_str("x", sytui_protocol::MAX_TEXT_BYTES).expect("geometry text");
+        let text = BoundedText::try_from_str("x", sytui_protocol::MAX_TEXT_BYTES)
+            .assert_value("geometry text");
         let mut operations = Vec::with_capacity(
             usize::try_from(node_count)
-                .expect("geometry node count")
+                .assert_value("geometry node count")
                 .saturating_mul(2)
                 .saturating_add(1),
         );
@@ -832,12 +894,12 @@ mod viewport_tests {
             operations.push(Mutation::Append { parent: handle(1), child: handle(node) });
         }
         operations.push(Mutation::Commit {
-            transaction: TransactionId::new(transaction).expect("transaction"),
+            transaction: TransactionId::new(transaction).assert_value("transaction"),
         });
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("geometry-heavy batch")
+            .assert_value("geometry-heavy batch")
             .encode()
-            .expect("encoded geometry-heavy batch")
+            .assert_value("encoded geometry-heavy batch")
     }
 
     fn ambiguous_root_batch(transaction: u64) -> Vec<u8> {
@@ -849,26 +911,26 @@ mod viewport_tests {
                     handle: handle(2),
                     parent: handle(1),
                     text: BoundedText::try_from_str("·", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("ambiguous text"),
+                        .assert_value("ambiguous text"),
                 },
                 Mutation::SetStyle {
                     handle: handle(2),
                     name: BoundedText::try_from_str("width", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("text width style"),
+                        .assert_value("text width style"),
                     value: PropertyValue::Text(
                         BoundedText::try_from_str("cells:8", sytui_protocol::MAX_TEXT_BYTES)
-                            .expect("text width"),
+                            .assert_value("text width"),
                     ),
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("ambiguous root batch")
+        .assert_value("ambiguous root batch")
         .encode()
-        .expect("encoded ambiguous root batch")
+        .assert_value("encoded ambiguous root batch")
     }
 
     fn styled_root_batch(transaction: u64) -> Vec<u8> {
@@ -886,15 +948,15 @@ mod viewport_tests {
                 handle: handle(2),
                 parent: handle(1),
                 text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("text"),
+                    .assert_value("text"),
             },
             Mutation::SetStyle {
                 handle: handle(2),
                 name: BoundedText::try_from_str("foreground", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("foreground style"),
+                    .assert_value("foreground style"),
                 value: PropertyValue::Text(
                     BoundedText::try_from_str(foreground, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("foreground value"),
+                        .assert_value("foreground value"),
                 ),
             },
         ];
@@ -902,21 +964,23 @@ mod viewport_tests {
             operations.push(Mutation::SetStyle {
                 handle: handle(2),
                 name: BoundedText::try_from_str("background", sytui_protocol::MAX_TEXT_BYTES)
-                    .expect("background style"),
+                    .assert_value("background style"),
                 value: PropertyValue::Text(
                     BoundedText::try_from_str(background, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("background value"),
+                        .assert_value("background value"),
                 ),
             });
         }
         operations.extend([
             Mutation::Append { parent: handle(1), child: handle(2) },
-            Mutation::Commit { transaction: TransactionId::new(transaction).expect("transaction") },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
         ]);
         MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
-            .expect("styled root batch")
+            .assert_value("styled root batch")
             .encode()
-            .expect("encoded styled root batch")
+            .assert_value("encoded styled root batch")
     }
 
     fn class_root_batch(transaction: u64, source: &str) -> Vec<u8> {
@@ -928,22 +992,22 @@ mod viewport_tests {
                     handle: handle(2),
                     parent: handle(1),
                     text: BoundedText::try_from_str("styled", sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("text"),
+                        .assert_value("text"),
                 },
                 Mutation::SetStyleClasses {
                     handle: handle(2),
                     source: BoundedText::try_from_str(source, sytui_protocol::MAX_TEXT_BYTES)
-                        .expect("class source"),
+                        .assert_value("class source"),
                 },
                 Mutation::Append { parent: handle(1), child: handle(2) },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("class root batch")
+        .assert_value("class root batch")
         .encode()
-        .expect("encoded class root batch")
+        .assert_value("encoded class root batch")
     }
 
     fn style_state(node: u64, generation: u64, focus: Option<bool>) -> NativeStyleStateEvidence {
@@ -967,12 +1031,12 @@ mod viewport_tests {
         MutationBatch::new(
             CURRENT_PROTOCOL_REVISION,
             vec![Mutation::Commit {
-                transaction: TransactionId::new(transaction).expect("transaction"),
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
             }],
         )
-        .expect("empty commit batch")
+        .assert_value("empty commit batch")
         .encode()
-        .expect("encoded empty commit batch")
+        .assert_value("encoded empty commit batch")
     }
 
     fn update_child_batch(transaction: u64) -> Vec<u8> {
@@ -985,16 +1049,16 @@ mod viewport_tests {
                         "updated-child",
                         sytui_protocol::MAX_TEXT_BYTES,
                     )
-                    .expect("updated text"),
+                    .assert_value("updated text"),
                 },
                 Mutation::Commit {
-                    transaction: TransactionId::new(transaction).expect("transaction"),
+                    transaction: TransactionId::new(transaction).assert_value("transaction"),
                 },
             ],
         )
-        .expect("update batch")
+        .assert_value("update batch")
         .encode()
-        .expect("encoded update batch")
+        .assert_value("encoded update batch")
     }
 
     fn context(transaction: u64) -> NativeCommitContext {
@@ -1023,15 +1087,17 @@ mod viewport_tests {
 
     #[test]
     fn effective_color_depth_clamps_context_and_profile_once() {
-        let mut context = CommitContext::default();
-        context.color_depth = Some(sytui_engine::AnsiColorDepth::TrueColor);
-        context.profile = Some(ParsedOutputProfile {
-            kind: OutputProfileKind::Terminfo,
-            name: Some(String::from("xterm-256color")),
-            color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
-            no_color: false,
-            osc8: false,
-        });
+        let mut context = CommitContext {
+            color_depth: Some(sytui_engine::AnsiColorDepth::TrueColor),
+            profile: Some(ParsedOutputProfile {
+                kind: OutputProfileKind::Terminfo,
+                name: Some(String::from("xterm-256color")),
+                color_depth: Some(sytui_engine::AnsiColorDepth::Ansi16),
+                no_color: false,
+                osc8: false,
+            }),
+            ..CommitContext::default()
+        };
         assert_eq!(
             effective_color_depth(
                 ansi_color_depth(sytui_terminal::TerminalColorDepth::TrueColor),
@@ -1145,19 +1211,23 @@ mod viewport_tests {
         }
     }
 
+    #[track_caller]
     fn wait_for_ready_event(session: &NativeSession) {
+        let mut completed = false;
         for _ in 0..100_000 {
-            if session.pending_ready_events_handle().expect("ready event query") > 0 {
-                return;
+            if session.pending_ready_events_handle().assert_value("ready event query") > 0 {
+                completed = true;
+                break;
             }
             std::thread::yield_now();
         }
-        panic!("native worker did not publish commit completion");
+        assert!(completed, "native worker did not publish commit completion");
     }
 
+    #[track_caller]
     fn drain_ready_events(session: &NativeSession, maximum: u32) -> Vec<crate::NativeEvent> {
         wait_for_ready_event(session);
-        session.drain_events_handle(maximum).expect("ready event drain")
+        session.drain_events_handle(maximum).assert_value("ready event drain")
     }
 
     #[test]
@@ -1385,6 +1455,50 @@ mod viewport_tests {
         session.dispose_handle().expect("dispose");
 
         assert_eq!(session.state.lock().expect("state lock").completed_event_bytes, 0);
+    }
+
+    #[test]
+    fn authority_snapshot_accounting_replaces_and_releases_retained_text() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .commit_with_context_handle(&component_like_batch(1, "list"), context(1))
+            .expect("semantic scene admission");
+        wait_for_ready_event(&session);
+        let first_bytes = {
+            let state = session.state.lock().expect("state lock");
+            let applied = state.last_applied_commit.as_ref().expect("applied snapshot");
+            let actual = authority_snapshot_text_bytes(&applied.observables).expect("text bytes");
+            assert_eq!(state.retained_observable_text_bytes, actual);
+            actual
+        };
+        assert!(first_bytes > 0);
+        drain_ready_events(&session, 1);
+
+        let replacement = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::SetText { handle: handle(3), text: text("x") },
+                Mutation::Commit { transaction: TransactionId::new(2).assert_value("transaction") },
+            ],
+        )
+        .assert_value("replacement batch")
+        .encode()
+        .assert_value("encoded replacement batch");
+        session
+            .commit_with_context_handle(&replacement, context(2))
+            .expect("replacement scene admission");
+        wait_for_ready_event(&session);
+        let replacement_bytes = {
+            let state = session.state.lock().expect("state lock");
+            let applied = state.last_applied_commit.as_ref().expect("replacement snapshot");
+            let actual = authority_snapshot_text_bytes(&applied.observables).expect("text bytes");
+            assert_eq!(state.retained_observable_text_bytes, actual);
+            actual
+        };
+        assert!(replacement_bytes < first_bytes);
+
+        session.dispose_handle().expect("dispose");
+        assert_eq!(session.state.lock().expect("state lock").retained_observable_text_bytes, 0);
     }
 
     #[test]
@@ -1665,9 +1779,9 @@ mod viewport_tests {
         context.no_color = no_color;
         session
             .commit_with_context_handle(&styled_root_batch(1), context)
-            .expect("styled commit accepted");
+            .assert_value("styled commit accepted");
         drain_ready_events(&session, 1);
-        session.drain_output_handle(u32::MAX).expect("styled output")
+        session.drain_output_handle(u32::MAX).assert_value("styled output")
     }
 
     fn arbitrary_rgb_output(color_depth: &str) -> String {
@@ -1679,19 +1793,21 @@ mod viewport_tests {
                 &styled_root_batch_with_colors(1, "truecolor:12abef", Some("truecolor:345678")),
                 context,
             )
-            .expect("arbitrary RGB commit accepted");
+            .assert_value("arbitrary RGB commit accepted");
         drain_ready_events(&session, 1);
-        String::from_utf8(session.drain_output_handle(u32::MAX).expect("arbitrary RGB output"))
-            .expect("arbitrary RGB output UTF-8")
+        String::from_utf8(
+            session.drain_output_handle(u32::MAX).assert_value("arbitrary RGB output"),
+        )
+        .assert_value("arbitrary RGB output UTF-8")
     }
 
     fn headless_output(context: NativeCommitContext) -> Vec<u8> {
         let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
         session
             .commit_with_context_handle(&styled_root_batch(1), context)
-            .expect("headless styled commit accepted");
+            .assert_value("headless styled commit accepted");
         drain_ready_events(&session, 1);
-        session.drain_output_handle(u32::MAX).expect("headless styled output")
+        session.drain_output_handle(u32::MAX).assert_value("headless styled output")
     }
 
     fn class_output(source: &str, mut context: NativeCommitContext) -> String {
@@ -1699,10 +1815,10 @@ mod viewport_tests {
         let session = NativeSession::with_event_limit_and_mode(2, NativeTerminalMode::Headless);
         session
             .commit_with_context_handle(&class_root_batch(1, source), context)
-            .expect("headless class commit accepted");
+            .assert_value("headless class commit accepted");
         drain_ready_events(&session, 1);
-        String::from_utf8(session.drain_output_handle(u32::MAX).expect("class output"))
-            .expect("class output UTF-8")
+        String::from_utf8(session.drain_output_handle(u32::MAX).assert_value("class output"))
+            .assert_value("class output UTF-8")
     }
 
     fn evidence(feature: &str) -> NativeCapabilityEvidence {
@@ -1728,6 +1844,219 @@ mod viewport_tests {
         assert_eq!((capability.columns, capability.rows), (80, 24));
         assert_eq!((capability.cell_width, capability.cell_height), (8, 16));
         assert_eq!((capability.window_width, capability.window_height), (640, 384));
+    }
+
+    #[test]
+    fn host_route_binding_is_validated_separate_from_native_probe_generation() {
+        let session = NativeSession::new_headless_handle();
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("unknown evidence").is_none()
+        );
+        let malformed = crate::NativeHostRouteWitness {
+            route: String::new(),
+            route_generation: String::from("4"),
+            epoch: String::from("9"),
+        };
+        assert!(session.bind_host_route_witness_handle(Some(malformed)).is_err());
+        {
+            let state = session.state.lock().expect("session state");
+            assert!(state.host_route_witness.is_none());
+            assert!(state.native_graphics_evidence.is_none());
+        }
+
+        let witness = crate::NativeHostRouteWitness {
+            route: String::from("host-route"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        };
+        assert!(session.bind_host_route_witness_handle(Some(witness.clone())).expect("bind route"));
+        assert!(
+            !session
+                .bind_host_route_witness_handle(Some(witness.clone()))
+                .expect("same binding is a no-op")
+        );
+        {
+            let state = session.state.lock().expect("session state");
+            assert_eq!(state.host_route_witness, Some(witness));
+            assert_eq!(state.input_parser.session_generation(), 0);
+            assert_eq!(state.input_parser.route_generation(), "native-graphics-1");
+            assert!(state.native_graphics_evidence.is_none());
+        }
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("headless unknown").is_none()
+        );
+
+        session.resize_handle(40, 10).expect("resize admission");
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("resized unknown").is_none()
+        );
+        session.dispose_handle().expect("dispose");
+        assert!(
+            session.native_vector_graphics_evidence_handle().expect("closed unknown").is_none()
+        );
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn terminal_observation_stays_on_completed_stamp_while_route_and_resize_are_queued() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::HostRouteBinding,
+            WorkerPanicPoint::DuringWake,
+        );
+        let initial = session
+            .terminal_observation_handle()
+            .expect("initial observation")
+            .expect("worker observation");
+        assert!(initial.headless);
+        assert_eq!(initial.color_depth, None);
+        assert!(!initial.input_is_terminal);
+        assert!(!initial.output_is_terminal);
+        assert_eq!(initial.host_route, None);
+        assert_eq!(initial.host_route_generation, None);
+        assert_eq!(initial.host_route_epoch, None);
+
+        let witness = NativeHostRouteWitness {
+            route: String::from("ssh"),
+            route_generation: String::from("host-generation-a"),
+            epoch: String::from("host-epoch-a"),
+        };
+        assert!(
+            session
+                .bind_host_route_witness_handle(Some(witness.clone()))
+                .expect("route binding admitted")
+        );
+        hook.entered.wait();
+        session.resize_handle(40, 10).expect("resize admitted behind route binding");
+
+        let queued = session
+            .terminal_observation_handle()
+            .expect("queued observation")
+            .expect("last completed observation");
+        assert_eq!(queued.columns, initial.columns);
+        assert_eq!(queued.rows, initial.rows);
+        assert_eq!(queued.host_route, initial.host_route);
+        assert_eq!(queued.host_route_generation, initial.host_route_generation);
+        assert_eq!(queued.host_route_epoch, initial.host_route_epoch);
+        assert_eq!(queued.native_session_generation, initial.native_session_generation);
+        assert_eq!(queued.native_route_generation, initial.native_route_generation);
+        assert_eq!(queued.resize_generation, initial.resize_generation);
+        {
+            let state = session.state.lock().expect("session state");
+            assert_eq!(state.host_route_witness, Some(witness.clone()));
+            assert_eq!((state.frame_columns, state.frame_rows), (40, 10));
+        }
+
+        hook.release.wait();
+        wait_for_ready_input(&session);
+        let current = session
+            .terminal_observation_handle()
+            .expect("current observation")
+            .expect("current worker observation");
+        let state = session.state.lock().expect("session state");
+        assert_eq!((current.columns, current.rows), (40, 10));
+        assert_eq!(current.host_route.as_deref(), Some(witness.route.as_str()));
+        assert_eq!(
+            current.host_route_generation.as_deref(),
+            Some(witness.route_generation.as_str())
+        );
+        assert_eq!(current.host_route_epoch.as_deref(), Some(witness.epoch.as_str()));
+        assert_eq!(
+            current.native_session_generation,
+            state.input_parser.session_generation().to_string()
+        );
+        assert_eq!(current.native_route_generation, state.input_parser.route_generation());
+        assert_eq!(current.resize_generation, "1");
+        assert!(current.headless);
+        assert_eq!(current.color_depth, None);
+        assert!(!current.input_is_terminal);
+        assert!(!current.output_is_terminal);
+        drop(state);
+
+        let replacement = NativeSession::new_headless_handle();
+        let replacement_observation = replacement
+            .terminal_observation_handle()
+            .expect("replacement observation")
+            .expect("replacement worker observation");
+        assert_eq!(replacement_observation.host_route, None);
+        assert_eq!(replacement_observation.resize_generation, "0");
+        assert!(replacement_observation.headless);
+        session.dispose_handle().expect("dispose original session");
+        replacement.dispose_handle().expect("dispose replacement session");
+    }
+
+    #[test]
+    fn repeated_host_witness_rebind_does_not_republish_the_first_native_generation() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_render_hook(
+            4,
+            Arc::clone(&hook),
+        );
+        session.commit_handle(&root_batch(1)).expect("blocking commit accepted");
+        hook.entered.wait();
+
+        let route_a = crate::NativeHostRouteWitness {
+            route: String::from("route-a"),
+            route_generation: String::from("generation-a"),
+            epoch: String::from("epoch-a"),
+        };
+        let route_b = crate::NativeHostRouteWitness {
+            route: String::from("route-b"),
+            route_generation: String::from("generation-b"),
+            epoch: String::from("epoch-b"),
+        };
+        {
+            let mut state = session.state.lock().expect("session state");
+            state.input_parser =
+                sytui_terminal::InputParser::with_generation(7, "kitty").expect("parser");
+            state.terminal_observation.as_mut().expect("observation").headless = false;
+        }
+        assert!(
+            session.bind_host_route_witness_handle(Some(route_a.clone())).expect("bind route A")
+        );
+        assert!(session.bind_host_route_witness_handle(Some(route_b)).expect("bind route B"));
+        assert!(
+            session
+                .bind_host_route_witness_handle(Some(route_a.clone()))
+                .expect("bind route A again")
+        );
+        {
+            let mut state = session.state.lock().expect("session state");
+            state.native_graphics_evidence = Some(crate::NativeVectorGraphicsEvidence {
+                route: route_a.route.clone(),
+                route_generation: route_a.route_generation.clone(),
+                epoch: route_a.epoch.clone(),
+                native_session_generation: String::from("7"),
+                native_route_generation: String::from("native-graphics-1"),
+                resize_generation: String::from("0"),
+            });
+        }
+        assert!(session.native_vector_graphics_evidence_handle().expect("stale proof").is_none());
+
+        hook.release.wait();
+        let _ = drain_ready_events(&session, 1);
+        let mut bindings_settled = false;
+        for _ in 0..100_000 {
+            let state = session.state.lock().expect("session state");
+            if state.work.is_empty() && state.in_flight == 0 {
+                bindings_settled = true;
+                break;
+            }
+            drop(state);
+            std::thread::yield_now();
+        }
+        assert!(bindings_settled, "host route bindings did not settle");
+        let final_generation = mark_test_terminal_physical(&session);
+        assert_eq!(final_generation.route(), "native-graphics-3");
+
+        let evidence = session
+            .native_vector_graphics_evidence_handle()
+            .expect("current proof")
+            .expect("final route A proof");
+        assert_eq!(evidence.route, route_a.route);
+        assert_eq!(evidence.route_generation, route_a.route_generation);
+        assert_eq!(evidence.epoch, route_a.epoch);
+        assert_eq!(evidence.native_route_generation, "native-graphics-3");
+        session.dispose_handle().expect("dispose");
     }
 
     #[test]
@@ -2466,6 +2795,1024 @@ mod viewport_tests {
         );
     }
 
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn mouse_mode_completion_waits_across_queued_timeout_until_worker_settles() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session
+            .commit_with_context_handle(&dense_text_batch(1), context(1))
+            .expect("commit accepted");
+        hook.entered.wait();
+
+        mark_test_terminal_physical(&session);
+        let completion = session.set_mouse_mode_lease_handle(false).expect("mouse release queued");
+        let (completed, result) = std::sync::mpsc::sync_channel(1);
+        let waiter = std::thread::spawn(move || {
+            completed
+                .send(completion.wait_until_complete_handle())
+                .expect("completion waiter remains open");
+        });
+        assert!(matches!(result.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+
+        let first_result =
+            result.recv_timeout(COMPLETION_WAIT_TIMEOUT + std::time::Duration::from_millis(250));
+        let remained_pending =
+            matches!(&first_result, Err(std::sync::mpsc::RecvTimeoutError::Timeout));
+        assert!(
+            session
+                .state
+                .lock()
+                .expect("session state")
+                .work
+                .iter()
+                .any(|work| matches!(work, PendingWork::MouseModeLease { .. })),
+            "mouse mode command remains queued behind the delayed frame",
+        );
+        hook.release.wait();
+        let completion_result = match first_result {
+            Ok(completion_result) => completion_result,
+            Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                result.recv_timeout(std::time::Duration::from_secs(5)).unwrap_or_else(|_| {
+                    Err(crate::BindingError::internal(
+                        "mouse mode worker did not settle after backlog release",
+                    ))
+                })
+            }
+            Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                Err(crate::BindingError::internal("mouse mode completion waiter disconnected"))
+            }
+        };
+        assert!(remained_pending, "a receive timeout must not reject a live worker command");
+        assert_eq!(completion_result, Ok(()));
+        waiter.join().expect("completion waiter joins");
+        let state = session.state.lock().expect("settled session state");
+        assert!(state.work.is_empty());
+        assert_eq!(state.in_flight, 0);
+        assert!(state.in_flight_work.is_none());
+        assert_eq!(state.pending_work_bytes, 0);
+        drop(state);
+        assert!(!session.drain_output_handle(u32::MAX).expect("completed frame output").is_empty());
+    }
+
+    #[test]
+    fn mouse_mode_lease_admission_captures_generation_after_route_handoff_and_resize() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(8, Arc::clone(&hook));
+        let headless = session
+            .set_mouse_mode_lease_handle(false)
+            .err()
+            .expect("headless operation is rejected");
+        assert_eq!(headless.kind(), crate::BindingErrorKind::InvalidState);
+        assert!(session.state.lock().expect("session state").work.is_empty());
+
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+        mark_test_terminal_physical(&session);
+        session
+            .bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+                route: String::from("ssh"),
+                route_generation: String::from("host-2"),
+                epoch: String::from("2"),
+            }))
+            .expect("route generation advances");
+        session.resize_handle(40, 10).expect("terminal resize advances generation");
+        let current_generation = {
+            let state = session.state.lock().expect("session state");
+            ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .expect("current input-parser generation")
+        };
+        let completion =
+            session.set_mouse_mode_lease_handle(false).expect("current generation release queues");
+        {
+            let state = session.state.lock().expect("session state");
+            let generation = state.work.iter().find_map(|work| match work {
+                PendingWork::MouseModeLease { command, .. } => Some(command.generation().clone()),
+                _ => None,
+            });
+            assert_eq!(generation, Some(current_generation));
+        }
+        hook.release.wait();
+        assert_eq!(completion.wait_handle(), Ok(()));
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn mouse_mode_write_serializes_route_change_after_generation_check() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::MouseModeLease,
+            WorkerPanicPoint::AfterPublication,
+        );
+        let session = Arc::new(session);
+        let generation = mark_test_terminal_physical(&session);
+        let current_route = generation.route().to_owned();
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        hook.entered.wait();
+        assert!(matches!(
+            session.wake_dispatch.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        ));
+
+        let route_session = Arc::clone(&session);
+        let (started, started_rx) = std::sync::mpsc::sync_channel(1);
+        let (completed, completed_rx) = std::sync::mpsc::sync_channel(1);
+        let route_update = std::thread::spawn(move || {
+            started.send(()).expect("test remains open");
+            let result =
+                route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+                    route: String::from("ssh"),
+                    route_generation: String::from("host-3"),
+                    epoch: String::from("3"),
+                }));
+            completed.send(result).expect("test remains open");
+        });
+        started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("route update started");
+        assert!(matches!(completed_rx.try_recv(), Err(std::sync::mpsc::TryRecvError::Empty)));
+        assert_eq!(
+            session.state.lock().expect("session state").input_parser.route_generation(),
+            current_route
+        );
+
+        hook.release.wait();
+        assert_eq!(completion.wait_handle(), Ok(()));
+        assert!(
+            completed_rx
+                .recv_timeout(std::time::Duration::from_secs(5))
+                .expect("route update completion")
+                .expect("route update accepted")
+        );
+        route_update.join().expect("route update thread joins");
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn in_flight_mouse_mode_completion_precedes_overlapping_dispose() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::MouseModeLease,
+            WorkerPanicPoint::AfterPublication,
+        );
+        let session = Arc::new(session);
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        hook.entered.wait();
+        let close_session = Arc::clone(&session);
+        let (started, started_rx) = std::sync::mpsc::sync_channel(1);
+        let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
+        let closer = std::thread::spawn(move || {
+            started.send(()).expect("test remains open");
+            closed.send(close_session.dispose_handle()).expect("test remains open");
+        });
+        started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
+        assert!(!session.state.lock().expect("session state").disposed);
+        assert!(matches!(
+            session.wake_dispatch.try_lock(),
+            Err(std::sync::TryLockError::WouldBlock)
+        ));
+
+        hook.release.wait();
+        assert_eq!(completion.wait_handle(), Ok(()));
+        closed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("close completion")
+            .expect("close succeeds");
+        closer.join().expect("close thread joins");
+        assert!(session.state.lock().expect("session state").disposed);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn dispose_winning_while_mouse_mode_is_queued_returns_explicit_error() {
+        let render = RenderDelayHook::new();
+        let session =
+            Arc::new(NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&render)));
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        render.entered.wait();
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued behind commit");
+
+        let close_session = Arc::clone(&session);
+        let (started, started_rx) = std::sync::mpsc::sync_channel(1);
+        let (closed, closed_rx) = std::sync::mpsc::sync_channel(1);
+        let closer = std::thread::spawn(move || {
+            started.send(()).expect("test remains open");
+            closed.send(close_session.dispose_handle()).expect("test remains open");
+        });
+        started_rx.recv_timeout(std::time::Duration::from_secs(5)).expect("close started");
+        let mut disposed = false;
+        for _ in 0..100_000 {
+            disposed = session.state.lock().expect("session state").disposed;
+            if disposed {
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(disposed, "dispose should cancel queued mouse work before joining");
+        render.release.wait();
+        closed_rx
+            .recv_timeout(std::time::Duration::from_secs(5))
+            .expect("close completion")
+            .expect("close succeeds");
+        closer.join().expect("close thread joins");
+
+        let error = completion.wait_handle().expect_err("closed session rejects queued command");
+        assert_eq!(error.message(), "native session is already disposed");
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn mouse_mode_command_rechecks_generation_when_worker_reaches_it() {
+        let hook = RenderDelayHook::new();
+        let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        mark_test_terminal_physical(&session);
+        let completion =
+            session.set_mouse_mode_lease_handle(false).expect("current mouse release queued");
+        session.resize_handle(40, 10).expect("new terminal generation queued");
+        hook.release.wait();
+
+        let error = completion.wait_handle().expect_err("queued generation became stale");
+        assert_eq!(error.message(), "native mouse mode command generation is stale");
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn mouse_mode_terminal_errors_reach_the_completion() {
+        let session = NativeSession::with_event_limit(4);
+        mark_test_terminal_physical(&session);
+        let completion = session.set_mouse_mode_lease_handle(true).expect("mouse acquire queued");
+
+        let error = completion.wait_handle().expect_err("headless backend rejects acquire");
+        assert_eq!(error.message(), "native mouse mode lease requires a physical terminal",);
+        let state = session.state.lock().expect("session state");
+        assert_eq!(state.pending_work_bytes, 0);
+        assert_eq!(state.in_flight, 0);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The PTY subprocess test needs bounded wall-clock deadlines for real OS IO."
+    )]
+    fn physical_mouse_mode_write_failure_fails_closed_and_disposes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        use rustix::fs::{Mode, OFlags, fcntl_getfl, fcntl_setfl, open};
+        use rustix::pty::{OpenptFlags, grantpt, openpt, ptsname, unlockpt};
+        use rustix::termios::{Winsize, tcsetwinsize};
+        use std::io::Write;
+        use std::process::{Command, Stdio};
+
+        const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
+        const CONTROL_SOCKET_ENV: &str = "SYTUI_1715_MOUSE_CONTROL_SOCKET";
+        const READY_MARKER: &str = "SYTUI_1715_MOUSE_PTY_READY";
+        const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+        const CHILD_TEST: &str = "session::viewport_tests::physical_mouse_mode_write_failure_child";
+
+        let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        grantpt(&master)?;
+        unlockpt(&master)?;
+        let slave_name = ptsname(&master, Vec::new())?;
+        let slave =
+            std::fs::File::from(open(&slave_name, OFlags::RDWR | OFlags::NOCTTY, Mode::empty())?);
+        tcsetwinsize(&slave, Winsize { ws_row: 24, ws_col: 80, ws_xpixel: 0, ws_ypixel: 0 })?;
+        let child_stdout = slave.try_clone()?;
+
+        let (control_listener, control_path) = bind_test_control_socket()?;
+        let _control_path = TestSocketPath(control_path.clone());
+        let mut master_file = std::fs::File::from(master);
+        let flags = fcntl_getfl(&master_file)?;
+        fcntl_setfl(&master_file, flags | OFlags::NONBLOCK)?;
+        let drain_master = master_file.try_clone()?;
+        let (drain_stop_sender, drain_stop_receiver) = std::sync::mpsc::sync_channel(1);
+        let drain_thread =
+            std::thread::spawn(move || drain_pty_until_stopped(drain_master, drain_stop_receiver));
+
+        let mut child = match Command::new(std::env::current_exe()?)
+            .args(["--exact", CHILD_TEST, "--quiet"])
+            .env(CHILD_MARKER, "1")
+            .env(CONTROL_SOCKET_ENV, &control_path)
+            .env("MOSH_CONNECTION", "test")
+            .stdin(Stdio::from(slave))
+            .stdout(Stdio::from(child_stdout))
+            .stderr(Stdio::piped())
+            .spawn()
+        {
+            Ok(child) => child,
+            Err(error) => {
+                let _ = drain_stop_sender.send(());
+                let _ = drain_thread.join();
+                return Err(error.into());
+            }
+        };
+        let child_stderr = child
+            .stderr
+            .take()
+            .ok_or_else(|| std::io::Error::other("PTY child stderr was not captured"))?;
+        let (stderr_sender, stderr_receiver) = std::sync::mpsc::sync_channel(8);
+        let stderr_reader = std::thread::spawn(move || {
+            use std::io::BufRead;
+
+            let mut reader = std::io::BufReader::new(child_stderr);
+            loop {
+                let mut line = String::new();
+                match reader.read_line(&mut line) {
+                    Ok(0) => break,
+                    Ok(_) => {
+                        if stderr_sender.send(line).is_err() {
+                            break;
+                        }
+                    }
+                    Err(error) => {
+                        let _ = stderr_sender.send(format!("PTY stderr read failed: {error}"));
+                        break;
+                    }
+                }
+            }
+        });
+
+        let startup_deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+        let mut stderr_text = String::new();
+        let ready = loop {
+            let remaining = startup_deadline.saturating_duration_since(std::time::Instant::now());
+            if remaining.is_zero() {
+                break false;
+            }
+            match stderr_receiver.recv_timeout(remaining) {
+                Ok(line) => {
+                    stderr_text.push_str(&line);
+                    if line.trim() == READY_MARKER {
+                        break true;
+                    }
+                    if line.starts_with("SYTUI_1715_MOUSE_PTY_ERROR:") {
+                        break false;
+                    }
+                }
+                Err(_) => break false,
+            }
+        };
+        if !ready {
+            for line in stderr_receiver.try_iter() {
+                stderr_text.push_str(&line);
+            }
+            let _ = child.kill();
+            let _ = child.wait();
+            let _ = drain_stop_sender.send(());
+            let _ = drain_thread.join();
+            for line in stderr_receiver.try_iter() {
+                stderr_text.push_str(&line);
+            }
+            let _ = stderr_reader.join();
+            return Err(format!("PTY child did not reach its fill gate: {stderr_text}").into());
+        }
+
+        let _ = drain_stop_sender.send(());
+        let mut output = match drain_thread.join() {
+            Ok(Ok(output)) => output,
+            Ok(Err(error)) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err(error.into());
+            }
+            Err(_) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err("PTY drain thread panicked".into());
+            }
+        };
+        let mut control_stream = match accept_test_control_socket(&control_listener) {
+            Ok(stream) => stream,
+            Err(error) => {
+                let _ = child.kill();
+                let _ = child.wait();
+                let _ = stderr_reader.join();
+                return Err(error.into());
+            }
+        };
+        control_stream.write_all(b"\n")?;
+        control_stream.flush()?;
+
+        let child_status = match wait_for_pty_child(&mut child, &stderr_receiver, &mut stderr_text)
+        {
+            Ok(status) => status,
+            Err(error) => {
+                let _ = stderr_reader.join();
+                for line in stderr_receiver.try_iter() {
+                    stderr_text.push_str(&line);
+                }
+                return Err(format!("{error}; child stderr: {stderr_text}").into());
+            }
+        };
+        stderr_reader.join().map_err(|_| "PTY stderr reader panicked")?;
+        for line in stderr_receiver.try_iter() {
+            stderr_text.push_str(&line);
+        }
+        assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
+
+        output.extend(read_available_pty_output(&mut master_file)?);
+
+        let track_enable = b"\x1b[?1002h";
+        let sgr_enable = b"\x1b[?1006h";
+        let track_enable_at = output
+            .windows(track_enable.len())
+            .position(|window| window == track_enable)
+            .ok_or("PTY did not receive DEC button-tracking enable")?;
+        let sgr_enable_at = output
+            .windows(sgr_enable.len())
+            .position(|window| window == sgr_enable)
+            .ok_or("PTY did not receive DEC SGR enable")?;
+        let track_disable = b"\x1b[?1002l";
+        let sgr_disable = b"\x1b[?1006l";
+        let ack_at = output
+            .windows(ACK_MARKER.len())
+            .position(|window| window == ACK_MARKER)
+            .ok_or("PTY did not receive the post-flush acknowledgement marker")?;
+        let offsets = |needle: &[u8]| {
+            output
+                .windows(needle.len())
+                .enumerate()
+                .filter_map(|(offset, window)| (window == needle).then_some(offset))
+                .collect::<Vec<_>>()
+        };
+        let track_enable_offsets = offsets(track_enable);
+        let sgr_enable_offsets = offsets(sgr_enable);
+        let track_disable_offsets = offsets(track_disable);
+        let sgr_disable_offsets = offsets(sgr_disable);
+        assert_eq!(track_enable_offsets.len(), 2);
+        assert_eq!(sgr_enable_offsets.len(), 2);
+        assert_eq!(track_disable_offsets.len(), 1);
+        assert_eq!(sgr_disable_offsets.len(), 1);
+        assert!(track_enable_at < sgr_enable_at && sgr_enable_at < ack_at);
+        assert!(
+            ack_at < sgr_disable_offsets[0]
+                && sgr_disable_offsets[0] < track_disable_offsets[0]
+                && track_disable_offsets[0] < track_enable_offsets[1]
+                && track_enable_offsets[1] < sgr_enable_offsets[1]
+        );
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    #[expect(
+        clippy::exit,
+        reason = "The child exits before libtest writes into its intentionally full PTY."
+    )]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The child exits before libtest writes into its intentionally full PTY."
+    )]
+    fn physical_mouse_mode_write_failure_child() {
+        const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
+
+        if std::env::var_os(CHILD_MARKER).is_none() {
+            return;
+        }
+
+        match run_physical_mouse_mode_write_failure_child() {
+            Ok(()) => std::process::exit(0),
+            Err(error) => {
+                let message = format!("SYTUI_1715_MOUSE_PTY_ERROR: {error}\n");
+                let _ = rustix::io::write(rustix::stdio::stderr(), message.as_bytes());
+                std::process::exit(1);
+            }
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The PTY child observes its real stdio and bounds cross-process test waits."
+    )]
+    fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
+        use rustix::fs::{Mode, OFlags, open};
+        use rustix::stdio::stdout;
+        use rustix::termios::ttyname;
+        use std::io::{Read, Write};
+        use std::os::unix::net::UnixStream;
+        use std::sync::mpsc::sync_channel;
+        use std::time::{Duration, Instant};
+
+        const ACK_MARKER: &[u8] = b"SYTUI_1715_MOUSE_ACK";
+
+        let output_hook = OutputDelayHook::new();
+        output_hook.armed.store(false, Ordering::Release);
+        let restoration_hook = crate::terminal::RestorationHook::new();
+        restoration_hook.armed.store(false, Ordering::Release);
+        let session = Arc::new(NativeSession::with_event_limit_and_stalled_output(
+            8,
+            Arc::clone(&output_hook),
+            Arc::clone(&restoration_hook),
+        ));
+        let route_generation = session
+            .state
+            .lock()
+            .map_err(|_| String::from("session state lock was poisoned"))?
+            .input_parser
+            .route_generation()
+            .to_owned();
+        {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            let observation = state
+                .terminal_observation
+                .as_ref()
+                .ok_or_else(|| String::from("physical terminal observation unavailable"))?;
+            if observation.headless
+                || !observation.input_is_terminal
+                || !observation.output_is_terminal
+            {
+                return Err(String::from("PTY child did not bind a physical terminal"));
+            }
+        }
+        if session
+            .native_vector_graphics_evidence_handle()
+            .map_err(|error| error.message().to_owned())?
+            .is_some()
+        {
+            return Err(String::from("PTY child unexpectedly had graphics evidence"));
+        }
+
+        session
+            .set_mouse_mode_lease_handle(true)
+            .map_err(|error| error.message().to_owned())?
+            .wait_handle()
+            .map_err(|error| error.message().to_owned())?;
+        let mut stdout_lock = std::io::stdout().lock();
+        stdout_lock.write_all(ACK_MARKER).map_err(|error| error.to_string())?;
+        stdout_lock.flush().map_err(|error| error.to_string())?;
+        drop(stdout_lock);
+
+        if session.feed_input_handle(b"x").map_err(|error| error.message().to_owned())? != 1 {
+            return Err(String::from("PTY input did not admit one event"));
+        }
+        let input_deadline = Instant::now() + Duration::from_secs(5);
+        while session
+            .pending_ready_input_events_handle()
+            .map_err(|error| error.message().to_owned())?
+            == 0
+        {
+            if Instant::now() >= input_deadline {
+                return Err(String::from("PTY input event did not complete before the deadline"));
+            }
+            std::thread::yield_now();
+        }
+        session
+            .set_mouse_mode_lease_handle(false)
+            .map_err(|error| error.message().to_owned())?
+            .wait_handle()
+            .map_err(|error| error.message().to_owned())?;
+        if session.mouse_mode_restore_status_handle()
+            != NativeMouseModeRestoreStatus::ConfirmedRestored
+        {
+            return Err(String::from("successful physical release was not confirmed"));
+        }
+        output_hook.armed.store(true, Ordering::Release);
+        let reacquire = session
+            .set_mouse_mode_lease_handle(true)
+            .map_err(|error| error.message().to_owned())?;
+        output_hook.entered.wait();
+        if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
+            return Err(String::from("mouse acquire kept a stale confirmed status"));
+        }
+        output_hook.release.wait();
+        reacquire.wait_handle().map_err(|error| error.message().to_owned())?;
+
+        let sgr_disable_writes_before = output_hook
+            .transcript()
+            .iter()
+            .filter(|bytes| bytes.as_slice() == b"\x1b[?1006l")
+            .count();
+        output_hook.armed.store(true, Ordering::Release);
+        let completion = session
+            .set_mouse_mode_lease_handle(false)
+            .map_err(|error| error.message().to_owned())?;
+        output_hook.entered.wait();
+        let ready_message = b"SYTUI_1715_MOUSE_PTY_READY\n";
+        rustix::io::write(rustix::stdio::stderr(), ready_message)
+            .map_err(|error| format!("signal PTY parent drain: {error}"))?;
+        let control_path = std::env::var_os("SYTUI_1715_MOUSE_CONTROL_SOCKET")
+            .ok_or_else(|| String::from("PTY parent control socket path was not supplied"))?;
+        let mut control_stream = UnixStream::connect(control_path)
+            .map_err(|error| format!("connect PTY parent control socket: {error}"))?;
+        let mut parent_signal = [0; 1];
+        control_stream
+            .read_exact(&mut parent_signal)
+            .map_err(|error| format!("wait for PTY parent signal: {error}"))?;
+
+        let stdout_fd = stdout();
+        let tty_name = ttyname(stdout_fd, Vec::new()).map_err(|error| error.to_string())?;
+        let mut filler = std::fs::File::from(
+            open(
+                tty_name.as_c_str(),
+                OFlags::WRONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
+                Mode::empty(),
+            )
+            .map_err(|error| format!("open PTY filler: {error}"))?,
+        );
+        let chunk = [b'x'; 16 * 1024];
+        let mut filled = 0usize;
+        loop {
+            match filler.write(&chunk) {
+                Ok(0) => return Err(String::from("PTY filler made no progress")),
+                Ok(count) => {
+                    filled = filled.saturating_add(count);
+                    if filled > 8 * 1024 * 1024 {
+                        return Err(String::from(
+                            "unread PTY output did not fill within the bound",
+                        ));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) => return Err(format!("fill PTY output: {error}")),
+            }
+        }
+        if filled == 0 {
+            return Err(String::from("unread PTY output was unexpectedly full before the test"));
+        }
+
+        let route_session = Arc::clone(&session);
+        let (started, started_rx) = sync_channel(1);
+        let route_update = std::thread::spawn(move || {
+            let _ = started.send(());
+            route_session.bind_host_route_witness_handle(Some(NativeHostRouteWitness {
+                route: String::from("ssh"),
+                route_generation: String::from("pty-host-2"),
+                epoch: String::from("2"),
+            }))
+        });
+        started_rx
+            .recv_timeout(Duration::from_secs(5))
+            .map_err(|_| String::from("route update did not start"))?;
+        if !matches!(session.wake_dispatch.try_lock(), Err(std::sync::TryLockError::WouldBlock)) {
+            return Err(String::from("mouse write did not hold dispatch through output"));
+        }
+        {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            if !output_hook.transcript().iter().any(|bytes| bytes == b"\x1b[?1006l") {
+                return Err(String::from("release command did not reach the physical writer"));
+            }
+            if state.input_parser.route_generation() != route_generation {
+                return Err(String::from("route advanced while mouse write held dispatch"));
+            }
+        }
+
+        output_hook.release.wait();
+        let write_error = match completion.wait_handle() {
+            Ok(()) => return Err(String::from("mouse command acknowledged a failed PTY write")),
+            Err(error) => error,
+        };
+        let status_after_release = session.mouse_mode_restore_status_handle();
+        if status_after_release != NativeMouseModeRestoreStatus::Unknown {
+            return Err(format!(
+                "failed physical release was reported as {status_after_release:?}"
+            ));
+        }
+        let sgr_disable_writes_after = output_hook
+            .transcript()
+            .iter()
+            .filter(|bytes| bytes.as_slice() == b"\x1b[?1006l")
+            .count();
+        if sgr_disable_writes_after.saturating_sub(sgr_disable_writes_before) != 2 {
+            return Err(format!(
+                "expected one failed mouse release and one bounded retry, observed {} writes",
+                sgr_disable_writes_after.saturating_sub(sgr_disable_writes_before)
+            ));
+        }
+        let transcript_after_release = output_hook.transcript();
+        let route_error = route_update
+            .join()
+            .map_err(|_| String::from("route update thread panicked"))?
+            .err()
+            .ok_or_else(|| String::from("route update succeeded after terminal write failure"))?;
+        if route_error.message() != write_error.message() {
+            return Err(format!(
+                "route error {:?} did not preserve worker failure {:?}",
+                route_error.message(),
+                write_error.message()
+            ));
+        }
+        let unavailable_input = session
+            .drain_input_events_with_provenance_handle(1)
+            .map_err(|error| error.message().to_owned())?;
+        if unavailable_input.events.len() != 1
+            || unavailable_input.events[0].terminal_outcome.as_deref() != Some("unavailable")
+        {
+            return Err(String::from("terminal write failure did not settle completed input"));
+        }
+        {
+            let state = session
+                .state
+                .lock()
+                .map_err(|_| String::from("session state lock was poisoned"))?;
+            if state.worker_failure.as_ref().map(crate::BindingError::message)
+                != Some(write_error.message())
+                || state.pending_work_bytes != 0
+                || state.in_flight != 0
+                || !state.work.is_empty()
+                || state.input_parser.route_generation() != route_generation
+            {
+                return Err(String::from("terminal failure state was not published atomically"));
+            }
+        }
+
+        let close_started = Instant::now();
+        if session.dispose_handle().is_ok() {
+            return Err(String::from("dispose silently succeeded with a full PTY output queue"));
+        }
+        if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
+            return Err(String::from("dispose changed unknown mouse-mode state to confirmed"));
+        }
+        let transcript_after_dispose = output_hook.transcript();
+        let sgr_disable_writes_after_dispose = transcript_after_dispose
+            .iter()
+            .filter(|bytes| bytes.as_slice() == b"\x1b[?1006l")
+            .count();
+        if sgr_disable_writes_after_dispose != sgr_disable_writes_after {
+            let added_writes =
+                transcript_after_dispose.get(transcript_after_release.len()..).unwrap_or_default();
+            return Err(format!(
+                "dispose retried the failed physical mouse release: {added_writes:?}"
+            ));
+        }
+        if close_started.elapsed() > Duration::from_secs(3) {
+            return Err(String::from("dispose exceeded the bounded PTY close deadline"));
+        }
+        Ok(())
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn drain_pty_until_stopped(
+        mut master: std::fs::File,
+        stop: std::sync::mpsc::Receiver<()>,
+    ) -> Result<Vec<u8>, std::io::Error> {
+        use std::io::Read;
+        use std::time::Duration;
+
+        let mut output = Vec::new();
+        let mut chunk = [0; 16 * 1024];
+        let mut stopping = false;
+        loop {
+            if !stopping {
+                stopping = match stop.try_recv() {
+                    Ok(()) | Err(std::sync::mpsc::TryRecvError::Disconnected) => true,
+                    Err(std::sync::mpsc::TryRecvError::Empty) => false,
+                };
+            }
+            match master.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => {
+                    output.extend_from_slice(&chunk[..count]);
+                    if output.len() > 16 * 1024 * 1024 {
+                        return Err(std::io::Error::other("PTY output exceeded the test bound"));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if stopping {
+                        break;
+                    }
+                    match stop.recv_timeout(Duration::from_millis(10)) {
+                        Ok(()) | Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                            stopping = true;
+                        }
+                        Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {}
+                    }
+                }
+                Err(error) if error.raw_os_error() == Some(5) => break,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(output)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    struct TestSocketPath(std::path::PathBuf);
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    impl Drop for TestSocketPath {
+        fn drop(&mut self) {
+            let _ = std::fs::remove_file(&self.0);
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The test uses its process ID to isolate a local Unix-domain control socket."
+    )]
+    fn bind_test_control_socket()
+    -> Result<(std::os::unix::net::UnixListener, std::path::PathBuf), std::io::Error> {
+        use std::os::unix::net::UnixListener;
+        use std::sync::atomic::{AtomicU64, Ordering};
+
+        static NEXT_SOCKET: AtomicU64 = AtomicU64::new(1);
+        for _ in 0..16 {
+            let serial = NEXT_SOCKET.fetch_add(1, Ordering::Relaxed);
+            let path = std::path::PathBuf::from(format!(
+                "/tmp/sytui-native-mouse-{}-{serial}.sock",
+                std::process::id()
+            ));
+            match UnixListener::bind(&path) {
+                Ok(listener) => {
+                    listener.set_nonblocking(true)?;
+                    return Ok((listener, path));
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::AddrInUse => {}
+                Err(error) => return Err(error),
+            }
+        }
+        Err(std::io::Error::new(
+            std::io::ErrorKind::AddrInUse,
+            "could not allocate a unique test control socket",
+        ))
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The bounded socket handshake uses a real deadline for child liveness."
+    )]
+    fn accept_test_control_socket(
+        listener: &std::os::unix::net::UnixListener,
+    ) -> Result<std::os::unix::net::UnixStream, std::io::Error> {
+        use std::time::{Duration, Instant};
+
+        let deadline = Instant::now() + Duration::from_secs(5);
+        loop {
+            match listener.accept() {
+                Ok((stream, _)) => return Ok(stream),
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                    if Instant::now() >= deadline {
+                        return Err(std::io::Error::new(
+                            std::io::ErrorKind::TimedOut,
+                            "PTY child did not connect to parent control socket",
+                        ));
+                    }
+                    std::thread::yield_now();
+                }
+                Err(error) => return Err(error),
+            }
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    fn read_available_pty_output(master: &mut std::fs::File) -> Result<Vec<u8>, std::io::Error> {
+        use std::io::Read;
+
+        let mut output = Vec::new();
+        let mut chunk = [0; 16 * 1024];
+        loop {
+            match master.read(&mut chunk) {
+                Ok(0) => break,
+                Ok(count) => {
+                    output.extend_from_slice(&chunk[..count]);
+                    if output.len() > 16 * 1024 * 1024 {
+                        return Err(std::io::Error::other("PTY output exceeded the test bound"));
+                    }
+                }
+                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
+                Err(error) if error.raw_os_error() == Some(5) => break,
+                Err(error) => return Err(error),
+            }
+        }
+        Ok(output)
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The parent test kills a hung child after a bounded timeout."
+    )]
+    fn wait_for_pty_child(
+        child: &mut std::process::Child,
+        stderr: &std::sync::mpsc::Receiver<String>,
+        stderr_text: &mut String,
+    ) -> Result<std::process::ExitStatus, std::io::Error> {
+        use std::time::{Duration, Instant};
+
+        let started = Instant::now();
+        loop {
+            if let Some(status) = child.try_wait()? {
+                return Ok(status);
+            }
+            if started.elapsed() >= Duration::from_secs(10) {
+                for line in stderr.try_iter() {
+                    stderr_text.push_str(&line);
+                }
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err(std::io::Error::new(
+                    std::io::ErrorKind::TimedOut,
+                    format!("PTY child did not close with bounded physical output: {stderr_text}"),
+                ));
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn output_desynchronization_cancels_queued_mouse_mode_command() {
+        let render = RenderDelayHook::new();
+        let failure = Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
+        let session = NativeSession::with_event_limit_and_render_and_output_failure_hooks(
+            4,
+            Arc::clone(&render),
+            failure,
+        );
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        render.entered.wait();
+
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        render.release.wait();
+
+        let error = completion.wait_handle().expect_err("output failure cancels the command");
+        assert_eq!(
+            error.message(),
+            "native terminal output is desynchronized; submit a full-frame recovery commit",
+        );
+        let state = session.state.lock().expect("session state");
+        assert!(state.work.is_empty());
+        assert_eq!(state.pending_work_bytes, 0);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn queued_mouse_mode_command_gets_worker_failure_when_prior_work_panics() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::Commit,
+            WorkerPanicPoint::BeforePublication,
+        );
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        hook.entered.wait();
+
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued behind commit");
+        hook.release.wait();
+
+        let error = completion.wait_handle().expect_err("worker panic cancels queued command");
+        assert_eq!(error.message(), "native session worker panicked");
+        let state = session.state.lock().expect("session state");
+        assert!(state.work.is_empty());
+        assert_eq!(state.pending_work_bytes, 0);
+    }
+
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    #[test]
+    fn in_flight_mouse_mode_panic_releases_queue_accounting_and_fails_ack() {
+        let (session, hook) = session_with_worker_panic(
+            WorkerOperationKind::MouseModeLease,
+            WorkerPanicPoint::BeforePublication,
+        );
+        let generation = mark_test_terminal_physical(&session);
+        let completion = session
+            .submit_mouse_mode_lease_command_handle(NativeMouseModeLeaseCommand::Release(
+                generation,
+            ))
+            .expect("mouse release queued");
+        hook.entered.wait();
+        hook.release.wait();
+
+        let error = completion.wait_handle().expect_err("worker panic prevents success ack");
+        assert_eq!(error.message(), "native session worker panicked");
+        let state = session.state.lock().expect("session state");
+        assert_eq!(state.pending_work_bytes, 0);
+        assert_eq!(state.in_flight, 0);
+        assert!(state.in_flight_work.is_none());
+    }
+
     #[test]
     fn queued_commit_resize_and_input_epochs_only_allow_the_latest_publication() {
         let hook = RenderDelayHook::new();
@@ -2495,6 +3842,10 @@ mod viewport_tests {
                 PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                     pending.pixel_authority_epoch
                 }
+                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
+                    *pixel_authority_epoch
+                }
+                PendingWork::MouseModeLease { .. } => 0,
             })
             .collect::<Vec<_>>();
         assert_eq!(epochs, vec![3, 4, 5, 6]);
@@ -2583,6 +3934,10 @@ mod viewport_tests {
                 PendingWork::Input(pending) | PendingWork::Resize { pending, .. } => {
                     pending.pixel_authority_epoch
                 }
+                PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
+                    *pixel_authority_epoch
+                }
+                PendingWork::MouseModeLease { .. } => 0,
             })
             .collect::<Vec<_>>();
         assert_eq!(queued_epochs, vec![3, 4]);
@@ -2596,14 +3951,22 @@ mod viewport_tests {
         assert!(session.pixel_surface_capability_handle().is_err());
         hook.release.wait();
 
+        let mut recovery_settled = false;
         for _ in 0..100_000 {
             if session.pending_ready_input_events_handle().expect("input query") >= 2
                 && session.pending_ready_events_handle().expect("recovery query") > 0
+                && session
+                    .pixel_surfaces
+                    .outstanding_authority_operations_for_test()
+                    .expect("authority settlement query")
+                    == 0
             {
+                recovery_settled = true;
                 break;
             }
             std::thread::yield_now();
         }
+        assert!(recovery_settled, "recovery completions and pixel authority did not settle");
         assert_eq!(session.drain_events_handle(1).expect("recovery completion").len(), 1);
         assert_eq!(
             session
@@ -3312,8 +4675,8 @@ mod standalone_worker_completion_tests {
 
     #[test]
     fn completed_event_stays_hidden_until_final_receipt_publication() {
-        let mut state = SessionState::default();
-        state.worker_completion_probe_enabled = true;
+        let mut state =
+            SessionState { worker_completion_probe_enabled: true, ..SessionState::default() };
         let event = CompactNativeEvent::from_native(NativeEvent {
             kind: String::from("commit"),
             transaction: String::from("1"),

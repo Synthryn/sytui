@@ -22,7 +22,11 @@ canonical decimal strings.
 parsing. `canonicalizeContractValue` rejects non-JSON values, cycles, unsafe
 numeric projections, schema violations, graph cycles, and invalid references.
 Both validate the complete candidate before producing RFC 8785 bytes or a
-SHA-256 hash. Rejected candidates are never mutated.
+SHA-256 hash. `admitCanonicalContractValue`, also exported from the package
+root, shares `canonicalizeContractValue`'s value validation and
+canonicalization, but adds the validated JSON `value` to its successful result
+alongside `schemaId`, `canonicalJson`, and `sha256`. Rejected candidates are
+never mutated.
 
 The structural schema catalog and canonical vectors are immutable artifacts
 under `spec/sytui`. Revision `0.11` adds Kitty keyboard modifier fields while

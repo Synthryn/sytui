@@ -177,6 +177,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 source_order: context.source_order(),
                 z_index,
                 visible,
+                opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
                 surface,
             });
         }
@@ -197,6 +198,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 source_order: group.source_order,
                 z_index: group.z_index,
                 visible,
+                opacity_orders: direct_group_opacity_coverage(&group, &promotion, &order),
                 surface,
             });
         }
@@ -210,8 +212,10 @@ pub(crate) fn derive_graphics_plan_with_budget(
     .with_revision(revision);
 
     for item in raster_items {
+        let source_order = item.source_order;
+        let opacity_orders = item.opacity_orders;
         let bounds = item.surface.absolute_bounds();
-        let resource_id = u64::try_from(item.source_order)
+        let resource_id = u64::try_from(source_order)
             .ok()
             .and_then(|value| value.checked_add(1))
             .unwrap_or(u64::MAX);
@@ -228,12 +232,15 @@ pub(crate) fn derive_graphics_plan_with_budget(
         let placement = GraphicsFramePlacement::new(resource_id, reference, bounds)
             .with_visible_destination(visible)
             .with_z_index(item.z_index)
-            .with_source_order(item.source_order);
+            .with_source_order(source_order);
         let placement = match crop {
             Some(crop) => placement.with_crop(crop),
             None => placement,
         };
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
+        for opacity_order in opacity_orders {
+            plan.record_opacity_raster_coverage(opacity_order, source_order);
+        }
     }
 
     let scene_damage = crate::plan_cross_plane_damage(
@@ -271,6 +278,83 @@ fn direct_group_bounds(
     entries
         .iter()
         .try_fold(None, |bounds, entry| Ok(union_rect(bounds, graphics_node_bounds(entry.node)?)))
+}
+
+fn direct_group_opacity_coverage(
+    group: &DirectRasterGroup<'_>,
+    promotion: &crate::RasterPromotionPlan,
+    order: &PaintOrder<'_>,
+) -> Vec<u64> {
+    let opacity_orders = opacity_orders_covered_by_context(order, group.context);
+    if opacity_orders.is_empty() {
+        return opacity_orders;
+    }
+    let entries = order
+        .entries()
+        .iter()
+        .filter(|entry| context_is_descendant(order, group.context, entry.context))
+        .collect::<Vec<_>>();
+    if entries.len() != group.entries.len()
+        || !direct_group_contexts_representable(group.context, order)
+        || entries.iter().any(|entry| {
+            !direct_graphics_required(**entry, order)
+                || promotion
+                    .fallbacks()
+                    .iter()
+                    .any(|fallback| fallback.source_order() == entry.source_order)
+        })
+    {
+        return Vec::new();
+    }
+    opacity_orders
+}
+
+fn direct_group_contexts_representable(
+    root: crate::PaintContextId,
+    order: &PaintOrder<'_>,
+) -> bool {
+    order.contexts().iter().filter(|context| context_is_descendant(order, root, context.id())).all(
+        |context| match context.kind() {
+            crate::PaintStackingContextKind::Transform => {
+                context.transform() == crate::PaintTransform::identity()
+            }
+            crate::PaintStackingContextKind::Explicit => !context.is_isolated(),
+            _ => true,
+        },
+    )
+}
+
+fn opacity_orders_covered_by_context(
+    order: &PaintOrder<'_>,
+    root: crate::PaintContextId,
+) -> Vec<u64> {
+    order
+        .contexts()
+        .iter()
+        .filter(|context| {
+            context.kind() == crate::PaintStackingContextKind::Opacity
+                && context.opacity() != u8::MAX
+                && context_is_descendant(order, root, context.id())
+        })
+        .map(crate::PaintStackingContext::order)
+        .collect()
+}
+
+fn context_is_descendant(
+    order: &PaintOrder<'_>,
+    ancestor: crate::PaintContextId,
+    mut current: crate::PaintContextId,
+) -> bool {
+    loop {
+        if current == ancestor {
+            return true;
+        }
+        let Some(parent) = order.context(current).and_then(crate::PaintStackingContext::parent)
+        else {
+            return false;
+        };
+        current = parent;
+    }
 }
 
 #[expect(

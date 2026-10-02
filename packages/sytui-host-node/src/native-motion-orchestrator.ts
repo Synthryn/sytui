@@ -7,10 +7,12 @@ import {
 
 import type {
   NativeCommitAcknowledgement,
+  NativeCommitContext,
   NativeCommitSubmission,
   NativeSessionHandle,
 } from "./native.ts";
 import { nativeMotionSession, type NativeMotionFrame } from "./native-motion-session.ts";
+import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
 import {
   createNativeMotionFrameTransaction,
   createNativeMotionStartRequest,
@@ -18,6 +20,7 @@ import {
 } from "./native-motion-transaction.ts";
 import type {
   NativeMotionSettlement,
+  NativeCommitAdmissionKind,
   NativeOrchestratorReconcileReason,
 } from "./native-orchestrator-contract.ts";
 
@@ -49,10 +52,12 @@ export interface NativeMotionOrchestratorOptions {
   readonly scheduleWake?: (delayMs: number, task: () => void) => () => void;
   readonly isClosed: () => boolean;
   readonly commit: (submission: NativeCommitSubmission | Uint8Array) => NativeCommitAcknowledgement;
+  readonly getCommitContext?: () => NativeCommitContext | undefined;
   readonly recordAdmission: (
     acknowledgement: NativeCommitAcknowledgement,
     reason: NativeOrchestratorReconcileReason,
     submission: NativeCommitSubmission | Uint8Array,
+    kind: NativeCommitAdmissionKind,
   ) => void;
   readonly assertCapacity: () => void;
   readonly onError: (error: unknown) => void;
@@ -68,6 +73,7 @@ export class NativeMotionOrchestrator {
   readonly #scheduleWake: NonNullable<NativeMotionOrchestratorOptions["scheduleWake"]>;
   readonly #isClosed: () => boolean;
   readonly #commit: NativeMotionOrchestratorOptions["commit"];
+  readonly #getCommitContext: NonNullable<NativeMotionOrchestratorOptions["getCommitContext"]>;
   readonly #recordAdmission: NativeMotionOrchestratorOptions["recordAdmission"];
   readonly #assertCapacity: NativeMotionOrchestratorOptions["assertCapacity"];
   readonly #onError: NativeMotionOrchestratorOptions["onError"];
@@ -90,6 +96,7 @@ export class NativeMotionOrchestrator {
       });
     this.#isClosed = options.isClosed;
     this.#commit = options.commit;
+    this.#getCommitContext = options.getCommitContext ?? (() => undefined);
     this.#recordAdmission = options.recordAdmission;
     this.#assertCapacity = options.assertCapacity;
     this.#onError = options.onError;
@@ -226,12 +233,20 @@ export class NativeMotionOrchestrator {
       });
       this.#frames.set(transaction.transaction, admission);
       this.#assertCapacity();
-      const acknowledgement = this.#commit(transaction.encoded);
+      const context = this.#getCommitContext();
+      const submission =
+        context === undefined
+          ? transaction.encoded
+          : snapshotNativeCommitSubmission({
+              bytes: transaction.encoded,
+              context: motionCommitContext(context),
+            }).submission;
+      const acknowledgement = this.#commit(submission);
       if (!acknowledgement.accepted || acknowledgement.transaction !== transaction.transaction) {
         transaction.rejected();
         throw new Error("native motion frame admission was rejected");
       }
-      this.#recordAdmission(acknowledgement, MOTION_REASON, transaction.encoded);
+      this.#recordAdmission(acknowledgement, MOTION_REASON, submission, "motion");
       if (this.#isClosed()) {
         this.#frames.delete(transaction.transaction);
         transaction.cancel();
@@ -371,4 +386,11 @@ function sameHandle(first: SliceHandle, second: SliceHandle): boolean {
     first.node === second.node &&
     first.generation === second.generation
   );
+}
+
+function motionCommitContext(context: NativeCommitContext): NativeCommitContext {
+  const { fullFrame, recoveryOfTransaction, ...sceneContext } = context;
+  void fullFrame;
+  void recoveryOfTransaction;
+  return sceneContext;
 }

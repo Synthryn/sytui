@@ -406,6 +406,7 @@ pub(crate) fn spawn_with_injected_task_failures(
 ) -> ChildPtyError {
     let (sender, receiver) = mpsc::channel();
     let task = thread::spawn(move || {
+        TEST_CONSTRUCTION_SERIAL_HELD.with(|held| held.set(true));
         fail_task_spawns_after(failures);
         fail_cleanup_task_spawns_after(cleanup_failures);
         let result = ChildPty::spawn_with(options, &spawner).map(|_| ());

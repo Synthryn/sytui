@@ -12,7 +12,7 @@ import { CANONICAL_SOURCE_IDS } from "./tailwind-compat.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.16";
+export const CONTRACT_REVISION = "0.19";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -47,7 +47,13 @@ const HISTORICAL_0_13_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.13.json";
 const HISTORICAL_0_13_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.13.json";
 const HISTORICAL_0_14_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.14.json";
 const HISTORICAL_0_14_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.14.json";
+const HISTORICAL_0_15_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.15.json";
 const HISTORICAL_0_15_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.15.json";
+const HISTORICAL_0_16_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.16.json";
+const HISTORICAL_0_17_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.17.json";
+const HISTORICAL_0_17_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.17.json";
+const HISTORICAL_0_18_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.18.json";
+const HISTORICAL_0_18_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.18.json";
 const PACKAGE_AGREEMENT_KEYS = Object.freeze([
   "bunEngine",
   "internalDependencyPins",
@@ -301,7 +307,7 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
         sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
       }),
       mapping: Object.freeze({
-        path: MAPPING_PATH,
+        path: HISTORICAL_0_15_MAPPING_PATH,
         sha256: "eea44a34c8fa35fa1bb4635b85fab46d70abaf7183f57965bd2811744347a1f9",
         mappingDigest: "09cf831c515d9bc06fbc5502adc4bb891d867b14fabe599bb327412180ea1cef",
       }),
@@ -310,7 +316,7 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
   Object.freeze({
     contractId: CONTRACT_ID,
     revision: "0.16",
-    manifest: CONTRACT_PATH,
+    manifest: HISTORICAL_0_16_CONTRACT_PATH,
     manifestDigest: "dc1999f18e3fc1deef45b2a8550664f5f2e75526c7c560b18bceda61e9592683",
     artifacts: Object.freeze({
       manifestSha256: "f078ba56817362fb863f2c4032832a344c8967de4976aec842f56d249c798727",
@@ -319,9 +325,63 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
         sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
       }),
       mapping: Object.freeze({
-        path: MAPPING_PATH,
+        path: HISTORICAL_0_15_MAPPING_PATH,
         sha256: "eea44a34c8fa35fa1bb4635b85fab46d70abaf7183f57965bd2811744347a1f9",
         mappingDigest: "09cf831c515d9bc06fbc5502adc4bb891d867b14fabe599bb327412180ea1cef",
+      }),
+    }),
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.17",
+    manifest: HISTORICAL_0_17_CONTRACT_PATH,
+    manifestDigest: "0acbe3dc3465c5e33458b42499ccac706979131cd2f4ca118351f6e70bbdf2ab",
+    artifacts: Object.freeze({
+      manifestSha256: "20a57262880904f8e3b72d7ef423ed314352dd6e13fc179a08859b799edc4e5f",
+      inventory: Object.freeze({
+        path: INVENTORY_PATH,
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+      }),
+      mapping: Object.freeze({
+        path: HISTORICAL_0_17_MAPPING_PATH,
+        sha256: "7211fa06be6a56f71fceaa2fbb0bc4185417a98cdad7dab2eba58f5de9884e41",
+        mappingDigest: "7d163bbef76cd021b1f149b560368c6ec593e0ab1b3bc2aa5d8cebb94cb00468",
+      }),
+    }),
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.18",
+    manifest: HISTORICAL_0_18_CONTRACT_PATH,
+    manifestDigest: "ab6de811d74f4a5509f9f8429d5581275f3a05608f5b8c07cab5110d39b05e1b",
+    artifacts: Object.freeze({
+      manifestSha256: "07837e5265cb339e8b887544c4c9c8ec826d4567403bd52d48b60dc79ebaccb0",
+      inventory: Object.freeze({
+        path: INVENTORY_PATH,
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+      }),
+      mapping: Object.freeze({
+        path: HISTORICAL_0_18_MAPPING_PATH,
+        sha256: "dd6de098cac925ec6da2c0b452cb8be4b6fa1580f1b029f4b097a0115d5e1a79",
+        mappingDigest: "bff4dd8702a59590cc14a027161aa042b9e6eea8619f6d9b55f3b78c3dad7559",
+      }),
+    }),
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.19",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "c10ff86fa28d642a906abb5e4104b5179725b0316cf80aa45ac21a953a26b0d9",
+    artifacts: Object.freeze({
+      manifestSha256: "51391cb8c6d448d188eae0d83bea2c2cb6952a6974d129d1f2a8224c6811cc60",
+      inventory: Object.freeze({
+        path: INVENTORY_PATH,
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+      }),
+      mapping: Object.freeze({
+        path: MAPPING_PATH,
+        sha256: "4327785f58b8a52ef6cef7cdc426330a652240e6d3312fb9bae88471048bd59b",
+        mappingDigest: "42a8f16604e79f649e89f2265d509c8c5d68636ebce0cc06a713a7efdd4d2923",
       }),
     }),
   }),

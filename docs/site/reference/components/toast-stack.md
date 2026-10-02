@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ToastStack component.
+Keep several active notifications together and manage their limited screen space.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,11 +15,23 @@ ToastStack component.
 
 ## Props
 
-- `items`
-- `columns`
-- `emptyLabel`
-- `reducedMotion`
-- `partStyles`
+| Prop               | Type                                                                                                            | Required | Default                 |
+| ------------------ | --------------------------------------------------------------------------------------------------------------- | -------- | ----------------------- |
+| `items`            | `readonly ToastQueueItem[]`                                                                                     | No       | `Not documented`        |
+| `controller`       | `ToastQueueController`                                                                                          | No       | `Not documented`        |
+| `label`            | `string`                                                                                                        | No       | `"notifications"`       |
+| `columns`          | `number`                                                                                                        | No       | `Not documented`        |
+| `emptyLabel`       | `string`                                                                                                        | No       | `"no notifications"`    |
+| `dismissCommandId` | `string`                                                                                                        | No       | `"toast-queue.dismiss"` |
+| `dismissLabel`     | `string`                                                                                                        | No       | `"dismiss"`             |
+| `partStyles`       | `Readonly<Partial<Record<"content" &#124; "dismiss" &#124; "item" &#124; "root" &#124; "toast", UIPartStyle>>>` | No       | `Not documented`        |
+| `reducedMotion`    | `boolean`                                                                                                       | No       | `false`                 |
+| `placementColumn`  | `number`                                                                                                        | No       | `Not documented`        |
+| `placementRow`     | `number`                                                                                                        | No       | `Not documented`        |
+| `placementRight`   | `number`                                                                                                        | No       | `Not documented`        |
+| `placementBottom`  | `number`                                                                                                        | No       | `Not documented`        |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -66,10 +78,4 @@ ToastStack component.
 
 ```tsx
 <ToastStack />
-```
-
-Props:
-
-```json
-{}
 ```

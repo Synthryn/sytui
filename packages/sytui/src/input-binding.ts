@@ -204,8 +204,9 @@ export function createActionInteractionOptions(
       const context = actionContext(invocation, artifacts, interactionContext?.signal);
       const target = commandTargetForInvocation(invocation, artifacts);
       const targetNode = accessibilityNodeForTarget(target, artifacts);
+      const focusedNodeId = getFocusedNodeId();
       const invalidLinkTarget =
-        isStaleInputTarget(invocation, target, artifacts) ||
+        isStaleInputTarget(invocation, target, artifacts, focusedNodeId) ||
         (targetNode?.role === "link" && context.link === undefined);
       const bindings = getInputBindings();
       const handler =

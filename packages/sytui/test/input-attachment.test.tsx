@@ -108,6 +108,12 @@ function inputTree(children: readonly UIElement[]): UIElement {
   });
 }
 
+function requireInputChild(element: UIElement): UIElement {
+  const child = element.children.find((candidate) => candidate.kind === "input");
+  if (child === undefined) throw new Error("FormField did not retain its input control");
+  return child;
+}
+
 function reconstructElement(element: UIElement): UIElement {
   return Object.freeze({
     ...element,
@@ -153,13 +159,19 @@ describe("facade input attachments", () => {
     });
   });
 
-  it("retains attachment provenance through a cloned form control", () => {
+  it("retains attached FormField controller identity through public interactions", async () => {
     const controller = new TextInputController();
     const ref = createInputRef(controller);
+    const attached = ref.attach(<Input controller={controller} label="name" />);
     const field = FormField({
       label: "name",
-      children: ref.attach(<Input controller={controller} label="name" />),
+      children: attached,
     });
+    const enhancedInput = requireInputChild(field);
+
+    expect(enhancedInput).not.toBe(attached);
+    expect(inputControllerMetadataFor(attached)?.controller).toBe(controller);
+
     const manager = createInputAttachmentManager([]);
 
     manager.discover(field);
@@ -167,6 +179,41 @@ describe("facade input attachments", () => {
     expect(manager.bindings()[0]?.controller).toBe(controller);
     expect(typeof manager.bindings()[0]?.nodeId).toBe("bigint");
     manager.dispose();
+
+    let renders = 0;
+    const app = createApp({
+      source: {
+        getSnapshot: (): null => null,
+        render: (): UIElement => {
+          renders += 1;
+          return field;
+        },
+        subscribe: (): (() => void) => (): void => undefined,
+        dispose: (): void => undefined,
+      },
+      advanced: {
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        input: new TestInput(),
+        output: new TestOutput(),
+      },
+    });
+
+    await app.start();
+    expect(controller.snapshot.focused).toBe(true);
+    const rendersBeforeEdit = renders;
+    await expect(
+      app.interaction.dispatchAsync({ routeGeneration: "1", text: "a", type: "text" }),
+    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await app.whenIdle();
+    expect(controller.snapshot.value).toBe("a");
+    expect(renders).toBeGreaterThan(rendersBeforeEdit);
+    await app.close();
   });
 
   it("propagates authored read-only state to an attached controller", () => {

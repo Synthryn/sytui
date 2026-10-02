@@ -1,14 +1,11 @@
-use super::{
-    keys::variant_contract,
-    model::{StyleCacheContext, StyleCacheError},
-};
+use super::{keys::variant_contract, model::StyleCacheContext};
 use crate::{StyleCatalog, StyleCatalogDependency};
 
 pub(super) fn activate_token(
     catalog: &StyleCatalog,
     token: &crate::UtilityToken,
     context: StyleCacheContext,
-) -> Result<bool, StyleCacheError> {
+) -> bool {
     let mut active = true;
     for prefix in token.prefixes() {
         let name = prefix.unescaped();
@@ -33,7 +30,7 @@ pub(super) fn activate_token(
         };
         active &= predicate_active;
     }
-    Ok(active)
+    active
 }
 
 fn variant_active(prefix: &str, context: StyleCacheContext) -> bool {

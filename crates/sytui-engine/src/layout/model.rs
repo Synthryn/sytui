@@ -261,6 +261,42 @@ pub struct LayoutScroll {
     pub rows: u32,
 }
 
+/// One explicit scroll request for a retained node generation.
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct LayoutScrollIntent {
+    /// Stable SyTUI-local identity of the scroll owner.
+    pub node_id: u64,
+    /// Generation paired with `node_id` when the intent was emitted.
+    pub generation: u64,
+}
+
+/// One visible direct-child anchor emitted by a committed scroll layout.
+///
+/// The child identity is stable for one retained generation. Row offsets are
+/// relative to the child border box and the owner's content viewport.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct LayoutVisibleChildAnchor {
+    /// Stable identity of the scroll owner.
+    pub owner_id: u64,
+    /// Generation paired with the scroll owner identity.
+    pub owner_generation: u64,
+    /// Stable identity of the visible direct child.
+    pub child_id: u64,
+    /// Generation paired with the child identity.
+    pub child_generation: u64,
+    /// First retained child row visible in the owner's viewport.
+    pub intra_child_row: u32,
+    /// Row within the owner's content viewport occupied by the anchor.
+    pub viewport_row: u32,
+}
+
+impl LayoutScrollIntent {
+    /// Construct a generation-keyed scroll intent.
+    pub const fn new(node_id: u64, generation: u64) -> Self {
+        Self { node_id, generation }
+    }
+}
+
 /// Axes that accept a scroll offset in one solved placement.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct LayoutScrollAxes {
@@ -482,7 +518,7 @@ pub struct LayoutCondition {
     pub max_rows: Option<u32>,
 }
 
-/// A request passed to [`LayoutAdapter::solve`].
+/// A request passed to [`crate::LayoutAdapter::solve`].
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LayoutRequest {
     /// Available viewport.

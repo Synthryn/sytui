@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Accordion component.
+Let readers expand only the sections they need from a compact set of content.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,8 +15,15 @@ Accordion component.
 
 ## Props
 
-- `items`
-- `expandedIds`
+| Prop          | Type                       | Required | Default          |
+| ------------- | -------------------------- | -------- | ---------------- |
+| `items`       | `readonly AccordionItem[]` | Yes      | `Not documented` |
+| `label`       | `string`                   | No       | `"accordion"`    |
+| `expandedIds` | `readonly UIKey[]`         | No       | `Not documented` |
+| `maxItems`    | `number`                   | No       | `Not documented` |
+| `multiple`    | `boolean`                  | No       | `true`           |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -42,7 +49,8 @@ Accordion component.
 
 ## Semantics
 
-- `status`
+- `region`
+- `button`
 
 ## Recipes
 
@@ -54,11 +62,5 @@ Accordion component.
 ### Accordion
 
 ```tsx
-<Accordion />
-```
-
-Props:
-
-```json
-{}
+<Accordion items={[]} />
 ```

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Sidebar component.
+Keep secondary navigation alongside the main view, with an expandable width.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,9 +15,15 @@ Sidebar component.
 
 ## Props
 
-- `children`
-- `width`
-- `expanded`
+| Prop             | Type                                                                                                                 | Required | Default          |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`          | `string`                                                                                                             | No       | `"sidebar"`      |
+| `width`          | `number`                                                                                                             | No       | `24`             |
+| `expanded`       | `boolean`                                                                                                            | No       | `Not documented` |
+| `collapsedWidth` | `number`                                                                                                             | No       | `3`              |
+| `children`       | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +62,4 @@ Sidebar component.
 
 ```tsx
 <Sidebar />
-```
-
-Props:
-
-```json
-{}
 ```

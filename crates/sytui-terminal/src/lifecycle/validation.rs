@@ -1,7 +1,7 @@
 use super::model::{
     LifecycleState, MAX_PROBE_INPUT_BYTES, MAX_PROBE_INPUT_QUEUE, MAX_PROBE_INPUT_RECORD_BYTES,
-    Operation, RETRY_CURSOR, RETRY_SYNCHRONIZED_OUTPUT, RestoreIntent, SessionError,
-    TerminalSession, WritePolicy, WriteReceipt,
+    Operation, RETRY_CURSOR, RETRY_MOUSE_TRACKING, RETRY_SGR_MOUSE, RETRY_SYNCHRONIZED_OUTPUT,
+    RestoreIntent, SessionError, TerminalSession, WritePolicy, WriteReceipt,
 };
 use crate::{
     Key, ProbeEvent, ProbeLimitError, ProbeRequest, ProbeSpec, ProbeStart, ProbeToken, TerminalIo,
@@ -528,7 +528,17 @@ where
         if self.output_fenced {
             return Err(SessionError::OutputFenced);
         }
-        if self.output.cleanup_required() || self.control_retry & !own_retry != 0 {
+        let pending_control = self.output.pending_control().is_some();
+        let retrying_mouse_modes = own_retry == (RETRY_MOUSE_TRACKING | RETRY_SGR_MOUSE)
+            && self.control_retry & own_retry != 0
+            && self.control_retry & !own_retry == 0
+            && !self.output.cleanup_required();
+        if pending_control && retrying_mouse_modes {
+            self.cleanup_pending_control().map_err(SessionError::Io)?;
+        } else if pending_control
+            || self.output.cleanup_required()
+            || self.control_retry & !own_retry != 0
+        {
             self.cleanup_output().map_err(SessionError::Io)?;
         }
         Ok(())
@@ -549,6 +559,13 @@ where
                 || self.output.cursor_hidden()
                 || self.control_retry & RETRY_CURSOR != 0,
         }
+    }
+
+    pub(super) const fn pending_mouse_modes(&self) -> (bool, bool) {
+        (
+            self.mouse_tracking || self.control_retry & RETRY_MOUSE_TRACKING != 0,
+            self.sgr_mouse || self.control_retry & RETRY_SGR_MOUSE != 0,
+        )
     }
 }
 

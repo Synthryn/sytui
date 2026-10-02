@@ -64,7 +64,7 @@ pub(super) struct RuntimeKittyClock {
 impl RuntimeKittyClock {
     #[expect(
         clippy::disallowed_methods,
-        reason = "Runtime Kitty deadlines use one monotonic origin; tests replace the elapsed value."
+        reason = "Native probe and Kitty deadlines use one monotonic origin; tests replace the elapsed value."
     )]
     pub(super) fn new() -> Self {
         Self {
@@ -219,6 +219,7 @@ impl NativeTerminal {
         frames: &[RuntimeKittyFrame],
     ) -> BindingResult<()> {
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
         let generation = self.probe_generation();
         let maximum_output = self.maximum_output()?;
         let (candidate, current_envelope) = self

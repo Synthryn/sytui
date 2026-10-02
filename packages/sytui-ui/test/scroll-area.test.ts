@@ -1,9 +1,24 @@
 import { describe, expect, it } from "vitest";
 
 import { lowerSemanticTree } from "@sytui/jsx";
+import {
+  VirtualizationController,
+  type VirtualizationMeasuredCommit,
+  type VirtualizationMeasuredTarget,
+} from "@sytui/controllers";
+import type { NativeAppliedCommit, NativeGeometryTarget } from "@sytui/host-node";
 import { createScrollBarModel, MAX_SCROLLBAR_TRACK, ScrollArea, Text } from "../src/index.ts";
 
 type ProjectResult = ReturnType<typeof lowerSemanticTree>;
+
+type Assert<Value extends true> = Value;
+
+export type NativeAppliedCommitFitsScrollArea = Assert<
+  NativeAppliedCommit extends VirtualizationMeasuredCommit ? true : false
+>;
+export type NativeGeometryTargetFitsScrollArea = Assert<
+  NativeGeometryTarget extends VirtualizationMeasuredTarget ? true : false
+>;
 
 function requireScrollViewport(result: ProjectResult) {
   if (!result.ok) throw new Error(result.error.code);
@@ -101,6 +116,70 @@ describe("ScrollBarModel", () => {
 });
 
 describe("ScrollArea", () => {
+  it("routes paging and edge keys through a controller without a scrollbar", () => {
+    const controller = new VirtualizationController({
+      itemCount: 180,
+      viewportSize: 80,
+      offset: 55,
+    });
+    const scene = lowerSemanticTree(ScrollArea({ controller, children: Text({ text: "prose" }) }), {
+      sessionGeneration: 1n,
+      revision: 1n,
+      baseRevision: null,
+      viewport: { columns: 80, rows: 24 },
+    });
+
+    expect(requireScrollViewport(scene)).toMatchObject({
+      props: { offsetRow: 55 },
+      semantics: { value: "row 55 of 180" },
+    });
+    const binding = requireScrollBinding(scene);
+    for (const key of ["PageUp", "PageDown", "Home", "End"]) {
+      expect(hasKeyboardRoute(binding.keyboardRoutes, key)).toBe(true);
+    }
+    expect(hasKeyboardRoute(binding.keyboardRoutes, "ArrowDown")).toBe(true);
+    expect(hasPointerRoute(binding.pointerRoutes, "scroll", null)).toBe(true);
+    expect(hasPointerRoute(binding.pointerRoutes, "drag", "primary")).toBe(false);
+  });
+
+  it("fails closed when measured scrolling has a noncanonical public id", () => {
+    const controller = new VirtualizationController({ itemCount: 20, viewportSize: 5 });
+    const commit: VirtualizationMeasuredCommit = {
+      transaction: "1",
+      sessionGeneration: "1",
+      sceneRevision: "1",
+      rootEpoch: "1",
+      columns: 80,
+      rows: 24,
+    };
+    const scene = lowerSemanticTree(
+      ScrollArea({
+        id: "01",
+        measuredScroll: {
+          controller,
+          commit,
+          target: { node: "1", generation: "1", nativeNode: "1" },
+        },
+        semantics: { role: "region", value: "stale geometry" },
+        children: Text({ text: "prose" }),
+      }),
+      {
+        sessionGeneration: 1n,
+        revision: 1n,
+        baseRevision: null,
+        viewport: { columns: 80, rows: 24 },
+      },
+    );
+
+    const viewport = requireScrollViewport(scene);
+    expect(viewport.semantics?.value).toBe("scroll geometry rejected");
+    expect(viewport.semantics?.description?.includes("canonical decimal node id")).toBe(true);
+    expect(viewport.semantics?.state.disabled).toBe(true);
+    expect(viewport.style.interaction.disabled).toBe(true);
+    expect(viewport.bindings[0]?.disabled).toBe(true);
+    expect(controller.snapshot.itemCount).toBe(20);
+  });
+
   it("projects accessible scroll position and keyboard/mouse routes", () => {
     const scrollbar = createScrollBarModel({ contentSize: 100, viewportSize: 10, offset: 20 });
     const element = ScrollArea({

@@ -1,7 +1,9 @@
 import { constants, fstatSync, lstatSync, openSync } from "node:fs";
 import { basename, dirname } from "node:path";
 import {
+  removeNativeRuntimeEntry,
   retireNativeRuntimeEntry,
+  type NativeEntryRemovalRequest,
   type NativeRetirementResult,
 } from "@sytui/host-node/_private/native-retirement";
 import {
@@ -28,6 +30,7 @@ export interface PrivateRuntimeRetirementAuthority {
   readonly path: string;
   readonly device: number;
   readonly inode: number;
+  readonly descriptor?: number;
 }
 
 /** Retire one attested entry with the native no-replace rename primitive. */
@@ -41,12 +44,19 @@ export function retirePrivateRuntimeEntry(
   stageParentInode: number,
   budget: CleanupBudget,
   authorityRoot: PrivateRuntimeRetirementAuthority | null = null,
+  sourceParentAuthority: PrivateRuntimeRetirementAuthority | null = null,
 ): PrivateRuntimeRetirement {
   let sourceParent: Authority | null = null;
   let stageParent: Authority | null = null;
   try {
     consumeCleanupBudget(budget);
-    sourceParent = openAuthority(dirname(source), null, budget);
+    sourceParent = openAuthority(
+      dirname(source),
+      sourceParentAuthority?.descriptor ?? null,
+      budget,
+      sourceParentAuthority?.device,
+      sourceParentAuthority?.inode,
+    );
     stageParent = openAuthority(
       dirname(stage),
       stageParentDescriptor,
@@ -89,6 +99,54 @@ export function retirePrivateRuntimeEntry(
   } finally {
     if (stageParent?.owned === true) closePrivateRuntimeDescriptor(stageParent.descriptor);
     if (sourceParent?.owned === true) closePrivateRuntimeDescriptor(sourceParent.descriptor);
+  }
+}
+
+/** Remove one retired identity; POSIX preserves a mutable name after final attestation. */
+export function removePrivateRuntimeEntry(
+  entry: string,
+  entryDevice: number,
+  entryInode: number,
+  entryLinks: number,
+  parentDescriptor: number,
+  parentDevice: number,
+  parentInode: number,
+  budget: CleanupBudget,
+  authorityRoot: PrivateRuntimeRetirementAuthority | null = null,
+): PrivateRuntimeRetirement {
+  let parent: Authority | null = null;
+  try {
+    consumeCleanupBudget(budget);
+    parent = openAuthority(dirname(entry), parentDescriptor, budget, parentDevice, parentInode);
+    if (parent === null) return { outcome: "retryable", device: null, inode: null };
+    const root =
+      authorityRoot === null
+        ? (() => {
+            const path = canonicalPrivateRuntimePath(PRIVATE_RUNTIME_ROOT);
+            const stats = lstatSync(path);
+            if (!stats.isDirectory()) throw new Error("private runtime authority root is invalid");
+            return { path, device: stats.dev, inode: stats.ino };
+          })()
+        : { ...authorityRoot, path: canonicalPrivateRuntimePath(authorityRoot.path) };
+    const name = basename(entry);
+    if (name.length === 0) return { outcome: "unsupported", device: null, inode: null };
+    const request: NativeEntryRemovalRequest = {
+      parent: authorityPath(parent),
+      name,
+      device: BigInt(entryDevice),
+      inode: BigInt(entryInode),
+      links: BigInt(entryLinks),
+      parentDevice: BigInt(parent.device),
+      parentInode: BigInt(parent.inode),
+      authorityRoot: root.path,
+      rootDevice: BigInt(root.device),
+      rootInode: BigInt(root.inode),
+    };
+    return removeNativeRuntimeEntry(request);
+  } catch {
+    return { outcome: "retryable", device: null, inode: null };
+  } finally {
+    if (parent?.owned === true) closePrivateRuntimeDescriptor(parent.descriptor);
   }
 }
 

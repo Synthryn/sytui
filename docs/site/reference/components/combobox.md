@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Combobox component.
+Search or enter a value while choosing from matching options, including asynchronous results.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,19 +15,32 @@ Combobox component.
 
 ## Props
 
-- `items`
-- `selectedId`
-- `query`
-- `open`
-- `loading`
-- `error`
-- `disabled`
-- `controller`
-- `queryController`
-- `maxVisibleItems`
-- `freeForm`
-- `autocomplete`
-- `partStyles`
+| Prop              | Type                                                                                                                                                                                                           | Required | Default          |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `columns`         | `number`                                                                                                                                                                                                       | No       | `Not documented` |
+| `label`           | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `items`           | `readonly MenuItem[]`                                                                                                                                                                                          | Yes      | `Not documented` |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                                                                                                                                           | No       | `Not documented` |
+| `query`           | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `open`            | `boolean`                                                                                                                                                                                                      | No       | `Not documented` |
+| `placeholder`     | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `emptyLabel`      | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `loading`         | `boolean`                                                                                                                                                                                                      | No       | `Not documented` |
+| `error`           | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `disabled`        | `boolean`                                                                                                                                                                                                      | No       | `Not documented` |
+| `controller`      | `ComboboxController`                                                                                                                                                                                           | No       | `Not documented` |
+| `queryController` | `TextInputController`                                                                                                                                                                                          | No       | `Not documented` |
+| `maxVisibleItems` | `number`                                                                                                                                                                                                       | No       | `Not documented` |
+| `freeForm`        | `boolean`                                                                                                                                                                                                      | No       | `Not documented` |
+| `allowFreeForm`   | `boolean`                                                                                                                                                                                                      | No       | `Not documented` |
+| `autocomplete`    | `"both" &#124; "inline" &#124; "list" &#124; "none" &#124; false &#124; true`                                                                                                                                  | No       | `Not documented` |
+| `autoComplete`    | `"both" &#124; "inline" &#124; "list" &#124; "none" &#124; false &#124; true`                                                                                                                                  | No       | `Not documented` |
+| `openCommandId`   | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `closeCommandId`  | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `selectCommandId` | `string`                                                                                                                                                                                                       | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"backdrop" &#124; "content" &#124; "empty" &#124; "error" &#124; "input" &#124; "item" &#124; "loading" &#124; "panel" &#124; "popover" &#124; "query" &#124; "root", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -85,11 +98,5 @@ Combobox component.
 ### Combobox
 
 ```tsx
-<Combobox />
-```
-
-Props:
-
-```json
-{}
+<Combobox items={[]} columns={80} />
 ```

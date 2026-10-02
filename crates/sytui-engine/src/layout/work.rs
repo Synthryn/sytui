@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
+use std::sync::Arc;
 
-use super::model::{LayoutRect, LayoutRequest, LayoutResult, LayoutViewport};
+use super::model::{
+    LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
+};
 use super::types::{NodeBox, SolveWork};
 
 /// Cumulative work counters for native layout solves.
@@ -129,6 +132,14 @@ impl LayoutCache {
     pub(crate) fn record_mapped_nodes(&mut self, mapped_nodes: usize) {
         self.stats.mapped_nodes = self.stats.mapped_nodes.saturating_add(mapped_nodes);
     }
+
+    pub(crate) fn visible_scroll_anchors_for_result(
+        &self,
+        result: &LayoutResult,
+    ) -> Option<&[LayoutVisibleChildAnchor]> {
+        let snapshot = self.snapshot.as_ref()?;
+        (snapshot.result == *result).then_some(snapshot.visible_scroll_anchors.as_slice())
+    }
 }
 
 #[derive(Clone, Debug)]
@@ -136,8 +147,9 @@ pub(crate) struct LayoutSnapshot {
     pub(crate) request: LayoutRequest,
     pub(crate) result: LayoutResult,
     pub(crate) fingerprints: BTreeMap<(u64, u64), u64>,
-    pub(crate) node_paths: BTreeMap<(u64, u64), Vec<usize>>,
-    pub(crate) placement_ranges: BTreeMap<u64, (usize, usize)>,
+    pub(crate) node_paths: Arc<BTreeMap<(u64, u64), Vec<usize>>>,
+    pub(crate) placement_ranges: Arc<BTreeMap<u64, (usize, usize)>>,
+    pub(crate) visible_scroll_anchors: Vec<LayoutVisibleChildAnchor>,
     pub(crate) inherited_clips: BTreeMap<u64, Option<LayoutRect>>,
     pub(crate) containing_blocks: BTreeMap<u64, Option<NodeBox>>,
 }

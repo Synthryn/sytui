@@ -6,9 +6,10 @@
 use std::{fmt::Write as _, fs};
 
 use sytui_engine::{
-    ByteSpan, MAX_STYLE_BUNDLE_PROGRAMS, SourceScanner, SourceScannerOptions, StyleBundle,
-    StyleBundleBuilder, StyleBundleErrorKind, StyleBundleSourceProvenance, StyleTheme, StyleToken,
-    StyleValue, canonical_style_catalog, compile_style_program_source,
+    ByteSpan, DEFAULT_MAX_FILE_BYTES, MAX_STYLE_BUNDLE_PROGRAMS, SourceDiagnosticKind,
+    SourceScanner, SourceScannerOptions, StyleBundle, StyleBundleBuilder, StyleBundleErrorKind,
+    StyleBundleSourceProvenance, StyleTheme, StyleToken, StyleValue, canonical_style_catalog,
+    compile_style_program_source,
 };
 
 fn catalog() -> &'static sytui_engine::StyleCatalog {
@@ -69,6 +70,33 @@ fn duplicate_program_inputs_are_deduplicated_before_the_program_limit() {
     .expect("duplicate programs are deduplicated");
 
     assert_eq!(bundle.programs().len(), 1);
+}
+
+#[test]
+fn oversized_source_diagnostic_does_not_exceed_bundle_span_bound() {
+    let root = std::env::temp_dir()
+        .join(format!("sytui-style-bundle-oversized-source-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&root);
+    fs::create_dir_all(&root).expect("fixture directory");
+    fs::write(root.join("too-large.txt"), vec![b'x'; DEFAULT_MAX_FILE_BYTES + 1])
+        .expect("fixture source");
+
+    let scan = SourceScanner::new(SourceScannerOptions::default().with_source_globs(["**/*.txt"]))
+        .scan(&root)
+        .expect("scan");
+    let diagnostic = scan.diagnostics().first().expect("oversized source diagnostic");
+    assert_eq!(diagnostic.kind(), SourceDiagnosticKind::FileTooLarge);
+    assert_eq!(diagnostic.file(), Some("too-large.txt"));
+    assert_eq!(diagnostic.span(), None);
+
+    let bundle = StyleBundle::from_source_scan(catalog(), &StyleTheme::new(), &scan)
+        .expect("oversized source diagnostics fit bounded bundle");
+    assert_eq!(bundle.diagnostics().len(), 1);
+    assert_eq!(bundle.diagnostics()[0].span(), None);
+    let bytes = bundle.canonical_bytes().expect("canonical bytes");
+    let decoded = StyleBundle::from_bytes(&bytes).expect("bundle round trip");
+    assert_eq!(decoded.diagnostics(), bundle.diagnostics());
+    fs::remove_dir_all(root).expect("fixture cleanup");
 }
 
 #[test]

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Tabs component.
+Switch among related panels while keeping their shared context on screen.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,13 +15,17 @@ Tabs component.
 
 ## Props
 
-- `label`
-- `items`
-- `activeId`
-- `columns`
-- `emptyLabel`
-- `controller`
-- `partStyles`
+| Prop         | Type                                                                                             | Required | Default          |
+| ------------ | ------------------------------------------------------------------------------------------------ | -------- | ---------------- |
+| `label`      | `string`                                                                                         | No       | `"tabs"`         |
+| `items`      | `readonly TabItem[]`                                                                             | Yes      | `Not documented` |
+| `activeId`   | `string &#124; number &#124; bigint`                                                             | No       | `Not documented` |
+| `columns`    | `number`                                                                                         | No       | `Not documented` |
+| `emptyLabel` | `string`                                                                                         | No       | `"no tabs"`      |
+| `controller` | `TabsController`                                                                                 | No       | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"root" &#124; "tab" &#124; "tablist" &#124; "tabpanel", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -67,14 +71,5 @@ Tabs component.
 ### Tabs
 
 ```tsx
-<Tabs />
-```
-
-Props:
-
-```json
-{
-  "items": [],
-  "columns": 80
-}
+<Tabs items={[]} columns={80} />
 ```

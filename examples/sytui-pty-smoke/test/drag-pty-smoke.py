@@ -1,0 +1,775 @@
+import fcntl
+import json
+import os
+import pty
+import select
+import signal
+import shutil
+import subprocess
+import struct
+import sys
+import tempfile
+import termios
+import time
+from pathlib import Path
+
+
+ACTIVE_INPUTS = []
+ACTIVE_CHECKPOINTS = []
+
+
+class TerminalScreen:
+    def __init__(self, columns, rows):
+        self.columns = columns
+        self.rows = rows
+        self.cells = [[" "] * columns for _ in range(rows)]
+        self.row = 0
+        self.column = 0
+        self.state = "ground"
+        self.sequence = bytearray()
+        self.saved_cursor = (0, 0)
+
+    def resize(self, columns, rows):
+        cells = [[" "] * columns for _ in range(rows)]
+        for row in range(min(self.rows, rows)):
+            cells[row][: min(self.columns, columns)] = self.cells[row][: min(self.columns, columns)]
+        self.cells = cells
+        self.columns = columns
+        self.rows = rows
+        self.row = min(self.row, rows - 1)
+        self.column = min(self.column, columns - 1)
+
+    def feed(self, data):
+        for byte in data:
+            if self.state == "ground":
+                if byte == 0x1B:
+                    self.state = "escape"
+                elif byte == 0x0D:
+                    self.column = 0
+                elif byte == 0x0A:
+                    self.row = min(self.rows - 1, self.row + 1)
+                elif byte == 0x08:
+                    self.column = max(0, self.column - 1)
+                elif 0x20 <= byte < 0x7F:
+                    self.cells[self.row][self.column] = chr(byte)
+                    self.column = min(self.columns - 1, self.column + 1)
+            elif self.state == "escape":
+                if byte == ord("["):
+                    self.state = "csi"
+                    self.sequence.clear()
+                elif byte == ord("]"):
+                    self.state = "osc"
+                elif byte == ord("7"):
+                    self.saved_cursor = (self.row, self.column)
+                    self.state = "ground"
+                elif byte == ord("8"):
+                    self.row, self.column = self.saved_cursor
+                    self.state = "ground"
+                else:
+                    self.state = "ground"
+            elif self.state == "csi":
+                if 0x40 <= byte <= 0x7E:
+                    self.apply_csi(bytes(self.sequence).decode("ascii", "ignore"), chr(byte))
+                    self.state = "ground"
+                else:
+                    self.sequence.append(byte)
+            elif self.state == "osc":
+                if byte == 0x07:
+                    self.state = "ground"
+                elif byte == 0x1B:
+                    self.state = "osc-escape"
+            elif self.state == "osc-escape":
+                self.state = "ground" if byte == ord("\\") else "osc"
+
+    def apply_csi(self, sequence, final):
+        private = sequence.startswith("?")
+        parameters = sequence[1:] if private else sequence
+        values = []
+        for value in parameters.split(";"):
+            try:
+                values.append(int(value))
+            except ValueError:
+                values.append(0)
+
+        def parameter(index, fallback=1):
+            value = values[index] if index < len(values) else 0
+            return fallback if value == 0 else value
+
+        if final in ("H", "f"):
+            self.row = max(0, min(self.rows - 1, parameter(0) - 1))
+            self.column = max(0, min(self.columns - 1, parameter(1) - 1))
+        elif final in ("G", "`"):
+            self.column = max(0, min(self.columns - 1, parameter(0) - 1))
+        elif final == "d":
+            self.row = max(0, min(self.rows - 1, parameter(0) - 1))
+        elif final in ("C", "a"):
+            self.column = min(self.columns - 1, self.column + parameter(0))
+        elif final == "D":
+            self.column = max(0, self.column - parameter(0))
+        elif final == "s":
+            self.saved_cursor = (self.row, self.column)
+        elif final == "u":
+            self.row, self.column = self.saved_cursor
+        elif final == "J":
+            mode = values[0] if values else 0
+            if mode in (2, 3):
+                self.cells = [[" "] * self.columns for _ in range(self.rows)]
+            elif mode == 0:
+                self.cells[self.row][self.column :] = [" "] * (self.columns - self.column)
+                for row in range(self.row + 1, self.rows):
+                    self.cells[row] = [" "] * self.columns
+        elif final == "K":
+            mode = values[0] if values else 0
+            start = 0 if mode == 1 else self.column
+            end = self.columns if mode in (0, 2) else self.column + 1
+            self.cells[self.row][start:end] = [" "] * (end - start)
+
+    def text(self):
+        return "\n".join("".join(row) for row in self.cells)
+
+
+def read_json_lines(path):
+    try:
+        lines = Path(path).read_text(encoding="utf-8").splitlines()
+    except FileNotFoundError:
+        return []
+    result = []
+    for line in lines:
+        try:
+            result.append(json.loads(line))
+        except json.JSONDecodeError:
+            continue
+    return result
+
+
+def read_coordinates(path):
+    try:
+        return json.loads(Path(path).read_text(encoding="utf-8"))
+    except (FileNotFoundError, json.JSONDecodeError):
+        return None
+
+
+def pump(master, screen, output, seconds=0.05):
+    ready, _, _ = select.select([master], [], [], seconds)
+    if not ready:
+        return
+    try:
+        chunk = os.read(master, 65536)
+    except OSError:
+        return
+    output.extend(chunk)
+    screen.feed(chunk)
+
+
+def wait_until(master, child, screen, output, predicate, description, timeout=6):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        pump(master, screen, output)
+        if predicate():
+            return
+        waited, status = os.waitpid(child, os.WNOHANG)
+        if waited == child:
+            raise AssertionError(f"PTY app exited before {description}: {status}")
+    raise AssertionError(f"PTY timed out waiting for {description}; visible screen:\n{screen.text()}")
+
+
+def remember_sgr_input(value, label, written, started_ns, error=None):
+    ACTIVE_INPUTS.append(
+        {
+            "label": label,
+            "startedMonotonicNs": started_ns,
+            "finishedMonotonicNs": time.monotonic_ns(),
+            "bytesHex": value.hex(),
+            "requested": len(value),
+            "written": written,
+            "error": error,
+        }
+    )
+    del ACTIVE_INPUTS[:-16]
+
+
+def send(master, value, label=None):
+    is_sgr_input = value.startswith(b"\x1b[<")
+    started_ns = time.monotonic_ns() if is_sgr_input else None
+    try:
+        written = os.write(master, value)
+    except OSError as error:
+        if started_ns is not None:
+            remember_sgr_input(value, label, 0, started_ns, str(error))
+        raise
+    if started_ns is not None:
+        remember_sgr_input(value, label, written, started_ns)
+    if written != len(value):
+        raise AssertionError("PTY input was not fully written")
+
+
+def wait_action(master, child, screen, output, trace_path, start, predicate, description, timeout=6):
+    events = []
+    observed = start
+
+    def matched():
+        nonlocal events, observed
+        events = read_json_lines(trace_path)
+        for event in events[observed:]:
+            ACTIVE_CHECKPOINTS.append(
+                {"observedMonotonicNs": time.monotonic_ns(), "event": event}
+            )
+        del ACTIVE_CHECKPOINTS[:-16]
+        observed = len(events)
+        return any(predicate(event) for event in events[start:])
+
+    try:
+        wait_until(master, child, screen, output, matched, description, timeout)
+    except AssertionError as error:
+        raise AssertionError(f"{error}\nAction trace: {events}") from error
+    return next(event for event in events[start:] if predicate(event))
+
+
+def wait_key(master, child, screen, output, trace_path, start, key):
+    return wait_action(
+        master,
+        child,
+        screen,
+        output,
+        trace_path,
+        start,
+        lambda event: event.get("kind") == "key" and event.get("key", "").lower() == key.lower(),
+        f"parsed {key} key",
+    )
+
+
+def wait_coordinates(master, child, screen, output, coordinate_path, columns, order, status):
+    coordinates = None
+
+    def ready():
+        nonlocal coordinates
+        coordinates = read_coordinates(coordinate_path)
+        if coordinates is None:
+            return False
+        return (
+            coordinates.get("viewport", {}).get("columns") == columns
+            and coordinates.get("items") == order
+            and coordinates.get("status") == status
+            and coordinates.get("alpha") is not None
+            and coordinates.get("beta") is not None
+        )
+
+    wait_until(master, child, screen, output, ready, f"{columns}-column hit regions for {order}")
+    return coordinates
+
+
+def wait_screen(master, child, screen, output, marker):
+    wait_until(
+        master,
+        child,
+        screen,
+        output,
+        lambda: marker in screen.text(),
+        f"visible frame containing {marker!r}",
+    )
+
+
+def wait_for_phase(master, child, screen, output, trace_path, phase, item_id, previous):
+    return wait_action(
+        master,
+        child,
+        screen,
+        output,
+        trace_path,
+        previous,
+        lambda event: event.get("phase") == phase and event.get("itemId") == item_id,
+        f"{phase} action for {item_id}",
+    )
+
+
+def wait_for_process_exit(master, child, screen, output, trace_path, timeout=6):
+    deadline = time.monotonic() + timeout
+    status = None
+    while time.monotonic() < deadline:
+        pump(master, screen, output)
+        waited, status = os.waitpid(child, os.WNOHANG)
+        if waited == child:
+            events = read_json_lines(trace_path)
+            restoration = next(
+                (event for event in events if event.get("kind") == "restoration"), None
+            )
+            if restoration is None or restoration.get("equal") is not True:
+                raise AssertionError(f"terminal mode restoration failed: {restoration}")
+            return status
+    raise AssertionError(f"PTY app did not exit; visible screen:\n{screen.text()}")
+
+
+def terminal_readiness(master, output):
+    def mode_active(enabled, disabled):
+        return output.rfind(enabled) > output.rfind(disabled)
+
+    modes = {
+        "mouseButtonMotionActive": mode_active(b"\x1b[?1002h", b"\x1b[?1002l"),
+        "sgrMouseActive": mode_active(b"\x1b[?1006h", b"\x1b[?1006l"),
+    }
+    try:
+        local_flags = termios.tcgetattr(master)[3]
+    except OSError as error:
+        modes["rawInput"] = None
+        modes["termiosError"] = str(error)
+    else:
+        modes["rawInput"] = not local_flags & (termios.ICANON | termios.ECHO)
+    return modes
+
+
+def print_failure_evidence(master, trace_path, output):
+    try:
+        evidence = {
+            "capturedMonotonicNs": time.monotonic_ns(),
+            "terminalReadiness": terminal_readiness(master, output),
+            "sgrInputWrites": ACTIVE_INPUTS,
+            "observedCheckpoints": ACTIVE_CHECKPOINTS,
+            "actionTraceTail": read_json_lines(trace_path)[-16:],
+        }
+        print(f"PTY failure evidence: {json.dumps(evidence, sort_keys=True)}", file=sys.stderr)
+    except Exception as error:
+        print(f"PTY failure evidence unavailable: {error!r}", file=sys.stderr)
+
+
+def pointer_step(master, child, screen, output, trace_path, phase, item_id, code, point, suffix):
+    previous = len(read_json_lines(trace_path))
+    send(
+        master,
+        f"\x1b[<{code};{point['column']};{point['row']}{suffix}".encode(),
+        f"{phase}:{item_id}",
+    )
+    return wait_for_phase(master, child, screen, output, trace_path, phase, item_id, previous)
+
+
+def test_native_route_trace(node, app_path, directory):
+    trace_path = os.path.join(directory, "native-route-trace-self-test.jsonl")
+    Path(trace_path).touch()
+    environment = os.environ.copy()
+    environment.update(
+        {
+            "SYTUI_PTY_DRAG_COORDINATES": os.path.join(directory, "unused-coordinates.json"),
+            "SYTUI_PTY_DRAG_TRACE": trace_path,
+            "SYTUI_PTY_DRAG_ROUTE_TRACE_TEST": "1",
+        }
+    )
+    result = subprocess.run(
+        [node, app_path],
+        cwd=directory,
+        env=environment,
+        capture_output=True,
+        text=True,
+        timeout=6,
+        check=False,
+    )
+    if result.returncode != 0 or result.stdout or result.stderr:
+        raise AssertionError(
+            f"native route trace self-check failed: {result.returncode}; "
+            f"stdout={result.stdout!r}; stderr={result.stderr!r}"
+        )
+
+
+def test_width(node, program, columns, consumer=None):
+    ACTIVE_INPUTS.clear()
+    ACTIVE_CHECKPOINTS.clear()
+    with tempfile.TemporaryDirectory(prefix="sytui-drag-pty-", dir=consumer) as directory:
+        coordinate_path = os.path.join(directory, "coordinates.json")
+        trace_path = os.path.join(directory, "actions.jsonl")
+        app_path = program
+        if consumer is not None:
+            app_path = os.path.join(directory, "drag-app.mjs")
+            shutil.copyfile(program, app_path)
+        if columns == 20:
+            test_native_route_trace(node, app_path, directory)
+        Path(trace_path).touch()
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "COLUMNS": str(columns),
+                "LINES": "24",
+                "TERM": "xterm-256color",
+                "COLORTERM": "truecolor",
+                "NO_COLOR": "1",
+                "SYTUI_PTY_DRAG_COORDINATES": coordinate_path,
+                "SYTUI_PTY_DRAG_TRACE": trace_path,
+            }
+        )
+        child, master = pty.fork()
+        if child == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, columns, 0, 0))
+            os.execve(node, [node, app_path], environment)
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, columns, 0, 0))
+        os.set_blocking(master, False)
+        screen = TerminalScreen(columns, 24)
+        output = bytearray()
+        finished = False
+        try:
+            wait_screen(master, child, screen, output, "Ready")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "startup-mouse-probe")
+            wait_coordinates(
+                master,
+                child,
+                screen,
+                output,
+                coordinate_path,
+                columns,
+                ["alpha", "beta"],
+                "Ready",
+            )
+            if b"\x1b[?1006h" not in output or b"\x1b[?1002h" not in output:
+                raise AssertionError("PTY app did not enable SGR button-motion reporting")
+
+            tab_start = len(read_json_lines(trace_path))
+            send(master, b"\t")
+            wait_key(master, child, screen, output, trace_path, tab_start, "tab")
+            keyboard = None
+            for attempt in range(3):
+                start = len(read_json_lines(trace_path))
+                send(master, b"\x1b[A")
+                try:
+                    keyboard = wait_action(
+                        master,
+                        child,
+                        screen,
+                        output,
+                        trace_path,
+                        start,
+                        lambda event: event.get("phase") == "keyboard",
+                        "focused keyboard route",
+                        timeout=0.5,
+                    )
+                    break
+                except AssertionError:
+                    if attempt == 2:
+                        raise
+                    tab_start = len(read_json_lines(trace_path))
+                    send(master, b"\t")
+                    wait_key(master, child, screen, output, trace_path, tab_start, "tab")
+            assert keyboard is not None and keyboard["inputRoute"] == "keyboard"
+            focused_item = keyboard["itemId"]
+            if keyboard["dispatchOk"]:
+                moved = keyboard
+                key_name = "up"
+            else:
+                keyboard_start = len(read_json_lines(trace_path))
+                send(master, b"\x1b[B")
+                moved = wait_for_phase(
+                    master,
+                    child,
+                    screen,
+                    output,
+                    trace_path,
+                    "keyboard",
+                    focused_item,
+                    keyboard_start,
+                )
+                key_name = "down"
+            assert moved["dispatchOk"] is True
+            expected_order = moved["items"]
+            wait_screen(master, child, screen, output, "Order " + "/".join(expected_order))
+            move_status = "Moved up" if key_name == "up" else "Moved down"
+            if columns >= 40:
+                move_status = f"Moved {focused_item} {key_name}"
+            wait_screen(master, child, screen, output, move_status)
+
+            reverse = b"\x1b[B" if key_name == "up" else b"\x1b[A"
+            reverse_start = len(read_json_lines(trace_path))
+            send(master, reverse)
+            restored = wait_for_phase(
+                master, child, screen, output, trace_path, "keyboard", focused_item, reverse_start
+            )
+            assert restored["dispatchOk"] is True and restored["items"] == ["alpha", "beta"]
+            wait_screen(master, child, screen, output, "Order alpha/beta")
+            restore_status = "Moved down" if key_name == "up" else "Moved up"
+            if columns >= 40:
+                restore_status = f"Moved {focused_item} {restore_status.removeprefix('Moved ')}"
+            wait_screen(master, child, screen, output, restore_status)
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-reject")
+            points = wait_coordinates(
+                master,
+                child,
+                screen,
+                output,
+                coordinate_path,
+                columns,
+                ["alpha", "beta"],
+                "Moved beta down",
+            )
+
+            invalid_press = pointer_step(
+                master, child, screen, output, trace_path, "press", "beta", 0, points["beta"], "M"
+            )
+            assert invalid_press["inputRoute"] == "pointer"
+            pointer_step(
+                master, child, screen, output, trace_path, "move", "beta", 32, {"column": 1, "row": 1}, "M"
+            )
+            invalid_release = pointer_step(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                "release",
+                "beta",
+                0,
+                {"column": 1, "row": 1},
+                "m",
+            )
+            assert invalid_release["targetId"] is None
+            assert invalid_release["items"] == ["alpha", "beta"]
+            assert invalid_release["status"] == "Drop rejected"
+            wait_screen(master, child, screen, output, "Drop rejected")
+            wait_screen(master, child, screen, output, "Order alpha/beta")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-accept")
+            points = wait_coordinates(
+                master,
+                child,
+                screen,
+                output,
+                coordinate_path,
+                columns,
+                ["alpha", "beta"],
+                "Drop rejected",
+            )
+            pointer_step(
+                master, child, screen, output, trace_path, "press", "beta", 0, points["beta"], "M"
+            )
+            pointer_step(
+                master, child, screen, output, trace_path, "move", "beta", 32, points["alpha"], "M"
+            )
+            valid_release = pointer_step(
+                master, child, screen, output, trace_path, "release", "beta", 0, points["alpha"], "m"
+            )
+            assert valid_release["dispatchOk"] is True
+            assert valid_release["targetId"] == "alpha"
+            assert valid_release["items"] == ["beta", "alpha"]
+            wait_screen(
+                master,
+                child,
+                screen,
+                output,
+                "Drop accepted" if columns < 40 else "Dropped beta before alpha",
+            )
+            wait_screen(master, child, screen, output, "Order beta/alpha")
+            send(master, b"\x1b[<0;1;1M\x1b[<0;1;1m", "refresh-before-resize")
+            points = wait_coordinates(
+                master,
+                child,
+                screen,
+                output,
+                coordinate_path,
+                columns,
+                ["beta", "alpha"],
+                "Dropped beta before alpha",
+            )
+
+            pointer_step(
+                master, child, screen, output, trace_path, "press", "alpha", 0, points["alpha"], "M"
+            )
+            pointer_step(
+                master, child, screen, output, trace_path, "move", "alpha", 32, points["beta"], "M"
+            )
+            new_columns = columns - 1
+            # This dispatchAsync event exercises the public resize route, not a physical SIGWINCH.
+            resize_start = len(read_json_lines(trace_path))
+            send(master, b"r")
+            cancel = wait_for_phase(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                "cancel",
+                "alpha",
+                0,
+            )
+            assert cancel["items"] == ["beta", "alpha"] and cancel["status"] == "Drag cancelled"
+            public_resize = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                resize_start,
+                lambda event: event.get("kind") == "public-resize",
+                "public resize route result",
+            )
+            assert public_resize["ok"] is True and public_resize["route"] == "resize"
+            resize_request = next(
+                event
+                for event in read_json_lines(trace_path)[resize_start:]
+                if event.get("kind") == "resize-request"
+            )
+            assert resize_request["columns"] == new_columns
+            wait_screen(master, child, screen, output, "Drag cancelled")
+            send(master, b"q")
+            status = wait_for_process_exit(master, child, screen, output, trace_path)
+            finished = True
+            if not os.WIFEXITED(status) or os.WEXITSTATUS(status) != 0:
+                raise AssertionError(f"PTY app exited unexpectedly: {status}")
+            for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
+                if mode not in output:
+                    raise AssertionError(f"PTY mode was not restored: {mode!r}")
+        except Exception:
+            try:
+                print_failure_evidence(master, trace_path, output)
+                print(f"Action trace: {read_json_lines(trace_path)}", file=sys.stderr)
+                print(f"PTY output tail: {bytes(output[-2500:])!r}", file=sys.stderr)
+            except Exception as error:
+                print(f"PTY failure diagnostics unavailable: {error!r}", file=sys.stderr)
+            raise
+        finally:
+            if not finished:
+                try:
+                    os.killpg(child, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    os.waitpid(child, 0)
+                except ChildProcessError:
+                    pass
+            os.close(master)
+
+        print(f"PTY drag/drop, keyboard, public resize cancel, and restoration at {columns} columns: PASS")
+
+
+def test_physical_resize(node, program, consumer=None):
+    with tempfile.TemporaryDirectory(prefix="sytui-physical-resize-pty-", dir=consumer) as directory:
+        trace_path = os.path.join(directory, "events.jsonl")
+        app_path = program
+        if consumer is not None:
+            app_path = os.path.join(directory, "physical-resize-app.mjs")
+            shutil.copyfile(program, app_path)
+        Path(trace_path).touch()
+        environment = os.environ.copy()
+        environment.update(
+            {
+                "COLUMNS": "20",
+                "LINES": "24",
+                "TERM": "xterm-256color",
+                "COLORTERM": "truecolor",
+                "NO_COLOR": "1",
+                "SYTUI_PTY_RESIZE_TRACE": trace_path,
+            }
+        )
+        child, master = pty.fork()
+        if child == 0:
+            fcntl.ioctl(0, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
+            os.execve(node, [node, app_path], environment)
+        fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 20, 0, 0))
+        os.set_blocking(master, False)
+        initial_termios = termios.tcgetattr(master)
+        screen = TerminalScreen(20, 24)
+        output = bytearray()
+        finished = False
+        try:
+            ready = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                0,
+                lambda event: event.get("kind") == "ready",
+                "ready app",
+            )
+            rect = ready["rect"]
+            column = rect["column"] + rect["width"] // 2 + 1
+            row = rect["row"] + rect["height"] // 2 + 1
+            send(master, f"\x1b[<0;{column};{row}M".encode())
+            wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                0,
+                lambda event: event.get("kind") == "action" and event.get("phase") == "press",
+                "drag press",
+            )
+            send(master, f"\x1b[<32;{column + 3};{row}M".encode())
+            wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                0,
+                lambda event: event.get("kind") == "action" and event.get("phase") == "move",
+                "drag move",
+            )
+
+            resize_start = len(read_json_lines(trace_path))
+            fcntl.ioctl(master, termios.TIOCSWINSZ, struct.pack("HHHH", 24, 19, 0, 0))
+            os.kill(child, signal.SIGWINCH)
+            screen.resize(19, 24)
+            cancel = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                resize_start,
+                lambda event: event.get("kind") == "action" and event.get("phase") == "cancel",
+                "drag cancellation",
+            )
+            resize = wait_action(
+                master,
+                child,
+                screen,
+                output,
+                trace_path,
+                resize_start,
+                lambda event: event.get("kind") == "resize",
+                "19x24 viewport publication",
+            )
+            assert cancel["phase"] == "cancel"
+            assert resize["viewport"] == {"columns": 19, "rows": 24}, resize
+            wait_screen(master, child, screen, output, "viewport 19x24")
+            after_resize = read_json_lines(trace_path)[resize_start:]
+            assert sum(event.get("kind") == "action" and event.get("phase") == "cancel" for event in after_resize) == 1
+            assert sum(event.get("kind") == "resize" for event in after_resize) == 1
+
+            send(master, b"q")
+            status = wait_for_process_exit(master, child, screen, output, trace_path)
+            finished = True
+            assert os.WIFEXITED(status) and os.WEXITSTATUS(status) == 0, status
+            assert termios.tcgetattr(master) == initial_termios
+            run = next(event for event in read_json_lines(trace_path) if event.get("kind") == "run")
+            assert run["outcome"] == "closed", run
+            for mode in (b"\x1b[?1002l", b"\x1b[?1006l", b"\x1b[?1049l", b"\x1b[?2004l"):
+                if mode not in output:
+                    raise AssertionError(f"PTY mode was not restored: {mode!r}")
+        except Exception:
+            print(f"Action trace: {read_json_lines(trace_path)}", file=sys.stderr)
+            print(f"PTY output tail: {bytes(output[-2500:])!r}", file=sys.stderr)
+            raise
+        finally:
+            if not finished:
+                try:
+                    os.killpg(child, signal.SIGTERM)
+                except ProcessLookupError:
+                    pass
+                try:
+                    os.waitpid(child, 0)
+                except ChildProcessError:
+                    pass
+            os.close(master)
+
+
+def main():
+    if len(sys.argv) not in (4, 5, 6):
+        raise SystemExit("usage: drag-pty-smoke.py NODE APP COLUMNS [PUBLIC_CONSUMER] [physical]")
+    if len(sys.argv) == 6:
+        if sys.argv[5] != "physical":
+            raise SystemExit("the only supported optional mode is physical")
+        consumer = sys.argv[4] or None
+        test_physical_resize(sys.argv[1], sys.argv[2], consumer)
+        print("physical 20x24 to 19x24: PASS")
+        return
+    node, program, columns = sys.argv[1], sys.argv[2], int(sys.argv[3])
+    consumer = sys.argv[4] if len(sys.argv) == 5 and sys.argv[4] else None
+    test_width(node, program, columns, consumer)
+
+
+if __name__ == "__main__":
+    main()

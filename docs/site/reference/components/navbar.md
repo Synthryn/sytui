@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Navbar component.
+Arrange shared navigation or actions across the top of an application view.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,9 +15,13 @@ Navbar component.
 
 ## Props
 
-- `children`
-- `columns`
-- `label`
+| Prop       | Type                                                                                                                 | Required | Default          |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `label`    | `string`                                                                                                             | No       | `"navigation"`   |
+| `columns`  | `number`                                                                                                             | No       | `Not documented` |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +60,4 @@ Navbar component.
 
 ```tsx
 <Navbar />
-```
-
-Props:
-
-```json
-{}
 ```

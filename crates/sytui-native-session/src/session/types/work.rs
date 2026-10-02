@@ -16,6 +16,7 @@ pub(crate) struct PendingCommit {
 pub(crate) struct PendingInput {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,
     pub(crate) record: TerminalInputEvent,
+    pub(crate) input_offset: Option<u64>,
     pub(crate) sequence: u64,
     pub(crate) target: Option<InputTarget>,
     pub(crate) hit_test: Option<HitTestResult>,
@@ -30,8 +31,23 @@ pub(crate) struct PendingInput {
 pub(crate) enum InFlightWork {
     // `published` changes under the session lock in the same section as the
     // completion is queued, so panic recovery never duplicates a settled item.
-    Commit { transaction: u64, resident_bytes: usize, published: bool },
-    Input { identity: InFlightInputIdentity, published: bool, retain_pending: bool },
+    Commit {
+        transaction: u64,
+        resident_bytes: usize,
+        published: bool,
+    },
+    Input {
+        identity: InFlightInputIdentity,
+        published: bool,
+        retain_pending: bool,
+    },
+    HostRouteBinding {
+        resident_bytes: usize,
+    },
+    MouseModeLease {
+        completion: std::sync::mpsc::SyncSender<crate::BindingResult<()>>,
+        resident_bytes: usize,
+    },
 }
 
 #[derive(Debug)]
@@ -68,6 +84,7 @@ impl InFlightInputIdentity {
                 route_generation: self.route_generation,
                 event: InputEvent::Eof,
             },
+            input_offset: None,
             sequence: self.sequence,
             target: None,
             hit_test: None,
@@ -88,6 +105,7 @@ impl InFlightInputIdentity {
 pub(crate) struct AssembledInputRecord {
     pub(crate) protocol_event: Option<ProtocolSemanticEvent>,
     pub(crate) record: TerminalInputEvent,
+    pub(crate) input_offset: Option<u64>,
     pub(crate) sequence: u64,
 }
 
@@ -102,6 +120,7 @@ pub(crate) fn pending_inputs_from_records(
         let item = PendingInput {
             protocol_event: record.protocol_event,
             record: record.record,
+            input_offset: record.input_offset,
             sequence: record.sequence,
             target: None,
             hit_test: None,
@@ -158,6 +177,7 @@ pub(crate) struct AppliedCommit {
     pub(crate) hit_test: HitTestIndex,
     pub(crate) applied: Arc<CompactNativeAppliedCommit>,
     pub(crate) applied_resident_bytes: usize,
+    pub(crate) observable_text_bytes: usize,
     pub(crate) observables: NativeAuthoritySnapshot,
 }
 

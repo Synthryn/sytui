@@ -34,6 +34,10 @@ import {
   validateScreenConfiguration,
 } from "./terminal-assembly-validation.ts";
 
+const MAX_NATIVE_OBSERVATION_FIELD_BYTES = 128;
+const NATIVE_OBSERVATION_ENCODER = new TextEncoder();
+const UINT64_MAX = 18_446_744_073_709_551_615n;
+
 export type {
   NodeTerminalApp,
   NodeTerminalAppAdvancedAssembly,
@@ -222,7 +226,10 @@ function resolveHostEnvironment(
     const configuredRoute = environment?.route;
     const configuredColorTerm = environment?.colorTerm;
     const configuredTerm = environment?.term;
+    const configuredDimensions = environment?.dimensions;
+    const configuredRemote = environment?.remote;
     const configuredNativeObservation = environment?.nativeObservation;
+    const dimensions = parseTerminalDimensions(configuredDimensions);
     if (
       !isValidHostEnvironmentConfiguration(
         configuredInputIsTTY,
@@ -231,6 +238,8 @@ function resolveHostEnvironment(
         configuredRoute,
         configuredColorTerm,
         configuredTerm,
+        configuredDimensions,
+        configuredRemote,
         configuredNativeObservation,
       )
     ) {
@@ -249,9 +258,11 @@ function resolveHostEnvironment(
       ...(environment?.capabilities === undefined
         ? {}
         : { capabilities: environment.capabilities }),
-      ...(environment?.nativeObservation === undefined
+      ...(dimensions === null ? {} : { dimensions }),
+      ...(configuredNativeObservation === undefined
         ? {}
-        : { nativeObservation: environment.nativeObservation }),
+        : { nativeObservation: configuredNativeObservation }),
+      ...(configuredRemote === undefined ? {} : { remote: configuredRemote }),
       ...(configuredTerm === undefined && ambient.term === undefined
         ? {}
         : { term: configuredTerm ?? ambient.term }),
@@ -268,6 +279,8 @@ function isValidHostEnvironmentConfiguration(
   route: unknown,
   colorTerm: unknown,
   term: unknown,
+  dimensions: unknown,
+  remote: unknown,
   nativeObservation: unknown,
 ): boolean {
   return (
@@ -277,6 +290,8 @@ function isValidHostEnvironmentConfiguration(
     (route === undefined || isPlatformRouteHint(route)) &&
     (colorTerm === undefined || (typeof colorTerm === "string" && colorTerm.length > 0)) &&
     (term === undefined || (typeof term === "string" && term.length > 0)) &&
+    (dimensions === undefined || parseTerminalDimensions(dimensions) !== null) &&
+    isOptionalBoolean(remote) &&
     (nativeObservation === undefined || isNativeTerminalObservation(nativeObservation))
   );
 }
@@ -287,6 +302,9 @@ function isNativeTerminalObservation(value: unknown): boolean {
   const columns = observation.columns;
   const rows = observation.rows;
   const colorDepth = observation.colorDepth;
+  const hostRoute = observation.hostRoute;
+  const hostRouteGeneration = observation.hostRouteGeneration;
+  const hostRouteEpoch = observation.hostRouteEpoch;
   return (
     typeof observation.route === "string" &&
     typeof columns === "number" &&
@@ -302,8 +320,39 @@ function isNativeTerminalObservation(value: unknown): boolean {
       colorDepth === "truecolor") &&
     typeof observation.inputIsTerminal === "boolean" &&
     typeof observation.outputIsTerminal === "boolean" &&
-    typeof observation.headless === "boolean"
+    typeof observation.headless === "boolean" &&
+    ((hostRoute === null && hostRouteGeneration === null && hostRouteEpoch === null) ||
+      (isNativeObservationField(hostRoute) &&
+        isNativeObservationField(hostRouteGeneration) &&
+        isNativeObservationField(hostRouteEpoch))) &&
+    isCanonicalUint64(observation.nativeSessionGeneration) &&
+    isNativeObservationField(observation.nativeRouteGeneration) &&
+    isCanonicalUint64(observation.resizeGeneration)
   );
+}
+
+function isNativeObservationField(value: unknown): value is string {
+  if (
+    typeof value !== "string" ||
+    value.length === 0 ||
+    NATIVE_OBSERVATION_ENCODER.encode(value).byteLength > MAX_NATIVE_OBSERVATION_FIELD_BYTES
+  ) {
+    return false;
+  }
+  for (const character of value) {
+    const code = character.codePointAt(0);
+    if (code === undefined || code <= 0x1f || code === 0x7f) return false;
+  }
+  return true;
+}
+
+function isCanonicalUint64(value: unknown): value is string {
+  if (typeof value !== "string" || !/^(0|[1-9]\d{0,19})$/u.test(value)) return false;
+  try {
+    return BigInt(value) <= UINT64_MAX;
+  } catch {
+    return false;
+  }
 }
 
 function conservativeHostEnvironment(

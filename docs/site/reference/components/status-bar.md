@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-StatusBar component.
+Keep concise status information and common actions visible along an application edge.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,17 +15,21 @@ StatusBar component.
 
 ## Props
 
-- `items`
-- `label`
-- `separator`
-- `emptyLabel`
-- `compact`
-- `columns`
-- `noColor`
-- `left`
-- `center`
-- `right`
-- `partStyles`
+| Prop         | Type                                                                                                                                                            | Required | Default          |
+| ------------ | --------------------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `items`      | `readonly StatusBarItem[]`                                                                                                                                      | No       | `Not documented` |
+| `label`      | `string`                                                                                                                                                        | No       | `Not documented` |
+| `separator`  | `string`                                                                                                                                                        | No       | `Not documented` |
+| `emptyLabel` | `string`                                                                                                                                                        | No       | `Not documented` |
+| `compact`    | `boolean`                                                                                                                                                       | No       | `Not documented` |
+| `columns`    | `number`                                                                                                                                                        | No       | `Not documented` |
+| `noColor`    | `boolean`                                                                                                                                                       | No       | `Not documented` |
+| `left`       | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                            | No       | `Not documented` |
+| `center`     | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                            | No       | `Not documented` |
+| `right`      | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                            | No       | `Not documented` |
+| `partStyles` | `Readonly<Partial<Record<"center" &#124; "item" &#124; "left" &#124; "overflow" &#124; "right" &#124; "root" &#124; "separator" &#124; "value", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -72,10 +76,4 @@ StatusBar component.
 
 ```tsx
 <StatusBar />
-```
-
-Props:
-
-```json
-{}
 ```

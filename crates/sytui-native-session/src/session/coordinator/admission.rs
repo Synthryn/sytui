@@ -1,5 +1,9 @@
+use super::super::types::{
+    MAX_CAPABILITY_FIELD_BYTES, PendingWork, ensure_native_mouse_mode_platform_supported,
+};
 use super::super::{
-    AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativePixelSurfaceAdmission,
+    AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
+    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativePixelSurfaceAdmission,
     NativePixelSurfaceCapability, NativePixelSurfaceReceipt, NativePixelSurfaceRequest,
     NativePixelSurfaceSwapAcknowledgement, NativeSession, Ordering, TerminalEventAssembler,
     TerminalInputEvent,
@@ -11,8 +15,196 @@ use super::super::{
     motion_start_request, parse_motion_generation, parse_motion_identity, parse_motion_transaction,
     project_motion_commit, project_motion_frame, project_motion_start,
 };
+use std::sync::Arc;
+use sytui_terminal::{InputParser, ProbeGeneration};
 
 impl NativeSession {
+    /// Queue one generation-fenced native mouse-mode lease command on the terminal worker.
+    ///
+    /// The native session captures its current input-parser generation while admitting the
+    /// operation; callers cannot supply a stale host-side route snapshot.
+    ///
+    /// The returned completion acknowledges only after terminal bytes are written and flushed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the generation is invalid or the session, terminal, or worker cannot
+    /// accept the command.
+    pub fn set_mouse_mode_lease_handle(
+        &self,
+        enabled: bool,
+    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+        self.submit_mouse_mode_lease_operation_handle(enabled, None)
+    }
+
+    /// Queue a generation-fenced native mouse-mode command on the terminal worker.
+    ///
+    /// The returned completion acknowledges only after terminal bytes are written and flushed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the session or worker is unavailable, the terminal is not physical,
+    /// the command generation is stale, output recovery is pending, or the work queue is full.
+    pub fn submit_mouse_mode_lease_command_handle(
+        &self,
+        command: NativeMouseModeLeaseCommand,
+    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+        self.submit_mouse_mode_lease_operation_handle(
+            command.enabled(),
+            Some(command.generation().clone()),
+        )
+    }
+
+    fn submit_mouse_mode_lease_operation_handle(
+        &self,
+        enabled: bool,
+        requested_generation: Option<ProbeGeneration>,
+    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+        let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
+            let observation = state.terminal_observation.as_ref().ok_or_else(|| {
+                BindingError::invalid_state("native terminal observation is unavailable")
+            })?;
+            if observation.headless
+                || !observation.input_is_terminal
+                || !observation.output_is_terminal
+            {
+                return Err(BindingError::invalid_state(
+                    "native mouse mode lease requires a physical terminal",
+                ));
+            }
+            let current_generation = ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .map_err(|_| {
+                BindingError::invalid_state("native mouse mode command generation is invalid")
+            })?;
+            if requested_generation
+                .as_ref()
+                .is_some_and(|generation| generation != &current_generation)
+            {
+                return Err(BindingError::invalid_state(
+                    "native mouse mode command generation is stale",
+                ));
+            }
+            let generation = requested_generation.unwrap_or(current_generation);
+            ensure_native_mouse_mode_platform_supported()?;
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let resident_bytes = core::mem::size_of::<PendingWork>()
+                .checked_add(generation.route().len())
+                .ok_or_else(|| {
+                    BindingError::invalid_input("native mouse mode command size overflowed")
+                })?;
+            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let command = if enabled {
+                NativeMouseModeLeaseCommand::Acquire(generation)
+            } else {
+                NativeMouseModeLeaseCommand::Release(generation)
+            };
+            state.work.push_back(PendingWork::MouseModeLease {
+                command,
+                completion: completion_sender,
+                resident_bytes,
+            });
+            state.pending_work_bytes = pending_work_bytes;
+        }
+        self.worker.notify();
+        Ok(NativeMouseModeLeaseCompletion::new(completion_receiver, Arc::clone(&self.state)))
+    }
+
+    /// Bind the host's selected route witness to a fresh native probe generation.
+    ///
+    /// Returns whether a changed witness was queued for the terminal worker.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the witness is malformed, the session or
+    /// worker is unavailable, output recovery is pending, or the work queue is full.
+    pub fn bind_host_route_witness_handle(
+        &self,
+        witness: Option<NativeHostRouteWitness>,
+    ) -> BindingResult<bool> {
+        if let Some(witness) = witness.as_ref() {
+            validate_host_route_witness(witness)?;
+        }
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        let should_wake = {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
+            if state.host_route_witness == witness {
+                return Ok(false);
+            }
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+
+            let route_generation =
+                format!("native-graphics-{}", state.next_native_route_generation);
+            let generation =
+                ProbeGeneration::new(state.input_parser.session_generation(), route_generation)
+                    .map_err(|_| {
+                        BindingError::invalid_state("native graphics probe generation is invalid")
+                    })?;
+            let mut parser = InputParser::with_generation(generation.session(), generation.route())
+                .map_err(|_| {
+                    BindingError::invalid_state("native input route generation is invalid")
+                })?;
+            parser.set_mouse_encoding(state.input_parser.mouse_encoding());
+            let next_native_route_generation =
+                state.next_native_route_generation.checked_add(1).ok_or_else(|| {
+                    BindingError::invalid_state("native graphics route generation exhausted")
+                })?;
+            let resident_bytes = host_route_binding_resident_bytes(witness.as_ref(), &generation)?;
+            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
+            let was_empty = !state.has_pending_work();
+            state.host_route_witness = witness.clone();
+            state.native_graphics_evidence = None;
+            state.input_parser = parser;
+            state.next_native_route_generation = next_native_route_generation;
+            state.work.push_back(PendingWork::HostRouteBinding {
+                witness,
+                generation,
+                pixel_authority_epoch,
+                resident_bytes,
+            });
+            state.pending_work_bytes = pending_work_bytes;
+            was_empty
+        };
+        self.worker.notify();
+        if should_wake {
+            self.wake_count.fetch_add(1, Ordering::AcqRel);
+            self.dispatch_wake_locked()?;
+        }
+        Ok(true)
+    }
+
     pub(in crate::session) fn ensure_input_admission_available(&self) -> BindingResult<()> {
         let state = self
             .state
@@ -146,8 +338,26 @@ impl NativeSession {
         &self,
         request: NativeMotionStartRequest,
     ) -> BindingResult<Option<NativeMotionStart>> {
+        self.start_motion_handle_with(request, || {})
+    }
+
+    #[cfg(feature = "napi")]
+    fn start_motion_handle_with<F>(
+        &self,
+        request: NativeMotionStartRequest,
+        before_admission: F,
+    ) -> BindingResult<Option<NativeMotionStart>>
+    where
+        F: FnOnce(),
+    {
         self.ensure_motion_available_handle()?;
         let request = motion_start_request(&request)?;
+        before_admission();
+        // MotionOwner::start is synchronous and callback-free. Keep admission
+        // locked until its state mutation completes so disposal cannot win
+        // between the availability check and transition creation.
+        let _admission = self.dispose_gate.lock_open()?;
+        self.ensure_motion_available_handle()?;
         let mut owner = self.motion_owner_handle()?;
         owner
             .as_mut()
@@ -249,12 +459,198 @@ impl NativeSession {
     }
 }
 
+#[cfg(all(test, feature = "napi"))]
+mod motion_disposal_tests {
+    use std::sync::{Arc, Barrier};
+
+    use super::NativeSession;
+    use crate::{
+        BindingErrorKind, NativeMotionProperty, NativeMotionStartRequest, NativeMotionTiming,
+        NativeMotionTransitionTrack, NativeMotionValue,
+    };
+
+    fn request() -> NativeMotionStartRequest {
+        let property = NativeMotionProperty {
+            id: 140,
+            name: String::from("opacity"),
+            mode: String::from("interpolated"),
+            value_kind: String::from("fixed-point"),
+            invalidation: String::from("paint"),
+        };
+        let value = |raw: &str| NativeMotionValue {
+            property: property.clone(),
+            kind: String::from("fixed-point"),
+            boolean: None,
+            integer: None,
+            raw: Some(raw.to_owned()),
+            scale: Some(3),
+            numerator: None,
+            denominator: None,
+            length: None,
+            color: None,
+            semantic_color: None,
+            text: None,
+            bytes: None,
+            enumeration: None,
+        };
+        NativeMotionStartRequest {
+            identity: String::from("2"),
+            tracks: vec![NativeMotionTransitionTrack {
+                property: property.clone(),
+                from: value("0"),
+                to: value("1000"),
+            }],
+            timing: NativeMotionTiming {
+                duration_ms: 100,
+                delay_ms: 0,
+                easing: String::from("linear"),
+                cubic_bezier: None,
+                steps: None,
+                repeat: Some(1),
+                infinite: false,
+                fill: String::from("none"),
+                direction: String::from("normal"),
+                play_state: String::from("running"),
+            },
+            policy: None,
+        }
+    }
+
+    #[test]
+    fn direct_rust_motion_start_that_loses_to_disposal_is_rejected() {
+        let session = Arc::new(NativeSession::with_event_limit(2));
+        let entered = Arc::new(Barrier::new(2));
+        let release = Arc::new(Barrier::new(2));
+        let starting_session = Arc::clone(&session);
+        let start_entered = Arc::clone(&entered);
+        let start_release = Arc::clone(&release);
+        let start = std::thread::spawn(move || {
+            starting_session.start_motion_handle_with(request(), move || {
+                start_entered.wait();
+                start_release.wait();
+            })
+        });
+
+        entered.wait();
+        let dispatch = session.wake_dispatch.lock().expect("wake dispatch lock");
+        let disposing_session = Arc::clone(&session);
+        let disposal = std::thread::spawn(move || disposing_session.dispose_handle());
+        let mut disposal_won = false;
+        for _ in 0..100_000 {
+            if matches!(
+                session.dispose_gate.state.lock().expect("disposal gate lock").phase,
+                crate::session::types::DisposalPhase::Closing { .. }
+            ) {
+                disposal_won = true;
+                break;
+            }
+            std::thread::yield_now();
+        }
+        assert!(disposal_won, "disposal must close admission before cleanup");
+        release.wait();
+
+        let error = start
+            .join()
+            .expect("direct Rust start thread does not panic")
+            .expect_err("start after disposal must fail");
+        assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+        assert_eq!(error.message(), "native session is already disposed");
+        drop(dispatch);
+        disposal.join().expect("disposal thread does not panic").expect("disposal succeeds");
+        assert!(session.motion_owner.lock().expect("motion owner lock").is_none());
+        session.dispose_handle().expect("repeated disposal is a no-op");
+    }
+
+    #[test]
+    fn disposal_cancels_admitted_motion_and_is_idempotent() {
+        let session = NativeSession::with_event_limit(2);
+        session
+            .start_motion_handle(request())
+            .expect("Rust motion admission")
+            .expect("transition is admitted");
+        assert_eq!(
+            session
+                .motion_owner
+                .lock()
+                .expect("motion owner lock")
+                .as_ref()
+                .map(super::MotionOwner::len),
+            Some(1)
+        );
+
+        session.dispose_handle().expect("disposal succeeds");
+
+        assert_eq!(
+            session
+                .motion_owner
+                .lock()
+                .expect("motion owner lock")
+                .as_ref()
+                .map(super::MotionOwner::len),
+            Some(0)
+        );
+        session.dispose_handle().expect("repeated disposal is a no-op");
+    }
+}
+
+fn validate_host_route_witness(witness: &NativeHostRouteWitness) -> BindingResult<()> {
+    for (name, value) in [
+        ("route", witness.route.as_str()),
+        ("route generation", witness.route_generation.as_str()),
+        ("epoch", witness.epoch.as_str()),
+    ] {
+        if value.is_empty()
+            || value.len() > MAX_CAPABILITY_FIELD_BYTES
+            || value.bytes().any(|byte| byte.is_ascii_control())
+        {
+            return Err(BindingError::invalid_input(format!(
+                "host route witness {name} is invalid"
+            )));
+        }
+    }
+    Ok(())
+}
+
+fn host_route_binding_resident_bytes(
+    witness: Option<&NativeHostRouteWitness>,
+    generation: &ProbeGeneration,
+) -> BindingResult<usize> {
+    let witness_bytes = witness.map_or(0, |witness| {
+        witness
+            .route
+            .len()
+            .saturating_add(witness.route_generation.len())
+            .saturating_add(witness.epoch.len())
+    });
+    core::mem::size_of::<PendingWork>()
+        .checked_add(witness_bytes)
+        .and_then(|bytes| bytes.checked_add(generation.route().len()))
+        .ok_or_else(|| BindingError::invalid_input("host route witness size overflowed"))
+}
+
 pub(in crate::session) fn assemble_input(
     records: Vec<TerminalInputEvent>,
+    offsets: Vec<Option<u64>>,
     assembler: &mut TerminalEventAssembler,
 ) -> BindingResult<Vec<AssembledInputRecord>> {
+    if records.len() != offsets.len() {
+        return Err(BindingError::internal(
+            "native input parser offset count did not match semantic records",
+        ));
+    }
     let mut events = Vec::new();
-    for record in records {
+    for (record, input_offset) in records.into_iter().zip(offsets) {
+        let expects_offset = matches!(
+            &record.event,
+            sytui_terminal::InputEvent::Key(_)
+                | sytui_terminal::InputEvent::Mouse(_)
+                | sytui_terminal::InputEvent::Focus(_)
+        );
+        if expects_offset != input_offset.is_some() {
+            return Err(BindingError::internal(
+                "native input parser returned a missing or unexpected sequence-start offset",
+            ));
+        }
         let source = record.clone();
         match assembler.assemble(record).map_err(|error| {
             BindingError::invalid_input(format!("terminal input event assembly failed: {error}"))
@@ -265,6 +661,7 @@ pub(in crate::session) fn assemble_input(
                         sequence: protocol_event.sequence().get(),
                         protocol_event: Some(protocol_event),
                         record: source.clone(),
+                        input_offset,
                     });
                 }
             }
@@ -272,6 +669,7 @@ pub(in crate::session) fn assemble_input(
                 events.push(AssembledInputRecord {
                     sequence: sequence.get(),
                     protocol_event: None,
+                    input_offset,
                     record: TerminalInputEvent {
                         session_generation: source.session_generation,
                         route_generation: source.route_generation,

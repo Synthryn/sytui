@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Spinner component.
+Signal that an operation is active when its completion cannot be measured yet.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,10 +15,14 @@ Spinner component.
 
 ## Props
 
-- `label`
-- `active`
-- `frame`
-- `frames`
+| Prop     | Type      | Required | Default        |
+| -------- | --------- | -------- | -------------- |
+| `label`  | `string`  | No       | `"loading"`    |
+| `active` | `boolean` | No       | `true`         |
+| `frame`  | `number`  | No       | `0`            |
+| `frames` | `string`  | No       | `"&#124;/-\\"` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +60,4 @@ Spinner component.
 
 ```tsx
 <Spinner />
-```
-
-Props:
-
-```json
-{}
 ```

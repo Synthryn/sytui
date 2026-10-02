@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Meter component.
+Show progress toward a known measurement such as storage use or a quota.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,14 +15,18 @@ Meter component.
 
 ## Props
 
-- `value`
-- `min`
-- `max`
-- `label`
-- `columns`
-- `width`
-- `unit`
-- `showValue`
+| Prop        | Type      | Required | Default          |
+| ----------- | --------- | -------- | ---------------- |
+| `value`     | `number`  | Yes      | `Not documented` |
+| `min`       | `number`  | No       | `0`              |
+| `max`       | `number`  | No       | `100`            |
+| `label`     | `string`  | No       | `"meter"`        |
+| `columns`   | `number`  | No       | `Not documented` |
+| `width`     | `number`  | No       | `24`             |
+| `unit`      | `string`  | No       | `""`             |
+| `showValue` | `boolean` | No       | `true`           |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -48,7 +52,7 @@ Meter component.
 
 ## Semantics
 
-- `status`
+- `progressbar`
 
 ## Recipes
 
@@ -60,11 +64,5 @@ Meter component.
 ### Meter
 
 ```tsx
-<Meter />
-```
-
-Props:
-
-```json
-{}
+<Meter value={0.5} columns={80} />
 ```

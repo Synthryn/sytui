@@ -47,7 +47,7 @@ export interface SytuiExtensionAdapterOptions {
 export interface SytuiExtensionAdapter {
   readonly snapshot: ComponentSupervisorSnapshot;
   start(): Promise<SytuiAdapterResult<ComponentStartReceipt>>;
-  dispatch(input: ComponentDispatchInput): Promise<SytuiAdapterResult<ComponentTurnReceipt>>;
+  dispatch(value: string): Promise<SytuiAdapterResult<ComponentTurnReceipt>>;
   completeTask(input: ComponentTaskSettlementInput): SytuiAdapterResult<ComponentTaskReceipt>;
   cancelTask(input: ComponentTaskSettlementInput): SytuiAdapterResult<ComponentTaskReceipt>;
   restart(): Promise<SytuiAdapterResult<ComponentRestartReceipt>>;
@@ -119,9 +119,9 @@ function createAdapterOwnershipTransaction(signal: AbortSignal | undefined) {
       return ownedSupervisor().snapshot;
     },
     start: (): Promise<SytuiAdapterResult<ComponentStartReceipt>> =>
-      invoke("start", () => ownedSupervisor().start()),
-    dispatch: (input: ComponentDispatchInput): Promise<SytuiAdapterResult<ComponentTurnReceipt>> =>
-      invoke("dispatch", () => ownedSupervisor().dispatch(input)),
+      invokeAdapterOperation(disposed, "start", () => ownedSupervisor().start()),
+    dispatch: (value: string): Promise<SytuiAdapterResult<ComponentTurnReceipt>> =>
+      invokeAdapterOperation(disposed, "dispatch", () => ownedSupervisor().dispatch(value), false),
     completeTask: (
       input: ComponentTaskSettlementInput,
     ): SytuiAdapterResult<ComponentTaskReceipt> =>
@@ -129,7 +129,7 @@ function createAdapterOwnershipTransaction(signal: AbortSignal | undefined) {
     cancelTask: (input: ComponentTaskSettlementInput): SytuiAdapterResult<ComponentTaskReceipt> =>
       disposed ? closedFailure() : mapResult(ownedSupervisor().cancelTask(input), "cancelTask"),
     restart: (): Promise<SytuiAdapterResult<ComponentRestartReceipt>> =>
-      invoke("restart", () => ownedSupervisor().restart()),
+      invokeAdapterOperation(disposed, "restart", () => ownedSupervisor().restart()),
     close: (): Promise<SytuiAdapterResult<ComponentCloseReceipt>> => close(),
     dispose: (): void => {
       void close();
@@ -181,7 +181,7 @@ function createAdapterOwnershipTransaction(signal: AbortSignal | undefined) {
     disposed = true;
     const detach = detachSignal;
     detachSignal = undefined;
-    const attempt = invoke("close", () => ownedSupervisor().close());
+    const attempt = invokeAdapterOperation(disposed, "close", () => ownedSupervisor().close());
     closeState = { kind: "in-flight", promise: attempt };
     if (detach !== undefined) {
       try {
@@ -207,29 +207,35 @@ function createAdapterOwnershipTransaction(signal: AbortSignal | undefined) {
     return attempt;
   }
 
-  function invoke<Value>(
-    operation: string,
-    action: () => Promise<ComponentHostResult<Value>>,
-  ): Promise<SytuiAdapterResult<Value>> {
-    if (disposed && operation !== "close") return Promise.resolve(closedFailure());
-    return Promise.resolve()
-      .then(action)
-      .then(
-        (result) => mapResult(result, operation),
-        (cause: unknown) =>
-          adapterFailure(
-            "SYTUI_EXTENSION_BRIDGE_FAILED",
-            "sytui extension bridge failed",
-            "repair the isolated extension host and retry",
-            cause,
-          ),
-      );
-  }
-
   function ownedSupervisor(): ComponentSupervisor {
     if (supervisor === null) throw new Error("the extension supervisor is not owned");
     return supervisor;
   }
+}
+
+function invokeAdapterOperation<Value>(
+  disposed: boolean,
+  operation: string,
+  action: () => Promise<ComponentHostResult<Value>>,
+  defer = true,
+): Promise<SytuiAdapterResult<Value>> {
+  if (disposed && operation !== "close") return Promise.resolve(closedFailure());
+  let pending: Promise<ComponentHostResult<Value>>;
+  try {
+    pending = defer ? Promise.resolve().then(action) : Promise.resolve(action());
+  } catch (cause: unknown) {
+    pending = Promise.reject(cause);
+  }
+  return pending.then(
+    (result) => mapResult(result, operation),
+    (cause: unknown) =>
+      adapterFailure(
+        "SYTUI_EXTENSION_BRIDGE_FAILED",
+        "sytui extension bridge failed",
+        "repair the isolated extension host and retry",
+        cause,
+      ),
+  );
 }
 
 function mapResult<Value>(

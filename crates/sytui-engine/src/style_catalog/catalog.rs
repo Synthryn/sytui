@@ -325,7 +325,7 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogRichOutcome = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogCellOutcome = \"direct\" | \"approximation\" | \"unsupported\";\n");
-        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\";\n");
+        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"opacity-cell-unsupported\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\";\n");
         output.push_str("export type StyleCatalogAccess = \"authorable\" | \"context-only\";\n");
         output.push_str("export type StyleCatalogDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
         output.push_str(

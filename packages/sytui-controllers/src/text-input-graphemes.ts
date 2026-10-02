@@ -178,6 +178,7 @@ export function incrementalGraphemeMetrics(
   start: number,
   end: number,
   insertedLength: number,
+  profile: UnicodeProfileId = DEFAULT_UNICODE_PROFILE,
 ): GraphemeMetrics {
   const clusterCount = previous.boundaries.length - 1;
   const startIndex = lowerBound(previous.boundaries, start);
@@ -191,7 +192,7 @@ export function incrementalGraphemeMetrics(
     const oldRight =
       previous.boundaries[rightIndex] ?? previous.boundaries[previous.boundaries.length - 1] ?? 0;
     const right = oldRight + delta;
-    const local = graphemeMetrics(nextValue.slice(left, right));
+    const local = graphemeMetrics(nextValue.slice(left, right), profile);
     const leftStable =
       leftIndex === 0 ||
       local.boundaries[1] === (previous.boundaries[leftIndex + 1] ?? left) - left;

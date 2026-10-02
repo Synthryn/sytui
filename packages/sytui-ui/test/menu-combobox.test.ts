@@ -8,21 +8,61 @@ import {
 } from "@sytui/controllers";
 import {
   inputControllerMetadataFor,
+  type UIElement,
   type UIActionContext,
   type UIPointerActionMetadata,
 } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
+import type { MenuItem } from "../src/component-types.ts";
 import { Combobox, type ComboboxProps } from "../src/combobox.ts";
 import { ContextMenu } from "../src/context-menu.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { Menu } from "../src/menu.ts";
+import type { MenuRenderOptions } from "../src/menu-model.ts";
+import { renderEntries as renderMenuEntries } from "../src/menu-rendering.ts";
 
 const items = [
   { id: "open", label: "Open" },
   { id: "rename", label: "Rename", description: "change the name" },
   { id: "disabled", label: "Disabled", disabled: true },
 ] as const;
+
+function renderMenuEntriesForTest(
+  menuItems: readonly MenuItem[],
+  visibleActionStart = 0,
+  visibleActionEnd = Number.MAX_SAFE_INTEGER,
+  activeActionIndex = -1,
+): UIElement[] {
+  const options: MenuRenderOptions = {
+    activeActionIndex,
+    actionIndexOffset: 0,
+    closeCommandId: "menu.close",
+    dismissible: true,
+    controller: undefined,
+    disabled: false,
+    itemKeys: menuItems.map((item) => item.id),
+    items: menuItems,
+    label: "Actions",
+    navigation: false,
+    openSubmenuId: null,
+    openDelay: 0,
+    closeDelay: 0,
+    ownerId: "menu",
+    partStyles: undefined,
+    role: "menu",
+    routedBindings: undefined,
+    selectCommandId: "menu.select",
+    selectedId: undefined,
+    selection: undefined,
+    submenuCloseCommandId: "menu.submenu.close",
+    submenuCommandId: "menu.submenu.open",
+    typeahead: false,
+    visibleActionStart,
+    visibleActionEnd,
+  };
+  return renderMenuEntries(options);
+}
 
 function controllerItems(): readonly ControllerItem[] {
   return items.map((item): ControllerItem => {
@@ -63,6 +103,93 @@ function pointerContext(
 }
 
 describe("navigation catalogue", () => {
+  it("keeps action offsets linear across flat items, groups, and separators", () => {
+    const menuItems: readonly MenuItem[] = [
+      { id: "first", label: "First" },
+      { id: "divider", kind: "separator" },
+      {
+        id: "group",
+        kind: "group",
+        items: [
+          { id: "group-first", label: "Group first" },
+          {
+            id: "nested-group",
+            kind: "group",
+            items: [{ id: "target", label: "Target" }],
+          },
+          { id: "group-last", label: "Group last" },
+        ],
+      },
+      { id: "last", label: "Last" },
+    ];
+
+    const targetWindow = renderMenuEntriesForTest(menuItems, 2, 3, 2);
+    expect(targetWindow.map((entry) => entry.props.label)).toEqual(["divider", "group"]);
+    const nestedGroup = childAt(targetWindow[1], 0);
+    const target = childAt(nestedGroup, 0);
+    expect(target.props.label).toBe("Target");
+    expect(target.props.style).toMatchObject({ interaction: { focusable: true } });
+
+    const lastWindow = renderMenuEntriesForTest(menuItems, 4, 5, 4);
+    expect(lastWindow.map((entry) => entry.props.label)).toEqual(["divider", "Last"]);
+    expect(lastWindow[1].props.style).toMatchObject({
+      interaction: { focusable: true },
+    });
+  });
+
+  it("keeps public menu window and relationships linear for a large flat menu", () => {
+    let kindReads = 0;
+    const largeMenu: MenuItem[] = Array.from({ length: 1_024 }, (_, index) => {
+      const item: MenuItem = { id: `item-${String(index)}`, label: `Item ${String(index)}` };
+      Object.defineProperty(item, "kind", {
+        get() {
+          kindReads += 1;
+          return undefined;
+        },
+      });
+      return item;
+    });
+
+    const menu = Menu({
+      id: "large-menu",
+      items: largeMenu,
+      selectedId: "item-1023",
+      maxVisibleItems: 8,
+    });
+
+    expect(menu.children).toHaveLength(8);
+    expect(menu.children.map((entry) => entry.props.label)).toEqual(
+      Array.from({ length: 8 }, (_, index) => `Item ${String(index + 1_016)}`),
+    );
+    expect(menu.children[7].props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(kindReads).toBeLessThanOrEqual(largeMenu.length * 20);
+  });
+
+  it("preserves maxVisibleItems across separators and grouped actions", () => {
+    const menu = Menu({
+      id: "bounded-menu",
+      selectedId: "last",
+      maxVisibleItems: 1,
+      items: [
+        { id: "first", label: "First" },
+        { id: "divider", kind: "separator" },
+        {
+          id: "group",
+          kind: "group",
+          items: [
+            { id: "group-first", label: "Group first" },
+            { id: "group-last", label: "Group last" },
+          ],
+        },
+        { id: "last", label: "Last" },
+      ],
+    });
+
+    expect(menu.children).toHaveLength(2);
+    expect(menu.children.map((entry) => entry.props.label)).toEqual(["divider", "Last"]);
+    expect(childAt(menu, 1).props.style).toMatchObject({ interaction: { focusable: true } });
+  });
+
   it("keeps leading and interleaved separators out of controller indexes", () => {
     const controller = new MenuController({
       items: [

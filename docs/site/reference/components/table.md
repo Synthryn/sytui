@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Table component.
+Read rows and columns in a bounded viewport with optional sticky headers and columns.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,21 +15,31 @@ Table component.
 
 ## Props
 
-- `columns`
-- `rows`
-- `viewportColumns`
-- `viewportRows`
-- `offsetColumn`
-- `offsetRow`
-- `stickyHeader`
-- `stickyColumns`
-- `fixedColumns`
-- `resizeCommandId`
-- `resizeStep`
-- `selectedId`
-- `loading`
-- `loadingLabel`
-- `partStyles`
+| Prop              | Type                                                                                                                                                         | Required | Default          |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ---------------- |
+| `label`           | `string`                                                                                                                                                     | No       | `Not documented` |
+| `columns`         | `readonly TableColumn[]`                                                                                                                                     | Yes      | `Not documented` |
+| `rows`            | `readonly TableRow[]`                                                                                                                                        | Yes      | `Not documented` |
+| `viewportColumns` | `number`                                                                                                                                                     | No       | `Not documented` |
+| `viewportRows`    | `number`                                                                                                                                                     | No       | `Not documented` |
+| `offsetColumn`    | `number`                                                                                                                                                     | No       | `Not documented` |
+| `offsetRow`       | `number`                                                                                                                                                     | No       | `Not documented` |
+| `stickyHeader`    | `boolean`                                                                                                                                                    | No       | `Not documented` |
+| `stickyColumns`   | `number`                                                                                                                                                     | No       | `Not documented` |
+| `fixedColumns`    | `number`                                                                                                                                                     | No       | `Not documented` |
+| `resizeCommandId` | `string`                                                                                                                                                     | No       | `Not documented` |
+| `resizeStep`      | `number`                                                                                                                                                     | No       | `Not documented` |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                                                                                         | No       | `Not documented` |
+| `maxVisibleItems` | `number`                                                                                                                                                     | No       | `Not documented` |
+| `rowCommandId`    | `string`                                                                                                                                                     | No       | `Not documented` |
+| `emptyLabel`      | `string`                                                                                                                                                     | No       | `Not documented` |
+| `loading`         | `boolean`                                                                                                                                                    | No       | `Not documented` |
+| `loadingLabel`    | `string`                                                                                                                                                     | No       | `Not documented` |
+| `partStyles`      | `Readonly<Partial<Record<"body" &#124; "cell" &#124; "empty" &#124; "header" &#124; "loading" &#124; "root" &#124; "row" &#124; "separator", UIPartStyle>>>` | No       | `Not documented` |
+| `navigation`      | `boolean`                                                                                                                                                    | No       | `Not documented` |
+| `controller`      | `TableController`                                                                                                                                            | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -81,16 +91,5 @@ Table component.
 ### Table
 
 ```tsx
-<Table />
-```
-
-Props:
-
-```json
-{
-  "columns": [],
-  "rows": [],
-  "viewportColumns": 80,
-  "viewportRows": 24
-}
+<Table columns={[]} rows={[]} viewportColumns={80} viewportRows={24} />
 ```

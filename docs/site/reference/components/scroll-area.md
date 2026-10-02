@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ScrollArea component.
+Give oversized content a viewport with independent horizontal and vertical offsets.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,9 +15,18 @@ ScrollArea component.
 
 ## Props
 
-- `children`
-- `offsetRow`
-- `offsetColumn`
+| Prop              | Type                                                                                                                                                         | Required | Default                   |
+| ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------- | ------------------------- |
+| `label`           | `string`                                                                                                                                                     | No       | `"scroll area"`           |
+| `offsetColumn`    | `number`                                                                                                                                                     | No       | `0`                       |
+| `offsetRow`       | `number`                                                                                                                                                     | No       | `0`                       |
+| `controller`      | `VirtualizationController`                                                                                                                                   | No       | `Not documented`          |
+| `measuredScroll`  | `Readonly<{ readonly controller: VirtualizationController; readonly commit: VirtualizationMeasuredCommit; readonly target: VirtualizationMeasuredTarget; }>` | No       | `Not documented`          |
+| `scrollbar`       | `ScrollBarModel &#124; ScrollBarOptions`                                                                                                                     | No       | `Not documented`          |
+| `scrollCommandId` | `string`                                                                                                                                                     | No       | `"virtualization.scroll"` |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                         | No       | `Not documented`          |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +65,4 @@ ScrollArea component.
 
 ```tsx
 <ScrollArea />
-```
-
-Props:
-
-```json
-{}
 ```

@@ -1,6 +1,8 @@
 import {
   type InputInteractionHost,
+  type InputArrivalRange,
   type NativeCommitEvidence,
+  type NativeAppliedCommit,
   type NativeInteractionRouteBridge,
   type NativeOrchestrator,
   type NativeOrchestratorSource,
@@ -44,6 +46,66 @@ import type { nativeOutputContext } from "./native-facade-context.ts";
 import type { NativeFacadeOutputQueue } from "./native-facade-output-queue.ts";
 
 type NativeFacadeSource = NativeOrchestratorSource;
+type NativeMouseModeLeaseOutcome =
+  | Readonly<{ readonly kind: "not-required" }>
+  | Readonly<{ readonly kind: "unavailable" }>
+  | Readonly<{
+      readonly kind: "required";
+      readonly acquire: () => Promise<void>;
+      readonly release: () => Promise<void>;
+    }>;
+const NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS = 5_000;
+const MAX_NATIVE_INPUT_OFFSET = (1n << 64n) - 1n;
+
+interface PointerArrivalGate {
+  readonly record: (bytes: Uint8Array, ranges: readonly InputArrivalRange[] | undefined) => void;
+  readonly admit: (offset: string | null | undefined) => boolean;
+}
+
+function createPointerArrivalGate(watermark: bigint | null): PointerArrivalGate {
+  const acknowledgedArrival = watermark ?? -1n;
+  let nextOffset = 0n;
+  let firstAllowedOffset: bigint | null = null;
+  let lastArrival = 0n;
+  let unknown = acknowledgedArrival < 0n;
+  return {
+    record: (bytes, ranges) => {
+      if (bytes.byteLength === 0 || unknown) return;
+      let end = 0;
+      for (const range of ranges ?? []) {
+        if (
+          range.start !== end ||
+          !Number.isSafeInteger(range.end) ||
+          range.end <= end ||
+          range.end > bytes.byteLength ||
+          range.sequenceStartArrival < lastArrival ||
+          range.sequenceStartArrival <= 0n ||
+          (firstAllowedOffset !== null && range.sequenceStartArrival <= acknowledgedArrival)
+        ) {
+          unknown = true;
+          return;
+        }
+        if (firstAllowedOffset === null && range.sequenceStartArrival > acknowledgedArrival) {
+          firstAllowedOffset = nextOffset + BigInt(range.start);
+        }
+        lastArrival = range.sequenceStartArrival;
+        end = range.end;
+      }
+      if (end !== bytes.byteLength || nextOffset + BigInt(end) > MAX_NATIVE_INPUT_OFFSET) {
+        unknown = true;
+        return;
+      }
+      nextOffset += BigInt(end);
+    },
+    admit: (offset) =>
+      !unknown &&
+      firstAllowedOffset !== null &&
+      typeof offset === "string" &&
+      /^(0|[1-9][0-9]*)$/u.test(offset) &&
+      BigInt(offset) >= firstAllowedOffset &&
+      BigInt(offset) < nextOffset,
+  };
+}
 
 interface SourceWithIdle<State> extends AppSource<State> {
   readonly whenIdle?: () => Promise<void>;
@@ -105,8 +167,15 @@ interface NativeFacadeStartContext<State> {
   readonly recoverableOutputFailure: () => unknown;
   readonly clearRecoverableOutputFailure: () => void;
   readonly setLastNativeCommit: (commit: NativeCommitEvidence) => void;
+  readonly onAcceptedAppliedCommit: ((commit: NativeAppliedCommit | null) => void) | undefined;
+  readonly onAcceptedMotionCommit: ((commit: NativeAppliedCommit) => void) | undefined;
   readonly setSessionLease: (release: () => void, session: NativeSessionHandle) => void;
   readonly hasSessionLease: () => boolean;
+  readonly setNativePointerInputAdmission: (
+    admitted: boolean,
+    suppressHostParsedPointers?: boolean,
+  ) => void;
+  readonly setNativeMouseModeLeaseRelease: (release: (() => Promise<void>) | null) => void;
   readonly setReconciler: (reconciler: ReturnType<typeof createComponentReconciler>) => void;
   readonly setNativeRouteBridge: (bridge: NativeInteractionRouteBridge | null) => void;
   readonly setNativeReconciler: (
@@ -128,6 +197,7 @@ export async function startNativeFacade<State>(
   context: NativeFacadeStartContext<State>,
 ): Promise<void> {
   try {
+    context.setNativePointerInputAdmission(context.nativeOutputOwnership !== "native", false);
     const session = context.sessionFactory();
     if (!context.hasSessionLease()) {
       establishNativeSessionLease(
@@ -188,34 +258,44 @@ export async function startNativeFacade<State>(
       transactionAllocator,
     );
     context.setOrchestrator(orchestrator);
+    context.nativeInputCallbacks.setRouteIdentity(routeBridge);
     const inputCapabilities = nativeSessionOptionalInputCapabilities(session);
-    context.setRemoveInputIngress(
-      context.inputIngressHost?.attachNativeInputIngress({
-        feedInput: context.nativeInputCallbacks.feedNativeInput,
-        ...(inputCapabilities.pendingInputDeadline === undefined
-          ? {}
-          : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
-        ...(inputCapabilities.advanceInput === undefined
-          ? {}
-          : { advanceInput: context.nativeInputCallbacks.advanceNativeInput }),
-        resize: context.resizeNativeInput,
-        ...(inputCapabilities.eof === undefined
-          ? {}
-          : { eof: context.nativeInputCallbacks.eofNativeInput }),
-        ...(inputCapabilities.signal === undefined
-          ? {}
-          : { signal: context.nativeInputCallbacks.signalNativeInput }),
-        ...(inputCapabilities.composition === undefined
-          ? {}
-          : { composition: context.nativeInputCallbacks.compositionNativeInput }),
-      }) ?? null,
-    );
-    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    const mouseModeLease = createNativeMouseModeLease(context, session, routeBridge);
+    const hasMouseModeLease = mouseModeLease.kind === "required";
+    setNativePointerAdmissionForLease(context, mouseModeLease);
+    if (hasMouseModeLease) context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
+    if (mouseModeLease.kind === "not-required") {
+      attachNativeInputIngress(context, inputCapabilities);
+    }
+    // `unavailable` leaves ingress detached while native output continues.
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
     await orchestrator.flush();
-    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
     await context.output.queueAndSettle();
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
+    if (mouseModeLease.kind === "required") {
+      context.setNativeMouseModeLeaseRelease(mouseModeLease.release);
+      await mouseModeLease.acquire();
+      if (context.isDisposed() || context.disposeRequested()) {
+        throw new Error("native facade bridge was disposed during startup");
+      }
+      const arrivalGate = createPointerArrivalGate(
+        context.inputIngressHost?.inputArrivalWatermark?.() ?? null,
+      );
+      context.nativeInputCallbacks.setPointerRecordAdmission(arrivalGate.admit);
+      context.setNativePointerInputAdmission(true, false);
+      attachNativeInputIngress(context, inputCapabilities, arrivalGate);
+    }
     context.onNativeOutputReady?.();
-    if (context.isDisposed()) throw new Error("native facade bridge was disposed during startup");
+    if (context.isDisposed() || (hasMouseModeLease && context.disposeRequested())) {
+      throw new Error("native facade bridge was disposed during startup");
+    }
     assertNativeFacadeHealthy(context.getFailure(), orchestrator.lastError);
     context.setStarted(true);
   } catch (error: unknown) {
@@ -230,6 +310,169 @@ export async function startNativeFacade<State>(
     }
     throw nativeError(error);
   }
+}
+
+function createNativeMouseModeLease<State>(
+  context: NativeFacadeStartContext<State>,
+  session: NativeSessionHandle,
+  routeBridge: NativeInteractionRouteBridge | null,
+): NativeMouseModeLeaseOutcome {
+  if (
+    context.nativeOutputOwnership !== "native" ||
+    context.outputContext.modes?.mouse !== true ||
+    context.inputIngressHost === undefined ||
+    session.headless === true ||
+    routeBridge === null
+  ) {
+    return Object.freeze({ kind: "not-required" });
+  }
+  const observation = session.terminalObservation?.call(session);
+  if (
+    observation === undefined ||
+    observation === null ||
+    !Object.is(observation.headless, false) ||
+    !Object.is(observation.inputIsTerminal, true) ||
+    !Object.is(observation.outputIsTerminal, true)
+  ) {
+    return Object.freeze({ kind: "not-required" });
+  }
+  const setMouseModeLease = session.setMouseModeLease;
+  if (typeof setMouseModeLease !== "function") return Object.freeze({ kind: "unavailable" });
+  let releaseOperation: Promise<void> | null = null;
+  let restorationConfirmed = false;
+  const confirmRestoration = (): void => {
+    restorationConfirmed = true;
+    context.setNativeMouseModeLeaseRelease(null);
+  };
+  const release = (): Promise<void> => {
+    context.nativeInputCallbacks.setPointerRecordAdmission(() => false);
+    context.setNativePointerInputAdmission(false, true);
+    if (restorationConfirmed || nativeMouseModeRestoreConfirmed(session)) {
+      confirmRestoration();
+      return Promise.resolve();
+    }
+    if (releaseOperation === null) {
+      const request = Promise.resolve().then(() =>
+        setMouseModeLease.call(session, { operation: "release" }),
+      );
+      releaseOperation = request.then(
+        () => {
+          confirmRestoration();
+          return undefined;
+        },
+        (cause: unknown) => {
+          if (nativeMouseModeRestoreConfirmed(session)) {
+            confirmRestoration();
+            return undefined;
+          }
+          releaseOperation = null;
+          throw nativeMouseModeRestorationUnknown(cause);
+        },
+      );
+    }
+    return awaitNativeMouseModeRelease(session, releaseOperation, confirmRestoration);
+  };
+  return Object.freeze({
+    kind: "required",
+    acquire: async (): Promise<void> => {
+      await setMouseModeLease.call(session, { operation: "acquire" });
+    },
+    release,
+  });
+}
+
+function setNativePointerAdmissionForLease<State>(
+  context: NativeFacadeStartContext<State>,
+  lease: NativeMouseModeLeaseOutcome,
+): void {
+  const fenceHostParsedPointers =
+    context.nativeOutputOwnership === "native" &&
+    (lease.kind === "required" || lease.kind === "unavailable");
+  context.setNativePointerInputAdmission(
+    context.nativeOutputOwnership !== "native",
+    fenceHostParsedPointers,
+  );
+}
+
+function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle): boolean {
+  try {
+    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
+  } catch {
+    return false;
+  }
+}
+
+function nativeMouseModeRestorationUnknown(cause: unknown): Error {
+  return new Error(
+    "native mouse mode restoration is unknown; retry facade disposal while the session is live or restore terminal mouse reporting before reusing it",
+    { cause },
+  );
+}
+
+function awaitNativeMouseModeRelease(
+  session: NativeSessionHandle,
+  operation: Promise<void>,
+  confirmRestoration: () => void,
+): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    let settled = false;
+    let timer: ReturnType<typeof setTimeout>;
+    const finish = (settle: () => void): void => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timer);
+      settle();
+    };
+    timer = setTimeout(() => {
+      if (nativeMouseModeRestoreConfirmed(session)) {
+        confirmRestoration();
+        finish(resolve);
+      } else {
+        finish(() =>
+          reject(
+            nativeMouseModeRestorationUnknown(
+              new Error("native mouse mode release acknowledgement timed out"),
+            ),
+          ),
+        );
+      }
+    }, NATIVE_MOUSE_MODE_RELEASE_ACK_TIMEOUT_MS);
+    void operation.then(
+      () => finish(resolve),
+      (cause: unknown) => finish(() => reject(cause)),
+    );
+  });
+}
+
+function attachNativeInputIngress<State>(
+  context: NativeFacadeStartContext<State>,
+  inputCapabilities: ReturnType<typeof nativeSessionOptionalInputCapabilities>,
+  arrivalGate?: PointerArrivalGate,
+): void {
+  context.setRemoveInputIngress(
+    context.inputIngressHost?.attachNativeInputIngress({
+      feedInput: (bytes, ranges) => {
+        arrivalGate?.record(bytes, ranges);
+        return context.nativeInputCallbacks.feedNativeInput(bytes);
+      },
+      ...(inputCapabilities.pendingInputDeadline === undefined
+        ? {}
+        : { pendingDeadline: context.nativeInputCallbacks.pendingDeadlineNativeInput }),
+      ...(inputCapabilities.advanceInput === undefined
+        ? {}
+        : { advanceInput: context.nativeInputCallbacks.advanceNativeInput }),
+      resize: context.resizeNativeInput,
+      ...(inputCapabilities.eof === undefined
+        ? {}
+        : { eof: context.nativeInputCallbacks.eofNativeInput }),
+      ...(inputCapabilities.signal === undefined
+        ? {}
+        : { signal: context.nativeInputCallbacks.signalNativeInput }),
+      ...(inputCapabilities.composition === undefined
+        ? {}
+        : { composition: context.nativeInputCallbacks.compositionNativeInput }),
+    }) ?? null,
+  );
 }
 
 function createNativeFacadeStartOrchestrator<State>(
@@ -256,17 +499,33 @@ function createNativeFacadeStartOrchestrator<State>(
       pendingCommitQueue: context.pendingCommitQueue,
       pendingCommits: context.pendingCommits,
     }),
-    onCommitFailure: (transaction, recoveryRequired, error) =>
-      handleNativeFacadeCommitFailure({
-        transaction,
-        recoveryRequired,
-        error,
-        pendingCommits: context.pendingCommits,
-        pendingCommitQueue: context.pendingCommitQueue,
-        pendingPublications: context.pendingNativePublications,
-        recoveryTransactions: context.nativeRecovery,
-        onRecoverableError: context.recordRecoverableOutputError,
-      }),
+    onCommitFailure: (transaction, recoveryRequired, error) => {
+      const rootEpoch =
+        transaction === null
+          ? undefined
+          : context.pendingCommits.get(transaction)?.context.rootEpoch;
+      try {
+        return handleNativeFacadeCommitFailure({
+          transaction,
+          recoveryRequired,
+          error,
+          pendingCommits: context.pendingCommits,
+          pendingCommitQueue: context.pendingCommitQueue,
+          pendingPublications: context.pendingNativePublications,
+          recoveryTransactions: context.nativeRecovery,
+          onRecoverableError: context.recordRecoverableOutputError,
+        });
+      } finally {
+        const inputFailure = new Error("native commit failed before input publication", {
+          cause: error,
+        });
+        if (recoveryRequired === true || rootEpoch === undefined) {
+          context.nativeInputCallbacks.cancelDeferredRoutesForFailure(inputFailure);
+        } else {
+          context.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(rootEpoch, inputFailure);
+        }
+      }
+    },
     onTerminalFailure: (error) => {
       const startup = context.isStarting();
       if (startup) context.markTerminalDisposalPending();
@@ -279,14 +538,18 @@ function createNativeFacadeStartOrchestrator<State>(
       context.getNativeCommitAuthority,
       () => context.getNativeReconciler()?.forceNativeFullFrame(),
     ),
-    onCommitAcknowledged: (acknowledgement, _reason, applied) =>
+    onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) =>
       handleNativeFacadeCommitAcknowledged({
         acknowledgement,
         applied,
+        kind,
+        submission,
         abortedRootEpochs: context.abortedRootEpochs,
         pendingCommits: context.pendingCommits,
         output: context.output,
         onNativeOutputCorrelation: context.onNativeOutputCorrelation,
+        onAcceptedAppliedCommit: (commit) => context.onAcceptedAppliedCommit?.(commit),
+        onAcceptedMotionCommit: (commit) => context.onAcceptedMotionCommit?.(commit),
         onNativeRootAborted: context.onNativeRootAborted,
         cancelledCorrelations: context.cancelledCorrelations,
         disposed: context.isDisposed,

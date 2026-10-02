@@ -11,8 +11,9 @@ import type {
   NativeInteractionTarget,
   NativeTargetBinding,
 } from "@sytui/host-node";
+import { MAX_NATIVE_INPUT_ADMISSIONS } from "@sytui/host-node/_private/native-input-publication";
 
-export const MAX_NATIVE_INPUT_ADMISSIONS = 4_096;
+export { MAX_NATIVE_INPUT_ADMISSIONS };
 
 const MAX_NATIVE_TARGET_BINDINGS = 65_536;
 

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CenteredStage component.
+Keep a focused piece of content centered and within a readable maximum width.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `layout`
 
 ## Aliases
@@ -15,9 +15,13 @@ CenteredStage component.
 
 ## Props
 
-- `children`
-- `label`
-- `maxWidth`
+| Prop       | Type                                                                                                                 | Required | Default            |
+| ---------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ------------------ |
+| `label`    | `string`                                                                                                             | No       | `"centered stage"` |
+| `maxWidth` | `number`                                                                                                             | No       | `80`               |
+| `children` | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`   |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +60,4 @@ CenteredStage component.
 
 ```tsx
 <CenteredStage />
-```
-
-Props:
-
-```json
-{}
 ```

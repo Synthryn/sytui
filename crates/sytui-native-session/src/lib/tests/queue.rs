@@ -92,6 +92,55 @@ fn bounded_queue_rejects_before_engine_mutation() {
 }
 
 #[test]
+fn stalled_output_backpressures_on_record_count_and_resumes_fifo() {
+    let session = NativeSession::with_event_limit(3);
+    session.state.lock().expect("state lock").maximum_output_records = 2;
+
+    for (transaction, bytes) in
+        [(1, interactive_root_batch(1)), (2, set_child_text_batch(2, "frame two"))]
+    {
+        session.commit_handle(&bytes).expect("commit accepted");
+        let event = drain_ready_events(&session, 1);
+        assert_eq!(event[0].transaction, transaction.to_string());
+    }
+
+    session.commit_handle(&set_child_text_batch(3, "frame three")).expect("commit accepted");
+    wait_for_output_capacity_backpressure(&session);
+    {
+        let state = session.state.lock().expect("state lock");
+        assert_eq!(state.output.len(), 2);
+        assert!(state.pending_output_bytes() <= state.maximum_output);
+        assert!(state.output_capacity_waiting);
+        assert!(state.completed.is_empty());
+    }
+    assert_eq!(session.pending_ready_events_handle().expect("ready events"), 0);
+
+    let first = session
+        .drain_output_with_provenance_handle(u32::MAX)
+        .expect("first output drain")
+        .expect("first output record");
+    assert_eq!(first.transaction, "1");
+    assert_eq!(first.offset, 0);
+    assert!(!first.bytes.is_empty());
+    assert_eq!(first.total as usize, first.bytes.len());
+
+    let event = drain_ready_events(&session, 1);
+    assert_eq!(event[0].transaction, "3");
+    for transaction in ["2", "3"] {
+        let output = session
+            .drain_output_with_provenance_handle(u32::MAX)
+            .expect("FIFO output drain")
+            .expect("queued output record");
+        assert_eq!(output.transaction, transaction);
+        assert_eq!(output.offset, 0);
+        assert!(!output.bytes.is_empty());
+        assert_eq!(output.total as usize, output.bytes.len());
+    }
+    assert_eq!(session.pending_output_handle().expect("empty output queue"), 0);
+    session.dispose_handle().expect("dispose");
+}
+
+#[test]
 fn concurrent_admissions_are_serialized_and_bounded() {
     let render_hook = crate::RenderDelayHook::new();
     let session =
@@ -216,6 +265,28 @@ fn pending_work_byte_budget_rejects_stalled_large_input_before_count_limit() {
     assert_eq!(drained.events.len(), accepted);
     assert_eq!(session.pending_input_events_handle().expect("input budget released"), 0);
     assert_eq!(session.feed_input_handle(&input).expect("released input budget"), 1);
+}
+
+#[test]
+fn rejected_paste_completion_keeps_the_parser_snapshot_unmodified() {
+    let render_hook = crate::RenderDelayHook::new();
+    let session = NativeSession::with_event_limit_and_render_hook(1, Arc::clone(&render_hook));
+    session.commit_handle(&batch(1)).expect("queue capacity occupied");
+    render_hook.entered.wait();
+
+    assert_eq!(session.feed_input_handle(b"\x1b[200~draft").expect("partial paste"), 0);
+    let error =
+        session.feed_input_handle(b"\x1b[201~").expect_err("full queue rejects complete paste");
+    assert_eq!(error.kind(), BindingErrorKind::InvalidState);
+
+    render_hook.release.wait();
+    wait_for_ready_events_count(&session, 1);
+    session.drain_events_handle(1).expect("release queue capacity");
+    assert_eq!(session.feed_input_handle(b"\x1b[201~").expect("retry paste completion"), 1);
+
+    let drain = drain_ready_input(&session, 1);
+    assert_eq!(drain.events[0].kind, "paste");
+    assert_eq!(drain.events[0].text.as_deref(), Some("draft"));
 }
 
 #[test]

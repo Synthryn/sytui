@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Tooltip component.
+Reveal a short explanation beside its trigger when more context is useful.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `feedback`
 
 ## Aliases
@@ -15,12 +15,20 @@ Tooltip component.
 
 ## Props
 
-- `content`
-- `label`
-- `open`
-- `controller`
-- `reducedMotion`
-- `children`
+| Prop             | Type                                                                                                                 | Required | Default           |
+| ---------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ----------------- |
+| `id`             | `string &#124; number &#124; bigint`                                                                                 | Yes      | `Not documented`  |
+| `content`        | `string`                                                                                                             | Yes      | `Not documented`  |
+| `columns`        | `number`                                                                                                             | No       | `Not documented`  |
+| `label`          | `string`                                                                                                             | No       | `"tooltip"`       |
+| `open`           | `boolean`                                                                                                            | No       | `false`           |
+| `controller`     | `TooltipTimingController`                                                                                            | No       | `Not documented`  |
+| `reducedMotion`  | `boolean`                                                                                                            | No       | `Not documented`  |
+| `openCommandId`  | `string`                                                                                                             | No       | `"tooltip.open"`  |
+| `closeCommandId` | `string`                                                                                                             | No       | `"tooltip.close"` |
+| `children`       | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`  |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -61,11 +69,7 @@ Tooltip component.
 ### Tooltip
 
 ```tsx
-<Tooltip />
-```
-
-Props:
-
-```json
-{}
+<Tooltip id="tooltip-example" content="Help" open>
+  More details
+</Tooltip>
 ```

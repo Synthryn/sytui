@@ -61,7 +61,7 @@ func (r *CallbackRegistry) Dispatch(ctx context.Context, maximum ...int) (Dispat
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	limit, err := dispatchLimit(maximum)
+	limit, err := dispatchLimit(maximum, r.maxPerDispatch)
 	if err != nil {
 		return DispatchReport{}, err
 	}
@@ -122,7 +122,7 @@ func (r *CallbackRegistry) DispatchEvents(ctx context.Context, bytes []byte, max
 	if ctx == nil {
 		ctx = context.Background()
 	}
-	if _, err := dispatchLimit(maximum); err != nil {
+	if _, err := dispatchLimit(maximum, r.maxPerDispatch); err != nil {
 		return DispatchReport{}, err
 	}
 	if err := ctx.Err(); err != nil {

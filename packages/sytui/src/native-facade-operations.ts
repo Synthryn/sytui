@@ -1,4 +1,9 @@
-import type { NativeInteractionRouteBridge } from "@sytui/host-node";
+import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
+import type {
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  NativeSessionHandle,
+} from "@sytui/host-node";
 import type { NativeRootCommit } from "./native-root.ts";
 import { nativeError } from "./native-output-boundary.ts";
 import {
@@ -35,6 +40,9 @@ export class NativeFacadeOperations<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #capabilities: NativeFacadeCapabilities<State>;
   readonly #owner: object;
+  // Skip any root already queued when terminal output was suspended.
+  #forceFullFrameAfterRootEpoch: bigint | null = null;
+  #uncertainMouseModeRetryOperation: Promise<void> | null = null;
 
   constructor(
     runtime: NativeFacadeRuntime<State>,
@@ -81,15 +89,22 @@ export class NativeFacadeOperations<State> {
 
   async whenIdle(): Promise<void> {
     const runtime = this.#runtime;
+    if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
     assertNativeFacadeRuntimeHealthy(runtime);
     await runtime.rootCommitTail;
     const orchestrator = runtime.orchestrator;
     if (orchestrator !== null) {
-      await orchestrator.whenIdle();
+      await this.waitForNativeInputRoutes(orchestrator);
       await runtime.rootCommitTail;
       await runtime.output.queueAndSettle();
     }
     assertNativeFacadeRuntimeHealthy(runtime);
+  }
+
+  forceNativeFullFrameAfterNextRoot(): void {
+    const runtime = this.#runtime;
+    if (runtime.disposed) return;
+    this.#forceFullFrameAfterRootEpoch = runtime.rootEpoch;
   }
 
   resize(columns: number, rows: number): void {
@@ -110,7 +125,15 @@ export class NativeFacadeOperations<State> {
 
   async dispose(): Promise<void> {
     const runtime = this.#runtime;
-    if (runtime.disposeOperation !== null) return runtime.disposeOperation;
+    if (runtime.disposeOperation !== null) {
+      if (
+        nativeFacadeDisposalStatus(this.#owner) === "uncertain" &&
+        runtime.nativeMouseModeLeaseRelease !== null
+      ) {
+        return this.retryUncertainMouseModeRestoration(runtime.disposeOperation);
+      }
+      return runtime.disposeOperation;
+    }
     if (
       runtime.disposeResourcesOperation !== null &&
       nativeFacadeDisposalStatus(this.#owner) === "complete"
@@ -137,6 +160,31 @@ export class NativeFacadeOperations<State> {
         if (nativeFacadeDisposalStatus(this.#owner) === "uncertain") return;
         runtime.disposeOperation = null;
         runtime.disposeResourcesOperation = null;
+      },
+    );
+    return operation;
+  }
+
+  private retryUncertainMouseModeRestoration(routeOperation: Promise<void>): Promise<void> {
+    if (this.#uncertainMouseModeRetryOperation !== null) {
+      return this.#uncertainMouseModeRetryOperation;
+    }
+    const releaseMouseMode = this.#runtime.nativeMouseModeLeaseRelease;
+    if (releaseMouseMode === null) return routeOperation;
+    const operation = releaseMouseMode().then(() => routeOperation);
+    this.#uncertainMouseModeRetryOperation = operation;
+    void operation.then(
+      () => {
+        if (this.#uncertainMouseModeRetryOperation === operation) {
+          this.#uncertainMouseModeRetryOperation = null;
+        }
+        return undefined;
+      },
+      () => {
+        if (this.#uncertainMouseModeRetryOperation === operation) {
+          this.#uncertainMouseModeRetryOperation = null;
+        }
+        return undefined;
       },
     );
     return operation;
@@ -184,6 +232,8 @@ export class NativeFacadeOperations<State> {
       pendingNativePublications: runtime.pendingNativePublications,
       onNativeRootAborted: runtime.onNativeRootAborted,
       onNativeOutputCorrelation: runtime.onNativeOutputCorrelation,
+      onAcceptedAppliedCommit: runtime.onAcceptedAppliedCommit,
+      onAcceptedMotionCommit: runtime.onAcceptedMotionCommit,
       cancelledCorrelations: runtime.cancelledNativeRootCorrelations,
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
       resizeNativeInput: runtime.resizeNativeInput,
@@ -200,6 +250,11 @@ export class NativeFacadeOperations<State> {
       setLastNativeCommit: (commit) => this.#capabilities.setLastNativeCommit(commit),
       setSessionLease: (release, session) => this.#capabilities.setSessionLease(release, session),
       hasSessionLease: () => this.#capabilities.hasSessionLease(),
+      setNativePointerInputAdmission: (admitted, suppressHostParsedPointers) =>
+        runtime.setNativePointerInputAdmission(admitted, suppressHostParsedPointers),
+      setNativeMouseModeLeaseRelease: (release) => {
+        runtime.nativeMouseModeLeaseRelease = release;
+      },
       setReconciler: (reconciler) => (runtime.reconciler = reconciler),
       setNativeRouteBridge: (bridge) => (runtime.nativeRouteBridge = bridge),
       setNativeReconciler: (reconciler) => (runtime.nativeReconciler = reconciler),
@@ -250,6 +305,8 @@ export class NativeFacadeOperations<State> {
   private disposeResources(): Promise<void> {
     const runtime = this.#runtime;
     runtime.disposing = true;
+    runtime.nativeInputCallbacks.cancelDeferredRoutes(new Error("native facade bridge disposed"));
+    const releaseNativeMouseModeLease = runtime.nativeMouseModeLeaseRelease;
     const nativeRouteBridge = runtime.nativeRouteBridge;
     const preparedRoot = runtime.preparedRootCommit;
     const orchestrator = runtime.orchestrator;
@@ -315,7 +372,12 @@ export class NativeFacadeOperations<State> {
             disposeSession: disposeNativeFacadeSession,
             releaseSessionLease: () => this.#capabilities.releaseSessionLease(),
             clearSessionIfCurrent: (session) => {
-              if (runtime.session === session) runtime.session = null;
+              if (runtime.session === session) {
+                if (nativeMouseModeRestoreConfirmed(runtime.session)) {
+                  runtime.nativeMouseModeLeaseRelease = null;
+                }
+                runtime.session = null;
+              }
             },
             recordError: (error) => this.recordError(error),
           },
@@ -333,6 +395,16 @@ export class NativeFacadeOperations<State> {
       onError: (error: unknown) => this.recordError(error),
       outputFailure: () => runtime.output.failure,
       outputTail: () => runtime.output.tail,
+      ...(releaseNativeMouseModeLease === null
+        ? {}
+        : {
+            releaseNativeMouseModeLease: async () => {
+              await releaseNativeMouseModeLease();
+              if (runtime.nativeMouseModeLeaseRelease === releaseNativeMouseModeLease) {
+                runtime.nativeMouseModeLeaseRelease = null;
+              }
+            },
+          }),
       rejectPendingNativeInput: () =>
         this.rejectPendingNativeInput(new Error("native facade bridge is disposing")),
       routeBridge: nativeRouteBridge,
@@ -370,8 +442,10 @@ export class NativeFacadeOperations<State> {
         if (error !== null) this.recordError(error);
       },
       onStatus: (status) => {
-        setNativeFacadeDisposalStatus(this.#owner, status);
-        if (status === "complete") {
+        const completed = status === "complete" && runtime.nativeMouseModeLeaseRelease === null;
+        const finalStatus = status === "complete" && !completed ? "failed" : status;
+        setNativeFacadeDisposalStatus(this.#owner, finalStatus);
+        if (finalStatus === "complete") {
           this.#capabilities.releaseSessionLease();
           runtime.disposeOperation = Promise.resolve();
           runtime.disposeResourcesOperation = Promise.resolve();
@@ -392,7 +466,12 @@ export class NativeFacadeOperations<State> {
         if (runtime.reconciler === current) runtime.reconciler = null;
       },
       clearSessionIfCurrent: (current) => {
-        if (runtime.session === current) runtime.session = null;
+        if (runtime.session === current) {
+          if (nativeMouseModeRestoreConfirmed(runtime.session)) {
+            runtime.nativeMouseModeLeaseRelease = null;
+          }
+          runtime.session = null;
+        }
         this.#capabilities.releaseSessionLease();
       },
       release: () => {
@@ -469,10 +548,23 @@ export class NativeFacadeOperations<State> {
       setRootEpoch: (epoch) => void (runtime.rootEpoch = epoch),
       viewport: runtime.viewport,
     });
+    const forceAfter = this.#forceFullFrameAfterRootEpoch;
+    // Apply the invalidation to the first generation rendered after resume.
+    if (
+      !runtime.disposed &&
+      forceAfter !== null &&
+      commit.phase !== "aborted" &&
+      commit.epoch > forceAfter &&
+      runtime.nativeReconciler !== null
+    ) {
+      this.#forceFullFrameAfterRootEpoch = null;
+      runtime.nativeReconciler.forceNativeFullFrame();
+    }
   }
 
   private abortRootCommit(commit: NativeRootCommit): void {
     const runtime = this.#runtime;
+    runtime.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(String(commit.epoch));
     abortNativeFacadeRootCommit(commit, {
       abortedRootEpochs: runtime.abortedRootEpochs,
       discardOverlayFollowups: (rootEpoch) =>
@@ -526,6 +618,17 @@ export class NativeFacadeOperations<State> {
     });
   }
 
+  private async waitForNativeInputRoutes(orchestrator: NativeOrchestrator): Promise<void> {
+    const runtime = this.#runtime;
+    do {
+      await orchestrator.whenIdle();
+      await runtime.rootCommitTail;
+      await runtime.nativeInputCallbacks.whenRoutesIdle();
+      await orchestrator.whenIdle();
+      await runtime.rootCommitTail;
+    } while (runtime.nativeInputCallbacks.hasDeferredRoutes());
+  }
+
   private requestBackgroundDrain(): void {
     const runtime = this.#runtime;
     requestNativeFacadeBackgroundDrain({
@@ -550,5 +653,14 @@ export class NativeFacadeOperations<State> {
 
   private rejectPendingNativeInput(error: unknown): void {
     this.#runtime.rejectPendingNativeInput(error);
+  }
+}
+
+function nativeMouseModeRestoreConfirmed(session: NativeSessionHandle | null): boolean {
+  if (session === null) return false;
+  try {
+    return session.mouseModeRestoreStatus?.call(session) === "ConfirmedRestored";
+  } catch {
+    return false;
   }
 }

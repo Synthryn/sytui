@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-Breadcrumb component.
+Show the route from a parent location to the current page and let users revisit earlier steps.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,11 +15,15 @@ Breadcrumb component.
 
 ## Props
 
-- `items`
-- `label`
-- `currentId`
-- `separator`
-- `children`
+| Prop        | Type                                                                                                                 | Required | Default          |
+| ----------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `items`     | `readonly BreadcrumbItem[]`                                                                                          | Yes      | `Not documented` |
+| `label`     | `string`                                                                                                             | No       | `"breadcrumb"`   |
+| `currentId` | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
+| `separator` | `string`                                                                                                             | No       | `"›"`            |
+| `children`  | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -60,11 +64,5 @@ Breadcrumb component.
 ### Breadcrumb
 
 ```tsx
-<Breadcrumb />
-```
-
-Props:
-
-```json
-{}
+<Breadcrumb items={[{ id: "home", label: "Home", current: true }]} />
 ```

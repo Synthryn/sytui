@@ -5,8 +5,31 @@ use std::sync::{
 
 use sytui_terminal::TerminalIoError;
 
-use super::super::{NativeTerminal, OutputDelayHook, TerminalSize};
+use super::super::{NativeMouseModeRestoreStatus, NativeTerminal, OutputDelayHook, TerminalSize};
 use super::support::*;
+
+#[test]
+fn injected_terminal_rejects_mouse_mode_lease_without_output() {
+    let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
+
+    assert!(terminal.set_mouse_mode_lease(true).is_err());
+    assert!(terminal.take_output(usize::MAX).expect("headless output").is_empty());
+    terminal.set_mouse_mode_lease(false).expect("headless release is a no-op");
+    terminal.close().expect("headless close succeeds");
+}
+
+#[test]
+fn native_close_completes_session_restore_after_mouse_release_failure() {
+    let mut terminal = NativeTerminal::new_injected(80, 24, 1024).expect("injected terminal");
+    terminal.fail_next_mouse_mode_release();
+
+    terminal.close().expect("session restoration recovers the failed pre-release");
+    assert_eq!(
+        terminal.restoration_owner.mouse_mode_restore_status(),
+        NativeMouseModeRestoreStatus::ConfirmedRestored,
+    );
+    assert!(terminal.take_output(usize::MAX).is_err());
+}
 
 #[test]
 fn injected_resize_updates_the_session_platform() {

@@ -5,7 +5,7 @@ import { basename, dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 
 import {
   createNativeSession,
@@ -51,6 +51,51 @@ function testArtifactFailure(code: string, message: string, path?: string): Erro
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
 const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
+
+function createNativeManifestFixture() {
+  const root = fs.mkdtempSync(join(tmpdir(), "sytui-native-manifest-fixture-"));
+  try {
+    for (const file of [
+      "package.json",
+      "native-artifacts.json",
+      "native-provenance-schema.json",
+      "LICENSE",
+      "THIRD-PARTY-NOTICES",
+    ]) {
+      fs.copyFileSync(join(PACKAGE_ROOT, file), join(root, file));
+    }
+    fs.cpSync(join(PACKAGE_ROOT, "src"), join(root, "src"), { recursive: true });
+    fs.cpSync(join(PACKAGE_ROOT, "dist/native"), join(root, "dist/native"), {
+      recursive: true,
+    });
+    let workspaceRoot = PACKAGE_ROOT;
+    while (!fs.existsSync(join(workspaceRoot, "node_modules/@sytui/core"))) {
+      const parent = dirname(workspaceRoot);
+      if (parent === workspaceRoot)
+        throw new Error("host package fixture dependencies are missing");
+      workspaceRoot = parent;
+    }
+    fs.symlinkSync(
+      join(workspaceRoot, "node_modules"),
+      join(root, "node_modules"),
+      process.platform === "win32" ? "junction" : "dir",
+    );
+    return {
+      root,
+      loaderUrl: pathToFileURL(join(root, "src/native-loader.ts")).href,
+      dispose: () => fs.rmSync(root, { recursive: true, force: true }),
+    };
+  } catch (cause: unknown) {
+    fs.rmSync(root, { recursive: true, force: true });
+    throw cause;
+  }
+}
+
+let nativeManifestFixture: ReturnType<typeof createNativeManifestFixture> | undefined;
+
+function getNativeManifestFixture() {
+  return (nativeManifestFixture ??= createNativeManifestFixture());
+}
 
 class InheritedCapabilitySpoof {
   pendingInputDeadline(): never {
@@ -112,6 +157,16 @@ function requiredNativeIdentity(
 ): NativeArtifactIdentity {
   if (identity === undefined) throw new Error("native binding did not expose artifact identity");
   return identity;
+}
+
+function hasOptionalCompatibilityProvenance(): boolean {
+  const optionalPaths = [
+    join(PACKAGE_ROOT, NATIVE_PROVENANCE_SCHEMA.paths.compatibilityAttestation),
+    join(PACKAGE_ROOT, `${NATIVE_BUILD_CONFIGURATION.artifact}.provenance.json`),
+  ];
+  return optionalPaths.every(
+    (path) => fs.lstatSync(path, { throwIfNoEntry: false })?.isFile() === true,
+  );
 }
 
 function statefulArtifactOptions(artifactPath: string) {
@@ -554,8 +609,8 @@ function runNativeAdmissionRace() {
 }
 
 function runNativeManifestRace(manifestPath: string) {
-  const loaderUrl = new URL("../src/native-loader.ts", import.meta.url).href;
-  const manifestUrl = new URL(`../${manifestPath}`, loaderUrl).href;
+  const fixture = getNativeManifestFixture();
+  const manifestPathname = join(fixture.root, manifestPath);
   return spawnSync(
     process.execPath,
     [
@@ -564,10 +619,9 @@ function runNativeManifestRace(manifestPath: string) {
       `
         import assert from "node:assert/strict";
         import { renameSync, rmSync, writeFileSync } from "node:fs";
-        import { fileURLToPath } from "node:url";
 
-        const loader = await import(${JSON.stringify(loaderUrl)});
-        const manifestPath = fileURLToPath(${JSON.stringify(manifestUrl)});
+        const loader = await import(${JSON.stringify(fixture.loaderUrl)});
+        const manifestPath = ${JSON.stringify(manifestPathname)};
         const backupPath = manifestPath + ".race-original-" + process.pid;
         const replacementPath = manifestPath + ".race-replacement-" + process.pid;
         const options = { runtimeVersion: "22.23.2" };
@@ -596,6 +650,39 @@ function runNativeManifestRace(manifestPath: string) {
           rmSync(manifestPath, { force: true });
           renameSync(backupPath, manifestPath);
           rmSync(replacementPath, { force: true });
+        }
+      `,
+    ],
+    { encoding: "utf8" },
+  );
+}
+
+function runNativeManifestSymlink(manifestPath: string) {
+  const fixture = getNativeManifestFixture();
+  const manifestPathname = join(fixture.root, manifestPath);
+  return spawnSync(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `
+        import assert from "node:assert/strict";
+        import { renameSync, rmSync, symlinkSync } from "node:fs";
+
+        const loader = await import(${JSON.stringify(fixture.loaderUrl)});
+        const manifestPath = ${JSON.stringify(manifestPathname)};
+        const targetPath = manifestPath + ".symlink-target-" + process.pid;
+        renameSync(manifestPath, targetPath);
+        try {
+          symlinkSync(targetPath, manifestPath);
+          assert.throws(
+            () => loader.loadNativeBinding({ runtimeVersion: "22.22.1" }),
+            /symbolic link/u,
+          );
+          process.stdout.write("symlink");
+        } finally {
+          rmSync(manifestPath, { force: true });
+          renameSync(targetPath, manifestPath);
         }
       `,
     ],
@@ -642,6 +729,11 @@ function runNativeLoadFailure() {
 }
 
 describe("host native loader", () => {
+  afterAll(() => {
+    nativeManifestFixture?.dispose();
+    nativeManifestFixture = undefined;
+  });
+
   it("keeps native build metadata in the existing host package", () => {
     expect(NATIVE_BUILD_CONFIGURATION).toEqual({
       artifact: "dist/native/sytui-napi.node",
@@ -711,18 +803,10 @@ describe("host native loader", () => {
     .each(["package.json", "native-artifacts.json", "dist/native/manifest.json"])(
     "rejects a symlinked manifest before parsing (%s)",
     (manifestPath) => {
-      const path = fileURLToPath(new URL(`../${manifestPath}`, import.meta.url));
-      const targetPath = `${path}.symlink-target-${process.pid}`;
-      fs.renameSync(path, targetPath);
-      try {
-        fs.symlinkSync(targetPath, path);
-        expect(() => loadNativeBinding({ runtimeVersion: "22.22.1" })).toThrowError(
-          /symbolic link/u,
-        );
-      } finally {
-        fs.rmSync(path, { force: true });
-        fs.renameSync(targetPath, path);
-      }
+      const result = runNativeManifestSymlink(manifestPath);
+
+      expect(result.status, result.stderr).toBe(0);
+      expect(result.stdout).toBe("symlink");
     },
   );
 
@@ -756,11 +840,16 @@ describe("host native loader", () => {
 
   it("uses one normalized artifact URL for cold and warm admission", () => {
     const runtimeVersion = "22.24.12";
+    const cacheEligible = hasOptionalCompatibilityProvenance();
     const artifactPath = resolveNativeArtifactPath(undefined, { runtimeVersion });
     const coldStateful = statefulFileArtifactUrl(artifactPath);
     const first = loadNativeBinding({ artifactPath: coldStateful, runtimeVersion });
     const warmStateful = statefulFileArtifactUrl(artifactPath);
-    expect(loadNativeBinding({ artifactPath: warmStateful, runtimeVersion })).toBe(first);
+    const repeated = loadNativeBinding({ artifactPath: warmStateful, runtimeVersion });
+    expect(repeated === first).toBe(cacheEligible);
+    expect(requiredNativeIdentity(repeated.artifactIdentity)).toEqual(
+      requiredNativeIdentity(first.artifactIdentity),
+    );
   });
 
   it("redacts private snapshot paths from native load failures", () => {
@@ -843,8 +932,13 @@ describe("host native loader", () => {
   });
 
   it("reuses one admitted binding only for the same runtime request", () => {
+    const cacheEligible = hasOptionalCompatibilityProvenance();
     const first = loadNativeBinding({ runtimeVersion: "22.23.2" });
-    expect(loadNativeBinding({ runtimeVersion: "22.23.2" })).toBe(first);
+    const repeated = loadNativeBinding({ runtimeVersion: "22.23.2" });
+    expect(repeated === first).toBe(cacheEligible);
+    expect(requiredNativeIdentity(repeated.artifactIdentity)).toEqual(
+      requiredNativeIdentity(first.artifactIdentity),
+    );
     expect(loadNativeBinding({ runtimeVersion: "22.22.1" })).not.toBe(first);
   });
 
@@ -1256,6 +1350,35 @@ describe("host native loader", () => {
         assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
       ).toThrowError(/native artifact attestation/u);
     }
+  });
+
+  it("records only bounded Cargo job overrides in build provenance", () => {
+    const valid = validAttestationFixture();
+    const build = nestedRecord(valid, "build");
+    const target = fixtureString(build, "target");
+    const baseCargoArgs = [...NATIVE_PROVENANCE_SCHEMA.build.cargoArgs, target];
+    build.cargoArgs = [...baseCargoArgs, "--jobs", "1"];
+    expect(() => assertNativeAttestationShape(valid, "fixture", testArtifactFailure)).not.toThrow();
+
+    for (const jobs of ["0", "5", "01", "1.5", "9007199254740992"]) {
+      const mutated = cloneRecord(valid);
+      nestedRecord(mutated, "build").cargoArgs = [...baseCargoArgs, "--jobs", jobs];
+      expect(() =>
+        assertNativeAttestationShape(mutated, "fixture", testArtifactFailure),
+      ).toThrowError(/attestation build inputs/u);
+    }
+
+    const priorAttestation = cloneRecord(valid);
+    priorAttestation.schemaVersion = "0.6";
+    expect(() =>
+      assertNativeAttestationShape(priorAttestation, "fixture", testArtifactFailure),
+    ).toThrowError(/attestation identity is invalid/u);
+
+    const priorProvenance = validProvenanceCellFixture();
+    priorProvenance.schemaVersion = "0.5";
+    expect(() =>
+      assertNativeBuildProvenanceIdentity(priorProvenance, "fixture", testArtifactFailure),
+    ).toThrowError(/provenance identity is invalid/u);
   });
 
   it("rejects consistent substituted producer identities", () => {

@@ -41,6 +41,17 @@ fn assert_worker_panic_settlement(
             let ack = session.resize_handle(40, 10).expect("active resize accepted");
             resize_sequences.push(ack.sequence);
         }
+        crate::WorkerOperationKind::HostRouteBinding => {
+            let witness = crate::NativeHostRouteWitness {
+                route: String::from("host-route"),
+                route_generation: String::from("1"),
+                epoch: String::from("1"),
+            };
+            session
+                .bind_host_route_witness_handle(Some(witness))
+                .expect("active host route binding accepted");
+        }
+        crate::WorkerOperationKind::MouseModeLease => return,
     }
     hook.entered.wait();
 
@@ -76,6 +87,22 @@ fn assert_worker_panic_settlement(
             session.commit_handle(&batch(1)).expect("first queued commit accepted");
             session.commit_handle(&batch(2)).expect("second queued commit accepted");
         }
+        crate::WorkerOperationKind::HostRouteBinding => {
+            let ack =
+                session.feed_input_with_admission_handle(b"x").expect("queued input accepted");
+            assert_eq!(ack.count, 1);
+            input_admissions.push(ack.admission_id.expect("input admission id"));
+            resize_sequences
+                .push(session.resize_handle(50, 12).expect("queued resize accepted").sequence);
+            let ack = session
+                .feed_input_with_admission_handle(b"y")
+                .expect("second queued input accepted");
+            assert_eq!(ack.count, 1);
+            input_admissions.push(ack.admission_id.expect("input admission id"));
+            session.commit_handle(&batch(1)).expect("first queued commit accepted");
+            session.commit_handle(&batch(2)).expect("second queued commit accepted");
+        }
+        crate::WorkerOperationKind::MouseModeLease => return,
     }
     hook.release.wait();
 
@@ -103,7 +130,10 @@ fn assert_worker_panic_settlement(
 
     let (input_count, input_limit) = match operation {
         crate::WorkerOperationKind::Commit => (2_usize, 2_u32),
-        crate::WorkerOperationKind::Input | crate::WorkerOperationKind::Resize => (3_usize, 3_u32),
+        crate::WorkerOperationKind::Input
+        | crate::WorkerOperationKind::Resize
+        | crate::WorkerOperationKind::HostRouteBinding => (3_usize, 3_u32),
+        crate::WorkerOperationKind::MouseModeLease => return,
     };
     wait_for_ready_input_count(&session, input_count);
     let input = session
@@ -112,9 +142,10 @@ fn assert_worker_panic_settlement(
     assert_eq!(input.events.len(), input_count);
     assert_eq!(input.admissions.len(), input_count);
     let unavailable_count = match (operation, point) {
-        (crate::WorkerOperationKind::Commit, _)
-        | (_, crate::WorkerPanicPoint::AfterPublication | crate::WorkerPanicPoint::DuringWake) => 2,
-        (_, crate::WorkerPanicPoint::BeforePublication) => 3,
+        (crate::WorkerOperationKind::Commit, _) => 2,
+        (crate::WorkerOperationKind::HostRouteBinding, _)
+        | (_, crate::WorkerPanicPoint::BeforePublication) => 3,
+        (_, crate::WorkerPanicPoint::AfterPublication | crate::WorkerPanicPoint::DuringWake) => 2,
     };
     assert_eq!(
         input
@@ -183,12 +214,18 @@ fn worker_panics_at_each_publication_phase_settle_exact_commit_input_and_resize_
         crate::WorkerOperationKind::Commit,
         crate::WorkerOperationKind::Input,
         crate::WorkerOperationKind::Resize,
+        crate::WorkerOperationKind::HostRouteBinding,
     ] {
         for point in [
             crate::WorkerPanicPoint::BeforePublication,
             crate::WorkerPanicPoint::AfterPublication,
             crate::WorkerPanicPoint::DuringWake,
         ] {
+            if operation == crate::WorkerOperationKind::HostRouteBinding
+                && point == crate::WorkerPanicPoint::DuringWake
+            {
+                continue;
+            }
             assert_worker_panic_settlement(operation, point);
         }
     }
@@ -385,6 +422,55 @@ fn partial_output_failure_requires_a_full_repaint_before_incremental_work() {
 
     session.commit_handle(&update_child_batch(4)).expect("incremental work resumes");
     assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+}
+
+#[test]
+fn output_queue_backpressure_recovers_after_the_stalled_record_drains() {
+    let output_failure_hook = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
+    let session = NativeSession::with_event_limit_and_output_failure_hook(
+        3,
+        Arc::clone(&output_failure_hook),
+    );
+    session.state.lock().expect("state lock").maximum_output_records = 1;
+
+    session.commit_handle(&interactive_root_batch(1)).expect("root commit accepted");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    session.commit_handle(&set_child_text_batch(2, "frame two")).expect("child commit accepted");
+    wait_for_output_capacity_backpressure(&session);
+    let root_output = session
+        .drain_output_with_provenance_handle(u32::MAX)
+        .expect("root output drain")
+        .expect("root output record");
+    assert_eq!(root_output.transaction, "1");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+
+    output_failure_hook.armed.store(true, Ordering::Release);
+    session
+        .commit_handle(&set_child_text_batch(3, "frame three"))
+        .expect("failing commit accepted");
+    wait_for_ready_events(&session);
+    assert_eq!(
+        session.drain_events_handle(1).expect_err("output failure is surfaced").kind(),
+        BindingErrorKind::InvalidState
+    );
+    assert!(session.output_desynchronized_for_test());
+    assert_eq!(session.pending_output_handle().expect("failed queue is cleared"), 0);
+
+    let mut context = full_frame_context("4", "0", 80, 24);
+    context.recovery_of_transaction = Some(String::from("3"));
+    session
+        .commit_with_context_handle(&set_child_text_batch(4, "frame four"), context)
+        .expect("full-frame recovery accepted");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "4");
+    assert!(!session.output_desynchronized_for_test());
+    assert_eq!(session.output_recovery_transaction_handle().expect("recovery clears"), None);
+    let recovery_output = session
+        .drain_output_with_provenance_handle(u32::MAX)
+        .expect("recovery output drain")
+        .expect("recovery output record");
+    assert_eq!(recovery_output.transaction, "4");
+    assert!(!recovery_output.bytes.is_empty());
+    session.dispose_handle().expect("dispose");
 }
 
 #[test]

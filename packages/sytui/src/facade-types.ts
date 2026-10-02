@@ -449,6 +449,8 @@ export type SytuiRenderReason = "initial" | "input" | "refresh";
 export interface SytuiRenderContext {
   readonly events: readonly SytuiInteractionReceipt[];
   readonly interaction: SytuiInteractionSnapshot;
+  /** Prior Rust-applied scroll geometry for one canonical public decimal node id. */
+  readonly measuredScrollFor?: PublicTypes.SytuiMeasuredScrollLookup;
   readonly previousFrame: PublicTypes.SytuiCellFrame | null;
   readonly reason: SytuiRenderReason;
   /** Width and height exposed to the renderer for the selected screen mode. */
@@ -543,6 +545,10 @@ export interface SytuiApp<State> {
   run(): Promise<SytuiRunReceipt>;
   close(): Promise<SytuiCloseReport>;
   invalidate(): Promise<SytuiWriteReceipt | null>;
+  /**
+   * Join rendering and native input completion. Native input callbacks cannot
+   * join themselves: use invalidate for repaint and await whenIdle outside the callback.
+   */
   whenIdle(): Promise<void>;
   /** Close the terminal and restore owned input/mode/listener state. */
   dispose(): Promise<SytuiCloseReport>;

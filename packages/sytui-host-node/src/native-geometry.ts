@@ -1,6 +1,10 @@
 import { types as nodeTypes } from "node:util";
 
 import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
+import {
+  parseNativeGeometryVisibleChildAnchor,
+  validateNativeGeometryVisibleChildAnchors,
+} from "./native-geometry-visible-anchor.ts";
 
 export interface NativeGeometryRect {
   readonly column: number;
@@ -23,6 +27,13 @@ export interface NativeGeometryTarget {
   readonly node: string;
   readonly generation: string;
   readonly nativeNode: string;
+}
+
+/** Generation-bound direct child and row offsets for one visible scroll anchor. */
+export interface NativeGeometryVisibleChildAnchor {
+  readonly child: NativeGeometryTarget;
+  readonly intraChildRow: number;
+  readonly viewportRow: number;
 }
 
 /** Commit identity and viewport that produced one native geometry snapshot. */
@@ -53,6 +64,8 @@ export interface NativeGeometryPlacement {
   readonly backdrop?: boolean;
   /** Generation-bound modal scope for this placement, when present. */
   readonly modalScope?: NativeGeometryTarget | null;
+  /** Measured visible direct-child anchor for a vertically scrollable placement. */
+  readonly visibleChildAnchor?: NativeGeometryVisibleChildAnchor | null;
 }
 
 export interface NativeGeometryHitRegion {
@@ -630,6 +643,13 @@ function nativeGeometryPlacement(
         );
   const fields = nativeGeometryPlacementFields(value, artifactPath, index, fail);
   const modalScopeValue = value.modal_scope === undefined ? value.modalScope : value.modal_scope;
+  const visibleChildAnchor = parseNativeGeometryVisibleChildAnchor(
+    value,
+    artifactPath,
+    index,
+    fail,
+    nativeGeometryTarget,
+  );
   return Object.freeze({
     node,
     generation,
@@ -675,6 +695,7 @@ function nativeGeometryPlacement(
                   fail,
                 ),
         }),
+    ...(visibleChildAnchor === undefined ? {} : { visibleChildAnchor }),
   });
 }
 
@@ -764,6 +785,7 @@ export function parseNativeGeometry(
     nodes.add(placement.node);
     nativeNodes.add(placement.nativeNode);
   }
+  validateNativeGeometryVisibleChildAnchors(placements, artifactPath, fail);
   return Object.freeze({
     geometryHash,
     ...(witness === undefined ? {} : { witness }),

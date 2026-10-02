@@ -179,6 +179,8 @@ impl NativeSession {
                 startup_error,
                 #[cfg(test)]
                 trusted_graphics,
+                #[cfg(test)]
+                false,
             ),
             state,
             dispose_gate: DisposalGate::default(),

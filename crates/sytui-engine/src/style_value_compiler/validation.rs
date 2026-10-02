@@ -61,9 +61,11 @@ impl StyleValueCompiler<'_> {
     pub(super) fn validate_variants(
         &self,
         token: &UtilityToken,
+        alias_origin_span: Option<ByteSpan>,
     ) -> Result<(), StyleValueCompileError> {
         for prefix in token.prefixes() {
             let name = prefix.unescaped();
+            let span = alias_origin_span.unwrap_or(prefix.span());
             let contracts = self.catalog.variant_contracts();
             let contract =
                 contracts.iter().find(|contract| contract.prefix() == name).or_else(|| {
@@ -74,7 +76,7 @@ impl StyleValueCompiler<'_> {
             if let Some(contract) = contract.filter(|contract| !contract.is_supported()) {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedProperty,
-                    prefix.span(),
+                    span,
                     None,
                     &name,
                     contract
@@ -87,7 +89,7 @@ impl StyleValueCompiler<'_> {
             {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedProperty,
-                    prefix.span(),
+                    span,
                     None,
                     &name,
                     "style variant has no supported terminal route",
@@ -103,7 +105,7 @@ impl StyleValueCompiler<'_> {
                 if nested_contract.is_some() {
                     return Err(compile_error(
                         StyleValueCompileErrorKind::UnsupportedProperty,
-                        prefix.span(),
+                        span,
                         None,
                         &name,
                         "style variant has no supported terminal route",
@@ -120,12 +122,12 @@ impl StyleValueCompiler<'_> {
                 .extensions
                 .map(|extensions| extensions.validate_variant(self.catalog, &name))
                 .transpose()
-                .map_err(|error| extension_error(&error, prefix.span(), None, &name))?
+                .map_err(|error| extension_error(&error, span, None, &name))?
                 .unwrap_or(false);
             if (!supported && !custom) || unsupported_container {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::InvalidVariant,
-                    prefix.span(),
+                    span,
                     None,
                     &name,
                     "utility variant is not admitted by the style catalog",

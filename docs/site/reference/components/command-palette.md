@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-CommandPalette component.
+Find and run an available command from a searchable, keyboard-driven overlay.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `navigation`
 
 ## Aliases
@@ -15,28 +15,36 @@ CommandPalette component.
 
 ## Props
 
-- `items`
-- `inspection`
-- `commandRegistry`
-- `commandContext`
-- `label`
-- `description`
-- `open`
-- `transparent`
-- `query`
-- `placeholder`
-- `queryLabel`
-- `selectedId`
-- `controller`
-- `queryController`
-- `emptyLabel`
-- `loadingLabel`
-- `errorLabel`
-- `status`
-- `maxResults`
-- `closeCommandId`
-- `dismissible`
-- `partStyles`
+| Prop               | Type                                                                                                                                        | Required | Default          |
+| ------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
+| `columns`          | `number`                                                                                                                                    | No       | `Not documented` |
+| `items`            | `readonly CommandPaletteItem[]`                                                                                                             | No       | `Not documented` |
+| `inspection`       | `CommandPaletteInspection`                                                                                                                  | No       | `Not documented` |
+| `commandRegistry`  | `CommandRegistry`                                                                                                                           | No       | `Not documented` |
+| `commandContext`   | `CommandContext`                                                                                                                            | No       | `Not documented` |
+| `label`            | `string`                                                                                                                                    | No       | `Not documented` |
+| `description`      | `string`                                                                                                                                    | No       | `Not documented` |
+| `open`             | `boolean`                                                                                                                                   | No       | `Not documented` |
+| `transparent`      | `boolean`                                                                                                                                   | No       | `Not documented` |
+| `query`            | `string`                                                                                                                                    | No       | `Not documented` |
+| `placeholder`      | `string`                                                                                                                                    | No       | `Not documented` |
+| `queryLabel`       | `string`                                                                                                                                    | No       | `Not documented` |
+| `selectedId`       | `string &#124; number &#124; bigint`                                                                                                        | No       | `Not documented` |
+| `controller`       | `ListController`                                                                                                                            | No       | `Not documented` |
+| `dialogController` | `DialogController`                                                                                                                          | No       | `Not documented` |
+| `invokerId`        | `string &#124; number &#124; bigint`                                                                                                        | No       | `Not documented` |
+| `queryController`  | `TextInputController`                                                                                                                       | No       | `Not documented` |
+| `emptyLabel`       | `string`                                                                                                                                    | No       | `Not documented` |
+| `loadingLabel`     | `string`                                                                                                                                    | No       | `Not documented` |
+| `errorLabel`       | `string`                                                                                                                                    | No       | `Not documented` |
+| `status`           | `"error" &#124; "loading" &#124; "ready"`                                                                                                   | No       | `Not documented` |
+| `maxResults`       | `number`                                                                                                                                    | No       | `Not documented` |
+| `maxVisibleItems`  | `number`                                                                                                                                    | No       | `Not documented` |
+| `closeCommandId`   | `string`                                                                                                                                    | No       | `Not documented` |
+| `dismissible`      | `boolean`                                                                                                                                   | No       | `Not documented` |
+| `partStyles`       | `Readonly<Partial<Record<"empty" &#124; "group" &#124; "item" &#124; "list" &#124; "query" &#124; "root" &#124; "shortcut", UIPartStyle>>>` | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -93,10 +101,4 @@ CommandPalette component.
 
 ```tsx
 <CommandPalette />
-```
-
-Props:
-
-```json
-{}
 ```

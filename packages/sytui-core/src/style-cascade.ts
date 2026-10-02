@@ -9,6 +9,12 @@ import {
 import { isValidatedCssValue } from "./style-cascade-values.ts";
 
 const freeze = Object.freeze;
+const backgroundDeclarationSources = new WeakMap<ResolvedStyleDeclaration, unknown>();
+
+/** Keep a winning background's source before CSS-wide keywords materialize. */
+export function styleCascadeBackgroundSource(declaration: ResolvedStyleDeclaration): unknown {
+  return backgroundDeclarationSources.get(declaration);
+}
 
 /** Hard bound for one admitted cascade input. */
 export const MAX_STYLE_CASCADE_DECLARATIONS = 512;
@@ -351,7 +357,9 @@ function resolveProperty(
     if (reverted.length > 0) return resolveProperty(reverted, property, options);
   }
   const value = resolveCssWideValue(winner, property, options);
-  return freeze({ ...winner, value: immutableValue(value) });
+  const declaration = freeze({ ...winner, value: immutableValue(value) });
+  if (property === "background-color") backgroundDeclarationSources.set(declaration, winner.value);
+  return declaration;
 }
 
 function compareDeclarations(

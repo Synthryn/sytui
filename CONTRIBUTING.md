@@ -4,15 +4,44 @@ SyTUI changes should be focused, type-safe, and covered by deterministic tests.
 
 ## Set up a checkout
 
-Use Node.js `>=22.22.1 <23` and npm:
+Use Node.js `>=22.22.1 <23` (Node 22) and npm 10 from the active `PATH`:
 
 ```sh
+command -v node
+node --version
+command -v npm
+npm --version
 npm ci
 npm run check
 ```
 
 During iteration, run the narrowest package or example check that exercises
 the change, then run `npm run check` before opening a change for review.
+
+## Find the right root command
+
+Root commands live in [`package.json`](package.json); this map groups common
+routes rather than duplicating the manifest:
+
+- `npm run check` is the root build, type, lint, format, test, and package gate.
+  It does not run `npm run check:rust` or `npm run docs:check`.
+- Focused gates include `npm run typecheck`, `npm run lint`,
+  `npm run format:check`, `npm run check:dependencies`,
+  `npm run check:removal`, and `npm run check:retained-host-removal`.
+  `npm run format` writes files; use `format:check` to validate only.
+- `npm run test` runs root and workspace tests; `npm run pack` runs package
+  checks. Use the workspace commands below for focused package validation.
+- `npm run docs:check` checks generated references and documentation links.
+  Regenerate component docs with `npm run docs:components:write` and
+  Tailwind compatibility docs with `npm run docs:tailwind:write`, then rerun
+  the check. `npm run catalogue:export` regenerates the component catalogue;
+  `npm run catalogue:check` verifies its manifest and generated TypeScript/Rust projections.
+- Build routes are `npm run build`, `npm run build:typescript`, and
+  `npm run build:styles`; `npm run clean` removes generated build output.
+- Specialized consumer and release routes include `npm run bundle:local`,
+  `npm run test:conformance`, `npm run release:check`,
+  `npm run publish:dry-run`, and `npm run ci:local`. Check the root manifest
+  for the exact inputs and effects before using one.
 
 ## Run the Linux CI check locally
 
@@ -27,6 +56,17 @@ On a fresh checkout, run `npm run ci:local -- --action-offline-mode=false`
 once to prime act's action cache; subsequent runs use the offline default.
 The pinned runner image runs as uid/gid 1000 without the host Docker socket.
 It uses Linux ARM64, so Apple Silicon runs natively; x86_64 hosts need emulation.
+Act sets `RUNNER_TEMP` to `/tmp` inside its job container, and the check job pins
+`TMP`, `TEMP`, and `TMPDIR` there so tool-created temporary files stay in the
+container too. Act's
+`--rm` removes job containers and volumes after workflow failure; the local
+wrapper's exit trap removes its staging container, per-run Git volume, and only
+the isolated Git store created for that invocation. The runner image and Act
+action cache intentionally remain for reuse.
+
+This container lifecycle is separate from host-local SyTUI cleanup. Do not sweep
+host temporary directories or delete paths marked `Preserved`; same-UID host
+cleanup remains fail-closed and unchanged.
 
 ## Ownership before implementation
 

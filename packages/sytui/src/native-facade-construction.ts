@@ -55,8 +55,14 @@ export class NativeFacadeRuntime<State> {
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
   readonly nativeOutputOwnership: "host" | "native";
+  readonly onAcceptedAppliedCommit: NativeFacadeBridgeOptions<State>["onAcceptedAppliedCommit"];
+  readonly onAcceptedMotionCommit: NativeFacadeBridgeOptions<State>["onAcceptedMotionCommit"];
   readonly onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly onSessionLeaseFailure: (() => void) | undefined;
+  readonly setNativePointerInputAdmission: (
+    admitted: boolean,
+    suppressHostParsedPointers?: boolean,
+  ) => void;
   outputContext: ReturnType<typeof nativeOutputContext>;
   readonly inputIngressHost: NativeInputIngressHost | undefined;
   readonly selection: (() => NativeTextSelection | undefined) | undefined;
@@ -92,6 +98,7 @@ export class NativeFacadeRuntime<State> {
   rootCommitScheduled = false;
   removeRootCommit: (() => void) | null = null;
   removeInputIngress: (() => void) | null = null;
+  nativeMouseModeLeaseRelease: (() => Promise<void>) | null = null;
   notifySourceCommit: ((source: string) => void) | null = null;
   disposed = false;
   disposing = false;
@@ -143,15 +150,19 @@ export class NativeFacadeRuntime<State> {
     this.sessionFactory = options.sessionFactory ?? createNativeSession;
     this.sessionOwnership = options.sessionOwnership ?? "app";
     this.nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
+    this.onAcceptedAppliedCommit = options.onAcceptedAppliedCommit;
+    this.onAcceptedMotionCommit = options.onAcceptedMotionCommit;
     this.onSessionLease = options.onSessionLease;
     this.onSessionLeaseFailure = options.onSessionLeaseFailure;
+    this.setNativePointerInputAdmission =
+      options.setNativePointerInputAdmission ?? (() => undefined);
     this.outputContext = nativeOutputContext(options);
     this.inputIngressHost = options.inputIngressHost;
     this.selection = options.selection;
     this.selectionFrame = options.selectionFrame;
     this.suppressNativeResize = options.suppressNativeResize;
     this.theme = options.theme ?? DEFAULT_THEME;
-    this.styleEnvironment = options.styleEnvironment ?? {};
+    this.styleEnvironment = { ...options.styleEnvironment };
     this.nativeOutputAuthority = options.nativeOutputAuthority === true;
     this.onOutput = options.onOutput;
     this.onNativeRootPrepared = options.onNativeRootPrepared;
@@ -172,6 +183,7 @@ export class NativeFacadeRuntime<State> {
       inputAdmissions: this.inputAdmissions,
       lastNativeCommit: () => this.lastNativeCommit,
       maxAdmissions: MAX_NATIVE_INPUT_ADMISSIONS,
+      orchestrator: () => this.orchestrator,
       pending: () => this.pendingNativeInput,
       rejectPending: (error) => this.rejectPendingNativeInput(error),
       routeBridge: () => this.nativeRouteBridge,
@@ -217,6 +229,7 @@ export class NativeFacadeRuntime<State> {
   }
 
   recordError(error: unknown): void {
+    this.nativeInputCallbacks.cancelDeferredRoutes(error);
     recordNativeFacadeRuntimeError(this, error);
   }
 

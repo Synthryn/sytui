@@ -117,6 +117,43 @@ void test("keeps the selective UI entrypoint test in the canonical release scrip
   ui.manifest.scripts.test = original;
 });
 
+void test("keeps checkout bootstrap regressions in the canonical root test chain", () => {
+  const root = join(import.meta.dirname, "..");
+  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaceEntries = releaseWorkspaceEntries(root);
+  assert.doesNotThrow(() => assertReleaseScriptComposition(rootManifest, workspaceEntries));
+  const original = rootManifest.scripts["test:release"];
+  const withoutBootstrap = original.replace(" scripts/checkout-bootstrap.test.mjs", "");
+  assert.notEqual(withoutBootstrap, original);
+  rootManifest.scripts["test:release"] = withoutBootstrap;
+  try {
+    assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+      message: "release root script test:release is not the canonical validator",
+    });
+  } finally {
+    rootManifest.scripts["test:release"] = original;
+  }
+});
+
+void test("keeps the host-node native import-cycle test in the canonical release script", () => {
+  const root = join(import.meta.dirname, "..");
+  const rootManifest = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  const workspaceEntries = releaseWorkspaceEntries(root);
+  const hostNode = workspaceEntries.find(({ manifest }) => manifest.name === "@sytui/host-node");
+  assert.ok(hostNode);
+  const original = hostNode.manifest.scripts.test;
+  const withoutCycle = original.replace("test/native-import-cycle.test.mjs ", "");
+  assert.notEqual(withoutCycle, original);
+  hostNode.manifest.scripts.test = withoutCycle;
+  try {
+    assert.throws(() => assertReleaseScriptComposition(rootManifest, workspaceEntries), {
+      message: "release @sytui/host-node script test is not the canonical validator",
+    });
+  } finally {
+    hostNode.manifest.scripts.test = original;
+  }
+});
+
 void test("accepts canonical spec and extension release contracts", () => {
   const fixture = writeMinimalReleaseFixture();
   try {

@@ -173,6 +173,152 @@ mod tests {
     }
 
     #[test]
+    fn parser_offsets_semantic_events_at_sequence_starts() {
+        let sgr = b"\x1b[<0;2;3M";
+        let arrow = b"\x1b[A";
+        let focus = b"\x1b[I";
+        let input = [b"x".as_slice(), sgr, arrow, focus].concat();
+        let mut parser = InputParser::new();
+        let (result, offsets) = parser.feed_with_generation_and_offsets(&input, 1, 0, "0");
+
+        assert!(matches!(
+            result.events.as_slice(),
+            [
+                TerminalInputEvent { event: InputEvent::Text(text), .. },
+                TerminalInputEvent { event: InputEvent::Mouse(_), .. },
+                TerminalInputEvent { event: InputEvent::Key(KeyEvent { key: Key::Up, .. }), .. },
+                TerminalInputEvent { event: InputEvent::Focus(true), .. },
+            ] if text == "x"
+        ));
+        assert_eq!(
+            offsets,
+            [
+                None,
+                Some(1),
+                Some((1 + sgr.len()) as u64),
+                Some((1 + sgr.len() + arrow.len()) as u64),
+            ]
+        );
+    }
+
+    #[test]
+    fn parser_offsets_split_sgr_and_x10_at_their_first_byte() {
+        let mut parser = InputParser::new();
+        let sgr = b"\x1b[<0;2;3M";
+        let (first, first_offsets) = parser.feed_with_generation_and_offsets(&sgr[..5], 1, 0, "0");
+        assert!(first.events.is_empty());
+        assert!(first_offsets.is_empty());
+
+        let (rest, rest_offsets) = parser.feed_with_generation_and_offsets(&sgr[5..], 2, 0, "0");
+        assert!(matches!(rest.events[0].event, InputEvent::Mouse(_)));
+        assert_eq!(rest_offsets, [Some(0)]);
+
+        let x10_start = sgr.len() as u64;
+        let (header, header_offsets) =
+            parser.feed_with_generation_and_offsets(b"\x1b[M", 3, 0, "0");
+        assert!(header.events.is_empty());
+        assert!(header_offsets.is_empty());
+        let (payload, payload_offsets) =
+            parser.feed_with_generation_and_offsets(&[96, 33], 4, 0, "0");
+        assert!(payload.events.is_empty());
+        assert!(payload_offsets.is_empty());
+        let (last, last_offsets) = parser.feed_with_generation_and_offsets(&[34], 5, 0, "0");
+        assert!(matches!(last.events[0].event, InputEvent::Mouse(_)));
+        assert_eq!(last_offsets, [Some(x10_start)]);
+    }
+
+    #[test]
+    fn parser_offsets_skip_malformed_and_timed_out_discarded_prefixes() {
+        let mut parser = InputParser::new();
+        let malformed = b"\x1b[1;\x80";
+        let (invalid, invalid_offsets) =
+            parser.feed_with_generation_and_offsets(malformed, 1, 0, "0");
+        assert!(matches!(invalid.events[0].event, InputEvent::Error(_)));
+        assert_eq!(invalid_offsets, [None]);
+        let (key, key_offsets) = parser.feed_with_generation_and_offsets(b"\x1b[A", 2, 0, "0");
+        assert!(matches!(key.events[0].event, InputEvent::Key(_)));
+        assert_eq!(key_offsets, [Some(malformed.len() as u64)]);
+
+        let mut parser = InputParser::with_limits(InputParserLimits {
+            sequence_timeout_ms: 10,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        parser.feed_with_generation_and_offsets(b"\x1b[1;", 1, 0, "0");
+        let (timed_out, offsets) = parser.advance_with_offsets(11);
+        assert!(matches!(timed_out[0].event, InputEvent::Error(_)));
+        assert_eq!(offsets, [None]);
+        let (discarded, offsets) = parser.feed_with_generation_and_offsets(b"7;A", 12, 0, "0");
+        assert!(discarded.events.is_empty());
+        assert!(offsets.is_empty());
+        let (key, offsets) = parser.feed_with_generation_and_offsets(b"\x1b[A", 13, 0, "0");
+        assert!(matches!(key.events[0].event, InputEvent::Key(_)));
+        assert_eq!(offsets, [Some(7)]);
+    }
+
+    #[test]
+    fn parser_timeout_escape_keeps_its_sequence_start_offset() {
+        let mut parser = InputParser::with_limits(InputParserLimits {
+            sequence_timeout_ms: 10,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        let (partial, offsets) = parser.feed_with_generation_and_offsets(b"x\x1b", 1, 0, "0");
+        assert!(matches!(partial.events.as_slice(), [TerminalInputEvent {
+            event: InputEvent::Text(text), ..
+        }] if text == "x"));
+        assert_eq!(offsets, [None]);
+
+        let (timed_out, offsets) = parser.advance_with_offsets(11);
+        assert!(matches!(
+            timed_out.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Key(KeyEvent { key: Key::Escape, .. }), .. }]
+        ));
+        assert_eq!(offsets, [Some(1)]);
+    }
+
+    #[test]
+    fn parser_route_reset_starts_a_new_offset_stream_and_rejects_stale_bytes() {
+        let mut parser = InputParser::new();
+        let (partial, offsets) = parser.feed_with_generation_and_offsets(b"\x1b[", 1, 0, "0");
+        assert!(partial.events.is_empty());
+        assert!(offsets.is_empty());
+        assert!(parser.begin_route("route-2", 2).is_empty());
+
+        let (stale, stale_offsets) = parser.feed_with_generation_and_offsets(b"\x1b[A", 3, 0, "0");
+        assert_eq!(stale.accepted_bytes, 0);
+        assert_eq!(stale_offsets, [None]);
+
+        let generation = parser.session_generation();
+        let route = parser.route_generation().to_owned();
+        let (current, current_offsets) =
+            parser.feed_with_generation_and_offsets(b"\x1b[A", 3, generation, &route);
+        assert!(matches!(current.events[0].event, InputEvent::Key(_)));
+        assert_eq!(current_offsets, [Some(0)]);
+    }
+
+    #[test]
+    fn parser_offset_accounting_fails_closed_at_u64_limit() {
+        let mut parser = InputParser::new();
+        parser.stream_offset = u64::MAX;
+        let (result, offsets) = parser.feed_with_generation_and_offsets(b"x", 1, 0, "0");
+
+        assert_eq!(result.accepted_bytes, 0);
+        assert_eq!(result.remainder, b"x");
+        assert!(matches!(
+            result.events.as_slice(),
+            [TerminalInputEvent {
+                event: InputEvent::Error(InputParserError {
+                    code: InputErrorCode::LimitExceeded,
+                    ..
+                }),
+                ..
+            }]
+        ));
+        assert_eq!(offsets, [None]);
+    }
+
+    #[test]
     fn parser_keeps_mouse_encoding_and_coordinate_provenance() {
         let mut parser = InputParser::new();
         let cell = parser.feed(b"\x1b[<0;2;3M", 1);
@@ -543,6 +689,34 @@ mod tests {
             events.extend(split.feed(std::slice::from_ref(byte), (index + 1) as u64).events);
         }
         assert_eq!(events, result.events);
+    }
+
+    #[test]
+    fn partial_paste_parser_clones_share_chunks_and_diverge_safely() {
+        let mut parser = InputParser::new();
+        parser.feed(b"\x1b[200~", 1);
+        let prefix = "a".repeat(80);
+        parser.feed(prefix.as_bytes(), 2);
+        let mut fork = parser.clone();
+        let parser_tail = parser.paste_bytes.tail.as_ref().expect("paste chunk");
+        let fork_tail = fork.paste_bytes.tail.as_ref().expect("shared paste chunk");
+        assert!(std::sync::Arc::ptr_eq(parser_tail, fork_tail));
+
+        parser.feed(b"-original", 3);
+        fork.feed(b"-fork", 3);
+        let original = parser.feed(b"\x1b[201~", 4);
+        let forked = fork.feed(b"\x1b[201~", 4);
+        let original_text = format!("{prefix}-original");
+        let forked_text = format!("{prefix}-fork");
+
+        assert!(matches!(
+            original.events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == &original_text
+        ));
+        assert!(matches!(
+            forked.events.as_slice(),
+            [TerminalInputEvent { event: InputEvent::Paste(text), .. }] if text == &forked_text
+        ));
     }
 
     #[test]

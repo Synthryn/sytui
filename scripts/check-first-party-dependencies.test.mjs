@@ -1,8 +1,12 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { dirname, resolve } from "node:path";
+import { spawnSync } from "node:child_process";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { test } from "node:test";
+import { assertCleanReleaseSource, runReleaseCheck } from "./release-check.mjs";
+import { runFixtureGit, writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 import {
   assertDependencyEdges,
   npmDependencyGraph,
@@ -123,3 +127,96 @@ void test("synthetic disallowed npm and Rust edges fail without creating cycles"
     /disallowed edge: sytui-secure-publish -> sytui-protocol/u,
   );
 });
+
+void test(
+  "private release fails before dry-run success on a dependency policy mismatch",
+  { skip: process.platform === "win32" },
+  () => {
+    const root = writeMinimalReleaseFixture();
+    const temporaryRoot = mkdtempSync(join(tmpdir(), "sytui-release-environment-"));
+    const labels = [];
+    try {
+      const scripts = join(root, "scripts");
+      mkdirSync(scripts, { recursive: true });
+      cpSync(
+        join(ROOT, "scripts/check-first-party-dependencies.mjs"),
+        join(scripts, "check-first-party-dependencies.mjs"),
+      );
+      writeFileSync(
+        join(scripts, "check-first-party-dependencies.test.mjs"),
+        'import test from "node:test";\nvoid test("fixture harness", () => {});\n',
+      );
+      writeFileSync(
+        join(scripts, "dependency-edges.json"),
+        `${JSON.stringify(
+          { npm: npmDependencyGraph(readNpmWorkspaceManifests(root)), rust: POLICY.rust },
+          null,
+          2,
+        )}\n`,
+      );
+      const commitFixture = (message) => {
+        runFixtureGit(root, ["add", "--all"]);
+        runFixtureGit(root, [
+          "-c",
+          "user.name=SyTUI release fixture",
+          "-c",
+          "user.email=release-fixture@example.invalid",
+          "commit",
+          "--quiet",
+          "-m",
+          message,
+        ]);
+      };
+      commitFixture("dependency gate fixture");
+
+      const npmCliPath = process.env.npm_execpath;
+      assert.ok(npmCliPath);
+      const executeDependencyGate = (command, args, commandRoot, label, environment) => {
+        labels.push(label);
+        if (label !== "check:dependencies") return;
+        assert.equal(command, "npm");
+        assert.deepEqual(args, ["run", "check:dependencies"]);
+        const result = spawnSync(process.execPath, [npmCliPath, ...args], {
+          cwd: commandRoot,
+          env: environment,
+          encoding: "utf8",
+          stdio: ["ignore", "pipe", "pipe"],
+        });
+        if (result.error !== undefined) throw result.error;
+        if (result.status !== 0) throw new Error(result.stderr || result.stdout);
+      };
+      const runPrivateDryRun = () =>
+        runReleaseCheck({
+          root,
+          publishDryRun: true,
+          temporaryRoot,
+          execute: executeDependencyGate,
+        });
+
+      assert.doesNotThrow(runPrivateDryRun);
+      assert.ok(labels.includes("check:dependencies"));
+      labels.length = 0;
+      const cleanRevision = assertCleanReleaseSource(root).revision;
+
+      const manifestPath = join(root, "examples/sytui-showcase/package.json");
+      const manifest = JSON.parse(readFileSync(manifestPath, "utf8"));
+      manifest.dependencies["@sytui/ui"] = "0.0.0";
+      writeFileSync(manifestPath, `${JSON.stringify(manifest)}\n`);
+      const lockfilePath = join(root, "package-lock.json");
+      const lockfile = JSON.parse(readFileSync(lockfilePath, "utf8"));
+      lockfile.packages["examples/sytui-showcase"].dependencies["@sytui/ui"] = "0.0.0";
+      writeFileSync(lockfilePath, `${JSON.stringify(lockfile)}\n`);
+      commitFixture("forbidden first-party dependency edge");
+      assert.notEqual(assertCleanReleaseSource(root).revision, cleanRevision);
+
+      assert.throws(
+        runPrivateDryRun,
+        /npm first-party dependency policy mismatch[\s\S]*disallowed edge: @example\/sytui-showcase -> @sytui\/ui/u,
+      );
+      assert.deepEqual(labels, ["native provenance", "check:dependencies"]);
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+      rmSync(temporaryRoot, { force: true, recursive: true });
+    }
+  },
+);

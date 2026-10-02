@@ -14,10 +14,46 @@ use sytui_terminal::TerminalIoError;
 
 use super::super::runtime_protocol::runtime_kitty_reply_expectations;
 use super::super::{
-    CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeTerminal, RUNTIME_KITTY_REPLY_DEADLINE_MS,
+    CommittedFrameError, MAX_RUNTIME_KITTY_REPLIES, NativeGraphicsRoute, NativeTerminal,
+    NativeTerminalBackend, RUNTIME_KITTY_REPLY_DEADLINE_MS,
 };
 use super::support::*;
+use crate::NativeHostRouteWitness;
 use crate::pixel_surface::PixelSurfaceLedger;
+
+fn host_route_witness(route: &str, route_generation: &str, epoch: &str) -> NativeHostRouteWitness {
+    NativeHostRouteWitness {
+        route: route.to_owned(),
+        route_generation: route_generation.to_owned(),
+        epoch: epoch.to_owned(),
+    }
+}
+
+#[test]
+fn headless_graphics_fixture_cannot_admit_physical_cursor_output() {
+    let mut terminal = NativeTerminal::new_injected(4, 1, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 4, 1, 8, 16, 32, 16)
+        .expect("graphics fixture");
+    assert!(!terminal.has_current_physical_graphics_evidence());
+    terminal.positioned_output_committed = Some((terminal.probe_generation(), 1));
+    terminal.disable_graphics_probes();
+    assert!(terminal.positioned_output_committed.is_none());
+}
+
+#[test]
+fn stale_cursor_proof_rejects_positioned_bytes_before_any_write() {
+    let mut terminal = NativeTerminal::new_injected(4, 1, 1_024).expect("terminal");
+    let result = terminal.write_committed_graphics_frame_checked(
+        b"\x1b[1;1Hcells",
+        None,
+        8,
+        &AtomicBool::new(false),
+        true,
+    );
+    assert!(matches!(result, Err(CommittedFrameError::Preparation(_))));
+    assert!(terminal.take_output(1_024).expect("output").is_empty());
+}
 
 #[test]
 fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
@@ -97,9 +133,269 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
 }
 
 #[test]
-fn unproven_graphics_fall_back_to_cells_without_kitty_controls() {
+fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
+    use sytui_terminal::{KittyGraphicsCapabilities, ProbeGeneration, TransferRoute};
+
+    let routes = [
+        (NativeGraphicsRoute::from_environment(|_| false), TransferRoute::Local, true),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION"),
+            TransferRoute::Ssh,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| {
+                name == "TMUX" || name == "SSH_CONNECTION"
+            }),
+            TransferRoute::Multiplexer,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "STY"),
+            TransferRoute::Multiplexer,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| name == "STY" || name == "SSH_CONNECTION"),
+            TransferRoute::Multiplexer,
+            true,
+        ),
+        (
+            NativeGraphicsRoute::from_environment(|name| {
+                name == "MOSH_CONNECTION" || name == "SSH_CONNECTION" || name == "TMUX"
+            }),
+            TransferRoute::Unsupported,
+            false,
+        ),
+    ];
+
+    for (route, expected_transfer, probes_allowed) in routes {
+        assert_eq!(route.transfer_route(), expected_transfer);
+        assert_eq!(route.allows_graphics_probe(), probes_allowed);
+        let route_evidence = route.evidence(9);
+        assert_eq!(route_evidence.evidence.session_generation, 9);
+        assert!(route_evidence.evidence.is_current(9));
+        assert!(!route_evidence.evidence.is_current(10));
+        let generation = ProbeGeneration::new(9, route.generation_name()).expect("generation");
+        assert!(
+            !KittyGraphicsCapabilities::disabled(generation.clone(), route_evidence)
+                .supports_media(),
+            "route evidence alone must not infer Kitty graphics"
+        );
+        assert_eq!(
+            KittyGraphicsCapabilities::supported(generation, route_evidence).supports_media(),
+            probes_allowed,
+            "only an allowed, successful route probe may enable Kitty graphics"
+        );
+    }
+}
+
+#[test]
+fn vector_graphics_evidence_tracks_host_witness_and_native_freshness_separately() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    assert!(terminal.vector_graphics_evidence().is_none());
+    terminal.enable_trusted_graphics_for_worker().expect("positive test proof");
+    let first = host_route_witness("host-route-a", "host-generation-11", "epoch-21");
+    let generation = terminal.probe_generation();
+    terminal
+        .bind_host_route_witness(Some(first.clone()), &generation)
+        .expect("bind first host route");
+
+    let evidence = terminal.vector_graphics_evidence().expect("current positive proof");
+    assert_eq!(evidence.route, first.route);
+    assert_eq!(evidence.route_generation, first.route_generation);
+    assert_eq!(evidence.epoch, first.epoch);
+    assert_eq!(evidence.native_session_generation, "7");
+    assert_eq!(evidence.native_route_generation, "kitty");
+    assert_eq!(evidence.resize_generation, "0");
+
+    terminal.resize(20, 8).expect("resize");
+    let resized = terminal.vector_graphics_evidence().expect("fresh post-resize proof");
+    assert_eq!(resized.route, first.route);
+    assert_eq!(resized.native_session_generation, "8");
+    assert_eq!(resized.resize_generation, "1");
+
+    terminal.test_graphics = false;
+    let second = host_route_witness("host-route-b", "host-generation-12", "epoch-22");
+    let generation = ProbeGeneration::new(8, "native-graphics-2").expect("new probe generation");
+    terminal.bind_host_route_witness(Some(second), &generation).expect("rebind changed host route");
+    assert!(terminal.trusted_graphics_evidence().is_none());
+    assert!(terminal.vector_graphics_evidence().is_none());
+}
+
+#[test]
+fn terminal_observation_keeps_its_route_and_resize_stamp_coherent() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    let initial_generation = terminal.probe_generation();
+    let initial = terminal.observation();
+    assert!(initial.headless);
+    assert_eq!(initial.color_depth, None);
+    assert!(!initial.input_is_terminal);
+    assert!(!initial.output_is_terminal);
+    assert_eq!(initial.native_session_generation, initial_generation.session().to_string());
+    assert_eq!(initial.native_route_generation, initial_generation.route());
+    assert_eq!(initial.resize_generation, "0");
+    assert_eq!(initial.host_route, None);
+    assert_eq!(initial.host_route_generation, None);
+    assert_eq!(initial.host_route_epoch, None);
+
+    let first = host_route_witness("host-route-a", "host-generation-a", "host-epoch-a");
+    terminal
+        .bind_host_route_witness(Some(first.clone()), &initial_generation)
+        .expect("bind first host route");
+    let bound = terminal.observation();
+    assert_eq!(bound.host_route.as_deref(), Some(first.route.as_str()));
+    assert_eq!(bound.host_route_generation.as_deref(), Some(first.route_generation.as_str()));
+    assert_eq!(bound.host_route_epoch.as_deref(), Some(first.epoch.as_str()));
+    assert_eq!(bound.native_session_generation, terminal.probe_generation().session().to_string());
+    assert_eq!(bound.native_route_generation, terminal.probe_generation().route());
+    assert_eq!(bound.resize_generation, "0");
+
+    terminal.resize(20, 8).expect("resize");
+    let resized = terminal.observation();
+    assert_eq!((resized.columns, resized.rows), (20, 8));
+    assert_eq!(resized.host_route.as_deref(), Some(first.route.as_str()));
+    assert_eq!(resized.host_route_generation.as_deref(), Some(first.route_generation.as_str()));
+    assert_eq!(resized.host_route_epoch.as_deref(), Some(first.epoch.as_str()));
+    assert_eq!(
+        resized.native_session_generation,
+        terminal.probe_generation().session().to_string()
+    );
+    assert_eq!(resized.native_route_generation, terminal.probe_generation().route());
+    assert_eq!(resized.resize_generation, "1");
+
+    let second = host_route_witness("host-route-b", "host-generation-b", "host-epoch-b");
+    let generation =
+        ProbeGeneration::new(terminal.probe_generation().session(), "native-graphics-2")
+            .expect("replacement route generation");
+    terminal
+        .bind_host_route_witness(Some(second.clone()), &generation)
+        .expect("bind replacement host route");
+    let rebound = terminal.observation();
+    assert_eq!(rebound.host_route.as_deref(), Some(second.route.as_str()));
+    assert_eq!(rebound.host_route_generation.as_deref(), Some(second.route_generation.as_str()));
+    assert_eq!(rebound.host_route_epoch.as_deref(), Some(second.epoch.as_str()));
+    assert_eq!(rebound.native_session_generation, generation.session().to_string());
+    assert_eq!(rebound.native_route_generation, generation.route());
+    assert_eq!(rebound.resize_generation, "1");
+    assert_eq!((rebound.columns, rebound.rows), (20, 8));
+}
+
+#[test]
+fn host_route_rebind_uses_monotonic_native_probe_time() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    let generation = ProbeGeneration::new(7, "prior-route").expect("generation");
+    match &mut terminal.backend {
+        NativeTerminalBackend::Injected { session, .. } => {
+            session.reconnect_probes(generation, 5).expect("prior probe timestamp");
+        }
+        NativeTerminalBackend::Physical { .. } => unreachable!("injected terminal"),
+    }
+    terminal.set_runtime_kitty_time_for_test(6);
+
+    terminal
+        .bind_host_route_witness(
+            Some(host_route_witness("host-route", "1", "1")),
+            &ProbeGeneration::new(7, "native-graphics-1").expect("fresh generation"),
+        )
+        .expect("monotonic rebind");
+    assert_eq!(terminal.probe_generation().route(), "native-graphics-1");
+}
+
+#[test]
+fn unbound_headless_closed_and_explicit_negative_graphics_are_unknown() {
+    use sytui_terminal::KittyGraphicsCapabilities;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    assert!(terminal.vector_graphics_evidence().is_none());
+    terminal.enable_trusted_graphics_for_worker().expect("positive test proof");
+    assert!(terminal.vector_graphics_evidence().is_none(), "unbound proof is unknown");
+
+    let witness = host_route_witness("host-route", "1", "2");
+    let generation = terminal.probe_generation();
+    terminal.bind_host_route_witness(Some(witness), &generation).expect("bind host route");
+    assert!(terminal.vector_graphics_evidence().is_some());
+    terminal.test_graphics = false;
+    assert!(terminal.vector_graphics_evidence().is_none(), "headless proof is unknown");
+    terminal.test_graphics = true;
+    terminal.refresh_trusted_graphics_for_worker().expect("refresh synthetic proof");
+
+    let route = terminal.graphics_route.evidence(generation.session());
+    terminal.trusted_graphics.as_mut().expect("trusted proof").graphics =
+        KittyGraphicsCapabilities::disabled(generation, route);
+    assert!(
+        terminal.vector_graphics_evidence().is_none(),
+        "negative proof is not positive evidence"
+    );
+
+    terminal.refresh_trusted_graphics_for_worker().expect("restore positive proof");
+    assert!(terminal.vector_graphics_evidence().is_some());
+    terminal.close().expect("close terminal");
+    assert!(terminal.vector_graphics_evidence().is_none(), "closed terminal is unknown");
+}
+
+#[test]
+fn stale_session_route_evidence_rejects_graphics_and_keeps_cell_output() {
+    use sytui_terminal::ProbeGeneration;
+
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("current test evidence");
+    let next_generation = ProbeGeneration::new(8, "kitty").expect("next generation");
+    match &mut terminal.backend {
+        super::super::NativeTerminalBackend::Injected { session, .. } => {
+            session.reconnect_probes(next_generation, 0).expect("new session generation");
+        }
+        super::super::NativeTerminalBackend::Physical { .. } => unreachable!("injected session"),
+    }
+
+    terminal
+        .write_committed_graphics_frame(
+            b"cells",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("stale session evidence falls back to cells");
+
+    let output = terminal.take_output(usize::MAX).expect("cell output");
+    assert_eq!(output, b"cells");
+}
+
+#[test]
+fn route_mismatch_rejects_native_graphics_and_keeps_cell_output() {
+    let mut terminal = NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("terminal");
+    terminal
+        .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
+        .expect("direct test evidence");
+    terminal.graphics_route = NativeGraphicsRoute::Ssh;
+
+    terminal
+        .write_committed_graphics_frame(
+            b"cells",
+            Some(&committed_graphics_fixture(0)),
+            8,
+            &AtomicBool::new(false),
+        )
+        .expect("route mismatch falls back to cells");
+
+    let output = terminal.take_output(usize::MAX).expect("cell output");
+    assert_eq!(output, b"cells");
+}
+
+#[test]
+fn ssh_route_marker_alone_keeps_cell_output_without_kitty_controls() {
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
+    terminal.graphics_route =
+        NativeGraphicsRoute::from_environment(|name| name == "SSH_CONNECTION");
     let plan = committed_graphics_fixture(0);
 
     terminal
@@ -168,7 +464,7 @@ fn kitty_upload_error_downgrades_and_cleans_before_cells() {
     assert!(initial.windows(4).any(|window| window == b"a=t,"));
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: upload rejected"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: upload rejected"))
         .expect_err("upload error reply");
     assert!(error.message().contains("upload"));
     assert!(terminal.trusted_graphics.is_none());
@@ -202,7 +498,7 @@ fn kitty_malformed_upload_reply_downgrades_without_emitting_more_graphics() {
     let _ = terminal.take_output(usize::MAX).expect("initial output");
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", ""), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", ""))
         .expect_err("malformed upload reply");
     assert!(error.message().contains("malformed"));
     assert!(terminal.trusted_graphics.is_none());
@@ -230,11 +526,11 @@ fn kitty_placement_error_downgrades_and_cleans_before_cells() {
         .expect("graphics frame");
     let _ = terminal.take_output(usize::MAX).expect("initial output");
     terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"))
         .expect("upload acknowledgement");
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "EINVAL: placement rejected"), 2)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "EINVAL: placement rejected"))
         .expect_err("placement error reply");
     assert!(error.message().contains("placement"));
     assert!(terminal.trusted_graphics.is_none());
@@ -263,10 +559,10 @@ fn kitty_delete_error_retains_ownership_for_retry_and_close() {
         .expect("graphics frame");
     let _ = terminal.take_output(usize::MAX).expect("initial output");
     terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "OK"))
         .expect("upload acknowledgement");
     terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"), 2)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "OK"))
         .expect("placement acknowledgement");
 
     terminal
@@ -276,7 +572,7 @@ fn kitty_delete_error_retains_ownership_for_retry_and_close() {
     assert!(!terminal.graphics.has_state());
 
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"), 3)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1,p=1", "ENOENT: placement missing"))
         .expect_err("delete error reply");
     assert!(error.message().contains("delete"));
     assert!(terminal.graphics_cleanup.is_some());
@@ -386,10 +682,7 @@ fn earlier_runtime_kitty_failure_cleans_later_frame_candidates() {
     let _ = terminal.take_output(usize::MAX).expect("moved output");
 
     terminal
-        .observe_probe_record(
-            &kitty_reply(7, "kitty", "Gi=1", "EINVAL: initial upload rejected"),
-            1,
-        )
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=1", "EINVAL: initial upload rejected"))
         .expect_err("initial upload error");
     assert!(terminal.graphics_cleanup.is_some());
 
@@ -456,7 +749,7 @@ fn quiet_runtime_kitty_reply_still_accepts_negative_acknowledgements() {
         )
         .expect("quiet reply tracking");
     let error = terminal
-        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"), 1)
+        .observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", "EINVAL"))
         .expect_err("quiet reply error");
     assert!(error.message().contains("upload"));
     assert!(terminal.trusted_graphics.is_none());
@@ -490,9 +783,7 @@ fn silent_runtime_kitty_q2_has_no_expectations_or_reply_deadline() {
         terminal.set_runtime_kitty_time_for_test(RUNTIME_KITTY_REPLY_DEADLINE_MS + 1);
         terminal.poll_runtime_kitty_replies_now().expect("silent q2 expiry poll");
         assert!(terminal.trusted_graphics.is_some());
-        assert!(
-            terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload), 1).is_ok()
-        );
+        assert!(terminal.observe_probe_record(&kitty_reply(7, "kitty", "Gi=99", payload)).is_ok());
         assert!(terminal.trusted_graphics.is_some());
     }
 }

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-AgentStream component.
+Follow an agent's ordered activity as entries arrive, with a status and tail-following view.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,9 +15,24 @@ AgentStream component.
 
 ## Props
 
-- `entries`
-- `status`
-- `followTail`
+| Prop              | Type                                      | Required | Default          |
+| ----------------- | ----------------------------------------- | -------- | ---------------- |
+| `controller`      | `AgentStreamController`                   | No       | `Not documented` |
+| `entries`         | `readonly AgentStreamEntry[]`             | No       | `Not documented` |
+| `partController`  | `StructuredToolPartController`            | No       | `Not documented` |
+| `parts`           | `readonly StructuredToolPart[]`           | No       | `Not documented` |
+| `label`           | `string`                                  | No       | `"agent stream"` |
+| `maxMaterialized` | `number`                                  | No       | `Not documented` |
+| `followTail`      | `boolean`                                 | No       | `Not documented` |
+| `offset`          | `number`                                  | No       | `Not documented` |
+| `status`          | `"error" &#124; "loading" &#124; "ready"` | No       | `Not documented` |
+| `message`         | `string`                                  | No       | `Not documented` |
+| `emptyLabel`      | `string`                                  | No       | `Not documented` |
+| `loadingLabel`    | `string`                                  | No       | `Not documented` |
+| `errorLabel`      | `string`                                  | No       | `Not documented` |
+| `columns`         | `number`                                  | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -56,10 +71,4 @@ AgentStream component.
 
 ```tsx
 <AgentStream />
-```
-
-Props:
-
-```json
-{}
 ```

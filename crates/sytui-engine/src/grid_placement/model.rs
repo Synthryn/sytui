@@ -12,6 +12,10 @@ pub const MAX_GRID_PLACEMENT_SPAN: usize = MAX_GRID_TRACKS;
 pub const MAX_GRID_IMPLICIT_TRACKS: usize = MAX_GRID_TRACKS;
 /// Maximum named areas retained by one named-area template.
 pub const MAX_GRID_NAMED_AREAS: usize = MAX_GRID_TRACKS;
+/// Maximum UTF-8 bytes in one named-area token.
+pub(super) const MAX_GRID_NAMED_AREA_TOKEN_BYTES: usize = 128;
+/// Maximum UTF-8 bytes retained across one named-area template.
+pub(super) const MAX_GRID_NAMED_AREA_TOTAL_BYTES: usize = 64 * 1024;
 
 /// Auto-placement direction and density.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]

@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-WhichKey component.
+Show valid follow-up shortcuts after a key prefix has been entered.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,9 +15,20 @@ WhichKey component.
 
 ## Props
 
-- `inspection`
-- `prefix`
-- `columns`
+| Prop              | Type                 | Required | Default                 |
+| ----------------- | -------------------- | -------- | ----------------------- |
+| `inspection`      | `WhichKeyInspection` | Yes      | `Not documented`        |
+| `prefix`          | `string`             | No       | `Not documented`        |
+| `label`           | `string`             | No       | `"which-key shortcuts"` |
+| `columns`         | `number`             | No       | `Not documented`        |
+| `maxItems`        | `number`             | No       | `Not documented`        |
+| `selectCommandId` | `string`             | No       | `"which-key.select"`    |
+| `closeCommandId`  | `string`             | No       | `"which-key.close"`     |
+| `activeCommandId` | `string`             | No       | `Not documented`        |
+| `showLayers`      | `boolean`            | No       | `true`                  |
+| `reducedMotion`   | `boolean`            | No       | `false`                 |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -54,11 +65,5 @@ WhichKey component.
 ### WhichKey
 
 ```tsx
-<WhichKey />
-```
-
-Props:
-
-```json
-{}
+<WhichKey inspection={{ legend: [], layers: [], truncated: false }} columns={80} />
 ```

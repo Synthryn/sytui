@@ -5,7 +5,7 @@ import { collectionTarget } from "./collection-target.ts";
 import { activeTabIndex, boundedComponentId, sameKey, scopedNodeId } from "./component-utils.ts";
 import type { MenuItem, MenuPartStyles, MenuProps } from "./component-types.ts";
 import { matchingSelectionSnapshot } from "./controllers.ts";
-import { actionIndexBefore, actionableItems, isRecord, menuItemKind } from "./menu-validation.ts";
+import { actionableItems, isRecord, menuItemKind } from "./menu-validation.ts";
 
 export interface MenuRenderOptions {
   readonly activeActionIndex: number;
@@ -140,17 +140,27 @@ export function menuRelationships(
   visibleActionRange: Readonly<{ readonly start: number; readonly end: number }>,
 ): readonly UIKey[] {
   if (loading) return [];
-  return items
-    .map((item, index) => {
-      const actionStart = actionIndexBefore(items, index);
-      const actionEnd = actionStart + actionableItems([item]).length;
-      const kind = menuItemKind(item);
-      const visible =
-        kind === "separator" ||
-        (actionableItems([item]).length > 0 &&
-          actionStart < visibleActionRange.end &&
-          actionEnd > visibleActionRange.start);
-      return visible ? menuEntryNodeId(ownerId, item, itemKeys[index], index) : undefined;
-    })
-    .filter((id): id is NonNullable<typeof id> => id !== undefined);
+  const relationships: UIKey[] = [];
+  let actionIndex = 0;
+  items.forEach((item, index) => {
+    const kind = menuItemKind(item);
+    const actionCount =
+      kind === "separator"
+        ? 0
+        : kind === "group"
+          ? actionableItems(item.items ?? item.submenu ?? item.children ?? []).length
+          : 1;
+    const actionEnd = actionIndex + actionCount;
+    const visible =
+      kind === "separator" ||
+      (actionCount > 0 &&
+        actionIndex < visibleActionRange.end &&
+        actionEnd > visibleActionRange.start);
+    if (visible) {
+      const id = menuEntryNodeId(ownerId, item, itemKeys[index], index);
+      if (id !== undefined) relationships.push(id);
+    }
+    actionIndex = actionEnd;
+  });
+  return relationships;
 }

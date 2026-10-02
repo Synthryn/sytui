@@ -2,11 +2,10 @@ use std::collections::VecDeque;
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
-    CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge, KittyFrameEnvelope,
     KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration, ProbeStart,
     ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession, TerminalSize,
-    TransferRoute, TransferRouteEvidence,
+    TransferRouteEvidence,
 };
 
 use super::io::{
@@ -15,10 +14,26 @@ use super::io::{
 #[cfg(test)]
 use super::io::{OutputDelayHook, RestorationHook};
 use super::{
-    NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner, RuntimeKittyClock,
-    TrustedGraphicsEvidence,
+    NativeGraphicsRoute, NativeTerminal, NativeTerminalBackend, NativeTerminalRestorationOwner,
+    RuntimeKittyClock, TrustedGraphicsEvidence,
 };
-use crate::{BindingError, BindingResult, NativeTerminalObservation};
+use crate::{BindingError, BindingResult, NativeHostRouteWitness, NativeTerminalObservation};
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The physical terminal owner snapshots the explicit TERM=dumb control prohibition."
+)]
+fn process_vt_controls_allowed() -> bool {
+    let term = std::env::var("TERM").ok();
+    vt_controls_allowed(term.as_deref())
+}
+
+fn vt_controls_allowed(term: Option<&str>) -> bool {
+    term.is_some_and(|term| {
+        let term = term.trim();
+        !term.is_empty() && !term.eq_ignore_ascii_case("dumb")
+    })
+}
 
 impl NativeTerminal {
     pub(crate) fn validate_configuration(
@@ -42,8 +57,9 @@ impl NativeTerminal {
     /// pipes and test consumers use the explicitly mode-free injected route.
     pub(crate) fn new(columns: u16, rows: u16, maximum_output: usize) -> BindingResult<Self> {
         Self::validate_configuration(columns, rows, maximum_output)?;
+        let graphics_route = NativeGraphicsRoute::from_process_environment();
         match PhysicalTerminal::open() {
-            Ok(physical) => Self::from_physical(&physical, maximum_output),
+            Ok(physical) => Self::from_physical(&physical, maximum_output, graphics_route),
             Err(sytui_terminal::TerminalAdapterError::NotTerminal) => {
                 Self::new_injected(columns, rows, maximum_output)
             }
@@ -67,7 +83,9 @@ impl NativeTerminal {
     pub(crate) fn from_physical(
         physical: &PhysicalTerminal,
         maximum_output: usize,
+        graphics_route: NativeGraphicsRoute,
     ) -> BindingResult<Self> {
+        let runtime_kitty_clock = RuntimeKittyClock::new();
         let (_, platform) = physical.split();
         let session_platform = PhysicalSessionPlatform::new(platform.clone());
         let restoration_owner =
@@ -82,27 +100,37 @@ impl NativeTerminal {
         })?;
         // PhysicalTerminal owns the process-monotonic epoch. Share it with
         // the probe coordinator before any reply can be trusted.
-        let generation = ProbeGeneration::new(physical.ownership_epoch(), "direct")
-            .map_err(|_| BindingError::invalid_state("native physical probe generation invalid"))?;
-        session.reconnect_probes(generation, 0).map_err(|error| {
+        let generation =
+            ProbeGeneration::new(physical.ownership_epoch(), graphics_route.generation_name())
+                .map_err(|_| {
+                    BindingError::invalid_state("native physical probe generation invalid")
+                })?;
+        session.reconnect_probes(generation, runtime_kitty_clock.now_ms()).map_err(|error| {
             BindingError::invalid_state(format!("native physical probe generation failed: {error}"))
         })?;
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
+            graphics_route,
+            vt_controls_allowed: process_vt_controls_allowed(),
+            host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
+            positioned_output_committed: None,
             graphics_cleanup: None,
             runtime_kitty_frames: VecDeque::new(),
-            runtime_kitty_clock: RuntimeKittyClock::new(),
+            runtime_kitty_clock,
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
             resize_generation: 0,
+            graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
             #[cfg(test)]
             cleanup_preparation_failure_hook: None,
+            #[cfg(test)]
+            fail_mouse_mode_release_once: false,
         };
         if terminal.start_real_graphics_probes().is_err() {
             terminal.disable_graphics_probes();
@@ -124,9 +152,13 @@ impl NativeTerminal {
             })?;
         Ok(Self {
             backend: NativeTerminalBackend::Injected { session, io, platform },
+            graphics_route: NativeGraphicsRoute::Unknown,
+            vt_controls_allowed: false,
+            host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),
             trusted_graphics: None,
+            positioned_output_committed: None,
             graphics_cleanup: None,
             runtime_kitty_frames: VecDeque::new(),
             runtime_kitty_clock: RuntimeKittyClock::new(),
@@ -134,10 +166,13 @@ impl NativeTerminal {
             geometry_probe: None,
             kitty_probe: None,
             resize_generation: 0,
+            graphics_evidence_closed: false,
             #[cfg(test)]
             test_graphics: false,
             #[cfg(test)]
             cleanup_preparation_failure_hook: None,
+            #[cfg(test)]
+            fail_mouse_mode_release_once: false,
         })
     }
 
@@ -145,28 +180,88 @@ impl NativeTerminal {
         if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
             return Ok(());
         }
+        if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
+            return Ok(());
+        }
         let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe setup failed: {error}"))
             })?;
-        let route = TransferRouteEvidence::new(
-            TransferRoute::Local,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::Observation,
-                CapabilityConfidence::Confirmed,
-                generation.session(),
-                1,
-            ),
-        );
+        let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
-        self.start_next_graphics_probe(0)
+        self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.start_next_graphics_probe()
+    }
+
+    /// Replace host route identity and restart probes under a native-only generation.
+    ///
+    /// # Errors
+    ///
+    /// Returns a binding error when the native terminal cannot reconnect probes.
+    pub(crate) fn bind_host_route_witness(
+        &mut self,
+        witness: Option<NativeHostRouteWitness>,
+        generation: &ProbeGeneration,
+    ) -> BindingResult<()> {
+        if self.host_route_witness == witness && self.probe_generation() == *generation {
+            return Ok(());
+        }
+        self.host_route_witness = witness;
+        self.trusted_graphics = None;
+        self.positioned_output_committed = None;
+        self.geometry_probe = None;
+        self.kitty_probe = None;
+        self.runtime_kitty_frames.clear();
+        if self.graphics_evidence_closed {
+            return Ok(());
+        }
+
+        let at_ms = self.runtime_kitty_clock.now_ms();
+        let reconnect = match &mut self.backend {
+            NativeTerminalBackend::Physical { session, .. } => {
+                session.reconnect_probes(generation.clone(), at_ms)
+            }
+            NativeTerminalBackend::Injected { session, .. } => {
+                session.reconnect_probes(generation.clone(), at_ms)
+            }
+        };
+        reconnect.map_err(|error| {
+            BindingError::invalid_state(format!("native graphics route binding failed: {error}"))
+        })?;
+
+        #[cfg(test)]
+        if self.is_headless() && self.test_graphics {
+            return self.refresh_trusted_graphics_for_worker();
+        }
+        if self.is_headless()
+            || !self.vt_controls_allowed
+            || !self.graphics_route.allows_graphics_probe()
+        {
+            self.geometry_probe = None;
+            self.kitty_probe = None;
+            return Ok(());
+        }
+
+        let Ok(geometry) = GeometryProbe::with_generation(self.session_size(), generation.clone())
+        else {
+            self.disable_graphics_probes();
+            return Ok(());
+        };
+        let route = self.graphics_route.evidence(generation.session());
+        let Ok(kitty) = Self::new_kitty_probe(route, GraphicsEncoding::RawRgb) else {
+            self.disable_graphics_probes();
+            return Ok(());
+        };
+        self.geometry_probe = Some(geometry);
+        self.kitty_probe = Some(kitty);
+        if self.start_next_graphics_probe().is_err() {
+            self.disable_graphics_probes();
+        }
+        Ok(())
     }
 
     pub(crate) fn new_kitty_probe(
-        &mut self,
         route: TransferRouteEvidence,
         encoding: GraphicsEncoding,
     ) -> BindingResult<KittyGraphicsProbe> {
@@ -175,7 +270,8 @@ impl NativeTerminal {
         })
     }
 
-    pub(crate) fn start_next_graphics_probe(&mut self, at_ms: u64) -> BindingResult<()> {
+    pub(crate) fn start_next_graphics_probe(&mut self) -> BindingResult<()> {
+        let at_ms = self.runtime_kitty_clock.now_ms();
         if let Some(submission) = self
             .geometry_probe
             .as_ref()
@@ -212,7 +308,7 @@ impl NativeTerminal {
                 self.kitty_probe.as_ref().map(KittyGraphicsProbe::route).ok_or_else(|| {
                     BindingError::internal("native Kitty RGB probe disappeared before RGBA probe")
                 })?;
-            self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
+            self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
         }
         let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
         if probe.token().is_some()
@@ -269,8 +365,8 @@ impl NativeTerminal {
     pub(crate) fn observe_probe_record(
         &mut self,
         record: &TerminalInputEvent,
-        at_ms: u64,
     ) -> BindingResult<()> {
+        let at_ms = self.runtime_kitty_clock.now_ms();
         let timeout_error = self.poll_runtime_kitty_replies()?;
         let reply_error = self.observe_runtime_kitty_reply(record)?;
         let runtime_error = reply_error.or(timeout_error);
@@ -298,7 +394,7 @@ impl NativeTerminal {
             self.reset_graphics_probes_after_resize()?;
         } else {
             self.update_trusted_graphics();
-            self.start_next_graphics_probe(at_ms)?;
+            self.start_next_graphics_probe()?;
         }
         runtime_error.map_or(Ok(()), Err)
     }
@@ -307,41 +403,42 @@ impl NativeTerminal {
         self.geometry_probe = None;
         self.kitty_probe = None;
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
     }
 
     pub(crate) fn reset_graphics_probes_after_resize(&mut self) -> BindingResult<()> {
         self.trusted_graphics = None;
+        self.positioned_output_committed = None;
+        if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
+            self.geometry_probe = None;
+            self.kitty_probe = None;
+            return Ok(());
+        }
         let generation = self.probe_generation();
         let geometry = GeometryProbe::with_generation(self.session_size(), generation.clone())
             .map_err(|error| {
                 BindingError::invalid_state(format!("native geometry probe reset failed: {error}"))
             })?;
-        let route = TransferRouteEvidence::new(
-            TransferRoute::Local,
-            CapabilityEvidenceRecord::new(
-                CapabilityEvidence::Supported,
-                CapabilityEvidenceSource::Observation,
-                CapabilityConfidence::Confirmed,
-                generation.session(),
-                1,
-            ),
-        );
+        let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
-        self.kitty_probe = Some(self.new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
-        self.start_next_graphics_probe(0)
+        self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.start_next_graphics_probe()
     }
 
     pub(crate) fn update_trusted_graphics(&mut self) {
         let Some(geometry) = self.geometry_probe.as_ref() else {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         };
         let Some(kitty) = self.kitty_probe.as_ref() else {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         };
         let Some(graphics) = kitty.status().capabilities().cloned() else {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         };
         if !geometry.supports_compositing()
@@ -349,12 +446,14 @@ impl NativeTerminal {
             || !graphics.supports_rgba()
         {
             self.trusted_graphics = None;
+            self.positioned_output_committed = None;
             return;
         }
         self.trusted_graphics = Some(TrustedGraphicsEvidence {
             geometry: geometry.capabilities().clone(),
             graphics,
             resize_generation: self.resize_generation,
+            host_route_witness: self.host_route_witness.clone(),
         });
     }
 
@@ -393,6 +492,7 @@ impl NativeTerminal {
 
     pub(crate) fn observation(&self) -> NativeTerminalObservation {
         let size = self.session_size();
+        let generation = self.probe_generation();
         let (color_depth, input_is_terminal, output_is_terminal, route) = match &self.backend {
             NativeTerminalBackend::Physical { .. } => (
                 Some(match self.capabilities().color_depth {
@@ -415,7 +515,22 @@ impl NativeTerminal {
             input_is_terminal,
             output_is_terminal,
             headless: self.is_headless(),
+            host_route: self.host_route_witness.as_ref().map(|witness| witness.route.clone()),
+            host_route_generation: self
+                .host_route_witness
+                .as_ref()
+                .map(|witness| witness.route_generation.clone()),
+            host_route_epoch: self.host_route_witness.as_ref().map(|witness| witness.epoch.clone()),
+            native_session_generation: generation.session().to_string(),
+            native_route_generation: generation.route().to_owned(),
+            resize_generation: self.resize_generation.to_string(),
         }
+    }
+
+    pub(crate) fn matches_host_route(&self, route: &str, route_generation: &str) -> bool {
+        self.host_route_witness.as_ref().is_some_and(|witness| {
+            witness.route == route && witness.route_generation == route_generation
+        })
     }
 
     pub(crate) fn probe_generation(&self) -> sytui_terminal::ProbeGeneration {
@@ -439,5 +554,18 @@ impl NativeTerminal {
             NativeTerminalBackend::Physical { session, .. } => session.size(),
             NativeTerminalBackend::Injected { session, .. } => session.size(),
         }
+    }
+}
+
+#[cfg(test)]
+mod vt_tests {
+    use super::vt_controls_allowed;
+
+    #[test]
+    fn dumb_or_missing_term_never_admits_vt_controls() {
+        assert!(!vt_controls_allowed(None));
+        assert!(!vt_controls_allowed(Some("dumb")));
+        assert!(!vt_controls_allowed(Some(" DUMB ")));
+        assert!(vt_controls_allowed(Some("xterm-kitty")));
     }
 }

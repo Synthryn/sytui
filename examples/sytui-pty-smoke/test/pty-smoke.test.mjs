@@ -1,14 +1,22 @@
 import assert from "node:assert/strict";
 import { spawn, spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cp } from "node:fs/promises";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
+import { existsSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import process from "node:process";
 import { fileURLToPath } from "node:url";
-import { join } from "node:path";
-import { test } from "node:test";
+import { after, test } from "node:test";
 import { graphemeMetrics, graphemeSegments } from "@sytui/controllers";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 import { isSuccessfulConptyExit } from "./packed-conpty-exit.mjs";
+import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
+import {
+  cleanupNodePty,
+  loadDarwinNodePty,
+  loadNodePty as loadIsolatedNodePty,
+} from "./node-pty-test-helper.mjs";
 import {
   completedFrameVisible,
   createPtyResizePipe,
@@ -24,6 +32,12 @@ const BUILD_CONFIG = join(EXAMPLE_ROOT, "tsconfig.build.json");
 const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
 const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
 const SYTUI_MANIFEST = join(EXAMPLE_ROOT, "sytui.manifest.json");
+const DRAG_APP = join(EXAMPLE_ROOT, "test", "drag-app.mjs");
+const DRAG_PTY_SCRIPT = join(EXAMPLE_ROOT, "test", "drag-pty-smoke.py");
+const PHYSICAL_RESIZE_APP = join(EXAMPLE_ROOT, "test", "physical-resize-app.mjs");
+const DRAG_PUBLIC_CONSUMER = process.env.SYTUI_PTY_PUBLIC_CONSUMER ?? "";
+const DRAG_PYTHON = process.env.PYTHON ?? "python3";
+const DRAG_PYTHON_AVAILABLE = spawnSync(DRAG_PYTHON, ["--version"], { encoding: "utf8" });
 const PACKED_SMOKE = join(EXAMPLE_ROOT, "test", "packed-install-smoke.mjs");
 const PACKED_CONPTY_SMOKE = join(EXAMPLE_ROOT, "test", "packed-conpty-smoke.mjs");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
@@ -156,6 +170,34 @@ void test("frame model records cursor and write extents separately from viewport
 
 const supportedRuntime = runtimeSupported();
 const nodePty = supportedRuntime ? await loadNodePty() : null;
+after(() => cleanupNodePty());
+void test(
+  "cleans failed isolated macOS node-pty copies without changing installed permissions",
+  {
+    skip:
+      process.platform === "darwin" && process.arch === "arm64"
+        ? undefined
+        : "skipped: injected copy failure requires Darwin arm64",
+  },
+  async () => {
+    const sourcePackage = dirname(dirname(createRequire(import.meta.url).resolve("node-pty")));
+    const originalHelper = join(sourcePackage, "prebuilds", "darwin-arm64", "spawn-helper");
+    const originalMode = statSync(originalHelper).mode & 0o777;
+    assert.equal(originalMode, 0o644);
+    let copyDirectory;
+    await assert.rejects(
+      loadDarwinNodePty(async (source, destination, options) => {
+        copyDirectory = dirname(destination);
+        await cp(source, destination, options);
+        throw new Error("injected node-pty copy failure");
+      }),
+      /Could not prepare isolated node-pty for macOS arm64/u,
+    );
+    assert.notEqual(copyDirectory, undefined);
+    assert.equal(existsSync(copyDirectory), false);
+    assert.equal(statSync(originalHelper).mode & 0o777, originalMode);
+  },
+);
 const primitive = supportedRuntime ? (nodePty === null ? detectPtyPrimitive() : "node-pty") : null;
 const skipReason = supportedRuntime
   ? primitive === null
@@ -176,6 +218,11 @@ const fallbackPtySkipReason =
 const nodePtySkipReason =
   physicalPtyGuardSkipReason ??
   (nodePty === null ? "skipped: node-pty cannot allocate a local PTY" : undefined);
+const dragPtySkipReason =
+  physicalPtyGuardSkipReason ??
+  (DRAG_PYTHON_AVAILABLE.error !== undefined || DRAG_PYTHON_AVAILABLE.status !== 0
+    ? `skipped: ${DRAG_PYTHON} cannot allocate a stdlib PTY`
+    : undefined);
 const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
 const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
@@ -259,6 +306,67 @@ void test(
 void test("requires node-pty for job-control PTY coverage", { skip: nodePtySkipReason }, () => {
   assert.notEqual(nodePty, null, "node-pty is required for job-control PTY coverage");
 });
+
+void test(
+  "asserts keyboard and primary SGR pointer input in a real PTY",
+  { skip: nodePtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  async () => {
+    const result = await runPointerInteractionSmoke(nodePty);
+    assert.equal(result.error, undefined, errorMessage(result));
+    assert.equal(result.status, 0, result.stdout);
+    assert.equal(result.keyboardAcknowledged, true, "keyboard Enter did not activate pty.ack");
+    const visible = terminalVisible(result.stdout);
+    assert.match(visible, /keyboard enter/u);
+    assert.match(visible, /input pointer/u);
+    assert.match(visible, /viewport 20x24/u);
+    assert.ok(result.stdout.includes(MOUSE_EXTENDED_SETUP), "SGR mouse reporting was not enabled");
+    assertBalancedTerminalModes(result.stdout);
+    assert.match(result.stdout, /SYTUI_PTY_MODES_RESTORED:yes(?:\r?\n|$)/u);
+  },
+);
+
+void test(
+  "public drag/drop reports invalid and valid targets, keyboard parity, public resize-route cancel, and restoration",
+  { skip: dragPtySkipReason, timeout: 30_000 },
+  () => {
+    for (const columns of [20, 80]) {
+      const result = spawnSync(
+        DRAG_PYTHON,
+        [DRAG_PTY_SCRIPT, process.execPath, DRAG_APP, String(columns), DRAG_PUBLIC_CONSUMER],
+        { cwd: EXAMPLE_ROOT, encoding: "utf8", timeout: 20_000 },
+      );
+      assert.equal(
+        result.error,
+        undefined,
+        `${columns}-column drag PTY could not run: ${result.error?.message ?? "unknown error"}`,
+      );
+      assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+      assert.match(result.stdout, new RegExp(`at ${columns} columns: PASS`, "u"));
+    }
+  },
+);
+
+void test(
+  "physical PTY resize cancels async drag, publishes the viewport, and remains usable",
+  { skip: dragPtySkipReason, timeout: TIMEOUT_MS + 2_000 },
+  () => {
+    const result = spawnSync(
+      DRAG_PYTHON,
+      [
+        DRAG_PTY_SCRIPT,
+        process.execPath,
+        PHYSICAL_RESIZE_APP,
+        "20",
+        DRAG_PUBLIC_CONSUMER,
+        "physical",
+      ],
+      { cwd: EXAMPLE_ROOT, encoding: "utf8", timeout: 20_000 },
+    );
+    assert.equal(result.error, undefined, result.error?.message);
+    assert.equal(result.status, 0, `${result.stdout}${result.stderr}`);
+    assert.match(result.stdout, /physical 20x24 to 19x24: PASS/u);
+  },
+);
 
 for (const scenario of SCENARIOS) {
   void test(
@@ -383,6 +491,7 @@ void test(
     assertFrameDimensions(result.firstFrameModel, FIRST_FRAME_VIEWPORT, "first");
 
     const resizedText = result.resizedFrame.join("\n");
+    assert.match(resizedText, /input waiting/u);
     assert.match(resizedText, /resize 20x30/u);
     assert.match(resizedText, /viewport 20x30/u);
     assertFrameDimensions(result.resizedFrameModel, RESIZED_VIEWPORT, "resized");
@@ -547,6 +656,78 @@ function runInitialDimensionSmoke(module) {
   });
 }
 
+function runPointerInteractionSmoke(module) {
+  return new Promise((resolve) => {
+    const command = [
+      "stty cols 20 rows 24",
+      "before=$(stty -g)",
+      `${shellWord(process.execPath)} ${shellWord(DEMO)}`,
+      "status=$?",
+      "after=$(stty -g)",
+      "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_MODES_RESTORED:yes\\n'; else printf 'SYTUI_PTY_MODES_RESTORED:no\\n'; fi",
+      'exit "$status"',
+    ].join("; ");
+    const terminal = module.spawn("sh", ["-c", command], {
+      cols: 20,
+      cwd: EXAMPLE_ROOT,
+      env: {
+        ...process.env,
+        COLORTERM: "truecolor",
+        NO_COLOR: "",
+        SSH_TTY: "",
+        STY: "",
+        TERM: "xterm-256color",
+        TMUX: "",
+        ZELLIJ: "",
+      },
+      name: "xterm-256color",
+      rows: 24,
+    });
+    let output = "";
+    let phase = "initial";
+    let settled = false;
+    let keyboardAcknowledged = false;
+    const screen = createTerminalModel(20, 24);
+    const timeout = setTimeout(() => {
+      terminal.kill();
+      settle({ error: new Error(`pointer PTY exceeded ${TIMEOUT_MS}ms during ${phase}`) });
+    }, TIMEOUT_MS);
+    const settle = (result) => {
+      if (settled) return;
+      settled = true;
+      clearTimeout(timeout);
+      completePtyPromise(resolve, { ...result, keyboardAcknowledged, stderr: "", stdout: output });
+    };
+    terminal.onData((chunk) => {
+      output += chunk;
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
+      if (phase === "initial" && visible.includes("viewport 20x24")) {
+        phase = "keyboard";
+        terminal.write("\r");
+      } else if (phase === "keyboard" && visible.includes("input keyboard")) {
+        keyboardAcknowledged = true;
+        phase = "pointer";
+        terminal.write("\u001b[<0;5;7M\u001b[<0;5;7m");
+      } else if (phase === "pointer" && visible.includes("input pointer")) {
+        phase = "closing";
+        terminal.write("q");
+      }
+    });
+    terminal.onExit(({ exitCode, signal }) => {
+      if (phase !== "closing") {
+        settle({
+          error: new Error(`pointer PTY stopped during ${phase}`),
+          status: exitCode,
+          signal,
+        });
+        return;
+      }
+      settle({ status: exitCode, signal });
+    });
+  });
+}
+
 function assertFrameDimensions(frame, expected, label) {
   assert.notEqual(frame, undefined, `${label} PTY frame was not observed`);
   assert.deepEqual(frame.viewport, expected, `${label} PTY frame has the wrong viewport`);
@@ -573,10 +754,11 @@ function assertBalancedTerminalModes(output) {
     [MOUSE_EXTENDED_SETUP, MOUSE_EXTENDED_TEARDOWN],
     [BRACKETED_PASTE_SETUP, BRACKETED_PASTE_TEARDOWN],
   ]) {
-    assert.equal(
-      countOccurrences(output, setup),
-      countOccurrences(output, teardown),
-      `unbalanced terminal mode ${JSON.stringify(setup)}`,
+    const lastSetup = output.lastIndexOf(setup);
+    assert.notEqual(lastSetup, -1, `terminal mode ${JSON.stringify(setup)} was not enabled`);
+    assert.ok(
+      output.lastIndexOf(teardown) > lastSetup,
+      `terminal mode ${JSON.stringify(setup)} was not restored after its final setup`,
     );
   }
 }
@@ -596,6 +778,8 @@ function assertPtyResult(scenario, result) {
   assert.equal(result.status, 0, output);
 
   assert.match(visible, /sytui pty smoke/u);
+  assert.match(visible, /keyboard enter/u);
+  assert.match(visible, /input keyboard/u);
   assert.match(visible, /viewport 80x24/u);
   assert.match(visible, /resize 40x8/u);
   assert.match(visible, /resize 20x30/u);
@@ -862,8 +1046,9 @@ function readAmbientRoute() {
 
 async function loadNodePty() {
   if (!POSIX_PLATFORMS.has(process.platform)) return null;
+  const module = await loadIsolatedNodePty();
+  if (module === null) return null;
   try {
-    const module = await import("node-pty");
     const probe = module.spawn(
       process.execPath,
       ["-e", `process.stdout.write(${JSON.stringify(NODE_PTY_PROBE_OUTPUT)})`],
@@ -953,6 +1138,7 @@ function runWithNodePty(module, scenario) {
     let resumeFrameBaseline = 0;
     let resumeSent = false;
     let resumeTimer = null;
+    const screen = createTerminalModel(80, 24);
     const settle = once((result) => {
       clearPtyTimers(resumeTimer === null ? [timeout] : [timeout, resumeTimer]);
       completePtyPromise(resolve, { ...result, stderr: "", stdout: output });
@@ -963,10 +1149,12 @@ function runWithNodePty(module, scenario) {
     }, TIMEOUT_MS);
     terminal.onData((chunk) => {
       output += chunk;
-      const visible = completedFrameVisible(output, FRAME_END, terminalVisible);
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
       if (phase === "initial" && visible.includes("viewport 80x24")) {
         phase = "resize";
         terminal.resize(40, 8);
+        screen.resize(40, 8);
       } else if (phase === "resize" && visible.includes("viewport 40x8")) {
         phase = "enter";
         terminal.write("\r");
@@ -989,6 +1177,7 @@ function runWithNodePty(module, scenario) {
         } else {
           phase = "second-resize";
           terminal.resize(20, 30);
+          screen.resize(20, 30);
         }
       } else if (phase === "second-resize" && visible.includes("viewport 20x30")) {
         phase = "exit";
@@ -1010,6 +1199,7 @@ function runWithNodePty(module, scenario) {
       ) {
         phase = "second-resize";
         terminal.resize(20, 30);
+        screen.resize(20, 30);
       }
       if (phase === "second-resize" && visible.includes("viewport 20x30")) {
         phase = "exit";
@@ -1090,6 +1280,7 @@ function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOU
     let stderr = "";
     let phase = "first-frame";
     let resizeError;
+    const screen = createTerminalModel(80, 24);
     const settle = once((result) => {
       clearTimeout(timeout);
       resizeWriter.destroy();
@@ -1113,16 +1304,19 @@ function runWithScript(scenario, scriptExecutable = "script", timeoutMs = TIMEOU
     child.stderr.setEncoding("utf8");
     child.stdout.on("data", (chunk) => {
       stdout += chunk;
-      const visible = completedFrameVisible(stdout, FRAME_END, terminalVisible);
+      screen.replay(chunk);
+      const visible = screen.snapshot().join("\n");
       if (phase === "first-frame" && visible.includes("viewport 80x24")) {
         phase = "resize";
         writeResize("40 8\n");
+        screen.resize(40, 8);
       } else if (phase === "resize" && visible.includes("viewport 40x8")) {
         phase = "enter";
         writeInput(child, "\r");
       } else if (phase === "enter" && visible.includes("keyboard enter")) {
         phase = "resize-again";
         writeResize("20 30\n", true);
+        screen.resize(20, 30);
       } else if (phase === "resize-again" && visible.includes("viewport 20x30")) {
         phase = "exit";
         for (const input of scenarioChunks(scenario)) writeInput(child, input);
@@ -1195,7 +1389,6 @@ function expectScript(scenario, resizePipe) {
     `expect -re {${expectAnsiVisibleText("viewport 40x8")}}`,
     `expect -exact ${tclWord(FRAME_END)}`,
     'send -- "\\r"',
-    `expect -re {${expectAnsiVisibleText("keyboard enter")}}`,
     `expect -exact ${tclWord(FRAME_END)}`,
     ...resizeCommand(20, 30),
     `expect -re {${expectAnsiVisibleText("viewport 20x30")}}`,

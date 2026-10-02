@@ -1,5 +1,6 @@
 import {
   CommandRegistry,
+  DEFAULT_THEME,
   createStyleStateSnapshot,
   EventDispatcher,
   FocusManager,
@@ -19,7 +20,7 @@ import {
 import { lowerSemanticTreeWithMetadata, semanticArtifactsForScene } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
-import { createActionInteractionOptions, normalizeInputBindings } from "./input-binding.ts";
+import { normalizeInputBindings } from "./input-binding.ts";
 import { createInputAttachmentManager, createInputAwareSource } from "./input-attachment.ts";
 import {
   combineInterruptCleanupFailure,
@@ -54,9 +55,9 @@ import {
 import { projectedHoverOwner } from "./hover-state.ts";
 import { normalizePublicCommandInvocation, normalizePublicMouseEvent } from "./pointer-metadata.ts";
 import { createApplicationRenderRoot } from "./render-root.ts";
-import { createPublicInteraction } from "./public-interaction.ts";
 import {
   assemblePublicApp,
+  createSytuiAppInteraction,
   hasExplicitViewport,
   preparePublicRenderOptions,
   preparePublicViewport,
@@ -64,6 +65,7 @@ import {
 } from "./app-assembly.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
+import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { projectCellFrame } from "./cell-frame-projection.ts";
 
 export type * from "./public-types.ts";
@@ -368,7 +370,20 @@ function createSytuiRenderRootWithProvider(
           code: "SYTUI_APP_RENDER_FAILURE",
           message: themeResult.error.code,
           remedy: themeResult.error.remedy,
-          cause: themeResult.error.received.join(", "),
+        });
+      }
+      const missingThemeTokens = Object.keys(DEFAULT_THEME.tokens).filter(
+        (name) =>
+          // `default` is a terminal literal, not a theme token every theme needs to declare.
+          name !== "default" &&
+          !Object.hasOwn(themeResult.value.tokens, name) &&
+          !Object.hasOwn(themeResult.value.tokenAliases, name),
+      );
+      if (missingThemeTokens.length > 0) {
+        throw new SytuiAppError({
+          code: "SYTUI_APP_RENDER_FAILURE",
+          message: `theme is missing required semantic tokens: ${missingThemeTokens.join(", ")}`,
+          remedy: "start from a built-in UI theme preset and override its token values",
         });
       }
       const nextRevision = revision + 1n;
@@ -391,20 +406,19 @@ function createSytuiRenderRootWithProvider(
           code: "SYTUI_APP_RENDER_FAILURE",
           message: projected.error.code,
           remedy: projected.error.remedy,
-          cause: projected.error.received.join(", "),
         });
       }
       const semantic = semanticArtifactsForScene(
         projected.value.scene,
         context.interaction.focusedNodeId,
         projected.value.syntheticNodeIds,
+        projected.value.overlayInvokers,
       );
       if (!semantic.ok) {
         throw new SytuiAppError({
           code: "SYTUI_APP_RENDER_FAILURE",
           message: semantic.error.code,
           remedy: semantic.error.remedy,
-          cause: semantic.error.received.join(", "),
         });
       }
       revision = nextRevision;
@@ -550,10 +564,10 @@ function createSytuiAppInternal<State>(
       processBoundaryExplicit,
     );
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
-    const inputAttachmentManager = createInputAttachmentManager(explicitInputBindings);
-    const source = createInputAwareSource(configuredSource, inputAttachmentManager);
+    const measured = createNativeMeasuredScrollContext();
+    const inputAttachments = createInputAttachmentManager(explicitInputBindings);
+    const source = createInputAwareSource(configuredSource, inputAttachments, measured.forViewport);
     const interactionLifecycle = createSytuiInteractionLifecycle();
-    let latestArtifacts: InputInteractionArtifactSnapshot | null = null;
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
       theme,
@@ -567,48 +581,45 @@ function createSytuiAppInternal<State>(
     const trackedRoot = trackNativeRoot(
       createApplicationRenderRoot(
         canonicalRenderRoot,
-        inputAttachmentManager,
+        inputAttachments,
         configuredKeymap,
         () => interactionState.current?.snapshot.focusedNodeId ?? null,
-        () => interactionState.current?.artifacts ?? latestArtifacts,
-        (artifacts) => {
-          latestArtifacts = artifacts ?? latestArtifacts;
-        },
+        () => interactionState.current?.artifacts ?? measured.artifacts,
+        measured.recordArtifacts,
+        measured.forViewport,
       ),
-    );
-    const existingInteractionOptions = materializeInteractionOptions(options.interactionOptions);
-    const interactionOptions = createActionInteractionOptions(
-      existingInteractionOptions,
-      actions,
-      actionPolicy,
-      inputAttachmentManager.bindings,
-      () => interactionState.current?.artifacts ?? latestArtifacts,
-      () => interactionState.current?.snapshot.focusedNodeId ?? null,
-      () => ({ signal: interactionLifecycle.signal }),
     );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
       lifecycle = createInterruptLifecycle(advanced?.interrupts?.enabled !== false);
-    const [publicInteraction, interactionSurface, suppressNativeResize] = createPublicInteraction(
-      existingInteractionOptions,
-      interactionOptions,
+    const interactionAssembly = createSytuiAppInteraction({
+      actions,
+      actionPolicy,
+      bindings: inputAttachments.bindings,
+      currentArtifacts: () => interactionState.current?.artifacts ?? measured.artifacts,
+      currentFocusedNodeId: () => interactionState.current?.snapshot.focusedNodeId ?? null,
       dimensions,
-      configuredKeymap,
-      lifecycle.requestClose,
+      existingInteractionOptions: materializeInteractionOptions(options.interactionOptions),
+      initiallyAdmitted: jobControlOptions.terminalOwnership !== "native",
       interactionLifecycle,
-      (columns, rows) => nativeResize?.(columns, rows),
-      () => source.invalidate?.("controller"),
+      invalidate: () => source.invalidate?.("controller"),
+      keymap: configuredKeymap,
+      lifecycle,
+      onNativeResize: (columns, rows) => nativeResize?.(columns, rows),
       textSelection,
-      () => source.invalidate?.("controller"),
-    );
-    interactionState.current = publicInteraction;
+    });
+    const interactionSurface = interactionAssembly.interactionSurface;
+    const interactionOptions = interactionAssembly.interactionOptions;
+    const suppressNativeResize = interactionAssembly.suppressNativeResize;
+    const setNativePointerInputAdmission = interactionAssembly.setNativePointerInputAdmission;
+    interactionState.current = interactionAssembly.publicInteraction;
     const { app: attachedApp, resize } = assemblePublicApp({
       advanced,
       canonicalRenderOptions,
       configuredDimensions: hasExplicitViewport(advanced, render) ? terminalDimensions : undefined,
       dimensions,
       terminalDimensions,
-      interaction: publicInteraction,
+      interaction: interactionAssembly.publicInteraction,
       interactionLifecycle,
       interactionOptions,
       interactionSurface,
@@ -621,12 +632,15 @@ function createSytuiAppInternal<State>(
       onInteractionApp: (app) => {
         interactionState.app = app;
       },
+      ...measured.acceptedCommitCallbacks,
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,
       source,
       styleEnvironment: styledMouseEnvironment,
       suppressNativeResize,
+      setNativePointerInputAdmission,
+      admitHostInputEvents: interactionAssembly.admitHostInputEvents,
       textSelection,
       ownsTextSelection,
       trackedRoot,

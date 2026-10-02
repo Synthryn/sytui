@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { adaptPublicApp, adaptPublicFailure, adaptPublicPromise } from "../src/error-boundary.ts";
 import { NativeLoaderError, type NativeLoaderErrorCode } from "@sytui/host-node";
+import { isOwnedNativeCursorCapabilityError } from "@sytui/host-node/_private/native-cell-opacity-error";
+import { nativeOutputCommitCall } from "../../sytui-host-node/src/native-cell-opacity-error.ts";
 import type {
   SytuiApp,
   SytuiCloseReport,
@@ -11,7 +13,7 @@ import type {
   SytuiInteractionReceipt,
   SytuiCapabilityInspection,
 } from "../src/index.ts";
-import { isSytuiError, type SytuiError } from "../src/errors.ts";
+import { isSytuiError, SytuiAppError, type SytuiError } from "../src/errors.ts";
 
 const closeReport: SytuiCloseReport = {
   finishedAtMs: null,
@@ -168,6 +170,127 @@ describe("public error boundary", () => {
     expect(isSytuiError(step.input.error)).toBe(true);
     expect(isSytuiError(step.output?.probeError)).toBe(true);
     expect(isSytuiError((await app.invalidate())?.probeError)).toBe(true);
+  });
+
+  it("does not trust caller-supplied native opacity error text", () => {
+    const markerText =
+      "SYTUI_NAPI_INVALID_INPUT: native frame assembly failed: " +
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY: opacity below 100% cannot be represented by ANSI cells; " +
+      "remedy: use opacity-100 for ANSI cells or select a renderer that composites PaintIR opacity";
+    const source = new Error(markerText, {
+      cause: new Error(markerText),
+    });
+    const adapted = adaptPublicFailure(source);
+
+    expect(adapted).not.toBe(source);
+    const publicError = requirePublicError(adapted);
+    expect(publicError).toMatchObject({
+      code: "SYTUI_APP_FAILURE",
+      message: "unexpected application failure",
+    });
+    expect(publicError.code).not.toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
+    expect(publicError.cause).toBeUndefined();
+    expect(JSON.stringify(publicError)).not.toContain(markerText);
+  });
+
+  it("adapts only a branded native cursor failure with a static write remedy", () => {
+    const nativeFailure = nativeCursorFailure(
+      "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
+        "private route=password=do-not-forward",
+    );
+    expect(isOwnedNativeCursorCapabilityError(nativeFailure)).toBe(true);
+
+    const adapted = adaptPublicFailure(nativeFailure);
+    expect(adapted).not.toBe(nativeFailure);
+    expect(requirePublicError(adapted)).toMatchObject({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: "physical terminal cursor capability is unavailable",
+      remedy:
+        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+      redacted: true,
+    });
+    expect(requirePublicError(adapted).cause).toBeUndefined();
+    expect(JSON.stringify(requirePublicError(adapted))).not.toContain("SYTUI_NAPI_INVALID_INPUT");
+    expect(JSON.stringify(requirePublicError(adapted))).not.toContain("password=do-not-forward");
+
+    const mixed = adaptPublicFailure(
+      new AggregateError(
+        [nativeFailure, new Error("database password=aggregate-secret")],
+        "private aggregate details",
+      ),
+    );
+    const members = Array.from<unknown>(requireAggregateFailure(mixed).errors);
+    expect(requirePublicError(members[0])).toMatchObject({
+      code: "SYTUI_APP_WRITE_FAILURE",
+      message: "physical terminal cursor capability is unavailable",
+      remedy:
+        "configure cursor=true with a capability route bound to the current native route, or select a plain streaming profile",
+    });
+    expect(requirePublicError(members[1])).toMatchObject({
+      code: "SYTUI_APP_FAILURE",
+      message: "unexpected application failure",
+    });
+    const sanitizedMembers = members.map((member) => ({ ...requirePublicError(member) }));
+    expect(JSON.stringify(sanitizedMembers)).not.toContain("aggregate-secret");
+    expect(JSON.stringify(sanitizedMembers)).not.toContain("SYTUI_NAPI_INVALID_INPUT");
+  });
+
+  it("does not mint cursor failures from forged text, codes, accessors, or proxies", () => {
+    const markerText =
+      "SYTUI_NAPI_INVALID_INPUT: SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED: " +
+      "password=forged-secret";
+    const forged = Object.assign(new Error(markerText), {
+      code: "SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED",
+      remedy: "forged remedy",
+    });
+    let getterCalls = 0;
+    const accessor = Object.defineProperty({}, "message", {
+      configurable: false,
+      get: () => {
+        getterCalls += 1;
+        throw new Error(markerText);
+      },
+    });
+    const proxy = new Proxy(
+      {},
+      {
+        getOwnPropertyDescriptor: () => {
+          throw new Error(markerText);
+        },
+      },
+    );
+
+    for (const source of [forged, accessor, proxy]) {
+      const adapted = requirePublicError(adaptPublicFailure(source));
+      expect(adapted.code).toBe("SYTUI_APP_FAILURE");
+      expect(adapted.message).toBe("unexpected application failure");
+      expect(adapted.cause).toBeUndefined();
+      expect(JSON.stringify(adapted)).not.toContain("SYTUI_NATIVE_CURSOR_CAPABILITY_REQUIRED");
+      expect(JSON.stringify(adapted)).not.toContain("forged-secret");
+    }
+    expect(getterCalls).toBe(0);
+  });
+
+  it("preserves opacity aggregates whose matching errors have distinct causes", () => {
+    const first = new SytuiAppError({
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      message: "opacity below 100% cannot be represented by ANSI cells",
+      remedy: "use opacity-100",
+      cause: "first native invocation",
+    });
+    const second = new SytuiAppError({
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+      message: "opacity below 100% cannot be represented by ANSI cells",
+      remedy: "use opacity-100",
+      cause: "second native invocation",
+    });
+    const adapted = adaptPublicFailure(new AggregateError([first, second], "caller aggregate"));
+
+    expect(adapted).toBeInstanceOf(AggregateError);
+    const members = Array.from<unknown>(requireAggregateFailure(adapted).errors);
+    expect(members).toHaveLength(2);
+    expect(requirePublicError(members[0]).cause).toBe("first native invocation");
+    expect(requirePublicError(members[1]).cause).toBe("second native invocation");
   });
 
   it("preserves every admitted native loader code with a static redacted summary", async () => {
@@ -472,6 +595,17 @@ describe("public error boundary", () => {
     expect(aggregate.errors).toHaveLength(17);
   });
 });
+
+function nativeCursorFailure(marker: string): unknown {
+  try {
+    nativeOutputCommitCall(() => {
+      throw new Error(marker);
+    });
+  } catch (cause: unknown) {
+    return cause;
+  }
+  throw new Error("native output commit did not reject");
+}
 
 function requireAggregateFailure(value: unknown): AggregateError {
   if (!(value instanceof AggregateError)) throw new Error("expected an aggregate failure");

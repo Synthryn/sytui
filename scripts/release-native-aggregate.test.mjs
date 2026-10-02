@@ -261,8 +261,8 @@ void test("produces distinct build provenance and attestation revisions accepted
     const attestation = JSON.parse(
       readFileSync(join(packageRoot, manifest.cells[0].attestation), "utf8"),
     );
-    assert.equal(provenance.schemaVersion, "0.5");
-    assert.equal(attestation.schemaVersion, "0.6");
+    assert.equal(provenance.schemaVersion, "0.6");
+    assert.equal(attestation.schemaVersion, "0.7");
 
     mkdirSync(staging);
     cpSync(packageRoot, join(staging, "package"), { recursive: true });
@@ -301,6 +301,54 @@ void test("produces distinct build provenance and attestation revisions accepted
         readFileSync(join(packageRoot, "native-provenance-schema.json"), "utf8"),
       );
       writeFileSync(schemaPath, `${JSON.stringify(canonicalSchema)}\n`);
+    }
+
+    const revisionControls = [
+      {
+        path: "native-provenance-schema.json",
+        mutate: (schema) => {
+          schema.schemaVersion = "0.6";
+        },
+        error: /schema identity is invalid/u,
+      },
+      {
+        path: "native-provenance-schema.json",
+        mutate: (schema) => {
+          schema.buildProvenanceSchemaVersion = "0.5";
+        },
+        error: /schema identity is invalid/u,
+      },
+      {
+        path: "dist/native/provenance.json",
+        mutate: (value) => {
+          value.schemaVersion = "0.5";
+        },
+        error: /aggregate identity is stale/u,
+      },
+      {
+        path: manifest.cells[0].attestation,
+        mutate: (value) => {
+          value.schemaVersion = "0.6";
+        },
+        error: /artifact identity is invalid/u,
+      },
+    ];
+    for (const { path, mutate, error } of revisionControls) {
+      const pathInPackage = join(staging, "package", path);
+      const canonicalBytes = readFileSync(pathInPackage);
+      const value = JSON.parse(canonicalBytes.toString("utf8"));
+      mutate(value);
+      writeFileSync(pathInPackage, `${JSON.stringify(value)}\n`);
+      const tampered = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
+        encoding: "utf8",
+        env: process.env,
+      });
+      assert.equal(tampered.status, 0, tampered.stderr);
+      assert.throws(
+        () => assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true }),
+        error,
+      );
+      writeFileSync(pathInPackage, canonicalBytes);
     }
   } finally {
     rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });

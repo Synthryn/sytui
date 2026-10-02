@@ -6,14 +6,17 @@ use sytui_terminal::{
     TerminalTextGeometryCapabilities, TransferMedia,
 };
 
+#[cfg(test)]
+use super::NativeGraphicsRoute;
 use super::{NativeTerminal, NativeTerminalBackend};
-use crate::{BindingError, BindingResult};
+use crate::{BindingError, BindingResult, NativeVectorGraphicsEvidence};
 
 #[derive(Clone, Debug)]
 pub(super) struct TrustedGraphicsEvidence {
     pub(super) geometry: TerminalTextGeometryCapabilities,
     pub(super) graphics: KittyGraphicsCapabilities,
     pub(super) resize_generation: u64,
+    pub(super) host_route_witness: Option<crate::NativeHostRouteWitness>,
 }
 
 #[derive(Clone, Debug)]
@@ -24,6 +27,27 @@ pub(super) struct KittyGraphicsCleanup {
 }
 
 impl NativeTerminal {
+    pub(crate) fn has_current_physical_graphics_evidence(&self) -> bool {
+        matches!(self.backend, NativeTerminalBackend::Physical { .. })
+            && self.vt_controls_allowed
+            && self.trusted_graphics_evidence().is_some()
+    }
+
+    pub(crate) fn needs_positioned_repaint(&self) -> bool {
+        self.has_current_physical_graphics_evidence()
+            && !self.capabilities().cursor
+            && self.positioned_output_committed.as_ref().is_none_or(|(generation, resize)| {
+                *generation != self.probe_generation() || *resize != self.resize_generation
+            })
+    }
+
+    pub(crate) fn mark_positioned_output_committed(&mut self) {
+        if self.has_current_physical_graphics_evidence() {
+            self.positioned_output_committed =
+                Some((self.probe_generation(), self.resize_generation));
+        }
+    }
+
     /// Return graphics evidence captured by the native terminal probe path.
     ///
     /// The host context may carry advisory capability metadata, but it never
@@ -33,6 +57,12 @@ impl NativeTerminal {
         let evidence = self.trusted_graphics.as_ref()?;
         let generation = self.probe_generation();
         if generation.session() == 0 {
+            return None;
+        }
+        let route = self.graphics_route.evidence(generation.session());
+        if evidence.graphics.transfer.route != route.route
+            || evidence.graphics.transfer.route_evidence != route.evidence
+        {
             return None;
         }
         let size = self.session_size();
@@ -71,6 +101,35 @@ impl NativeTerminal {
             cell_height: cell.height,
             window_width: window.width,
             window_height: window.height,
+        })
+    }
+
+    pub(crate) fn vector_graphics_evidence(&self) -> Option<NativeVectorGraphicsEvidence> {
+        if self.graphics_evidence_closed {
+            return None;
+        }
+        #[cfg(test)]
+        if self.is_headless() && !self.test_graphics {
+            return None;
+        }
+        #[cfg(not(test))]
+        if self.is_headless() {
+            return None;
+        }
+
+        let witness = self.host_route_witness.as_ref()?;
+        let evidence = self.trusted_graphics_evidence()?;
+        if evidence.host_route_witness.as_ref() != Some(witness) {
+            return None;
+        }
+        let generation = self.probe_generation();
+        Some(NativeVectorGraphicsEvidence {
+            route: witness.route.clone(),
+            route_generation: witness.route_generation.clone(),
+            epoch: witness.epoch.clone(),
+            native_session_generation: generation.session().to_string(),
+            native_route_generation: generation.route().to_owned(),
+            resize_generation: evidence.resize_generation.to_string(),
         })
     }
 
@@ -123,17 +182,19 @@ impl NativeTerminal {
         window_width: u32,
         window_height: u32,
     ) -> BindingResult<()> {
+        self.graphics_route = NativeGraphicsRoute::Direct;
         let generation =
             sytui_terminal::ProbeGeneration::new(session_generation, route_generation.to_owned())
                 .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+        let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
-                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }
             NativeTerminalBackend::Injected { session, .. } => {
-                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }
@@ -151,13 +212,8 @@ impl NativeTerminal {
             session_generation,
             1,
         );
-        let graphics = KittyGraphicsCapabilities::supported(
-            generation.clone(),
-            sytui_terminal::TransferRouteEvidence::new(
-                sytui_terminal::TransferRoute::Local,
-                evidence,
-            ),
-        );
+        let route = self.graphics_route.evidence(session_generation);
+        let graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
         let static_evidence = evidence;
         let mut graphics = graphics;
         graphics.encoding =
@@ -170,8 +226,12 @@ impl NativeTerminal {
         // Test plans use resize generation one; keep the injected fixture
         // aligned with that explicit geometry witness.
         self.resize_generation = 1;
-        self.trusted_graphics =
-            Some(TrustedGraphicsEvidence { geometry, graphics, resize_generation: 1 });
+        self.trusted_graphics = Some(TrustedGraphicsEvidence {
+            geometry,
+            graphics,
+            resize_generation: 1,
+            host_route_witness: self.host_route_witness.clone(),
+        });
         Ok(())
     }
 
@@ -180,14 +240,15 @@ impl NativeTerminal {
         self.test_graphics = true;
         let generation = sytui_terminal::ProbeGeneration::new(7, "kitty")
             .map_err(|_| BindingError::invalid_input("test graphics generation is invalid"))?;
+        let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
-                session.reconnect_probes(generation, 0).map_err(|error| {
+                session.reconnect_probes(generation, at_ms).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }
             NativeTerminalBackend::Injected { session, .. } => {
-                session.reconnect_probes(generation, 0).map_err(|error| {
+                session.reconnect_probes(generation, at_ms).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }
@@ -206,6 +267,7 @@ impl NativeTerminal {
             u32::from(size.rows).saturating_mul(16),
         ));
         let _ = geometry.reconcile_with_size(size);
+        self.graphics_route = NativeGraphicsRoute::Direct;
         let evidence = sytui_terminal::CapabilityEvidenceRecord::new(
             sytui_terminal::CapabilityEvidence::Supported,
             sytui_terminal::CapabilityEvidenceSource::ProbeReply,
@@ -213,27 +275,23 @@ impl NativeTerminal {
             generation.session(),
             1,
         );
-        let graphics = KittyGraphicsCapabilities::supported(
-            generation.clone(),
-            sytui_terminal::TransferRouteEvidence::new(
-                sytui_terminal::TransferRoute::Local,
-                evidence,
-            ),
-        );
+        let route = self.graphics_route.evidence(generation.session());
+        let graphics = KittyGraphicsCapabilities::supported(generation.clone(), route);
         let static_evidence = evidence;
         let mut graphics = graphics;
         graphics.static_profile = KittyStaticFeature::ALL.into_iter().fold(
             sytui_terminal::KittyStaticProfile::unknown(generation.clone()),
             |profile, feature| profile.with_evidence(feature, static_evidence),
         );
+        let at_ms = self.runtime_kitty_clock.now_ms();
         match &mut self.backend {
             NativeTerminalBackend::Physical { session, .. } => {
-                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }
             NativeTerminalBackend::Injected { session, .. } => {
-                session.reconnect_probes(generation.clone(), 0).map_err(|error| {
+                session.reconnect_probes(generation.clone(), at_ms).map_err(|error| {
                     BindingError::invalid_state(format!("test graphics generation failed: {error}"))
                 })?;
             }
@@ -249,6 +307,7 @@ impl NativeTerminal {
                 graphics
             },
             resize_generation: self.resize_generation,
+            host_route_witness: self.host_route_witness.clone(),
         });
         Ok(())
     }

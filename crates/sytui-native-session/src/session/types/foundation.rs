@@ -1,5 +1,35 @@
 use super::super::*;
 
+/// Host-selected route identity bound to one native graphics proof.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeHostRouteWitness {
+    /// Host-selected route name.
+    pub route: String,
+    /// Host-owned generation for the selected route.
+    pub route_generation: String,
+    /// Host-owned epoch for the selected route binding.
+    pub epoch: String,
+}
+
+/// Positive Kitty media and compositing proof tied to an exact host witness.
+/// Absence means unknown; native code currently has no correlated negative
+/// proof to publish through this surface.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct NativeVectorGraphicsEvidence {
+    /// Exact route name supplied by the host witness.
+    pub route: String,
+    /// Exact host route generation supplied by the host witness.
+    pub route_generation: String,
+    /// Exact host epoch supplied by the host witness.
+    pub epoch: String,
+    /// Rust probe session generation that produced the positive proof.
+    pub native_session_generation: String,
+    /// Rust probe route generation that produced the positive proof.
+    pub native_route_generation: String,
+    /// Native terminal resize generation that produced the positive proof.
+    pub resize_generation: String,
+}
+
 pub(crate) const WORKER_STARTUP_TIMEOUT: Duration = Duration::from_secs(5);
 pub(crate) const WORKER_SHUTDOWN_TIMEOUT: Duration = Duration::from_millis(100);
 pub(crate) const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
@@ -8,8 +38,8 @@ pub(crate) const COMPLETION_WAIT_TIMEOUT: Duration = Duration::from_secs(5);
     clippy::disallowed_methods,
     reason = "The synchronous compatibility wait needs a real monotonic deadline for Condvar timeouts."
 )]
-pub(crate) fn completion_deadline() -> Instant {
-    Instant::now() + COMPLETION_WAIT_TIMEOUT
+pub(crate) fn completion_deadline(timeout: Duration) -> Instant {
+    Instant::now() + timeout
 }
 
 #[expect(
@@ -37,12 +67,16 @@ pub(crate) fn remaining_shutdown_time(deadline: Instant) -> Duration {
 }
 
 pub(crate) const DEFAULT_EVENT_LIMIT: usize = MAX_PENDING_COMMITS as usize;
+/// Bounds per-record overhead independently of encoded output bytes.
+pub(crate) const MAX_PENDING_OUTPUT_RECORDS: usize = MAX_PENDING_COMMITS as usize;
 /// Maximum resident payload retained by admitted, not-yet-settled work.
 ///
 /// Completed commit payloads use the terminal output budget separately. Keep
 /// pending work on the same bounded native-memory scale without changing the
 /// protocol's count limits.
 pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
+/// Maximum owned text retained by one native authority snapshot.
+pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 // A standard-library BTree node is allocated in partially filled chunks. A
 // per-entry floor keeps sparse maps conservative instead of charging only the
 // key/value pair and a few pointers.
@@ -53,6 +87,20 @@ pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;
 pub(crate) const MAX_CAPABILITY_EVIDENCE: usize = 256;
 pub(crate) const MAX_CAPABILITY_FIELD_BYTES: usize = 128;
 pub(crate) const MAX_PROFILE_NAME_BYTES: usize = 128;
+
+pub(crate) fn ensure_native_mouse_mode_platform_supported() -> BindingResult<()> {
+    #[cfg(any(target_os = "macos", target_os = "linux"))]
+    {
+        Ok(())
+    }
+    #[cfg(not(any(target_os = "macos", target_os = "linux")))]
+    {
+        Err(BindingError::unsupported(
+            "native mouse mode leases require a supported physical macOS or Linux terminal",
+        ))
+    }
+}
+
 #[cfg(test)]
 pub(crate) static PHYSICAL_TERMINAL_TEST_LOCK: Mutex<()> = Mutex::new(());
 
@@ -68,6 +116,8 @@ pub(crate) enum WorkerOperationKind {
     Commit,
     Input,
     Resize,
+    HostRouteBinding,
+    MouseModeLease,
 }
 
 #[cfg(test)]
@@ -147,6 +197,21 @@ impl Default for DisposalGate {
 }
 
 impl DisposalGate {
+    /// Hold the admission gate while a synchronous operation mutates session-owned state.
+    ///
+    /// The guard serializes the operation with the transition from `Open` to `Closing`.
+    #[cfg(feature = "napi")]
+    pub(crate) fn lock_open(&self) -> BindingResult<std::sync::MutexGuard<'_, DisposalState>> {
+        let state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session disposal lock is poisoned"))?;
+        if !matches!(state.phase, DisposalPhase::Open) {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        Ok(state)
+    }
+
     pub(crate) fn run<F>(&self, cleanup: F) -> BindingResult<()>
     where
         F: FnOnce() -> BindingResult<()>,

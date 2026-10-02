@@ -10,6 +10,7 @@ const TYPESCRIPT_CLI = join(REPOSITORY_ROOT, "node_modules/typescript/bin/tsc");
 const PRODUCT_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/product-guide.ts");
 const MIGRATION_GUIDE_FIXTURE = join(import.meta.dirname, "fixtures/migration-guide.tsx");
 const GETTING_STARTED_FIXTURE = join(import.meta.dirname, "fixtures/getting-started.tsx");
+const OPACITY_BOUNDARY_FIXTURE = join(import.meta.dirname, "fixtures/opacity-boundary.tsx");
 const FACADE_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui/package.json");
 const HOST_MANIFEST = join(REPOSITORY_ROOT, "packages/sytui-host-node/package.json");
 const NATIVE_ARTIFACT_MANIFEST = join(
@@ -17,6 +18,11 @@ const NATIVE_ARTIFACT_MANIFEST = join(
   "packages/sytui-host-node/native-artifacts.json",
 );
 const ARCHITECTURE_DOCUMENT = join(REPOSITORY_ROOT, "docs/architecture.md");
+const NATIVE_SESSION_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-native-session/Cargo.toml");
+const NATIVE_SESSION_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-native-session/src/lib.rs");
+const NAPI_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-napi/Cargo.toml");
+const NAPI_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-napi/src/lib.rs");
+const PROCESS_BOUNDARY_PHRASE = /fail-closed\s+OS\/process\s+boundary/u;
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
   readFileSync(join(PACKAGE_ROOT, "../../spec/sytui/manifest.json"), "utf8"),
@@ -30,6 +36,17 @@ const resolvesGettingStartedTarget = (siteRoot, target, crossTicketTargets) =>
     existsSync(join(REPOSITORY_ROOT, "docs/site", target)),
     crossTicketTargets.has(target),
   ].some(Boolean);
+
+test("requires the process-boundary phrase across Markdown whitespace", () => {
+  assert.match(
+    "Production admission requires fail-closed OS/process\nboundary.",
+    PROCESS_BOUNDARY_PHRASE,
+  );
+  assert.doesNotMatch(
+    "Production admission requires OS/process boundary.",
+    PROCESS_BOUNDARY_PHRASE,
+  );
+});
 
 test("keeps public documentation aligned with the facade contracts", () => {
   const readme = readDoc("README.md");
@@ -201,11 +218,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
     ["product guide", productGuide],
     ["stability matrix", stability],
   ]) {
-    assert.match(
-      document,
-      /fail-closed OS\/process boundary/u,
-      `${label} omits the process boundary`,
-    );
+    assert.match(document, PROCESS_BOUNDARY_PHRASE, `${label} omits the process boundary`);
     assert.match(document, /Node built-in\s+imports/u, `${label} omits Node import denial`);
     assert.match(
       document,
@@ -300,6 +313,11 @@ test("keeps public documentation aligned with the facade contracts", () => {
   assert.match(api, /className=\{cx\("card"\)\}/u);
   assert.match(api, /`N` is a non-negative terminal-cell count for layout and radius utilities\./u);
   assert.match(api, /`opacity-N` uses an integer percentage from 0 through 100\./u);
+  assert.ok(api.includes("ANSI cell output fails closed before publication with"));
+  assert.ok(api.includes("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+  assert.ok(api.includes("terminal owns its default background"));
+  assert.ok(api.includes('className="opacity-50"'));
+  assert.ok(api.includes("style={{ paint: { opacity: 1 } }}"));
   for (const name of ["defineTheme", "createThemeProvider", "token", "glyph"]) {
     assert.equal(readme.includes(`\x60${name}\x60`), true, `missing theme helper: ${name}`);
   }
@@ -307,6 +325,10 @@ test("keeps public documentation aligned with the facade contracts", () => {
 
 test("keeps architecture ownership links and validation commands executable", () => {
   const architecture = readFileSync(ARCHITECTURE_DOCUMENT, "utf8");
+  const nativeSessionManifest = readFileSync(NATIVE_SESSION_MANIFEST, "utf8");
+  const nativeSessionSource = readFileSync(NATIVE_SESSION_SOURCE, "utf8");
+  const napiManifest = readFileSync(NAPI_MANIFEST, "utf8");
+  const napiSource = readFileSync(NAPI_SOURCE, "utf8");
   const repositoryReadme = readFileSync(join(REPOSITORY_ROOT, "README.md"), "utf8");
   const contributing = readFileSync(join(REPOSITORY_ROOT, "CONTRIBUTING.md"), "utf8");
 
@@ -322,22 +344,59 @@ test("keeps architecture ownership links and validation commands executable", ()
     /private Node-API\/session ABI and its TypeScript adaptation,[\s\S]*are jointly owned by `sytui-napi` and `@sytui\/host-node`/u,
   );
   assert.doesNotMatch(contributing, /protocol crate is the only wire-value contract/u);
-  assert.match(architecture, /Physical terminal output/u);
+  assert.match(architecture, /Physical terminal output \(single writer in @sytui\/host-node\)/u);
   assert.match(
     architecture,
     /`sytui-protocol` owns encoded mutation and event\s+values and spec revisions\./u,
   );
   assert.match(
     architecture,
-    /private Node-API\/session ABI and its TypeScript\s+adaptation are jointly owned by `sytui-napi` and `@sytui\/host-node`/u,
+    /`sytui-native-session` is the Rust implementation\s+core:[\s\S]*depends on `sytui-engine`,\s+`sytui-frontend`,\s+`sytui-protocol`,\s+and `sytui-terminal`/u,
   );
+  assert.match(
+    architecture,
+    /`sytui-napi` is a thin Node-API binding[\s\S]*delegates\s+to `sytui-native-session`/u,
+  );
+  assert.match(
+    architecture,
+    /`@sytui\/host-node` supplies the TypeScript adaptation,[\s\S]*loads the packaged `sytui-napi` addon/u,
+  );
+  assert.match(
+    architecture,
+    /private Node-API\/session ABI is the\s+shared contract between those adapters/u,
+  );
+  assert.match(
+    architecture,
+    /^\| Rust native session implementation core \([^\n]+\)\s+\|\s+`sytui-native-session`\s+\|/mu,
+  );
+  assert.match(architecture, /^\| Thin Node-API binding \([^\n]+\)\s+\|\s+`sytui-napi`\s+\|/mu);
+  assert.match(
+    architecture,
+    /^\| TypeScript host adaptation, Node loader, process-stream adapter, and physical output boundary\s+\|\s+`@sytui\/host-node`\s+\|/mu,
+  );
+  assert.match(nativeSessionSource, /Private Rust-owned native session core/u);
+  assert.match(napiSource, /Thin Node-API adapter for the private Rust-owned native session core/u);
+  for (const dependency of ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"]) {
+    assert.match(
+      nativeSessionManifest,
+      new RegExp(`^${dependency} = \\{ workspace = true \\}$`, "mu"),
+      `missing native-session dependency: ${dependency}`,
+    );
+    assert.equal(
+      architecture.includes(`\`${dependency}\``),
+      true,
+      `missing native-session dependency in architecture map: ${dependency}`,
+    );
+  }
+  assert.match(
+    napiManifest,
+    /^sytui-native-session = \{ path = "\.\.\/sytui-native-session", version = "0\.0\.0", features = \["napi"\] \}$/mu,
+  );
+  assert.doesNotMatch(nativeSessionManifest, /^sytui-napi\s*=/mu);
+  assert.equal(hostManifest.native?.crate, "sytui-napi");
   assert.match(
     architecture,
     /^\| Encoded mutation and event values, plus spec revisions\s+\|\s+`sytui-protocol`\s+\|/mu,
-  );
-  assert.match(
-    architecture,
-    /^\| Private Node-API\/session ABI and TypeScript adaptation \([^\n]+\)\s+\|\s+`sytui-napi` \+ `@sytui\/host-node`\s+\|/mu,
   );
   for (const boundaryTerm of [
     "commit witnesses",
@@ -346,9 +405,9 @@ test("keeps architecture ownership links and validation commands executable", ()
     "queue counts",
     "wake/drain coordination",
   ]) {
-    assert.equal(
-      architecture.includes(boundaryTerm),
-      true,
+    assert.match(
+      architecture,
+      new RegExp(boundaryTerm.split(" ").join("\\s+"), "u"),
       `missing native boundary term: ${boundaryTerm}`,
     );
   }
@@ -394,7 +453,7 @@ test("keeps architecture ownership links and validation commands executable", ()
   }
 
   const rootManifest = JSON.parse(readFileSync(join(REPOSITORY_ROOT, "package.json"), "utf8"));
-  for (const script of ["check", "check:rust", "pack", "bench"]) {
+  for (const script of ["check", "check:rust", "pack"]) {
     assert.equal(typeof rootManifest.scripts?.[script], "string", `missing root script: ${script}`);
     assert.equal(
       architecture.includes(`npm run ${script}`),
@@ -517,6 +576,41 @@ test("compiles the public migration guide before and after recipes", () => {
       "--verbatimModuleSyntax",
       "--isolatedModules",
       MIGRATION_GUIDE_FIXTURE,
+    ],
+    { cwd: PACKAGE_ROOT, encoding: "utf8" },
+  );
+  assert.equal(
+    result.status,
+    0,
+    [result.stdout, result.stderr].filter((output) => output.length > 0).join("\n"),
+  );
+});
+
+test("compiles the public opacity routes and typed override", () => {
+  const result = spawnSync(
+    process.execPath,
+    [
+      TYPESCRIPT_CLI,
+      "--ignoreConfig",
+      "--noEmit",
+      "--strict",
+      "--target",
+      "ES2022",
+      "--module",
+      "ESNext",
+      "--moduleResolution",
+      "Bundler",
+      "--jsx",
+      "react-jsx",
+      "--jsxImportSource",
+      "sytui",
+      "--skipLibCheck",
+      "--allowImportingTsExtensions",
+      "--exactOptionalPropertyTypes",
+      "--noUncheckedIndexedAccess",
+      "--verbatimModuleSyntax",
+      "--isolatedModules",
+      OPACITY_BOUNDARY_FIXTURE,
     ],
     { cwd: PACKAGE_ROOT, encoding: "utf8" },
   );

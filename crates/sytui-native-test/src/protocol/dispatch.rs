@@ -1,18 +1,18 @@
 use super::{
     BTreeSet, BuildIdentity, CapturedState, CommitAck, MAX_BATCH_BYTES, MAX_DRAIN, MAX_MASK_BYTES,
-    MAX_MASK_DEPTH, MAX_MASKS, MAX_REQUESTS, NativeAppliedCommit, NativeSession, ReadinessProbe,
-    Request, RequestError, Server, TargetKey, Value, append_output, applied_json, authority_json,
-    bounded_response, canonical_request_number, capture, capture_pointer, check_dimensions,
-    commit_ack_json, compact_event_json, decode_bytes, diagnostics_json, drain_events_into_capture,
-    drain_input_into_capture, drain_limit, encode_base64, enforce_frame_bounds,
-    enforce_geometry_bounds, event_json, event_witnesses, event_witnesses_match, feed_ack_json,
-    hit_receipt_json, json, map_binding, observation_json, optional_bool_alias, output_chunk_json,
-    parse_context, parse_hit_test_mask, parse_hit_test_release_request, parse_request,
-    parse_target, preflight_capture_update, preflight_feed_ack, preflight_response,
-    projected_readiness_receipt, readiness_receipt, readiness_receipt_json, rect_json,
-    require_current_scope, same_output_chunk, same_target, string_field, target_json, trim_line,
-    u32_field, u32_field_or, validate_operation_scope, validate_request_scope,
-    worker_completion_json,
+    MAX_MASK_DEPTH, MAX_MASKS, MAX_REQUESTS, NativeAppliedCommit, NativeEvent, NativeSession,
+    ReadinessProbe, Request, RequestError, Server, TargetKey, Value, append_output, applied_json,
+    authority_json, bounded_response, canonical_request_number, capture, capture_pointer,
+    check_dimensions, commit_ack_json, compact_event_json, decode_bytes, diagnostics_json,
+    drain_events_into_capture, drain_input_into_capture, drain_limit, encode_base64,
+    enforce_frame_bounds, enforce_geometry_bounds, event_json, event_witnesses,
+    event_witnesses_match, feed_ack_json, hit_receipt_json, json, map_binding, observation_json,
+    optional_bool_alias, output_chunk_json, parse_context, parse_hit_test_mask,
+    parse_hit_test_release_request, parse_request, parse_target, preflight_capture_update,
+    preflight_feed_ack, preflight_response, projected_readiness_receipt, push_bounded_value,
+    readiness_receipt, readiness_receipt_json, rect_json, require_current_scope, same_output_chunk,
+    same_target, string_field, target_json, trim_line, u32_field, u32_field_or,
+    validate_operation_scope, validate_request_scope, worker_completion_json,
 };
 
 pub(crate) fn handle_line(server: &mut Server, line: &[u8]) -> Value {
@@ -249,7 +249,25 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
     if server.readiness_ack.is_some() {
         return Err(RequestError::state("readiness acknowledgement is in progress"));
     }
-    let session = server.session_ref()?;
+    let session = server
+        .session
+        .as_ref()
+        .ok_or_else(|| RequestError::state("operation requires an active session"))?;
+    for (primary, alias) in
+        [("awaitCompletion", "await_completion"), ("compactEvidence", "compact_evidence")]
+    {
+        if request.value.contains_key(primary) && request.value.contains_key(alias) {
+            return Err(RequestError::invalid(format!("{primary} aliases are mutually exclusive")));
+        }
+    }
+    let await_completion =
+        optional_bool_alias(&request.value, "awaitCompletion", "await_completion")?
+            .unwrap_or(false);
+    let compact = optional_bool_alias(&request.value, "compactEvidence", "compact_evidence")?
+        .unwrap_or(false);
+    if compact && !await_completion {
+        return Err(RequestError::invalid("compactEvidence requires awaitCompletion"));
+    }
     let bytes = decode_bytes(
         request
             .value
@@ -258,6 +276,13 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
             .ok_or_else(|| RequestError::invalid("commit bytes are missing"))?,
         MAX_BATCH_BYTES as usize,
     )?;
+    let context = request.value.get("context").map(parse_context).transpose()?;
+    let maximum = json!({ "accepted": false, "transaction": u64::MAX.to_string(), "queued": false, "woke": false });
+    preflight_response(&request.id, &maximum)?;
+
+    if await_completion {
+        server.readiness_probe.enable(session)?;
+    }
     let readiness_enabled = server.readiness_probe.enabled();
     server.readiness_probe.preflight_admit()?;
     let ready_baseline = if readiness_enabled {
@@ -266,10 +291,8 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
         None
     };
     let submitted_at_micros = readiness_enabled.then(|| server.readiness_probe.now_micros());
-    let maximum = json!({ "accepted": false, "transaction": u64::MAX.to_string(), "queued": false, "woke": false });
-    preflight_response(&request.id, &maximum)?;
-    let acknowledgement = if let Some(context) = request.value.get("context") {
-        session.commit_with_context_handle(&bytes, parse_context(context)?).map_err(map_binding)?
+    let acknowledgement = if let Some(context) = context {
+        session.commit_with_context_handle(&bytes, context).map_err(map_binding)?
     } else {
         session.commit_handle(&bytes).map_err(map_binding)?
     };
@@ -280,18 +303,11 @@ pub(crate) fn commit(server: &mut Server, request: &Request) -> Result<Value, Re
             submitted_at_micros.unwrap_or(0),
         );
     }
-    let await_completion =
-        optional_bool_alias(&request.value, "awaitCompletion", "await_completion")?
-            .unwrap_or(false);
     if await_completion {
-        let compact = optional_bool_alias(&request.value, "compactEvidence", "compact_evidence")?
-            .unwrap_or(false);
         return await_commit_completion(server, &request.id, &acknowledgement, compact);
     }
     Ok(commit_ack_json(&acknowledgement))
 }
-
-const MAX_COMMIT_COMPLETION_ATTEMPTS: usize = 1_000;
 
 pub(crate) fn await_commit_completion(
     server: &mut Server,
@@ -302,92 +318,121 @@ pub(crate) fn await_commit_completion(
     if !acknowledgement.accepted {
         return Err(RequestError::state("completion evidence requires an accepted commit"));
     }
-    for _ in 0..MAX_COMMIT_COMPLETION_ATTEMPTS {
-        let session = server
-            .session
-            .as_ref()
-            .ok_or_else(|| RequestError::state("operation requires an active session"))?;
-        let ready_events = session.pending_ready_events_handle().map_err(map_binding)?;
-        server.readiness_probe.enable(session)?;
-        server.readiness_probe.observe_ready(session, ready_events)?;
-        let preview =
-            server.session_ref()?.preview_events_handle(MAX_DRAIN).map_err(map_binding)?;
-        let Some(event) =
-            preview.iter().find(|event| event.transaction == acknowledgement.transaction)
-        else {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            continue;
-        };
-        let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
-        let preview_witnesses = event_witnesses(&preview);
-        let publication_micros =
-            ReadinessProbe::publication_timestamps(server.session_ref()?, &preview)?;
-        let worker_completions =
-            ReadinessProbe::completion_receipts(server.session_ref()?, &preview)?;
-        if !worker_completions
-            .iter()
-            .any(|(transaction, _)| transaction == &acknowledgement.transaction)
-        {
-            std::thread::sleep(std::time::Duration::from_millis(1));
-            continue;
-        }
-        let count = u32::try_from(preview.len())
-            .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
-        let receipt = server
-            .readiness_probe
-            .receipts
-            .iter()
-            .find(|receipt| receipt.transaction == acknowledgement.transaction)
-            .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
-        let Some(worker) = receipt.worker_completion.as_ref() else {
-            return Err(RequestError::state(
-                "completion evidence worker phases were not published",
-            ));
-        };
-        let output_preview =
-            preview_output_metadata(server.session_ref()?, &acknowledgement.transaction)?;
-        let projected_receipt = projected_readiness_receipt(receipt, preview.len());
-        let result = json!({
-            "acknowledgement": commit_ack_json(acknowledgement),
-            "event": event_value,
-            "readiness": readiness_receipt_json(&projected_receipt),
-            "workerPhases": worker_completion_json(worker),
-            "output": output_preview.as_ref().map(output_metadata_json).unwrap_or(Value::Null),
-        });
-        preflight_response(response_id, &result)?;
-        let events = server.session_ref()?.drain_events_handle(count).map_err(map_binding)?;
-        if !event_witnesses_match(&events, &preview_witnesses) {
-            return Err(RequestError::internal(
-                "event queue changed between completion preview and destructive drain",
-            ));
-        }
-        let output =
-            drain_output_metadata(server, &acknowledgement.transaction, output_preview.as_ref())?;
-        if output != output_preview {
-            return Err(RequestError::internal(
-                "completion output changed between preview and destructive drain",
-            ));
-        }
-        server.readiness_probe.record_drain(
-            &events,
-            preview.len(),
-            &publication_micros,
-            &worker_completions,
-        );
-        let actual_receipt = server
-            .readiness_probe
-            .receipts
-            .iter()
-            .find(|candidate| candidate.transaction == acknowledgement.transaction)
-            .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
-        if readiness_receipt_json(actual_receipt) != readiness_receipt_json(&projected_receipt) {
-            return Err(RequestError::internal(
-                "completion readiness receipt changed during destructive drain",
-            ));
-        }
-        return Ok(result);
+    let session = server
+        .session
+        .as_ref()
+        .ok_or_else(|| RequestError::state("operation requires an active session"))?;
+    if !session
+        .wait_for_commit_with_timeout_handle(
+            &acknowledgement.transaction,
+            std::time::Duration::from_secs(1),
+        )
+        .map_err(map_binding)?
+    {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
     }
-    Err(RequestError::state("native session did not publish bounded completion evidence"))
+    let ready_events = session.pending_ready_events_handle().map_err(map_binding)?;
+    server.readiness_probe.observe_ready(session, ready_events)?;
+    let preview = session.preview_events_handle(MAX_DRAIN).map_err(map_binding)?;
+    let (preceding_events, event_value) =
+        completion_event_values(&preview, &acknowledgement.transaction, compact)?;
+    let preview_witnesses = event_witnesses(&preview);
+    let publication_micros = ReadinessProbe::publication_timestamps(session, &preview)?;
+    let worker_completions = ReadinessProbe::completion_receipts(session, &preview)?;
+    if !worker_completions
+        .iter()
+        .any(|(transaction, _)| transaction == &acknowledgement.transaction)
+    {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
+    }
+    let count = u32::try_from(preview.len())
+        .map_err(|_| RequestError::internal("event preview count exceeds uint32"))?;
+    let receipt = server
+        .readiness_probe
+        .receipts
+        .iter()
+        .find(|receipt| receipt.transaction == acknowledgement.transaction)
+        .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
+    let Some(worker) = receipt.worker_completion.as_ref() else {
+        return Err(RequestError::state("completion evidence worker phases were not published"));
+    };
+    let output_preview = preview_output_metadata(session, &acknowledgement.transaction)?;
+    let projected_receipt = projected_readiness_receipt(receipt, preview.len());
+    let result = json!({
+        "acknowledgement": commit_ack_json(acknowledgement),
+        "precedingEvents": preceding_events,
+        "event": event_value,
+        "readiness": readiness_receipt_json(&projected_receipt),
+        "workerPhases": worker_completion_json(worker),
+        "output": output_preview.as_ref().map_or(Value::Null, output_metadata_json),
+    });
+    preflight_response(response_id, &result)?;
+    let events = session.drain_events_handle(count).map_err(map_binding)?;
+    if !event_witnesses_match(&events, &preview_witnesses) {
+        return Err(RequestError::internal(
+            "event queue changed between completion preview and destructive drain",
+        ));
+    }
+    let output =
+        drain_output_metadata(server, &acknowledgement.transaction, output_preview.as_ref())?;
+    if output != output_preview {
+        return Err(RequestError::internal(
+            "completion output changed between preview and destructive drain",
+        ));
+    }
+    server.readiness_probe.record_drain(
+        &events,
+        preview.len(),
+        &publication_micros,
+        &worker_completions,
+    );
+    let actual_receipt = server
+        .readiness_probe
+        .receipts
+        .iter()
+        .find(|candidate| candidate.transaction == acknowledgement.transaction)
+        .ok_or_else(|| RequestError::internal("completion evidence receipt disappeared"))?;
+    if readiness_receipt_json(actual_receipt) != readiness_receipt_json(&projected_receipt) {
+        return Err(RequestError::internal(
+            "completion readiness receipt changed during destructive drain",
+        ));
+    }
+    Ok(result)
+}
+
+fn completion_event_values(
+    preview: &[NativeEvent],
+    transaction: &str,
+    compact: bool,
+) -> Result<(Vec<Value>, Value), RequestError> {
+    let Some(event_index) = preview.iter().position(|event| event.transaction == transaction)
+    else {
+        return Err(RequestError::state(
+            "native session did not publish bounded completion evidence",
+        ));
+    };
+    if event_index + 1 != preview.len() {
+        return Err(RequestError::state(
+            "completion event queue contains events after the awaited commit",
+        ));
+    }
+    let event = &preview[event_index];
+    let event_value = if compact { compact_event_json(event)? } else { event_json(event)? };
+    let mut preceding_events = Vec::with_capacity(event_index);
+    let mut preceding_event_bytes = 2;
+    for preceding_event in &preview[..event_index] {
+        let value = if compact {
+            compact_event_json(preceding_event)?
+        } else {
+            event_json(preceding_event)?
+        };
+        push_bounded_value(&mut preceding_events, value, &mut preceding_event_bytes)?;
+    }
+    Ok((preceding_events, event_value))
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

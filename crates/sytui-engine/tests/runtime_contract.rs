@@ -175,4 +175,24 @@ fn max_viewport_noop_commits_retain_only_bounded_completion_metadata() {
     let error = runtime.submit_batch(session, &commit_only(257)).expect_err("event queue bound");
     assert_eq!(error.kind(), RuntimeErrorKind::QueueFull);
     assert_eq!(runtime.pending_events(session).expect("events"), usize::from(MAX_PENDING_COMMITS));
+    assert_eq!(
+        runtime.last_transaction(session).expect("runtime transaction").map(TransactionId::get),
+        Some(u64::from(MAX_PENDING_COMMITS))
+    );
+    assert_eq!(
+        runtime.engine(session).expect("engine").last_transaction().map(TransactionId::get),
+        Some(u64::from(MAX_PENDING_COMMITS))
+    );
+    let first_event = runtime
+        .drain_events(session, 1)
+        .expect("first event")
+        .into_iter()
+        .next()
+        .expect("first event record");
+    assert_eq!(first_event.transaction().get(), 1);
+    assert_eq!(first_event.frame().revision(), 0);
+    assert_eq!(first_event.frame().columns(), u16::MAX);
+    assert_eq!(first_event.frame().rows(), u16::MAX);
+    assert_eq!(first_event.frame().output_bytes(), 0);
+    assert!(first_event.frame().is_noop());
 }

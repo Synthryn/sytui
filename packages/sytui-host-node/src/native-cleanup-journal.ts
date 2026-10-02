@@ -1,4 +1,4 @@
-import { NativeLoaderError } from "./native.ts";
+import { NativeLoaderError } from "./native-loader-error.ts";
 import type {
   NativeCleanupJournalHandle,
   NativeCleanupJournalOutcome,
@@ -9,6 +9,7 @@ import type {
 const OUTCOMES = new Set<string>([
   "disposed",
   "retained",
+  "preserved",
   "busy",
   "budget",
   "unknown",
@@ -87,6 +88,8 @@ export function loadedNativeCleanupJournal(
     const reserve = method(value, "reserve");
     const commit = method(value, "commit");
     const finalize = method(value, "finalize");
+    const preserve = method(value, "preserve");
+    const attestPreserved = method(value, "attestPreserved");
     const close = method(value, "close");
     if (
       !isOutcome(outcome) ||
@@ -95,6 +98,8 @@ export function loadedNativeCleanupJournal(
       reserve === null ||
       commit === null ||
       finalize === null ||
+      preserve === null ||
+      attestPreserved === null ||
       close === null
     ) {
       throw invalidArtifact(artifactPath, "the artifact returned an invalid cleanup journal");
@@ -133,6 +138,26 @@ export function loadedNativeCleanupJournal(
         requireOpen();
         return result(
           Reflect.apply(finalize, value, [
+            identity(device, artifactPath),
+            identity(inode, artifactPath),
+          ]),
+          artifactPath,
+        );
+      },
+      preserve: (device: bigint, inode: bigint): NativeCleanupJournalResult => {
+        requireOpen();
+        return result(
+          Reflect.apply(preserve, value, [
+            identity(device, artifactPath),
+            identity(inode, artifactPath),
+          ]),
+          artifactPath,
+        );
+      },
+      attestPreserved: (device: bigint, inode: bigint): NativeCleanupJournalResult => {
+        requireOpen();
+        return result(
+          Reflect.apply(attestPreserved, value, [
             identity(device, artifactPath),
             identity(inode, artifactPath),
           ]),

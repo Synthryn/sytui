@@ -100,7 +100,12 @@ function requirePrivateRuntimeCleanupProgress(
   outcome: NativeCleanupJournalOutcome,
   allowRetained: boolean,
 ): void {
-  if (outcome === "disposed" || (allowRetained && outcome === "retained")) return;
+  if (
+    outcome === "disposed" ||
+    outcome === "preserved" ||
+    (allowRetained && outcome === "retained")
+  )
+    return;
   const code = `SYTUI_PRIVATE_RUNTIME_CLEANUP_${outcome.toUpperCase()}`;
   if (outcome === "unsupported")
     throw new Error(`${code}: private runtime cleanup requires macOS or Linux`);

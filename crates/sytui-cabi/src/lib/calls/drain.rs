@@ -81,8 +81,11 @@ pub unsafe extern "C" fn sytui_session_drain_events(
 /// Release one event drain allocation and clear its descriptor.
 ///
 /// # Safety
-/// `drain` must point to writable storage for a descriptor previously written
-/// by this crate, and its event pointer must not have been released already.
+/// `drain` must point to writable, initialized descriptor storage. If its
+/// event pointer is non-null and its length is nonzero, both must be unchanged
+/// from a descriptor returned by this crate, and its allocation must not have
+/// been released already. A null/nonzero or non-null/zero pair is rejected
+/// without accessing the event allocation or modifying the descriptor.
 /// `error`, when non-null, must point to writable storage for one
 /// [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
@@ -97,10 +100,10 @@ pub unsafe extern "C" fn sytui_event_drain_release(
         // SAFETY: The contract requires this initialized descriptor to remain writable.
         let drain = unsafe { output_slot(drain)?.assume_init_mut() };
         let pointer = drain.events;
-        let length = checked_usize(u64::from(drain.len))?;
-        if pointer.is_null() != (length == 0) {
+        if pointer.is_null() != (drain.len == 0) {
             return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
         }
+        let length = checked_usize(u64::from(drain.len))?;
         drain.events = ptr::null_mut();
         drain.len = 0;
         if pointer.is_null() {
@@ -165,8 +168,11 @@ pub unsafe extern "C" fn sytui_session_drain_output(
 /// Release one output allocation and clear its descriptor.
 ///
 /// # Safety
-/// `output` must point to writable storage for a descriptor previously written
-/// by this crate, and its byte pointer must not have been released already.
+/// `output` must point to writable, initialized descriptor storage. If its
+/// byte pointer is non-null and its length is nonzero, both must be unchanged
+/// from a descriptor returned by this crate, and its allocation must not have
+/// been released already. A null/nonzero or non-null/zero pair is rejected
+/// without accessing the byte allocation or modifying the descriptor.
 /// `error`, when non-null, must point to writable storage for one
 /// [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
@@ -181,6 +187,9 @@ pub unsafe extern "C" fn sytui_output_release(
         // SAFETY: The contract requires this initialized descriptor to remain writable.
         let output = unsafe { output_slot(output)?.assume_init_mut() };
         let pointer = output.bytes;
+        if pointer.is_null() != (output.len == 0) {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+        }
         let length = checked_usize(output.len)?;
         output.bytes = ptr::null_mut();
         output.len = 0;
@@ -202,9 +211,12 @@ pub unsafe extern "C" fn sytui_output_release(
 /// Release one snapshot allocation and clear its descriptor.
 ///
 /// # Safety
-/// `snapshot` must point to writable storage for a descriptor previously
-/// written by this crate, and its byte pointer must not have been released
-/// already. `error`, when non-null, must point to writable storage for one
+/// `snapshot` must point to writable, initialized descriptor storage. If its
+/// byte pointer is non-null and its length is nonzero, both must be unchanged
+/// from a descriptor returned by this crate, and its allocation must not have
+/// been released already. A null/nonzero or non-null/zero pair is rejected
+/// without accessing the byte allocation or modifying the descriptor.
+/// `error`, when non-null, must point to writable storage for one
 /// [`SytuiError`]. Both pointers must remain valid for this call.
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn sytui_snapshot_release(
@@ -218,13 +230,13 @@ pub unsafe extern "C" fn sytui_snapshot_release(
         // SAFETY: The contract requires this initialized descriptor to remain writable.
         let snapshot = unsafe { output_slot(snapshot)?.assume_init_mut() };
         let pointer = snapshot.bytes;
+        if pointer.is_null() != (snapshot.len == 0) {
+            return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
+        }
         let length = checked_usize(snapshot.len)?;
         snapshot.bytes = ptr::null_mut();
         snapshot.len = 0;
         if pointer.is_null() {
-            if length != 0 {
-                return Err(Failure::new(SYTUI_STATUS_INVALID_ARGUMENT));
-            }
             return Ok(());
         }
         // SAFETY: The descriptor is produced by sytui_session_snapshot or

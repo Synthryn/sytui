@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-ThemePicker component.
+Browse available themes and apply one to the current interface.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `content`
 
 ## Aliases
@@ -15,9 +15,19 @@ ThemePicker component.
 
 ## Props
 
-- `themes`
-- `selectedId`
-- `columns`
+| Prop              | Type                           | Required | Default          |
+| ----------------- | ------------------------------ | -------- | ---------------- |
+| `themes`          | `readonly ThemePickerOption[]` | Yes      | `Not documented` |
+| `selectedId`      | `string`                       | No       | `Not documented` |
+| `label`           | `string`                       | No       | `"themes"`       |
+| `columns`         | `number`                       | No       | `Not documented` |
+| `maxItems`        | `number`                       | No       | `Not documented` |
+| `selectCommandId` | `string`                       | No       | `"theme.select"` |
+| `showPreview`     | `boolean`                      | No       | `true`           |
+| `environment`     | `StyleEnvironment`             | No       | `Not documented` |
+| `reducedMotion`   | `boolean`                      | No       | `Not documented` |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -54,11 +64,5 @@ ThemePicker component.
 ### ThemePicker
 
 ```tsx
-<ThemePicker />
-```
-
-Props:
-
-```json
-{}
+<ThemePicker themes={[]} columns={80} />
 ```

@@ -417,13 +417,14 @@ impl StyleIR {
                         .unwrap_or(self.layout.height),
                 )?),
                 "gap" => PropertyValue::Integer(i64::from(self.layout.gap)),
-                "padding" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
-                "padding-top" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
+                "padding" | "padding-top" | "padding-block" => {
+                    PropertyValue::Integer(i64::from(self.layout.padding.top))
+                }
                 "padding-right" => PropertyValue::Integer(i64::from(self.layout.padding.right)),
                 "padding-bottom" => PropertyValue::Integer(i64::from(self.layout.padding.bottom)),
-                "padding-left" => PropertyValue::Integer(i64::from(self.layout.padding.left)),
-                "padding-inline" => PropertyValue::Integer(i64::from(self.layout.padding.left)),
-                "padding-block" => PropertyValue::Integer(i64::from(self.layout.padding.top)),
+                "padding-left" | "padding-inline" => {
+                    PropertyValue::Integer(i64::from(self.layout.padding.left))
+                }
                 "justify-content" => {
                     PropertyValue::Text(retained_text(justify_text(self.layout.justify))?)
                 }

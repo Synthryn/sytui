@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-PromptCompletion component.
+Offer matching completions as a user types a prompt.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `agent`
 
 ## Aliases
@@ -15,9 +15,22 @@ PromptCompletion component.
 
 ## Props
 
-- `items`
-- `open`
-- `columns`
+| Prop              | Type                              | Required | Default                      |
+| ----------------- | --------------------------------- | -------- | ---------------------------- |
+| `label`           | `string`                          | No       | `"prompt completions"`       |
+| `items`           | `readonly PromptCompletionItem[]` | No       | `Not documented`             |
+| `controller`      | `PromptCompletionController`      | No       | `Not documented`             |
+| `open`            | `boolean`                         | No       | `Not documented`             |
+| `loading`         | `boolean`                         | No       | `false`                      |
+| `error`           | `string`                          | No       | `Not documented`             |
+| `emptyLabel`      | `string`                          | No       | `"no completions"`           |
+| `selectCommandId` | `string`                          | No       | `"prompt.completion.select"` |
+| `acceptCommandId` | `string`                          | No       | `"prompt.completion.accept"` |
+| `closeCommandId`  | `string`                          | No       | `"prompt.completion.close"`  |
+| `columns`         | `number`                          | No       | `Not documented`             |
+| `maxVisibleItems` | `number`                          | No       | `Not documented`             |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -58,10 +71,4 @@ PromptCompletion component.
 
 ```tsx
 <PromptCompletion />
-```
-
-Props:
-
-```json
-{}
 ```

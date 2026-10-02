@@ -3,6 +3,7 @@ import process from "node:process";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createTerminalModel } from "./terminal-model.mjs";
+import { loadNodePty as loadIsolatedNodePty } from "../../sytui-pty-smoke/test/node-pty-test-helper.mjs";
 
 const PACKAGE_ROOT = fileURLToPath(new URL("../", import.meta.url));
 const CHILD = join(PACKAGE_ROOT, "test", "overlay-pty-child.mjs");
@@ -146,11 +147,7 @@ export async function captureOverlayCase(testCase, nodePty) {
 
 export async function loadNodePty() {
   if (process.platform === "win32") return null;
-  try {
-    return await import("node-pty");
-  } catch {
-    return null;
-  }
+  return loadIsolatedNodePty();
 }
 
 export function canSpawnPty(nodePty) {

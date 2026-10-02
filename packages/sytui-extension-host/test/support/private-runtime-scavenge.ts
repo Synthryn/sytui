@@ -1,7 +1,14 @@
-import { mkdirSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 
-import { partitionForName } from "../src/private-runtime-scavenge-cursor.ts";
+import {
+  PRIVATE_RUNTIME_CURSOR_FILE,
+  PRIVATE_RUNTIME_CURSOR_HEADER,
+  PRIVATE_RUNTIME_CURSOR_PARTITIONS,
+  partitionForName,
+} from "../../src/private-runtime-scavenge-cursor.ts";
+
+export const FREEZE_CLEANUP_CLOCK_SOURCE = "process.hrtime.bigint = () => 1n;";
 
 export function createPartitionedRuntimeDirectories(
   root: string,
@@ -28,6 +35,21 @@ export function createPartitionedRuntimeDirectories(
   return directories;
 }
 
+export function writeScavengerCursorAtPartition(root: string, partition: number): void {
+  if (
+    !Number.isSafeInteger(partition) ||
+    partition < 0 ||
+    partition >= PRIVATE_RUNTIME_CURSOR_PARTITIONS
+  ) {
+    throw new RangeError("scavenger cursor partition is invalid");
+  }
+  writeFileSync(
+    join(root, PRIVATE_RUNTIME_CURSOR_FILE),
+    [PRIVATE_RUNTIME_CURSOR_HEADER, `partition=${String(partition)}`, "start", ""].join("\n"),
+    { mode: 0o600 },
+  );
+}
+
 export async function runScavengerLaunchesUntilEmpty(
   initial: number,
   maximumAttempts: number,
@@ -36,7 +58,8 @@ export async function runScavengerLaunchesUntilEmpty(
   let remaining = initial;
   for (let attempt = 0; attempt < maximumAttempts; attempt += 1) {
     const next = await launch();
-    if (next > remaining) throw new Error(`scavenger probe increased remaining entries: ${next}`);
+    if (next > remaining)
+      throw new Error(`scavenger probe increased remaining entries: ${String(next)}`);
     remaining = next;
     if (remaining === 0) break;
   }

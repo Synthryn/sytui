@@ -4,9 +4,9 @@
 
 [Back to the component catalogue](index.md)
 
-RadioGroup component.
+Present related mutually exclusive choices together with a single current selection.
 
-- **Catalogue revision:** `0.35`
+- **Catalogue revision:** `0.41`
 - **Group:** `forms`
 
 ## Aliases
@@ -15,15 +15,22 @@ RadioGroup component.
 
 ## Props
 
-- `items`
-- `selectedId`
-- `label`
-- `orientation`
-- `columns`
-- `disabled`
-- `loading`
-- `navigation`
-- `partStyles`
+| Prop              | Type                                                                                              | Required | Default                |
+| ----------------- | ------------------------------------------------------------------------------------------------- | -------- | ---------------------- |
+| `label`           | `string`                                                                                          | No       | `"radio group"`        |
+| `items`           | `readonly RadioGroupItem[]`                                                                       | Yes      | `Not documented`       |
+| `selectedId`      | `string &#124; number &#124; bigint`                                                              | No       | `Not documented`       |
+| `orientation`     | `"horizontal" &#124; "vertical"`                                                                  | No       | `"vertical"`           |
+| `columns`         | `number`                                                                                          | No       | `Not documented`       |
+| `emptyLabel`      | `string`                                                                                          | No       | `"no options"`         |
+| `disabled`        | `boolean`                                                                                         | No       | `false`                |
+| `loading`         | `boolean`                                                                                         | No       | `false`                |
+| `error`           | `string`                                                                                          | No       | `Not documented`       |
+| `navigation`      | `boolean`                                                                                         | No       | `true`                 |
+| `selectCommandId` | `string`                                                                                          | No       | `"radio-group.select"` |
+| `partStyles`      | `Readonly<Partial<Record<"group" &#124; "indicator" &#124; "item" &#124; "label", UIPartStyle>>>` | No       | `Not documented`       |
+
+All components also accept the [shared UI props](index.md#shared-ui-props).
 
 ## States
 
@@ -69,11 +76,5 @@ RadioGroup component.
 ### RadioGroup
 
 ```tsx
-<RadioGroup />
-```
-
-Props:
-
-```json
-{}
+<RadioGroup items={[]} />
 ```
