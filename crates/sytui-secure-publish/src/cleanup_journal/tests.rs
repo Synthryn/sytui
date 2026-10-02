@@ -6,13 +6,13 @@
 
 use std::fs::{self, File};
 use std::io::{BufRead, BufReader, Write};
-use std::os::unix::fs::{MetadataExt, PermissionsExt, symlink};
+use std::os::unix::fs::{FileTypeExt, MetadataExt, PermissionsExt, symlink};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 use std::process::{Child, Command, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Mutex, MutexGuard};
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use rustix::process::geteuid;
 use sha2::{Digest, Sha256};
@@ -120,6 +120,158 @@ fn read_marker(reader: &mut impl BufRead, marker: &str) {
         }
     }
     panic!("helper did not emit marker {marker}");
+}
+
+#[derive(Debug, Eq, PartialEq)]
+enum ChildResult {
+    Completed(bool),
+    TimedOut,
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The supervisor deadline bounds only a test child that can block on a FIFO."
+)]
+fn wait_for_fifo_child(child: &mut Child) -> ChildResult {
+    let deadline = Instant::now() + Duration::from_millis(1_500);
+    loop {
+        if let Some(status) = child.try_wait().expect("check journal FIFO child") {
+            return ChildResult::Completed(status.success());
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            return ChildResult::TimedOut;
+        }
+        std::thread::yield_now();
+    }
+}
+
+fn create_fifo(path: &Path) {
+    let status =
+        Command::new("/usr/bin/mkfifo").arg(path).status().expect("create journal FIFO fixture");
+    assert!(status.success(), "mkfifo failed for {path:?}");
+}
+
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A private environment selector keeps FIFO race coverage in its supervised child."
+)]
+fn supervise_validation_test(test_name: &str, fixture_label: &str) -> bool {
+    const CHILD_ENV: &str = "SYTUI_1904_VALIDATION_FIFO_CHILD";
+
+    if std::env::var_os(CHILD_ENV).is_some() {
+        return false;
+    }
+    let mut child = Command::new(std::env::current_exe().expect("current test executable"))
+        .args(["--exact", test_name, "--nocapture"])
+        .env(CHILD_ENV, "1")
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn validation FIFO child");
+    let child_id = child.id();
+    let result = wait_for_fifo_child(&mut child);
+    let fixture =
+        std::env::temp_dir().join(format!("sytui-cleanup-journal-{fixture_label}-{child_id}-0"));
+    let _ = fs::remove_dir_all(fixture);
+    assert_eq!(result, ChildResult::Completed(true));
+    true
+}
+
+fn replace_file_with_fifo(path: &Path, saved: &Path) {
+    fs::rename(path, saved).expect("preserve original file");
+    create_fifo(path);
+}
+
+#[test]
+fn preplanted_journal_fifo_refuses_without_writer() {
+    const CHILD_ENV: &str = "SYTUI_1904_JOURNAL_FIFO_ROOT";
+
+    let case = Case::new("fifo-slot");
+    let slot = case.root.join(journal_slot_name(0));
+    create_fifo(&slot);
+    fs::set_permissions(&slot, fs::Permissions::from_mode(0o600)).expect("set journal FIFO mode");
+    let mut child = Command::new(std::env::current_exe().expect("current test executable"))
+        .args(["--exact", "cleanup_journal::tests::subprocess_journal_fifo_helper", "--nocapture"])
+        .env(CHILD_ENV, &case.root)
+        .stdout(Stdio::null())
+        .stderr(Stdio::null())
+        .spawn()
+        .expect("spawn journal FIFO child");
+    assert_eq!(wait_for_fifo_child(&mut child), ChildResult::Completed(true));
+}
+
+#[test]
+fn remove_record_fifo_replacement_after_stat_is_refused() {
+    if supervise_validation_test(
+        "cleanup_journal::tests::remove_record_fifo_replacement_after_stat_is_refused",
+        "record-fifo-race",
+    ) {
+        return;
+    }
+    let case = Case::new("record-fifo-race");
+    let stage = case.remove_stage("race");
+    let record = stage.join(REMOVE_RECORD);
+    let saved = stage.join("record.saved");
+    let before = fs::read(&record).expect("read original record");
+    let hook_record = record.clone();
+    let hook_saved = saved.clone();
+    after_file_stat_for_test(move || replace_file_with_fifo(&hook_record, &hook_saved));
+
+    assert_eq!(
+        validate_remove_stage(&stage, &CleanupBudget::new()),
+        Err(CleanupJournalOutcome::Unknown)
+    );
+    assert_eq!(fs::read(saved).expect("read preserved record"), before);
+    assert!(fs::symlink_metadata(record).expect("stat FIFO").file_type().is_fifo());
+}
+
+#[test]
+fn receipt_fifo_replacement_after_stat_is_refused() {
+    if supervise_validation_test(
+        "cleanup_journal::tests::receipt_fifo_replacement_after_stat_is_refused",
+        "receipt-fifo-race",
+    ) {
+        return;
+    }
+    let case = Case::new("receipt-fifo-race");
+    let receipt = case.root.join("receipt");
+    let saved = case.root.join("receipt.saved");
+    fs::write(&receipt, format!("{TRASH_RECEIPT_HEADER}\n")).expect("write receipt");
+    let before = fs::read(&receipt).expect("read original receipt");
+    let hook_receipt = receipt.clone();
+    let hook_saved = saved.clone();
+    after_file_stat_for_test(move || replace_file_with_fifo(&hook_receipt, &hook_saved));
+
+    assert_eq!(validate_receipt_file(&receipt), Err(CleanupJournalOutcome::Unknown));
+    assert_eq!(fs::read(saved).expect("read preserved receipt"), before);
+    assert!(fs::symlink_metadata(receipt).expect("stat FIFO").file_type().is_fifo());
+}
+
+#[test]
+fn receipt_reader_keeps_valid_regular_and_empty_receipts() {
+    let case = Case::new("receipt-valid");
+    let receipt = case.root.join("receipt");
+    fs::write(&receipt, format!("{TRASH_RECEIPT_HEADER}\n")).expect("write receipt");
+    assert_eq!(validate_receipt_file(&receipt), Ok(()));
+    fs::write(&receipt, []).expect("empty receipt");
+    assert_eq!(validate_receipt_file(&receipt), Ok(()));
+}
+
+#[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The child test reads its fixture root from a private test-only environment variable."
+)]
+fn subprocess_journal_fifo_helper() {
+    let Some(root) = std::env::var_os("SYTUI_1904_JOURNAL_FIFO_ROOT") else {
+        return;
+    };
+    assert_eq!(
+        begin_cleanup_journal(&PathBuf::from(root)).err(),
+        Some(CleanupJournalOutcome::Unknown)
+    );
 }
 
 #[test]

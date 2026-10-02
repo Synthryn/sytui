@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
@@ -18,7 +20,7 @@ fn directory_flags() -> OFlags {
 }
 
 fn file_read_flags() -> OFlags {
-    OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW
+    OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK
 }
 
 fn file_write_flags() -> OFlags {
@@ -124,6 +126,36 @@ fn system(action: &str, error: Errno) -> String {
 
 fn integrity(message: &str) -> String {
     format!("publication refused: {message}; staging was retained")
+}
+
+#[cfg(test)]
+type AfterFileStatHook = (usize, Box<dyn FnOnce()>);
+
+#[cfg(test)]
+thread_local! {
+    static AFTER_FILE_STAT: RefCell<Option<AfterFileStatHook>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn after_nth_file_stat(nth: usize, action: impl FnOnce() + 'static) {
+    AFTER_FILE_STAT.with(|hook| hook.replace(Some((nth, Box::new(action)))));
+}
+
+#[cfg(test)]
+fn run_after_file_stat_hook() {
+    let action = AFTER_FILE_STAT.with(|hook| {
+        let mut hook = hook.borrow_mut();
+        let (remaining, action) = hook.take()?;
+        if remaining == 1 {
+            Some(action)
+        } else {
+            *hook = Some((remaining - 1, action));
+            None
+        }
+    });
+    if let Some(action) = action {
+        action();
+    }
 }
 
 fn stat_fd(fd: &OwnedFd, action: &str) -> Result<rustix::fs::Stat, String> {
@@ -520,10 +552,12 @@ fn scan_directory(
                 directory.assert_child(name, child.node.identity)?;
             }
             ObservedKind::File => {
+                #[cfg(test)]
+                run_after_file_stat_hook();
                 let fd = openat(directory.node.fd.as_ref(), name, file_read_flags(), Mode::empty())
                     .map_err(|error| system("opening staging file", error))?;
                 let opened = Identity::from_stat(&stat_fd(&fd, "checking staging file")?);
-                if opened != identity {
+                if opened.kind != FileType::RegularFile || opened != identity {
                     return Err(integrity("staging file was replaced while opening"));
                 }
                 let (digest, bytes) = hash_fd(&fd, "hashing staging file")?;
@@ -645,10 +679,12 @@ fn copy_file(
     if source_identity != expected.identity {
         return Err(integrity("source file was replaced after validation"));
     }
+    #[cfg(test)]
+    run_after_file_stat_hook();
     let source_fd = openat(source.node.fd.as_ref(), name, file_read_flags(), Mode::empty())
         .map_err(|error| system("opening source file", error))?;
     let opened = Identity::from_stat(&stat_fd(&source_fd, "checking source file descriptor")?);
-    if opened != expected.identity {
+    if opened.kind != FileType::RegularFile || opened != expected.identity {
         return Err(integrity("source file descriptor identity changed"));
     }
     let (digest, bytes) = hash_fd(&source_fd, "hashing source file before copy")?;
@@ -773,5 +809,171 @@ pub(crate) fn publish(
     match result {
         Ok(()) => Ok(()),
         Err(error) => Err(stage_recovery_error(&error, &recovery_path)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        reason = "focused filesystem race tests require concise setup assertions"
+    )]
+
+    use std::fs;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+
+    const TEST_CHILD_ENV: &str = "SYTUI_1904_POSIX_FIFO_CHILD";
+    static CASE: AtomicUsize = AtomicUsize::new(0);
+
+    struct Case(PathBuf);
+
+    impl Case {
+        fn new() -> Self {
+            let temp = fs::canonicalize(std::env::temp_dir()).expect("canonicalize temp directory");
+            let root = temp.join(format!(
+                "sytui-1904-publisher-{}-{}",
+                std::process::id(),
+                CASE.fetch_add(1, Ordering::Relaxed)
+            ));
+            fs::create_dir(&root).expect("create publisher test directory");
+            Self(root)
+        }
+    }
+
+    impl Drop for Case {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[derive(Debug, Eq, PartialEq)]
+    enum ChildResult {
+        Completed(bool),
+        TimedOut,
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The supervisor deadline bounds only a test child that can block on a FIFO."
+    )]
+    fn wait_for_child(child: &mut Child) -> ChildResult {
+        let deadline = Instant::now() + Duration::from_millis(1_500);
+        loop {
+            if let Some(status) = child.try_wait().expect("check FIFO test child") {
+                return ChildResult::Completed(status.success());
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return ChildResult::TimedOut;
+            }
+            std::thread::yield_now();
+        }
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A private environment selector keeps the FIFO regression running only in its supervised child."
+    )]
+    fn supervise_test_child(test_name: &str) -> bool {
+        if std::env::var_os(TEST_CHILD_ENV).is_some() {
+            return false;
+        }
+        let mut child = Command::new(std::env::current_exe().expect("current test executable"))
+            .args(["--exact", test_name, "--nocapture"])
+            .env(TEST_CHILD_ENV, "1")
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn FIFO test child");
+        let child_id = child.id();
+        let result = wait_for_child(&mut child);
+        let fixture = fs::canonicalize(std::env::temp_dir())
+            .expect("canonicalize temp directory")
+            .join(format!("sytui-1904-publisher-{child_id}-0"));
+        let _ = fs::remove_dir_all(fixture);
+        assert_eq!(result, ChildResult::Completed(true));
+        true
+    }
+
+    fn create_fifo(path: &Path) {
+        let status =
+            Command::new("/usr/bin/mkfifo").arg(path).status().expect("create FIFO fixture");
+        assert!(status.success(), "mkfifo failed for {path:?}");
+    }
+
+    fn replace_with_fifo(path: &Path, saved: &Path) {
+        fs::rename(path, saved).expect("preserve original staged file");
+        create_fifo(path);
+    }
+
+    fn run_fifo_replacement(stat_number: usize) {
+        let case = Case::new();
+        let staging = case.0.join("staging");
+        let file = staging.join("payload");
+        let saved = staging.join("payload.saved");
+        let destination = case.0.join("destination");
+        fs::create_dir(&staging).expect("create staging directory");
+        fs::write(&file, b"validated payload").expect("write staged file");
+
+        let metadata = fs::symlink_metadata(&file).expect("stat staged file");
+        let bytes = fs::read(&file).expect("read staged fixture");
+        let digest = Sha256::digest(&bytes);
+        let inventory = serde_json::json!({
+            "entries": [{
+                "path": "payload",
+                "kind": "file",
+                "identity": {
+                    "device": metadata.dev().to_string(),
+                    "inode": metadata.ino().to_string(),
+                },
+                "bytes": bytes.len(),
+                "sha256": format!("{digest:x}"),
+            }]
+        })
+        .to_string();
+
+        let hook_file = file.clone();
+        let hook_saved = saved.clone();
+        after_nth_file_stat(stat_number, move || replace_with_fifo(&hook_file, &hook_saved));
+        let result = publish(
+            staging.to_str().expect("staging path"),
+            destination.to_str().expect("destination path"),
+            None,
+            None,
+            &inventory,
+        );
+
+        assert!(result.is_err(), "publication accepted a FIFO replacement");
+        assert_eq!(fs::read(saved).expect("read preserved original"), b"validated payload");
+        assert!(fs::symlink_metadata(file).expect("stat FIFO replacement").file_type().is_fifo());
+        assert!(!destination.exists());
+        assert!(staging.exists());
+    }
+
+    #[test]
+    fn scan_directory_refuses_fifo_replacement_after_stat() {
+        if supervise_test_child("posix::tests::scan_directory_refuses_fifo_replacement_after_stat")
+        {
+            return;
+        }
+        run_fifo_replacement(1);
+    }
+
+    #[test]
+    fn copy_file_refuses_fifo_replacement_after_stat() {
+        if supervise_test_child("posix::tests::copy_file_refuses_fifo_replacement_after_stat") {
+            return;
+        }
+        run_fifo_replacement(2);
     }
 }
