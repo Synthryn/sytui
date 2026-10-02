@@ -9,8 +9,7 @@ use std::io::{Read, Write};
 use std::os::fd::AsRawFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Path, PathBuf};
-use std::process::{Child, Command, Output};
-use std::sync::Mutex;
+use std::process::{Child, Command, Output, Stdio};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::thread;
 
@@ -18,7 +17,6 @@ use serde_json::json;
 use sha2::{Digest, Sha256};
 
 static CASE: AtomicUsize = AtomicUsize::new(0);
-static RACE_TESTS: Mutex<()> = Mutex::new(());
 
 fn case_directory() -> PathBuf {
     let parent = fs::canonicalize(std::env::temp_dir()).expect("canonical temp directory");
@@ -90,6 +88,7 @@ fn publisher_command(staging: &Path, destination: &Path, inventory: String) -> C
     ];
     let mut command = Command::new(env!("CARGO_BIN_EXE_sytui-secure-publish"));
     command.args(arguments);
+    command.stderr(Stdio::piped());
     command
 }
 
@@ -109,9 +108,9 @@ fn write_large_payload(path: &Path) {
     }
 }
 
-fn wait_for_private_stage(child: &mut Child, private_stage: &Path) -> bool {
+fn wait_for_entry(child: &mut Child, path: &Path) -> bool {
     for _ in 0..5_000_000 {
-        if private_stage.exists() {
+        if path.exists() {
             return true;
         }
         if child.try_wait().expect("check publisher process").is_some() {
@@ -162,15 +161,16 @@ fn rejects_unicode_digest_without_panicking() {
         serde_json::to_string(&inventory).expect("serialize malformed inventory"),
     );
     assert!(!result.status.success());
-    assert!(String::from_utf8_lossy(&result.stderr).contains("not hexadecimal"));
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(stderr.contains("publication refused: expected inventory digest is not hexadecimal"));
+    assert!(!stderr.contains("panicked"));
     assert!(staging.exists());
     assert!(!destination.exists());
     fs::remove_dir_all(root).expect("remove test directory");
 }
 
 #[test]
-fn removes_owned_private_stage_after_pre_rename_failure_and_allows_retry() {
-    let _guard = RACE_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+fn preserves_failed_private_stage_and_requires_manual_recovery_before_retrying() {
     let root = case_directory();
     let staging = root.join("staging");
     let destination = root.join("destination");
@@ -182,7 +182,7 @@ fn removes_owned_private_stage_after_pre_rename_failure_and_allows_retry() {
         .spawn()
         .expect("spawn publisher");
     assert!(
-        wait_for_private_stage(&mut child, &private_stage),
+        wait_for_entry(&mut child, &private_stage),
         "publisher did not create its private stage"
     );
     fs::create_dir(&destination).expect("race in destination before publication");
@@ -190,9 +190,34 @@ fn removes_owned_private_stage_after_pre_rename_failure_and_allows_retry() {
 
     assert!(!result.status.success(), "destination race must reject publication");
     assert!(destination.is_dir(), "the competing destination must survive");
-    assert!(!private_stage.exists(), "the owned temporary stage must be cleaned");
+    assert!(private_stage.is_dir(), "failed private stage must be retained");
+    assert_eq!(
+        fs::metadata(private_stage.join("payload")).expect("retained payload").len(),
+        1024 * 1024
+    );
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains(private_stage.to_string_lossy().as_ref()),
+        "recovery message {stderr:?} omitted stage {}",
+        private_stage.display()
+    );
+    assert!(stderr.contains("the stage may be incomplete, moved, or replaced"));
+    assert!(
+        stderr
+            .contains("remove only a confirmed failed publication stage manually before retrying")
+    );
+    assert!(stderr.contains("preserve any replacement or unknown entry"));
     fs::remove_dir(&destination).expect("remove competing destination");
 
+    let blocked_retry = invoke(&staging, &destination);
+    assert!(!blocked_retry.status.success(), "retained stage must block retry");
+    assert!(private_stage.is_dir(), "blocked retry must preserve the stage");
+    assert!(
+        String::from_utf8_lossy(&blocked_retry.stderr)
+            .contains(private_stage.to_string_lossy().as_ref())
+    );
+
+    fs::remove_dir_all(&private_stage).expect("manually recover confirmed test stage");
     let retry = invoke(&staging, &destination);
     assert!(retry.status.success(), "retry failed: {retry:?}");
     assert_eq!(
@@ -203,22 +228,24 @@ fn removes_owned_private_stage_after_pre_rename_failure_and_allows_retry() {
 }
 
 #[test]
-fn leaves_replaced_private_stage_path_untouched() {
-    let _guard = RACE_TESTS.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+fn preserves_replaced_private_stage_and_reports_recovery_path() {
     let root = case_directory();
     let staging = root.join("staging");
     let destination = root.join("destination");
     let private_stage = root.join(".destination.sytui-secure-stage");
     let detached_stage = root.join("detached-stage");
     fs::create_dir(&staging).expect("create staging");
-    write_large_payload(&staging.join("payload"));
+    File::create(staging.join("payload"))
+        .expect("create large payload")
+        .set_len(16 * 1024 * 1024)
+        .expect("size large payload");
 
     let mut child = publisher_command(&staging, &destination, inventory_json(&staging))
         .spawn()
         .expect("spawn publisher");
     assert!(
-        wait_for_private_stage(&mut child, &private_stage),
-        "publisher did not create its private stage"
+        wait_for_entry(&mut child, &private_stage.join("payload")),
+        "publisher did not create its staged payload"
     );
     fs::rename(&private_stage, &detached_stage).expect("detach publisher stage");
     fs::create_dir(&private_stage).expect("replace publisher stage path");
@@ -231,7 +258,20 @@ fn leaves_replaced_private_stage_path_untouched() {
         b"preserve"
     );
     assert!(detached_stage.is_dir(), "detached original stage must not be path-deleted");
+    assert_eq!(
+        fs::metadata(detached_stage.join("payload")).expect("read detached payload").len(),
+        16 * 1024 * 1024
+    );
     assert!(!destination.exists());
+    let stderr = String::from_utf8_lossy(&result.stderr);
+    assert!(
+        stderr.contains(private_stage.to_string_lossy().as_ref()),
+        "recovery message {stderr:?} omitted stage {}",
+        private_stage.display()
+    );
+    assert!(stderr.contains("the stage may be incomplete, moved, or replaced"));
+    assert!(stderr.contains("inspect this path, its contents, and its parent"));
+    assert!(stderr.contains("preserve any replacement or unknown entry"));
     fs::remove_dir_all(root).expect("remove test directory");
 }
 

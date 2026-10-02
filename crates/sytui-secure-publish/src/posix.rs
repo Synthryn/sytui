@@ -1,20 +1,17 @@
 use std::collections::HashMap;
-use std::ffi::{CStr, CString};
+use std::ffi::{CStr, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
 use std::path::{Component, Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicU64, Ordering};
 
 use rustix::fd::OwnedFd;
 use rustix::fs::{
     AtFlags, Dir, FileType, Mode, OFlags, RenameFlags, SeekFrom, fstat, mkdirat, openat,
-    renameat_with, seek, statat, unlinkat,
+    renameat_with, seek, statat,
 };
 use rustix::io::{Errno, read, write};
 use serde::Deserialize;
 use sha2::{Digest, Sha256};
-
-static PRIVATE_CLEANUP_SEQUENCE: AtomicU64 = AtomicU64::new(0);
 
 fn directory_flags() -> OFlags {
     OFlags::RDONLY | OFlags::DIRECTORY | OFlags::CLOEXEC | OFlags::NOFOLLOW
@@ -122,7 +119,7 @@ struct ObservedEntry {
 }
 
 fn system(action: &str, error: Errno) -> String {
-    format!("{action} failed: {error}; retry after resolving the filesystem condition")
+    format!("{action} failed: {error}")
 }
 
 fn integrity(message: &str) -> String {
@@ -290,159 +287,14 @@ fn stage_name(destination_name: &CStr) -> Result<CString, String> {
     CString::new(bytes).map_err(|_| integrity("private staging name contains NUL bytes"))
 }
 
-fn remember_created_entry(
-    created: &mut HashMap<String, Identity>,
-    path: &str,
-    identity: Identity,
-) -> Result<(), String> {
-    if created.insert(path.to_owned(), identity).is_some() {
-        return Err(integrity("publisher created a duplicate staging path"));
-    }
-    Ok(())
+fn private_stage_path(destination: &Path, name: &CStr) -> PathBuf {
+    destination.with_file_name(OsStr::from_bytes(name.to_bytes()))
 }
 
-fn validate_private_stage(
-    stage: &Directory,
-    created: &HashMap<String, Identity>,
-) -> Result<(), String> {
-    let mut observed = HashMap::new();
-    scan_directory(stage, "", &mut observed)?;
-    if observed.len() != created.len()
-        || created.iter().any(|(path, identity)| {
-            observed.get(path).is_none_or(|entry| entry.identity != *identity)
-        })
-    {
-        return Err(integrity("private staging differs from publisher-created entries"));
-    }
-    Ok(())
-}
-
-fn private_cleanup_name() -> Result<CString, String> {
-    let sequence = PRIVATE_CLEANUP_SEQUENCE.fetch_add(1, Ordering::Relaxed);
-    CString::new(format!(".sytui-publish-clean-{}-{sequence}", std::process::id()))
-        .map_err(|_| integrity("private cleanup name is invalid"))
-}
-
-fn move_private_entry_to_cleanup_name(
-    directory: &Directory,
-    name: &CStr,
-) -> Result<CString, String> {
-    // ponytail: bounded name-collision retries; fail closed if all 16 names are occupied.
-    for _ in 0..16 {
-        let cleanup_name = private_cleanup_name()?;
-        match renameat_with(
-            directory.node.fd.as_ref(),
-            name,
-            directory.node.fd.as_ref(),
-            &cleanup_name,
-            RenameFlags::NOREPLACE,
-        ) {
-            Ok(()) => return Ok(cleanup_name),
-            Err(Errno::EXIST) => continue,
-            Err(error) => return Err(system("isolating private staging entry", error)),
-        }
-    }
-    Err(integrity("private cleanup names are already in use"))
-}
-
-fn restore_private_entry(
-    directory: &Directory,
-    cleanup_name: &CStr,
-    original_name: &CStr,
-) -> Result<(), String> {
-    renameat_with(
-        directory.node.fd.as_ref(),
-        cleanup_name,
-        directory.node.fd.as_ref(),
-        original_name,
-        RenameFlags::NOREPLACE,
+fn stage_recovery_error(error: &str, path: &Path) -> String {
+    format!(
+        "{error}; recovery path: {path:?}; the stage may be incomplete, moved, or replaced; inspect this path, its contents, and its parent; remove only a confirmed failed publication stage manually before retrying, and preserve any replacement or unknown entry"
     )
-    .map_err(|error| system("restoring private staging entry", error))
-}
-
-fn remove_private_entry(
-    directory: &Directory,
-    name: &CStr,
-    expected: Identity,
-    before_rename: impl FnOnce(),
-) -> Result<(), String> {
-    directory.assert_child(name, expected)?;
-    before_rename();
-    directory.ensure()?;
-    let cleanup_name = move_private_entry_to_cleanup_name(directory, name)?;
-    let cleanup_identity =
-        match stat_entry(directory, &cleanup_name, "checking isolated staging entry") {
-            Ok(stat) => Identity::from_stat(&stat),
-            Err(error) => {
-                return Err(cleanup_error(
-                    error,
-                    restore_private_entry(directory, &cleanup_name, name),
-                ));
-            }
-        };
-    if cleanup_identity != expected {
-        return Err(cleanup_error(
-            integrity("private staging entry changed during cleanup"),
-            restore_private_entry(directory, &cleanup_name, name),
-        ));
-    }
-    let flags =
-        if expected.kind == FileType::Directory { AtFlags::REMOVEDIR } else { AtFlags::empty() };
-    match unlinkat(directory.node.fd.as_ref(), &cleanup_name, flags) {
-        Ok(()) => Ok(()),
-        Err(error) => Err(cleanup_error(
-            system("removing private staging entry", error),
-            restore_private_entry(directory, &cleanup_name, name),
-        )),
-    }
-}
-
-fn remove_private_directory_contents(
-    directory: &Directory,
-    prefix: &str,
-    created: &HashMap<String, Identity>,
-) -> Result<(), String> {
-    for name in read_entries(directory)? {
-        directory.ensure()?;
-        let relative = relative_name(prefix, &name)?;
-        let identity = created
-            .get(&relative)
-            .copied()
-            .ok_or_else(|| integrity("private staging contains an unknown entry"))?;
-        directory.assert_child(&name, identity)?;
-        if identity.kind == FileType::Directory {
-            let child = directory.open_child(&name, "opening private staging directory")?;
-            if child.node.identity != identity {
-                return Err(integrity("private staging entry was replaced"));
-            }
-            remove_private_directory_contents(&child, &relative, created)?;
-        }
-        remove_private_entry(directory, &name, identity, || {})?;
-    }
-    directory.ensure()
-}
-
-fn remove_private_stage(
-    parent: &Directory,
-    name: &CStr,
-    stage: &Directory,
-    created: &HashMap<String, Identity>,
-) -> Result<(), String> {
-    parent.ensure()?;
-    parent.assert_child(name, stage.node.identity)?;
-    validate_private_stage(stage, created)?;
-    remove_private_directory_contents(stage, "", created)?;
-    stage.ensure()?;
-    remove_private_entry(parent, name, stage.node.identity, || {})
-}
-
-fn cleanup_error(error: String, cleanup: Result<(), String>) -> String {
-    match cleanup {
-        Ok(()) => error,
-        Err(cleanup_error) => {
-            format!("{error}; private staging cleanup failed: {cleanup_error}")
-        }
-    }
 }
 
 fn entry_absent(directory: &Directory, name: &CStr, label: &str) -> Result<(), String> {
@@ -469,15 +321,17 @@ fn prepare_destination(
     parent.ensure()?;
     entry_absent(&parent, &destination_name, "destination already exists")?;
     let private_name = stage_name(&destination_name)?;
-    entry_absent(&parent, &private_name, "private staging sibling is already in use")?;
-    mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode())
-        .map_err(|error| system("creating private destination staging", error))?;
-    let private = parent.open_child(&private_name, "opening private destination staging")?;
+    let recovery_path = private_stage_path(path, &private_name);
+    entry_absent(&parent, &private_name, "private staging sibling is already in use")
+        .map_err(|error| stage_recovery_error(&error, &recovery_path))?;
+    mkdirat(parent.node.fd.as_ref(), &private_name, directory_mode()).map_err(|error| {
+        stage_recovery_error(&system("creating private destination staging", error), &recovery_path)
+    })?;
+    let private = parent
+        .open_child(&private_name, "opening private destination staging")
+        .map_err(|error| stage_recovery_error(&error, &recovery_path))?;
     if let Err(error) = parent.assert_child(&private_name, private.node.identity) {
-        return Err(cleanup_error(
-            error,
-            remove_private_stage(&parent, &private_name, &private, &HashMap::new()),
-        ));
+        return Err(stage_recovery_error(&error, &recovery_path));
     }
     Ok((private, parent, destination_name, private_name))
 }
@@ -777,7 +631,6 @@ fn copy_file(
     name: &CStr,
     relative: &str,
     inventory: &HashMap<String, ObservedEntry>,
-    created: &mut HashMap<String, Identity>,
 ) -> Result<(), String> {
     source.ensure()?;
     destination.ensure()?;
@@ -810,7 +663,6 @@ fn copy_file(
     if destination_identity.kind != FileType::RegularFile {
         return Err(integrity("private destination file changed type"));
     }
-    remember_created_entry(created, relative, destination_identity)?;
     seek(&source_fd, SeekFrom::Start(0)).map_err(|error| system("rewinding source file", error))?;
     let mut buffer = vec![0_u8; 64 * 1024];
     loop {
@@ -843,7 +695,6 @@ fn copy_directory(
     destination: &Directory,
     prefix: &str,
     inventory: &HashMap<String, ObservedEntry>,
-    created: &mut HashMap<String, Identity>,
 ) -> Result<(), String> {
     let entries = assert_directory_children(source, prefix, inventory)?;
     for name in &entries {
@@ -861,14 +712,13 @@ fn copy_directory(
                 }
                 let child_destination =
                     destination.create_child(name, "creating private destination directory")?;
-                remember_created_entry(created, &relative, child_destination.node.identity)?;
                 destination.assert_child(name, child_destination.node.identity)?;
-                copy_directory(&child_source, &child_destination, &relative, inventory, created)?;
+                copy_directory(&child_source, &child_destination, &relative, inventory)?;
                 child_source.ensure()?;
                 source.assert_child(name, child_source.node.identity)?;
             }
             ObservedKind::File => {
-                copy_file(source, destination, name, &relative, inventory, created)?;
+                copy_file(source, destination, name, &relative, inventory)?;
             }
         }
     }
@@ -902,9 +752,9 @@ pub(crate) fn publish(
     compare_inventory(&observed, &expected, true)?;
     let (private, parent, destination_name, private_name) =
         prepare_destination(destination, expected_parent)?;
-    let mut created = HashMap::new();
+    let recovery_path = private_stage_path(destination, &private_name);
     let result = (|| {
-        copy_directory(&source, &private, "", &observed, &mut created)?;
+        copy_directory(&source, &private, "", &observed)?;
         verify_destination(&private, &expected)?;
         private.ensure()?;
         parent.ensure()?;
@@ -922,97 +772,6 @@ pub(crate) fn publish(
     })();
     match result {
         Ok(()) => Ok(()),
-        Err(error) => Err(cleanup_error(
-            error,
-            remove_private_stage(&parent, &private_name, &private, &created),
-        )),
-    }
-}
-
-#[cfg(test)]
-mod cleanup_tests {
-    #![allow(
-        clippy::expect_used,
-        reason = "Filesystem setup failures make the focused cleanup security tests unusable."
-    )]
-
-    use super::*;
-    use std::fs;
-    use std::sync::atomic::AtomicU64;
-
-    static TEST_CASE: AtomicU64 = AtomicU64::new(0);
-
-    fn test_stage() -> (PathBuf, Directory, Directory, CString) {
-        let root = fs::canonicalize(std::env::temp_dir())
-            .expect("canonicalize test temp directory")
-            .join(format!(
-                "sytui-secure-publish-cleanup-test-{}-{}",
-                std::process::id(),
-                TEST_CASE.fetch_add(1, Ordering::Relaxed)
-            ));
-        fs::create_dir(&root).expect("create test root");
-        let parent = open_directory(&root).expect("open test root");
-        let name = CString::new("private-stage").expect("stage name is valid");
-        let stage = parent.create_child(&name, "creating test stage").expect("create test stage");
-        (root, parent, stage, name)
-    }
-
-    fn write_stage_file(stage: &Directory, name: &CStr, contents: &[u8]) -> Identity {
-        let fd = openat(stage.node.fd.as_ref(), name, file_write_flags(), file_mode())
-            .expect("create staged file");
-        write_all(&fd, contents).expect("write staged file");
-        Identity::from_stat(&stat_fd(&fd, "checking test file").expect("stat staged file"))
-    }
-
-    #[test]
-    fn unknown_injected_child_aborts_cleanup_without_deleting_owned_entries() {
-        let (root, parent, stage, stage_name) = test_stage();
-        let owned_name = CString::new("owned").expect("owned name is valid");
-        let owned_identity = write_stage_file(&stage, &owned_name, b"publisher-owned");
-        let created = HashMap::from([("owned".to_owned(), owned_identity)]);
-        fs::write(root.join("private-stage/foreign"), b"foreign-injected")
-            .expect("inject foreign child");
-
-        let result = remove_private_stage(&parent, &stage_name, &stage, &created);
-
-        assert!(result.is_err(), "unknown child must prevent cleanup");
-        assert!(root.join("private-stage").is_dir(), "the private stage must remain");
-        assert_eq!(
-            fs::read(root.join("private-stage/owned")).expect("read publisher file"),
-            b"publisher-owned"
-        );
-        assert_eq!(
-            fs::read(root.join("private-stage/foreign")).expect("read injected file"),
-            b"foreign-injected"
-        );
-        drop(stage);
-        drop(parent);
-        fs::remove_dir_all(root).expect("remove test root");
-    }
-
-    #[test]
-    fn replacement_after_identity_validation_survives_cleanup_isolation() {
-        let (root, _parent, stage, _stage_name) = test_stage();
-        let name = CString::new("owned").expect("owned name is valid");
-        let identity = write_stage_file(&stage, &name, b"publisher-owned");
-        let original_path = root.join("private-stage/owned");
-        let detached_path = root.join("detached-owned");
-
-        let result = remove_private_entry(&stage, &name, identity, || {
-            fs::rename(&original_path, &detached_path).expect("detach publisher entry after check");
-            fs::write(&original_path, b"foreign-replacement").expect("inject replacement");
-        });
-
-        assert!(result.is_err(), "replacement must reject cleanup");
-        assert_eq!(
-            fs::read(&detached_path).expect("read original publisher entry"),
-            b"publisher-owned"
-        );
-        assert_eq!(
-            fs::read(&original_path).expect("read foreign replacement"),
-            b"foreign-replacement"
-        );
-        drop(stage);
-        fs::remove_dir_all(root).expect("remove test root");
+        Err(error) => Err(stage_recovery_error(&error, &recovery_path)),
     }
 }
