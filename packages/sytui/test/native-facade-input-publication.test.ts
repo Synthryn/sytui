@@ -249,7 +249,9 @@ function createPublicationFixture(onKey: (key: string) => void | Promise<void>):
 describe("native facade input publication ordering", () => {
   it("routes a captured target and hit receipt once after matching publication", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => keys.push(key));
+    const fixture = createPublicationFixture((key) => {
+      keys.push(key);
+    });
     const dispatch = vi.spyOn(fixture.interaction, "dispatchAsync");
     await fixture.bridge.start();
 
@@ -327,7 +329,7 @@ describe("native facade input publication ordering", () => {
   it("lets an async public input handler await repaint without joining itself", async () => {
     const entered = Promise.withResolvers<void>();
     const repainted = Promise.withResolvers<void>();
-    let app: SytuiApp<null> | null = null;
+    let app: SytuiApp<unknown> | null = null;
     const fixture = createPublicationFixture(async (_key) => {
       entered.resolve();
       await required(app, "public app missing").invalidate();
@@ -380,7 +382,7 @@ describe("native facade input publication ordering", () => {
   });
 
   it("rejects public callback self-idle with a remedy but keeps repaint usable", async () => {
-    let app: SytuiApp<null> | null = null;
+    let app: SytuiApp<unknown> | null = null;
     const fixture = createPublicationFixture(async () => {
       await expect(required(app, "public app missing").whenIdle()).rejects.toThrow(
         "await whenIdle outside the input callback",
@@ -398,7 +400,9 @@ describe("native facade input publication ordering", () => {
 
   it("rejects an older admission instead of waiting or replaying it", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => keys.push(key));
+    const fixture = createPublicationFixture((key) => {
+      keys.push(key);
+    });
     await fixture.bridge.start();
     const previous = required(fixture.session.lastAppliedCommit(), "initial native commit missing");
     const next = fixture.renderButton(2n);
@@ -469,7 +473,9 @@ describe("native facade input publication ordering", () => {
 
   it("rejects a waiting record when its prepared root aborts", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => keys.push(key));
+    const fixture = createPublicationFixture((key) => {
+      keys.push(key);
+    });
     await fixture.bridge.start();
     const next = fixture.renderButton(2n);
     next.onPrepare?.();
@@ -488,7 +494,9 @@ describe("native facade input publication ordering", () => {
 
   it("rejects a waiting input on disposal without replay", async () => {
     const keys: string[] = [];
-    const fixture = createPublicationFixture((key) => keys.push(key));
+    const fixture = createPublicationFixture((key) => {
+      keys.push(key);
+    });
     await fixture.bridge.start();
     const next = fixture.renderButton(2n);
     next.onPrepare?.();
