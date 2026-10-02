@@ -1,10 +1,12 @@
+#[cfg(test)]
+use std::cell::RefCell;
 use std::collections::HashSet;
 use std::fs;
 use std::os::fd::OwnedFd;
 use std::os::unix::fs::MetadataExt;
 use std::path::{Component, Path, PathBuf};
 
-use rustix::fs::{AtFlags, FileType, statat};
+use rustix::fs::{AtFlags, FileType, Mode, OFlags, fstat, open, statat};
 use rustix::io::Errno;
 use rustix::process::geteuid;
 
@@ -15,6 +17,62 @@ use super::model::{
     REMOVE_RECORD_HEADER, REMOVE_RECORD_TEMP_PREFIX, RUNTIME_PREFIX, RootIdentity, SlotProblem,
     TRASH_RECEIPT_FILE, TRASH_RECEIPT_HEADER, TRASH_RECEIPT_STAGE_PREFIX,
 };
+use super::persistence::read_descriptor;
+
+#[cfg(test)]
+thread_local! {
+    static AFTER_FILE_STAT: RefCell<Option<Box<dyn FnOnce()>>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+pub(super) fn after_file_stat_for_test(action: impl FnOnce() + 'static) {
+    AFTER_FILE_STAT.with(|hook| hook.replace(Some(Box::new(action))));
+}
+
+#[cfg(test)]
+fn run_after_file_stat_hook() {
+    let action = AFTER_FILE_STAT.with(|hook| hook.borrow_mut().take());
+    if let Some(action) = action {
+        action();
+    }
+}
+
+fn read_regular_file(
+    path: &Path,
+    expected: &fs::Metadata,
+    max_size: u64,
+) -> Result<Vec<u8>, CleanupJournalOutcome> {
+    #[cfg(test)]
+    run_after_file_stat_hook();
+
+    let fd = open(
+        path,
+        OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK,
+        Mode::empty(),
+    )
+    .map_err(|_| CleanupJournalOutcome::Unknown)?;
+    let stat = fstat(&fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    #[cfg(target_os = "linux")]
+    let device = stat.st_dev;
+    #[cfg(target_os = "macos")]
+    let device = u64::try_from(stat.st_dev).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    let identity = (device, stat.st_ino);
+    let size = u64::try_from(stat.st_size).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile
+        || identity != (expected.dev(), expected.ino())
+        || size != expected.len()
+        || size > max_size
+    {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    let limit = usize::try_from(size).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    let bytes = read_descriptor(&fd, limit.saturating_add(1))
+        .map_err(|_| CleanupJournalOutcome::Unknown)?;
+    if bytes.len() != limit {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    Ok(bytes)
+}
 
 pub(super) fn validate_journal(journal: &JournalPayload) -> Result<(), SlotProblem> {
     if journal.generation == 0
@@ -94,7 +152,7 @@ pub(super) fn validate_remove_stage(
             if !metadata.is_file() || metadata.len() > 1_024 {
                 return Err(CleanupJournalOutcome::Unknown);
             }
-            let bytes = fs::read(entry.path()).map_err(|_| CleanupJournalOutcome::Unknown)?;
+            let bytes = read_regular_file(&entry.path(), &metadata, 1_024)?;
             if name == REMOVE_RECORD {
                 record_identity = Some(parse_remove_record(&bytes)?);
             }
@@ -228,10 +286,10 @@ pub(super) fn validate_receipt_file(path: &Path) -> Result<(), CleanupJournalOut
     if !metadata.is_file() || metadata.len() >= 256 {
         return Err(CleanupJournalOutcome::Unknown);
     }
-    if metadata.len() == 0 {
+    let bytes = read_regular_file(path, &metadata, 255)?;
+    if bytes.is_empty() {
         return Ok(());
     }
-    let bytes = fs::read(path).map_err(|_| CleanupJournalOutcome::Unknown)?;
     if !bytes.starts_with(format!("{TRASH_RECEIPT_HEADER}\n").as_bytes()) {
         return Err(CleanupJournalOutcome::Unknown);
     }

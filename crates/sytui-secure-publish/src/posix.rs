@@ -1,3 +1,5 @@
+#[cfg(test)]
+use std::cell::RefCell;
 use std::collections::HashMap;
 use std::ffi::{CStr, CString, OsStr};
 use std::os::unix::ffi::OsStrExt;
@@ -18,7 +20,7 @@ fn directory_flags() -> OFlags {
 }
 
 fn file_read_flags() -> OFlags {
-    OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW
+    OFlags::RDONLY | OFlags::CLOEXEC | OFlags::NOFOLLOW | OFlags::NONBLOCK
 }
 
 fn file_write_flags() -> OFlags {
@@ -124,6 +126,36 @@ fn system(action: &str, error: Errno) -> String {
 
 fn integrity(message: &str) -> String {
     format!("publication refused: {message}; staging was retained")
+}
+
+#[cfg(test)]
+type AfterFileStatHook = (usize, Box<dyn FnOnce()>);
+
+#[cfg(test)]
+thread_local! {
+    static AFTER_FILE_STAT: RefCell<Option<AfterFileStatHook>> = const { RefCell::new(None) };
+}
+
+#[cfg(test)]
+fn after_nth_file_stat(nth: usize, action: impl FnOnce() + 'static) {
+    AFTER_FILE_STAT.with(|hook| hook.replace(Some((nth, Box::new(action)))));
+}
+
+#[cfg(test)]
+fn run_after_file_stat_hook() {
+    let action = AFTER_FILE_STAT.with(|hook| {
+        let mut hook = hook.borrow_mut();
+        let (remaining, action) = hook.take()?;
+        if remaining == 1 {
+            Some(action)
+        } else {
+            *hook = Some((remaining - 1, action));
+            None
+        }
+    });
+    if let Some(action) = action {
+        action();
+    }
 }
 
 fn stat_fd(fd: &OwnedFd, action: &str) -> Result<rustix::fs::Stat, String> {
@@ -520,10 +552,12 @@ fn scan_directory(
                 directory.assert_child(name, child.node.identity)?;
             }
             ObservedKind::File => {
+                #[cfg(test)]
+                run_after_file_stat_hook();
                 let fd = openat(directory.node.fd.as_ref(), name, file_read_flags(), Mode::empty())
                     .map_err(|error| system("opening staging file", error))?;
                 let opened = Identity::from_stat(&stat_fd(&fd, "checking staging file")?);
-                if opened != identity {
+                if opened.kind != FileType::RegularFile || opened != identity {
                     return Err(integrity("staging file was replaced while opening"));
                 }
                 let (digest, bytes) = hash_fd(&fd, "hashing staging file")?;
@@ -645,10 +679,12 @@ fn copy_file(
     if source_identity != expected.identity {
         return Err(integrity("source file was replaced after validation"));
     }
+    #[cfg(test)]
+    run_after_file_stat_hook();
     let source_fd = openat(source.node.fd.as_ref(), name, file_read_flags(), Mode::empty())
         .map_err(|error| system("opening source file", error))?;
     let opened = Identity::from_stat(&stat_fd(&source_fd, "checking source file descriptor")?);
-    if opened != expected.identity {
+    if opened.kind != FileType::RegularFile || opened != expected.identity {
         return Err(integrity("source file descriptor identity changed"));
     }
     let (digest, bytes) = hash_fd(&source_fd, "hashing source file before copy")?;
@@ -773,5 +809,197 @@ pub(crate) fn publish(
     match result {
         Ok(()) => Ok(()),
         Err(error) => Err(stage_recovery_error(&error, &recovery_path)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    #![allow(
+        clippy::expect_used,
+        clippy::unwrap_used,
+        reason = "focused filesystem race tests require concise setup assertions"
+    )]
+
+    use std::fs;
+    use std::os::unix::fs::{FileTypeExt, MetadataExt};
+    use std::path::{Path, PathBuf};
+    use std::process::{Child, Command, Stdio};
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use std::time::{Duration, Instant};
+
+    use sha2::{Digest, Sha256};
+
+    use super::*;
+
+    const TEST_CHILD_ENV: &str = "SYTUI_1904_POSIX_FIFO_CHILD";
+    static CASE: AtomicUsize = AtomicUsize::new(0);
+
+    struct Case(PathBuf);
+
+    impl Case {
+        fn try_create(root: PathBuf) -> std::io::Result<Self> {
+            fs::create_dir(&root)?;
+            Ok(Self(root))
+        }
+
+        fn new() -> Self {
+            let temp = fs::canonicalize(std::env::temp_dir()).expect("canonicalize temp directory");
+            let root = temp.join(format!(
+                "sytui-1904-publisher-{}-{}",
+                std::process::id(),
+                CASE.fetch_add(1, Ordering::Relaxed)
+            ));
+            Self::try_create(root).expect("create publisher test directory")
+        }
+    }
+
+    impl Drop for Case {
+        fn drop(&mut self) {
+            let _ = fs::remove_dir_all(&self.0);
+        }
+    }
+
+    #[derive(Debug, Eq, PartialEq)]
+    enum ChildResult {
+        Completed(bool),
+        TimedOut,
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "The supervisor deadline bounds only a test child that can block on a FIFO."
+    )]
+    fn wait_for_child(child: &mut Child) -> ChildResult {
+        let deadline = Instant::now() + Duration::from_millis(1_500);
+        loop {
+            if let Some(status) = child.try_wait().expect("check FIFO test child") {
+                return ChildResult::Completed(status.success());
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return ChildResult::TimedOut;
+            }
+            std::thread::yield_now();
+        }
+    }
+
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "A private environment selector keeps the FIFO regression running only in its supervised child."
+    )]
+    fn run_fifo_test(test_name: &str, stat_number: usize) {
+        if let Some(root) = std::env::var_os(TEST_CHILD_ENV) {
+            run_fifo_replacement(Path::new(&root), stat_number);
+            return;
+        }
+        let case = Case::new();
+        let mut child = Command::new(std::env::current_exe().expect("current test executable"))
+            .args(["--exact", test_name, "--nocapture"])
+            .env(TEST_CHILD_ENV, &case.0)
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .spawn()
+            .expect("spawn FIFO test child");
+        assert_eq!(wait_for_child(&mut child), ChildResult::Completed(true));
+    }
+
+    fn create_fifo(path: &Path) {
+        let status =
+            Command::new("/usr/bin/mkfifo").arg(path).status().expect("create FIFO fixture");
+        assert!(status.success(), "mkfifo failed for {path:?}");
+    }
+
+    fn replace_with_fifo(path: &Path, saved: &Path) {
+        fs::rename(path, saved).expect("preserve original staged file");
+        create_fifo(path);
+    }
+
+    fn run_fifo_replacement(root: &Path, stat_number: usize) {
+        let staging = root.join("staging");
+        let file = staging.join("payload");
+        let saved = staging.join("payload.saved");
+        let destination = root.join("destination");
+        fs::create_dir(&staging).expect("create staging directory");
+        fs::write(&file, b"validated payload").expect("write staged file");
+
+        let metadata = fs::symlink_metadata(&file).expect("stat staged file");
+        let bytes = fs::read(&file).expect("read staged fixture");
+        let digest = Sha256::digest(&bytes);
+        let inventory = serde_json::json!({
+            "entries": [{
+                "path": "payload",
+                "kind": "file",
+                "identity": {
+                    "device": metadata.dev().to_string(),
+                    "inode": metadata.ino().to_string(),
+                },
+                "bytes": bytes.len(),
+                "sha256": format!("{digest:x}"),
+            }]
+        })
+        .to_string();
+
+        let hook_file = file.clone();
+        let hook_saved = saved.clone();
+        after_nth_file_stat(stat_number, move || replace_with_fifo(&hook_file, &hook_saved));
+        let result = publish(
+            staging.to_str().expect("staging path"),
+            destination.to_str().expect("destination path"),
+            None,
+            None,
+            &inventory,
+        );
+
+        assert!(result.is_err(), "publication accepted a FIFO replacement");
+        assert_eq!(fs::read(saved).expect("read preserved original"), b"validated payload");
+        assert!(fs::symlink_metadata(file).expect("stat FIFO replacement").file_type().is_fifo());
+        assert!(!destination.exists());
+        assert!(staging.exists());
+    }
+
+    #[test]
+    fn scan_directory_refuses_fifo_replacement_after_stat() {
+        run_fifo_test("posix::tests::scan_directory_refuses_fifo_replacement_after_stat", 1);
+    }
+
+    #[test]
+    fn copy_file_refuses_fifo_replacement_after_stat() {
+        run_fifo_test("posix::tests::copy_file_refuses_fifo_replacement_after_stat", 2);
+    }
+
+    #[test]
+    fn case_creation_preserves_an_existing_directory() {
+        let temp = fs::canonicalize(std::env::temp_dir()).expect("canonicalize temp directory");
+        let root = loop {
+            let candidate = temp.join(format!(
+                "sytui-1904-case-collision-{}-{}",
+                std::process::id(),
+                CASE.fetch_add(1, Ordering::Relaxed)
+            ));
+            match fs::create_dir(&candidate) {
+                Ok(()) => break candidate,
+                Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(error) => assert_eq!(
+                    error.kind(),
+                    std::io::ErrorKind::AlreadyExists,
+                    "create collision fixture"
+                ),
+            }
+        };
+        let marker = root.join("owner-marker");
+        fs::write(&marker, b"keep").expect("write collision marker");
+
+        let result = Case::try_create(root.clone());
+        let refused = matches!(
+            &result,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists
+        );
+        drop(result);
+        let preserved = fs::read(&marker).ok().as_deref() == Some(b"keep");
+        let _ = fs::remove_dir_all(&root);
+
+        assert!(refused, "case creation accepted an existing directory");
+        assert!(preserved, "case creation removed the existing directory");
     }
 }
