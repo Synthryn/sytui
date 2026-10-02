@@ -111,7 +111,7 @@ function fixture() {
   return root;
 }
 
-test("prepared outputs bind build inputs, toolchain, and emitted package artifacts", () => {
+void test("prepared outputs bind build inputs, toolchain, and emitted package artifacts", () => {
   const root = fixture();
   try {
     const beforeBuild = capturePreparedInputs(root);
@@ -155,7 +155,7 @@ test("prepared outputs bind build inputs, toolchain, and emitted package artifac
   }
 });
 
-test("prepared outputs ignore npm workspace invocation flags but bind npm files", () => {
+void test("prepared outputs ignore npm workspace invocation flags but bind npm files", () => {
   const root = fixture();
   const previousExec = process.env.npm_execpath;
   const previousAgent = process.env.npm_config_user_agent;
@@ -182,7 +182,7 @@ test("prepared outputs ignore npm workspace invocation flags but bind npm files"
   }
 });
 
-test("prepared outputs bind real showcase style sources outside package build roots", () => {
+void test("prepared outputs bind real showcase style sources outside package build roots", () => {
   const root = fixture();
   const path = "examples/sytui-showcase/src/themes.ts";
   try {
@@ -206,7 +206,7 @@ test("prepared outputs bind real showcase style sources outside package build ro
   }
 });
 
-test("prepared outputs bind canonical scanner inputs on addition and deletion", () => {
+void test("prepared outputs bind canonical scanner inputs on addition and deletion", () => {
   const root = fixture();
   try {
     for (const path of ["docs/guide.md", "bindings/python/view.py", "README.md"]) {
@@ -223,7 +223,7 @@ test("prepared outputs bind canonical scanner inputs on addition and deletion", 
   }
 });
 
-test("prepared outputs bind compiler-included ignored basenames on change, addition, and deletion", () => {
+void test("prepared outputs bind compiler-included ignored basenames on change, addition, and deletion", () => {
   const root = fixture();
   try {
     for (const path of ["packages/demo/src/dist/probe.ts", "packages/demo/src/.env-helper.ts"]) {
@@ -268,7 +268,7 @@ test("prepared outputs bind compiler-included ignored basenames on change, addit
   }
 });
 
-test("workspace toolchain identity resolves the TypeScript platform executable and declarations", () => {
+void test("workspace toolchain identity resolves the TypeScript platform executable and declarations", () => {
   const state = capturePreparedInputs(REPOSITORY_ROOT);
   const require = createRequire(join(REPOSITORY_ROOT, "package.json"));
   const compilerManifest = require.resolve(
@@ -286,7 +286,7 @@ test("workspace toolchain identity resolves the TypeScript platform executable a
   );
 });
 
-test("prepared outputs fail closed when the marker or a package build is missing", () => {
+void test("prepared outputs fail closed when the marker or a package build is missing", () => {
   const root = fixture();
   try {
     assert.throws(() => assertPreparedOutputs(root), /prepared output marker is missing/u);
@@ -298,7 +298,7 @@ test("prepared outputs fail closed when the marker or a package build is missing
   }
 });
 
-test("workspace dist growth during a clean build is tracked as output, not input", () => {
+void test("workspace dist growth during a clean build is tracked as output, not input", () => {
   const root = fixture();
   try {
     const beforeBuild = capturePreparedInputs(root);
@@ -310,7 +310,7 @@ test("workspace dist growth during a clean build is tracked as output, not input
   }
 });
 
-test("prepared outputs cannot certify source changes made during the build", () => {
+void test("prepared outputs cannot certify source changes made during the build", () => {
   const root = fixture();
   try {
     const beforeBuild = capturePreparedInputs(root);
@@ -325,7 +325,7 @@ test("prepared outputs cannot certify source changes made during the build", () 
   }
 });
 
-test("starter import root tests verify prepared outputs before skipping package builds", () => {
+void test("starter import root tests verify prepared outputs before skipping package builds", () => {
   const source = readFileSync(
     join(REPOSITORY_ROOT, "packages/sytui/test/starter-import.test.mjs"),
     "utf8",
@@ -346,7 +346,7 @@ test("starter import root tests verify prepared outputs before skipping package 
   assert.equal((buildCommands.match(/"build",/gu) ?? []).length, 1);
 });
 
-test("root builds fingerprint inputs before building and record outputs afterward", () => {
+void test("root builds fingerprint inputs before building and record outputs afterward", () => {
   const source = readFileSync(join(REPOSITORY_ROOT, "scripts/build-packages.mjs"), "utf8");
   const capture = source.indexOf("const preparedInputs = capturePreparedInputs(ROOT)");
   const packages = source.indexOf("buildPackages();", capture);
@@ -356,7 +356,7 @@ test("root builds fingerprint inputs before building and record outputs afterwar
   assert.ok(packages < styles && styles < record);
 });
 
-test("root prepared tests verify package identity before and after the assertions", () => {
+void test("root prepared tests verify package identity before and after the assertions", () => {
   const source = readFileSync(
     join(REPOSITORY_ROOT, "scripts/run-prepared-package-tests.mjs"),
     "utf8",
@@ -369,7 +369,7 @@ test("root prepared tests verify package identity before and after the assertion
   assert.ok(beforeTests < tests && tests < afterTests);
 });
 
-test("standalone package tests keep running their package build", () => {
+void test("standalone package tests keep running their package build", () => {
   const packageRoot = mkdtempSync(join(tmpdir(), "sytui-standalone-package-test-"));
   try {
     write(
