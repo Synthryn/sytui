@@ -3,7 +3,13 @@ import { boundedGraphemePrefix } from "@sytui/controllers";
 import { View as NativeView, type UICommonProps, type UIElement } from "@sytui/jsx";
 
 import { createActionBinding } from "./actions.ts";
-import { mergeInteraction, mergeLayout, withRole, withSelection } from "./component-helpers.ts";
+import {
+  cells,
+  mergeInteraction,
+  mergeLayout,
+  withRole,
+  withSelection,
+} from "./component-helpers.ts";
 import {
   cleanProps,
   collectionItemKeys,
@@ -227,15 +233,15 @@ function themeOptionRow(
   });
   return scopedView(
     cleanProps({
-      children: [Text({ text: fitColumns(text, columns) })],
+      children: [Text({ text })],
       className: mergeUIClassName(
         selected ? "selected:bg-selection focus:bg-focus" : "hover:bg-focus",
         disabled ? "dim fg-muted" : undefined,
       ),
-      style: mergeInteraction(mergeLayout(undefined, { direction: "row", overflow: "clip" }), {
-        disabled,
-        focusable: selected && !disabled,
-      }),
+      style: mergeInteraction(
+        mergeLayout(undefined, { direction: "row", width: cells(columns), overflow: "clip" }),
+        { disabled, focusable: selected && !disabled },
+      ),
       semantics: withRole(
         withSelection(
           {
@@ -286,11 +292,6 @@ function safeEntries<T>(
 
 function tokenClass(name: string) {
   return name === "danger" ? "fg-danger" : name === "success" ? "fg-success" : "fg-text";
-}
-
-function fitColumns(value: string, columns: number): string {
-  void columns;
-  return value;
 }
 
 function boundedCount(value: number | undefined, maximum: number): number {

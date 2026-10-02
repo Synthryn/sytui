@@ -46,6 +46,11 @@ function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
 }
 
+function requiredValue<Value>(value: Value | undefined, label: string): Value {
+  if (value === undefined) throw new Error(`missing ${label}`);
+  return value;
+}
+
 describe("@sytui/ui which-key", () => {
   it("preserves nonblank which-key whitespace and line breaks", () => {
     const view = WhichKey({
@@ -211,6 +216,139 @@ describe("@sytui/ui theme picker", () => {
       expect(action?.keyboardRoutes).toEqual([{ keys: ["Enter"] }, { keys: [" "] }]);
       expect(action?.pointerRoutes).toEqual([{ gesture: "activate", button: "primary" }]);
     }
+  });
+
+  it.each([20, 40])("bounds native option rows to explicit %i-column widths", (columns) => {
+    const label = `${"A".repeat(columns - 5)}界a\u0301界`;
+    const rendered = requireRender(
+      renderNative(
+        ThemePicker({
+          id: "themes",
+          columns,
+          selectedId: "unicode",
+          showPreview: false,
+          themes: [
+            { id: "ascii", label: "A".repeat(72), theme: dark },
+            { id: "unicode", label, theme: light },
+          ],
+        }),
+        {
+          baseRevision: null,
+          revision: 1n,
+          sessionGeneration: 1n,
+          viewport: { columns: 80, rows: 8 },
+        },
+      ),
+    );
+    const options = rendered.scene.nodes.filter((node) => node.semantics?.role === "option");
+    expect(options).toHaveLength(2);
+    expect(options.map((option) => option.semantics?.name)).toEqual(["A".repeat(72), label]);
+
+    for (const option of options) {
+      const placement = rendered.result.layout.placements.find(
+        (candidate) => candidate.id === option.id,
+      );
+      expect(placement?.rect.width).toBe(columns);
+      expect(placement?.clippedRect?.width).toBe(columns);
+    }
+    const unicodeRow = requiredValue(options[1], "unicode theme option");
+    const unicodePlacement = rendered.result.layout.placements.find(
+      (candidate) => candidate.id === unicodeRow.id,
+    );
+    const requiredUnicodePlacement = requiredValue(unicodePlacement, "unicode theme placement");
+    const visible = rendered.cellFrame.spans
+      .filter((span) => span.row === requiredUnicodePlacement.rect.y)
+      .toSorted((left, right) => left.startColumn - right.startColumn)
+      .map((span) => span.text)
+      .join("");
+    expect(visible).toContain(`> ${"A".repeat(columns - 5)}界a\u0301`);
+    expect(visible.match(/界/g)).toHaveLength(1);
+
+    const asciiRow = requiredValue(options[0], "ascii theme option");
+    const asciiPlacement = rendered.result.layout.placements.find(
+      (candidate) => candidate.id === asciiRow.id,
+    );
+    const requiredAsciiPlacement = requiredValue(asciiPlacement, "ascii theme placement");
+    const asciiVisible = rendered.cellFrame.spans
+      .filter((span) => span.row === requiredAsciiPlacement.rect.y)
+      .map((span) => span.text)
+      .join("");
+    expect(asciiVisible.split("A")).toHaveLength(columns - 1);
+  });
+
+  it("remains usable at a physical 20-column viewport", () => {
+    const rendered = requireRender(
+      renderNative(
+        ThemePicker({
+          selectedId: "selected",
+          showPreview: false,
+          themes: [{ id: "selected", label: "selected theme", theme: dark }],
+        }),
+        {
+          baseRevision: null,
+          revision: 1n,
+          sessionGeneration: 1n,
+          viewport: { columns: 20, rows: 4 },
+        },
+      ),
+    );
+    const option = requiredValue(
+      rendered.scene.nodes.find((node) => node.semantics?.role === "option"),
+      "selected theme option",
+    );
+    const placement = rendered.result.layout.placements.find(
+      (candidate) => candidate.id === option.id,
+    );
+    const requiredPlacement = requiredValue(placement, "selected theme placement");
+    const visible = rendered.cellFrame.spans
+      .filter((span) => span.row === requiredPlacement.rect.y)
+      .map((span) => span.text)
+      .join("");
+
+    expect(rendered.cellFrame.columns).toBe(20);
+    expect(requiredPlacement.rect.width).toBe(20);
+    expect(visible).toContain("> selected theme");
+  });
+
+  it("preserves disabled options and explicit shared styles", () => {
+    const picker = ThemePicker({
+      columns: 20,
+      className: "caller-class",
+      showPreview: false,
+      style: {
+        layout: { width: { kind: "cells", value: 12 }, gap: 2 },
+        paint: { foreground: "yellow" },
+      },
+      themes: [{ id: "disabled", label: "disabled theme", theme: dark, disabled: true }],
+    });
+    const option = picker.children[0];
+
+    expect(picker.props.className).toContain("caller-class");
+    expect(property(picker, "style")).toMatchObject({
+      layout: {
+        width: { kind: "cells", value: 12 },
+        gap: 2,
+        direction: "column",
+        overflow: "clip",
+      },
+      paint: { foreground: "yellow" },
+    });
+    expect(property(option, "style")).toMatchObject({
+      layout: { width: { kind: "cells", value: 20 }, direction: "row", overflow: "clip" },
+      interaction: { disabled: true, focusable: false },
+    });
+    expect(semanticField(option, "name")).toBe("disabled theme");
+    expect(semanticField(option, "state")).toMatchObject({ disabled: true, selected: false });
+    expect(bindings(option)).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({
+          commandId: "theme.select",
+          disabled: true,
+          keyboardRoutes: [{ keys: ["Enter"] }, { keys: [" "] }],
+          pointerRoutes: [{ gesture: "activate", button: "primary" }],
+        }),
+      ]),
+    );
   });
 
   it("bounds a preview and reports ascii, no-color, and motion semantics", () => {
