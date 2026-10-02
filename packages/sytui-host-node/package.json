@@ -49,7 +49,7 @@
   },
   "scripts": {
     "build": "npm run build:typescript && npm run build:native",
-    "build:native": "node scripts/build-native.mjs",
+    "build:native": "node scripts/build-native.mjs --cargo-jobs 1",
     "build:native-test": "node scripts/build-native-test.mjs",
     "build:typescript": "tsc -p tsconfig.build.json",
     "lint": "oxlint --type-aware --deny-warnings src test",
