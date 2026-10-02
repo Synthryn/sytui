@@ -198,15 +198,17 @@ class Reconciler:
         self._callbacks[identity] = callback
 
     def unbind_callback(self, identity: str) -> bool:
+        # Callback finalizers may re-enter, so publish every map before releasing one.
+        retired_callbacks = (self._callbacks.get(identity), self._callback_functions.get(identity))
         self._callbacks.pop(identity, None)
         self._callback_tokens.pop(identity, None)
         self._callback_functions.pop(identity, None)
         self._callback_targets.pop(identity, None)
         handle = self._callback_handles.pop(identity, None)
-        if handle is None:
-            return False
-        _cancel_callback_handle(handle)
-        return True
+        if handle is not None:
+            _cancel_callback_handle(handle)
+        del retired_callbacks
+        return handle is not None
 
     def render(self, render: Callable[[Mapping[str, Any]], Element], props: Optional[Mapping[str, Any]] = None) -> Reconciliation:
         return self.reconcile(render({} if props is None else props))
@@ -423,11 +425,18 @@ class Reconciler:
         self, records: Mapping[str, _Record], prepared: Mapping[str, _PreparedCallback]
     ) -> None:
         desired = self._desired_callback_state(records)
+        # Keep retired callables alive until all callback maps reflect this commit.
+        retired_callbacks = []
+        retired_handles = []
         active = set(self._callback_tokens) | set(self._callback_handles) | set(self._callback_functions) | set(self._callback_targets)
         for identity in active.difference(desired):
-            _cancel_callback_handle(self._callback_handles.pop(identity, None))
+            handle = self._callback_handles.pop(identity, None)
+            if handle is not None:
+                retired_handles.append(handle)
             self._callback_tokens.pop(identity, None)
-            self._callback_functions.pop(identity, None)
+            callback = self._callback_functions.pop(identity, None)
+            if callback is not None:
+                retired_callbacks.append(callback)
             self._callback_targets.pop(identity, None)
         for identity, (token, callback, target) in desired.items():
             old_handle = self._callback_handles.get(identity)
@@ -439,7 +448,10 @@ class Reconciler:
                     raise ReconcilerError("callback reservation does not support commit")
                 handle = commit()
             if old_handle is not None and old_handle is not handle:
-                _cancel_callback_handle(old_handle)
+                retired_handles.append(old_handle)
+            old_callback = self._callback_functions.get(identity)
+            if old_callback is not None and old_callback is not callback:
+                retired_callbacks.append(old_callback)
             if handle is None:
                 self._callback_handles.pop(identity, None)
             else:
@@ -447,6 +459,9 @@ class Reconciler:
             self._callback_tokens[identity] = token
             self._callback_functions[identity] = callback
             self._callback_targets[identity] = target
+        for handle in retired_handles:
+            _cancel_callback_handle(handle)
+        del retired_callbacks
 
 
 IncrementalComponentReconciler = Reconciler

@@ -296,6 +296,90 @@ class ReconcilerTests(unittest.TestCase):
         self.assertEqual(result.handles["root"].node, 1)
         self.assertEqual(len(session.callbacks.registered), 1)
 
+    def test_retired_callback_finalizer_cannot_overwrite_nested_reconcile(self):
+        state = {}
+        reconciler = Reconciler()
+
+        class OldCallback:
+            def __call__(self, event):
+                return None
+
+            def __del__(self):
+                if state.get("armed"):
+                    state["armed"] = False
+                    state["nested"] = reconciler.reconcile(text("nested"))
+
+        old_callback = OldCallback()
+        reconciler.bind_callback("root", old_callback)
+        first = reconciler.reconcile(text("initial"))
+        del old_callback
+        reconciler.bind_callback("root", lambda event: None)
+
+        state["armed"] = True
+        outer = reconciler.reconcile(view(text("outer")))
+        nested = state["nested"]
+        following = reconciler.reconcile(text("nested"))
+
+        self.assertEqual([op["token"] for op in first.operations if op["kind"] == "callback-token"], [1])
+        self.assertEqual([op["token"] for op in outer.operations if op["kind"] == "callback-token"], [2])
+        self.assertEqual([op["token"] for op in nested.operations if op["kind"] == "callback-token"], [3])
+        self.assertFalse(any(op["kind"] == "callback-token" for op in following.operations))
+
+    def test_removed_callback_finalizer_cannot_overwrite_nested_reconcile(self):
+        state = {}
+        reconciler = Reconciler()
+
+        class OldCallback:
+            def __call__(self, event):
+                return None
+
+            def __del__(self):
+                if state.get("armed"):
+                    state["armed"] = False
+                    state["nested"] = reconciler.reconcile(view(text("nested", key="item")))
+
+        old_callback = OldCallback()
+        reconciler.bind_callback("root/key:item", old_callback)
+        reconciler.reconcile(view(text("initial", key="item")))
+        del old_callback
+        reconciler.bind_callback("root/key:item", lambda event: None)
+
+        state["armed"] = True
+        reconciler.reconcile(view())
+        nested = state["nested"]
+        following = reconciler.reconcile(view(text("nested", key="item")))
+
+        self.assertEqual([op["token"] for op in nested.operations if op["kind"] == "callback-token"], [2])
+        self.assertFalse(any(op["kind"] == "callback-token" for op in following.operations))
+
+    def test_unbind_callback_finalizer_cannot_overwrite_nested_reconcile(self):
+        state = {}
+        reconciler = Reconciler()
+        replacement = lambda event: None
+
+        class OldCallback:
+            def __call__(self, event):
+                return None
+
+            def __del__(self):
+                if state.get("armed"):
+                    state["armed"] = False
+                    reconciler.bind_callback("root", replacement)
+                    state["nested"] = reconciler.reconcile(text("initial"))
+
+        old_callback = OldCallback()
+        reconciler.bind_callback("root", old_callback)
+        reconciler.reconcile(text("initial"))
+        del old_callback
+
+        state["armed"] = True
+        self.assertFalse(reconciler.unbind_callback("root"))
+        nested = state["nested"]
+        following = reconciler.reconcile(text("initial"))
+
+        self.assertEqual([op["token"] for op in nested.operations if op["kind"] == "callback-token"], [2])
+        self.assertFalse(any(op["kind"] == "callback-token" for op in following.operations))
+
     def test_callback_registration_rolls_back_when_second_registration_fails(self):
         session = _Session()
         session.callbacks.fail_on_attempt = 2
