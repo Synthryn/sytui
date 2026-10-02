@@ -672,10 +672,15 @@ test("unsets Cargo variables before the native reproducible build", () => {
   );
   assert.notEqual(buildStart, -1);
   const buildEnd = nativeJob.indexOf(
-    "\n      - name: Run GNU producer and GLIBC regressions\n",
+    "\n      - name: Smoke direct Cargo Python extension\n",
     buildStart,
   );
   assert.notEqual(buildEnd, -1);
+  const gnuStepStart = nativeJob.indexOf(
+    "\n      - name: Run GNU producer and GLIBC regressions\n",
+    buildEnd,
+  );
+  assert.notEqual(gnuStepStart, -1);
   const buildStep = nativeJob.slice(buildStart, buildEnd);
   assert.match(buildStep, /\n        shell: bash\n/u);
   const runStart = buildStep.indexOf("\n        run: |\n");
