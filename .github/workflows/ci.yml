@@ -579,7 +579,9 @@ jobs:
           npm run build
       - name: Smoke direct Cargo Python extension
         if: matrix.cell == 'darwin-arm64'
-        run: python3 crates/sytui-pyo3/tests/direct_cargo_extension_smoke.py
+        run: |
+          CARGO_NET_OFFLINE=false cargo fetch --locked
+          python3 crates/sytui-pyo3/tests/direct_cargo_extension_smoke.py
       - name: Run GNU producer and GLIBC regressions
         if: matrix.libc == 'gnu'
         run: |
