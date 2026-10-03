@@ -1,13 +1,12 @@
-import {
-  unicodeProfileGraphemeWidths,
-  type CustomSurface,
-  type CustomSurfacePoint,
-  type CustomSurfaceRect,
-  type CustomSurfaceRenderDescriptor,
-  type CustomSurfaceRenderOptions,
-  type CustomSurfaceSnapshot,
-  type CustomSurfaceStyle,
-  type UnicodeProfileId,
+import type {
+  CustomSurface,
+  CustomSurfacePoint,
+  CustomSurfaceRect,
+  CustomSurfaceRenderDescriptor,
+  CustomSurfaceRenderOptions,
+  CustomSurfaceSnapshot,
+  CustomSurfaceStyle,
+  UnicodeProfileId,
 } from "@sytui/core";
 import type { ContractResult } from "@sytui/spec";
 
@@ -285,7 +284,6 @@ function mountedSnapshot<Slot>(
         snapshot.clip,
         viewport,
         { columns: snapshot.columns, rows: snapshot.rows },
-        snapshot.profile,
       )
     : mountedFallback(
         surface,
@@ -302,7 +300,7 @@ type MountEntry = Readonly<{
   readonly column: number;
   readonly row: number;
   readonly text: string;
-  readonly width?: number;
+  readonly width: number;
   readonly style?: CustomSurfaceStyle;
   readonly semanticOwner?: string;
   readonly hitOwner?: string | null;
@@ -319,14 +317,13 @@ function mountedEntries(
   clip: CustomSurfaceRect,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
   surfaceViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
-  profile: UnicodeProfileId,
 ): UIElement {
   if (entries.length > MAX_MOUNT_ENTRIES) {
     throw new UIInputError("custom surface entries exceed the mount limit");
   }
   const visible = entries.filter((entry) => visibleEntry(entry, origin, clip, viewport));
   const children =
-    visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport, profile);
+    visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport);
   return customSurfaceElement(options, alt, protocol, accessibleText, children, surfaceViewport);
 }
 
@@ -510,7 +507,6 @@ function rowElements(
   origin: CustomSurfacePoint,
   options: CapturedOptions,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
-  profile: UnicodeProfileId,
 ): readonly UIElement[] {
   const rows = new Map<number, MountEntry[]>();
   for (const entry of entries) {
@@ -529,7 +525,7 @@ function rowElements(
       result.push(spacerRow(row - previous - 1, viewport.columns, previous + 1));
     }
     const rowEntries = rows.get(row) ?? [];
-    result.push(rowElement(rowEntries, row, origin, options, viewport, profile));
+    result.push(rowElement(rowEntries, row, origin, options, viewport));
     previous = row;
   }
   return Object.freeze(result);
@@ -559,7 +555,6 @@ function rowElement(
   origin: CustomSurfacePoint,
   options: CapturedOptions,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
-  profile: UnicodeProfileId,
 ): UIElement {
   const sorted = [...entries].toSorted(
     (left, right) => entryColumn(left, origin) - entryColumn(right, origin),
@@ -570,9 +565,9 @@ function rowElement(
     const column = Math.max(0, entryColumn(entry, origin));
     if (column > cursor)
       children.push(createElement("text", { text: " ".repeat(column - cursor) }));
-    const entryElement = entryElementFor(entry, row, origin, options, index, profile);
+    const entryElement = entryElementFor(entry, row, origin, options, index);
     children.push(entryElement);
-    cursor = Math.max(cursor, column + (entry.width ?? textWidth(entry.text, profile)));
+    cursor = Math.max(cursor, column + entry.width);
   }
   return createElement(
     "view",
@@ -597,22 +592,17 @@ function entryElementFor(
   origin: CustomSurfacePoint,
   options: CapturedOptions,
   index: number,
-  profile: UnicodeProfileId,
 ): UIElement {
   const owner = entry.hitOwner ?? null;
   const semanticOwner = entry.semanticOwner ?? owner;
   const bindings = owner === null ? undefined : bindingsForOwner(owner, options);
   const interactive = bindings !== undefined && bindings.length > 0;
   const disabled = interactive && bindings.every((binding) => binding.disabled === true);
-  const width = entry.width ?? Math.max(1, textWidth(entry.text, profile));
+  const width = entry.width;
   const props: Record<string, unknown> = {
     selectable: options.selectable,
+    style: styleForEntry(entry.style, width, interactive, disabled),
     text: entry.text,
-    ...(entry.style === undefined && !interactive && entry.width === undefined
-      ? {}
-      : {
-          style: styleForEntry(entry.style, width, interactive, disabled),
-        }),
     ...(semanticOwner === undefined
       ? {}
       : {
@@ -846,11 +836,4 @@ function optionValue(value: UIKey): UIKey {
     return value;
   }
   throw new UIInputError("custom surface IDs must be terminal-safe values");
-}
-
-function textWidth(value: string, profile: UnicodeProfileId): number {
-  return unicodeProfileGraphemeWidths(value, profile).reduce(
-    (width, graphemeWidth) => width + graphemeWidth,
-    0,
-  );
 }

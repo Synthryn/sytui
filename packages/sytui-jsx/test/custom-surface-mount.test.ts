@@ -66,7 +66,10 @@ function nativeStyle(value: CustomSurfaceStyle | undefined) {
   };
 }
 
-function nativeSnapshot(descriptor: CustomSurfaceRenderDescriptor): CustomSurfaceSnapshot {
+function nativeSnapshot(
+  descriptor: CustomSurfaceRenderDescriptor,
+  runWidths?: readonly number[],
+): CustomSurfaceSnapshot {
   const cell = (entry: CustomSurfaceRenderDescriptor["content"]["cells"][number]) => ({
     column: entry.column,
     hitOwner: entry.hitOwner ?? null,
@@ -76,14 +79,14 @@ function nativeSnapshot(descriptor: CustomSurfaceRenderDescriptor): CustomSurfac
     text: entry.text,
     width: 1,
   });
-  const run = (entry: CustomSurfaceRenderDescriptor["content"]["runs"][number]) => ({
+  const run = (entry: CustomSurfaceRenderDescriptor["content"]["runs"][number], index: number) => ({
     column: entry.column,
     hitOwner: entry.hitOwner ?? null,
     row: entry.row,
     semanticOwner: entry.semanticOwner ?? entry.hitOwner ?? "custom-surface",
     style: nativeStyle(entry.style),
     text: entry.text,
-    width: Math.max(1, entry.text.length),
+    width: runWidths?.[index] ?? Math.max(1, entry.text.length),
   });
   const cells = descriptor.content.cells.map(cell);
   const runs = descriptor.content.runs.map(run);
@@ -124,15 +127,11 @@ function admitSnapshot(
   return { ok: true, value: nativeSnapshot(descriptor) };
 }
 
-function admitSnapshotWithoutRunWidths(
+function admitSnapshotWithRunWidths(
   descriptor: CustomSurfaceRenderDescriptor,
-  rows: readonly number[],
+  runWidths: readonly number[],
 ): ContractResult<CustomSurfaceSnapshot> {
-  const snapshot = nativeSnapshot(descriptor);
-  for (const run of snapshot.runs) {
-    if (rows.includes(run.row)) Reflect.deleteProperty(run, "width");
-  }
-  return { ok: true, value: snapshot };
+  return { ok: true, value: nativeSnapshot(descriptor, runWidths) };
 }
 
 describe("mountCustomSurface", () => {
@@ -275,7 +274,7 @@ describe("mountCustomSurface", () => {
     expect(contexts[0]?.viewport).toEqual({ columns: 20, rows: 4 });
   });
 
-  it("uses the captured Unicode profile for implicit widths and preserves explicit widths", () => {
+  it("uses admitted native widths for graphemes and ambiguous-width profiles", () => {
     const profiles: string[] = [];
     const surface = requiredSurface(
       createCustomSurface({
@@ -299,13 +298,15 @@ describe("mountCustomSurface", () => {
       }),
     );
     const mounted = mountCustomSurface(surface, null, {
-      nativeAdmission: (descriptor) => admitSnapshotWithoutRunWidths(descriptor, [0, 1, 2]),
+      nativeAdmission: (descriptor) =>
+        admitSnapshotWithRunWidths(descriptor, [1, 1, 2, 1, 2, 1, 2, 1]),
       profile: "sytui-unicode-17-cjk-wide-v1",
     });
     const resolved = resolveViewportElement(mounted, { viewport: { columns: 4, rows: 4 } });
     const defaultResolved = resolveViewportElement(
       mountCustomSurface(surface, null, {
-        nativeAdmission: (descriptor) => admitSnapshotWithoutRunWidths(descriptor, [0, 1, 2]),
+        nativeAdmission: (descriptor) =>
+          admitSnapshotWithRunWidths(descriptor, [1, 1, 2, 1, 1, 1, 1, 1]),
       }),
       { viewport: { columns: 4, rows: 4 } },
     );
@@ -314,7 +315,7 @@ describe("mountCustomSurface", () => {
       ["e\u0301", " ", "x"],
       ["👩‍💻", " ", "x"],
       ["·", " ", "x"],
-      ["·", "  ", "x"],
+      ["·", " ", "x"],
     ]);
     expect(resolved.children[0]?.children[0]?.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 } },
@@ -327,7 +328,7 @@ describe("mountCustomSurface", () => {
       layout: { width: { kind: "cells", value: 2 } },
     });
     expect(resolved.children[3]?.children[0]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 1 } },
+      layout: { width: { kind: "cells", value: 2 } },
     });
     expect(profiles).toEqual(["sytui-unicode-17-cjk-wide-v1", "sytui-unicode-17-narrow-v1"]);
     expect(defaultResolved.children[2]?.children.map((child) => child.props.text)).toEqual([
