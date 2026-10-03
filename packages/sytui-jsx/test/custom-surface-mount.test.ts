@@ -124,6 +124,17 @@ function admitSnapshot(
   return { ok: true, value: nativeSnapshot(descriptor) };
 }
 
+function admitSnapshotWithoutRunWidths(
+  descriptor: CustomSurfaceRenderDescriptor,
+  rows: readonly number[],
+): ContractResult<CustomSurfaceSnapshot> {
+  const snapshot = nativeSnapshot(descriptor);
+  for (const run of snapshot.runs) {
+    if (rows.includes(run.row)) Reflect.deleteProperty(run, "width");
+  }
+  return { ok: true, value: snapshot };
+}
+
 describe("mountCustomSurface", () => {
   it("preserves node-scoped action keys until final scene projection", () => {
     const surface = requiredSurface(
@@ -262,6 +273,71 @@ describe("mountCustomSurface", () => {
     expect(contexts).toHaveLength(2);
     expect(contexts[0]?.profile).toBe("sytui-unicode-17-narrow-v1");
     expect(contexts[0]?.viewport).toEqual({ columns: 20, rows: 4 });
+  });
+
+  it("uses the captured Unicode profile for implicit widths and preserves explicit widths", () => {
+    const profiles: string[] = [];
+    const surface = requiredSurface(
+      createCustomSurface({
+        alt: "profiled text",
+        protocol: "demo.profiled-text",
+        render: (_slot: null, context) => {
+          profiles.push(context.profile);
+          return {
+            runs: [
+              { column: 0, row: 0, text: "e\u0301", style: { foreground: "accent" } },
+              { column: 2, row: 0, text: "x" },
+              { column: 0, row: 1, text: "👩‍💻", hitOwner: "emoji.activate" },
+              { column: 3, row: 1, text: "x" },
+              { column: 0, row: 2, text: "·", style: { foreground: "accent" } },
+              { column: 3, row: 2, text: "x" },
+              { column: 0, row: 3, text: "·", style: { foreground: "accent" } },
+              { column: 3, row: 3, text: "x" },
+            ],
+          };
+        },
+      }),
+    );
+    const mounted = mountCustomSurface(surface, null, {
+      nativeAdmission: (descriptor) => admitSnapshotWithoutRunWidths(descriptor, [0, 1, 2]),
+      profile: "sytui-unicode-17-cjk-wide-v1",
+    });
+    const resolved = resolveViewportElement(mounted, { viewport: { columns: 4, rows: 4 } });
+    const defaultResolved = resolveViewportElement(
+      mountCustomSurface(surface, null, {
+        nativeAdmission: (descriptor) => admitSnapshotWithoutRunWidths(descriptor, [0, 1, 2]),
+      }),
+      { viewport: { columns: 4, rows: 4 } },
+    );
+
+    expect(resolved.children.map((row) => row.children.map((child) => child.props.text))).toEqual([
+      ["e\u0301", " ", "x"],
+      ["👩‍💻", " ", "x"],
+      ["·", " ", "x"],
+      ["·", "  ", "x"],
+    ]);
+    expect(resolved.children[0]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+    expect(resolved.children[1]?.children[0]?.props).toMatchObject({
+      semantics: { role: "button" },
+      style: { layout: { width: { kind: "cells", value: 2 } } },
+    });
+    expect(resolved.children[2]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+    expect(resolved.children[3]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+    expect(profiles).toEqual(["sytui-unicode-17-cjk-wide-v1", "sytui-unicode-17-narrow-v1"]);
+    expect(defaultResolved.children[2]?.children.map((child) => child.props.text)).toEqual([
+      "·",
+      "  ",
+      "x",
+    ]);
+    expect(defaultResolved.children[2]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
   });
 
   it("rerenders the same mounted node for resize and keeps a useful fallback", () => {

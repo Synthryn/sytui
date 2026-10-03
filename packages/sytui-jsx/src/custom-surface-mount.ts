@@ -1,12 +1,13 @@
-import type {
-  CustomSurface,
-  CustomSurfacePoint,
-  CustomSurfaceRect,
-  CustomSurfaceRenderDescriptor,
-  CustomSurfaceRenderOptions,
-  CustomSurfaceSnapshot,
-  CustomSurfaceStyle,
-  UnicodeProfileId,
+import {
+  unicodeProfileGraphemeWidths,
+  type CustomSurface,
+  type CustomSurfacePoint,
+  type CustomSurfaceRect,
+  type CustomSurfaceRenderDescriptor,
+  type CustomSurfaceRenderOptions,
+  type CustomSurfaceSnapshot,
+  type CustomSurfaceStyle,
+  type UnicodeProfileId,
 } from "@sytui/core";
 import type { ContractResult } from "@sytui/spec";
 
@@ -284,6 +285,7 @@ function mountedSnapshot<Slot>(
         snapshot.clip,
         viewport,
         { columns: snapshot.columns, rows: snapshot.rows },
+        snapshot.profile,
       )
     : mountedFallback(
         surface,
@@ -317,13 +319,14 @@ function mountedEntries(
   clip: CustomSurfaceRect,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
   surfaceViewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  profile: UnicodeProfileId,
 ): UIElement {
   if (entries.length > MAX_MOUNT_ENTRIES) {
     throw new UIInputError("custom surface entries exceed the mount limit");
   }
   const visible = entries.filter((entry) => visibleEntry(entry, origin, clip, viewport));
   const children =
-    visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport);
+    visible.length === 0 ? [] : rowElements(visible, origin, options, surfaceViewport, profile);
   return customSurfaceElement(options, alt, protocol, accessibleText, children, surfaceViewport);
 }
 
@@ -507,6 +510,7 @@ function rowElements(
   origin: CustomSurfacePoint,
   options: CapturedOptions,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  profile: UnicodeProfileId,
 ): readonly UIElement[] {
   const rows = new Map<number, MountEntry[]>();
   for (const entry of entries) {
@@ -525,7 +529,7 @@ function rowElements(
       result.push(spacerRow(row - previous - 1, viewport.columns, previous + 1));
     }
     const rowEntries = rows.get(row) ?? [];
-    result.push(rowElement(rowEntries, row, origin, options, viewport));
+    result.push(rowElement(rowEntries, row, origin, options, viewport, profile));
     previous = row;
   }
   return Object.freeze(result);
@@ -555,6 +559,7 @@ function rowElement(
   origin: CustomSurfacePoint,
   options: CapturedOptions,
   viewport: Readonly<{ readonly columns: number; readonly rows: number }>,
+  profile: UnicodeProfileId,
 ): UIElement {
   const sorted = [...entries].toSorted(
     (left, right) => entryColumn(left, origin) - entryColumn(right, origin),
@@ -565,9 +570,9 @@ function rowElement(
     const column = Math.max(0, entryColumn(entry, origin));
     if (column > cursor)
       children.push(createElement("text", { text: " ".repeat(column - cursor) }));
-    const entryElement = entryElementFor(entry, row, origin, options, index);
+    const entryElement = entryElementFor(entry, row, origin, options, index, profile);
     children.push(entryElement);
-    cursor = Math.max(cursor, column + (entry.width ?? textWidth(entry.text)));
+    cursor = Math.max(cursor, column + (entry.width ?? textWidth(entry.text, profile)));
   }
   return createElement(
     "view",
@@ -592,13 +597,14 @@ function entryElementFor(
   origin: CustomSurfacePoint,
   options: CapturedOptions,
   index: number,
+  profile: UnicodeProfileId,
 ): UIElement {
   const owner = entry.hitOwner ?? null;
   const semanticOwner = entry.semanticOwner ?? owner;
   const bindings = owner === null ? undefined : bindingsForOwner(owner, options);
   const interactive = bindings !== undefined && bindings.length > 0;
   const disabled = interactive && bindings.every((binding) => binding.disabled === true);
-  const width = entry.width ?? Math.max(1, textWidth(entry.text));
+  const width = entry.width ?? Math.max(1, textWidth(entry.text, profile));
   const props: Record<string, unknown> = {
     selectable: options.selectable,
     text: entry.text,
@@ -842,24 +848,9 @@ function optionValue(value: UIKey): UIKey {
   throw new UIInputError("custom surface IDs must be terminal-safe values");
 }
 
-function textWidth(value: string): number {
-  let width = 0;
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 0;
-    width +=
-      code >= 0x1100 &&
-      (code <= 0x115f ||
-        code === 0x2329 ||
-        code === 0x232a ||
-        (code >= 0x2e80 && code <= 0xa4cf) ||
-        (code >= 0xac00 && code <= 0xd7a3) ||
-        (code >= 0xf900 && code <= 0xfaff) ||
-        (code >= 0xfe10 && code <= 0xfe19) ||
-        (code >= 0xfe30 && code <= 0xfe6f) ||
-        (code >= 0xff00 && code <= 0xff60) ||
-        (code >= 0xffe0 && code <= 0xffe6))
-        ? 2
-        : 1;
-  }
-  return width;
+function textWidth(value: string, profile: UnicodeProfileId): number {
+  return unicodeProfileGraphemeWidths(value, profile).reduce(
+    (width, graphemeWidth) => width + graphemeWidth,
+    0,
+  );
 }
