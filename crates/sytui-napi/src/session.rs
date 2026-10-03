@@ -955,6 +955,15 @@ impl NativeSession {
         self.inner.hit_test_handle(column, row, pointer_id.as_deref()).map_err(Into::into)
     }
 
+    /// Resolves a structural source-map caret candidate from a full hit receipt.
+    #[napi]
+    pub fn input_caret_at(
+        &self,
+        query: crate::NativeInputCaretQuery,
+    ) -> napi::Result<Option<crate::NativeInputCaretCandidate>> {
+        self.inner.input_caret_at_handle(&query).map_err(Into::into)
+    }
+
     /// Returns the latest bounded Rust-owned retained-tree and interaction
     /// observables without exposing the mutable engine handle.
     ///

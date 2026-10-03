@@ -1,5 +1,6 @@
 mod basic;
 mod input;
+mod input_caret;
 mod queue;
 mod recovery_output;
 mod recovery_state;

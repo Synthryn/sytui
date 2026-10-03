@@ -22,7 +22,7 @@ import { attachNativeRecordHitTest, nativeInputOffset } from "./native-input-pri
 
 type NativeArtifactInvalid = (message: string, artifactPath: string) => Error;
 
-function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
+export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object";
 }
 
@@ -156,7 +156,7 @@ export function nativeInputDrain(
   });
 }
 
-type NativeInputInvalid = (message: string, artifactPath: string) => Error;
+export type NativeInputInvalid = (message: string, artifactPath: string) => Error;
 
 function requiredString(
   value: Readonly<Record<string, unknown>>,
@@ -198,7 +198,7 @@ function requiredBoolean(
   return candidate;
 }
 
-function requiredNumber(
+export function requiredNumber(
   value: Readonly<Record<string, unknown>>,
   name: string,
   artifactPath: string,
@@ -303,7 +303,7 @@ function enumValue<Value extends string>(
   return match;
 }
 
-function optionalTarget(
+export function optionalTarget(
   value: unknown,
   artifactPath: string,
   invalid: NativeInputInvalid,
@@ -343,23 +343,24 @@ function hitTestTarget(
   };
 }
 
-function canonicalUint64(
+export function canonicalUint64(
   value: string,
   label: string,
   artifactPath: string,
   invalid: NativeInputInvalid,
+  subject = "native hit",
 ): string {
-  if (!/^(0|[1-9][0-9]*)$/u.test(value))
-    throw invalid(`the artifact returned an invalid native hit ${label}`, artifactPath);
+  const invalidValue = `the artifact returned an invalid ${subject} ${label}`;
+  const outOfRange = `the artifact returned an out-of-range ${subject} ${label}`;
+  if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw invalid(invalidValue, artifactPath);
+  let parsed: bigint;
   try {
-    const parsed = BigInt(value);
-    if (parsed > (1n << 64n) - 1n)
-      throw invalid(`the artifact returned an out-of-range native hit ${label}`, artifactPath);
-    return parsed.toString(10);
-  } catch (cause: unknown) {
-    if (cause instanceof Error && cause.message.includes("native hit")) throw cause;
-    throw invalid(`the artifact returned an invalid native hit ${label}`, artifactPath);
+    parsed = BigInt(value);
+  } catch {
+    throw invalid(invalidValue, artifactPath);
   }
+  if (parsed > (1n << 64n) - 1n) throw invalid(outOfRange, artifactPath);
+  return parsed.toString(10);
 }
 
 export function nativeHitTestReceipt(

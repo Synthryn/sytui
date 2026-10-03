@@ -210,6 +210,7 @@ export function loadedNativeSession(
     declare readonly terminalObservation?: NativeSessionHandle["terminalObservation"];
     declare readonly bindHostRouteWitness?: NativeSessionHandle["bindHostRouteWitness"];
     declare readonly nativeVectorGraphicsEvidence?: NativeSessionHandle["nativeVectorGraphicsEvidence"];
+    declare readonly inputCaretAt?: NativeSessionHandle["inputCaretAt"];
     declare readonly setMouseModeLease?: NativeSessionHandle["setMouseModeLease"];
     declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];

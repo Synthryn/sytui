@@ -27,6 +27,8 @@ pub use model::NativeGeometryWitness;
 pub use model::NativeHitTestCaptureRequest;
 pub use model::NativeHitTestMask;
 pub use model::NativeHitTestReleaseRequest;
+pub use model::NativeInputCaretCandidate;
+pub use model::NativeInputCaretQuery;
 pub use model::NativeInputObservation;
 pub use model::NativeInputTarget;
 pub use model::NativeInteractionGeometry;

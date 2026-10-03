@@ -295,6 +295,25 @@ export interface NativeHitTestReceipt {
   readonly captured: boolean;
 }
 
+export type NativeInputCaretAffinity = "leading" | "trailing";
+
+export interface NativeInputCaretQuery {
+  readonly hitTest: NativeHitTestReceipt;
+  readonly expectedTarget: NativeInputTarget;
+  readonly expectedDisplayedValue: string;
+}
+
+/** Structural source-map boundary; raw or mapped callers must not assume display-value authority. */
+export interface NativeInputCaretCandidate {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly target: NativeInputTarget;
+  readonly sourceOffsetUtf16: number;
+  readonly affinity: NativeInputCaretAffinity;
+}
+
 export interface NativeInputRecord {
   readonly sequence: string;
   readonly routeGeneration: string;
@@ -422,6 +441,8 @@ export interface NativeSessionHandle {
     row: number,
     pointerId?: string | null,
   ) => NativeHitTestReceipt | null;
+  /** Query a structural source-map caret candidate for the exact applied hit receipt. */
+  readonly inputCaretAt?: (query: NativeInputCaretQuery) => NativeInputCaretCandidate | null;
   readonly snapshot?: () => NativeAuthoritySnapshot | null;
   diagnostics(): NativeSessionDiagnostics;
   setWakeHandler(handler: (() => void) | null): void;

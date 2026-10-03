@@ -412,10 +412,22 @@ describe("semantic native projection", () => {
       nativeSourceMap: "1,2,1,4",
     });
     const projected = projectNativeTree(authored);
+    const authoredInput = createElement("input", {
+      value: "a-",
+      text: "a-",
+      nativeSourceText: "a─",
+      nativeSourceMap: "1,2,1,4",
+      nativeSourceTracked: false,
+    });
+    const projectedInput = projectNativeTree(authoredInput);
 
     expect(projected.props).toMatchObject({ text: "a-" });
     expect(projected.props).not.toHaveProperty("nativeSourceText");
     expect(projected.props).not.toHaveProperty("nativeSourceMap");
+    expect(projectedInput.props).toMatchObject({ value: "a-", text: "a-" });
+    expect(projectedInput.props).not.toHaveProperty("nativeSourceText");
+    expect(projectedInput.props).not.toHaveProperty("nativeSourceMap");
+    expect(projectedInput.props).not.toHaveProperty("nativeSourceTracked");
   });
 
   it("does not attribute generated labels or placeholders to authored source", () => {

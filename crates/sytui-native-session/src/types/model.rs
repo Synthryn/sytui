@@ -1,3 +1,4 @@
+use super::receipts::NativeHitTestReceipt;
 #[cfg(feature = "napi")]
 use napi_derive::napi;
 
@@ -485,4 +486,26 @@ pub struct NativeInputTarget {
     pub session: String,
     pub node: String,
     pub generation: String,
+}
+
+/// One synchronous structural caret query tied to a complete native hit receipt.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeInputCaretQuery {
+    pub hit_test: NativeHitTestReceipt,
+    pub expected_target: NativeInputTarget,
+    pub expected_displayed_value: String,
+}
+
+/// A grapheme-boundary source-map offset witnessed by one applied native frame.
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeInputCaretCandidate {
+    pub transaction: String,
+    pub session_generation: String,
+    pub scene_revision: String,
+    pub root_epoch: String,
+    pub target: NativeInputTarget,
+    pub source_offset_utf16: u32,
+    pub affinity: String,
 }
