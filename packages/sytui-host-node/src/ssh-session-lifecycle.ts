@@ -57,6 +57,9 @@ export function openSshSession(
         throw createSshRemoteSessionError("SYTUI_SSH_CLOSED", context.lifecycleState);
       }
       attachSshStream(context);
+      if (context.lifecycleState !== "opening") {
+        throw createSshRemoteSessionError("SYTUI_SSH_CLOSED", context.lifecycleState);
+      }
       await context.session.open();
       if (context.lifecycleState !== "opening") {
         throw createSshRemoteSessionError("SYTUI_SSH_CLOSED", context.lifecycleState);

@@ -80,15 +80,27 @@ class NeverSettlingWriteSshStream extends FakeSshStream {
 }
 
 class CloseOnRegisterSshStream extends FakeSshStream {
+  readonly #invalidation: "close" | "end" | "error" | null;
   onRegister: (() => void) | undefined;
-  #closedDuringRegistration = false;
+  #invalidatedDuringRegistration = false;
+
+  constructor(invalidation: "close" | "end" | "error" | null = null) {
+    super();
+    this.#invalidation = invalidation;
+  }
 
   override on(event: SshStreamEvent, listener: SshStreamListener): this {
-    if (!this.#closedDuringRegistration) {
-      this.#closedDuringRegistration = true;
+    if (this.#invalidation === null && !this.#invalidatedDuringRegistration) {
+      this.#invalidatedDuringRegistration = true;
       this.onRegister?.();
     }
-    return super.on(event, listener);
+    const stream = super.on(event, listener);
+    if (this.#invalidation === event && !this.#invalidatedDuringRegistration) {
+      this.#invalidatedDuringRegistration = true;
+      if (event === "error") this.emit(event, new Error("registration error"));
+      else this.emit(event);
+    }
+    return stream;
   }
 }
 
@@ -157,21 +169,74 @@ async function assertWriteFailure(stream: SshDuplexStream): Promise<SshRemoteSes
 }
 
 describe("caller-owned SSH remote sessions", () => {
-  it("removes listeners added after a synchronous close during registration", async () => {
-    const stream = new CloseOnRegisterSshStream();
-    let session: SshRemoteSession | undefined;
-    stream.onRegister = () => {
-      void session?.close();
-    };
-    session = createSshRemoteSession({ route: route("ssh-register-close", "1"), stream });
-    await expect(session.open()).rejects.toMatchObject({ code: "SYTUI_SSH_CLOSED" });
-    await session.whenClosed();
-    expect(stream.listenerCount("data")).toBe(0);
-    expect(stream.listenerCount("end")).toBe(0);
-    expect(stream.listenerCount("close")).toBe(0);
-    expect(stream.listenerCount("error")).toBe(0);
-    expect(stream.listenerCount("drain")).toBe(0);
-  });
+  it.each([
+    { event: null, reason: "explicit", label: "explicit close" },
+    { event: "end", reason: "end", label: "stream end" },
+    { event: "close", reason: "close", label: "stream close" },
+    { event: "error", reason: "error", label: "stream error" },
+  ] as const)(
+    "does not open after synchronous $label during listener registration",
+    async ({ event, reason }) => {
+      const stream = new CloseOnRegisterSshStream(event);
+      let session: SshRemoteSession | undefined;
+      const sessionRoute = route("ssh-register-close", "1");
+      const capabilities = new CapabilityLedger({
+        route: sessionRoute.routeId,
+        routeGeneration: sessionRoute.routeGeneration,
+      });
+      const parser = new InputParser({ routeGeneration: sessionRoute.routeGeneration });
+      stream.onRegister = () => {
+        void session?.close();
+      };
+      const modeCalls: string[] = [];
+      let disconnects = 0;
+      const streamLease = ensureSshResourceLease(stream);
+      const capabilitiesLease = ensureSshResourceLease(capabilities);
+      const parserLease = ensureSshResourceLease(parser);
+      session = createSshRemoteSession({
+        route: sessionRoute,
+        stream,
+        capabilities,
+        parser,
+        initialModes: ["cursor"],
+        modeController: {
+          read: (mode) => {
+            modeCalls.push(`${mode}:read`);
+            return "disabled";
+          },
+          set: (mode, enabled) => {
+            modeCalls.push(`${mode}:${modeState(enabled)}`);
+          },
+        },
+        onDisconnect: () => {
+          disconnects += 1;
+        },
+      });
+      const modesLease = ensureSshResourceLease(session.modes);
+      const openError = await session.open().then(
+        () => null,
+        (cause: unknown) => cause,
+      );
+      const report = await session.whenClosed();
+      expect(report.reason).toBe(reason);
+      await expect(session.close()).resolves.toBe(report);
+      expect(session.session.snapshot.state).toBe("closed");
+      expect(modeCalls).toEqual([]);
+      expect(disconnects).toBe(1);
+      expect(streamLease).toMatchObject({ claimed: false, retired: true });
+      expect(capabilitiesLease).toMatchObject({ claimed: false, retired: false });
+      expect(modesLease).toMatchObject({ claimed: false, retired: true });
+      expect(parserLease).toMatchObject({ claimed: false, retired: false });
+      expect(openError).toMatchObject({ code: "SYTUI_SSH_CLOSED" });
+      expect(stream.listenerCount("data")).toBe(0);
+      expect(stream.listenerCount("end")).toBe(0);
+      expect(stream.listenerCount("close")).toBe(0);
+      expect(stream.listenerCount("error")).toBe(0);
+      expect(stream.listenerCount("drain")).toBe(0);
+      expect(stream.endCalls).toBe(0);
+      expect(stream.destroyCalls).toBe(0);
+    },
+  );
 
   it("fences a deferred open when close wins the lifecycle race", async () => {
     const stream = new FakeSshStream();
