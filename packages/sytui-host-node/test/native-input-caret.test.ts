@@ -125,6 +125,23 @@ describe("native input caret adapter", () => {
       /SYTUI_NATIVE_ARTIFACT_INVALID/u,
     );
     malformed.dispose();
+
+    const zeroNodeBinding = asNativeBinding(
+      {
+        NativeSession: loadedConstructor(),
+        create: () =>
+          nativeSessionValue(() => ({
+            ...candidate,
+            target: { ...candidate.target, node: "0" },
+          })),
+      },
+      "native-input-caret-zero-target-test",
+    );
+    const zeroNode = zeroNodeBinding.create();
+    expect(() => requireInputCaretAt(zeroNode).call(zeroNode, query)).toThrow(
+      /SYTUI_NATIVE_ARTIFACT_INVALID/u,
+    );
+    zeroNode.dispose();
   });
 
   it("proxies constructor sessions, rejects malformed results, and preserves old artifacts", () => {
@@ -155,6 +172,16 @@ describe("native input caret adapter", () => {
       /SYTUI_NATIVE_ARTIFACT_INVALID/u,
     );
     malformedSession.dispose();
+
+    const zeroNodeSession = new (loadedNativeSession(
+      loadedConstructor(() => ({ ...candidate, target: { ...candidate.target, node: "0" } })),
+      "native-input-caret-loaded-zero-target-test",
+      undefined,
+    ))();
+    expect(() => requireInputCaretAt(zeroNodeSession).call(zeroNodeSession, query)).toThrow(
+      /SYTUI_NATIVE_ARTIFACT_INVALID/u,
+    );
+    zeroNodeSession.dispose();
 
     const oldCreateBinding = asNativeBinding(
       { NativeSession: loadedConstructor(), create: () => nativeSessionValue() },

@@ -127,10 +127,86 @@ fn input_caret_displayed_value_matches(
     })
 }
 
+fn native_geometry_rect_contains_cell(
+    rect: &crate::NativeGeometryRect,
+    column: u32,
+    row: u32,
+) -> bool {
+    let column = i64::from(column);
+    let row = i64::from(row);
+    let left = i64::from(rect.column);
+    let top = i64::from(rect.row);
+    column >= left
+        && column < left + i64::from(rect.width)
+        && row >= top
+        && row < top + i64::from(rect.height)
+}
+
+fn input_caret_point_is_visible_content(
+    applied: &AppliedCommit,
+    native_node: &str,
+    target: &NativeInputTarget,
+    column: u32,
+    row: u32,
+) -> bool {
+    let Some(placement) = applied.applied.geometry.placements.iter().find(|placement| {
+        placement.native_node == native_node
+            && placement.node == target.node
+            && placement.generation == target.generation
+    }) else {
+        return false;
+    };
+    if !placement.visible {
+        return false;
+    }
+    let Some(clipped_rect) = placement.clipped_rect.as_ref() else { return false };
+    // These same-commit rectangles already include ancestor scroll translation.
+    native_geometry_rect_contains_cell(&placement.content_rect, column, row)
+        && native_geometry_rect_contains_cell(clipped_rect, column, row)
+}
+
+fn validate_input_caret_receipt(
+    applied: &AppliedCommit,
+    query: &NativeInputCaretQuery,
+) -> BindingResult<(u64, u64)> {
+    let witness = input_caret_receipt_witness(&query.hit_test, applied)?;
+    let (_, public_node, generation) = parse_input_caret_target(&query.expected_target)?;
+    if !input_targets_match(&query.expected_target, &query.hit_test.target) {
+        return Err(BindingError::invalid_input(
+            "native input caret target does not match the hit receipt",
+        ));
+    }
+    let result = applied
+        .hit_test
+        .resolve_pointer_hit(
+            witness.pointer_id,
+            i64::from(query.hit_test.column),
+            i64::from(query.hit_test.row),
+        )
+        .map_err(|error| {
+            BindingError::invalid_input(format!("native input caret hit receipt failed: {error}"))
+        })?
+        .ok_or_else(|| {
+            BindingError::invalid_input("native input caret hit receipt has no matching hit")
+        })?;
+    let resolved = native_hit_test_receipt(&result, &applied.context.target_bindings, witness)?;
+    if !hit_test_receipts_match(&query.hit_test, &resolved) {
+        return Err(BindingError::invalid_input(
+            "native input caret hit receipt does not match the applied hit",
+        ));
+    }
+    Ok((public_node, generation))
+}
+
 impl NativeSession {
     /// Resolve a structural source-map caret candidate from a same-frame hit receipt.
     ///
     /// The candidate is not proof of admitted input and does not authorize mutation.
+    ///
+    /// # Errors
+    ///
+    /// Returns `InvalidState` for a stale receipt or disposed session and `InvalidInput` for an
+    /// altered or malformed receipt.
     pub fn input_caret_at_handle(
         &self,
         query: &NativeInputCaretQuery,
@@ -147,33 +223,9 @@ impl NativeSession {
                 "native input caret query requires a current applied commit",
             ));
         };
-        let witness = input_caret_receipt_witness(&query.hit_test, applied)?;
-        let (_, public_node, generation) = parse_input_caret_target(&query.expected_target)?;
-        if !input_targets_match(&query.expected_target, &query.hit_test.target) {
-            return Err(BindingError::invalid_input(
-                "native input caret target does not match the hit receipt",
-            ));
-        }
-        let result = applied
-            .hit_test
-            .resolve_pointer_hit(
-                witness.pointer_id,
-                i64::from(query.hit_test.column),
-                i64::from(query.hit_test.row),
-            )
-            .map_err(|error| {
-                BindingError::invalid_input(format!(
-                    "native input caret hit receipt failed: {error}"
-                ))
-            })?
-            .ok_or_else(|| {
-                BindingError::invalid_input("native input caret hit receipt has no matching hit")
-            })?;
-        let resolved = native_hit_test_receipt(&result, &applied.context.target_bindings, witness)?;
-        if !hit_test_receipts_match(&query.hit_test, &resolved) {
-            return Err(BindingError::invalid_input(
-                "native input caret hit receipt does not match the applied hit",
-            ));
+        let (public_node, generation) = validate_input_caret_receipt(applied, query)?;
+        if !applied.applied.native_frame.contains_cell(query.hit_test.column, query.hit_test.row) {
+            return Ok(None);
         }
         let Some(binding) =
             applied.context.target_bindings.iter().find(|binding| {
@@ -183,6 +235,15 @@ impl NativeSession {
             return Ok(None);
         };
         let native_node = binding.native_node.to_string();
+        if !input_caret_point_is_visible_content(
+            applied,
+            &native_node,
+            &query.expected_target,
+            query.hit_test.column,
+            query.hit_test.row,
+        ) {
+            return Ok(None);
+        }
         if !input_caret_displayed_value_matches(
             applied,
             &native_node,

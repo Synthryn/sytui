@@ -360,12 +360,16 @@ impl CompactNativeFrame {
         })
     }
 
+    pub(crate) const fn contains_cell(&self, column: u32, row: u32) -> bool {
+        column < self.columns && row < self.rows
+    }
+
     pub(crate) fn caret_span_at(
         &self,
         column: u32,
         row: u32,
     ) -> BindingResult<Option<NativeFrameCaretSpan<'_>>> {
-        if column >= self.columns || row >= self.rows {
+        if !self.contains_cell(column, row) {
             return Ok(None);
         }
         // Spans retain row-major order, so seek within one row without scanning the frame.

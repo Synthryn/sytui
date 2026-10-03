@@ -6,7 +6,7 @@ fn caret_input_batch(
     semantic_role: Option<&str>,
     semantic_value: Option<&str>,
     sensitive: bool,
-    sized_empty_input: bool,
+    empty_input_width: Option<u32>,
 ) -> Vec<u8> {
     let bounded = |value: &str| {
         BoundedText::try_from_str(value, sytui_protocol::MAX_TEXT_BYTES).assert_value("input text")
@@ -29,7 +29,7 @@ fn caret_input_batch(
             text: bounded(displayed_value),
         },
     ];
-    if sized_empty_input {
+    if let Some(width) = empty_input_width {
         mutations.push(Mutation::SetProperty {
             handle: handle(2),
             name: bounded("value"),
@@ -38,7 +38,12 @@ fn caret_input_batch(
         mutations.push(Mutation::SetStyle {
             handle: handle(2),
             name: bounded("width"),
-            value: PropertyValue::Text(bounded("cells:8")),
+            value: PropertyValue::Text(bounded(&format!("cells:{width}"))),
+        });
+        mutations.push(Mutation::SetStyle {
+            handle: handle(2),
+            name: bounded("padding"),
+            value: PropertyValue::Integer(1),
         });
     }
     if let Some(role) = semantic_role {
@@ -155,13 +160,47 @@ fn caret_query(
     }
 }
 
+fn capture_caret_input(session: &NativeSession, pointer_id: &str) {
+    let applied = session
+        .last_applied_commit_handle()
+        .assert_value("applied commit")
+        .assert_value("current applied commit");
+    let placement = applied
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.node == "9002")
+        .assert_value("input placement");
+    let target = crate::NativeGeometryTarget {
+        node: placement.node.clone(),
+        generation: placement.generation.clone(),
+        native_node: placement.native_node.clone(),
+    };
+    assert!(
+        session
+            .capture_pointer_handle(&crate::NativeHitTestCaptureRequest {
+                pointer_id: String::from(pointer_id),
+                transaction: applied.transaction,
+                session_generation: applied.session_generation,
+                scene_revision: applied.scene_revision,
+                root_epoch: applied.root_epoch,
+                columns: applied.columns,
+                rows: applied.rows,
+                geometry_hash: applied.geometry.geometry_hash,
+                placement: target.clone(),
+                target,
+            })
+            .assert_value("pointer capture")
+    );
+}
+
 #[test]
 fn structural_input_caret_uses_only_grapheme_endpoints_and_wide_cell_affinity() {
     let session = NativeSession::with_event_limit(2);
     let value = "A界e\u{301}😀";
     session
         .commit_with_context_handle(
-            &caret_input_batch(1, value, Some("textbox"), Some(value), false, false),
+            &caret_input_batch(1, value, Some("textbox"), Some(value), false, None),
             caret_input_context("4"),
         )
         .expect("input commit accepted");
@@ -190,25 +229,93 @@ fn structural_input_caret_uses_only_grapheme_endpoints_and_wide_cell_affinity() 
 }
 
 #[test]
-fn structural_input_caret_returns_zero_for_an_empty_non_placeholder_input() {
+fn structural_input_caret_rejects_padding_and_returns_zero_inside_empty_content() {
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(
-            &caret_input_batch(1, "", Some("textbox"), Some(""), false, true),
+            &caret_input_batch(1, "", Some("textbox"), Some(""), false, Some(8)),
             caret_input_context("4"),
         )
         .expect("empty input commit accepted");
     drain_ready_events(&session, 1);
-    let receipt = session
+    let padding = session
         .hit_test_handle(0, 0, None)
         .expect("hit test")
+        .expect("empty input padding receipt");
+    assert!(
+        session
+            .input_caret_at_handle(&caret_query(padding, ""))
+            .expect("padding caret query")
+            .is_none()
+    );
+    let content = session
+        .hit_test_handle(1, 1, None)
+        .expect("content hit test")
         .expect("empty input content receipt");
     let candidate = session
-        .input_caret_at_handle(&caret_query(receipt, ""))
+        .input_caret_at_handle(&caret_query(content, ""))
         .expect("caret query")
         .expect("empty input caret candidate");
     assert_eq!(candidate.source_offset_utf16, 0);
     assert_eq!(candidate.affinity, "leading");
+}
+
+#[test]
+fn structural_input_caret_rejects_zero_content_area() {
+    let session = NativeSession::with_event_limit(2);
+    session
+        .commit_with_context_handle(
+            &caret_input_batch(1, "", Some("textbox"), Some(""), false, Some(2)),
+            caret_input_context("4"),
+        )
+        .expect("zero-content input commit accepted");
+    drain_ready_events(&session, 1);
+    let applied = session
+        .last_applied_commit_handle()
+        .assert_value("applied commit")
+        .assert_value("current applied commit");
+    let placement = applied
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.node == "9002")
+        .assert_value("zero-content input placement");
+    assert_eq!(placement.rect.width, 2);
+    assert_eq!(placement.content_rect.width, 0);
+    let padding = session
+        .hit_test_handle(1, 0, None)
+        .expect("zero-content hit test")
+        .expect("zero-content padding receipt");
+    assert!(
+        session
+            .input_caret_at_handle(&caret_query(padding, ""))
+            .expect("zero-content caret query")
+            .is_none()
+    );
+}
+
+#[test]
+fn structural_input_caret_rejects_capture_outside_the_frame() {
+    let session = NativeSession::with_event_limit(2);
+    session
+        .commit_with_context_handle(
+            &caret_input_batch(1, "", Some("textbox"), Some(""), false, Some(8)),
+            caret_input_context("4"),
+        )
+        .expect("empty input commit accepted");
+    drain_ready_events(&session, 1);
+    capture_caret_input(&session, "77");
+    let outside = session
+        .hit_test_handle(12, 1, Some("77"))
+        .expect("captured outside hit test")
+        .expect("captured receipt outside the frame");
+    assert!(outside.captured);
+    assert!(
+        session
+            .input_caret_at_handle(&caret_query(outside, ""))
+            .expect("outside caret query")
+            .is_none()
+    );
 }
 
 #[test]
@@ -220,7 +327,7 @@ fn structural_input_caret_resolves_visible_content_and_rejects_clipped_cells() {
     context.rows = 1;
     session
         .commit_with_context_handle(
-            &caret_input_batch(1, value, Some("textbox"), Some(value), false, false),
+            &caret_input_batch(1, value, Some("textbox"), Some(value), false, None),
             context,
         )
         .expect("clipped input commit accepted");
@@ -318,7 +425,7 @@ fn structural_input_caret_rejects_unwitnessed_semantics() {
         let session = NativeSession::with_event_limit(2);
         session
             .commit_with_context_handle(
-                &caret_input_batch(1, "same", role, semantic_value, sensitive, false),
+                &caret_input_batch(1, "same", role, semantic_value, sensitive, None),
                 caret_input_context("4"),
             )
             .expect("input commit accepted");
@@ -339,7 +446,7 @@ fn structural_input_caret_validates_receipts_before_reading_frame_content() {
     let session = NativeSession::with_event_limit(2);
     session
         .commit_with_context_handle(
-            &caret_input_batch(1, "same", Some("textbox"), Some("same"), false, false),
+            &caret_input_batch(1, "same", Some("textbox"), Some("same"), false, None),
             caret_input_context("4"),
         )
         .expect("input commit accepted");
@@ -390,7 +497,7 @@ fn structural_input_caret_validates_receipts_before_reading_frame_content() {
     let disposed = NativeSession::with_event_limit(2);
     disposed
         .commit_with_context_handle(
-            &caret_input_batch(1, "same", Some("textbox"), Some("same"), false, false),
+            &caret_input_batch(1, "same", Some("textbox"), Some("same"), false, None),
             caret_input_context("4"),
         )
         .expect("input commit accepted");

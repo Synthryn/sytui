@@ -39,7 +39,7 @@ export function nativeInputCaretCandidate(
     invalid,
     "native caret",
   );
-  if (session === "0" || generation === "0")
+  if (session === "0" || node === "0" || generation === "0")
     throw invalid("the artifact returned an invalid native caret target", artifactPath);
   const transaction = canonicalUint64(
     requiredAlias("transaction", "transaction"),
