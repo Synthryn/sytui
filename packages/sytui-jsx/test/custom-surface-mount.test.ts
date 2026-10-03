@@ -66,7 +66,10 @@ function nativeStyle(value: CustomSurfaceStyle | undefined) {
   };
 }
 
-function nativeSnapshot(descriptor: CustomSurfaceRenderDescriptor): CustomSurfaceSnapshot {
+function nativeSnapshot(
+  descriptor: CustomSurfaceRenderDescriptor,
+  runWidths?: readonly number[],
+): CustomSurfaceSnapshot {
   const cell = (entry: CustomSurfaceRenderDescriptor["content"]["cells"][number]) => ({
     column: entry.column,
     hitOwner: entry.hitOwner ?? null,
@@ -76,14 +79,14 @@ function nativeSnapshot(descriptor: CustomSurfaceRenderDescriptor): CustomSurfac
     text: entry.text,
     width: 1,
   });
-  const run = (entry: CustomSurfaceRenderDescriptor["content"]["runs"][number]) => ({
+  const run = (entry: CustomSurfaceRenderDescriptor["content"]["runs"][number], index: number) => ({
     column: entry.column,
     hitOwner: entry.hitOwner ?? null,
     row: entry.row,
     semanticOwner: entry.semanticOwner ?? entry.hitOwner ?? "custom-surface",
     style: nativeStyle(entry.style),
     text: entry.text,
-    width: Math.max(1, entry.text.length),
+    width: runWidths?.[index] ?? Math.max(1, entry.text.length),
   });
   const cells = descriptor.content.cells.map(cell);
   const runs = descriptor.content.runs.map(run);
@@ -122,6 +125,13 @@ function admitSnapshot(
   descriptor: CustomSurfaceRenderDescriptor,
 ): ContractResult<CustomSurfaceSnapshot> {
   return { ok: true, value: nativeSnapshot(descriptor) };
+}
+
+function admitSnapshotWithRunWidths(
+  descriptor: CustomSurfaceRenderDescriptor,
+  runWidths: readonly number[],
+): ContractResult<CustomSurfaceSnapshot> {
+  return { ok: true, value: nativeSnapshot(descriptor, runWidths) };
 }
 
 describe("mountCustomSurface", () => {
@@ -262,6 +272,73 @@ describe("mountCustomSurface", () => {
     expect(contexts).toHaveLength(2);
     expect(contexts[0]?.profile).toBe("sytui-unicode-17-narrow-v1");
     expect(contexts[0]?.viewport).toEqual({ columns: 20, rows: 4 });
+  });
+
+  it("uses admitted native widths for graphemes and ambiguous-width profiles", () => {
+    const profiles: string[] = [];
+    const surface = requiredSurface(
+      createCustomSurface({
+        alt: "profiled text",
+        protocol: "demo.profiled-text",
+        render: (_slot: null, context) => {
+          profiles.push(context.profile);
+          return {
+            runs: [
+              { column: 0, row: 0, text: "e\u0301", style: { foreground: "accent" } },
+              { column: 2, row: 0, text: "x" },
+              { column: 0, row: 1, text: "👩‍💻", hitOwner: "emoji.activate" },
+              { column: 3, row: 1, text: "x" },
+              { column: 0, row: 2, text: "·", style: { foreground: "accent" } },
+              { column: 3, row: 2, text: "x" },
+              { column: 0, row: 3, text: "·", style: { foreground: "accent" } },
+              { column: 3, row: 3, text: "x" },
+            ],
+          };
+        },
+      }),
+    );
+    const mounted = mountCustomSurface(surface, null, {
+      nativeAdmission: (descriptor) =>
+        admitSnapshotWithRunWidths(descriptor, [1, 1, 2, 1, 2, 1, 2, 1]),
+      profile: "sytui-unicode-17-cjk-wide-v1",
+    });
+    const resolved = resolveViewportElement(mounted, { viewport: { columns: 4, rows: 4 } });
+    const defaultResolved = resolveViewportElement(
+      mountCustomSurface(surface, null, {
+        nativeAdmission: (descriptor) =>
+          admitSnapshotWithRunWidths(descriptor, [1, 1, 2, 1, 1, 1, 1, 1]),
+      }),
+      { viewport: { columns: 4, rows: 4 } },
+    );
+
+    expect(resolved.children.map((row) => row.children.map((child) => child.props.text))).toEqual([
+      ["e\u0301", " ", "x"],
+      ["👩‍💻", " ", "x"],
+      ["·", " ", "x"],
+      ["·", " ", "x"],
+    ]);
+    expect(resolved.children[0]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
+    expect(resolved.children[1]?.children[0]?.props).toMatchObject({
+      semantics: { role: "button" },
+      style: { layout: { width: { kind: "cells", value: 2 } } },
+    });
+    expect(resolved.children[2]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+    expect(resolved.children[3]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 2 } },
+    });
+    expect(profiles).toEqual(["sytui-unicode-17-cjk-wide-v1", "sytui-unicode-17-narrow-v1"]);
+    expect(defaultResolved.children[2]?.children.map((child) => child.props.text)).toEqual([
+      "·",
+      "  ",
+      "x",
+    ]);
+    expect(defaultResolved.children[2]?.children[0]?.props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
   });
 
   it("rerenders the same mounted node for resize and keeps a useful fallback", () => {

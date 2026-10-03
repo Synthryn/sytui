@@ -300,7 +300,7 @@ type MountEntry = Readonly<{
   readonly column: number;
   readonly row: number;
   readonly text: string;
-  readonly width?: number;
+  readonly width: number;
   readonly style?: CustomSurfaceStyle;
   readonly semanticOwner?: string;
   readonly hitOwner?: string | null;
@@ -567,7 +567,7 @@ function rowElement(
       children.push(createElement("text", { text: " ".repeat(column - cursor) }));
     const entryElement = entryElementFor(entry, row, origin, options, index);
     children.push(entryElement);
-    cursor = Math.max(cursor, column + (entry.width ?? textWidth(entry.text)));
+    cursor = Math.max(cursor, column + entry.width);
   }
   return createElement(
     "view",
@@ -598,15 +598,11 @@ function entryElementFor(
   const bindings = owner === null ? undefined : bindingsForOwner(owner, options);
   const interactive = bindings !== undefined && bindings.length > 0;
   const disabled = interactive && bindings.every((binding) => binding.disabled === true);
-  const width = entry.width ?? Math.max(1, textWidth(entry.text));
+  const width = entry.width;
   const props: Record<string, unknown> = {
     selectable: options.selectable,
+    style: styleForEntry(entry.style, width, interactive, disabled),
     text: entry.text,
-    ...(entry.style === undefined && !interactive && entry.width === undefined
-      ? {}
-      : {
-          style: styleForEntry(entry.style, width, interactive, disabled),
-        }),
     ...(semanticOwner === undefined
       ? {}
       : {
@@ -840,26 +836,4 @@ function optionValue(value: UIKey): UIKey {
     return value;
   }
   throw new UIInputError("custom surface IDs must be terminal-safe values");
-}
-
-function textWidth(value: string): number {
-  let width = 0;
-  for (const character of value) {
-    const code = character.codePointAt(0) ?? 0;
-    width +=
-      code >= 0x1100 &&
-      (code <= 0x115f ||
-        code === 0x2329 ||
-        code === 0x232a ||
-        (code >= 0x2e80 && code <= 0xa4cf) ||
-        (code >= 0xac00 && code <= 0xd7a3) ||
-        (code >= 0xf900 && code <= 0xfaff) ||
-        (code >= 0xfe10 && code <= 0xfe19) ||
-        (code >= 0xfe30 && code <= 0xfe6f) ||
-        (code >= 0xff00 && code <= 0xff60) ||
-        (code >= 0xffe0 && code <= 0xffe6))
-        ? 2
-        : 1;
-  }
-  return width;
 }
