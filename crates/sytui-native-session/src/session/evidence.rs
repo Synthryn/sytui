@@ -431,19 +431,10 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
         loop {
-            if state.disposed {
-                return Err(BindingError::invalid_state("native session is already disposed"));
-            }
-            if state.completed.iter().any(|completion| match completion {
-                CompletedCommit::Event { event, .. } => {
-                    event.transaction == transaction
-                        && SessionState::completed_event_visible(&state, completion)
-                }
-                // An error is always the next drainable completion. Let the
-                // caller drain it so the original failure remains observable.
-                CompletedCommit::Error(_) => true,
-            }) {
-                return Ok(true);
+            match commit_wait_decision(&state, &transaction, false)? {
+                CommitWaitDecision::Ready => return Ok(true),
+                CommitWaitDecision::Pending => {}
+                CommitWaitDecision::TimedOut => return Ok(false),
             }
             let remaining = remaining_completion_time(deadline);
             if remaining.is_zero() {
@@ -455,8 +446,10 @@ impl NativeSession {
                 .wait_timeout(state, remaining)
                 .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
             state = next_state;
-            if wait_result.timed_out() {
-                return Ok(false);
+            match commit_wait_decision(&state, &transaction, wait_result.timed_out())? {
+                CommitWaitDecision::Ready => return Ok(true),
+                CommitWaitDecision::Pending => {}
+                CommitWaitDecision::TimedOut => return Ok(false),
             }
         }
     }
@@ -566,6 +559,110 @@ impl NativeSession {
             .lock()
             .map_err(|_| BindingError::internal("native session state lock is poisoned"))
             .map(|state| state.last_graphics.clone())
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum CommitWaitDecision {
+    Ready,
+    Pending,
+    TimedOut,
+}
+
+fn commit_wait_decision(
+    state: &SessionState,
+    transaction: &str,
+    timed_out: bool,
+) -> BindingResult<CommitWaitDecision> {
+    // A visible completion wins even when the wait outcome is timed out.
+    if state.disposed {
+        return Err(BindingError::invalid_state("native session is already disposed"));
+    }
+    if state.completed.iter().any(|completion| match completion {
+        CompletedCommit::Event { event, .. } => {
+            event.transaction == transaction
+                && SessionState::completed_event_visible(state, completion)
+        }
+        // An error is always the next drainable completion. Let the caller
+        // drain it so the original failure remains observable.
+        CompletedCommit::Error(_) => true,
+    }) {
+        return Ok(CommitWaitDecision::Ready);
+    }
+    Ok(if timed_out { CommitWaitDecision::TimedOut } else { CommitWaitDecision::Pending })
+}
+
+#[cfg(test)]
+mod completion_wait_tests {
+    use std::sync::Mutex;
+
+    use super::super::frame_conversion::CompactNativeEvent;
+    use super::super::types::{CommitFailure, CompletedCommit, SessionState};
+    use super::{CommitWaitDecision, commit_wait_decision};
+    use crate::{BindingError, NativeEvent};
+
+    fn state_with_event(transaction: &str) -> Mutex<SessionState> {
+        let mut state = SessionState::default();
+        let event = CompactNativeEvent::from_native(NativeEvent {
+            kind: String::from("commit"),
+            transaction: String::from(transaction),
+            node_count: 0,
+            applied: None,
+        })
+        .expect("compact completion event");
+        state.completed.push_back(CompletedCommit::Event {
+            event: Box::new(event),
+            resident_bytes: 0,
+            applied_resident_bytes: 0,
+        });
+        Mutex::new(state)
+    }
+
+    #[test]
+    fn timed_out_wait_prefers_the_matching_event_in_reacquired_state() {
+        let state = state_with_event("2");
+        let state = state.lock().expect("state lock");
+
+        assert_eq!(
+            commit_wait_decision(&state, "2", true).expect("wait decision"),
+            CommitWaitDecision::Ready,
+        );
+        assert_eq!(
+            commit_wait_decision(&state, "3", true).expect("unmatched wait decision"),
+            CommitWaitDecision::TimedOut,
+        );
+    }
+
+    #[test]
+    fn timed_out_wait_keeps_completion_errors_drainable() {
+        let mut state = SessionState::default();
+        state.completed.push_back(CompletedCommit::Error(CommitFailure {
+            error: BindingError::invalid_state("worker commit failed"),
+            transaction: Some(2),
+            recovery_required: false,
+        }));
+        let state = Mutex::new(state);
+        let state = state.lock().expect("state lock");
+
+        assert_eq!(
+            commit_wait_decision(&state, "2", true).expect("failed completion wait decision"),
+            CommitWaitDecision::Ready,
+        );
+    }
+
+    #[test]
+    fn timed_out_wait_expires_when_no_completion_exists() {
+        let state = Mutex::new(SessionState::default());
+        let state = state.lock().expect("state lock");
+
+        assert_eq!(
+            commit_wait_decision(&state, "2", true).expect("wait decision"),
+            CommitWaitDecision::TimedOut,
+        );
+        assert_eq!(
+            commit_wait_decision(&state, "2", false).expect("pending wait decision"),
+            CommitWaitDecision::Pending,
+        );
     }
 }
 
