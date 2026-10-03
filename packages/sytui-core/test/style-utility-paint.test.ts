@@ -10,7 +10,31 @@ function resolvedDefaultTheme() {
   return result.value;
 }
 
-describe("paint utility Tailwind text colors", () => {
+describe("paint utility text colors", () => {
+  it("validates and applies supported terminal text color literals", () => {
+    const theme = resolvedDefaultTheme();
+    const colors = [
+      ["text-bright-red", "bright-red", "bright-red"],
+      ["text-ansi16-green", "ansi16-green", "green"],
+      ["text-ansi256-196", "ansi256-196", "ansi256:196"],
+      ["text-truecolor-ff0000", "truecolor-ff0000", "truecolor:ff0000"],
+      ["text-default", "default", "default"],
+    ] as const;
+
+    for (const [utility, value, lowered] of colors) {
+      expect(validatePaintUtility(utility, theme)).toBe(true);
+      const target = createMutableStyle();
+      expect(applyPaintUtility(target, utility, theme)).toBe(true);
+      expect(target.paint.foreground).toBe(value);
+      expect(
+        compileStyle({ utilities: utility, environment: { colorDepth: "truecolor" } }),
+      ).toMatchObject({
+        ok: true,
+        value: { ir: { paint: { foreground: lowered } } },
+      });
+    }
+  });
+
   it("lowers canonical palette colors through the shared color parser", () => {
     expect(
       compileStyle({ utilities: "text-red-500", environment: { colorDepth: "truecolor" } }),

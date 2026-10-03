@@ -17,7 +17,7 @@ import {
 
 type TextPaintClassification =
   | { readonly kind: "none" }
-  | { readonly kind: "theme" | "tailwind"; readonly value: string }
+  | { readonly kind: "theme" | "terminal" | "tailwind"; readonly value: string }
   | { readonly kind: "unresolved"; readonly value: string };
 
 export function validatePaintUtility(utility: string, theme: ResolvedTheme): boolean {
@@ -43,6 +43,7 @@ export function validatePaintUtility(utility: string, theme: ResolvedTheme): boo
     }
     return true;
   }
+  if (text.kind === "terminal") return true;
   if (text.kind === "unresolved") {
     validateThemeColorToken(theme, text.value);
     return true;
@@ -81,11 +82,11 @@ export function applyPaintUtility(
     return true;
   }
   const text = classifyTextPaintUtility(utility, theme);
-  if (text.kind === "theme" || text.kind === "tailwind") {
+  if (text.kind === "theme" || text.kind === "terminal" || text.kind === "tailwind") {
     target.paint.foreground =
-      text.kind === "theme"
-        ? text.value
-        : (resolveTailwindColorUtility(utility, text.value) ?? text.value);
+      text.kind === "tailwind"
+        ? (resolveTailwindColorUtility(utility, text.value) ?? text.value)
+        : text.value;
     return true;
   }
   const background = utilityValue(utility, "bg");
@@ -106,6 +107,7 @@ function classifyTextPaintUtility(utility: string, theme: ResolvedTheme): TextPa
   if (value === undefined || isTypographyTextUtility(utility)) return { kind: "none" };
   if (ownsThemeColor(theme, value)) return { kind: "theme", value };
   if (parseTailwindColorUtilityValue(value) !== null) return { kind: "tailwind", value };
+  if (isSupportedTerminalColor(value)) return { kind: "terminal", value };
   if (value.startsWith("[")) return { kind: "none" };
   return { kind: "unresolved", value };
 }
