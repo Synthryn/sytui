@@ -380,12 +380,14 @@ function validateValue(property: string, value: unknown): void {
   invalid("a supported canonical inline style property", property);
 }
 
-function validateLengthValue(property: string, value: unknown): void {
-  if (!isLengthValue(value)) invalid("a canonical style length value", property);
-  if (POSITION_LENGTH_SET.has(property) && value.kind === "fraction") {
+function validateLengthValue(property: string, value: unknown): LengthValue {
+  const length = lengthValueSnapshot(value);
+  if (length === null) invalid("a canonical style length value", property);
+  if (POSITION_LENGTH_SET.has(property) && length.kind === "fraction") {
     invalid("a fixed or percentage style length value", property);
   }
-  validateLength(value, `inline ${property}`);
+  validateLength(length, `inline ${property}`);
+  return length;
 }
 
 function validateIntegerValue(property: string, value: unknown): void {
@@ -474,9 +476,7 @@ function fixedPointBounds(property: string): {
 
 function serializeValue(property: string, value: unknown): string {
   if (LENGTH_SET.has(property)) {
-    if (!isLengthValue(value)) invalid("a canonical style length value", property);
-    validateLengthValue(property, value);
-    return serializeLength(value);
+    return serializeLength(validateLengthValue(property, value));
   }
   if (FIXED_POINT_SET.has(property)) {
     if (typeof value !== "number") invalid("a fixed-point number", property);
@@ -521,18 +521,23 @@ function utf8Bytes(value: string): number {
   return new TextEncoder().encode(value).byteLength;
 }
 
-function isLengthValue(value: unknown): value is LengthValue {
-  if (value === null || typeof value !== "object") return false;
+function lengthValueSnapshot(value: unknown): LengthValue | null {
+  if (value === null || typeof value !== "object") return null;
   const kind = ownValue(value, "kind");
-  if (kind === "auto") return true;
-  if (kind === "cells" || kind === "fraction") {
-    const number = ownValue(value, kind === "cells" ? "value" : "weight");
-    return typeof number === "number";
+  if (kind === "auto") return { kind: "auto" };
+  if (kind === "cells") {
+    const number = ownValue(value, "value");
+    return typeof number === "number" ? { kind, value: number } : null;
+  }
+  if (kind === "fraction") {
+    const weight = ownValue(value, "weight");
+    return typeof weight === "number" ? { kind, weight } : null;
   }
   if (kind === "percent") {
-    return typeof ownValue(value, "basisPoints") === "number";
+    const basisPoints = ownValue(value, "basisPoints");
+    return typeof basisPoints === "number" ? { kind, basisPoints } : null;
   }
-  return false;
+  return null;
 }
 
 function ownValue(value: object, key: string): unknown {

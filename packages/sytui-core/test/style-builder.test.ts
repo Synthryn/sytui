@@ -110,6 +110,59 @@ describe("typed inline style builder", () => {
     expect(() => fractionalWidth.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
   });
 
+  it("serializes one own-data snapshot of mutable proxy lengths", () => {
+    const { length, readCount, resetReads } = changingLengthProxy();
+    const builder = createInlineStyleBuilder({ width: length });
+    resetReads();
+
+    expect(builder.build()).toBe("[width:2c]");
+    expect(readCount()).toBe(0);
+  });
+
+  it("rejects accessor-backed lengths without running getters", () => {
+    let valueReads = 0;
+    const length = {
+      kind: "cells" as const,
+      get value() {
+        valueReads += 1;
+        return 2;
+      },
+    };
+
+    expect(() => createInlineStyleBuilder({ width: length })).toThrow(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    );
+    expect(() => createInlineStyleBuilder().set("width", length)).toThrow(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    );
+    expect(valueReads).toBe(0);
+  });
+
+  it("keeps mutable percent and fraction values within canonical bounds", () => {
+    const width = { kind: "percent", basisPoints: 2_500 } satisfies {
+      kind: "percent";
+      basisPoints: number;
+    };
+    const height = { kind: "fraction", weight: 1 } satisfies {
+      kind: "fraction";
+      weight: number;
+    };
+    const margin = { kind: "auto" } as const;
+    const builder = createInlineStyleBuilder({ width, height, margin });
+
+    width.basisPoints = 5_000;
+    height.weight = 2;
+    expect(builder.build()).toBe("[height:2fr] [margin:auto] [width:50%]");
+
+    width.basisPoints = -1;
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+    width.basisPoints = 100_001;
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+    width.basisPoints = 5_000;
+    height.weight = 1_000_001;
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+  });
+
   it("escapes arbitrary text before it reaches the Rust scanner", () => {
     expect(defineInlineStyle({ "grid-template-columns": "minmax(1c, 2c) 1fr" })).toBe(
       "[grid-template-columns:minmax\\(1c,\\ 2c\\)\\ 1fr]",
@@ -254,4 +307,30 @@ function stringArray(value: unknown): readonly string[] {
 
 function compareNames(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;
+}
+
+function changingLengthProxy(): {
+  length: { readonly kind: "cells"; readonly value: number };
+  readCount: () => number;
+  resetReads: () => void;
+} {
+  let reads = 0;
+  const length = new Proxy(
+    { kind: "cells" as const, value: 2 },
+    {
+      get(target, property, receiver): unknown {
+        if (property === "value") return ++reads === 1 ? 2 : Number.NaN;
+        return property === "kind"
+          ? target.kind
+          : (Reflect.get(target, property, receiver) as unknown);
+      },
+    },
+  );
+  return {
+    length,
+    readCount: () => reads,
+    resetReads: () => {
+      reads = 0;
+    },
+  };
 }
