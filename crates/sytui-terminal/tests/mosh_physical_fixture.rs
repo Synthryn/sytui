@@ -61,7 +61,8 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
     assert!(!route.effective_graphics_capabilities().supports_kitty(generation));
     assert!(!route.effective_graphics_capabilities().supports_sixel(generation));
 
-    let output = decode_hex(fixture["output_hex"].as_str().expect("output hex"));
+    let output = decode_hex(fixture["output_hex"].as_str().expect("output hex"))
+        .expect("valid fixture output hex");
     assert_eq!(output.len(), 924);
     assert_eq!(hex(&GraphicsContentHash::from_bytes(&output).as_bytes()), OUTPUT_DIGEST);
     for marker in [b"\x1b_G".as_slice(), b"\x1bPq".as_slice(), b"\x1b]1337;File=".as_slice()] {
@@ -88,18 +89,35 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
     );
 }
 
-fn decode_hex(input: &str) -> Vec<u8> {
-    assert!(input.len() % 2 == 0, "hex fixture has complete bytes");
-    input.as_bytes().chunks_exact(2).map(|pair| (nibble(pair[0]) << 4) | nibble(pair[1])).collect()
+fn decode_hex(input: &str) -> Result<Vec<u8>, &'static str> {
+    let bytes = input.as_bytes();
+    if bytes.len() % 2 != 0 {
+        return Err("hex fixture has complete bytes");
+    }
+
+    bytes.chunks_exact(2).map(|pair| Ok((nibble(pair[0])? << 4) | nibble(pair[1])?)).collect()
 }
 
-fn nibble(byte: u8) -> u8 {
+fn nibble(byte: u8) -> Result<u8, &'static str> {
     match byte {
-        b'0'..=b'9' => byte - b'0',
-        b'a'..=b'f' => byte - b'a' + 10,
-        b'A'..=b'F' => byte - b'A' + 10,
-        _ => 0,
+        b'0'..=b'9' => Ok(byte - b'0'),
+        b'a'..=b'f' => Ok(byte - b'a' + 10),
+        b'A'..=b'F' => Ok(byte - b'A' + 10),
+        _ => Err("hex fixture contains a non-hex digit"),
     }
+}
+
+#[test]
+fn hex_decoder_accepts_zero_bytes_and_mixed_case() {
+    assert_eq!(decode_hex("00aF"), Ok(vec![0, 0xaf]));
+}
+
+#[test]
+fn hex_decoder_rejects_malformed_input() {
+    assert_eq!(decode_hex("g0"), Err("hex fixture contains a non-hex digit"));
+    assert_eq!(decode_hex("0g"), Err("hex fixture contains a non-hex digit"));
+    assert_eq!(decode_hex("0"), Err("hex fixture has complete bytes"));
+    assert_eq!(decode_hex("é"), Err("hex fixture contains a non-hex digit"));
 }
 
 fn hex(bytes: &[u8; 32]) -> String {
