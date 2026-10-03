@@ -57,6 +57,59 @@ describe("typed inline style builder", () => {
     expect(builder.build()).toBe("[opacity:0.5] [width:4c] [width:12c]");
   });
 
+  it("revalidates mutable initial lengths on each build", () => {
+    const width = { kind: "cells", value: 4 } satisfies { kind: "cells"; value: number };
+    const builder = createInlineStyleBuilder({ width });
+
+    width.value = 5;
+    expect(builder.build()).toBe("[width:5c]");
+
+    width.value = Number.NaN;
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+
+    width.value = -1;
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+  });
+
+  it("revalidates mutable set lengths without changing valid live-value behavior", () => {
+    const width = { kind: "cells", value: 2 } satisfies { kind: "cells"; value: number };
+    const builder = createInlineStyleBuilder().set("width", width);
+
+    width.value = 3;
+    expect(builder.build()).toBe("[width:3c]");
+
+    width.value = Number.POSITIVE_INFINITY;
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+  });
+
+  it("rejects mutable lengths changed to invalid units or rational values", () => {
+    const left = { kind: "cells", value: 2 } satisfies { kind: "cells"; value: number };
+    const builder = createInlineStyleBuilder({ left });
+
+    Object.defineProperties(left, {
+      kind: { value: "fraction" },
+      weight: { value: 1 },
+    });
+    expect(() => builder.build()).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+
+    const invalidUnit = { kind: "cells", value: 2 } satisfies {
+      kind: "cells";
+      value: number;
+    };
+    const invalidUnitBuilder = createInlineStyleBuilder({ width: invalidUnit });
+    Reflect.set(invalidUnit, "kind", "pixels");
+    expect(() => invalidUnitBuilder.build()).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+
+    const fraction = { kind: "fraction", weight: 1 } satisfies {
+      kind: "fraction";
+      weight: number;
+    };
+    const fractionalWidth = createInlineStyleBuilder({ width: fraction });
+    fraction.weight = 0;
+    expect(() => fractionalWidth.build()).toThrow("SYTUI_BOUNDARY_UNSAFE_NUMBER");
+  });
+
   it("escapes arbitrary text before it reaches the Rust scanner", () => {
     expect(defineInlineStyle({ "grid-template-columns": "minmax(1c, 2c) 1fr" })).toBe(
       "[grid-template-columns:minmax\\(1c,\\ 2c\\)\\ 1fr]",

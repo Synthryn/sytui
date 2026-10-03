@@ -475,6 +475,7 @@ function fixedPointBounds(property: string): {
 function serializeValue(property: string, value: unknown): string {
   if (LENGTH_SET.has(property)) {
     if (!isLengthValue(value)) invalid("a canonical style length value", property);
+    validateLengthValue(property, value);
     return serializeLength(value);
   }
   if (FIXED_POINT_SET.has(property)) {
