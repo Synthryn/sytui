@@ -11,6 +11,8 @@ import type {
   NativeMouseModeRestoreStatus,
   NativeResizeAcknowledgement,
   NativeHitTestReceipt,
+  NativeInputCaretCandidate,
+  NativeInputCaretQuery,
   NativeSemanticEvent,
   NativeSessionHandle,
   NativeTerminalObservation,
@@ -32,6 +34,7 @@ import {
   nativeInputFeedAcknowledgement,
   nativeHitTestReceipt,
 } from "./native-input.ts";
+import { nativeInputCaretCandidate } from "./native-input-caret.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
 import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-adapter.ts";
 import {
@@ -325,6 +328,23 @@ function nativeOptionalHitTestMethod(
   };
 }
 
+function nativeOptionalInputCaretMethod(
+  value: NativeSessionValue,
+  artifactPath: string,
+  receiverGuard: NativeSessionReceiverGuard,
+  invalidArtifact: NativeArtifactFailure,
+): Pick<NativeSessionHandle, "inputCaretAt"> {
+  const inputCaretAt = value.input_caret_at ?? value.inputCaretAt;
+  if (!isFunction(inputCaretAt)) return {};
+  return {
+    inputCaretAt: guardedNativeMethod<[NativeInputCaretQuery], NativeInputCaretCandidate | null>(
+      receiverGuard,
+      (query) =>
+        nativeInputCaretCandidate(inputCaretAt.call(value, query), artifactPath, invalidArtifact),
+    ),
+  };
+}
+
 function nativeOptionalMotionMethods(
   value: NativeSessionValue,
   artifactPath: string,
@@ -511,6 +531,7 @@ export function nativeOptionalSessionMethods(
         }
       : {}),
     ...nativeOptionalInputMethods(value, artifactPath, receiverGuard, invalidArtifact),
+    ...nativeOptionalInputCaretMethod(value, artifactPath, receiverGuard, invalidArtifact),
     ...(isFunction(setMouseModeLease)
       ? {
           setMouseModeLease: guardedNativeMethod<[NativeMouseModeLeaseRequest], Promise<void>>(

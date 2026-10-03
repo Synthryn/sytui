@@ -170,6 +170,14 @@ struct CompactFrameSpan {
     renderer_selected: bool,
 }
 
+pub(crate) struct NativeFrameCaretSpan<'a> {
+    pub(crate) source_start: Option<u32>,
+    pub(crate) source_end: Option<u32>,
+    pub(crate) source_node: Option<&'a str>,
+    pub(crate) local_cell: u32,
+    pub(crate) width: u32,
+}
+
 fn compact_frame_string_value(values: &[String], index: u32, label: &str) -> BindingResult<String> {
     values
         .get(usize::try_from(index).map_err(|_| {
@@ -350,6 +358,51 @@ impl CompactNativeFrame {
             cells: self.cells.to_native()?,
             cursor: self.cursor.clone(),
         })
+    }
+
+    pub(crate) fn caret_span_at(
+        &self,
+        column: u32,
+        row: u32,
+    ) -> BindingResult<Option<NativeFrameCaretSpan<'_>>> {
+        if column >= self.columns || row >= self.rows {
+            return Ok(None);
+        }
+        // Spans retain row-major order, so seek within one row without scanning the frame.
+        let row_start = self.spans.partition_point(|span| span.row < row);
+        let row_spans = &self.spans[row_start..];
+        let row_end = row_spans.partition_point(|span| span.row == row);
+        let row_spans = &row_spans[..row_end];
+        let span_index = row_spans.partition_point(|span| span.column <= column);
+        let Some(span) = span_index.checked_sub(1).and_then(|index| row_spans.get(index)) else {
+            return Ok(None);
+        };
+        let span_end = span.column.checked_add(span.width).ok_or_else(|| {
+            BindingError::internal("native compact frame span columns overflowed")
+        })?;
+        if column >= span_end {
+            return Ok(None);
+        }
+        let source_node = span
+            .source_node
+            .map(|index| {
+                self.source_nodes
+                    .get(usize::try_from(index).map_err(|_| {
+                        BindingError::internal("native compact frame source node overflowed")
+                    })?)
+                    .map(String::as_str)
+                    .ok_or_else(|| {
+                        BindingError::internal("native compact frame source node was missing")
+                    })
+            })
+            .transpose()?;
+        Ok(Some(NativeFrameCaretSpan {
+            source_start: span.source_start,
+            source_end: span.source_end,
+            source_node,
+            local_cell: column - span.column,
+            width: span.width,
+        }))
     }
 }
 

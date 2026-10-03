@@ -201,6 +201,7 @@ function installNativeLoadedObservationMethods(
   installNativeLoadedTerminalObservationMethod(target, handle, receiverGuard);
   installNativeLoadedVectorGraphicsEvidenceMethods(target, handle, receiverGuard);
   installNativeLoadedHitTestMethod(target, handle, receiverGuard);
+  installNativeLoadedInputCaretMethod(target, handle, receiverGuard);
   if (handle.snapshot === undefined) return;
   defineProperty(target, "snapshot", {
     value: function (this: unknown) {
@@ -260,6 +261,23 @@ function installNativeLoadedHitTestMethod(
     value: function (this: unknown, column: number, row: number, pointerId?: string | null) {
       receiverGuard(this);
       return handle.hitTest?.(column, row, pointerId) ?? null;
+    },
+  });
+}
+
+function installNativeLoadedInputCaretMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.inputCaretAt === undefined) return;
+  defineProperty(target, "inputCaretAt", {
+    value: function (
+      this: unknown,
+      query: Parameters<NonNullable<NativeSessionHandle["inputCaretAt"]>>[0],
+    ) {
+      receiverGuard(this);
+      return handle.inputCaretAt?.(query) ?? null;
     },
   });
 }

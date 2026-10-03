@@ -113,6 +113,12 @@ npm run check:rust
 Native development may access the Cargo registry. The package does not require
 a checked-in dependency source tree for its build.
 
+When a native artifact exposes `NativeSessionHandle.inputCaretAt`, the method
+accepts a full `hitTest` receipt and returns a structural source-map boundary
+for the matching applied frame. `null` means unsupported; the candidate does
+not prove event admission or authorize a controller mutation. Older artifacts
+may omit the optional method.
+
 For clean-source builds on memory-constrained machines, pass an explicit low
 Cargo job limit:
 

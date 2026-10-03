@@ -49,6 +49,7 @@ pub use core::{
     NativeStyleVariantSource, NativeTargetBinding, NativeTerminalModes, NativeTerminalObservation,
     NativeTextSelection, NativeTextSelectionPoint,
 };
+pub use core::{NativeInputCaretCandidate, NativeInputCaretQuery};
 
 #[cfg(any(target_os = "macos", target_os = "linux"))]
 pub use cleanup_journal::{NativeCleanupJournalResult, NativeCleanupJournalTransaction};
