@@ -78,7 +78,8 @@ export class RegionSafeOutput {
       if (byte >= 0x80 && byte <= 0xbf) {
         this.#utf8.push(byte);
         if (this.#utf8.length === this.#expectedUtf8Bytes) {
-          if (!(this.#utf8[0] === 0xc2 && byte <= 0x9f)) append(this.#utf8);
+          if (!isValidUtf8Sequence(this.#utf8)) append(UTF8_REPLACEMENT);
+          else if (!(this.#utf8[0] === 0xc2 && byte <= 0x9f)) append(this.#utf8);
           this.#utf8.length = 0;
           this.#expectedUtf8Bytes = 0;
         }
@@ -89,7 +90,13 @@ export class RegionSafeOutput {
       this.#expectedUtf8Bytes = 0;
     }
     const expected = utf8SequenceLength(byte);
-    if (expected === 0) return false;
+    if (expected === 0) {
+      if (byte >= 0xa0) {
+        append(UTF8_REPLACEMENT);
+        return true;
+      }
+      return false;
+    }
     this.#utf8.push(byte);
     this.#expectedUtf8Bytes = expected;
     return true;
@@ -244,4 +251,16 @@ function utf8SequenceLength(byte: number): number {
   if (byte >= 0xe0 && byte <= 0xef) return 3;
   if (byte >= 0xf0 && byte <= 0xf4) return 4;
   return 0;
+}
+
+function isValidUtf8Sequence(bytes: readonly number[]): boolean {
+  const lead = bytes[0];
+  const second = bytes[1];
+  if (lead === undefined || second === undefined) return false;
+  return (
+    (lead !== 0xe0 || second >= 0xa0) &&
+    (lead !== 0xed || second <= 0x9f) &&
+    (lead !== 0xf0 || second >= 0x90) &&
+    (lead !== 0xf4 || second <= 0x8f)
+  );
 }

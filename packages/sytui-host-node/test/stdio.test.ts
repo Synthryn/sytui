@@ -10,6 +10,7 @@ import {
   type StdioOutputStream,
   type StdioProcessSignal,
 } from "../src/index.ts";
+import { RegionSafeOutput } from "../src/region-safe-output.ts";
 import { inputArrivalRanges } from "../src/stdio-utils.ts";
 
 const OPEN_PLAN = {
@@ -247,6 +248,16 @@ function concatTestBytes(chunks: readonly Uint8Array[]): Uint8Array {
   return output;
 }
 
+function transformAtSplit(bytes: Uint8Array, splitAt: number): Uint8Array {
+  const parser = new RegionSafeOutput();
+  const maxBytes = Math.max(bytes.byteLength, 3);
+  return concatTestBytes([
+    parser.transform(bytes.subarray(0, splitAt), null, maxBytes),
+    parser.transform(bytes.subarray(splitAt), null, maxBytes),
+    parser.finish(maxBytes),
+  ]);
+}
+
 function inputArrivalAt(input: Uint8Array, offset: number): bigint | undefined {
   return inputArrivalRanges(input).find((range) => range.start <= offset && offset < range.end)
     ?.sequenceStartArrival;
@@ -258,6 +269,104 @@ function requireInputBytes(result: NodeTerminalHandleReadResult): Uint8Array {
   }
   return result.input;
 }
+
+describe("region-safe output UTF-8", () => {
+  const decoder = new TextDecoder("utf-8", { fatal: true });
+
+  it("preserves valid scalar boundary values for every chunk split", () => {
+    const samples = [
+      { bytes: Uint8Array.of(0xc2, 0xa0), text: "\u00a0" },
+      { bytes: Uint8Array.of(0xdf, 0xbf), text: "\u07ff" },
+      { bytes: Uint8Array.of(0xe0, 0xa0, 0x80), text: "\u0800" },
+      { bytes: Uint8Array.of(0xed, 0x9f, 0xbf), text: "\ud7ff" },
+      { bytes: Uint8Array.of(0xee, 0x80, 0x80), text: "\ue000" },
+      { bytes: Uint8Array.of(0xef, 0xbf, 0xbf), text: "\uffff" },
+      { bytes: Uint8Array.of(0xf0, 0x90, 0x80, 0x80), text: "\u{10000}" },
+      { bytes: Uint8Array.of(0xf4, 0x8f, 0xbf, 0xbf), text: "\u{10ffff}" },
+    ];
+
+    for (const { bytes, text } of samples) {
+      for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
+        const output = transformAtSplit(bytes, splitAt);
+        expect(decoder.decode(output)).toBe(text);
+        expect(output).toEqual(bytes);
+      }
+    }
+  });
+
+  it("continues filtering bare and UTF-8 encoded C1 controls", () => {
+    for (const bytes of [Uint8Array.of(0x9b), Uint8Array.of(0xc2, 0x9b)]) {
+      for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
+        expect(transformAtSplit(bytes, splitAt)).toEqual(new Uint8Array());
+      }
+    }
+  });
+
+  it("replaces malformed scalars and invalid leading bytes at every chunk split", () => {
+    const malformed = [
+      Uint8Array.of(0xe0, 0x80, 0x9b),
+      Uint8Array.of(0xed, 0xa0, 0x80),
+      Uint8Array.of(0xf4, 0x90, 0x80, 0x80),
+      Uint8Array.of(0xff),
+      Uint8Array.of(0xa0),
+    ];
+    const replacement = textBytes("\ufffd");
+
+    for (const bytes of malformed) {
+      for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
+        const output = transformAtSplit(bytes, splitAt);
+        expect(decoder.decode(output)).toBe("\ufffd");
+        expect(output).toEqual(replacement);
+      }
+    }
+  });
+
+  it("recovers adjacent text and safe controls without reinterpreting malformed continuations", () => {
+    const bytes = concatTestBytes([
+      textBytes("before"),
+      Uint8Array.of(0xe0, 0x80, 0x9b),
+      textBytes("after\u001b[31mcontrol"),
+    ]);
+    const expected = textBytes("before\ufffdafter\u001b[31mcontrol");
+
+    for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
+      const output = transformAtSplit(bytes, splitAt);
+      expect(decoder.decode(output)).toBe("before\ufffdafter\u001b[31mcontrol");
+      expect(output).toEqual(expected);
+    }
+  });
+
+  it("keeps finish, discard, and replacement expansion byte-bounded", () => {
+    const parser = new RegionSafeOutput();
+    const replacement = textBytes("\ufffd");
+
+    expect(parser.transform(Uint8Array.of(0xe2, 0x82), null, 3)).toEqual(new Uint8Array());
+    expect(parser.settled).toBe(false);
+    expect(parser.finish(replacement.byteLength)).toEqual(replacement);
+    expect(parser.settled).toBe(true);
+
+    expect(parser.transform(Uint8Array.of(0xf0, 0x9f), null, 3)).toEqual(new Uint8Array());
+    parser.discard();
+    expect(parser.settled).toBe(true);
+    expect(parser.transform(textBytes("ok"), null, 2)).toEqual(textBytes("ok"));
+
+    expect(parser.transform(Uint8Array.of(0xff), null, replacement.byteLength)).toEqual(
+      replacement,
+    );
+    expect(() => parser.transform(Uint8Array.of(0xa0), null, replacement.byteLength - 1)).toThrow(
+      "post-transform byte limit",
+    );
+    expect(parser.settled).toBe(true);
+    expect(parser.transform(textBytes("x"), null, 1)).toEqual(textBytes("x"));
+
+    expect(parser.transform(Uint8Array.of(0xe2), null, replacement.byteLength)).toEqual(
+      new Uint8Array(),
+    );
+    expect(() => parser.finish(replacement.byteLength - 1)).toThrow("post-transform byte limit");
+    expect(parser.settled).toBe(true);
+    expect(parser.transform(textBytes("y"), null, 1)).toEqual(textBytes("y"));
+  });
+});
 
 describe("SyTUI stdio terminal boundary", () => {
   it("restores a borrowed paused stdin stream exactly once", () => {
@@ -897,6 +1006,37 @@ describe("SyTUI stdio terminal boundary", () => {
     expect(new TextDecoder().decode(output.writes[2])).toContain("frame");
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Object.hasOwn(output, "write")).toBe(false);
+    expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
+    expect(Object.hasOwn(output, "write")).toBe(false);
+  });
+
+  it("normalizes malformed captured UTF-8 before split-footer writes and retains callbacks", async () => {
+    const output = new FakeOutput();
+    const terminal = createStdioTerminal({
+      input: new FakeInput(),
+      output,
+      screenMode: "split-footer",
+    });
+    let callbackCalls = 0;
+
+    expect(terminal.handle.open(OPEN_PLAN)).toEqual({ outcome: "opened" });
+    output.write(Uint8Array.of(0x41, 0xe0), () => (callbackCalls += 1));
+    output.write(Uint8Array.of(0x80, 0x9b), () => (callbackCalls += 1));
+    output.write(Uint8Array.of(0xff), () => (callbackCalls += 1));
+    expect(callbackCalls).toBe(0);
+    expect(Object.hasOwn(output, "write")).toBe(true);
+
+    const frame = await terminal.sink.write(textBytes("frame"), 0);
+    expect(frame).toMatchObject({ status: "accepted" });
+    await Promise.resolve();
+
+    const rendered = new TextDecoder("utf-8", { fatal: true }).decode(
+      concatTestBytes(output.writes),
+    );
+    expect(rendered).toContain("A\ufffd\ufffd");
+    expect(rendered).toContain("frame");
+    expect(callbackCalls).toBe(3);
+    expect(Object.hasOwn(output, "write")).toBe(true);
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Object.hasOwn(output, "write")).toBe(false);
   });
