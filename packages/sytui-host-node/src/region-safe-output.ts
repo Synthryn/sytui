@@ -11,8 +11,8 @@ type ParserState = "csi" | "escape" | "ground" | "string" | "string-escape";
 export class RegionSafeOutput {
   readonly #sequence: number[] = [];
   readonly #utf8: number[] = [];
-  // The rejected lead is already replaced; this only shields its bounded tail from C1 parsing.
-  #malformedUtf8TailBytes = 0;
+  // Rejected bytes are replaced immediately; this shields their continuation run from C1 parsing.
+  #malformedUtf8Run = false;
   #expectedUtf8Bytes = 0;
   #state: ParserState = "ground";
   #stringBytes = 0;
@@ -56,7 +56,7 @@ export class RegionSafeOutput {
     renderHeight: number | null,
     append: (values: readonly number[]) => void,
   ): void {
-    if (this.#state === "ground" && this.#consumeMalformedUtf8Tail(byte)) return;
+    if (this.#state === "ground" && this.#consumeMalformedUtf8Run(byte)) return;
     if (this.#state === "ground" && this.#consumeUtf8(byte, append)) return;
     switch (this.#state) {
       case "ground":
@@ -81,8 +81,10 @@ export class RegionSafeOutput {
       if (byte >= 0x80 && byte <= 0xbf) {
         this.#utf8.push(byte);
         if (this.#utf8.length === this.#expectedUtf8Bytes) {
-          if (!isValidUtf8Sequence(this.#utf8)) append(UTF8_REPLACEMENT);
-          else if (!(this.#utf8[0] === 0xc2 && byte <= 0x9f)) append(this.#utf8);
+          if (!isValidUtf8Sequence(this.#utf8)) {
+            append(UTF8_REPLACEMENT);
+            this.#malformedUtf8Run = true;
+          } else if (!(this.#utf8[0] === 0xc2 && byte <= 0x9f)) append(this.#utf8);
           this.#utf8.length = 0;
           this.#expectedUtf8Bytes = 0;
         }
@@ -96,7 +98,7 @@ export class RegionSafeOutput {
     if (expected === 0) {
       if (byte >= 0xa0) {
         append(UTF8_REPLACEMENT);
-        this.#malformedUtf8TailBytes = rejectedUtf8TailLength(byte);
+        this.#malformedUtf8Run = true;
         return true;
       }
       return false;
@@ -106,13 +108,12 @@ export class RegionSafeOutput {
     return true;
   }
 
-  #consumeMalformedUtf8Tail(byte: number): boolean {
-    if (this.#malformedUtf8TailBytes === 0) return false;
+  #consumeMalformedUtf8Run(byte: number): boolean {
+    if (!this.#malformedUtf8Run) return false;
     if (byte >= 0x80 && byte <= 0xbf) {
-      this.#malformedUtf8TailBytes -= 1;
       return true;
     }
-    this.#malformedUtf8TailBytes = 0;
+    this.#malformedUtf8Run = false;
     return false;
   }
 
@@ -216,7 +217,7 @@ export class RegionSafeOutput {
   #reset(): void {
     this.#finishControl();
     this.#utf8.length = 0;
-    this.#malformedUtf8TailBytes = 0;
+    this.#malformedUtf8Run = false;
     this.#expectedUtf8Bytes = 0;
   }
 }
@@ -278,10 +279,4 @@ function isValidUtf8Sequence(bytes: readonly number[]): boolean {
     (lead !== 0xf0 || second >= 0x90) &&
     (lead !== 0xf4 || second <= 0x8f)
   );
-}
-
-function rejectedUtf8TailLength(byte: number): number {
-  if (byte === 0xc0 || byte === 0xc1) return 1;
-  if (byte >= 0xf5) return 3;
-  return 0;
 }

@@ -258,6 +258,14 @@ function transformAtSplit(bytes: Uint8Array, splitAt: number): Uint8Array {
   ]);
 }
 
+function transformBytewise(bytes: Uint8Array): Uint8Array {
+  const parser = new RegionSafeOutput();
+  const maxBytes = Math.max(bytes.byteLength + 3, 3);
+  const output = Array.from(bytes, (byte) => parser.transform(Uint8Array.of(byte), null, maxBytes));
+  output.push(parser.finish(maxBytes));
+  return concatTestBytes(output);
+}
+
 function inputArrivalAt(input: Uint8Array, offset: number): bigint | undefined {
   return inputArrivalRanges(input).find((range) => range.start <= offset && offset < range.end)
     ?.sequenceStartArrival;
@@ -321,33 +329,36 @@ describe("region-safe output UTF-8", () => {
     }
   });
 
-  it("does not reinterpret rejected-lead continuation tails as C1 controls", () => {
-    const rejectedLeads = [0xc0, 0xc1, 0xf5, 0xff];
-    const csiSuffix = concatTestBytes([Uint8Array.of(0x9b), textBytes("31mX")]);
-    const oscSuffix = concatTestBytes([
-      Uint8Array.of(0x9d),
-      textBytes("text"),
-      Uint8Array.of(0x07, 0x58),
+  it("keeps malformed continuation runs out of C1 parsing across every split and bytewise chunk", () => {
+    const malformedPrefixes = [
+      Uint8Array.of(0xc0, 0x80),
+      Uint8Array.of(0xc1, 0x80),
+      Uint8Array.of(0xf5, 0x80, 0x80, 0x80),
+      Uint8Array.of(0xff, 0x80, 0x80, 0x80),
+      Uint8Array.of(0xe0, 0x80, 0x80),
+      Uint8Array.of(0xa0),
+    ];
+    const cases = malformedPrefixes.flatMap((prefix) => [
+      {
+        bytes: concatTestBytes([prefix, Uint8Array.of(0x9b), textBytes("31mX")]),
+        expected: "\ufffd31mX",
+      },
+      {
+        bytes: concatTestBytes([
+          prefix,
+          Uint8Array.of(0x9d),
+          textBytes("text"),
+          Uint8Array.of(0x07, 0x58),
+        ]),
+        expected: "\ufffdtextX",
+      },
     ]);
 
-    for (const lead of rejectedLeads) {
-      for (const [suffix, expected] of [
-        [csiSuffix, "\ufffd31mX"],
-        [oscSuffix, "\ufffdtextX"],
-      ] as const) {
-        const bytes = concatTestBytes([Uint8Array.of(lead), suffix]);
-        for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
-          const output = transformAtSplit(bytes, splitAt);
-          expect(decoder.decode(output)).toBe(expected);
-        }
-      }
-    }
-
-    for (const lead of [0xf5, 0xff]) {
-      const bytes = Uint8Array.of(lead, 0x9b, 0x9d, 0x9c, 0x58);
+    for (const { bytes, expected } of cases) {
       for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
-        expect(decoder.decode(transformAtSplit(bytes, splitAt))).toBe("\ufffdX");
+        expect(decoder.decode(transformAtSplit(bytes, splitAt))).toBe(expected);
       }
+      expect(decoder.decode(transformBytewise(bytes))).toBe(expected);
     }
   });
 
@@ -378,13 +389,10 @@ describe("region-safe output UTF-8", () => {
     expectStandaloneC1CsiAfterReset(parser);
   });
 
-  it("clears rejected-lead tail context on byte-limit failure", () => {
+  it("clears rejected-lead tail context on output overflow", () => {
     const replacement = textBytes("\ufffd");
     const parser = new RegionSafeOutput();
-    expect(parser.transform(Uint8Array.of(0xc0), null, replacement.byteLength)).toEqual(
-      replacement,
-    );
-    expect(() => parser.transform(Uint8Array.of(0x9b, 0x58), null, 0)).toThrow(
+    expect(() => parser.transform(Uint8Array.of(0xc0, 0x58), null, replacement.byteLength)).toThrow(
       "post-transform byte limit",
     );
     expectStandaloneC1CsiAfterReset(parser);
@@ -1093,6 +1101,7 @@ describe("SyTUI stdio terminal boundary", () => {
     output.write(Uint8Array.of(0x41, 0xe0), () => (callbackCalls += 1));
     output.write(Uint8Array.of(0x80, 0x9b), () => (callbackCalls += 1));
     output.write(Uint8Array.of(0xc0), () => (callbackCalls += 1));
+    output.write(Uint8Array.of(0x80), () => (callbackCalls += 1));
     output.write(Uint8Array.of(0x9b, 0x33, 0x31, 0x6d, 0x58), () => (callbackCalls += 1));
     output.write(Uint8Array.of(0xff), () => (callbackCalls += 1));
     expect(callbackCalls).toBe(0);
@@ -1107,7 +1116,7 @@ describe("SyTUI stdio terminal boundary", () => {
     );
     expect(rendered).toContain("A\ufffd\ufffd31mX\ufffd");
     expect(rendered).toContain("frame");
-    expect(callbackCalls).toBe(5);
+    expect(callbackCalls).toBe(6);
     expect(Object.hasOwn(output, "write")).toBe(true);
     expect(terminal.handle.close(CLOSE_PLAN)).toEqual({ outcome: "closed" });
     expect(Object.hasOwn(output, "write")).toBe(false);
