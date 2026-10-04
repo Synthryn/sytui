@@ -107,6 +107,130 @@ fn caret_input_context(scene_revision: &str) -> crate::NativeCommitContext {
     }
 }
 
+fn caret_root_input_context() -> crate::NativeCommitContext {
+    let mut context = caret_input_context("4");
+    context.target_bindings = Some(vec![crate::NativeTargetBinding {
+        public_node: String::from("9002"),
+        native_node: String::from("1"),
+        generation: String::from("1"),
+    }]);
+    context
+}
+
+fn caret_root_input_batch(transaction: u64, value: &str, with_child: bool) -> Vec<u8> {
+    let bounded = |text: &str| {
+        BoundedText::try_from_str(text, sytui_protocol::MAX_TEXT_BYTES).assert_value("input text")
+    };
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::SetText { handle: handle(1), text: bounded(value) },
+        Mutation::SetStyle {
+            handle: handle(1),
+            name: bounded("width"),
+            value: PropertyValue::Text(bounded("cells:12")),
+        },
+        Mutation::SetStyle {
+            handle: handle(1),
+            name: bounded("height"),
+            value: PropertyValue::Text(bounded("cells:3")),
+        },
+        Mutation::SetStyle {
+            handle: handle(1),
+            name: bounded("padding"),
+            value: PropertyValue::Integer(1),
+        },
+        Mutation::SetProperty {
+            handle: handle(1),
+            name: bounded("value"),
+            value: PropertyValue::Text(bounded(value)),
+        },
+        Mutation::SetProperty {
+            handle: handle(1),
+            name: bounded("semanticRole"),
+            value: PropertyValue::Text(bounded("textbox")),
+        },
+        Mutation::SetProperty {
+            handle: handle(1),
+            name: bounded("semanticValue"),
+            value: PropertyValue::Text(bounded(value)),
+        },
+    ];
+    if with_child {
+        mutations.extend([
+            Mutation::CreateText { handle: handle(2), parent: handle(1), text: bounded("") },
+            Mutation::Append { parent: handle(1), child: handle(2) },
+        ]);
+    }
+    mutations.push(Mutation::Commit {
+        transaction: TransactionId::new(transaction).assert_value("transaction"),
+    });
+    MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations)
+        .assert_value("root input batch")
+        .encode()
+        .assert_value("encoded root input batch")
+}
+
+fn caret_nonroot_view_input_batch(transaction: u64, value: &str) -> Vec<u8> {
+    let bounded = |text: &str| {
+        BoundedText::try_from_str(text, sytui_protocol::MAX_TEXT_BYTES).assert_value("input text")
+    };
+    MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::SetStyle {
+                handle: handle(1),
+                name: bounded("width"),
+                value: PropertyValue::Text(bounded("cells:12")),
+            },
+            Mutation::SetStyle {
+                handle: handle(1),
+                name: bounded("height"),
+                value: PropertyValue::Text(bounded("cells:4")),
+            },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            Mutation::SetText { handle: handle(2), text: bounded(value) },
+            Mutation::SetStyle {
+                handle: handle(2),
+                name: bounded("width"),
+                value: PropertyValue::Text(bounded("cells:12")),
+            },
+            Mutation::SetStyle {
+                handle: handle(2),
+                name: bounded("height"),
+                value: PropertyValue::Text(bounded("cells:3")),
+            },
+            Mutation::SetStyle {
+                handle: handle(2),
+                name: bounded("padding"),
+                value: PropertyValue::Integer(1),
+            },
+            Mutation::SetProperty {
+                handle: handle(2),
+                name: bounded("text"),
+                value: PropertyValue::Text(bounded(value)),
+            },
+            Mutation::SetProperty {
+                handle: handle(2),
+                name: bounded("semanticRole"),
+                value: PropertyValue::Text(bounded("textbox")),
+            },
+            Mutation::SetProperty {
+                handle: handle(2),
+                name: bounded("semanticValue"),
+                value: PropertyValue::Text(bounded(value)),
+            },
+            Mutation::Append { parent: handle(1), child: handle(2) },
+            Mutation::Commit {
+                transaction: TransactionId::new(transaction).assert_value("transaction"),
+            },
+        ],
+    )
+    .assert_value("nonroot view input batch")
+    .encode()
+    .assert_value("encoded nonroot view input batch")
+}
+
 fn caret_equal_sibling_batch(transaction: u64, value: &str) -> Vec<u8> {
     let bounded = |text: &str| {
         BoundedText::try_from_str(text, sytui_protocol::MAX_TEXT_BYTES).assert_value("input text")
@@ -226,6 +350,109 @@ fn structural_input_caret_uses_only_grapheme_endpoints_and_wide_cell_affinity() 
         assert_eq!(candidate.transaction, "1");
         assert_eq!(candidate.scene_revision, "4");
     }
+}
+
+#[test]
+fn structural_input_caret_accepts_a_direct_semantic_textbox_root() {
+    let session = NativeSession::with_event_limit(2);
+    let value = "Profiles";
+    session
+        .commit_with_context_handle(
+            &caret_root_input_batch(1, value, false),
+            caret_root_input_context(),
+        )
+        .expect("root input commit accepted");
+    drain_ready_events(&session, 1);
+
+    let applied = session
+        .last_applied_commit_handle()
+        .assert_value("applied commit")
+        .assert_value("current applied commit");
+    let root = applied
+        .geometry
+        .placements
+        .iter()
+        .find(|placement| placement.native_node == "1")
+        .assert_value("root input placement");
+    let snapshot = session
+        .authority_snapshot_handle()
+        .assert_value("authority snapshot")
+        .assert_value("current authority snapshot");
+    assert_eq!(snapshot.scene.root_id.as_deref(), Some("1"));
+    let scene_root =
+        snapshot.scene.nodes.iter().find(|node| node.id == "1").assert_value("root scene node");
+    assert_eq!(scene_root.kind, "view");
+    assert_eq!(scene_root.text.as_deref(), Some(value));
+    assert!(scene_root.children.is_empty());
+    let semantic_root = snapshot
+        .semantic_snapshot
+        .nodes
+        .iter()
+        .find(|node| node.id == "1")
+        .assert_value("root semantic node");
+    assert_eq!(semantic_root.role, "textbox");
+    assert!(!semantic_root.redacted);
+    assert_eq!(semantic_root.value.as_deref(), Some(value));
+    assert!(
+        applied.native_frame.spans.iter().any(|span| {
+            span.source_node.as_deref() == Some("1") && span.source_start == Some(2)
+        })
+    );
+    assert_eq!(root.node, "9002");
+
+    let receipt = session
+        .hit_test_handle(3, 1, None)
+        .expect("root input hit test")
+        .expect("root input receipt");
+    let candidate = session
+        .input_caret_at_handle(&caret_query(receipt, value))
+        .expect("root input caret query")
+        .expect("root input caret candidate");
+    assert_eq!(candidate.source_offset_utf16, 2);
+    assert_eq!(candidate.affinity, "leading");
+    assert_eq!(candidate.target.node, "9002");
+}
+
+#[test]
+fn structural_input_caret_rejects_nonroot_and_container_views() {
+    let nested = NativeSession::with_event_limit(2);
+    nested
+        .commit_with_context_handle(
+            &caret_nonroot_view_input_batch(1, "Profiles"),
+            caret_input_context("4"),
+        )
+        .expect("nonroot view commit accepted");
+    drain_ready_events(&nested, 1);
+    let nested_receipt = nested
+        .hit_test_handle(3, 1, None)
+        .expect("nonroot view hit test")
+        .expect("nonroot view receipt");
+    assert_eq!(nested_receipt.target.node, "9002");
+    assert!(
+        nested
+            .input_caret_at_handle(&caret_query(nested_receipt, "Profiles"))
+            .expect("nonroot view caret query")
+            .is_none()
+    );
+
+    let container = NativeSession::with_event_limit(2);
+    container
+        .commit_with_context_handle(
+            &caret_root_input_batch(1, "Profiles", true),
+            caret_root_input_context(),
+        )
+        .expect("root container commit accepted");
+    drain_ready_events(&container, 1);
+    let container_receipt = container
+        .hit_test_handle(3, 1, None)
+        .expect("root container hit test")
+        .expect("root container receipt");
+    assert!(
+        container
+            .input_caret_at_handle(&caret_query(container_receipt, "Profiles"))
+            .expect("root container caret query")
+            .is_none()
+    );
 }
 
 #[test]

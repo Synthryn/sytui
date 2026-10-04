@@ -122,8 +122,15 @@ fn input_caret_displayed_value_matches(
     {
         return false;
     }
-    applied.observables.scene.nodes.iter().find(|node| node.id == native_node).is_some_and(|node| {
-        node.kind == "text" && node.text.as_deref() == Some(expected_displayed_value)
+    let scene = &applied.observables.scene;
+    scene.nodes.iter().find(|node| node.id == native_node).is_some_and(|node| {
+        let is_text = node.kind == "text";
+        // The public standalone Input can be the scene's text-bearing root.
+        let is_standalone_input_root = node.kind == "view"
+            && scene.root_id.as_deref() == Some(native_node)
+            && node.children.is_empty();
+        (is_text || is_standalone_input_root)
+            && node.text.as_deref() == Some(expected_displayed_value)
     })
 }
 
