@@ -340,9 +340,22 @@ function nativeOptionalInputCaretMethod(
     inputCaretAt: guardedNativeMethod<[NativeInputCaretQuery], NativeInputCaretCandidate | null>(
       receiverGuard,
       (query) =>
-        nativeInputCaretCandidate(inputCaretAt.call(value, query), artifactPath, invalidArtifact),
+        nativeInputCaretCandidate(
+          inputCaretAt.call(value, nativeInputCaretQueryForArtifact(query)),
+          artifactPath,
+          invalidArtifact,
+        ),
     ),
   };
+}
+
+function nativeInputCaretQueryForArtifact(
+  query: NativeInputCaretQuery,
+): Readonly<Record<string, unknown>> {
+  const hitTest: Record<string, unknown> = { ...query.hitTest };
+  // The native Option<String> input uses omission for None; public receipts normalize it to null.
+  if (hitTest.admissionId === null) delete hitTest.admissionId;
+  return Object.freeze({ ...query, hitTest: Object.freeze(hitTest) });
 }
 
 function nativeOptionalMotionMethods(
