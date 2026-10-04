@@ -48,6 +48,7 @@ import {
 } from "./component-renderer-errors.ts";
 import { elementFromInput, isAppSource, outputFor } from "./component-renderer-helpers.ts";
 import { ComponentTestInteraction } from "./component-renderer-interaction.ts";
+import { MeasuredScrollContext } from "./component-renderer-measured-scroll.ts";
 import {
   createComponentTestInputBindingManager,
   type ComponentTestInputBindingManager,
@@ -93,6 +94,9 @@ export class ComponentTestRenderer<State = unknown> {
   readonly #semanticTrace = new ComponentTestSemanticTrace();
   #native: NativeComponentRenderer | null = null;
   #performanceFrame: NativeFrameSnapshot | null = null;
+  readonly #scroll = new MeasuredScrollContext(
+    (viewport) => !this.#disposed && this.#viewport === viewport,
+  );
   readonly #inputBindingManager: ComponentTestInputBindingManager;
   #inputBindings: readonly ComponentTestInputBinding[];
   #keymap: ComponentTestCompiledKeymap | null = null;
@@ -404,7 +408,7 @@ export class ComponentTestRenderer<State = unknown> {
     const active = this.requireActive(operation);
     if (!active.ok) return active;
     try {
-      const sourceElement = this.currentElement();
+      const sourceElement = this.#scroll.render(this.#source, this.#element, this.#viewport);
       const requestedFocusedNodeId =
         this.#revision === 0n
           ? this.#options.focusedNodeId
@@ -495,19 +499,12 @@ export class ComponentTestRenderer<State = unknown> {
       );
       this.#output = selectionOutput(this.#output, this.textSelection);
       this.#interaction.syncInputFocus();
+      this.#scroll.record(nativeCommit.applied, artifacts);
       return success(this.#output);
     } catch (cause: unknown) {
       return this.captureError(operation, "component-test-render-failed", cause);
     }
   }
-  private currentElement(): UIElement {
-    if (this.#source === null) {
-      if (this.#element === null) throw new Error("component test root is missing");
-      return this.#element;
-    }
-    return this.#source.render(this.#source.getSnapshot(), { viewport: this.#viewport });
-  }
-
   #recordReceipt(receipt: InputInteractionReceipt): void {
     performanceInternal.recordPerformanceInput(this.#options.performanceObserver, receipt);
     this.#semanticTrace.recordReceipt(receipt);
