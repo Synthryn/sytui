@@ -274,6 +274,58 @@ describe("SyTUI showcase consumer", () => {
     }
   });
 
+  it("shows compact shortcuts beside readable 20x24 primary actions", async () => {
+    const model = createShowcaseModel();
+    const renderer = testRender(model.source, {
+      viewport: { columns: 20, rows: 24 },
+      actions: model.actions,
+      theme: SHOWCASE_THEME,
+    });
+    try {
+      expect(renderer.screen.getByRole("list", { name: "showcase shortcuts" })).toBeDefined();
+      expect(renderer.screen.getByRole("listitem", { name: "tabs" }).node).toMatchObject({
+        value: "Left/Right",
+      });
+      expect(renderer.screen.getByRole("listitem", { name: "palette" }).node).toMatchObject({
+        value: "Ctrl+K P",
+      });
+      expect(renderer.screen.getByRole("listitem", { name: "activate" }).node).toMatchObject({
+        value: "Enter",
+      });
+      expect(renderer.screen.getByRole("listitem", { name: "close" }).node).toMatchObject({
+        value: "Escape",
+      });
+      expect(renderer.screen.getByRole("tab", { name: "overview" })).toBeDefined();
+      const progressButton = renderer.screen.getByRole("button", { name: "advance progress" });
+      expect(progressButton).toBeDefined();
+
+      const frame = requireNativeFrame(renderer);
+      const text = frameText(frame);
+      expect(text).toContain("Left/Right  tabs");
+      expect(text).toContain("Ctrl+K P  palette");
+      expect(text).toContain("Enter  activate");
+      expect(text).toContain("Escape  close");
+      expect(text).toContain("advance 68%");
+      for (const span of frame.spans) {
+        expect(span.column + span.width).toBeLessThanOrEqual(20);
+        expect(span.row).toBeLessThan(24);
+      }
+
+      const initialProgress = model.source.getSnapshot().progress;
+      expect((await renderer.user.clickTarget(progressButton)).ok).toBe(true);
+      await renderer.user.idle();
+      const progressAfterPointer = model.source.getSnapshot().progress;
+      expect(progressAfterPointer).toBeGreaterThan(initialProgress);
+
+      expect((await renderer.user.keyboard("Enter")).ok).toBe(true);
+      await renderer.user.idle();
+      expect(model.source.getSnapshot().progress).toBeGreaterThan(progressAfterPointer);
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+      model.dispose();
+    }
+  });
+
   it("keeps the compact composition at true 20-column heights", () => {
     for (const viewport of [
       { columns: 20, rows: 16 },

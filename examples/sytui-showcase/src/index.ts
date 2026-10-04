@@ -560,6 +560,17 @@ function renderCompactMain(
         style: { layout: { padding: 0 } },
         children: Text({ text: `advance ${state.progress}%` }),
       }),
+      KeyboardLegend({
+        label: "showcase shortcuts",
+        columns,
+        items: [
+          { label: "tabs", keys: ["Left/Right"] },
+          { label: "palette", keys: ["Ctrl+K P"] },
+          { label: "activate", keys: ["Enter"] },
+          { label: "close", keys: ["Escape"] },
+        ],
+        className: cx("col", "gap-1", "p-1", "bg-surface"),
+      }),
       ...(rows >= 80
         ? [
             StatusBar({
