@@ -123,6 +123,7 @@ function createCommittedSourceFixture(prefix) {
       env: fixtureEnvironment,
       stdio: "ignore",
     });
+    // Automatic maintenance may detach and outlive this temporary repository.
     execFileSync(
       "git",
       [
@@ -130,6 +131,8 @@ function createCommittedSourceFixture(prefix) {
         "user.email=sytui-test@example.invalid",
         "-c",
         "user.name=SyTUI test fixture",
+        "-c",
+        "maintenance.auto=false",
         "commit",
         "--quiet",
         "-m",
