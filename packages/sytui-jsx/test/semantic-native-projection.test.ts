@@ -14,6 +14,8 @@ import {
   projectNativeTree,
   semanticArtifactsForScene,
 } from "../src/index.ts";
+import type { SliceMutation } from "../src/mutation-slice.ts";
+import type { UIElement } from "../src/types.ts";
 
 function project(root: Parameters<typeof lowerSemanticTreeWithMetadata>[0]) {
   const result = lowerSemanticTreeWithMetadata(root, {
@@ -40,6 +42,74 @@ function artifactsFor(projected: ReturnType<typeof project>) {
   const result = semanticArtifactsForScene(projected.scene, null, projected.syntheticNodeIds);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
+}
+
+function inputWithSemantics(value: string): UIElement {
+  return Input({
+    id: "query",
+    value,
+    semantics: {
+      role: "textbox",
+      name: "query",
+      value,
+      state: { disabled: false },
+    },
+  });
+}
+
+function expectTextProperty(
+  operations: readonly SliceMutation[],
+  name: string,
+  value: string,
+): void {
+  expect(operations).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "set-property",
+        name,
+        value: { kind: "text", value },
+      }),
+    ]),
+  );
+}
+
+function expectBooleanProperty(
+  operations: readonly SliceMutation[],
+  name: string,
+  value: boolean,
+): void {
+  expect(operations).toEqual(
+    expect.arrayContaining([
+      expect.objectContaining({
+        kind: "set-property",
+        name,
+        value: { kind: "bool", value },
+      }),
+    ]),
+  );
+}
+
+function assertNativeInputMetadataUpdates(buildRoot: (value: string) => UIElement): void {
+  const reconciler = new HostIdentityReconciler();
+  const firstProjection = project(buildRoot("Profiles"));
+  const firstCommit = reconciler.reconcile(firstProjection.nativeRoot);
+
+  expectTextProperty(firstCommit.batch.operations, "semanticRole", "textbox");
+  expectTextProperty(firstCommit.batch.operations, "semanticName", "query");
+  expectTextProperty(firstCommit.batch.operations, "semanticValue", "Profiles");
+  expectBooleanProperty(firstCommit.batch.operations, "semanticDisabled", false);
+
+  const nextProjection = requiredProjection(
+    lowerSemanticTreeWithMetadata(buildRoot("Search"), {
+      baseRevision: 1n,
+      revision: 2n,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    }),
+  );
+  const nextCommit = reconciler.reconcile(nextProjection.nativeRoot);
+
+  expectTextProperty(nextCommit.batch.operations, "semanticValue", "Search");
 }
 
 describe("semantic native projection", () => {
@@ -313,6 +383,44 @@ describe("semantic native projection", () => {
       style: { interaction: { focusable: true } },
     });
     expect(projected.nativeRoot.props.label).toBe("narrow");
+  });
+
+  it("publishes authored textbox metadata through native mutations for standalone Input", () => {
+    expect.hasAssertions();
+    assertNativeInputMetadataUpdates(inputWithSemantics);
+  });
+
+  it("publishes authored textbox metadata through native mutations for nested Input", () => {
+    expect.hasAssertions();
+    assertNativeInputMetadataUpdates((value) => View({ children: inputWithSemantics(value) }));
+  });
+
+  it("forwards sensitivity while withholding sensitive input values", () => {
+    const secret = "s3cr3t-value";
+    const projected = project(
+      Input({
+        value: "*".repeat(secret.length),
+        semantics: {
+          role: "textbox",
+          name: "Password",
+          value: secret,
+          sensitive: true,
+          state: { disabled: false },
+        },
+      }),
+    );
+    const operations = new HostIdentityReconciler().reconcile(projected.nativeRoot).batch
+      .operations;
+
+    expectTextProperty(operations, "semanticRole", "textbox");
+    expectTextProperty(operations, "semanticName", "Password");
+    expectBooleanProperty(operations, "semanticSensitive", true);
+    expectTextProperty(operations, "value", "*".repeat(secret.length));
+    expect(operations).not.toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ kind: "set-property", name: "semanticValue" }),
+      ]),
+    );
   });
 
   it("clears generated input focus when a previously focused root is explicitly blurred", () => {
