@@ -80,7 +80,55 @@ export function hostPropertiesFor(element: UIElement): ReadonlyMap<string, Slice
     const property = scalarPropertyValue(value, `property ${name}`);
     if (property !== null) properties.set(name, property);
   }
+  if (element.kind === "input") appendInputSemanticProperties(properties, element.props.semantics);
   return properties;
+}
+
+function appendInputSemanticProperties(
+  properties: Map<string, SlicePropertyValue>,
+  value: UIPropValue | undefined,
+): void {
+  if (value === undefined) return;
+  const semantics = recordValue(value);
+  if (semantics === null) return;
+
+  // Native snapshots consume scalar semantic properties rather than the authored object.
+  appendSemanticTextProperty(properties, semantics, "role", "semanticRole");
+  appendSemanticTextProperty(properties, semantics, "name", "semanticName");
+  appendSemanticTextProperty(properties, semantics, "description", "semanticDescription");
+
+  const sensitive = semantics.sensitive;
+  if (typeof sensitive === "boolean") {
+    properties.set("semanticSensitive", { kind: "bool", value: sensitive });
+  }
+  // Keep sensitive semantic values out of native properties, not just snapshots.
+  if (sensitive !== true) {
+    appendSemanticTextProperty(properties, semantics, "value", "semanticValue");
+  }
+
+  const state = recordValue(semantics.state ?? null);
+  if (state === null) return;
+  for (const [sourceName, propertyName] of [
+    ["checked", "semanticChecked"],
+    ["disabled", "semanticDisabled"],
+    ["expanded", "semanticExpanded"],
+    ["selected", "semanticSelected"],
+  ] as const) {
+    const stateValue = state[sourceName];
+    if (typeof stateValue === "boolean") {
+      properties.set(propertyName, { kind: "bool", value: stateValue });
+    }
+  }
+}
+
+function appendSemanticTextProperty(
+  properties: Map<string, SlicePropertyValue>,
+  semantics: Readonly<Record<string, UIPropValue>>,
+  sourceName: string,
+  propertyName: string,
+): void {
+  const value = semantics[sourceName];
+  if (typeof value === "string") properties.set(propertyName, { kind: "text", value });
 }
 
 function scalarPropertyValue(value: UIPropValue, label: string): SlicePropertyValue | null {
