@@ -283,7 +283,12 @@ export class InputInteractionHost {
       onTextAsync: this.#onTextAsync,
       lifecycle: scope?.lifecycle ?? this.#lifecycle,
       authorizeCallbacks: scope?.validate,
-      cancelPointer: () => this.cancelPointer(),
+      cancelPointer: () =>
+        this.#operations.cancelPointer(
+          scope === undefined
+            ? undefined
+            : createHostMouseDispatchOptions(this.routingOptions(scope), dispatchGeneration),
+        ),
       cancelPointerAsync: () =>
         this.#operations.cancelPointerAsync(
           dispatchGeneration,
@@ -386,10 +391,10 @@ export class InputInteractionHost {
       hitTester: this.#hitTester,
       isCurrentDispatch: (generation) => this.isCurrentDispatch(generation),
       lastPointerMetadata: () => this.#lastPointerMetadata,
-      lifecycleContext: (generation) => this.lifecycleContext(generation),
-      mouseDispatchOptions: (generation) =>
+      lifecycleContext: (generation, scope) => this.lifecycleContext(generation, scope),
+      mouseDispatchOptions: (generation, scope) =>
         createHostMouseDispatchOptions(
-          this.routingOptions(),
+          this.routingOptions(scope),
           generation ?? this.#dispatchGeneration,
         ),
       pointer: this.#pointer,
@@ -432,7 +437,7 @@ export class InputInteractionHost {
     return {
       dispatchQueue: this.#dispatchQueue,
       nativeScope: scope,
-      focusNativeTarget: (nodeId) => this.#operations.focusNode(nodeId, scope?.validate),
+      focusNativeTarget: (nodeId) => this.#operations.focusNode(nodeId, scope),
       synchronizeRouteAsync: (routeGeneration, generation) =>
         this.#operations.synchronizeRouteAsync(
           routeGeneration,
@@ -467,7 +472,12 @@ export class InputInteractionHost {
       dispatchMouseEventAsync: (event, generation, delta, deltaColumn) =>
         dispatchHostMouseEventAsync(routing, event, generation, delta, deltaColumn),
       dispatchFocusAsync: (event, generation) => dispatchHostFocusAsync(routing, event, generation),
-      cancelPointer: () => this.cancelPointer(),
+      cancelPointer: () =>
+        this.#operations.cancelPointer(
+          scope === undefined
+            ? undefined
+            : createHostMouseDispatchOptions(routing, this.#dispatchGeneration),
+        ),
       cancelPointerAsync: (generation) =>
         this.#operations.cancelPointerAsync(
           generation,

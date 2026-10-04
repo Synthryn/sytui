@@ -101,6 +101,7 @@ function authorityFixture(
     bridge,
     focus,
     hitTester,
+    cancellation,
     seen,
     registrySeen,
     dispatcher,
@@ -158,6 +159,37 @@ function authorityFixture(
       return bridge.dispatchInputRecordsBatchAsync([record], [nativeInputAdmission(1)]);
     },
   };
+}
+
+function cancellationListener(
+  called: string[],
+  label: string,
+  onCancellation: () => void = noPublication,
+): Parameters<EventDispatcher["addListener"]>[2] {
+  return (event) => {
+    if (event.input.kind === "pointer" && event.input.phase === "cancel") {
+      called.push(label);
+      onCancellation();
+    }
+  };
+}
+
+function cancellationInput(
+  fixture: ReturnType<typeof authorityFixture>,
+  delivery: "native-focus" | "native-signal",
+) {
+  return delivery === "native-focus"
+    ? fixture.bridge.dispatchBatchAsync(
+        {
+          revision: { major: 0, minor: 1 },
+          events: [{ kind: "focus", sequence: 1n, target: identity(2n), focused: true }],
+        },
+        [nativeInputAdmission(1)],
+      )
+    : fixture.bridge.dispatchInputRecordsBatchAsync(
+        [nativeInputRecord(1, { type: "signal", signal: "suspend", routeGeneration: "native-1" })],
+        [nativeInputAdmission(1)],
+      );
 }
 
 function listenerInput(
@@ -794,6 +826,148 @@ describe("native interaction execution authority", () => {
     ]);
     expect(fixture.seen).toEqual([]);
     expect(released).toBe(1);
+    fixture.bridge.close();
+    await fixture.host.close();
+  });
+
+  it.each(["publish", "cancel", "route", "close"] as const)(
+    "fences dispatch-owned native-focus cancellation after %s revokes admission",
+    async (change) => {
+      const fixture = authorityFixture();
+      expect(
+        (
+          await fixture.host.dispatchAsync({
+            type: "mouse",
+            action: "press",
+            button: "primary",
+            column: 3,
+            row: 2,
+            delta: 0,
+            modifiers: [],
+            pointerId: 1,
+            routeGeneration: "native-1",
+          })
+        ).ok,
+      ).toBe(true);
+      const called: string[] = [];
+      expect(
+        fixture.dispatcher.addListener(
+          1n,
+          "target",
+          cancellationListener(called, "first-cancel", () => fixture.invalidate(change)),
+        ).ok,
+      ).toBe(true);
+      expect(
+        fixture.dispatcher.addListener(
+          1n,
+          "target",
+          cancellationListener(called, "stale-second-cancel"),
+        ).ok,
+      ).toBe(true);
+      const batch: SemanticEventBatch = {
+        revision: { major: 0, minor: 1 },
+        events: [{ kind: "focus", sequence: 1n, target: identity(2n), focused: true }],
+      };
+      attachNativeBatchRouteCancellation(batch, fixture.cancellation);
+      const result = await fixture.bridge.dispatchBatchAsync(batch, [nativeInputAdmission(1)]);
+      expect(called).toEqual(["first-cancel"]);
+      expect(result).toMatchObject([{ ok: false, error: { code: "interaction-target-invalid" } }]);
+      expect(fixture.host.snapshot.focusedNodeId).toBe(1n);
+      fixture.bridge.close();
+      await fixture.host.close();
+    },
+  );
+
+  it.each(["native-focus", "native-signal"] as const)(
+    "fences a not-yet-started %s cancellation command after its last listener publishes",
+    async (delivery) => {
+      const commands: Parameters<NonNullable<InputInteractionHostOptions["onCommand"]>>[0][] = [];
+      const current = artifacts();
+      const fixture = authorityFixture(
+        {
+          onCommandAsync: undefined,
+          onCommand: (invocation) => {
+            commands.push(invocation);
+          },
+        },
+        {
+          ...current,
+          bindings: [
+            ...current.bindings,
+            {
+              id: "drag",
+              title: "drag",
+              source: "focused-component",
+              targetId: 1n,
+              pointerRoutes: [{ gesture: "drag", button: "primary" }],
+            },
+          ],
+        },
+      );
+      expect(
+        (
+          await fixture.host.dispatchAsync({
+            type: "mouse",
+            action: "press",
+            button: "primary",
+            column: 3,
+            row: 2,
+            delta: 0,
+            modifiers: [],
+            pointerId: 1,
+            routeGeneration: "native-1",
+          })
+        ).ok,
+      ).toBe(true);
+      const called: string[] = [];
+      expect(
+        fixture.dispatcher.addListener(
+          1n,
+          "target",
+          cancellationListener(called, "last-cancel", fixture.publish),
+        ).ok,
+      ).toBe(true);
+      const result = await cancellationInput(fixture, delivery);
+      expect(called).toEqual(["last-cancel"]);
+      expect(commands).toEqual([]);
+      expect(result).toMatchObject([{ ok: false, error: { code: "interaction-target-invalid" } }]);
+      expect(fixture.host.snapshot.focusedNodeId).toBe(1n);
+      fixture.bridge.close();
+      await fixture.host.close();
+    },
+  );
+
+  it("keeps standalone focus cancellation independent of native publication admission", async () => {
+    const fixture = authorityFixture();
+    expect(
+      (
+        await fixture.host.dispatchAsync({
+          type: "mouse",
+          action: "press",
+          button: "primary",
+          column: 3,
+          row: 2,
+          delta: 0,
+          modifiers: [],
+          pointerId: 1,
+          routeGeneration: "native-1",
+        })
+      ).ok,
+    ).toBe(true);
+    const called: string[] = [];
+    expect(
+      fixture.dispatcher.addListener(
+        1n,
+        "target",
+        cancellationListener(called, "first-cancel", fixture.publish),
+      ).ok,
+    ).toBe(true);
+    expect(
+      fixture.dispatcher.addListener(1n, "target", cancellationListener(called, "second-cancel"))
+        .ok,
+    ).toBe(true);
+    expect(fixture.host.focusNode(2n)).toEqual({ ok: true, value: 2n });
+    expect(called).toEqual(["first-cancel", "second-cancel"]);
     fixture.bridge.close();
     await fixture.host.close();
   });

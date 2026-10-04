@@ -15,6 +15,7 @@ import type {
 } from "./interaction-artifacts.ts";
 import type { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
+import type { NativeDispatchScope } from "./interaction-native-dispatch.ts";
 import {
   commitInteractionLifecyclePublication,
   finishDirectInteractionLifecycle,
@@ -59,9 +60,10 @@ export interface InteractionHostOperationsOptions {
   readonly hitTester: HitTester;
   readonly isCurrentDispatch: (generation: number) => boolean;
   readonly lastPointerMetadata: () => PointerEventMetadata | null;
-  readonly lifecycleContext: (generation?: number) => LifecycleContext;
+  readonly lifecycleContext: (generation?: number, scope?: NativeDispatchScope) => LifecycleContext;
   readonly mouseDispatchOptions: (
     generation?: number,
+    scope?: NativeDispatchScope,
   ) => MouseDispatchOptions<InputInteractionReceipt>;
   readonly pointer: PointerRouter;
   readonly publication: InputInteractionPublicationState;
@@ -110,10 +112,8 @@ export class InputInteractionHostOperations {
     );
   }
 
-  focusNode(
-    nodeId: bigint | null,
-    authorize?: () => InteractionResult<boolean>,
-  ): InteractionResult<bigint | null> {
+  focusNode(nodeId: bigint | null, scope?: NativeDispatchScope): InteractionResult<bigint | null> {
+    const authorize = scope?.validate;
     const previousFocus = this.#options.focus.state.focusedNodeId;
     const previousHover = this.#hoverOwner();
     if (nodeId !== null) {
@@ -134,11 +134,15 @@ export class InputInteractionHostOperations {
     }
     const beforeComposition = authorize?.();
     if (beforeComposition !== undefined && !beforeComposition.ok) return beforeComposition;
-    const composition = cancelInteractionComposition(this.#options.lifecycleContext());
+    const composition = cancelInteractionComposition(
+      this.#options.lifecycleContext(undefined, scope),
+    );
     if (!composition.ok) return failure(composition.error);
     const beforeCancellation = authorize?.();
     if (beforeCancellation !== undefined && !beforeCancellation.ok) return beforeCancellation;
-    const cancelled = this.cancelPointer();
+    const cancelled = this.cancelPointer(
+      scope === undefined ? undefined : this.#options.mouseDispatchOptions(undefined, scope),
+    );
     if (!cancelled.ok) return failure(cancelled.error);
     const beforeFocus = authorize?.();
     if (beforeFocus !== undefined && !beforeFocus.ok) return beforeFocus;
@@ -155,9 +159,11 @@ export class InputInteractionHostOperations {
     return lifecycle.ok ? focused : failure(lifecycle.error);
   }
 
-  cancelPointer(): InteractionResult<PointerOutcome> {
+  cancelPointer(
+    options?: MouseDispatchOptions<InputInteractionReceipt>,
+  ): InteractionResult<PointerOutcome> {
     return dispatchPointerCancellation(
-      this.#options.mouseDispatchOptions(),
+      options ?? this.#options.mouseDispatchOptions(),
       this.#options.lastPointerMetadata(),
     );
   }

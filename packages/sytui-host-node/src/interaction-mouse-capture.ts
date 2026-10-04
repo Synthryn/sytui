@@ -81,6 +81,8 @@ export function dispatchPointerCancellation<Receipt>(
   );
   if (!command.ok) return command;
   if (command.value === null) return cancelled;
+  const allowed = options.authorizeCallbacks?.();
+  if (allowed !== undefined && !allowed.ok) return failure(allowed.error);
   const handler = invokeCommandSync(
     options.onCommand,
     command.value,
