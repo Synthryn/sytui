@@ -82,6 +82,12 @@ function loadedConstructor(method?: (...args: readonly unknown[]) => unknown): n
   };
 }
 
+function nativeQueryWithoutMissingAdmission(): Readonly<Record<string, unknown>> {
+  const { admissionId, ...hitTest } = query.hitTest;
+  if (admissionId !== null) throw new Error("the test query must have no admission id");
+  return { ...query, hitTest };
+}
+
 describe("native input caret adapter", () => {
   it("adapts the optional create-session method and validates its result", () => {
     const calls: unknown[] = [];
@@ -107,7 +113,8 @@ describe("native input caret adapter", () => {
     const session = binding.create();
 
     expect(requireInputCaretAt(session).call(session, query)).toEqual(candidate);
-    expect(calls).toEqual([query]);
+    expect(calls).toEqual([nativeQueryWithoutMissingAdmission()]);
+    expect(query.hitTest.admissionId).toBeNull();
     expect(() => Reflect.apply(requireInputCaretAt(session), {}, [query])).toThrow(
       "native session method called with an invalid receiver",
     );
@@ -157,7 +164,8 @@ describe("native input caret adapter", () => {
     const session = new Session();
     const inputCaretAt = requireInputCaretAt(session);
     expect(inputCaretAt.call(session, query)).toEqual(candidate);
-    expect(calls).toEqual([query]);
+    expect(calls).toEqual([nativeQueryWithoutMissingAdmission()]);
+    expect(query.hitTest.admissionId).toBeNull();
     expect(() => Reflect.apply(inputCaretAt, {}, [query])).toThrow(
       "native session method called with an invalid receiver",
     );
