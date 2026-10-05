@@ -1,3 +1,5 @@
+/// <reference lib="es2024.string" />
+
 /** Renderer-neutral, bounded data model for line, bar, and area charts. */
 
 export const MAX_CHART_SERIES = 32;
