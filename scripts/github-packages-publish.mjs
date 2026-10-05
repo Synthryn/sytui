@@ -669,11 +669,11 @@ function requestGitHubApi({ url, token }) {
   if (result.error !== undefined)
     throw new Error(`GitHub Packages API request failed: ${url}`, { cause: result.error });
   if (result.status !== 0) {
-    const detail = [result.stdout, result.stderr]
-      .filter((value) => typeof value === "string" && value.length > 0)
-      .join("\n")
-      .trim();
-    throw new Error(`GitHub Packages API request failed: ${detail || url}`);
+    const exitReason =
+      result.status === null
+        ? `signal ${result.signal ?? "unknown"}`
+        : `exit status ${String(result.status)}`;
+    throw new Error(`GitHub Packages API request failed: curl ${exitReason} for ${url}`);
   }
   const match = /\n(\d{3})\s*$/u.exec(result.stdout);
   if (match === null) throw new Error(`GitHub Packages API response is malformed: ${url}`);

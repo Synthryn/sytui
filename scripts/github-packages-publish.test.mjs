@@ -324,7 +324,11 @@ appendFileSync(
   JSON.stringify({ args: process.argv.slice(2), input }) + "\\n",
 );
 if (process.env.SYTUI_TEST_CURL_FAILURE === "1") {
-  process.stderr.write("fixture curl failure");
+  await new Promise((resolve) => {
+    process.stdout.write("child stdout: " + input, () => {
+      process.stderr.write("child stderr: " + input, resolve);
+    });
+  });
   process.exit(2);
 }
 const url = process.argv.at(-1);
@@ -423,8 +427,11 @@ process.stdout.write(body + "\\n200");
             apiBase: "https://api.github.invalid",
           }),
         (error) => {
-          assert.match(error.message, /fixture curl failure/u);
           assert.equal(error.message.includes(token), false);
+          assert.doesNotMatch(error.message, /child stdout|child stderr|Authorization:/u);
+          assert.match(error.message, /GitHub Packages API request failed/u);
+          assert.match(error.message, /exit status 2/u);
+          assert.match(error.message, /https:\/\/api\.github\.invalid\/users\/Synthryn/u);
           return true;
         },
       );
