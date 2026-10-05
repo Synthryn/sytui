@@ -10,17 +10,23 @@ import {
   type AccessibilityProjectionInput,
 } from "@sytui/core";
 import {
+  ACCESSIBILITY_REVISION,
   contractErrorContext,
   contractFailure,
   contractSuccess,
   redactedCauseMetadata,
+  validateContractValue,
   type AccessibilitySnapshot,
   type BridgeAction,
   type ContractCauseMetadata,
   type ContractResult,
 } from "@sytui/spec";
 
-export type AccessibilityNativeHostContractRevision = "0.2" | "0.3" | "0.4";
+export type AccessibilityNativeHostContractRevision =
+  | "0.2"
+  | "0.3"
+  | "0.4"
+  | typeof ACCESSIBILITY_REVISION;
 
 const ACCESSIBILITY_REVISION_02_ROLES = [
   "application",
@@ -46,7 +52,6 @@ const ACCESSIBILITY_REVISION_02_ROLES = [
   "tree",
   "treeitem",
 ] as const satisfies readonly AccessibilitySnapshot["nodes"][number]["role"][];
-
 type AccessibilityNativeHostRevision02Role = (typeof ACCESSIBILITY_REVISION_02_ROLES)[number];
 type AccessibilityNativeHostRevision03Role = AccessibilityNativeHostRevision02Role | "checkbox";
 
@@ -71,6 +76,10 @@ type AccessibilityNativeHostRevision03Snapshot = Omit<AccessibilitySnapshot, "no
     readonly nodes: readonly AccessibilityNativeHostRevision03Node[];
     readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.3" }>;
   }>;
+type AccessibilityNativeHostRevision04Snapshot = Omit<AccessibilitySnapshot, "spec"> &
+  Readonly<{
+    readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.4" }>;
+  }>;
 
 export type AccessibilityNativeHostSnapshotMessage = Omit<
   AccessibilityBridgeSnapshotMessage,
@@ -80,6 +89,7 @@ export type AccessibilityNativeHostSnapshotMessage = Omit<
     readonly snapshot:
       | AccessibilityNativeHostRevision02Snapshot
       | AccessibilityNativeHostRevision03Snapshot
+      | AccessibilityNativeHostRevision04Snapshot
       | AccessibilitySnapshot;
   }>;
 
@@ -121,7 +131,7 @@ const ACCESSIBILITY_HOST_ERROR_SUMMARIES = Object.freeze({
   SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED: Object.freeze({
     expected: "the current bridge revision and a representable accessibility projection",
     received: "optional accessibility host revision or projection vocabulary is incompatible",
-    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract 0.4, or remove unsupported semantic roles`,
+    remedy: `advertise bridge ${ACCESSIBILITY_BRIDGE_REVISION} and accessibility contract ${ACCESSIBILITY_REVISION}, 0.4, 0.3, or 0.2, or remove unsupported semantic roles`,
   }),
   SYTUI_ACCESSIBILITY_HOST_LINE_LIMIT: Object.freeze({
     expected: "a bounded UTF-8 accessibility protocol line",
@@ -210,6 +220,7 @@ export class AccessibilityNativeHost {
   constructor(options: AccessibilityNativeHostOptions) {
     const normalized = normalizeAccessibilityNativeHostOptions(options);
     if (!normalized.ok) {
+      if (normalized.cause instanceof AccessibilityNativeHostError) throw normalized.cause;
       throw new AccessibilityNativeHostError(
         "SYTUI_ACCESSIBILITY_HOST_UNAVAILABLE",
         normalized.cause,
@@ -453,12 +464,17 @@ function makeSnapshotMessage(
   projection: AccessibilityBridgeProjection,
   contractRevision: AccessibilityNativeHostContractRevision,
 ): ContractResult<AccessibilityNativeHostSnapshotMessage> {
+  const currentSnapshot = validateContractValue("AccessibilitySnapshot", projection.snapshot);
+  if (!currentSnapshot.ok)
+    return Object.freeze({ ok: false as const, error: currentSnapshot.error });
   const snapshot =
-    contractRevision === "0.4"
-      ? contractSuccess<AccessibilitySnapshot>(projection.snapshot)
-      : contractRevision === "0.3"
-        ? downgradeAccessibilitySnapshot03(projection.snapshot)
-        : downgradeAccessibilitySnapshot02(projection.snapshot);
+    contractRevision === ACCESSIBILITY_REVISION
+      ? contractSuccess(projection.snapshot)
+      : contractRevision === "0.4"
+        ? downgradeAccessibilitySnapshot04(projection.snapshot)
+        : contractRevision === "0.3"
+          ? downgradeAccessibilitySnapshot03(projection.snapshot)
+          : downgradeAccessibilitySnapshot02(projection.snapshot);
   if (!snapshot.ok) return snapshot;
   return contractSuccess(
     Object.freeze({
@@ -467,6 +483,24 @@ function makeSnapshotMessage(
       projectionEpoch: projection.projectionEpoch,
       projectionIdentity: projection.projectionIdentity,
       snapshot: snapshot.value,
+    }),
+  );
+}
+
+function downgradeAccessibilitySnapshot04(
+  snapshot: AccessibilitySnapshot,
+): ContractResult<AccessibilityNativeHostRevision04Snapshot> {
+  // Revision 0.4 changed only identity and Uint64 bounds; current validation is stricter.
+  return contractSuccess(
+    Object.freeze({
+      spec: Object.freeze({ contractId: "accessibility" as const, revision: "0.4" as const }),
+      sessionGeneration: snapshot.sessionGeneration,
+      revision: snapshot.revision,
+      focusedNodeId: snapshot.focusedNodeId,
+      nodes: snapshot.nodes,
+      textualProjection: snapshot.textualProjection,
+      liveUpdates: snapshot.liveUpdates,
+      fullResync: snapshot.fullResync,
     }),
   );
 }
@@ -517,7 +551,7 @@ function unsupportedRole<Value>(
     operation: "compatibility.negotiate",
     expected: [`an accessibility snapshot representable by contract ${contractRevision}`],
     received: [`role ${role} is unavailable in accessibility contract ${contractRevision}`],
-    remedy: "advertise accessibility contract 0.4 or remove unsupported semantic roles",
+    remedy: `advertise accessibility contract ${ACCESSIBILITY_REVISION} or remove unsupported semantic roles`,
     retryability: "after-correction",
     terminalOutcome: "unavailable",
     context: contractErrorContext({ contractId: "accessibility", contractRevision }),
@@ -546,6 +580,13 @@ export function createOptionalAccessibilityHost(
       outcome: "unavailable" as const,
       reason: "not-configured" as const,
       error: new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_UNAVAILABLE"),
+    });
+  }
+  if (!normalized.ok && normalized.cause instanceof AccessibilityNativeHostError) {
+    return Object.freeze({
+      outcome: "unavailable" as const,
+      reason: "bridge-revision-unsupported" as const,
+      error: normalized.cause,
     });
   }
   if (!normalized.ok) {
@@ -700,12 +741,8 @@ function normalizeTransport(
   | Readonly<{ readonly ok: true; readonly value: AccessibilityNativeHostTransport }>
   | Readonly<{ readonly ok: false; readonly cause: unknown }> {
   const transport = safeObject(value);
-  if (transport === null) {
-    return Object.freeze({
-      ok: false as const,
-      cause: new Error("optional accessibility transport is invalid"),
-    });
-  }
+  if (transport === null)
+    return invalidTransport(new Error("optional accessibility transport is invalid"));
   const bridgeRevision = readDataProperty(transport, "bridgeRevision");
   const accessibilityContractRevision = readDataProperty(
     transport,
@@ -714,45 +751,31 @@ function normalizeTransport(
   const send = readDataProperty(transport, "send");
   const close = readDataProperty(transport, "close");
   if (bridgeRevision.kind !== "value" || typeof bridgeRevision.value !== "string") {
-    return Object.freeze({
-      ok: false as const,
-      cause: new Error("optional accessibility transport revision is invalid"),
-    });
+    return invalidTransport(new Error("optional accessibility transport revision is invalid"));
   }
   if (send.kind !== "value" || !isTransportCallable(send.value)) {
-    return Object.freeze({
-      ok: false as const,
-      cause: new Error("optional accessibility transport send method is invalid"),
-    });
+    return invalidTransport(new Error("optional accessibility transport send method is invalid"));
   }
-  if (
-    accessibilityContractRevision.kind === "invalid" ||
-    (accessibilityContractRevision.kind === "value" &&
-      accessibilityContractRevision.value !== undefined &&
-      !isAccessibilityContractRevision(accessibilityContractRevision.value))
-  ) {
-    return Object.freeze({
-      ok: false as const,
-      cause:
-        accessibilityContractRevision.kind === "invalid"
-          ? accessibilityContractRevision.cause
-          : new Error(
-              "optional accessibility transport accessibility contract revision is invalid",
-            ),
-    });
+  if (accessibilityContractRevision.kind === "invalid") {
+    return invalidTransport(accessibilityContractRevision.cause);
   }
-  if (
-    close.kind === "invalid" ||
-    (close.kind === "value" && close.value !== undefined && !isTransportCallable(close.value))
-  ) {
-    const cause = [bridgeRevision, send, close].find(
-      (entry): entry is Readonly<{ readonly kind: "invalid"; readonly cause: unknown }> =>
-        entry.kind === "invalid",
+  const selectedRevision =
+    accessibilityContractRevision.kind === "value"
+      ? accessibilityContractRevision.value
+      : undefined;
+  if (selectedRevision !== undefined && typeof selectedRevision !== "string") {
+    return invalidTransport(
+      new Error("optional accessibility transport accessibility contract revision is invalid"),
     );
-    return Object.freeze({
-      ok: false as const,
-      cause: cause?.cause ?? new Error("optional accessibility transport requires data methods"),
-    });
+  }
+  if (typeof selectedRevision === "string" && !isAccessibilityContractRevision(selectedRevision)) {
+    return invalidTransport(
+      new AccessibilityNativeHostError("SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED"),
+    );
+  }
+  if (close.kind === "invalid") return invalidTransport(close.cause);
+  if (close.kind === "value" && close.value !== undefined && !isTransportCallable(close.value)) {
+    return invalidTransport(new Error("optional accessibility transport requires data methods"));
   }
   const sendMethod = send.value;
   const closeMethod: TransportCallable | undefined =
@@ -776,10 +799,16 @@ function normalizeTransport(
   });
 }
 
+function invalidTransport(
+  cause: unknown,
+): Readonly<{ readonly ok: false; readonly cause: unknown }> {
+  return Object.freeze({ ok: false as const, cause });
+}
+
 function isAccessibilityContractRevision(
   value: unknown,
 ): value is AccessibilityNativeHostContractRevision {
-  return value === "0.2" || value === "0.3" || value === "0.4";
+  return value === "0.2" || value === "0.3" || value === "0.4" || value === ACCESSIBILITY_REVISION;
 }
 
 function invokeTransportMethod(

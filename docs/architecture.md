@@ -57,7 +57,7 @@ not the native session implementation. The Rust side does not evaluate
 components or invoke application callbacks.
 
 Semantic role, name, state, and disclosure policy follows the same boundary:
-`sytui-protocol` is the Rust authority for the closed `accessibility:0.4`
+`sytui-protocol` is the Rust authority for the closed `accessibility:0.5`
 vocabulary, while `@sytui/spec` publishes generated TypeScript, Python, and Go
 projections. A frontend may author a semantic value, but it must not invent a
 second role or state policy. The projection describes framework metadata and a

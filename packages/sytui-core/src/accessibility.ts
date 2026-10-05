@@ -1,4 +1,5 @@
 import {
+  ACCESSIBILITY_REVISION,
   contractErrorContext,
   contractFailure,
   contractSuccess,
@@ -12,7 +13,7 @@ import {
 } from "@sytui/spec";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
-const ACCESSIBILITY_CONTRACT_REVISION = "0.5" as const;
+const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
 const MAX_NODES = 4096;
 const MAX_TEXT = 65_536;
 const MAX_LINES = 4096;

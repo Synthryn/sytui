@@ -1,4 +1,5 @@
 import {
+  ACCESSIBILITY_REVISION,
   contractErrorContext,
   contractFailure,
   contractSuccess,
@@ -14,70 +15,62 @@ import {
   type ContractResult,
   type JsonObject,
   type JsonValue,
-  type SemanticRole,
 } from "@sytui/spec";
 
 import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "./accessibility.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
-const ACCESSIBILITY_CONTRACT_REVISION = "0.5" as const;
-const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3"] as const;
+const ACCESSIBILITY_CONTRACT_REVISION = ACCESSIBILITY_REVISION;
+const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3", "0.4"] as const;
 
 type LegacyAccessibilityContractRevision = (typeof LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS)[number];
 
+const ACCESSIBILITY_ROLES_02 = new Set([
+  "application",
+  "button",
+  "chart",
+  "dialog",
+  "document",
+  "grid",
+  "heading",
+  "link",
+  "list",
+  "listitem",
+  "log",
+  "menu",
+  "menuitem",
+  "progressbar",
+  "region",
+  "status",
+  "tab",
+  "tablist",
+  "tabpanel",
+  "textbox",
+  "tree",
+  "treeitem",
+]);
+const ACCESSIBILITY_ROLES_03 = new Set([...ACCESSIBILITY_ROLES_02, "checkbox"]);
+const ACCESSIBILITY_ROLES_04 = new Set(
+  [
+    "application alert button checkbox chart cell columnheader combobox dialog document form grid",
+    "heading link listbox list listitem log menu menuitem option progressbar radio region row separator",
+    "status switch tab tablist tabpanel textbox toolbar tree treeitem",
+  ]
+    .join(" ")
+    .split(" "),
+);
 const ACCESSIBILITY_ROLES_BY_LEGACY_REVISION: Readonly<
-  Record<LegacyAccessibilityContractRevision, ReadonlySet<SemanticRole>>
+  Record<LegacyAccessibilityContractRevision, ReadonlySet<string>>
 > = Object.freeze({
-  "0.2": new Set<SemanticRole>([
-    "application",
-    "button",
-    "chart",
-    "dialog",
-    "document",
-    "grid",
-    "heading",
-    "link",
-    "list",
-    "listitem",
-    "log",
-    "menu",
-    "menuitem",
-    "progressbar",
-    "region",
-    "status",
-    "tab",
-    "tablist",
-    "tabpanel",
-    "textbox",
-    "tree",
-    "treeitem",
-  ]),
-  "0.3": new Set<SemanticRole>([
-    "application",
-    "button",
-    "checkbox",
-    "chart",
-    "dialog",
-    "document",
-    "grid",
-    "heading",
-    "link",
-    "list",
-    "listitem",
-    "log",
-    "menu",
-    "menuitem",
-    "progressbar",
-    "region",
-    "status",
-    "tab",
-    "tablist",
-    "tabpanel",
-    "textbox",
-    "tree",
-    "treeitem",
-  ]),
+  "0.2": ACCESSIBILITY_ROLES_02,
+  "0.3": ACCESSIBILITY_ROLES_03,
+  "0.4": ACCESSIBILITY_ROLES_04,
 });
+
+const SUPPORTED_ACCESSIBILITY_CONTRACT_REVISIONS = Object.freeze([
+  ...LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS,
+  ACCESSIBILITY_CONTRACT_REVISION,
+]);
 
 export const ACCESSIBILITY_BRIDGE_REVISION = "0.1" as const;
 export const ACCESSIBILITY_BRIDGE_FEATURE = "accessibility-bridge" as const;
@@ -338,8 +331,10 @@ export function parseAccessibilityBridgeAction(message: unknown): ContractResult
   const parsed =
     typeof message === "string" ? parseJsonStrict(message) : normalizeJsonValue(message);
   if (!parsed.ok) return failureFromError(parsed.error);
-  const compatible = upgradeAccessibilityContractRevision(parsed.value);
-  if (compatible === null) return malformedAction();
+  const compatible = upgradeAccessibilityContractRevision(parsed.value, "BridgeAction");
+  if (compatible === null) {
+    return unsupportedAccessibilityRevision(parsed.value) ?? malformedAction();
+  }
   const validated = validateContractValue("BridgeAction", compatible);
   if (!validated.ok) return failureFromError(validated.error);
   const action = bridgeActionValue(validated.value);
@@ -420,8 +415,13 @@ export function decodeAccessibilityBridgeMessage(
     ) {
       return malformedMessage();
     }
-    const compatible = upgradeAccessibilityContractRevision(value.snapshot);
-    if (compatible === null) return malformedMessage();
+    const compatible = upgradeAccessibilityContractRevision(
+      value.snapshot,
+      "AccessibilitySnapshot",
+    );
+    if (compatible === null) {
+      return unsupportedAccessibilityRevision(value.snapshot) ?? malformedMessage();
+    }
     const snapshot = validateContractValue("AccessibilitySnapshot", compatible);
     if (!snapshot.ok) return failureFromError(snapshot.error);
     if (!isAccessibilitySnapshot(snapshot.value)) return malformedMessage();
@@ -545,12 +545,63 @@ function bridgeActionValue(value: JsonValue): BridgeAction | null {
   });
 }
 
-function upgradeAccessibilityContractRevision(value: JsonValue): JsonValue | null {
+function upgradeAccessibilityContractRevision(
+  value: JsonValue,
+  schemaId: "AccessibilitySnapshot" | "BridgeAction",
+): JsonValue | null {
   if (!isJsonObject(value) || !isJsonObject(value.spec)) return null;
   if (value.spec.contractId !== "accessibility") return null;
   if (value.spec.revision === ACCESSIBILITY_CONTRACT_REVISION) return value;
   if (!isLegacyAccessibilityContractRevision(value.spec.revision)) return null;
   if (!hasLegacyAccessibilityRoles(value.nodes, value.spec.revision)) return null;
+  if (value.spec.revision === "0.4") {
+    if (!hasOnlyKeys(value.spec, ["contractId", "revision"])) return null;
+    if (schemaId === "BridgeAction") {
+      if (
+        !hasOnlyKeys(value, ["spec", "sessionGeneration", "revision", "nodeId", "action", "value"])
+      ) {
+        return null;
+      }
+      return Object.freeze({
+        spec: Object.freeze({
+          contractId: "accessibility",
+          revision: ACCESSIBILITY_CONTRACT_REVISION,
+        }),
+        sessionGeneration: value.sessionGeneration,
+        revision: value.revision,
+        nodeId: value.nodeId,
+        action: value.action,
+        value: value.value,
+      });
+    }
+    if (
+      !hasOnlyKeys(value, [
+        "spec",
+        "sessionGeneration",
+        "revision",
+        "focusedNodeId",
+        "nodes",
+        "textualProjection",
+        "liveUpdates",
+        "fullResync",
+      ])
+    ) {
+      return null;
+    }
+    return Object.freeze({
+      spec: Object.freeze({
+        contractId: "accessibility",
+        revision: ACCESSIBILITY_CONTRACT_REVISION,
+      }),
+      sessionGeneration: value.sessionGeneration,
+      revision: value.revision,
+      focusedNodeId: value.focusedNodeId,
+      nodes: value.nodes,
+      textualProjection: value.textualProjection,
+      liveUpdates: value.liveUpdates,
+      fullResync: value.fullResync,
+    });
+  }
   return Object.freeze({
     ...value,
     spec: Object.freeze({ contractId: "accessibility", revision: ACCESSIBILITY_CONTRACT_REVISION }),
@@ -560,7 +611,35 @@ function upgradeAccessibilityContractRevision(value: JsonValue): JsonValue | nul
 function isLegacyAccessibilityContractRevision(
   value: JsonValue,
 ): value is LegacyAccessibilityContractRevision {
-  return value === "0.2" || value === "0.3";
+  return value === "0.2" || value === "0.3" || value === "0.4";
+}
+
+function unsupportedAccessibilityRevision(value: JsonValue): ContractResult<never> | null {
+  if (!isJsonObject(value) || !isJsonObject(value.spec)) return null;
+  const revision = value.spec.revision;
+  if (
+    value.spec.contractId !== "accessibility" ||
+    typeof revision !== "string" ||
+    SUPPORTED_ACCESSIBILITY_CONTRACT_REVISIONS.some((supported) => supported === revision)
+  ) {
+    return null;
+  }
+  return contractFailure({
+    code: "SYTUI_CONTRACT_REVISION_UNSUPPORTED",
+    class: "contract-mismatch",
+    operation: "compatibility.negotiate",
+    expected: [
+      `accessibility contract revision ${SUPPORTED_ACCESSIBILITY_CONTRACT_REVISIONS.join(", ")}`,
+    ],
+    received: [revision],
+    remedy: `send accessibility contract ${ACCESSIBILITY_CONTRACT_REVISION} or a supported legacy revision`,
+    retryability: "after-correction",
+    terminalOutcome: "rejected",
+    context: contractErrorContext({
+      contractId: "accessibility",
+      contractRevision: ACCESSIBILITY_CONTRACT_REVISION,
+    }),
+  });
 }
 
 function hasLegacyAccessibilityRoles(

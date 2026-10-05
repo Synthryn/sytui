@@ -316,6 +316,15 @@ describe("AccessibilityBridge", () => {
       value: { action: { spec: { contractId: "accessibility", revision: "0.5" } } },
     });
 
+    const previousCurrentAction = {
+      ...action(),
+      spec: { contractId: "accessibility", revision: "0.4" },
+    };
+    expect(parseAccessibilityBridgeAction(previousCurrentAction)).toMatchObject({
+      ok: true,
+      value: { spec: { contractId: "accessibility", revision: "0.5" } },
+    });
+
     const bridge = new AccessibilityBridge(7n);
     const published = requireValue(bridge.publish(projection()));
     const legacySnapshot = {
@@ -330,6 +339,22 @@ describe("AccessibilityBridge", () => {
       snapshot: legacySnapshot,
     });
     expect(decodedSnapshot).toMatchObject({
+      ok: true,
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.5" } } },
+    });
+
+    const previousCurrentSnapshot = {
+      ...published.snapshot,
+      spec: { contractId: "accessibility", revision: "0.4" },
+    };
+    const decodedPreviousCurrentSnapshot = decodeAccessibilityBridgeMessage({
+      bridgeRevision: ACCESSIBILITY_BRIDGE_REVISION,
+      kind: "snapshot",
+      projectionEpoch: published.projectionEpoch,
+      projectionIdentity: published.projectionIdentity,
+      snapshot: previousCurrentSnapshot,
+    });
+    expect(decodedPreviousCurrentSnapshot).toMatchObject({
       ok: true,
       value: { snapshot: { spec: { contractId: "accessibility", revision: "0.5" } } },
     });

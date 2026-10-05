@@ -64,6 +64,14 @@ AT-SPI, claim physical OS or screen-reader support, or become a requirement for
 PTY, SSH, rendering, input, or scheduling. A cooperating host must provide its
 own platform bridge and evidence before making an OS accessibility claim.
 
+The native host transport selects an exact accessibility contract revision:
+0.5 emits the current wire identity; 0.4 uses an explicit field-preserving
+adapter and is admitted only after the current closed schema validates its
+shape and unsigned 64-bit values. Incoming 0.4 actions are upgraded to 0.5 only
+after that validation. Revisions 0.2 and 0.3 retain their role-limited legacy
+adapters; omitting the selection deliberately defaults to 0.2. Unsupported
+revisions fail with a contract-mismatch error rather than falling back.
+
 `createLineAccessibilityHost` adds a host-neutral newline-delimited adapter for
 controlled integrations and tests. Its injected `writeLine` callback receives
 canonical JSON without the trailing line feed. Call `announce()` first, then
