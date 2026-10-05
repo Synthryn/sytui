@@ -68,6 +68,12 @@ export interface NativeGeometryPlacement {
   readonly visibleChildAnchor?: NativeGeometryVisibleChildAnchor | null;
 }
 
+/**
+ * Native applied hit geometry, not a projection of semantic interaction policy.
+ * Optional pointerEvents and disabled values may differ from Button.disabled
+ * and semantic hit-region policy; use current semantic artifacts and validated
+ * native routing to determine effective input eligibility.
+ */
 export interface NativeGeometryHitRegion {
   readonly target: NativeGeometryTarget;
   readonly owner: NativeGeometryTarget;

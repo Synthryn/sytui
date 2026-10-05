@@ -15,6 +15,15 @@ requires complete frames after resize, route changes, suspend/resume, or
 uncertain output; it advances a baseline only after every byte is accepted and
 restores owned modes in reverse order during close.
 
+## Native hit geometry
+
+`NativeInteractionGeometry.hitRegions` describe native applied hit geometry,
+not a semantic-state projection or a mirror of `Button.disabled`. The optional
+`pointerEvents` and `disabled` values may differ from semantic hit-region
+policy. Use current semantic interaction artifacts and validated native
+routing to determine effective input eligibility; raw geometry fields alone
+are not sufficient authority to admit input.
+
 Screen ownership is explicit: `screenMode` defaults to `"alternate-screen"`;
 `"main-screen"` keeps the primary buffer, and `"split-footer"` renders into a
 footer whose `footerHeight` defaults to 12 and is capped to the current
