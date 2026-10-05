@@ -46,7 +46,7 @@ export function createNativeOutputTransaction(
   input: NativeOutputTransactionInput,
 ): TerminalTransaction {
   const transaction = Object.freeze({
-    spec: Object.freeze({ contractId: "TerminalTransaction" as const, revision: "0.2" as const }),
+    spec: Object.freeze({ contractId: "TerminalTransaction" as const, revision: "0.3" as const }),
     transactionId: input.transactionId,
     baselineFrameId: null,
     targetFrameId: input.targetFrameId,
