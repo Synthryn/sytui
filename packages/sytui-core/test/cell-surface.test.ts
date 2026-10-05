@@ -39,7 +39,7 @@ function frame(text: string, frameId = "1"): CellSurfaceFrame {
         hitOwner: "3",
       },
     ],
-    spec: { contractId: "CellFrame", revision: "0.2" },
+    spec: { contractId: "CellFrame", revision: "0.3" },
     styles: [
       { attributes: ["bold"], background: "default", foreground: "cyan", id: "1" },
       { attributes: [], background: "default", foreground: "default", id: "2" },
