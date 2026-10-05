@@ -41,11 +41,18 @@ export function normalizeValueRange(
   const requestedMax = finiteNumber(max);
   const safeMax = requestedMax > safeMin ? requestedMax : safeMin + 1;
   const safeValue = clamp(finiteNumber(value, safeMin), safeMin, safeMax);
+  const range = safeMax - safeMin;
+  const ratio =
+    range === 0
+      ? 0
+      : Number.isFinite(range)
+        ? (safeValue - safeMin) / range
+        : (safeValue / 2 - safeMin / 2) / (safeMax / 2 - safeMin / 2);
   return {
     min: safeMin,
     max: safeMax,
     value: safeValue,
-    ratio: safeMax === safeMin ? 0 : (safeValue - safeMin) / (safeMax - safeMin),
+    ratio,
   };
 }
 

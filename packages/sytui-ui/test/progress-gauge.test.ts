@@ -28,6 +28,54 @@ describe("Progress and Gauge primitives", () => {
     });
   });
 
+  it("keeps progress ratios finite across large and subnormal ranges", () => {
+    const maximum = Number.MAX_VALUE;
+    const ratios = [-maximum, -maximum / 2, 0, maximum / 2, maximum].map(
+      (value) => normalizeValueRange(value, -maximum, maximum).ratio,
+    );
+
+    expect(ratios).toEqual([0, 0.25, 0.5, 0.75, 1]);
+    expect(normalizeValueRange(Number.MIN_VALUE, 0, 3 * Number.MIN_VALUE).ratio).toBeCloseTo(1 / 3);
+
+    const progressMidpoint = Progress({
+      value: 0,
+      min: -maximum,
+      max: maximum,
+      width: 8,
+      columns: 80,
+    });
+    const progressUpper = Progress({
+      value: maximum,
+      min: -maximum,
+      max: maximum,
+      width: 8,
+      columns: 80,
+    });
+    const gaugeMidpoint = Gauge({
+      value: 0,
+      min: -maximum,
+      max: maximum,
+      width: 8,
+      columns: 80,
+      showValue: false,
+    });
+    const gaugeUpper = Gauge({
+      value: maximum,
+      min: -maximum,
+      max: maximum,
+      width: 8,
+      columns: 80,
+      showValue: false,
+    });
+
+    expect(progressMidpoint.props.semantics).toMatchObject({ value: "50%" });
+    expect(progressUpper.props.semantics).toMatchObject({ value: "100%" });
+    expect(textContent(progressMidpoint)).toBe("####.... 50%");
+    expect(textContent(progressUpper)).toBe("######## 100%");
+    expect(textContent(gaugeMidpoint)).toBe("####....");
+    expect(textContent(gaugeUpper)).toBe("########");
+  });
+
   it("keeps indeterminate output understandable without motion", () => {
     const animated = Progress({ indeterminate: true, animated: true, frame: 2, width: 6 });
     const staticFrame = Progress({
