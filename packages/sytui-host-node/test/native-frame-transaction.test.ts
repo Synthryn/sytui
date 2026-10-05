@@ -1,7 +1,15 @@
 import { describe, expect, it } from "vitest";
-import type { CellFrame, ResourceProfile, RouteEvidence } from "@sytui/spec";
+import {
+  validateContractValue,
+  type CellFrame,
+  type ResourceProfile,
+  type RouteEvidence,
+} from "@sytui/spec";
 
-import { createNativeFrameTransaction } from "../src/native-frame-transaction.ts";
+import {
+  createNativeFrameTransaction,
+  createNativeOutputTransaction,
+} from "../src/native-frame-transaction.ts";
 
 const HASH = "a".repeat(64);
 
@@ -31,8 +39,10 @@ const ROUTE: RouteEvidence = {
   topology: [{ kind: "terminal", name: "test", version: "0.1", configurationHash: HASH }],
 };
 
+const CAPABILITY_SNAPSHOT = { routeGeneration: "1", evidence: [] } as const;
+
 const FRAME: CellFrame = {
-  spec: { contractId: "CellFrame", revision: "0.2" },
+  spec: { contractId: "CellFrame", revision: "0.3" },
   frameId: "1",
   sceneRevision: "1",
   columns: 1,
@@ -67,16 +77,48 @@ describe("native frame transaction", () => {
       transactionId: "1",
       frame: FRAME,
       routeEvidence: ROUTE,
-      capabilitySnapshot: { routeGeneration: "1", evidence: [] },
+      capabilitySnapshot: CAPABILITY_SNAPSHOT,
       resourceProfile: RESOURCE,
       modeEpoch: "0",
     });
 
+    expect(validateContractValue("TerminalTransaction", transaction).ok).toBe(true);
+    expect(transaction.spec.revision).toBe("0.3");
     expect(transaction.encodedBase64).toBe("");
     expect(transaction.operations).toEqual([]);
     expect(transaction.writeBoundaries).toEqual([]);
     expect(transaction.targetFrameId).toBe(FRAME.frameId);
+    expect(transaction.routeEvidence).toBe(ROUTE);
+    expect(transaction.capabilitySnapshot).toBe(CAPABILITY_SNAPSHOT);
+    expect(transaction.resourceProfile).toBe(RESOURCE);
+    expect(transaction.acceptedByteOffset).toBe(0);
+    expect(transaction.writerState).toBe("idle");
+    expect(transaction.outcome).toBe("pending");
     expect(Object.isFrozen(transaction)).toBe(true);
+  });
+
+  it("validates a zero-byte output transaction against the complete contract", () => {
+    const transaction = createNativeOutputTransaction({
+      transactionId: "1",
+      targetFrameId: "2",
+      routeEvidence: ROUTE,
+      capabilitySnapshot: CAPABILITY_SNAPSHOT,
+      resourceProfile: RESOURCE,
+      modeEpoch: "0",
+    });
+
+    expect(validateContractValue("TerminalTransaction", transaction).ok).toBe(true);
+    expect(transaction.spec.revision).toBe("0.3");
+    expect(transaction.encodedBase64).toBe("");
+    expect(transaction.operations).toEqual([]);
+    expect(transaction.writeBoundaries).toEqual([]);
+    expect(transaction.targetFrameId).toBe("2");
+    expect(transaction.routeEvidence).toBe(ROUTE);
+    expect(transaction.capabilitySnapshot).toBe(CAPABILITY_SNAPSHOT);
+    expect(transaction.resourceProfile).toBe(RESOURCE);
+    expect(transaction.acceptedByteOffset).toBe(0);
+    expect(transaction.writerState).toBe("idle");
+    expect(transaction.outcome).toBe("pending");
   });
 
   it("rejects a malformed frame before correlating it", () => {
@@ -85,10 +127,23 @@ describe("native frame transaction", () => {
         transactionId: "1",
         frame: { ...FRAME, cells: [] },
         routeEvidence: ROUTE,
-        capabilitySnapshot: { routeGeneration: "1", evidence: [] },
+        capabilitySnapshot: CAPABILITY_SNAPSHOT,
         resourceProfile: RESOURCE,
         modeEpoch: "0",
       }),
     ).toThrow(/native frame contract is invalid/u);
+  });
+
+  it("rejects an invalid output transaction", () => {
+    expect(() =>
+      createNativeOutputTransaction({
+        transactionId: "-1",
+        targetFrameId: "2",
+        routeEvidence: ROUTE,
+        capabilitySnapshot: CAPABILITY_SNAPSHOT,
+        resourceProfile: RESOURCE,
+        modeEpoch: "0",
+      }),
+    ).toThrow(/native frame transaction is invalid/u);
   });
 });
