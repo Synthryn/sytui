@@ -1,5 +1,7 @@
 #[cfg(test)]
 use std::cell::Cell;
+#[cfg(test)]
+use std::cell::RefCell;
 use std::fs::{self, File};
 use std::io::{Read, Seek, SeekFrom, Write};
 use std::os::fd::OwnedFd;
@@ -36,11 +38,17 @@ pub(super) enum JournalIoFailurePoint {
     Rename,
     PublishRootSync,
     BeginRootSync,
+    CleanupScan,
+    TemporaryCleanupAfterCheck,
 }
+
+#[cfg(test)]
+type JournalIoHook = (JournalIoFailurePoint, Box<dyn FnOnce()>);
 
 #[cfg(test)]
 thread_local! {
     static JOURNAL_IO_FAILURE: Cell<Option<JournalIoFailurePoint>> = const { Cell::new(None) };
+    static JOURNAL_IO_HOOK: RefCell<Option<JournalIoHook>> = const { RefCell::new(None) };
 }
 
 #[cfg(test)]
@@ -51,6 +59,27 @@ pub(super) fn fail_next_journal_io_at(point: JournalIoFailurePoint) {
 #[cfg(test)]
 pub(super) fn clear_journal_io_failure() {
     JOURNAL_IO_FAILURE.with(|failure| failure.set(None));
+    JOURNAL_IO_HOOK.with(|hook| hook.replace(None));
+}
+
+#[cfg(test)]
+pub(super) fn journal_io_hook_at(point: JournalIoFailurePoint, action: impl FnOnce() + 'static) {
+    JOURNAL_IO_HOOK.with(|hook| hook.replace(Some((point, Box::new(action)))));
+}
+
+#[cfg(test)]
+pub(super) fn run_journal_io_hook(point: JournalIoFailurePoint) {
+    let action = JOURNAL_IO_HOOK.with(|hook| {
+        let mut hook = hook.borrow_mut();
+        if hook.as_ref().is_some_and(|(hook_point, _)| *hook_point == point) {
+            hook.take().map(|(_, action)| action)
+        } else {
+            None
+        }
+    });
+    if let Some(action) = action {
+        action();
+    }
 }
 
 #[cfg(test)]
@@ -122,7 +151,7 @@ impl CleanupJournalTransaction {
         )
         .map_err(|_| CleanupJournalOutcome::Unknown)?;
         let mut file = file_from_owned(fd);
-        let result = (|| {
+        (|| {
             #[cfg(test)]
             if fail_journal_io_at(JournalIoFailurePoint::Write) {
                 return Err(CleanupJournalOutcome::Unknown);
@@ -138,19 +167,23 @@ impl CleanupJournalTransaction {
             if fail_journal_io_at(JournalIoFailurePoint::Rename) {
                 return Err(CleanupJournalOutcome::Unknown);
             }
-            fs::rename(self.root_path.join(&temporary), self.root_path.join(&slot_name))
-                .map_err(|_| CleanupJournalOutcome::Unknown)?;
+            #[cfg(test)]
+            run_journal_io_hook(JournalIoFailurePoint::Rename);
+            renameat_with(
+                &self.root_fd,
+                temporary.as_str(),
+                &self.root_fd,
+                &slot_name,
+                RenameFlags::empty(),
+            )
+            .map_err(|_| CleanupJournalOutcome::Unknown)?;
             #[cfg(test)]
             if fail_journal_io_at(JournalIoFailurePoint::PublishRootSync) {
                 return Err(CleanupJournalOutcome::Unknown);
             }
             fsync(&self.root_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
             self.validate_authority()
-        })();
-        if result.is_err() {
-            let _ = fs::remove_file(self.root_path.join(&temporary));
-        }
-        result
+        })()
     }
 
     pub(super) fn validate_authority(&self) -> Result<(), CleanupJournalOutcome> {

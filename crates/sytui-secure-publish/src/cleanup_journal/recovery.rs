@@ -4,7 +4,7 @@ use std::fs;
 use std::os::unix::fs::MetadataExt;
 use std::path::Path;
 
-use rustix::fs::fsync;
+use rustix::fs::{AtFlags, Dir, FileType, statat};
 use rustix::process::geteuid;
 
 use super::encoding::journal_slot_name;
@@ -14,6 +14,8 @@ use super::model::{
     LiveStage, MAX_BOOTSTRAP_TEMPS, MAX_STAGE_TRANSACTIONS, QUARANTINE_PREFIX, RUNTIME_PREFIX,
     StageCandidate, TRASH_RECEIPT_STAGE_PREFIX,
 };
+#[cfg(test)]
+use super::persistence::{JournalIoFailurePoint, run_journal_io_hook};
 use super::validation::{
     metadata_matches_stage, nested_stage_kind, root_stage_kind, valid_protocol_temp_name,
     valid_relative_stage_path, valid_trash_stage_name, validate_stage_contents,
@@ -474,38 +476,42 @@ impl CleanupJournalTransaction {
         &self,
         budget: &mut CleanupBudget,
     ) -> Result<(), CleanupJournalOutcome> {
+        #[cfg(test)]
+        run_journal_io_hook(JournalIoFailurePoint::CleanupScan);
+
         let mut temporaries = Vec::new();
-        for entry in fs::read_dir(&self.root_path).map_err(|_| CleanupJournalOutcome::Unknown)? {
+        for entry in Dir::read_from(&self.root_fd).map_err(|_| CleanupJournalOutcome::Unknown)? {
             budget.check_time()?;
             let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
-            let name = entry.file_name();
-            let Some(name) = name.to_str() else {
-                return Err(CleanupJournalOutcome::Unknown);
-            };
+            let name = entry.file_name().to_str().map_err(|_| CleanupJournalOutcome::Unknown)?;
             if name.starts_with(LOCK_TEMP_PREFIX) || name.starts_with(JOURNAL_TEMP_PREFIX) {
                 if !valid_protocol_temp_name(name) {
                     return Err(CleanupJournalOutcome::Unknown);
                 }
-                temporaries.push(entry.path());
+                temporaries.push(name.to_owned());
             }
         }
         if temporaries.len() > MAX_BOOTSTRAP_TEMPS {
             return Err(CleanupJournalOutcome::Budget);
         }
-        for path in temporaries {
+        if let Some(name) = temporaries.into_iter().next() {
             budget.consume()?;
-            let metadata =
-                fs::symlink_metadata(&path).map_err(|_| CleanupJournalOutcome::Unknown)?;
-            if !metadata.file_type().is_file()
-                || metadata.uid() != self.root_identity.uid
-                || metadata.nlink() != 1
+            let stat = statat(&self.root_fd, name.as_str(), AtFlags::SYMLINK_NOFOLLOW)
+                .map_err(|_| CleanupJournalOutcome::Unknown)?;
+            if FileType::from_raw_mode(stat.st_mode) != FileType::RegularFile
+                || stat.st_uid != self.root_identity.uid
+                || stat.st_nlink != 1
             {
                 return Err(CleanupJournalOutcome::Unknown);
             }
-            fs::remove_file(path).map_err(|_| CleanupJournalOutcome::Retained)?;
-            fsync(&self.root_fd).map_err(|_| CleanupJournalOutcome::Retained)?;
+            #[cfg(test)]
+            run_journal_io_hook(JournalIoFailurePoint::TemporaryCleanupAfterCheck);
+            self.validate_authority()?;
+            // POSIX cannot unlink by inode. Keep the mutable name for manual
+            // recovery instead of deleting a replacement after this check.
+            return Err(CleanupJournalOutcome::Retained);
         }
-        Ok(())
+        self.validate_authority()
     }
 
     fn scan_candidates(
