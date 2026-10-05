@@ -12,7 +12,7 @@ Unknown critical features refuse with a stable code and remedy; unavailable
 optional features remain explicit. Stale capability observations become typed
 unknown evidence tied to their route generation.
 
-The `sytui.core:0.11` boundary has seven closed JSON Schema 2020-12 documents
+The `sytui.core:0.12` boundary has seven closed JSON Schema 2020-12 documents
 and explicit entrypoints for scene, semantic, cell, terminal, capability,
 accessibility, extension, scenario, trace, and benchmark records. Every object
 schema denies additional properties. Abstract 64-bit values use bounded
@@ -29,11 +29,10 @@ alongside `schemaId`, `canonicalJson`, and `sha256`. Rejected candidates are
 never mutated.
 
 The structural schema catalog and canonical vectors are immutable artifacts
-under `spec/sytui`. Revision `0.11` adds Kitty keyboard modifier fields while
-retaining the exact `0.1` through `0.10` manifests and all trusted-ledger entries
-remain available for audit
-and refusal checks. This package does not infer a contract revision from a
-package version, adapter, profile, or observed terminal capability.
+under `spec/sytui`. Revision `0.12` bounds canonical decimal `Uint64` strings
+to `0` through `18446744073709551615`, while retaining immutable history through
+`0.11`. This package does not infer a contract revision from a package version,
+adapter, profile, or observed terminal capability.
 
 The native mutation/event slice is a separately revisioned contract. Its
 checked-in manifest is verified with `verifyNativeSliceManifest`, which rejects

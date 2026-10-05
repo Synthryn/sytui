@@ -121,7 +121,7 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45",
+      "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4",
     );
     expect(Object.isFrozen(verified)).toBe(true);
     expect(Object.isFrozen(verified.protocolRevision)).toBe(true);
@@ -205,7 +205,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45");
+    expect(manifestDigest).toBe("efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     expect(manifest.vectors).toEqual([
       { id: "mutation-commit", hex: "5359544d000005000100070100000000000000" },

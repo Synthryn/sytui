@@ -10,8 +10,8 @@ STYLE_SCHEMA: Final = {
     "registryRevision": "0.3",
     "manifestDigest": "6705dfd5ee3f1dcc6611fea49cc5327bcab1a23503266ddaedf5db2659df1d6d",
     "coreContractId": "sytui.core",
-    "coreRevision": "0.11",
-    "coreSchemaDigest": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
+    "coreRevision": "0.12",
+    "coreSchemaDigest": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
   },
   "canonical": {
     "layout": [

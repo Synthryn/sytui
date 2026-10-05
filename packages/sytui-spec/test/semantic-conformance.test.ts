@@ -48,7 +48,7 @@ describe("semantic disclosure artifact", () => {
       SEMANTIC_CONFORMANCE_FIXTURES.map((fixture, index) => [fixture.id, String(index + 1)]),
     );
     const snapshot = {
-      spec: { contractId: "accessibility" as const, revision: "0.4" as const },
+      spec: { contractId: "accessibility" as const, revision: "0.5" as const },
       sessionGeneration: "1",
       revision: "1",
       focusedNodeId: "1",

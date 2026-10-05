@@ -1,8 +1,8 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.6",
+  "revision": "0.7",
   "hashAlgorithm": "sha256",
-  "specRevision": "0.11",
+  "specRevision": "0.12",
   "protocolRevision": {
     "major": 0,
     "minor": 5
@@ -81,5 +81,5 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45"
+  "manifestDigest": "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4"
 }

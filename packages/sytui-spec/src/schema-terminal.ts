@@ -59,7 +59,7 @@ export const TERMINAL_TRANSACTION_SCHEMA: JsonSchemaDocument = document(
     ...COMMON_DEFINITIONS,
     TerminalIdentity: object({
       contractId: literal("TerminalTransaction"),
-      revision: literal("0.2"),
+      revision: literal("0.3"),
     }),
     RouteHop: ROUTE_HOP,
     RouteEvidence: ROUTE_EVIDENCE,
@@ -94,4 +94,5 @@ export const TERMINAL_TRANSACTION_SCHEMA: JsonSchemaDocument = document(
       outcome: enumeration("completed", "desynchronized", "failed", "pending"),
     }),
   },
+  "0.3",
 );
