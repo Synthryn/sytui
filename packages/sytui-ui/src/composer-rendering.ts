@@ -170,8 +170,8 @@ export function composerSurfaceStyles(
     rootStyle,
     editor: mergeSurfacePartStyle(inherited, partStyles?.editor),
     actions: mergeSurfacePartStyle(inherited, partStyles?.actions),
-    submit: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.submit)),
-    cancel: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.cancel)),
+    submit: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.submit), "submit"),
+    cancel: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.cancel), "cancel"),
     status: mergeSurfacePartStyle(inherited, partStyles?.status),
     tools: mergeSurfacePartStyle(inherited, partStyles?.tools),
     tool: mergeSurfacePartStyle(inherited, partStyles?.tool),
@@ -179,36 +179,41 @@ export function composerSurfaceStyles(
   };
 }
 
-function controlVisualPartStyle(part: UIPartStyle | undefined): UIPartStyle | undefined {
+type ComposerActionStyle = NonNullable<ComposerPartStyles["submit"]>;
+type ComposerActionVisualStyle = NonNullable<ComposerActionStyle["style"]>;
+
+function controlVisualPartStyle(
+  part: UIPartStyle | undefined,
+  name: "submit" | "cancel",
+): UIPartStyle | undefined {
   if (part === undefined) return undefined;
-  const className = controlVisualClassName(part.className);
-  const style = surfaceVisualStyle(part.style);
-  if (className === undefined && style === undefined) return undefined;
+  const style = controlVisualStyle(part.style, name);
   return {
-    ...(className === undefined ? {} : { className }),
+    ...(part.className === undefined ? {} : { className: part.className }),
     ...(style === undefined ? {} : { style }),
   };
 }
 
-function controlVisualClassName(
-  className: UICommonProps["className"] | undefined,
-): UICommonProps["className"] | undefined {
-  const visual = surfaceVisualClassName(className);
-  if (typeof visual !== "string") return visual;
-  const safe = visual
-    .split(/\s+/u)
-    .filter((token) => !isControlPolicyClassName(token))
-    .join(" ");
-  return safe.length === 0 ? undefined : mergeUIClassName(safe, undefined);
+function controlVisualStyle(value: unknown, name: "submit" | "cancel"): UIStyle | undefined {
+  if (value === undefined) return undefined;
+  if (!isComposerActionStyle(value)) {
+    throw invalidControlPartStyle(name, "style accepts paint and glyphProfile only");
+  }
+  return surfaceVisualStyle(value);
 }
 
-function isControlPolicyClassName(token: string): boolean {
-  const name = token.slice(token.lastIndexOf(":") + 1).replace(/^!/u, "");
+function isComposerActionStyle(value: unknown): value is ComposerActionVisualStyle {
   return (
-    name === "disabled" ||
-    name === "focusable" ||
-    /^pointer-events-(?:auto|none)$/u.test(name) ||
-    token.includes("pointer-events")
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).every((key) => key === "paint" || key === "glyphProfile")
+  );
+}
+
+function invalidControlPartStyle(name: "submit" | "cancel", reason: string): TypeError {
+  return new TypeError(
+    `Composer partStyles.${name} ${reason}; use paint/glyphProfile or supported visual class tokens`,
   );
 }
 

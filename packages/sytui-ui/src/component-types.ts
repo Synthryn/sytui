@@ -6,6 +6,7 @@ import type {
   UIElement,
   UIKey,
   UISemantics,
+  UIStyle,
 } from "@sytui/jsx";
 import type {
   ComboboxController,
@@ -47,9 +48,16 @@ export type UIPartStyles<Part extends string> = Readonly<Partial<Record<Part, UI
 export type ButtonPartStyles = UIPartStyles<"root" | "content">;
 export type InputPartStyles = UIPartStyles<"root" | "input">;
 export type LayoutPartStyles = UIPartStyles<"root" | "content">;
-export type ComposerPartStyles = UIPartStyles<
-  "root" | "editor" | "actions" | "submit" | "cancel" | "status" | "tools" | "tool" | "attachments"
->;
+interface ComposerActionPartStyle {
+  readonly className?: UICommonProps["className"];
+  readonly style?: Pick<UIStyle, "paint" | "glyphProfile">;
+}
+export interface ComposerPartStyles extends UIPartStyles<
+  "root" | "editor" | "actions" | "status" | "tools" | "tool" | "attachments"
+> {
+  readonly submit?: ComposerActionPartStyle;
+  readonly cancel?: ComposerActionPartStyle;
+}
 export type TabsPartStyles = UIPartStyles<"root" | "tablist" | "tab" | "tabpanel">;
 export type ListPartStyles = UIPartStyles<"root" | "item">;
 export type MenuPartStyles = UIPartStyles<

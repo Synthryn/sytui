@@ -7,15 +7,29 @@ import { MAX_COMPOSER_LABEL_LENGTH } from "./composer-model.ts";
 import { boundedText } from "./composer-validation.ts";
 
 function controlStyle(width: ReturnType<typeof fraction>): UIStyle {
+  // Typed style values follow utilities in the core cascade and pin action policy.
   return {
     layout: {
       direction: "row",
       width,
       height: cells(1),
+      gap: 0,
       padding: 0,
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+      justify: "start",
+      align: "stretch",
+      textAlign: "start",
       overflow: "clip",
+      overflowX: "clip",
+      overflowY: "clip",
+      scrollbarWidth: 0,
+      minWidth: 0,
+      minHeight: 0,
     },
-    interaction: { focusable: false },
+    interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
   };
 }
 
