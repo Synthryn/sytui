@@ -18,6 +18,7 @@ Bring temporary content or a decision into focus above the current screen.
 | Prop                  | Type                                                                                                                 | Required | Default          |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
 | `children`            | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
+| `className`           | `string`                                                                                                             | No       | `Not documented` |
 | `label`               | `string`                                                                                                             | No       | `"dialog"`       |
 | `description`         | `string`                                                                                                             | No       | `Not documented` |
 | `layer`               | `"chrome" &#124; "modal" &#124; "popover" &#124; "system"`                                                           | No       | `"modal"`        |
@@ -37,7 +38,6 @@ Bring temporary content or a decision into focus above the current screen.
 | `invokerId`           | `string &#124; number &#124; bigint`                                                                                 | No       | `Not documented` |
 | `controller`          | `DialogController`                                                                                                   | No       | `Not documented` |
 | `partStyles`          | `DialogStyleParts`                                                                                                   | No       | `Not documented` |
-| `className`           | `string`                                                                                                             | No       | `Not documented` |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 
