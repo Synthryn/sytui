@@ -212,11 +212,37 @@ describe("chart renderer", () => {
     expect(frame.profile).toBe(profile);
     expect(truncateChartText("界😀x", 3, profile)).toBe("界");
     expect(padChartText("界", 3, profile)).toBe("界 ");
+    expect(truncateChartText("e\u0301界😀", 1, profile)).toBe("e\u0301");
+    expect(padChartText("e\u0301", 2, profile)).toBe("e\u0301 ");
     for (const row of frame.rows) {
       expect(
         graphemeMetrics(row).widths.reduce((sum, width) => sum + width, 0),
       ).toBeLessThanOrEqual(6);
     }
+  });
+
+  it.each([
+    { kind: "high", value: "a\uD800b" },
+    { kind: "low", value: "a\uDC00b" },
+  ])("keeps malformed $kind-surrogate chart text well-formed in narrow cells", ({ value }) => {
+    const model = normalizeChart([
+      {
+        id: "series",
+        kind: "line",
+        points: [{ description: value, label: value, value: 1 }],
+      },
+    ]);
+    const frame = renderChartCells(model, { height: 1, mode: "table", width: 3 });
+
+    expect(requiredSeries(model).points[0]).toMatchObject({
+      description: "a�b",
+      label: "a�b",
+    });
+    expect(frame.rows).toEqual(["a�b"]);
+    const row = frame.rows.join("");
+    expect(graphemeMetrics(row).widths.reduce((sum, width) => sum + width, 0)).toBe(3);
+    expect(truncateChartText(value, 3)).toBe("a�b");
+    expect(padChartText(value, 3)).toBe("a�b");
   });
 
   it("bounds many short series before cell geometry and keeps point relationships real", () => {

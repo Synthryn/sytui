@@ -253,6 +253,7 @@ export function truncateChartText(
   profile: ChartUnicodeProfile = DEFAULT_UNICODE_PROFILE,
 ): string {
   void profile;
+  value = value.toWellFormed();
   if (!Number.isSafeInteger(maximum) || maximum <= 0 || value.length === 0) return "";
   try {
     const metrics = graphemeMetrics(value);

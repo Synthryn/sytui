@@ -634,6 +634,7 @@ function boundedText(value: string | undefined, maximum: number, fallback: strin
 }
 
 function sanitizeTerminalText(value: string): string {
+  value = value.toWellFormed();
   let output = "";
   for (let index = 0; index < value.length; index += 1) {
     const code = value.charCodeAt(index);
