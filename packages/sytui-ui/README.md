@@ -81,6 +81,10 @@ await runApp({ source: staticSource(chart), theme });
 set it to an explicit region width such as `20`, `80`, or `120`. At fewer than
 40 columns the visible rows collapse to label/value summaries; wider terminals
 show the bars. `width` caps the bar width (32 cells here, 24 by default).
+`renderChartCells` normalizes each dimension to at most 32,768 cells and rejects
+an output area above 1,000,000 logical cells before materializing rows. Braille
+also checks its derived 2-by-4 dot grid, bounded at 8,000,000 dot entries. These
+are cell and dot-entry counts, not heap-byte limits.
 `profile="ascii"` keeps the visual legible on monochrome terminals. The chart's
 accessible `chart` value always retains the full label/value summary. The
 `bg-surface` class resolves against the active theme; see the

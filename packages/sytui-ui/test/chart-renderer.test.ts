@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import {
   CUSTOM_PAINT_CONTRACT_ID,
@@ -48,6 +48,62 @@ describe("chart renderer", () => {
       renderChartCells(model, { height: 6, mode: "blocks", showLegend: true, width: 16 }),
     ).toEqual(blocks);
   });
+
+  it.each([
+    { mode: "blocks", model: chartModel(), name: "Unicode blocks", profile: "unicode" },
+    { mode: "braille", model: chartModel(), name: "Unicode braille", profile: "unicode" },
+    { mode: "text", model: chartModel(), name: "ASCII text", profile: "ascii" },
+    {
+      mode: "table",
+      model: chartModel(),
+      name: "wide-Unicode table",
+      profile: "sytui-unicode-17-cjk-wide-v1",
+    },
+    { mode: "blocks", model: chartModel(), name: "ASCII blocks fallback", profile: "ascii" },
+    { mode: "braille", model: chartModel(), name: "ASCII braille fallback", profile: "ascii" },
+    {
+      mode: "blocks",
+      model: normalizeChart([]),
+      name: "empty narrow-Unicode chart",
+      profile: "sytui-unicode-17-narrow-v1",
+    },
+  ] as const)("rejects excess aggregate output before materialization: $name", (scenario) => {
+    const arrayFrom = vi.spyOn(Array, "from");
+
+    try {
+      expect(() =>
+        renderChartCells(scenario.model, {
+          height: 1_000,
+          mode: scenario.mode,
+          profile: scenario.profile,
+          width: 1_001,
+        }),
+      ).toThrowError(new RangeError("chart render exceeds the bounded cell materialization limit"));
+      expect(arrayFrom).not.toHaveBeenCalled();
+    } finally {
+      arrayFrom.mockRestore();
+    }
+  });
+
+  it.each([["blocks"], ["braille"]] as const)(
+    "accepts the exact cell limit for %s before materialization",
+    (mode) => {
+      const model = chartModel();
+      const reachedMaterialization = new Error("chart materialization reached");
+      const arrayFrom = vi.spyOn(Array, "from").mockImplementation(() => {
+        throw reachedMaterialization;
+      });
+
+      try {
+        expect(() => renderChartCells(model, { height: 1_000, mode, width: 1_000 })).toThrowError(
+          reachedMaterialization,
+        );
+        expect(arrayFrom).toHaveBeenCalled();
+      } finally {
+        arrayFrom.mockRestore();
+      }
+    },
+  );
 
   it("emits bounded retained nodes for every chart visual part", () => {
     const model = chartModel();

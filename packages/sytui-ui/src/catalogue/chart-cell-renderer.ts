@@ -92,6 +92,8 @@ const BRAILLE_DOTS = FREEZE([
 ] as const);
 
 const MAX_RENDER_DIMENSION = 32_768;
+const MAX_RENDER_CELLS = 1_000_000;
+const MAX_BRAILLE_DOT_ENTRIES = MAX_RENDER_CELLS * 8;
 
 interface Point {
   readonly x: number;
@@ -123,6 +125,26 @@ function boundedDimension(value: number | undefined): number {
     : 1;
 }
 
+function assertBoundedRenderArea(width: number, height: number, mode: ChartCellMode): void {
+  const cellCount = width * height;
+  if (!Number.isSafeInteger(cellCount) || cellCount > MAX_RENDER_CELLS) {
+    throw new RangeError("chart render exceeds the bounded cell materialization limit");
+  }
+  if (mode !== "braille") return;
+
+  const dotWidth = width * 2;
+  const dotHeight = height * 4;
+  const dotCount = dotWidth * dotHeight;
+  if (
+    !Number.isSafeInteger(dotWidth) ||
+    !Number.isSafeInteger(dotHeight) ||
+    !Number.isSafeInteger(dotCount) ||
+    dotCount > MAX_BRAILLE_DOT_ENTRIES
+  ) {
+    throw new RangeError("chart render exceeds the bounded cell materialization limit");
+  }
+}
+
 function normalizeProfile(value: ChartUnicodeProfile | undefined): ChartUnicodeProfile {
   return value === "ascii" ||
     value === "unicode" ||
@@ -146,6 +168,7 @@ export function renderChartCells(
   const requestedMode = options.mode ?? "blocks";
   const mode: ChartCellMode =
     ascii && (requestedMode === "blocks" || requestedMode === "braille") ? "text" : requestedMode;
+  assertBoundedRenderArea(width, height, mode);
   const geometry = createChartGeometry(boundedModel, { ...options, height, width });
   const legend = createChartLegend(boundedModel, {
     hiddenSeries: options.hiddenSeries,
