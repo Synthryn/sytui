@@ -51,7 +51,7 @@ void test("renders the compatibility page from the current contract and mapping"
   );
   assert.match(
     document,
-    /\| Total\s+\|\s+592 \|\s+7 \|\s+9 \|\s+81 \|\s+26 \|\s+2013 \|\s+2728 \|/u,
+    /\| Total\s+\|\s+593 \|\s+7 \|\s+9 \|\s+81 \|\s+26 \|\s+2012 \|\s+2728 \|/u,
   );
 });
 

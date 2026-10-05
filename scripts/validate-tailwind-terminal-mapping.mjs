@@ -92,7 +92,6 @@ const CANONICAL_RADIUS_ENTRY =
 const CANONICAL_BORDER_GEOMETRY_ENTRY = /^\.border(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:x|y|b|l|r|t)(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
-  ".bg-transparent",
   ".bg-current",
   ".border-transparent",
   ".border-current",
@@ -965,7 +964,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.16") errors.push("revision must be 0.16");
+  if (manifest.revision !== "0.17") errors.push("revision must be 0.17");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

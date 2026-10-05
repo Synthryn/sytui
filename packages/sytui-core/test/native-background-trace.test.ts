@@ -100,6 +100,11 @@ describe("effective native background compiler trace", () => {
     expect(authored("default")).toBe("default");
     expect(authored("transparent")).toBe("transparent");
     expect(authored("inherit")).toBe("inherit");
+    const transparentUtility = requireCompilation(
+      compileStyle({ className: "bg-transparent", environment: { noColor: true } }),
+    );
+    expect(transparentUtility.style.paint.background).toBe("default");
+    expect(trace(transparentUtility)).toBe("transparent");
     expect(
       trace(
         requireCompilation(

@@ -161,12 +161,12 @@ void test("reconciles the committed mapping from the current inventory without d
 
 void test("keeps generated classification totals exact", () => {
   assert.deepEqual(classificationCounts(manifest.entries), {
-    "exact-cell": 536,
+    "exact-cell": 537,
     "exact-rich": 5,
     "approximated-cell-fallback": 8,
     "semantic-only": 0,
     "conditional-native": 18,
-    unsupported: 1000,
+    unsupported: 999,
   });
   assert.deepEqual(classificationCounts(manifest.utilityNamespaces), {
     "exact-cell": 32,
@@ -650,7 +650,6 @@ void test("keeps utility namespaces rejected by the public route diagnostic", ()
 void test("keeps unsupported concrete color and opacity aliases diagnostic", () => {
   const find = (label) => manifest.entries.find((entry) => entry.label === label);
   for (const [label, property] of [
-    [".bg-transparent", "background-color"],
     [".bg-current", "background-color"],
     [".bg-opacity-10", "background-opacity"],
     [".border-transparent", "border-color"],
@@ -672,6 +671,19 @@ void test("keeps unsupported concrete color and opacity aliases diagnostic", () 
       reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
     });
   }
+});
+
+void test("maps the exact transparent background keyword to the cell no-paint route", () => {
+  const entry = manifest.entries.find((candidate) => candidate.label === ".bg-transparent");
+  assert.ok(entry);
+  assert.equal(entry.property, "background-color");
+  assert.equal(entry.classification, "exact-cell");
+  assert.deepEqual(entry.route, {
+    cell: "cell",
+    rich: "cell",
+    reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+  });
+  assert.equal(entry.diagnostic.code, "SYTUI_STYLE_MAPPING_EXACT_CELL");
 });
 
 void test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {

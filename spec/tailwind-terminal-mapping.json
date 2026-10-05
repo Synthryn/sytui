@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.16",
+  "revision": "0.17",
   "hashAlgorithm": "sha256",
   "styleCatalog": "sytui.style-catalog@0.11",
   "inventory": {
@@ -11284,16 +11284,16 @@
       ],
       "flags": [],
       "property": "background-color",
-      "classification": "unsupported",
+      "classification": "exact-cell",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell",
+        "rich": "cell",
+        "reason": "StyleIR lowers this namespace to deterministic terminal-cell semantics."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_CELL",
+        "reason": "The namespace has a deterministic cell representation.",
+        "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       }
     },
     {
@@ -71398,5 +71398,5 @@
       }
     }
   ],
-  "mappingDigest": "42a8f16604e79f649e89f2265d509c8c5d68636ebce0cc06a713a7efdd4d2923"
+  "mappingDigest": "9846f19acdc96b7c3812e0e77dca6a688a958d5d44ccb3e380531fa892d93e30"
 }

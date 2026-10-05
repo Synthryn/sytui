@@ -73,6 +73,7 @@ import {
 import {
   parseTailwindBackgroundUtility,
   richPaintForTailwindBackground,
+  type TailwindBackgroundIntent,
 } from "./tailwind-backgrounds.ts";
 import { applyMotionUtility, validateMotionUtility } from "./utility-motion.ts";
 import { compileMotionArtifact } from "./style-motion.ts";
@@ -186,12 +187,25 @@ function sizingFailure(resolution: SizingResolution): StyleInputError {
   );
 }
 
+function isTransparentTailwindBackground(
+  utility: string,
+  intent: TailwindBackgroundIntent,
+): boolean {
+  return (
+    utility === "bg-transparent" &&
+    intent.kind === "color" &&
+    intent.color.kind === "keyword" &&
+    intent.color.value === "transparent"
+  );
+}
+
 function validateTailwindBackgroundUtility(utility: string, _theme: ResolvedTheme): boolean {
   const parsed = parseTailwindBackgroundUtility(utility);
   if (!parsed.ok) {
     if (parsed.kind === "unrecognized") return false;
     unsupportedStyleUtility(parsed.diagnostic.property, utility, parsed.diagnostic.remedy);
   }
+  if (isTransparentTailwindBackground(utility, parsed.value)) return true;
   const paint = richPaintForTailwindBackground(parsed.value);
   if (parsed.value.kind === "color" && paint.cellFallback.kind === "solid") return true;
   unsupportedStyleUtility(
@@ -210,6 +224,10 @@ function applyTailwindBackgroundUtility(
   if (!parsed.ok) {
     if (parsed.kind === "unrecognized") return false;
     unsupportedStyleUtility(parsed.diagnostic.property, utility, parsed.diagnostic.remedy);
+  }
+  if (isTransparentTailwindBackground(utility, parsed.value)) {
+    setStyleBackground(target, "transparent");
+    return true;
   }
   const paint = richPaintForTailwindBackground(parsed.value);
   const fallback = paint.cellFallback;

@@ -19,6 +19,12 @@ function requireBackground(result: TailwindBackgroundParseResult): TailwindBackg
 
 describe("Tailwind background family", () => {
   it("maps Tailwind colors and arbitrary colors through the integrated color parser", () => {
+    const transparent = requireBackground(parseTailwindBackgroundUtility("bg-transparent"));
+    expect(transparent).toMatchObject({
+      kind: "color",
+      color: { kind: "keyword", value: "transparent", alpha: 0 },
+    });
+    expect(richPaintForTailwindBackground(transparent).cellFallback.kind).toBe("none");
     expect(parseTailwindBackgroundUtility("bg-red-500")).toMatchObject({
       ok: true,
       value: { kind: "color", color: { kind: "palette", name: "red", shade: 500 } },

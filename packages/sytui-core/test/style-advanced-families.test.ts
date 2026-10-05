@@ -37,6 +37,20 @@ describe("advanced utility family compiler dispatch", () => {
     });
   });
 
+  it("admits the exact transparent background keyword without opacity aliases", () => {
+    expect(compileStyle({ utilities: "bg-transparent" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { background: "transparent" } } },
+    });
+
+    for (const utility of ["bg-transparent/0", "bg-transparent/50", "bg-current"]) {
+      expect(compileStyle({ utilities: utility }), utility).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+  });
+
   it("normalizes mapped background aliases before theme color resolution", () => {
     const theme = {
       ...DEFAULT_THEME,

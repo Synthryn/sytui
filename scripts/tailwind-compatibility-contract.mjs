@@ -12,7 +12,7 @@ import { CANONICAL_SOURCE_IDS } from "./tailwind-compat.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.19";
+export const CONTRACT_REVISION = "0.20";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -54,6 +54,8 @@ const HISTORICAL_0_17_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.17.json";
 const HISTORICAL_0_17_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.17.json";
 const HISTORICAL_0_18_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.18.json";
 const HISTORICAL_0_18_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.18.json";
+const HISTORICAL_0_19_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.19.json";
+const HISTORICAL_0_19_CONTRACT_PATH = "spec/tailwind-compatibility-contract-0.19.json";
 const PACKAGE_AGREEMENT_KEYS = Object.freeze([
   "bunEngine",
   "internalDependencyPins",
@@ -370,7 +372,7 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
   Object.freeze({
     contractId: CONTRACT_ID,
     revision: "0.19",
-    manifest: CONTRACT_PATH,
+    manifest: HISTORICAL_0_19_CONTRACT_PATH,
     manifestDigest: "c10ff86fa28d642a906abb5e4104b5179725b0316cf80aa45ac21a953a26b0d9",
     artifacts: Object.freeze({
       manifestSha256: "51391cb8c6d448d188eae0d83bea2c2cb6952a6974d129d1f2a8224c6811cc60",
@@ -379,9 +381,27 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
         sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
       }),
       mapping: Object.freeze({
-        path: MAPPING_PATH,
+        path: HISTORICAL_0_19_MAPPING_PATH,
         sha256: "4327785f58b8a52ef6cef7cdc426330a652240e6d3312fb9bae88471048bd59b",
         mappingDigest: "42a8f16604e79f649e89f2265d509c8c5d68636ebce0cc06a713a7efdd4d2923",
+      }),
+    }),
+  }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.20",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "b7ce6cb2ba5fc1d14744515c084a2dc796b968edf18c737dc19c58849c94e767",
+    artifacts: Object.freeze({
+      manifestSha256: "cca7d413b56d9436271ec7cb60c326a0a87528b006083475b2b01c0bc5183e19",
+      inventory: Object.freeze({
+        path: INVENTORY_PATH,
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+      }),
+      mapping: Object.freeze({
+        path: MAPPING_PATH,
+        sha256: "36c105f09b6c7abc68254418d42f0c34fa879cf73b81fb700e8cc867c4fd80ed",
+        mappingDigest: "9846f19acdc96b7c3812e0e77dca6a688a958d5d44ccb3e380531fa892d93e30",
       }),
     }),
   }),
