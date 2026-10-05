@@ -533,8 +533,9 @@ impl StyleParameterStore {
         catalog: &StyleCatalog,
         compilation: &crate::StyleValueCompilation,
         computed: &crate::StyleComputedStyle,
+        winner_declarations: Option<&mut BTreeMap<StylePropertyId, usize>>,
     ) -> Result<Self, StyleParameterError> {
-        parameters_for_program(program, catalog, compilation, computed)
+        parameters_for_program(program, catalog, compilation, computed, winner_declarations)
     }
 
     /// Return the current parameter generation.
@@ -692,6 +693,7 @@ pub(crate) fn parameters_for_program(
     catalog: &StyleCatalog,
     compilation: &crate::StyleValueCompilation,
     computed: &crate::StyleComputedStyle,
+    mut winner_declarations: Option<&mut BTreeMap<StylePropertyId, usize>>,
 ) -> Result<StyleParameterStore, StyleParameterError> {
     let mut store = StyleParameterStore::new(program);
     for slot in compilation.slots() {
@@ -712,11 +714,17 @@ pub(crate) fn parameters_for_program(
         store.declare(declaration)?;
     }
     let mut winners = BTreeMap::new();
-    for declaration in compilation.declarations() {
+    for (index, declaration) in compilation.declarations().iter().enumerate() {
         if let crate::CompiledStyleValue::Slot(slot) = declaration.value() {
             winners.insert(declaration.property(), Some(StyleParameterId::new(program, slot.id())));
+            if let Some(winner_declarations) = &mut winner_declarations {
+                winner_declarations.insert(declaration.property(), index);
+            }
         } else {
             winners.insert(declaration.property(), None);
+            if let Some(winner_declarations) = &mut winner_declarations {
+                winner_declarations.remove(&declaration.property());
+            }
         }
     }
     store.reverse.clear();

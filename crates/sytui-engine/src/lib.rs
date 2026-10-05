@@ -194,13 +194,14 @@ pub use inspection::{
     RendererInspectionSnapshot, RendererNodeInspection, ResolvedStyleInspection,
     StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
     StyleInspectionErrorKind, StyleInspectionSnapshot, StyleLengthInspection,
-    StylePropertyInspection, StyleValueInspection, StyleVariantInspection,
-    StyleVariantInspectionSnapshot, StyleVariantInspectionSource, StyleWinnerInspection,
-    VariantInspectionSnapshot, inspect_environment_variants, inspect_graphics_frame,
-    inspect_local_variants, inspect_paint, inspect_paint_ir, inspect_paint_ir_with_outputs,
-    inspect_relationship_variants, inspect_renderer_backend, inspect_resolved_style,
-    inspect_responsive_variants, inspect_style, inspect_style_cascade, inspect_theme_style,
-    inspect_typed_cascade, inspect_typed_style, inspect_variants,
+    StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
+    StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
+    StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
+    inspect_environment_variants, inspect_graphics_frame, inspect_local_variants, inspect_paint,
+    inspect_paint_ir, inspect_paint_ir_with_outputs, inspect_relationship_variants,
+    inspect_renderer_backend, inspect_resolved_style, inspect_responsive_variants, inspect_style,
+    inspect_style_cascade, inspect_style_program, inspect_theme_style, inspect_typed_cascade,
+    inspect_typed_style, inspect_variants,
 };
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
@@ -403,7 +404,8 @@ pub use style_parameters::{
 pub use style_program::{
     MAX_STYLE_PROGRAM_DECLARATIONS, StyleProgram, StyleProgramError, compile_style_program,
     compile_style_program_source, compile_style_program_source_with_extensions,
-    compile_style_program_with_extensions,
+    compile_style_program_with_extensions, compile_style_program_with_extensions_and_inspection,
+    compile_style_program_with_inspection,
 };
 pub use style_provenance::{
     MAX_STYLE_PROVENANCE_ENTRIES, MAX_STYLE_PROVENANCE_ID_BYTES, MAX_STYLE_PROVENANCE_SITES,

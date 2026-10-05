@@ -34,16 +34,16 @@ pub use model::{
     MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, ResolvedStyleInspection,
     StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
     StyleInspectionErrorKind, StyleInspectionSnapshot, StyleLengthInspection,
-    StylePropertyInspection, StyleValueInspection, StyleVariantInspection,
-    StyleVariantInspectionSnapshot, StyleVariantInspectionSource, StyleWinnerInspection,
-    VariantInspectionSnapshot,
+    StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
+    StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
+    StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
 };
 pub use queries::{
     inspect_environment_variants, inspect_graphics_frame, inspect_local_variants, inspect_paint,
     inspect_paint_ir, inspect_paint_ir_with_outputs, inspect_relationship_variants,
     inspect_renderer_backend, inspect_resolved_style, inspect_responsive_variants, inspect_style,
-    inspect_style_cascade, inspect_theme_style, inspect_typed_cascade, inspect_typed_style,
-    inspect_variants,
+    inspect_style_cascade, inspect_style_program, inspect_theme_style, inspect_typed_cascade,
+    inspect_typed_style, inspect_variants,
 };
 pub use snapshots::{
     DamageInspection, GraphicsInspectionSnapshot, PaintContextInspection,

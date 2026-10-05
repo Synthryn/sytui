@@ -15,9 +15,10 @@ use super::{
     RendererInspectionSnapshot, RendererNodeInspection, ResolvedStyleInspection,
     StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleContextGeneration,
     StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError, StyleLocalVariantResult,
-    StyleRelationshipEvaluation, StyleRelationshipProgram, StyleVariantInspection,
-    StyleVariantInspectionSource, StyleVariantReasonCode, StyleWinnerInspection,
-    ThemeComputedStyle, TypedComputedStyle, VariantInspectionSnapshot,
+    StyleProgramSourceInspection, StyleProgramSourceKind, StyleRelationshipEvaluation,
+    StyleRelationshipProgram, StyleVariantInspection, StyleVariantInspectionSource,
+    StyleVariantReasonCode, StyleWinnerInspection, ThemeComputedStyle, TypedComputedStyle,
+    VariantInspectionSnapshot,
 };
 
 /// Inspect a canonical cascade result without exposing raw value payloads.
@@ -125,6 +126,64 @@ pub fn inspect_theme_style(
         diagnostics,
         truncated,
     }
+}
+
+/// Inspect a compiled style program using its captured producer decisions.
+///
+/// The program must have been compiled with winner capture enabled. This
+/// projection reuses its existing theme resolution, diagnostics, and bounded
+/// value summary; it does not resolve style a second time.
+///
+/// # Errors
+///
+/// Returns an error when capture is disabled or the program belongs to a
+/// different catalog.
+pub fn inspect_style_program(
+    catalog: &StyleCatalog,
+    program: &crate::StyleProgram,
+) -> Result<ResolvedStyleInspection, StyleInspectionError> {
+    if program.catalog_identity() != crate::StyleCatalogIdentity::from_catalog(catalog) {
+        return Err(StyleInspectionError::invalid(
+            "style program catalog does not match inspection catalog",
+        ));
+    }
+    let Some(capture) = program.winner_capture() else {
+        return Err(StyleInspectionError::invalid(
+            "style program was not compiled with winner capture",
+        ));
+    };
+    let mut inspection = inspect_theme_style(catalog, program.computed());
+    for property in &mut inspection.properties {
+        let id = property.property;
+        let selected = capture.local.get(&id).copied();
+        property.winner.selected_declaration_index = selected;
+        property.winner.program_source = capture
+            .parameter
+            .get(&id)
+            .copied()
+            .map(|index| {
+                StyleProgramSourceInspection::new(StyleProgramSourceKind::Parameter, index)
+            })
+            .or_else(|| {
+                capture.contextual_length.get(&id).copied().map(|index| {
+                    StyleProgramSourceInspection::new(
+                        StyleProgramSourceKind::ContextualLength,
+                        index,
+                    )
+                })
+            })
+            .or_else(|| {
+                selected.map(|index| {
+                    StyleProgramSourceInspection::new(StyleProgramSourceKind::Local, index)
+                })
+            })
+            .or_else(|| {
+                capture.unresolved.get(&id).copied().map(|index| {
+                    StyleProgramSourceInspection::new(StyleProgramSourceKind::Unresolved, index)
+                })
+            });
+    }
+    Ok(inspection)
 }
 
 /// Compatibility spelling for callers that name this projection `inspect_style`.

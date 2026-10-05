@@ -186,6 +186,46 @@ pub struct StyleWinnerInspection {
     pub(super) origin: Option<StyleValueOrigin>,
     pub(super) fallback: bool,
     pub(super) token_source: bool,
+    pub(super) selected_declaration_index: Option<usize>,
+    pub(super) program_source: Option<StyleProgramSourceInspection>,
+}
+
+/// Source kind selected by the compiled style program's existing producer.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StyleProgramSourceKind {
+    /// The source was accepted by the primary `StyleDeclarations` map.
+    Local,
+    /// A runtime slot won the existing program-owned parameter selection.
+    Parameter,
+    /// The declaration was selected by the existing contextual-length path.
+    ContextualLength,
+    /// A compiled declaration has no supported source-resolution path.
+    Unresolved,
+}
+
+/// Redacted source identity for one compiled style-program property.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StyleProgramSourceInspection {
+    pub(super) kind: StyleProgramSourceKind,
+    pub(super) declaration_index: usize,
+}
+
+impl StyleProgramSourceInspection {
+    pub(super) const fn new(kind: StyleProgramSourceKind, declaration_index: usize) -> Self {
+        Self { kind, declaration_index }
+    }
+
+    /// Return the selected producer path.
+    pub const fn kind(self) -> StyleProgramSourceKind {
+        self.kind
+    }
+
+    /// Return the zero-based source-ordered declaration index.
+    ///
+    /// The index is bounded by [`crate::MAX_STYLE_PROGRAM_DECLARATIONS`].
+    pub const fn declaration_index(self) -> usize {
+        self.declaration_index
+    }
 }
 
 impl StyleWinnerInspection {
@@ -197,6 +237,8 @@ impl StyleWinnerInspection {
             origin: None,
             fallback: false,
             token_source: false,
+            selected_declaration_index: None,
+            program_source: None,
         }
     }
 
@@ -209,6 +251,8 @@ impl StyleWinnerInspection {
                 origin: None,
                 fallback: false,
                 token_source: false,
+                selected_declaration_index: None,
+                program_source: None,
             };
         };
         Self {
@@ -218,6 +262,8 @@ impl StyleWinnerInspection {
             origin: Some(provenance.origin()),
             fallback: provenance.is_fallback(),
             token_source: !provenance.token_chain().is_empty(),
+            selected_declaration_index: None,
+            program_source: None,
         }
     }
 
@@ -261,6 +307,19 @@ impl StyleWinnerInspection {
     /// Return whether a theme token or utility token supplied the value.
     pub const fn has_token_source(self) -> bool {
         self.token_source
+    }
+
+    /// Return the declaration accepted by the primary local-source map.
+    ///
+    /// This is available only when the style program was compiled with
+    /// inspection capture enabled. It remains distinct from resolver fallback.
+    pub const fn selected_declaration_index(self) -> Option<usize> {
+        self.selected_declaration_index
+    }
+
+    /// Return the effective non-map producer source, when one was captured.
+    pub const fn program_source(self) -> Option<StyleProgramSourceInspection> {
+        self.program_source
     }
 }
 
