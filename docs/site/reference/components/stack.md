@@ -17,11 +17,11 @@ Arrange child surfaces along a chosen direction with a shared gap.
 
 | Prop         | Type                                                                                                                 | Required | Default          |
 | ------------ | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
-| `children`   | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
 | `label`      | `string`                                                                                                             | No       | `Not documented` |
 | `direction`  | `"column" &#124; "row"`                                                                                              | No       | `"column"`       |
 | `gap`        | `number`                                                                                                             | No       | `Not documented` |
 | `partStyles` | `Readonly<Partial<Record<"content" &#124; "root", UIPartStyle>>>`                                                    | No       | `Not documented` |
+| `children`   | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 
