@@ -83,13 +83,21 @@ export function encodeQRCode(
   if (typeof content !== "string") throw new TypeError("QRCode content must be text");
   if (
     typeof errorCorrectionLevel !== "string" ||
-    !(errorCorrectionLevel in ERROR_CORRECTION_ORDINAL)
+    !Object.hasOwn(ERROR_CORRECTION_ORDINAL, errorCorrectionLevel)
   ) {
     throw new TypeError("QRCode errorCorrectionLevel must be L, M, Q, or H");
   }
 
-  const bytes = Array.from(new TextEncoder().encode(content));
   const ordinal = ERROR_CORRECTION_ORDINAL[errorCorrectionLevel];
+  const maxDataBits = dataCodewords(MAX_QR_CODE_VERSION, ordinal) * 8;
+  // Byte mode adds a 4-bit indicator and a version-dependent count field.
+  const maxHeaderBits = 4 + (MAX_QR_CODE_VERSION < 10 ? 8 : 16);
+  const maxContentBytes = Math.floor((maxDataBits - maxHeaderBits) / 8);
+  if (content.length > maxContentBytes) {
+    throw new RangeError("QRCode content exceeds the supported capacity");
+  }
+
+  const bytes = Array.from(new TextEncoder().encode(content));
   let version = 0;
   let dataCapacity = 0;
   for (let candidate = 1; candidate <= MAX_QR_CODE_VERSION; candidate += 1) {

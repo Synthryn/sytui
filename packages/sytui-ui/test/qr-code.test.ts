@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import { QRCode, encodeQRCode, renderQRCodeMatrix } from "../src/qr-code.ts";
 import { childAt } from "./helpers.ts";
@@ -36,6 +36,58 @@ describe("QRCode", () => {
     expect(matrixDigest(matrix)).toBe(
       "2a4d259311af0385983c36e8bf4b825e39f0cff4dca6b22827ca74e64033b836",
     );
+  });
+
+  it("rejects obviously oversized payloads before UTF-8 encoding", () => {
+    const encode = vi.spyOn(TextEncoder.prototype, "encode");
+    try {
+      expect(() => encodeQRCode("x".repeat(8_192))).toThrow(
+        new RangeError("QRCode content exceeds the supported capacity"),
+      );
+      expect(encode).not.toHaveBeenCalled();
+    } finally {
+      encode.mockRestore();
+    }
+  });
+
+  it("rejects inherited error correction keys before UTF-8 encoding", () => {
+    const encode = vi.spyOn(TextEncoder.prototype, "encode");
+    try {
+      for (const level of ["toString", "constructor", "__proto__"]) {
+        let error: unknown;
+        try {
+          Reflect.apply(encodeQRCode, undefined, ["sytui", level]);
+        } catch (caught) {
+          error = caught;
+        }
+        expect(encode).not.toHaveBeenCalled();
+        expect(error).toEqual(new TypeError("QRCode errorCorrectionLevel must be L, M, Q, or H"));
+      }
+    } finally {
+      encode.mockRestore();
+    }
+  });
+
+  it.each([
+    ["L", 271],
+    ["M", 213],
+    ["Q", 151],
+    ["H", 119],
+  ] as const)("preserves the version-10 UTF-8 capacity boundary for %s", (level, maxBytes) => {
+    const content = "é".repeat((maxBytes - 1) / 2) + "x";
+    const matrix = encodeQRCode(content, level);
+
+    expect(matrix.version).toBe(10);
+    expect(matrix.errorCorrectionLevel).toBe(level);
+    expect(() => encodeQRCode(`${content}x`, level)).toThrow(
+      new RangeError("QRCode content exceeds the supported capacity"),
+    );
+  });
+
+  it("preserves empty, Unicode, and unpaired-surrogate encoding", () => {
+    expect(encodeQRCode("").version).toBe(1);
+    expect(encodeQRCode("é🙂").version).toBe(1);
+    expect(encodeQRCode("é🙂\uD800").modules).toEqual(encodeQRCode("é🙂\uFFFD").modules);
   });
 
   it("round-trips a scaled symbol through half-block cells", () => {
