@@ -143,6 +143,8 @@ interface ComposerSurfaceStyles {
   readonly rootStyle: UIStyle | undefined;
   readonly editor: UIPartStyle | undefined;
   readonly actions: UIPartStyle | undefined;
+  readonly submit: UIPartStyle | undefined;
+  readonly cancel: UIPartStyle | undefined;
   readonly status: UIPartStyle | undefined;
   readonly tools: UIPartStyle | undefined;
   readonly tool: UIPartStyle | undefined;
@@ -168,11 +170,51 @@ export function composerSurfaceStyles(
     rootStyle,
     editor: mergeSurfacePartStyle(inherited, partStyles?.editor),
     actions: mergeSurfacePartStyle(inherited, partStyles?.actions),
+    submit: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.submit), "submit"),
+    cancel: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.cancel), "cancel"),
     status: mergeSurfacePartStyle(inherited, partStyles?.status),
     tools: mergeSurfacePartStyle(inherited, partStyles?.tools),
     tool: mergeSurfacePartStyle(inherited, partStyles?.tool),
     attachments: mergeSurfacePartStyle(inherited, partStyles?.attachments),
   };
+}
+
+type ComposerActionStyle = NonNullable<ComposerPartStyles["submit"]>;
+type ComposerActionVisualStyle = NonNullable<ComposerActionStyle["style"]>;
+
+function controlVisualPartStyle(
+  part: UIPartStyle | undefined,
+  name: "submit" | "cancel",
+): UIPartStyle | undefined {
+  if (part === undefined) return undefined;
+  const style = controlVisualStyle(part.style, name);
+  return {
+    ...(part.className === undefined ? {} : { className: part.className }),
+    ...(style === undefined ? {} : { style }),
+  };
+}
+
+function controlVisualStyle(value: unknown, name: "submit" | "cancel"): UIStyle | undefined {
+  if (value === undefined) return undefined;
+  if (!isComposerActionStyle(value)) {
+    throw invalidControlPartStyle(name, "style accepts paint and glyphProfile only");
+  }
+  return surfaceVisualStyle(value);
+}
+
+function isComposerActionStyle(value: unknown): value is ComposerActionVisualStyle {
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    Object.keys(value).every((key) => key === "paint" || key === "glyphProfile")
+  );
+}
+
+function invalidControlPartStyle(name: "submit" | "cancel", reason: string): TypeError {
+  return new TypeError(
+    `Composer partStyles.${name} ${reason}; use paint/glyphProfile or supported visual class tokens`,
+  );
 }
 
 function surfacePartStyle(

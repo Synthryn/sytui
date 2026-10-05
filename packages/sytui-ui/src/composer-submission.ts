@@ -7,15 +7,29 @@ import { MAX_COMPOSER_LABEL_LENGTH } from "./composer-model.ts";
 import { boundedText } from "./composer-validation.ts";
 
 function controlStyle(width: ReturnType<typeof fraction>): UIStyle {
+  // Typed style values follow utilities in the core cascade and pin action policy.
   return {
     layout: {
       direction: "row",
       width,
       height: cells(1),
+      gap: 0,
       padding: 0,
+      paddingTop: 0,
+      paddingRight: 0,
+      paddingBottom: 0,
+      paddingLeft: 0,
+      justify: "start",
+      align: "stretch",
+      textAlign: "start",
       overflow: "clip",
+      overflowX: "clip",
+      overflowY: "clip",
+      scrollbarWidth: 0,
+      minWidth: 0,
+      minHeight: 0,
     },
-    interaction: { focusable: false },
+    interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
   };
 }
 
@@ -29,6 +43,8 @@ export function controlsSurface(options: {
   readonly submitCommandId: string;
   readonly submitLabel: string;
   readonly partStyle: UIPartStyle | undefined;
+  readonly submitPartStyle: UIPartStyle | undefined;
+  readonly cancelPartStyle: UIPartStyle | undefined;
 }): UIElement {
   const submitLabel = boundedText(options.submitLabel, MAX_COMPOSER_LABEL_LENGTH, "send");
   const cancelLabel = boundedText(
@@ -48,6 +64,9 @@ export function controlsSurface(options: {
       ["Enter", " "],
     ),
     style: controlStyle(fraction(2)),
+    ...(options.submitPartStyle === undefined
+      ? {}
+      : { partStyles: { root: options.submitPartStyle } }),
     children: Text({ text: submitLabel }),
   });
   const controls: UIElement[] = [submit];
@@ -63,6 +82,9 @@ export function controlsSurface(options: {
         ["Escape"],
       ),
       style: controlStyle(fraction(1)),
+      ...(options.cancelPartStyle === undefined
+        ? {}
+        : { partStyles: { root: options.cancelPartStyle } }),
       children: Text({ text: cancelLabel }),
     });
     controls.push(cancel);

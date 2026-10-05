@@ -15,32 +15,32 @@ Draft and submit a message while showing the current sending or availability sta
 
 ## Props
 
-| Prop              | Type                                                                                                                                                | Required | Default             |
-| ----------------- | --------------------------------------------------------------------------------------------------------------------------------------------------- | -------- | ------------------- |
-| `label`           | `string`                                                                                                                                            | No       | `"composer"`        |
-| `value`           | `string`                                                                                                                                            | No       | `Not documented`    |
-| `placeholder`     | `string`                                                                                                                                            | No       | `"write a message"` |
-| `controller`      | `TextInputController`                                                                                                                               | No       | `Not documented`    |
-| `disabled`        | `boolean`                                                                                                                                           | No       | `false`             |
-| `loading`         | `boolean`                                                                                                                                           | No       | `false`             |
-| `status`          | `"error" &#124; "idle" &#124; "loading" &#124; "success"`                                                                                           | No       | `"idle"`            |
-| `statusMessage`   | `string`                                                                                                                                            | No       | `Not documented`    |
-| `message`         | `string`                                                                                                                                            | No       | `Not documented`    |
-| `error`           | `string`                                                                                                                                            | No       | `Not documented`    |
-| `columns`         | `number`                                                                                                                                            | No       | `Not documented`    |
-| `unicodeProfile`  | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"`                                                                                | No       | `Not documented`    |
-| `height`          | `number`                                                                                                                                            | No       | `Not documented`    |
-| `submitLabel`     | `string`                                                                                                                                            | No       | `"send"`            |
-| `cancelLabel`     | `string`                                                                                                                                            | No       | `Not documented`    |
-| `submitCommandId` | `string`                                                                                                                                            | No       | `"composer.submit"` |
-| `cancelCommandId` | `string`                                                                                                                                            | No       | `"composer.cancel"` |
-| `showCancel`      | `boolean`                                                                                                                                           | No       | `true`              |
-| `tools`           | `readonly ComposerTool[]`                                                                                                                           | No       | `Not documented`    |
-| `toolStates`      | `readonly ComposerTool[]`                                                                                                                           | No       | `Not documented`    |
-| `toolLabel`       | `string`                                                                                                                                            | No       | `"tools"`           |
-| `attachments`     | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement`                                | No       | `Not documented`    |
-| `partStyles`      | `Readonly<Partial<Record<"actions" &#124; "attachments" &#124; "editor" &#124; "root" &#124; "status" &#124; "tool" &#124; "tools", UIPartStyle>>>` | No       | `Not documented`    |
-| `className`       | `string`                                                                                                                                            | No       | `Not documented`    |
+| Prop              | Type                                                                                                                 | Required | Default             |
+| ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ------------------- |
+| `label`           | `string`                                                                                                             | No       | `"composer"`        |
+| `value`           | `string`                                                                                                             | No       | `Not documented`    |
+| `placeholder`     | `string`                                                                                                             | No       | `"write a message"` |
+| `controller`      | `TextInputController`                                                                                                | No       | `Not documented`    |
+| `disabled`        | `boolean`                                                                                                            | No       | `false`             |
+| `loading`         | `boolean`                                                                                                            | No       | `false`             |
+| `status`          | `"error" &#124; "idle" &#124; "loading" &#124; "success"`                                                            | No       | `"idle"`            |
+| `statusMessage`   | `string`                                                                                                             | No       | `Not documented`    |
+| `message`         | `string`                                                                                                             | No       | `Not documented`    |
+| `error`           | `string`                                                                                                             | No       | `Not documented`    |
+| `columns`         | `number`                                                                                                             | No       | `Not documented`    |
+| `unicodeProfile`  | `"sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1"`                                                 | No       | `Not documented`    |
+| `height`          | `number`                                                                                                             | No       | `Not documented`    |
+| `submitLabel`     | `string`                                                                                                             | No       | `"send"`            |
+| `cancelLabel`     | `string`                                                                                                             | No       | `Not documented`    |
+| `submitCommandId` | `string`                                                                                                             | No       | `"composer.submit"` |
+| `cancelCommandId` | `string`                                                                                                             | No       | `"composer.cancel"` |
+| `showCancel`      | `boolean`                                                                                                            | No       | `true`              |
+| `tools`           | `readonly ComposerTool[]`                                                                                            | No       | `Not documented`    |
+| `toolStates`      | `readonly ComposerTool[]`                                                                                            | No       | `Not documented`    |
+| `toolLabel`       | `string`                                                                                                             | No       | `"tools"`           |
+| `attachments`     | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented`    |
+| `partStyles`      | `ComposerPartStyles`                                                                                                 | No       | `Not documented`    |
+| `className`       | `string`                                                                                                             | No       | `Not documented`    |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 
