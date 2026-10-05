@@ -1,7 +1,7 @@
 use super::snapshots::helpers::{
-    canonical_variant_code, inspect_order_contexts, promotion_fallback_inspections,
-    promotion_inspections, property_inspection, property_inspection_typed, resource_for_node,
-    text_source_category,
+    canonical_variant_code, inspect_compiled_value, inspect_order_contexts,
+    promotion_fallback_inspections, promotion_inspections, property_inspection,
+    property_inspection_typed, resource_for_node, text_source_category,
 };
 use super::validation::{
     map_paint_error, map_paint_order_error, map_promotion_error, validate_output_bindings,
@@ -16,9 +16,9 @@ use super::{
     StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleContextGeneration,
     StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError, StyleLocalVariantResult,
     StyleProgramSourceInspection, StyleProgramSourceKind, StyleRelationshipEvaluation,
-    StyleRelationshipProgram, StyleVariantInspection, StyleVariantInspectionSource,
-    StyleVariantReasonCode, StyleWinnerInspection, ThemeComputedStyle, TypedComputedStyle,
-    VariantInspectionSnapshot,
+    StyleRelationshipProgram, StyleValueInspection, StyleVariantInspection,
+    StyleVariantInspectionSource, StyleVariantReasonCode, StyleWinnerInspection,
+    ThemeComputedStyle, TypedComputedStyle, VariantInspectionSnapshot,
 };
 
 /// Inspect a canonical cascade result without exposing raw value payloads.
@@ -162,24 +162,50 @@ pub fn inspect_style_program(
             .get(&id)
             .copied()
             .map(|index| {
-                StyleProgramSourceInspection::new(StyleProgramSourceKind::Parameter, index)
+                StyleProgramSourceInspection::new(StyleProgramSourceKind::Parameter, index, None)
             })
             .or_else(|| {
                 capture.contextual_length.get(&id).copied().map(|index| {
-                    StyleProgramSourceInspection::new(
-                        StyleProgramSourceKind::ContextualLength,
-                        index,
-                    )
+                    if program.retained_contextual_length(catalog, id).is_none() {
+                        return StyleProgramSourceInspection::new(
+                            StyleProgramSourceKind::UnsupportedContextualLength,
+                            index,
+                            None,
+                        );
+                    }
+                    match program
+                        .declarations()
+                        .get(index)
+                        .filter(|declaration| declaration.property() == id)
+                        .map(|declaration| inspect_compiled_value(declaration.value()))
+                    {
+                        Some(StyleValueInspection::Length(length)) => {
+                            StyleProgramSourceInspection::new(
+                                StyleProgramSourceKind::ContextualLength,
+                                index,
+                                Some(length),
+                            )
+                        }
+                        Some(_) | None => StyleProgramSourceInspection::new(
+                            StyleProgramSourceKind::Unresolved,
+                            index,
+                            None,
+                        ),
+                    }
                 })
             })
             .or_else(|| {
                 selected.map(|index| {
-                    StyleProgramSourceInspection::new(StyleProgramSourceKind::Local, index)
+                    StyleProgramSourceInspection::new(StyleProgramSourceKind::Local, index, None)
                 })
             })
             .or_else(|| {
                 capture.unresolved.get(&id).copied().map(|index| {
-                    StyleProgramSourceInspection::new(StyleProgramSourceKind::Unresolved, index)
+                    StyleProgramSourceInspection::new(
+                        StyleProgramSourceKind::Unresolved,
+                        index,
+                        None,
+                    )
                 })
             });
     }

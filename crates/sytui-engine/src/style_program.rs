@@ -188,6 +188,30 @@ impl StyleProgram {
             .and_then(|declaration| declaration.value().style_length())
     }
 
+    /// Return the contextual lengths consumed by retained style lowering.
+    ///
+    /// Keep this allowlist beside the producer so inspection and retained
+    /// output use the same bounded width/height substitution path.
+    pub(crate) fn retained_contextual_lengths<'a>(
+        &'a self,
+        catalog: &'a StyleCatalog,
+    ) -> impl Iterator<Item = (&'static str, StylePropertyId, &'a crate::StyleLength)> + 'a {
+        ["width", "height"].into_iter().filter_map(move |name| {
+            let property = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, name)?.id();
+            Some((name, property, self.contextual_length(property)?))
+        })
+    }
+
+    /// Return one retained contextual length when its property is supported.
+    pub(crate) fn retained_contextual_length<'a>(
+        &'a self,
+        catalog: &'a StyleCatalog,
+        property: StylePropertyId,
+    ) -> Option<&'a crate::StyleLength> {
+        self.retained_contextual_lengths(catalog)
+            .find_map(|(_, candidate, length)| (candidate == property).then_some(length))
+    }
+
     pub(crate) fn winner_capture(&self) -> Option<&StyleProgramWinnerCapture> {
         self.winner_capture.as_ref()
     }
@@ -667,6 +691,32 @@ mod tests {
         crate::canonical_style_catalog().expect("canonical catalog")
     }
 
+    fn inspect_source(
+        catalog: &StyleCatalog,
+        source: &str,
+    ) -> (crate::ResolvedStyleInspection, crate::ResolvedStyleInspection) {
+        let theme = StyleTheme::new();
+        let compilation = crate::compile_style_source(catalog, source).expect("compilation");
+        let ordinary = compile_style_program(catalog, &theme, &compilation).expect("program");
+        let captured = compile_style_program_with_inspection(catalog, &theme, &compilation)
+            .expect("inspection program");
+        (
+            crate::inspect_style_program(catalog, &captured).expect("program inspection"),
+            crate::inspect_theme_style(catalog, ordinary.computed()),
+        )
+    }
+
+    fn inspected_property(
+        inspection: &crate::ResolvedStyleInspection,
+        property: StylePropertyId,
+    ) -> &crate::StylePropertyInspection {
+        inspection
+            .properties()
+            .iter()
+            .find(|candidate| candidate.property() == property)
+            .expect("inspected property")
+    }
+
     #[test]
     fn current_catalog_program_revalidates_static_lengths_and_slots() {
         let catalog = catalog();
@@ -839,6 +889,92 @@ mod tests {
                 .map(crate::StyleProgramSourceInspection::declaration_index),
             Some(0)
         );
+        assert!(matches!(
+            width
+                .winner()
+                .program_source()
+                .and_then(crate::StyleProgramSourceInspection::contextual_length),
+            Some(crate::StyleLengthInspection::Viewport { basis_points: 1_200, .. })
+        ));
+    }
+
+    #[test]
+    fn inspection_separates_contextual_values_from_scalar_map_provenance() {
+        let catalog = catalog();
+        let width = catalog.get_by_name(STYLE_CORE_NAMESPACE, "width").expect("width").id();
+        let min_width =
+            catalog.get_by_name(STYLE_CORE_NAMESPACE, "min-width").expect("min-width").id();
+
+        let (width_inspection, scalar_inspection) = inspect_source(catalog, "w-[12vw]");
+        let value = inspected_property(&width_inspection, width);
+        let scalar = inspected_property(&scalar_inspection, width);
+        assert_eq!(value.value(), scalar.value());
+        assert_eq!(value.winner().origin(), scalar.winner().origin());
+        assert_eq!(value.winner().is_fallback(), scalar.winner().is_fallback());
+        assert_eq!(value.winner().selected_declaration_index(), None);
+        let source = value.winner().program_source().expect("contextual source");
+        assert_eq!(source.kind(), crate::StyleProgramSourceKind::ContextualLength);
+        assert_eq!(source.declaration_index(), 0);
+        assert!(matches!(
+            source.contextual_length(),
+            Some(crate::StyleLengthInspection::Viewport { basis_points: 1_200, .. })
+        ));
+
+        let (width_inspection, scalar_inspection) = inspect_source(catalog, "w-4 w-[12vw]");
+        let value = inspected_property(&width_inspection, width);
+        let scalar = inspected_property(&scalar_inspection, width);
+        assert_eq!(value.value(), scalar.value());
+        assert_eq!(value.winner().origin(), scalar.winner().origin());
+        assert_eq!(value.winner().is_fallback(), scalar.winner().is_fallback());
+        assert_eq!(value.winner().selected_declaration_index(), Some(0));
+        assert_eq!(
+            value.value(),
+            crate::StyleValueInspection::Length(crate::StyleLengthInspection::Fixed(4))
+        );
+        let source = value.winner().program_source().expect("contextual source");
+        assert_eq!(source.kind(), crate::StyleProgramSourceKind::ContextualLength);
+        assert_eq!(source.declaration_index(), 1);
+        assert!(matches!(
+            source.contextual_length(),
+            Some(crate::StyleLengthInspection::Viewport { basis_points: 1_200, .. })
+        ));
+
+        let (width_inspection, scalar_inspection) = inspect_source(catalog, "w-[12vw] w-4");
+        let value = inspected_property(&width_inspection, width);
+        let scalar = inspected_property(&scalar_inspection, width);
+        assert_eq!(value.value(), scalar.value());
+        assert_eq!(value.winner().origin(), scalar.winner().origin());
+        assert_eq!(value.winner().is_fallback(), scalar.winner().is_fallback());
+        assert_eq!(value.winner().selected_declaration_index(), Some(1));
+        let source = value.winner().program_source().expect("static source");
+        assert_eq!(source.kind(), crate::StyleProgramSourceKind::Local);
+        assert_eq!(source.declaration_index(), 1);
+        assert_eq!(source.contextual_length(), None);
+
+        let (width_inspection, scalar_inspection) = inspect_source(catalog, "w-[12vw] w-(--width)");
+        let value = inspected_property(&width_inspection, width);
+        let scalar = inspected_property(&scalar_inspection, width);
+        assert_eq!(value.value(), scalar.value());
+        assert_eq!(value.winner().origin(), scalar.winner().origin());
+        assert_eq!(value.winner().is_fallback(), scalar.winner().is_fallback());
+        assert_eq!(value.winner().selected_declaration_index(), Some(1));
+        let source = value.winner().program_source().expect("parameter source");
+        assert_eq!(source.kind(), crate::StyleProgramSourceKind::Parameter);
+        assert_eq!(source.declaration_index(), 1);
+        assert_eq!(source.contextual_length(), None);
+
+        let (min_width_inspection, scalar_inspection) =
+            inspect_source(catalog, "min-w-4 min-w-[12vw]");
+        let value = inspected_property(&min_width_inspection, min_width);
+        let scalar = inspected_property(&scalar_inspection, min_width);
+        assert_eq!(value.value(), scalar.value());
+        assert_eq!(value.winner().origin(), scalar.winner().origin());
+        assert_eq!(value.winner().is_fallback(), scalar.winner().is_fallback());
+        assert_eq!(value.winner().selected_declaration_index(), Some(0));
+        let source = value.winner().program_source().expect("unsupported contextual source");
+        assert_eq!(source.kind(), crate::StyleProgramSourceKind::UnsupportedContextualLength);
+        assert_eq!(source.declaration_index(), 1);
+        assert_eq!(source.contextual_length(), None);
     }
 
     #[test]

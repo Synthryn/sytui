@@ -190,7 +190,7 @@ pub struct StyleWinnerInspection {
     pub(super) program_source: Option<StyleProgramSourceInspection>,
 }
 
-/// Source kind selected by the compiled style program's existing producer.
+/// Source status reported by the compiled style program's existing producer.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StyleProgramSourceKind {
     /// The source was accepted by the primary `StyleDeclarations` map.
@@ -199,23 +199,33 @@ pub enum StyleProgramSourceKind {
     Parameter,
     /// The declaration was selected by the existing contextual-length path.
     ContextualLength,
+    /// A contextual length exists, but retained lowering does not consume it.
+    UnsupportedContextualLength,
     /// A compiled declaration has no supported source-resolution path.
     Unresolved,
 }
 
 /// Redacted source identity for one compiled style-program property.
+///
+/// `StylePropertyInspection::value` and its winner origin/fallback describe
+/// the scalar map. A supported contextual length is reported separately here.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct StyleProgramSourceInspection {
     pub(super) kind: StyleProgramSourceKind,
     pub(super) declaration_index: usize,
+    pub(super) contextual_length: Option<StyleLengthInspection>,
 }
 
 impl StyleProgramSourceInspection {
-    pub(super) const fn new(kind: StyleProgramSourceKind, declaration_index: usize) -> Self {
-        Self { kind, declaration_index }
+    pub(super) const fn new(
+        kind: StyleProgramSourceKind,
+        declaration_index: usize,
+        contextual_length: Option<StyleLengthInspection>,
+    ) -> Self {
+        Self { kind, declaration_index, contextual_length }
     }
 
-    /// Return the selected producer path.
+    /// Return the producer path or unsupported status.
     pub const fn kind(self) -> StyleProgramSourceKind {
         self.kind
     }
@@ -225,6 +235,12 @@ impl StyleProgramSourceInspection {
     /// The index is bounded by [`crate::MAX_STYLE_PROGRAM_DECLARATIONS`].
     pub const fn declaration_index(self) -> usize {
         self.declaration_index
+    }
+
+    /// Return the separate bounded value summary for a supported contextual
+    /// length. The scalar-map value remains on `StylePropertyInspection`.
+    pub const fn contextual_length(self) -> Option<StyleLengthInspection> {
+        self.contextual_length
     }
 }
 
@@ -317,7 +333,10 @@ impl StyleWinnerInspection {
         self.selected_declaration_index
     }
 
-    /// Return the effective non-map producer source, when one was captured.
+    /// Return non-map producer evidence, when captured.
+    ///
+    /// `UnsupportedContextualLength` identifies a candidate not consumed by
+    /// retained lowering; the scalar-map evidence remains available separately.
     pub const fn program_source(self) -> Option<StyleProgramSourceInspection> {
         self.program_source
     }
