@@ -12,6 +12,7 @@ import {
 } from "@sytui/spec";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
+const ACCESSIBILITY_CONTRACT_REVISION = "0.5" as const;
 const MAX_NODES = 4096;
 const MAX_TEXT = 65_536;
 const MAX_LINES = 4096;
@@ -159,7 +160,10 @@ export function createAccessibilitySnapshot(
 
     const focusedNodeId = normalizeFocusedNodeId(input.focusedNodeId, ids);
     const snapshot: AccessibilitySnapshot = Object.freeze({
-      spec: Object.freeze({ contractId: "accessibility" as const, revision: "0.5" as const }),
+      spec: Object.freeze({
+        contractId: "accessibility" as const,
+        revision: ACCESSIBILITY_CONTRACT_REVISION,
+      }),
       sessionGeneration,
       revision,
       focusedNodeId,
@@ -437,6 +441,9 @@ function accessibilityFailure(cause: unknown): ContractResult<never> {
     expected: [isInput ? cause.expected : "a valid accessibility projection"],
     received: [isInput ? cause.received : cause instanceof Error ? `<${cause.name}>` : "<unknown>"],
     remedy: "repair the semantic projection and retry",
-    context: contractErrorContext({ contractId: "accessibility", contractRevision: "0.4" }),
+    context: contractErrorContext({
+      contractId: "accessibility",
+      contractRevision: ACCESSIBILITY_CONTRACT_REVISION,
+    }),
   });
 }

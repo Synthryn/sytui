@@ -68,6 +68,22 @@ function accessibilityNode(
 }
 
 describe("scene accessibility projection", () => {
+  it("keeps current contract diagnostics while redacting sensitive failure inputs", () => {
+    const failure = createAccessibilitySnapshot(
+      projection(1n, 99n, {
+        sensitive: true,
+        text: "password=secret-token",
+        value: "password=secret-token",
+      }),
+    );
+
+    expect(failure).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_CROSS_REFERENCE_INVALID", contractRevision: "0.5" },
+    });
+    expect(JSON.stringify(failure)).not.toContain("secret-token");
+  });
+
   it("publishes current names, roles, values, and states with the projection revision", () => {
     const initial = requireSnapshot(createAccessibilitySnapshot(projection(1n, 2n)));
     const initialNode = accessibilityNode(initial, 2n);

@@ -179,7 +179,11 @@ describe("AccessibilityBridge", () => {
 
     expect(staleGeneration).toMatchObject({
       ok: false,
-      error: { code: "SYTUI_STALE_GENERATION", class: "stale-generation" },
+      error: {
+        code: "SYTUI_STALE_GENERATION",
+        class: "stale-generation",
+        contractRevision: "0.5",
+      },
     });
     expect(staleRevision).toMatchObject({
       ok: false,
