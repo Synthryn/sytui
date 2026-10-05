@@ -5,9 +5,10 @@ import {
   AccessibilityBridge,
   createAccessibilityBridge,
   decodeAccessibilityBridgeMessage,
+  parseAccessibilityBridgeAction,
 } from "../src/accessibility-bridge.ts";
 import type { AccessibilityProjectionInput } from "../src/accessibility.ts";
-import type { BridgeAction, ContractResult } from "@sytui/spec";
+import { validateContractValue, type BridgeAction, type ContractResult } from "@sytui/spec";
 
 const state = Object.freeze({ checked: null, disabled: false, expanded: null, selected: false });
 
@@ -60,7 +61,7 @@ function projection(
 
 function action(overrides: Readonly<Partial<BridgeAction>> = {}): BridgeAction {
   return {
-    spec: { contractId: "accessibility", revision: "0.4" },
+    spec: { contractId: "accessibility", revision: "0.5" },
     sessionGeneration: "7",
     revision: "1",
     nodeId: "3",
@@ -106,10 +107,21 @@ function renamedProjection(revision: bigint): AccessibilityProjectionInput {
 }
 
 describe("AccessibilityBridge", () => {
+  it("accepts current bridge actions through the complete accessibility contract", () => {
+    const parsed = requireValue(parseAccessibilityBridgeAction(action()));
+
+    expect(parsed.spec.revision).toBe("0.5");
+    expect(validateContractValue("BridgeAction", parsed)).toMatchObject({ ok: true });
+  });
+
   it("projects semantic siblings with focus, names, values, actions, ranges, and live updates", () => {
     const bridge = createAccessibilityBridge(7n);
     const result = requireValue(bridge.publish(projection()));
 
+    expect(result.snapshot.spec.revision).toBe("0.5");
+    expect(validateContractValue("AccessibilitySnapshot", result.snapshot)).toMatchObject({
+      ok: true,
+    });
     expect(result.bridgeRevision).toBe("0.1");
     expect(result.snapshot.focusedNodeId).toBe("3");
     expect(result.snapshot.nodes.map((node) => [node.id, node.parentId])).toEqual([
@@ -297,7 +309,7 @@ describe("AccessibilityBridge", () => {
     const decodedAction = decodeAccessibilityBridgeMessage(actionMessage(legacyAction));
     expect(decodedAction).toMatchObject({
       ok: true,
-      value: { action: { spec: { contractId: "accessibility", revision: "0.4" } } },
+      value: { action: { spec: { contractId: "accessibility", revision: "0.5" } } },
     });
 
     const bridge = new AccessibilityBridge(7n);
@@ -315,7 +327,7 @@ describe("AccessibilityBridge", () => {
     });
     expect(decodedSnapshot).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.4" } } },
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.5" } } },
     });
 
     const legacyCheckboxSnapshotV02 = {
@@ -348,7 +360,7 @@ describe("AccessibilityBridge", () => {
     });
     expect(decodedCheckbox).toMatchObject({
       ok: true,
-      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.4" } } },
+      value: { snapshot: { spec: { contractId: "accessibility", revision: "0.5" } } },
     });
 
     const expandedRoles = [

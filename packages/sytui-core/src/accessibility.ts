@@ -159,7 +159,7 @@ export function createAccessibilitySnapshot(
 
     const focusedNodeId = normalizeFocusedNodeId(input.focusedNodeId, ids);
     const snapshot: AccessibilitySnapshot = Object.freeze({
-      spec: Object.freeze({ contractId: "accessibility" as const, revision: "0.4" as const }),
+      spec: Object.freeze({ contractId: "accessibility" as const, revision: "0.5" as const }),
       sessionGeneration,
       revision,
       focusedNodeId,

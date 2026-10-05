@@ -1,6 +1,11 @@
 import { describe, expect, it } from "vitest";
 
-import type { AccessibilitySnapshot, ContractResult, SemanticState } from "@sytui/spec";
+import {
+  validateContractValue,
+  type AccessibilitySnapshot,
+  type ContractResult,
+  type SemanticState,
+} from "@sytui/spec";
 
 import {
   createAccessibilitySnapshot,
@@ -67,6 +72,8 @@ describe("scene accessibility projection", () => {
     const initial = requireSnapshot(createAccessibilitySnapshot(projection(1n, 2n)));
     const initialNode = accessibilityNode(initial, 2n);
 
+    expect(initial.spec.revision).toBe("0.5");
+    expect(validateContractValue("AccessibilitySnapshot", initial)).toMatchObject({ ok: true });
     expect(initial.revision).toBe("1");
     expect(initial.focusedNodeId).toBe("2");
     expect(initialNode).toMatchObject({

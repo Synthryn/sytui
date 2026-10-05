@@ -20,7 +20,7 @@ import {
 import { createAccessibilitySnapshot, type AccessibilityProjectionInput } from "./accessibility.ts";
 
 const UINT64_MAX = 18_446_744_073_709_551_615n;
-const ACCESSIBILITY_CONTRACT_REVISION = "0.4" as const;
+const ACCESSIBILITY_CONTRACT_REVISION = "0.5" as const;
 const LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS = ["0.2", "0.3"] as const;
 
 type LegacyAccessibilityContractRevision = (typeof LEGACY_ACCESSIBILITY_CONTRACT_REVISIONS)[number];
