@@ -626,6 +626,9 @@ function assertToken(token) {
   if (typeof token !== "string" || token.length === 0) {
     throw new Error("GitHub Packages authenticated token is required");
   }
+  if (/[\r\n]/u.test(token)) {
+    throw new Error("GitHub Packages authenticated token must not contain line breaks");
+  }
   return token;
 }
 
@@ -637,6 +640,7 @@ function apiEndpoint(apiBase, path) {
 }
 
 function requestGitHubApi({ url, token }) {
+  const authorization = `Authorization: Bearer ${assertToken(token)}\n`;
   const result = spawnSync(
     "curl",
     [
@@ -646,7 +650,7 @@ function requestGitHubApi({ url, token }) {
       "--max-time",
       "30",
       "--header",
-      `Authorization: Bearer ${assertToken(token)}`,
+      "@-",
       "--header",
       `Accept: ${GITHUB_API_ACCEPT}`,
       "--write-out",
@@ -656,7 +660,8 @@ function requestGitHubApi({ url, token }) {
     {
       cwd: ROOT,
       encoding: "utf8",
-      stdio: ["ignore", "pipe", "pipe"],
+      input: authorization,
+      stdio: ["pipe", "pipe", "pipe"],
       windowsHide: true,
       shell: false,
     },

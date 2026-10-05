@@ -1,6 +1,15 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import {
+  chmodSync,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
+import { tmpdir } from "node:os";
+import { delimiter, join, resolve } from "node:path";
 import test from "node:test";
 import {
   assertExistingPackage,
@@ -290,6 +299,149 @@ void test("requires independently authenticated authoritative namespace inventor
     );
   }
 });
+
+void test(
+  "keeps GitHub API bearer credentials out of curl argv",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = mkdtempSync(join(tmpdir(), "sytui-github-api-credential-"));
+    const bin = join(fixture, "bin");
+    const capture = join(fixture, "curl-calls.jsonl");
+    const curl = join(bin, "curl");
+    const token = "dummy-github-api-token";
+    const originalPath = process.env.PATH;
+    const originalCapture = process.env.SYTUI_TEST_CURL_CAPTURE;
+    const originalFailure = process.env.SYTUI_TEST_CURL_FAILURE;
+    mkdirSync(bin);
+    writeFileSync(
+      curl,
+      `#!/usr/bin/env node
+import { appendFileSync } from "node:fs";
+let input = "";
+for await (const chunk of process.stdin) input += chunk;
+appendFileSync(
+  process.env.SYTUI_TEST_CURL_CAPTURE,
+  JSON.stringify({ args: process.argv.slice(2), input }) + "\\n",
+);
+if (process.env.SYTUI_TEST_CURL_FAILURE === "1") {
+  process.stderr.write("fixture curl failure");
+  process.exit(2);
+}
+const url = process.argv.at(-1);
+let body;
+if (url.endsWith("/users/Synthryn")) {
+  body = JSON.stringify({ type: "User" });
+} else if (url.endsWith("/user")) {
+  body = JSON.stringify({ login: "Synthryn" });
+} else if (url.includes("/packages?")) {
+  body = JSON.stringify([{ name: "@synthryn/sytui", repository: { full_name: "Synthryn/sytui" } }]);
+} else if (url.includes("/versions?")) {
+  body = JSON.stringify([{ name: "0.0.0", repository: { full_name: "Synthryn/sytui" } }]);
+} else {
+  body = "[]";
+}
+process.stdout.write(body + "\\n200");
+`,
+    );
+    chmodSync(curl, 0o755);
+
+    try {
+      process.env.PATH = `${bin}${delimiter}${originalPath ?? ""}`;
+      process.env.SYTUI_TEST_CURL_CAPTURE = capture;
+      delete process.env.SYTUI_TEST_CURL_FAILURE;
+
+      assert.throws(
+        () =>
+          authoritativePackageInventory({
+            repository: REPOSITORY,
+            token: `${token}\r\nX-Injected: true`,
+            apiBase: "https://api.github.invalid",
+          }),
+        /line break/u,
+      );
+      assert.equal(existsSync(capture), false);
+
+      const inventory = authoritativePackageInventory({
+        repository: REPOSITORY,
+        token,
+        apiBase: "https://api.github.invalid",
+      });
+      assert.equal(inventory.has("@synthryn/sytui"), true);
+      assert.deepEqual(
+        [
+          ...authoritativePackageVersions({
+            repository: REPOSITORY,
+            packageName: "@synthryn/sytui",
+            token,
+            apiBase: "https://api.github.invalid",
+          }),
+        ],
+        ["0.0.0"],
+      );
+
+      const calls = readFileSync(capture, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      assert.equal(calls.length, 6);
+      assert.deepEqual(
+        calls.map((call) => call.args.at(-1)),
+        [
+          "https://api.github.invalid/users/Synthryn",
+          "https://api.github.invalid/user",
+          "https://api.github.invalid/user/packages?package_type=npm&per_page=100&page=1",
+          "https://api.github.invalid/users/Synthryn",
+          "https://api.github.invalid/user",
+          "https://api.github.invalid/user/packages/npm/%40synthryn%2Fsytui/versions?per_page=100&page=1",
+        ],
+      );
+      for (const call of calls) {
+        assert.deepEqual(call.args, [
+          "--silent",
+          "--show-error",
+          "--location",
+          "--max-time",
+          "30",
+          "--header",
+          "@-",
+          "--header",
+          "Accept: application/vnd.github+json",
+          "--write-out",
+          "\n%{http_code}",
+          call.args.at(-1),
+        ]);
+        assert.equal(JSON.stringify(call.args).includes(token), false);
+        assert.equal(call.input, `Authorization: Bearer ${token}\n`);
+      }
+
+      process.env.SYTUI_TEST_CURL_FAILURE = "1";
+      assert.throws(
+        () =>
+          authoritativePackageInventory({
+            repository: REPOSITORY,
+            token,
+            apiBase: "https://api.github.invalid",
+          }),
+        (error) => {
+          assert.match(error.message, /fixture curl failure/u);
+          assert.equal(error.message.includes(token), false);
+          return true;
+        },
+      );
+      const failedCall = JSON.parse(readFileSync(capture, "utf8").trim().split("\n").at(-1));
+      assert.equal(JSON.stringify(failedCall.args).includes(token), false);
+      assert.equal(failedCall.input, `Authorization: Bearer ${token}\n`);
+    } finally {
+      if (originalPath === undefined) delete process.env.PATH;
+      else process.env.PATH = originalPath;
+      if (originalCapture === undefined) delete process.env.SYTUI_TEST_CURL_CAPTURE;
+      else process.env.SYTUI_TEST_CURL_CAPTURE = originalCapture;
+      if (originalFailure === undefined) delete process.env.SYTUI_TEST_CURL_FAILURE;
+      else process.env.SYTUI_TEST_CURL_FAILURE = originalFailure;
+      rmSync(fixture, { force: true, recursive: true });
+    }
+  },
+);
 
 void test("builds one exact scoped dry-run command per package in supplied order", () => {
   const packages = [...PUBLISHED_NAMES].toReversed().map((name) => ({
