@@ -47,6 +47,15 @@ function noPublication(): void {
 type Delivery = "semantic" | "records";
 type Input = "key" | "pointer";
 type Invalidation = "publish" | "cancel" | "route" | "close";
+type InteractionTestHost = ReturnType<typeof authorityFixture>["host"];
+
+const hostRevocationCases = [
+  {
+    invalidation: "generation",
+    revoke: (host: InteractionTestHost) => host.cancelPendingDispatches(),
+  },
+  { invalidation: "lifecycle", revoke: (host: InteractionTestHost) => host.close() },
+] as const;
 
 function authorityFixture(
   options: Partial<InputInteractionHostOptions> = {},
@@ -873,6 +882,83 @@ describe("native interaction execution authority", () => {
       expect(called).toEqual(["first-cancel"]);
       expect(result).toMatchObject([{ ok: false, error: { code: "interaction-target-invalid" } }]);
       expect(fixture.host.snapshot.focusedNodeId).toBe(1n);
+      fixture.bridge.close();
+      await fixture.host.close();
+    },
+  );
+
+  it.each(hostRevocationCases)(
+    "fences dispatch-owned native-focus cancellation after host $invalidation is revoked",
+    async ({ revoke }) => {
+      const commands: Parameters<NonNullable<InputInteractionHostOptions["onCommand"]>>[0][] = [];
+      const current = artifacts();
+      const fixture = authorityFixture(
+        {
+          onCommandAsync: undefined,
+          onCommand: (invocation) => {
+            commands.push(invocation);
+          },
+        },
+        {
+          ...current,
+          bindings: [
+            ...current.bindings,
+            {
+              id: "drag",
+              title: "drag",
+              source: "focused-component",
+              targetId: 1n,
+              pointerRoutes: [{ gesture: "drag", button: "primary" }],
+            },
+          ],
+        },
+      );
+      expect(
+        (
+          await fixture.host.dispatchAsync({
+            type: "mouse",
+            action: "press",
+            button: "primary",
+            column: 3,
+            row: 2,
+            delta: 0,
+            modifiers: [],
+            pointerId: 1,
+            routeGeneration: "native-1",
+          })
+        ).ok,
+      ).toBe(true);
+      let hostRevocation: Promise<void> | undefined;
+      const called: string[] = [];
+      expect(
+        fixture.dispatcher.addListener(
+          1n,
+          "target",
+          cancellationListener(called, "first-cancel", () => {
+            hostRevocation = revoke(fixture.host);
+          }),
+        ).ok,
+      ).toBe(true);
+      expect(
+        fixture.dispatcher.addListener(
+          1n,
+          "target",
+          cancellationListener(called, "stale-second-cancel"),
+        ).ok,
+      ).toBe(true);
+      const result = await cancellationInput(fixture, "native-focus");
+      await hostRevocation;
+      expect({
+        called,
+        commands,
+        focusedNodeId: fixture.host.snapshot.focusedNodeId,
+        result,
+      }).toMatchObject({
+        called: ["first-cancel"],
+        commands: [],
+        focusedNodeId: 1n,
+        result: [{ ok: false }],
+      });
       fixture.bridge.close();
       await fixture.host.close();
     },
