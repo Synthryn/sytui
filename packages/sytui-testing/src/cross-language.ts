@@ -12,7 +12,7 @@ import {
 } from "@sytui/spec";
 
 import { scenarioFailure, scenarioSuccess } from "./errors.ts";
-import type { ScenarioRunnerResult } from "./types.ts";
+import type { ScenarioRunnerErrorCode, ScenarioRunnerResult } from "./types.ts";
 import {
   canonicalOutput,
   canonicalExpected,
@@ -27,6 +27,20 @@ export const CROSS_LANGUAGE_CORPUS_REVISION = "0.3" as const;
 /** Maximum number of frontends and fixtures accepted by one bounded run. */
 export const MAX_CROSS_LANGUAGE_ADAPTERS = 16;
 export const MAX_CROSS_LANGUAGE_FIXTURES = 256;
+
+const SCENARIO_RUNNER_ERROR_CODES: readonly ScenarioRunnerErrorCode[] = [
+  "SYTUI_SCENARIO_INVALID",
+  "SYTUI_SCENARIO_ORDER_INVALID",
+  "SYTUI_SCENARIO_UNAVAILABLE",
+  "SYTUI_SCENARIO_UNSUPPORTED",
+  "SYTUI_SCENARIO_MINIMIZATION_BUDGET",
+  "SYTUI_DIAGNOSTIC_INVALID",
+  "SYTUI_INSPECTOR_MALFORMED",
+  "SYTUI_INSPECTOR_BACKPRESSURE",
+  "SYTUI_INSPECTOR_DISCONNECTED",
+  "SYTUI_INSPECTOR_FAILURE",
+  "SYTUI_GOLDEN_AUTHORIZATION_REQUIRED",
+];
 
 export type CrossLanguageName = "rust" | "node" | "python" | "go";
 
@@ -358,57 +372,70 @@ function collectAdapterOutputs(
       );
       continue;
     }
-    const outputResult = isScenarioResult(raw) ? raw : scenarioSuccess(raw);
-    if (!outputResult.ok) {
+    try {
+      const outputResult = isScenarioResult(raw) ? raw : scenarioSuccess(raw);
+      if (!outputResult.ok) {
+        const code: unknown = outputResult.error.code;
+        adapterResults.push(
+          Object.freeze({
+            adapterId: adapter.adapterId,
+            language: adapter.language,
+            status: "failed",
+            hashes: emptyHashes(),
+            reason: isScenarioRunnerErrorCode(code) ? code : "adapter returned a failed result",
+          }),
+        );
+        continue;
+      }
+      const canonical = canonicalOutput(outputResult.value);
+      if (!canonical.ok) {
+        adapterResults.push(
+          Object.freeze({
+            adapterId: adapter.adapterId,
+            language: adapter.language,
+            status: "failed",
+            hashes: emptyHashes(),
+            reason: canonical.error.code,
+          }),
+        );
+        continue;
+      }
+      const undeclared = canonical.value.unsupportedFields.find(
+        (field) => !adapter.unsupportedFields.includes(field),
+      );
+      if (undeclared !== undefined) {
+        adapterResults.push(
+          Object.freeze({
+            adapterId: adapter.adapterId,
+            language: adapter.language,
+            status: "failed",
+            hashes: emptyHashes(),
+            reason: `adapter omitted undeclared artifact ${undeclared}`,
+          }),
+        );
+        continue;
+      }
+      outputs.set(adapter.adapterId, canonical.value);
+      adapterResults.push(
+        Object.freeze({
+          adapterId: adapter.adapterId,
+          language: adapter.language,
+          status: "passed",
+          hashes: canonical.value.hashes,
+          reason: null,
+        }),
+      );
+    } catch (cause: unknown) {
       adapterResults.push(
         Object.freeze({
           adapterId: adapter.adapterId,
           language: adapter.language,
           status: "failed",
           hashes: emptyHashes(),
-          reason: outputResult.error.code,
+          reason: redactedFailure(cause),
         }),
       );
-      continue;
     }
-    const canonical = canonicalOutput(outputResult.value);
-    if (!canonical.ok) {
-      adapterResults.push(
-        Object.freeze({
-          adapterId: adapter.adapterId,
-          language: adapter.language,
-          status: "failed",
-          hashes: emptyHashes(),
-          reason: canonical.error.code,
-        }),
-      );
-      continue;
-    }
-    const undeclared = canonical.value.unsupportedFields.find(
-      (field) => !adapter.unsupportedFields.includes(field),
-    );
-    if (undeclared !== undefined) {
-      adapterResults.push(
-        Object.freeze({
-          adapterId: adapter.adapterId,
-          language: adapter.language,
-          status: "failed",
-          hashes: emptyHashes(),
-          reason: `adapter omitted undeclared artifact ${undeclared}`,
-        }),
-      );
-      continue;
-    }
-    outputs.set(adapter.adapterId, canonical.value);
-    adapterResults.push(
-      Object.freeze({
-        adapterId: adapter.adapterId,
-        language: adapter.language,
-        status: "passed",
-        hashes: canonical.value.hashes,
-        reason: null,
-      }),
-    );
   }
   return { outputs, adapterResults: Object.freeze(adapterResults) };
 }
@@ -467,7 +494,29 @@ function malformedCorpus(message: string): ScenarioRunnerResult<never> {
 }
 
 function redactedFailure(cause: unknown): string {
-  return cause instanceof Error ? `${cause.name}:${cause.message.length}` : "unknown failure";
+  try {
+    if (!(cause instanceof Error)) return "unknown failure";
+    const name = cause.name;
+    const safeName =
+      name === "Error" ||
+      name === "EvalError" ||
+      name === "RangeError" ||
+      name === "ReferenceError" ||
+      name === "SyntaxError" ||
+      name === "TypeError" ||
+      name === "URIError" ||
+      name === "AggregateError"
+        ? name
+        : "Error";
+    const message: unknown = cause.message;
+    return `${safeName}:${typeof message === "string" ? message.length : 0}`;
+  } catch {
+    return "unknown failure";
+  }
+}
+
+function isScenarioRunnerErrorCode(value: unknown): value is ScenarioRunnerErrorCode {
+  return typeof value === "string" && SCENARIO_RUNNER_ERROR_CODES.some((code) => code === value);
 }
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
