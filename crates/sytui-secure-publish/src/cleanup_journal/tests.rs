@@ -482,6 +482,21 @@ fn publication_failures_fail_closed_and_reopen_without_generation_gaps() {
         assert_eq!(reopened.journal.generation, generation, "failure at {point:?}");
         assert_eq!(reopened.journal.reserved.len(), reserved, "failure at {point:?}");
         assert!(reopened.journal.live.is_empty(), "failure at {point:?}");
+        if matches!(
+            point,
+            JournalIoFailurePoint::Write
+                | JournalIoFailurePoint::FileSync
+                | JournalIoFailurePoint::Rename
+        ) {
+            let residue = fs::read_dir(&case.root)
+                .expect("list failed-publication residue")
+                .filter_map(Result::ok)
+                .filter(|entry| {
+                    entry.file_name().to_string_lossy().starts_with(JOURNAL_TEMP_PREFIX)
+                })
+                .count();
+            assert_eq!(residue, 1, "failure at {point:?} must preserve its temp");
+        }
     }
 }
 
@@ -510,10 +525,19 @@ fn failed_commit_is_not_loaded_as_live_and_reconciles_after_reopen() {
     assert_eq!(reopened.journal.reserved.len(), 1);
     assert!(reopened.journal.live.is_empty());
     assert_eq!(reopened.reconcile().outcome, CleanupJournalOutcome::Retained);
-    assert!(reopened.journal.reserved.is_empty());
-    assert_eq!(reopened.journal.live.len(), 1);
-    assert_eq!(reopened.journal.live[0].device, identity.dev());
-    assert_eq!(reopened.journal.live[0].inode, identity.ino());
+    assert_eq!(reopened.journal.reserved.len(), 1);
+    assert!(reopened.journal.live.is_empty());
+    assert_eq!(
+        fs::read_dir(&case.root)
+            .expect("list preserved publication residue")
+            .filter_map(Result::ok)
+            .filter(|entry| {
+                entry.file_name().to_string_lossy().starts_with(JOURNAL_TEMP_PREFIX)
+            })
+            .count(),
+        1,
+        "manual recovery is required before reconciliation can continue"
+    );
 }
 
 fn assert_reopen_sync_fails(case: &Case) {
@@ -1106,7 +1130,7 @@ fn lock_and_journal_files_have_fixed_private_modes() {
 }
 
 #[test]
-fn recovers_bounded_bootstrap_temps_only_after_lock_acquisition() {
+fn preserves_bounded_bootstrap_temps_after_lock_acquisition() {
     let case = Case::new("bootstrap-temp");
     let temporary = case.root.join(format!("{LOCK_TEMP_PREFIX}999-1"));
     fs::write(&temporary, b"interrupted bootstrap").expect("write bootstrap temp");
@@ -1114,8 +1138,118 @@ fn recovers_bounded_bootstrap_temps_only_after_lock_acquisition() {
         .expect("set bootstrap temp mode");
     let mut transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
     assert!(temporary.exists(), "begin must not mutate residue before reconcile");
-    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Disposed);
-    assert!(!temporary.exists());
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(
+        fs::read(&temporary).expect("read preserved bootstrap temp"),
+        b"interrupted bootstrap"
+    );
+}
+
+#[test]
+fn publication_rename_stays_bound_to_retained_root_after_path_rebind() {
+    let case = Case::new("root-rebind-rename");
+    let root = case.root.join("active");
+    fs::create_dir(&root).expect("create journal root");
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("secure journal root");
+    let moved = case.root.join("moved");
+    let foreign = case.root.join("foreign");
+    fs::create_dir(&foreign).expect("create replacement target");
+    fs::set_permissions(&foreign, fs::Permissions::from_mode(0o700))
+        .expect("secure replacement target");
+    let foreign_slot = foreign.join(journal_slot_name(0));
+    let foreign_lock = foreign.join(LOCK_FILE);
+    fs::write(&foreign_slot, b"foreign slot").expect("create colliding slot");
+    fs::write(&foreign_lock, b"foreign lock").expect("create colliding lock");
+
+    let mut transaction = begin_cleanup_journal(&root).expect("open journal transaction");
+    let hook_root = root;
+    let hook_moved = moved.clone();
+    let hook_foreign = foreign;
+    journal_io_hook_at(JournalIoFailurePoint::Rename, move || {
+        fs::rename(&hook_root, &hook_moved).expect("move retained journal root");
+        symlink(&hook_foreign, &hook_root).expect("rebind journal root as symlink");
+    });
+
+    assert_eq!(
+        transaction.reserve(CleanupStageKind::Remove).outcome,
+        CleanupJournalOutcome::Unknown
+    );
+    assert!(transaction.invalidated);
+    assert_eq!(fs::read(&foreign_slot).expect("read colliding slot"), b"foreign slot");
+    assert_eq!(fs::read(&foreign_lock).expect("read colliding lock"), b"foreign lock");
+    assert_ne!(
+        fs::read(moved.join(journal_slot_name(0))).expect("read retained-root publication"),
+        b"foreign slot",
+        "publication remains bound to the descriptor-retained root"
+    );
+}
+
+#[test]
+fn temporary_cleanup_stays_bound_to_retained_root_after_path_rebind() {
+    let case = Case::new("root-rebind-cleanup");
+    let root = case.root.join("active");
+    fs::create_dir(&root).expect("create journal root");
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("secure journal root");
+    let moved = case.root.join("moved");
+    let foreign = case.root.join("foreign");
+    fs::create_dir(&foreign).expect("create replacement target");
+    fs::set_permissions(&foreign, fs::Permissions::from_mode(0o700))
+        .expect("secure replacement target");
+    let journal_temp_name = format!("{JOURNAL_TEMP_PREFIX}999-1");
+    let lock_temp_name = format!("{LOCK_TEMP_PREFIX}999-1");
+    let retained_temp = root.join(&journal_temp_name);
+    let foreign_journal_temp = foreign.join(&journal_temp_name);
+    let foreign_lock_temp = foreign.join(&lock_temp_name);
+    fs::write(&retained_temp, b"retained journal temp").expect("create retained temp");
+    fs::write(&foreign_journal_temp, b"foreign journal temp").expect("create colliding temp");
+    fs::write(&foreign_lock_temp, b"foreign lock temp").expect("create colliding lock temp");
+
+    let mut transaction = begin_cleanup_journal(&root).expect("open journal transaction");
+    let hook_root = root;
+    let hook_moved = moved.clone();
+    let hook_foreign = foreign;
+    journal_io_hook_at(JournalIoFailurePoint::CleanupScan, move || {
+        fs::rename(&hook_root, &hook_moved).expect("move retained journal root");
+        symlink(&hook_foreign, &hook_root).expect("rebind journal root as symlink");
+    });
+
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Unknown);
+    assert_eq!(
+        fs::read(moved.join(&journal_temp_name)).expect("read retained temp"),
+        b"retained journal temp"
+    );
+    assert_eq!(
+        fs::read(&foreign_journal_temp).expect("read colliding journal temp"),
+        b"foreign journal temp"
+    );
+    assert_eq!(
+        fs::read(&foreign_lock_temp).expect("read colliding lock temp"),
+        b"foreign lock temp"
+    );
+}
+
+#[test]
+fn temporary_replacement_after_metadata_check_is_preserved() {
+    let case = Case::new("temporary-replacement");
+    let root = case.root.join("active");
+    fs::create_dir(&root).expect("create journal root");
+    fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("secure journal root");
+    let temporary = root.join(format!("{JOURNAL_TEMP_PREFIX}999-1"));
+    let original = root.join("saved-original-temp");
+    fs::write(&temporary, b"original temp").expect("create journal temp");
+    fs::set_permissions(&temporary, fs::Permissions::from_mode(0o600))
+        .expect("secure journal temp");
+    let mut transaction = begin_cleanup_journal(&root).expect("open journal transaction");
+    let hook_temporary = temporary.clone();
+    let hook_original = original.clone();
+    journal_io_hook_at(JournalIoFailurePoint::TemporaryCleanupAfterCheck, move || {
+        fs::rename(&hook_temporary, &hook_original).expect("retain original temp");
+        fs::write(&hook_temporary, b"replacement temp").expect("replace journal temp");
+    });
+
+    assert_eq!(transaction.reconcile().outcome, CleanupJournalOutcome::Retained);
+    assert_eq!(fs::read(&original).expect("read original temp"), b"original temp");
+    assert_eq!(fs::read(&temporary).expect("read replacement temp"), b"replacement temp");
 }
 
 #[test]

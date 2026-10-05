@@ -109,8 +109,12 @@ function requirePrivateRuntimeCleanupProgress(
   const code = `SYTUI_PRIVATE_RUNTIME_CLEANUP_${outcome.toUpperCase()}`;
   if (outcome === "unsupported")
     throw new Error(`${code}: private runtime cleanup requires macOS or Linux`);
-  if (outcome === "busy" || outcome === "budget" || outcome === "retained")
+  if (outcome === "busy" || outcome === "budget")
     throw new Error(`${code}: cleanup is incomplete; retry after the active transaction exits`);
+  if (outcome === "retained")
+    throw new Error(
+      `${code}: cleanup remains incomplete; retry cannot clear persistent residue; stop SyTUI processes, inspect the exact attested root, and remove only confirmed residue`,
+    );
   throw new Error(
     `${code}: cleanup authority is uncertain; stop SyTUI processes, inspect the exact attested root, and remove only confirmed residue`,
   );
