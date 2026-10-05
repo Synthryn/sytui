@@ -140,18 +140,8 @@ describe("scene accessibility projection", () => {
     expect(node.actions).toEqual([]);
   });
 
-  it("publishes activation for an enabled keyboard-only binding", () => {
-    const snapshot = requireSnapshot(
-      createAccessibilitySnapshot(projection(1n, 2n, { actions: ["activate"] })),
-    );
-
-    expect(accessibilityNode(snapshot, 2n).actions).toContain("activate");
-  });
-
-  it("publishes activation for an enabled pointer-only binding", () => {
-    const snapshot = requireSnapshot(
-      createAccessibilitySnapshot(projection(1n, 2n, { actions: ["activate"] })),
-    );
+  it("publishes a declared activation action", () => {
+    const snapshot = requireSnapshot(createAccessibilitySnapshot(projection(1n, 2n)));
 
     expect(accessibilityNode(snapshot, 2n).actions).toContain("activate");
   });
