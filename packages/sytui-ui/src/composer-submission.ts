@@ -29,6 +29,8 @@ export function controlsSurface(options: {
   readonly submitCommandId: string;
   readonly submitLabel: string;
   readonly partStyle: UIPartStyle | undefined;
+  readonly submitPartStyle: UIPartStyle | undefined;
+  readonly cancelPartStyle: UIPartStyle | undefined;
 }): UIElement {
   const submitLabel = boundedText(options.submitLabel, MAX_COMPOSER_LABEL_LENGTH, "send");
   const cancelLabel = boundedText(
@@ -48,6 +50,9 @@ export function controlsSurface(options: {
       ["Enter", " "],
     ),
     style: controlStyle(fraction(2)),
+    ...(options.submitPartStyle === undefined
+      ? {}
+      : { partStyles: { root: options.submitPartStyle } }),
     children: Text({ text: submitLabel }),
   });
   const controls: UIElement[] = [submit];
@@ -63,6 +68,9 @@ export function controlsSurface(options: {
         ["Escape"],
       ),
       style: controlStyle(fraction(1)),
+      ...(options.cancelPartStyle === undefined
+        ? {}
+        : { partStyles: { root: options.cancelPartStyle } }),
       children: Text({ text: cancelLabel }),
     });
     controls.push(cancel);

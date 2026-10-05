@@ -111,7 +111,9 @@ export const Composer: CatalogueComponent<ComposerProps> = (props: ComposerProps
     showCancel: showCancel && state.isLoading,
     submitCommandId,
     submitLabel,
+    submitPartStyle: surfaces.submit,
     partStyle: surfaces.actions,
+    cancelPartStyle: surfaces.cancel,
   });
   const content = composerContent({
     children,

@@ -143,6 +143,8 @@ interface ComposerSurfaceStyles {
   readonly rootStyle: UIStyle | undefined;
   readonly editor: UIPartStyle | undefined;
   readonly actions: UIPartStyle | undefined;
+  readonly submit: UIPartStyle | undefined;
+  readonly cancel: UIPartStyle | undefined;
   readonly status: UIPartStyle | undefined;
   readonly tools: UIPartStyle | undefined;
   readonly tool: UIPartStyle | undefined;
@@ -168,11 +170,46 @@ export function composerSurfaceStyles(
     rootStyle,
     editor: mergeSurfacePartStyle(inherited, partStyles?.editor),
     actions: mergeSurfacePartStyle(inherited, partStyles?.actions),
+    submit: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.submit)),
+    cancel: controlVisualPartStyle(mergeSurfacePartStyle(inherited, partStyles?.cancel)),
     status: mergeSurfacePartStyle(inherited, partStyles?.status),
     tools: mergeSurfacePartStyle(inherited, partStyles?.tools),
     tool: mergeSurfacePartStyle(inherited, partStyles?.tool),
     attachments: mergeSurfacePartStyle(inherited, partStyles?.attachments),
   };
+}
+
+function controlVisualPartStyle(part: UIPartStyle | undefined): UIPartStyle | undefined {
+  if (part === undefined) return undefined;
+  const className = controlVisualClassName(part.className);
+  const style = surfaceVisualStyle(part.style);
+  if (className === undefined && style === undefined) return undefined;
+  return {
+    ...(className === undefined ? {} : { className }),
+    ...(style === undefined ? {} : { style }),
+  };
+}
+
+function controlVisualClassName(
+  className: UICommonProps["className"] | undefined,
+): UICommonProps["className"] | undefined {
+  const visual = surfaceVisualClassName(className);
+  if (typeof visual !== "string") return visual;
+  const safe = visual
+    .split(/\s+/u)
+    .filter((token) => !isControlPolicyClassName(token))
+    .join(" ");
+  return safe.length === 0 ? undefined : mergeUIClassName(safe, undefined);
+}
+
+function isControlPolicyClassName(token: string): boolean {
+  const name = token.slice(token.lastIndexOf(":") + 1).replace(/^!/u, "");
+  return (
+    name === "disabled" ||
+    name === "focusable" ||
+    /^pointer-events-(?:auto|none)$/u.test(name) ||
+    token.includes("pointer-events")
+  );
 }
 
 function surfacePartStyle(
