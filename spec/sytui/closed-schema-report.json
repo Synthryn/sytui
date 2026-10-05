@@ -1,63 +1,63 @@
 {
-  "reportRevision": "0.11",
-  "contractRevision": "sytui.core:0.11",
+  "reportRevision": "0.12",
+  "contractRevision": "sytui.core:0.12",
   "schemaDialect": "https://json-schema.org/draft/2020-12/schema",
   "canonicalization": "RFC8785",
   "closure": "additionalProperties-false-on-every-object-schema",
-  "manifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
+  "manifestDigest": "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
   "identityDecision": {
     "kind": "new-minor-revision",
-    "from": "sytui.core:0.10",
-    "to": "sytui.core:0.11",
-    "previousManifestDigest": "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
-    "reason": "Kitty keyboard modifier fields extend the immutable 0.10 event contract"
+    "from": "sytui.core:0.11",
+    "to": "sytui.core:0.12",
+    "previousManifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
+    "reason": "Bound canonical decimal Uint64 values to the unsigned 64-bit range"
   },
   "documents": [
     {
       "contractId": "CellFrame",
-      "revision": "0.2",
+      "revision": "0.3",
       "path": "schemas/cell-frame.schema.json",
-      "canonicalSha256": "0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2",
+      "canonicalSha256": "378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171",
       "closedObjectSchemas": 11,
       "entrypoints": ["CellFrame"]
     },
     {
       "contractId": "TerminalTransaction",
-      "revision": "0.2",
+      "revision": "0.3",
       "path": "schemas/terminal-transaction.schema.json",
-      "canonicalSha256": "ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae",
+      "canonicalSha256": "857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d",
       "closedObjectSchemas": 16,
       "entrypoints": ["CapabilitySnapshot", "ModeLease", "RouteEvidence", "TerminalTransaction"]
     },
     {
       "contractId": "accessibility",
-      "revision": "0.4",
+      "revision": "0.5",
       "path": "schemas/accessibility.schema.json",
-      "canonicalSha256": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
+      "canonicalSha256": "047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678",
       "closedObjectSchemas": 11,
       "entrypoints": ["AccessibilitySnapshot", "BridgeAction"]
     },
     {
       "contractId": "events",
-      "revision": "0.5",
+      "revision": "0.6",
       "path": "schemas/events.schema.json",
-      "canonicalSha256": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5",
+      "canonicalSha256": "ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4",
       "closedObjectSchemas": 12,
       "entrypoints": ["SemanticSnapshot"]
     },
     {
       "contractId": "scenarios",
-      "revision": "0.2",
+      "revision": "0.3",
       "path": "schemas/scenarios.schema.json",
-      "canonicalSha256": "70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f",
+      "canonicalSha256": "b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83",
       "closedObjectSchemas": 14,
       "entrypoints": ["Scenario"]
     },
     {
       "contractId": "sytui.core",
-      "revision": "0.11",
+      "revision": "0.12",
       "path": "schemas/sytui.core.schema.json",
-      "canonicalSha256": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
+      "canonicalSha256": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
       "closedObjectSchemas": 42,
       "entrypoints": [
         "CapabilityRequest",
@@ -74,12 +74,12 @@
     },
     {
       "contractId": "traces",
-      "revision": "0.2",
+      "revision": "0.3",
       "path": "schemas/traces.schema.json",
-      "canonicalSha256": "b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a",
+      "canonicalSha256": "e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643",
       "closedObjectSchemas": 7,
       "entrypoints": ["BenchmarkEnvironment", "BenchmarkResult", "TraceGap", "TraceRecord"]
     }
   ],
-  "catalogDigest": "3cd51e7c9b06dab4e1e348b037d6b76e867f60742f05f8087b85e10292b587b4"
+  "catalogDigest": "d35301fb0d56d3367c2748d2463578019466f6d1842c8e93c9805c3f9ecd77ac"
 }

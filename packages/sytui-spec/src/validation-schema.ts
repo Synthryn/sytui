@@ -1,4 +1,5 @@
 import { serializeCanonicalJson, type JsonValue } from "./json.ts";
+import { UINT64_CANONICAL_PATTERN } from "./schema-builders.ts";
 import type { JsonSchemaDocument, JsonSchemaNode } from "./schema-documents.ts";
 import {
   appendUnknownValidationPath,
@@ -14,6 +15,25 @@ import {
   rangeIssue,
   type ValidationIssue,
 } from "./validation-shared.ts";
+
+const canonicalUint64Pattern = new RegExp(UINT64_CANONICAL_PATTERN, "u");
+
+function uint64RangeIssue(name: string, value: JsonValue, path: string): ValidationIssue | null {
+  if (
+    name !== "Uint64" ||
+    typeof value !== "string" ||
+    !canonicalUint64Pattern.test(value) ||
+    BigInt(value) <= UINT64_MAX
+  ) {
+    return null;
+  }
+  return issue(
+    "SYTUI_ID_OUT_OF_RANGE",
+    path,
+    "an unsigned 64-bit decimal string",
+    "use a value from 0 through 18446744073709551615",
+  );
+}
 
 export function validateSchemaNode(
   schema: JsonSchemaNode,
@@ -52,16 +72,10 @@ export function validateSchemaNode(
         "restore the versioned schema artifact",
       );
     }
+    const outOfRangeIssue = uint64RangeIssue(name, value, path);
+    if (outOfRangeIssue !== null) return outOfRangeIssue;
     const referencedIssue = validateSchemaNode(referenced, value, documentValue, path, depth + 1);
     if (referencedIssue !== null) return referencedIssue;
-    if (name === "Uint64" && typeof value === "string" && BigInt(value) > UINT64_MAX) {
-      return issue(
-        "SYTUI_ID_OUT_OF_RANGE",
-        path,
-        "an unsigned 64-bit decimal string",
-        "use a value from 0 through 18446744073709551615",
-      );
-    }
     return null;
   }
   if (schema.oneOf !== undefined) {

@@ -38,6 +38,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
+    "ajv": "8.20.0",
     "oxfmt": "^0.59.0",
     "oxlint": "^1.73",
     "tsx": "^4",

@@ -1,8 +1,8 @@
 {
-  "fixtureRevision": "0.11",
-  "contractRevision": "sytui.core:0.11",
+  "fixtureRevision": "0.12",
+  "contractRevision": "sytui.core:0.12",
   "canonicalization": "RFC8785-after-closed-schema-validation",
-  "schemaCatalogDigest": "3cd51e7c9b06dab4e1e348b037d6b76e867f60742f05f8087b85e10292b587b4",
+  "schemaCatalogDigest": "d35301fb0d56d3367c2748d2463578019466f6d1842c8e93c9805c3f9ecd77ac",
   "cases": [
     {
       "id": "scene",
@@ -10,7 +10,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -313,8 +313,8 @@
           }
         ]
       },
-      "canonicalJson": "{\"baseRevision\":null,\"nodes\":[{\"bindings\":[],\"children\":[\"2\",\"3\"],\"id\":\"1\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"main\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"example application\",\"relationships\":[],\"role\":\"application\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[{\"actionId\":\"10\",\"commandId\":\"cache.toggle\",\"disabled\":false,\"keyboardRoutes\":[{\"keys\":[\"Enter\"]}],\"pointerRoutes\":[{\"button\":\"primary\",\"gesture\":\"activate\"}],\"title\":\"toggle Use cache\"}],\"children\":[],\"id\":\"2\",\"kind\":\"Text\",\"portalTarget\":null,\"props\":{\"kind\":\"text\",\"selectable\":false,\"text\":\"[x] Use cache\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Use cache\",\"relationships\":[\"4\"],\"role\":\"checkbox\",\"sensitive\":false,\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[\"4\"],\"id\":\"3\",\"kind\":\"Portal\",\"portalTarget\":\"2\",\"props\":{\"kind\":\"portal\"},\"semantics\":null,\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"4\",\"kind\":\"Overlay\",\"portalTarget\":null,\"props\":{\"kind\":\"overlay\",\"layer\":\"modal\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Example dialog\",\"relationships\":[],\"role\":\"dialog\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"5\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"overlay surface\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Overlay surface\",\"relationships\":[],\"role\":\"region\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}}],\"revision\":\"1\",\"roots\":[{\"nodeId\":\"1\",\"surfaceId\":\"1\"},{\"nodeId\":\"5\",\"surfaceId\":\"2\"}],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"sytui.core\",\"revision\":\"0.11\"},\"surfaces\":[{\"columns\":80,\"id\":\"1\",\"kind\":\"fullscreen\",\"ownership\":\"entire-viewport\",\"rows\":24},{\"columns\":40,\"id\":\"2\",\"kind\":\"virtual\",\"ownership\":\"owned-region\",\"rows\":10}]}",
-      "sha256": "d3fc564d0adcbce3bb8c6b74fb80a7c231e3e9423689a11e40c7da50760f372e"
+      "canonicalJson": "{\"baseRevision\":null,\"nodes\":[{\"bindings\":[],\"children\":[\"2\",\"3\"],\"id\":\"1\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"main\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"example application\",\"relationships\":[],\"role\":\"application\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[{\"actionId\":\"10\",\"commandId\":\"cache.toggle\",\"disabled\":false,\"keyboardRoutes\":[{\"keys\":[\"Enter\"]}],\"pointerRoutes\":[{\"button\":\"primary\",\"gesture\":\"activate\"}],\"title\":\"toggle Use cache\"}],\"children\":[],\"id\":\"2\",\"kind\":\"Text\",\"portalTarget\":null,\"props\":{\"kind\":\"text\",\"selectable\":false,\"text\":\"[x] Use cache\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Use cache\",\"relationships\":[\"4\"],\"role\":\"checkbox\",\"sensitive\":false,\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[\"4\"],\"id\":\"3\",\"kind\":\"Portal\",\"portalTarget\":\"2\",\"props\":{\"kind\":\"portal\"},\"semantics\":null,\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"4\",\"kind\":\"Overlay\",\"portalTarget\":null,\"props\":{\"kind\":\"overlay\",\"layer\":\"modal\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Example dialog\",\"relationships\":[],\"role\":\"dialog\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"5\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"overlay surface\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Overlay surface\",\"relationships\":[],\"role\":\"region\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}}],\"revision\":\"1\",\"roots\":[{\"nodeId\":\"1\",\"surfaceId\":\"1\"},{\"nodeId\":\"5\",\"surfaceId\":\"2\"}],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"sytui.core\",\"revision\":\"0.12\"},\"surfaces\":[{\"columns\":80,\"id\":\"1\",\"kind\":\"fullscreen\",\"ownership\":\"entire-viewport\",\"rows\":24},{\"columns\":40,\"id\":\"2\",\"kind\":\"virtual\",\"ownership\":\"owned-region\",\"rows\":10}]}",
+      "sha256": "63da8971cf39e447a0b2ad4e939076d96ee7c47228587504329a871a0395153b"
     },
     {
       "id": "scene-pointer-only",
@@ -322,7 +322,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -621,8 +621,8 @@
           }
         ]
       },
-      "canonicalJson": "{\"baseRevision\":null,\"nodes\":[{\"bindings\":[],\"children\":[\"2\",\"3\"],\"id\":\"1\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"main\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"example application\",\"relationships\":[],\"role\":\"application\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[{\"actionId\":\"10\",\"commandId\":\"cache.toggle\",\"disabled\":false,\"keyboardRoutes\":[],\"pointerRoutes\":[{\"button\":\"primary\",\"gesture\":\"activate\"}],\"title\":\"toggle Use cache\"}],\"children\":[],\"id\":\"2\",\"kind\":\"Text\",\"portalTarget\":null,\"props\":{\"kind\":\"text\",\"selectable\":false,\"text\":\"[x] Use cache\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Use cache\",\"relationships\":[\"4\"],\"role\":\"checkbox\",\"sensitive\":false,\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[\"4\"],\"id\":\"3\",\"kind\":\"Portal\",\"portalTarget\":\"2\",\"props\":{\"kind\":\"portal\"},\"semantics\":null,\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"4\",\"kind\":\"Overlay\",\"portalTarget\":null,\"props\":{\"kind\":\"overlay\",\"layer\":\"modal\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Example dialog\",\"relationships\":[],\"role\":\"dialog\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"5\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"overlay surface\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Overlay surface\",\"relationships\":[],\"role\":\"region\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}}],\"revision\":\"1\",\"roots\":[{\"nodeId\":\"1\",\"surfaceId\":\"1\"},{\"nodeId\":\"5\",\"surfaceId\":\"2\"}],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"sytui.core\",\"revision\":\"0.11\"},\"surfaces\":[{\"columns\":80,\"id\":\"1\",\"kind\":\"fullscreen\",\"ownership\":\"entire-viewport\",\"rows\":24},{\"columns\":40,\"id\":\"2\",\"kind\":\"virtual\",\"ownership\":\"owned-region\",\"rows\":10}]}",
-      "sha256": "9db322f444f50e7937515972de346eab219c5764f7a91a0d8702ad8353016b96"
+      "canonicalJson": "{\"baseRevision\":null,\"nodes\":[{\"bindings\":[],\"children\":[\"2\",\"3\"],\"id\":\"1\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"main\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"example application\",\"relationships\":[],\"role\":\"application\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[{\"actionId\":\"10\",\"commandId\":\"cache.toggle\",\"disabled\":false,\"keyboardRoutes\":[],\"pointerRoutes\":[{\"button\":\"primary\",\"gesture\":\"activate\"}],\"title\":\"toggle Use cache\"}],\"children\":[],\"id\":\"2\",\"kind\":\"Text\",\"portalTarget\":null,\"props\":{\"kind\":\"text\",\"selectable\":false,\"text\":\"[x] Use cache\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Use cache\",\"relationships\":[\"4\"],\"role\":\"checkbox\",\"sensitive\":false,\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[\"4\"],\"id\":\"3\",\"kind\":\"Portal\",\"portalTarget\":\"2\",\"props\":{\"kind\":\"portal\"},\"semantics\":null,\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"4\",\"kind\":\"Overlay\",\"portalTarget\":null,\"props\":{\"kind\":\"overlay\",\"layer\":\"modal\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Example dialog\",\"relationships\":[],\"role\":\"dialog\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"5\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"overlay surface\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Overlay surface\",\"relationships\":[],\"role\":\"region\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}}],\"revision\":\"1\",\"roots\":[{\"nodeId\":\"1\",\"surfaceId\":\"1\"},{\"nodeId\":\"5\",\"surfaceId\":\"2\"}],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"sytui.core\",\"revision\":\"0.12\"},\"surfaces\":[{\"columns\":80,\"id\":\"1\",\"kind\":\"fullscreen\",\"ownership\":\"entire-viewport\",\"rows\":24},{\"columns\":40,\"id\":\"2\",\"kind\":\"virtual\",\"ownership\":\"owned-region\",\"rows\":10}]}",
+      "sha256": "8ba921e2b656b8b7d2db5ecf09bad3a174bc85d3fed17d31bec86fdab2ae2a29"
     },
     {
       "id": "scene-keyboard-only",
@@ -630,7 +630,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -928,8 +928,8 @@
           }
         ]
       },
-      "canonicalJson": "{\"baseRevision\":null,\"nodes\":[{\"bindings\":[],\"children\":[\"2\",\"3\"],\"id\":\"1\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"main\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"example application\",\"relationships\":[],\"role\":\"application\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[{\"actionId\":\"10\",\"commandId\":\"cache.toggle\",\"disabled\":false,\"keyboardRoutes\":[{\"keys\":[\"Enter\"]}],\"pointerRoutes\":[],\"title\":\"toggle Use cache\"}],\"children\":[],\"id\":\"2\",\"kind\":\"Text\",\"portalTarget\":null,\"props\":{\"kind\":\"text\",\"selectable\":false,\"text\":\"[x] Use cache\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Use cache\",\"relationships\":[\"4\"],\"role\":\"checkbox\",\"sensitive\":false,\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[\"4\"],\"id\":\"3\",\"kind\":\"Portal\",\"portalTarget\":\"2\",\"props\":{\"kind\":\"portal\"},\"semantics\":null,\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"4\",\"kind\":\"Overlay\",\"portalTarget\":null,\"props\":{\"kind\":\"overlay\",\"layer\":\"modal\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Example dialog\",\"relationships\":[],\"role\":\"dialog\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"5\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"overlay surface\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Overlay surface\",\"relationships\":[],\"role\":\"region\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}}],\"revision\":\"1\",\"roots\":[{\"nodeId\":\"1\",\"surfaceId\":\"1\"},{\"nodeId\":\"5\",\"surfaceId\":\"2\"}],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"sytui.core\",\"revision\":\"0.11\"},\"surfaces\":[{\"columns\":80,\"id\":\"1\",\"kind\":\"fullscreen\",\"ownership\":\"entire-viewport\",\"rows\":24},{\"columns\":40,\"id\":\"2\",\"kind\":\"virtual\",\"ownership\":\"owned-region\",\"rows\":10}]}",
-      "sha256": "bb81bfddadcbd92000fbce6ae86d4f3edda80ba22d9fb7ce5a4fe8aef2557ee3"
+      "canonicalJson": "{\"baseRevision\":null,\"nodes\":[{\"bindings\":[],\"children\":[\"2\",\"3\"],\"id\":\"1\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"main\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"example application\",\"relationships\":[],\"role\":\"application\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[{\"actionId\":\"10\",\"commandId\":\"cache.toggle\",\"disabled\":false,\"keyboardRoutes\":[{\"keys\":[\"Enter\"]}],\"pointerRoutes\":[],\"title\":\"toggle Use cache\"}],\"children\":[],\"id\":\"2\",\"kind\":\"Text\",\"portalTarget\":null,\"props\":{\"kind\":\"text\",\"selectable\":false,\"text\":\"[x] Use cache\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Use cache\",\"relationships\":[\"4\"],\"role\":\"checkbox\",\"sensitive\":false,\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[\"4\"],\"id\":\"3\",\"kind\":\"Portal\",\"portalTarget\":\"2\",\"props\":{\"kind\":\"portal\"},\"semantics\":null,\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"4\",\"kind\":\"Overlay\",\"portalTarget\":null,\"props\":{\"kind\":\"overlay\",\"layer\":\"modal\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Example dialog\",\"relationships\":[],\"role\":\"dialog\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}},{\"bindings\":[],\"children\":[],\"id\":\"5\",\"kind\":\"View\",\"portalTarget\":null,\"props\":{\"kind\":\"view\",\"label\":\"overlay surface\"},\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Overlay surface\",\"relationships\":[],\"role\":\"region\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null},\"style\":{\"interaction\":{\"disabled\":false,\"focusable\":false,\"pointerEvents\":\"auto\"},\"layout\":{\"direction\":\"column\",\"gap\":0,\"height\":{\"kind\":\"auto\"},\"overflow\":\"visible\",\"overflowX\":\"visible\",\"overflowY\":\"visible\",\"padding\":0,\"scrollbarWidth\":0,\"width\":{\"kind\":\"auto\"}},\"paint\":{\"background\":\"canvas\",\"emphasis\":[],\"foreground\":\"text\"}}}],\"revision\":\"1\",\"roots\":[{\"nodeId\":\"1\",\"surfaceId\":\"1\"},{\"nodeId\":\"5\",\"surfaceId\":\"2\"}],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"sytui.core\",\"revision\":\"0.12\"},\"surfaces\":[{\"columns\":80,\"id\":\"1\",\"kind\":\"fullscreen\",\"ownership\":\"entire-viewport\",\"rows\":24},{\"columns\":40,\"id\":\"2\",\"kind\":\"virtual\",\"ownership\":\"owned-region\",\"rows\":10}]}",
+      "sha256": "6a4a69beafc5018d078e315cb29f4cc9ce85cf25d253f9e4ed7b4c788816e1bf"
     },
     {
       "id": "semantic",
@@ -937,7 +937,7 @@
       "value": {
         "spec": {
           "contractId": "events",
-          "revision": "0.5"
+          "revision": "0.6"
         },
         "sessionGeneration": "1",
         "revision": "1",
@@ -1001,8 +1001,8 @@
           }
         ]
       },
-      "canonicalJson": "{\"focusedNodeId\":\"1\",\"nodes\":[{\"actionIds\":[\"10\"],\"id\":\"1\",\"parentId\":null,\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Open\",\"relationships\":[],\"role\":\"button\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null}}],\"revision\":\"1\",\"selectedNodeIds\":[],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"events\",\"revision\":\"0.5\"},\"trace\":[{\"key\":\"Enter\",\"kind\":\"keyboard\",\"modifiers\":[\"super\",\"hyper\"],\"sequence\":\"1\",\"targetId\":\"1\"},{\"actionId\":\"10\",\"commandId\":\"dialog.open\",\"inputRoute\":\"keyboard\",\"kind\":\"action\",\"outcome\":\"completed\",\"sequence\":\"2\",\"targetId\":\"1\"},{\"column\":2,\"gesture\":\"activate\",\"kind\":\"pointer\",\"row\":1,\"sequence\":\"3\",\"targetId\":\"1\"},{\"actionId\":\"10\",\"commandId\":\"dialog.open\",\"inputRoute\":\"pointer\",\"kind\":\"action\",\"outcome\":\"completed\",\"sequence\":\"4\",\"targetId\":\"1\"}]}",
-      "sha256": "1fbe260de98c703daccf5b5ae6f5b526f434d79bbe6e708c4a2bb5d6234dd210"
+      "canonicalJson": "{\"focusedNodeId\":\"1\",\"nodes\":[{\"actionIds\":[\"10\"],\"id\":\"1\",\"parentId\":null,\"semantics\":{\"description\":null,\"live\":\"off\",\"name\":\"Open\",\"relationships\":[],\"role\":\"button\",\"sensitive\":false,\"state\":{\"checked\":null,\"disabled\":false,\"expanded\":null,\"selected\":false},\"value\":null}}],\"revision\":\"1\",\"selectedNodeIds\":[],\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"events\",\"revision\":\"0.6\"},\"trace\":[{\"key\":\"Enter\",\"kind\":\"keyboard\",\"modifiers\":[\"super\",\"hyper\"],\"sequence\":\"1\",\"targetId\":\"1\"},{\"actionId\":\"10\",\"commandId\":\"dialog.open\",\"inputRoute\":\"keyboard\",\"kind\":\"action\",\"outcome\":\"completed\",\"sequence\":\"2\",\"targetId\":\"1\"},{\"column\":2,\"gesture\":\"activate\",\"kind\":\"pointer\",\"row\":1,\"sequence\":\"3\",\"targetId\":\"1\"},{\"actionId\":\"10\",\"commandId\":\"dialog.open\",\"inputRoute\":\"pointer\",\"kind\":\"action\",\"outcome\":\"completed\",\"sequence\":\"4\",\"targetId\":\"1\"}]}",
+      "sha256": "261d615ab0e40f3cc02b094c777559b502da9b71c412b41402eda2d3694436e9"
     },
     {
       "id": "cell-frame",
@@ -1010,7 +1010,7 @@
       "value": {
         "spec": {
           "contractId": "CellFrame",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "frameId": "1",
         "sceneRevision": "1",
@@ -1083,8 +1083,8 @@
         ],
         "frameHash": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
       },
-      "canonicalJson": "{\"cells\":[{\"kind\":\"head\",\"spanId\":\"1\"},{\"headOffset\":1,\"kind\":\"continuation\",\"spanId\":\"1\"},{\"kind\":\"empty\",\"linkId\":null,\"styleId\":\"1\"},{\"kind\":\"head\",\"spanId\":\"2\"}],\"columns\":4,\"cursor\":{\"column\":3,\"row\":0,\"shape\":\"block\",\"visible\":true},\"frameHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"frameId\":\"1\",\"links\":[],\"rows\":1,\"sceneRevision\":\"1\",\"spans\":[{\"hitOwner\":\"2\",\"id\":\"1\",\"linkId\":null,\"row\":0,\"semanticOwner\":\"2\",\"sourceEnd\":1,\"sourceStart\":0,\"startColumn\":0,\"styleId\":\"1\",\"text\":\"界\",\"width\":2},{\"hitOwner\":\"2\",\"id\":\"2\",\"linkId\":null,\"row\":0,\"semanticOwner\":\"2\",\"sourceEnd\":2,\"sourceStart\":1,\"startColumn\":3,\"styleId\":\"1\",\"text\":\"!\",\"width\":1}],\"spec\":{\"contractId\":\"CellFrame\",\"revision\":\"0.2\"},\"styles\":[{\"attributes\":[],\"background\":\"canvas\",\"foreground\":\"text\",\"id\":\"1\"}],\"themeProfileHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"unicodeProfileHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
-      "sha256": "ad286dc25297c86e5afe9f785b4fb04653747389482290347c9eea15ed943718"
+      "canonicalJson": "{\"cells\":[{\"kind\":\"head\",\"spanId\":\"1\"},{\"headOffset\":1,\"kind\":\"continuation\",\"spanId\":\"1\"},{\"kind\":\"empty\",\"linkId\":null,\"styleId\":\"1\"},{\"kind\":\"head\",\"spanId\":\"2\"}],\"columns\":4,\"cursor\":{\"column\":3,\"row\":0,\"shape\":\"block\",\"visible\":true},\"frameHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"frameId\":\"1\",\"links\":[],\"rows\":1,\"sceneRevision\":\"1\",\"spans\":[{\"hitOwner\":\"2\",\"id\":\"1\",\"linkId\":null,\"row\":0,\"semanticOwner\":\"2\",\"sourceEnd\":1,\"sourceStart\":0,\"startColumn\":0,\"styleId\":\"1\",\"text\":\"界\",\"width\":2},{\"hitOwner\":\"2\",\"id\":\"2\",\"linkId\":null,\"row\":0,\"semanticOwner\":\"2\",\"sourceEnd\":2,\"sourceStart\":1,\"startColumn\":3,\"styleId\":\"1\",\"text\":\"!\",\"width\":1}],\"spec\":{\"contractId\":\"CellFrame\",\"revision\":\"0.3\"},\"styles\":[{\"attributes\":[],\"background\":\"canvas\",\"foreground\":\"text\",\"id\":\"1\"}],\"themeProfileHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"unicodeProfileHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\"}",
+      "sha256": "18d0f759dac9e383a6fb31e89b06ece3d06a9bfe5393d1b73cc6412b2240a267"
     },
     {
       "id": "terminal-transaction",
@@ -1092,7 +1092,7 @@
       "value": {
         "spec": {
           "contractId": "TerminalTransaction",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "transactionId": "1",
         "baselineFrameId": null,
@@ -1169,8 +1169,8 @@
         ],
         "outcome": "completed"
       },
-      "canonicalJson": "{\"acceptedByteOffset\":2,\"baselineFrameId\":null,\"capabilitySnapshot\":{\"evidence\":[{\"conflict\":false,\"feature\":\"mouse\",\"recognition\":\"confirmed\",\"routeGeneration\":\"1\",\"source\":\"route-observation\",\"state\":\"observed\"}],\"routeGeneration\":\"1\"},\"encodedBase64\":\"SGk=\",\"modeEpoch\":\"1\",\"modeLeases\":[{\"count\":1,\"mode\":\"raw\",\"priorState\":\"disabled\",\"state\":\"acquired\",\"targetState\":\"enabled\"}],\"operations\":[{\"column\":0,\"kind\":\"cursor\",\"row\":0},{\"kind\":\"text\",\"text\":\"Hi\"}],\"outcome\":\"completed\",\"recoveryState\":\"none\",\"resourceProfile\":{\"eventsPerSecond\":1000,\"executionMicros\":100000,\"hostCallMicros\":10000,\"memoryBytes\":67108864,\"messageBytes\":1048576,\"outputBytes\":1048576,\"pendingTasks\":32,\"persistentStateBytes\":0,\"profileId\":\"default\",\"restartsPerMinute\":3,\"revision\":\"0.1\",\"sceneDepth\":128,\"sceneNodes\":4096,\"stackBytes\":1048576,\"terminalOperations\":4096,\"writeBoundaries\":65536},\"routeEvidence\":{\"observedAt\":\"10\",\"routeGeneration\":\"1\",\"routeId\":\"direct-test-route\",\"topology\":[{\"configurationHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"terminal\",\"name\":\"memory-terminal\",\"version\":\"0.1\"}]},\"spec\":{\"contractId\":\"TerminalTransaction\",\"revision\":\"0.2\"},\"targetFrameId\":\"1\",\"transactionId\":\"1\",\"writeBoundaries\":[1,2],\"writerState\":\"writerAccepted\"}",
-      "sha256": "857abd257ddb1639d5bc799e16586ee80a8e71ee601e52f0ef00b6d62677e91a"
+      "canonicalJson": "{\"acceptedByteOffset\":2,\"baselineFrameId\":null,\"capabilitySnapshot\":{\"evidence\":[{\"conflict\":false,\"feature\":\"mouse\",\"recognition\":\"confirmed\",\"routeGeneration\":\"1\",\"source\":\"route-observation\",\"state\":\"observed\"}],\"routeGeneration\":\"1\"},\"encodedBase64\":\"SGk=\",\"modeEpoch\":\"1\",\"modeLeases\":[{\"count\":1,\"mode\":\"raw\",\"priorState\":\"disabled\",\"state\":\"acquired\",\"targetState\":\"enabled\"}],\"operations\":[{\"column\":0,\"kind\":\"cursor\",\"row\":0},{\"kind\":\"text\",\"text\":\"Hi\"}],\"outcome\":\"completed\",\"recoveryState\":\"none\",\"resourceProfile\":{\"eventsPerSecond\":1000,\"executionMicros\":100000,\"hostCallMicros\":10000,\"memoryBytes\":67108864,\"messageBytes\":1048576,\"outputBytes\":1048576,\"pendingTasks\":32,\"persistentStateBytes\":0,\"profileId\":\"default\",\"restartsPerMinute\":3,\"revision\":\"0.1\",\"sceneDepth\":128,\"sceneNodes\":4096,\"stackBytes\":1048576,\"terminalOperations\":4096,\"writeBoundaries\":65536},\"routeEvidence\":{\"observedAt\":\"10\",\"routeGeneration\":\"1\",\"routeId\":\"direct-test-route\",\"topology\":[{\"configurationHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"terminal\",\"name\":\"memory-terminal\",\"version\":\"0.1\"}]},\"spec\":{\"contractId\":\"TerminalTransaction\",\"revision\":\"0.3\"},\"targetFrameId\":\"1\",\"transactionId\":\"1\",\"writeBoundaries\":[1,2],\"writerState\":\"writerAccepted\"}",
+      "sha256": "39d765cde05655fbb99fb1b5346b31f4b045c3dcb997e099e0d387e07b127676"
     },
     {
       "id": "capabilities",
@@ -1253,7 +1253,7 @@
       "value": {
         "spec": {
           "contractId": "accessibility",
-          "revision": "0.4"
+          "revision": "0.5"
         },
         "sessionGeneration": "1",
         "revision": "1",
@@ -1295,8 +1295,8 @@
         "liveUpdates": [],
         "fullResync": true
       },
-      "canonicalJson": "{\"focusedNodeId\":\"1\",\"fullResync\":true,\"liveUpdates\":[],\"nodes\":[{\"actions\":[\"activate\",\"focus\"],\"bounds\":{\"column\":0,\"coordinateSpace\":\"surface-cells\",\"height\":1,\"row\":0,\"width\":4},\"description\":null,\"id\":\"1\",\"name\":\"Use cache\",\"parentId\":null,\"redacted\":false,\"relationships\":[],\"role\":\"checkbox\",\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"textRange\":null,\"value\":null}],\"revision\":\"1\",\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"accessibility\",\"revision\":\"0.4\"},\"textualProjection\":[{\"nodeId\":\"1\",\"order\":0,\"text\":\"Use cache, checkbox\"}]}",
-      "sha256": "1f21e2272dd097f161d86dc4025d636e3833085e8c50b4f719f2cd0366775146"
+      "canonicalJson": "{\"focusedNodeId\":\"1\",\"fullResync\":true,\"liveUpdates\":[],\"nodes\":[{\"actions\":[\"activate\",\"focus\"],\"bounds\":{\"column\":0,\"coordinateSpace\":\"surface-cells\",\"height\":1,\"row\":0,\"width\":4},\"description\":null,\"id\":\"1\",\"name\":\"Use cache\",\"parentId\":null,\"redacted\":false,\"relationships\":[],\"role\":\"checkbox\",\"state\":{\"checked\":true,\"disabled\":false,\"expanded\":null,\"selected\":false},\"textRange\":null,\"value\":null}],\"revision\":\"1\",\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"accessibility\",\"revision\":\"0.5\"},\"textualProjection\":[{\"nodeId\":\"1\",\"order\":0,\"text\":\"Use cache, checkbox\"}]}",
+      "sha256": "274205128cb3579e82d3d7e07f37f528288d7b8e8b32286e500993011721fa1b"
     },
     {
       "id": "bridge-action",
@@ -1304,7 +1304,7 @@
       "value": {
         "spec": {
           "contractId": "accessibility",
-          "revision": "0.4"
+          "revision": "0.5"
         },
         "sessionGeneration": "1",
         "revision": "1",
@@ -1312,8 +1312,8 @@
         "action": "activate",
         "value": null
       },
-      "canonicalJson": "{\"action\":\"activate\",\"nodeId\":\"1\",\"revision\":\"1\",\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"accessibility\",\"revision\":\"0.4\"},\"value\":null}",
-      "sha256": "f57aa4c963c7c85cb798fffbebcbe4371c3113712003d0fd3b806067eeccd92d"
+      "canonicalJson": "{\"action\":\"activate\",\"nodeId\":\"1\",\"revision\":\"1\",\"sessionGeneration\":\"1\",\"spec\":{\"contractId\":\"accessibility\",\"revision\":\"0.5\"},\"value\":null}",
+      "sha256": "a1853796f98b7f6c88624f70948951d836bd705422f9bbdee10b697a2e05f4bc"
     },
     {
       "id": "extension-manifest",
@@ -1324,7 +1324,7 @@
         "artifactVersion": "1.0.0",
         "artifactDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "contractId": "sytui.core",
-        "contractRevision": "0.11",
+        "contractRevision": "0.12",
         "semanticHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "contributionId": "example.extension",
         "displayName": "Example extension",
@@ -1363,8 +1363,8 @@
         },
         "provenanceDigest": null
       },
-      "canonicalJson": "{\"artifactDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"artifactVersion\":\"1.0.0\",\"capabilityRequests\":[{\"capability\":\"task.timer\",\"required\":false,\"scope\":\"instance\"}],\"contractId\":\"sytui.core\",\"contractRevision\":\"0.11\",\"contributionId\":\"example.extension\",\"displayName\":\"Example extension\",\"extensionClass\":\"component\",\"licenseExpression\":\"MIT\",\"manifestRevision\":\"0.1\",\"packageId\":\"@example/extension\",\"platforms\":[\"any\"],\"provenanceDigest\":null,\"publisher\":{\"name\":\"Example\",\"source\":\"https://example.invalid/source\"},\"resourceProfile\":{\"eventsPerSecond\":1000,\"executionMicros\":100000,\"hostCallMicros\":10000,\"memoryBytes\":67108864,\"messageBytes\":1048576,\"outputBytes\":1048576,\"pendingTasks\":32,\"persistentStateBytes\":0,\"profileId\":\"default\",\"restartsPerMinute\":3,\"revision\":\"0.1\",\"sceneDepth\":128,\"sceneNodes\":4096,\"stackBytes\":1048576,\"terminalOperations\":4096,\"writeBoundaries\":65536},\"semanticHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"stateSchemaRevision\":\"0\"}",
-      "sha256": "ceeaff7f26dce65157759cb974745bcd174d69bce71ce4cd1bc83eef837e6199"
+      "canonicalJson": "{\"artifactDigest\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"artifactVersion\":\"1.0.0\",\"capabilityRequests\":[{\"capability\":\"task.timer\",\"required\":false,\"scope\":\"instance\"}],\"contractId\":\"sytui.core\",\"contractRevision\":\"0.12\",\"contributionId\":\"example.extension\",\"displayName\":\"Example extension\",\"extensionClass\":\"component\",\"licenseExpression\":\"MIT\",\"manifestRevision\":\"0.1\",\"packageId\":\"@example/extension\",\"platforms\":[\"any\"],\"provenanceDigest\":null,\"publisher\":{\"name\":\"Example\",\"source\":\"https://example.invalid/source\"},\"resourceProfile\":{\"eventsPerSecond\":1000,\"executionMicros\":100000,\"hostCallMicros\":10000,\"memoryBytes\":67108864,\"messageBytes\":1048576,\"outputBytes\":1048576,\"pendingTasks\":32,\"persistentStateBytes\":0,\"profileId\":\"default\",\"restartsPerMinute\":3,\"revision\":\"0.1\",\"sceneDepth\":128,\"sceneNodes\":4096,\"stackBytes\":1048576,\"terminalOperations\":4096,\"writeBoundaries\":65536},\"semanticHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"stateSchemaRevision\":\"0\"}",
+      "sha256": "6624c95eeec93c61ed51dfb7257c0c0a5691ab09c729ecebf7cc9a8edaaaeb8e"
     },
     {
       "id": "capability-request",
@@ -1382,19 +1382,19 @@
       "schemaId": "ContractManifest",
       "value": {
         "contractId": "sytui.core",
-        "revision": "0.11",
+        "revision": "0.12",
         "hashAlgorithm": "sha256",
         "semanticHash": "66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9",
         "schemaHashes": {
-          "sytui.core": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
-          "events": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5",
-          "CellFrame": "0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2",
-          "TerminalTransaction": "ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae",
-          "accessibility": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
-          "scenarios": "70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f",
-          "traces": "b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a"
+          "sytui.core": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
+          "events": "ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4",
+          "CellFrame": "378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171",
+          "TerminalTransaction": "857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d",
+          "accessibility": "047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678",
+          "scenarios": "b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83",
+          "traces": "e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643"
         },
-        "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e",
+        "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e",
         "requiredFeatures": [
           {
             "featureId": "complete-scene-replacement",
@@ -1410,52 +1410,52 @@
         "revisions": [
           {
             "contractId": "sytui.core",
-            "revision": "0.11",
+            "revision": "0.12",
             "semanticHash": "66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9",
-            "schemaHash": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "events",
-            "revision": "0.5",
+            "revision": "0.6",
             "semanticHash": "dbf109ab8e2f172e1a6506026b7bd69d18e2f3535fdcef00db1ac9445d215eac",
-            "schemaHash": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "CellFrame",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "5521f70614c0d4da6eef2b01abcca03c32a4090adbeefa6726b106c9615755e0",
-            "schemaHash": "0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "TerminalTransaction",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "cb3dd8ac28ceed09af2335db3aaf829b674b0e82d62e17554c5d3bcb41d0a2d3",
-            "schemaHash": "ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "accessibility",
-            "revision": "0.4",
+            "revision": "0.5",
             "semanticHash": "b7e0f4be58eff6caded7bb3c5adf82232114ef2656cac64faf8558f32d7b79a4",
-            "schemaHash": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "scenarios",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "b718ca0cbb5278a92242918ab56e6870ebced64184760a6be317bce11a69f876",
-            "schemaHash": "70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "traces",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "7f756393c3997294db9eec5e63392bf29ed89306e84bc529fbe2c93c144f5226",
-            "schemaHash": "b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           }
         ],
         "compatibilityAxes": {
@@ -1466,28 +1466,28 @@
           "profile": "exact-profile-id",
           "capability": "observed-route-evidence"
         },
-        "manifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
+        "manifestDigest": "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
         "artifactDigests": {
-          "canonicalValues": "60b57cea37d3275fb60bc555703f45ad4e558f9825e25352e3823906e2533068",
-          "compatibilityMatrix": "1c2e36bd2f8029364585fd05a7a5dd3034d68064874b2df2753c60b4c60f8192",
-          "invalidFixtures": "409c8888542c22b217a5c0ced0367ab493300f5094fc4ce65b65834e3f74eac0"
+          "canonicalValues": "53648e049bd4fdffd4bff94e92d43f0bb5582b8f39802b812352c90aa286bd72",
+          "compatibilityMatrix": "d8b07d41e233cccdd9d5f2324db40d8ffe6c106baf997d330f8a71db6d92a35f",
+          "invalidFixtures": "36669f49c30fa45aa0445337f523b65a86aec62e88b1f8ca8bcb60f2ea52ed2a"
         }
       },
-      "canonicalJson": "{\"artifactDigests\":{\"canonicalValues\":\"60b57cea37d3275fb60bc555703f45ad4e558f9825e25352e3823906e2533068\",\"compatibilityMatrix\":\"1c2e36bd2f8029364585fd05a7a5dd3034d68064874b2df2753c60b4c60f8192\",\"invalidFixtures\":\"409c8888542c22b217a5c0ced0367ab493300f5094fc4ce65b65834e3f74eac0\"},\"compatibilityAxes\":{\"adapter\":\"exact-v0\",\"capability\":\"observed-route-evidence\",\"feature\":\"required-refuses-optional-degrades\",\"package\":\"exact-semver-independent\",\"profile\":\"exact-profile-id\",\"spec\":\"exact-v0\"},\"contractId\":\"sytui.core\",\"hashAlgorithm\":\"sha256\",\"manifestDigest\":\"465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287\",\"optionalFeatures\":[{\"featureId\":\"accessibility-bridge\",\"revision\":\"0.1\"}],\"requiredFeatures\":[{\"featureId\":\"complete-scene-replacement\",\"revision\":\"0.1\"}],\"revision\":\"0.11\",\"revisions\":[{\"contractId\":\"sytui.core\",\"revision\":\"0.11\",\"schemaHash\":\"4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f\",\"semanticHash\":\"66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"},{\"contractId\":\"events\",\"revision\":\"0.5\",\"schemaHash\":\"83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5\",\"semanticHash\":\"dbf109ab8e2f172e1a6506026b7bd69d18e2f3535fdcef00db1ac9445d215eac\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"},{\"contractId\":\"CellFrame\",\"revision\":\"0.2\",\"schemaHash\":\"0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2\",\"semanticHash\":\"5521f70614c0d4da6eef2b01abcca03c32a4090adbeefa6726b106c9615755e0\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"},{\"contractId\":\"TerminalTransaction\",\"revision\":\"0.2\",\"schemaHash\":\"ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae\",\"semanticHash\":\"cb3dd8ac28ceed09af2335db3aaf829b674b0e82d62e17554c5d3bcb41d0a2d3\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"},{\"contractId\":\"accessibility\",\"revision\":\"0.4\",\"schemaHash\":\"484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4\",\"semanticHash\":\"b7e0f4be58eff6caded7bb3c5adf82232114ef2656cac64faf8558f32d7b79a4\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"},{\"contractId\":\"scenarios\",\"revision\":\"0.2\",\"schemaHash\":\"70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f\",\"semanticHash\":\"b718ca0cbb5278a92242918ab56e6870ebced64184760a6be317bce11a69f876\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"},{\"contractId\":\"traces\",\"revision\":\"0.2\",\"schemaHash\":\"b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a\",\"semanticHash\":\"7f756393c3997294db9eec5e63392bf29ed89306e84bc529fbe2c93c144f5226\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"}],\"schemaHashes\":{\"CellFrame\":\"0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2\",\"TerminalTransaction\":\"ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae\",\"accessibility\":\"484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4\",\"events\":\"83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5\",\"scenarios\":\"70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f\",\"sytui.core\":\"4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f\",\"traces\":\"b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a\"},\"semanticHash\":\"66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"}",
-      "sha256": "c412b18c8e1c860b2789f1caee79af633ec50eb27e48d76ab9efbb76bb2318fe"
+      "canonicalJson": "{\"artifactDigests\":{\"canonicalValues\":\"53648e049bd4fdffd4bff94e92d43f0bb5582b8f39802b812352c90aa286bd72\",\"compatibilityMatrix\":\"d8b07d41e233cccdd9d5f2324db40d8ffe6c106baf997d330f8a71db6d92a35f\",\"invalidFixtures\":\"36669f49c30fa45aa0445337f523b65a86aec62e88b1f8ca8bcb60f2ea52ed2a\"},\"compatibilityAxes\":{\"adapter\":\"exact-v0\",\"capability\":\"observed-route-evidence\",\"feature\":\"required-refuses-optional-degrades\",\"package\":\"exact-semver-independent\",\"profile\":\"exact-profile-id\",\"spec\":\"exact-v0\"},\"contractId\":\"sytui.core\",\"hashAlgorithm\":\"sha256\",\"manifestDigest\":\"180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9\",\"optionalFeatures\":[{\"featureId\":\"accessibility-bridge\",\"revision\":\"0.1\"}],\"requiredFeatures\":[{\"featureId\":\"complete-scene-replacement\",\"revision\":\"0.1\"}],\"revision\":\"0.12\",\"revisions\":[{\"contractId\":\"sytui.core\",\"revision\":\"0.12\",\"schemaHash\":\"46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5\",\"semanticHash\":\"66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"},{\"contractId\":\"events\",\"revision\":\"0.6\",\"schemaHash\":\"ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4\",\"semanticHash\":\"dbf109ab8e2f172e1a6506026b7bd69d18e2f3535fdcef00db1ac9445d215eac\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"},{\"contractId\":\"CellFrame\",\"revision\":\"0.3\",\"schemaHash\":\"378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171\",\"semanticHash\":\"5521f70614c0d4da6eef2b01abcca03c32a4090adbeefa6726b106c9615755e0\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"},{\"contractId\":\"TerminalTransaction\",\"revision\":\"0.3\",\"schemaHash\":\"857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d\",\"semanticHash\":\"cb3dd8ac28ceed09af2335db3aaf829b674b0e82d62e17554c5d3bcb41d0a2d3\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"},{\"contractId\":\"accessibility\",\"revision\":\"0.5\",\"schemaHash\":\"047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678\",\"semanticHash\":\"b7e0f4be58eff6caded7bb3c5adf82232114ef2656cac64faf8558f32d7b79a4\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"},{\"contractId\":\"scenarios\",\"revision\":\"0.3\",\"schemaHash\":\"b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83\",\"semanticHash\":\"b718ca0cbb5278a92242918ab56e6870ebced64184760a6be317bce11a69f876\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"},{\"contractId\":\"traces\",\"revision\":\"0.3\",\"schemaHash\":\"e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643\",\"semanticHash\":\"7f756393c3997294db9eec5e63392bf29ed89306e84bc529fbe2c93c144f5226\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"}],\"schemaHashes\":{\"CellFrame\":\"378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171\",\"TerminalTransaction\":\"857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d\",\"accessibility\":\"047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678\",\"events\":\"ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4\",\"scenarios\":\"b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83\",\"sytui.core\":\"46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5\",\"traces\":\"e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643\"},\"semanticHash\":\"66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"}",
+      "sha256": "5eb61b422087ad9c1a6f3e89b0678fb2381e3d8dbeb344105dbd780105a38d17"
     },
     {
       "id": "contract-revision",
       "schemaId": "ContractRevisionRecord",
       "value": {
         "contractId": "sytui.core",
-        "revision": "0.11",
+        "revision": "0.12",
         "semanticHash": "66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9",
-        "schemaHash": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
-        "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+        "schemaHash": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
+        "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
       },
-      "canonicalJson": "{\"contractId\":\"sytui.core\",\"revision\":\"0.11\",\"schemaHash\":\"4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f\",\"semanticHash\":\"66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9\",\"vectorSetDigest\":\"a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e\"}",
-      "sha256": "3e0be95065e9ffe1ec055d0cc4028d56aa4bf86892a3d1041cd32bc96270f0b5"
+      "canonicalJson": "{\"contractId\":\"sytui.core\",\"revision\":\"0.12\",\"schemaHash\":\"46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5\",\"semanticHash\":\"66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9\",\"vectorSetDigest\":\"36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e\"}",
+      "sha256": "c0b6e156e8a4c6e9af1feb6f9ed6e09269b9d2a82d049c7bec0cce42ef19a400"
     },
     {
       "id": "feature-revision",
@@ -1525,7 +1525,7 @@
         "remedy": "retry the task after checking the extension state",
         "terminalOutcome": "failed",
         "contractId": "sytui.core",
-        "contractRevision": "0.11",
+        "contractRevision": "0.12",
         "instanceId": "1",
         "correlationId": "1",
         "generation": "1",
@@ -1539,8 +1539,8 @@
         },
         "redacted": true
       },
-      "canonicalJson": "{\"cause\":{\"kind\":\"error\",\"messageLength\":19,\"name\":\"Error\",\"redacted\":true},\"class\":\"host-failure\",\"code\":\"SYTUI_TASK_FAILED\",\"committedRevision\":\"1\",\"contractId\":\"sytui.core\",\"contractRevision\":\"0.11\",\"correlationId\":\"1\",\"generation\":\"1\",\"instanceId\":\"1\",\"operation\":\"task.run\",\"redacted\":true,\"remedy\":\"retry the task after checking the extension state\",\"retryability\":\"bounded\",\"severity\":\"error\",\"terminalOutcome\":\"failed\",\"traceId\":\"1\"}",
-      "sha256": "fbfe53d8091c4c7f4eca9c2a9ee6712faf2f746ee6b0add10bd45efae4110800"
+      "canonicalJson": "{\"cause\":{\"kind\":\"error\",\"messageLength\":19,\"name\":\"Error\",\"redacted\":true},\"class\":\"host-failure\",\"code\":\"SYTUI_TASK_FAILED\",\"committedRevision\":\"1\",\"contractId\":\"sytui.core\",\"contractRevision\":\"0.12\",\"correlationId\":\"1\",\"generation\":\"1\",\"instanceId\":\"1\",\"operation\":\"task.run\",\"redacted\":true,\"remedy\":\"retry the task after checking the extension state\",\"retryability\":\"bounded\",\"severity\":\"error\",\"terminalOutcome\":\"failed\",\"traceId\":\"1\"}",
+      "sha256": "ab5faa1747000cadf8dc8ff67aecbc0be3b0ce1c8c6afed68cb54fb5cab57415"
     },
     {
       "id": "task-outcome",
@@ -1557,7 +1557,7 @@
           "remedy": "retry the task after checking the extension state",
           "terminalOutcome": "failed",
           "contractId": "sytui.core",
-          "contractRevision": "0.11",
+          "contractRevision": "0.12",
           "instanceId": "1",
           "correlationId": "1",
           "generation": "1",
@@ -1572,8 +1572,8 @@
           "redacted": true
         }
       },
-      "canonicalJson": "{\"failure\":{\"cause\":{\"kind\":\"error\",\"messageLength\":19,\"name\":\"Error\",\"redacted\":true},\"class\":\"host-failure\",\"code\":\"SYTUI_TASK_FAILED\",\"committedRevision\":\"1\",\"contractId\":\"sytui.core\",\"contractRevision\":\"0.11\",\"correlationId\":\"1\",\"generation\":\"1\",\"instanceId\":\"1\",\"operation\":\"task.run\",\"redacted\":true,\"remedy\":\"retry the task after checking the extension state\",\"retryability\":\"bounded\",\"severity\":\"error\",\"terminalOutcome\":\"failed\",\"traceId\":\"1\"},\"kind\":\"failed\",\"taskId\":\"1\"}",
-      "sha256": "04d1f78cccedba77e2b5422b5bc88f02a28a289f36e52f04966e21580a328044"
+      "canonicalJson": "{\"failure\":{\"cause\":{\"kind\":\"error\",\"messageLength\":19,\"name\":\"Error\",\"redacted\":true},\"class\":\"host-failure\",\"code\":\"SYTUI_TASK_FAILED\",\"committedRevision\":\"1\",\"contractId\":\"sytui.core\",\"contractRevision\":\"0.12\",\"correlationId\":\"1\",\"generation\":\"1\",\"instanceId\":\"1\",\"operation\":\"task.run\",\"redacted\":true,\"remedy\":\"retry the task after checking the extension state\",\"retryability\":\"bounded\",\"severity\":\"error\",\"terminalOutcome\":\"failed\",\"traceId\":\"1\"},\"kind\":\"failed\",\"taskId\":\"1\"}",
+      "sha256": "09b779b676e1f3e82c93f7eeddab7ab4d78c8bd49cf1ebd39f31d1d044fcf82f"
     },
     {
       "id": "scenario",
@@ -1581,7 +1581,7 @@
       "value": {
         "spec": {
           "contractId": "scenarios",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "scenarioId": "keyboard-pointer-parity",
         "contractHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1644,8 +1644,8 @@
         ],
         "expectedOutcome": "closed"
       },
-      "canonicalJson": "{\"capabilitySnapshot\":{\"evidence\":[{\"conflict\":false,\"feature\":\"mouse\",\"recognition\":\"confirmed\",\"routeGeneration\":\"1\",\"source\":\"route-observation\",\"state\":\"observed\"}],\"routeGeneration\":\"1\"},\"contractHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"events\":[{\"commandId\":\"dialog.open\",\"inputId\":\"keyboard-activate\",\"kind\":\"input\",\"route\":\"keyboard\",\"sequence\":\"1\",\"virtualTimeMicros\":\"0\"},{\"commandId\":\"dialog.open\",\"inputId\":\"pointer-activate\",\"kind\":\"input\",\"route\":\"pointer\",\"sequence\":\"2\",\"virtualTimeMicros\":\"1\"},{\"kind\":\"close\",\"reason\":\"normal\",\"sequence\":\"3\",\"virtualTimeMicros\":\"2\"}],\"expectedOutcome\":\"closed\",\"initialViewport\":{\"columns\":80,\"rows\":24},\"routeEvidence\":{\"observedAt\":\"10\",\"routeGeneration\":\"1\",\"routeId\":\"direct-test-route\",\"topology\":[{\"configurationHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"terminal\",\"name\":\"memory-terminal\",\"version\":\"0.1\"}]},\"scenarioId\":\"keyboard-pointer-parity\",\"seed\":\"7\",\"spec\":{\"contractId\":\"scenarios\",\"revision\":\"0.2\"},\"themeHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"unicodeProfileHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
-      "sha256": "f8de110520e32284bea445360e5f507c50f74b322b9b09cab6bcaa1df3bc5fcd"
+      "canonicalJson": "{\"capabilitySnapshot\":{\"evidence\":[{\"conflict\":false,\"feature\":\"mouse\",\"recognition\":\"confirmed\",\"routeGeneration\":\"1\",\"source\":\"route-observation\",\"state\":\"observed\"}],\"routeGeneration\":\"1\"},\"contractHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"events\":[{\"commandId\":\"dialog.open\",\"inputId\":\"keyboard-activate\",\"kind\":\"input\",\"route\":\"keyboard\",\"sequence\":\"1\",\"virtualTimeMicros\":\"0\"},{\"commandId\":\"dialog.open\",\"inputId\":\"pointer-activate\",\"kind\":\"input\",\"route\":\"pointer\",\"sequence\":\"2\",\"virtualTimeMicros\":\"1\"},{\"kind\":\"close\",\"reason\":\"normal\",\"sequence\":\"3\",\"virtualTimeMicros\":\"2\"}],\"expectedOutcome\":\"closed\",\"initialViewport\":{\"columns\":80,\"rows\":24},\"routeEvidence\":{\"observedAt\":\"10\",\"routeGeneration\":\"1\",\"routeId\":\"direct-test-route\",\"topology\":[{\"configurationHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"kind\":\"terminal\",\"name\":\"memory-terminal\",\"version\":\"0.1\"}]},\"scenarioId\":\"keyboard-pointer-parity\",\"seed\":\"7\",\"spec\":{\"contractId\":\"scenarios\",\"revision\":\"0.3\"},\"themeHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"unicodeProfileHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\"}",
+      "sha256": "cf90587c7445416a643b5bd4d36f75151fc75b6dd1e78a6c5a2e12efc62143a2"
     },
     {
       "id": "trace-record",
@@ -1653,7 +1653,7 @@
       "value": {
         "spec": {
           "contractId": "traces",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "traceSchema": "0.1",
         "contractHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -1683,8 +1683,8 @@
         "bytesAccepted": 2,
         "droppedTraceRecords": 0
       },
-      "canonicalJson": "{\"boundary\":\"writer\",\"buildHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"bytesAccepted\":2,\"bytesAttempted\":2,\"capabilityProfileHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"contractHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"direction\":\"out\",\"droppedTraceRecords\":0,\"errorCode\":null,\"eventKind\":\"transaction\",\"frameId\":\"1\",\"monotonicMicros\":\"10\",\"phase\":\"write\",\"queueDepth\":0,\"result\":\"completed\",\"routeGeneration\":\"1\",\"runId\":\"1\",\"semanticRevision\":\"1\",\"sequence\":\"1\",\"sessionId\":\"1\",\"spec\":{\"contractId\":\"traces\",\"revision\":\"0.2\"},\"themeHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"traceSchema\":\"0.1\",\"unicodeProfileHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"viewport\":{\"columns\":80,\"rows\":24}}",
-      "sha256": "f4e7b0c99dbd1cd2350f38b32f81cc5d3c2a27fabc1011048c6f4c9da8dfbff8"
+      "canonicalJson": "{\"boundary\":\"writer\",\"buildHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"bytesAccepted\":2,\"bytesAttempted\":2,\"capabilityProfileHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"contractHash\":\"aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa\",\"direction\":\"out\",\"droppedTraceRecords\":0,\"errorCode\":null,\"eventKind\":\"transaction\",\"frameId\":\"1\",\"monotonicMicros\":\"10\",\"phase\":\"write\",\"queueDepth\":0,\"result\":\"completed\",\"routeGeneration\":\"1\",\"runId\":\"1\",\"semanticRevision\":\"1\",\"sequence\":\"1\",\"sessionId\":\"1\",\"spec\":{\"contractId\":\"traces\",\"revision\":\"0.3\"},\"themeHash\":\"cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc\",\"traceSchema\":\"0.1\",\"unicodeProfileHash\":\"bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\",\"viewport\":{\"columns\":80,\"rows\":24}}",
+      "sha256": "78725e0301d6b2f63f47532addbf4d260f42de66b8dab27752b00823861b31db"
     },
     {
       "id": "trace-gap",
@@ -1692,7 +1692,7 @@
       "value": {
         "spec": {
           "contractId": "traces",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "traceSchema": "0.1",
         "sessionId": "1",
@@ -1702,8 +1702,8 @@
         "droppedRecords": 3,
         "reason": "buffer-overflow"
       },
-      "canonicalJson": "{\"droppedRecords\":3,\"fromSequence\":\"2\",\"reason\":\"buffer-overflow\",\"runId\":\"1\",\"sessionId\":\"1\",\"spec\":{\"contractId\":\"traces\",\"revision\":\"0.2\"},\"toSequence\":\"4\",\"traceSchema\":\"0.1\"}",
-      "sha256": "e6232c72b42469d09118414e10e6f95e4ba231166b94b0b64d56c44d5bcddad8"
+      "canonicalJson": "{\"droppedRecords\":3,\"fromSequence\":\"2\",\"reason\":\"buffer-overflow\",\"runId\":\"1\",\"sessionId\":\"1\",\"spec\":{\"contractId\":\"traces\",\"revision\":\"0.3\"},\"toSequence\":\"4\",\"traceSchema\":\"0.1\"}",
+      "sha256": "eb17ecd2e65a638276db4c795ebef40c6eab3da4b3cfea860656d7ee2522730e"
     },
     {
       "id": "benchmark-environment",
@@ -1780,7 +1780,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -2093,7 +2093,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -2404,7 +2404,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "18446744073709551616",
         "baseRevision": null,
@@ -2716,7 +2716,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -3022,7 +3022,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -3329,7 +3329,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -3641,7 +3641,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,
@@ -3953,7 +3953,7 @@
       "value": {
         "spec": {
           "contractId": "CellFrame",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "frameId": "1",
         "sceneRevision": "1",
@@ -4035,7 +4035,7 @@
       "value": {
         "spec": {
           "contractId": "CellFrame",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "frameId": "1",
         "sceneRevision": "1",
@@ -4116,7 +4116,7 @@
       "value": {
         "spec": {
           "contractId": "CellFrame",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "frameId": "1",
         "sceneRevision": "1",
@@ -4198,7 +4198,7 @@
       "value": {
         "spec": {
           "contractId": "CellFrame",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "frameId": "1",
         "sceneRevision": "1",
@@ -4293,7 +4293,7 @@
       "value": {
         "spec": {
           "contractId": "CellFrame",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "frameId": "1",
         "sceneRevision": "1",
@@ -4375,7 +4375,7 @@
       "value": {
         "spec": {
           "contractId": "TerminalTransaction",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "transactionId": "1",
         "baselineFrameId": null,
@@ -4461,7 +4461,7 @@
       "value": {
         "spec": {
           "contractId": "TerminalTransaction",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "transactionId": "1",
         "baselineFrameId": null,
@@ -4547,7 +4547,7 @@
       "value": {
         "spec": {
           "contractId": "TerminalTransaction",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "transactionId": "1",
         "baselineFrameId": null,
@@ -4633,7 +4633,7 @@
       "value": {
         "spec": {
           "contractId": "TerminalTransaction",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "transactionId": "1",
         "baselineFrameId": null,
@@ -4719,7 +4719,7 @@
       "value": {
         "spec": {
           "contractId": "TerminalTransaction",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "transactionId": "1",
         "baselineFrameId": null,
@@ -4805,7 +4805,7 @@
       "value": {
         "spec": {
           "contractId": "events",
-          "revision": "0.5"
+          "revision": "0.6"
         },
         "sessionGeneration": "1",
         "revision": "1",
@@ -4878,7 +4878,7 @@
       "value": {
         "spec": {
           "contractId": "accessibility",
-          "revision": "0.4"
+          "revision": "0.5"
         },
         "sessionGeneration": "1",
         "revision": "1",
@@ -4929,7 +4929,7 @@
       "value": {
         "spec": {
           "contractId": "scenarios",
-          "revision": "0.2"
+          "revision": "0.3"
         },
         "scenarioId": "keyboard-pointer-parity",
         "contractHash": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
@@ -5030,7 +5030,7 @@
         "artifactVersion": "1.0.0",
         "artifactDigest": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
         "contractId": "sytui.core",
-        "contractRevision": "0.11",
+        "contractRevision": "0.12",
         "semanticHash": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
         "contributionId": "example.extension",
         "displayName": "Example extension",
@@ -5082,19 +5082,19 @@
       "kind": "value",
       "value": {
         "contractId": "sytui.core",
-        "revision": "0.11",
+        "revision": "0.12",
         "hashAlgorithm": "sha256",
         "semanticHash": "66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9",
         "schemaHashes": {
-          "sytui.core": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
-          "events": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5",
-          "CellFrame": "0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2",
-          "TerminalTransaction": "ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae",
-          "accessibility": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
-          "scenarios": "70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f",
-          "traces": "b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a"
+          "sytui.core": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
+          "events": "ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4",
+          "CellFrame": "378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171",
+          "TerminalTransaction": "857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d",
+          "accessibility": "047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678",
+          "scenarios": "b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83",
+          "traces": "e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643"
         },
-        "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e",
+        "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e",
         "requiredFeatures": [
           {
             "featureId": "complete-scene-replacement",
@@ -5114,52 +5114,52 @@
         "revisions": [
           {
             "contractId": "sytui.core",
-            "revision": "0.11",
+            "revision": "0.12",
             "semanticHash": "66bbaee1d3d53901d2b1651806008b1629e7d6c4a4c931dc828946f3f7bf96e9",
-            "schemaHash": "4e1ad57fcbeb8de015b032599ae223ec85201d8a80e00c197abb2b099f3ced1f",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "events",
-            "revision": "0.5",
+            "revision": "0.6",
             "semanticHash": "dbf109ab8e2f172e1a6506026b7bd69d18e2f3535fdcef00db1ac9445d215eac",
-            "schemaHash": "83ac6f4058d3056019138bf8903a3d15b86e931057db8e05c990f0a4b7aecaf5",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "ca11c967cf5d3a4cbb0ede620d9f1e94efd0ff59b3a446601c9b6609c6e250d4",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "CellFrame",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "5521f70614c0d4da6eef2b01abcca03c32a4090adbeefa6726b106c9615755e0",
-            "schemaHash": "0df6ec6a446c50625b497caa248bb77b7bb23a8ec745b2006ece3de50ff47ee2",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "378111cbacb99442c61d5da18bcf6040fcbbfee9dada5abf34d057a2bf8d3171",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "TerminalTransaction",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "cb3dd8ac28ceed09af2335db3aaf829b674b0e82d62e17554c5d3bcb41d0a2d3",
-            "schemaHash": "ad5b403e1c384052cd336c26c74c24ed7db9141596d5e6592228995379557aae",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "857ced87f351720a5d45c0db3bbd8e6cec40e13ab751457fc87465878894100d",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "accessibility",
-            "revision": "0.4",
+            "revision": "0.5",
             "semanticHash": "b7e0f4be58eff6caded7bb3c5adf82232114ef2656cac64faf8558f32d7b79a4",
-            "schemaHash": "484dd660cbecdaba5fc8f9e0fb4111819e08a28eccca3a6321d0c10d76ad3bc4",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "047dc0db8963ecf7d7d664d1bd0dc49ffc45392ad0c8c4a8312c80701549c678",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "scenarios",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "b718ca0cbb5278a92242918ab56e6870ebced64184760a6be317bce11a69f876",
-            "schemaHash": "70cd294e4a09fedc2cd350b33794adab1e2d2c42d86d35c1d8d69f293ceda94f",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "b69b15382d5fb24003b8fc7b20ff57acd8753fe39635c54e96c915dc0e4b0e83",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           },
           {
             "contractId": "traces",
-            "revision": "0.2",
+            "revision": "0.3",
             "semanticHash": "7f756393c3997294db9eec5e63392bf29ed89306e84bc529fbe2c93c144f5226",
-            "schemaHash": "b139a5f77aafa92933d9957a42623e5b797ee5e43b9b8d1d2b5a93c03643679a",
-            "vectorSetDigest": "a406cf97f5eb7d213e6efb53f58b645354c5fe2cba08b1e2d5cc3cfa316fdb4e"
+            "schemaHash": "e480d1a21b3b62a18db8a01ff784ba9d60bb2dd19851e964a856ae491b395643",
+            "vectorSetDigest": "36a62418f99d1f551856c811c51009a00fd9dba60578596305447e4b777c583e"
           }
         ],
         "compatibilityAxes": {
@@ -5170,11 +5170,11 @@
           "profile": "exact-profile-id",
           "capability": "observed-route-evidence"
         },
-        "manifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
+        "manifestDigest": "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
         "artifactDigests": {
-          "canonicalValues": "60b57cea37d3275fb60bc555703f45ad4e558f9825e25352e3823906e2533068",
-          "compatibilityMatrix": "1c2e36bd2f8029364585fd05a7a5dd3034d68064874b2df2753c60b4c60f8192",
-          "invalidFixtures": "409c8888542c22b217a5c0ced0367ab493300f5094fc4ce65b65834e3f74eac0"
+          "canonicalValues": "53648e049bd4fdffd4bff94e92d43f0bb5582b8f39802b812352c90aa286bd72",
+          "compatibilityMatrix": "d8b07d41e233cccdd9d5f2324db40d8ffe6c106baf997d330f8a71db6d92a35f",
+          "invalidFixtures": "36669f49c30fa45aa0445337f523b65a86aec62e88b1f8ca8bcb60f2ea52ed2a"
         }
       },
       "expectedCode": "SYTUI_HASH_MISMATCH"
@@ -5186,7 +5186,7 @@
       "value": {
         "spec": {
           "contractId": "sytui.core",
-          "revision": "0.11"
+          "revision": "0.12"
         },
         "sessionGeneration": "1",
         "baseRevision": null,

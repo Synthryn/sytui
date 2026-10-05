@@ -90,15 +90,15 @@ NATIVE_WIRE_METADATA: Final = {
     "core": {
       "contractId": "sytui.core",
       "hashAlgorithm": "sha256",
-      "manifestDigest": "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
-      "revision": "0.11",
+      "manifestDigest": "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
+      "revision": "0.12",
     },
     "native": {
       "contractId": "sytui.native.slice",
       "hashAlgorithm": "sha256",
-      "manifestDigest": "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45",
-      "revision": "0.6",
-      "specRevision": "0.11",
+      "manifestDigest": "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4",
+      "revision": "0.7",
+      "specRevision": "0.12",
     },
   },
 }

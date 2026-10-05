@@ -17,7 +17,7 @@ pub type SpecRevision = Revision;
 /// Current private protocol revision.
 pub const CURRENT_PROTOCOL_REVISION: ProtocolRevision = Revision::new(0, 5);
 /// Current SyTUI specification revision.
-pub const CURRENT_SPEC_REVISION: SpecRevision = Revision::new(0, 11);
+pub const CURRENT_SPEC_REVISION: SpecRevision = Revision::new(0, 12);
 
 impl Revision {
     pub const fn new(major: u16, minor: u16) -> Self {

@@ -26,8 +26,8 @@ import {
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = NATIVE_WIRE_CONTRACT_ID;
 export const SYTUI_NATIVE_SLICE_REVISION = NATIVE_WIRE_REVISION;
 export const SYTUI_NATIVE_SLICE_SPEC_REVISION = NATIVE_WIRE_SPEC_REVISION;
-export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5" | "0.6";
-export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11";
+export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7";
+export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
 export interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
@@ -165,10 +165,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.6",
+      specRevision: "0.11",
+      protocolRevision: Object.freeze({ major: 0, minor: 5 }),
+      manifestDigest: "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "2d73cc7216904a0b2197353e8a8395e3c1d68b226babad05be9d8132d2fe3d45",
+      manifestDigest: "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4",
     }),
   ]),
 });

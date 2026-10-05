@@ -1,6 +1,7 @@
 import { createHash, type Hash } from "node:crypto";
 import { readFileSync } from "node:fs";
 
+import { Ajv2020 } from "ajv/dist/2020.js";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -9,6 +10,7 @@ import {
   canonicalizeContractValue,
   computeManifestDigest,
   contractErrorContext,
+  getContractSchemaDocument,
   redactedCauseMetadata,
   SCHEMA_DOCUMENTS,
   SCHEMA_ENTRYPOINTS,
@@ -30,7 +32,7 @@ const artifactRoot = new URL("../../../spec/sytui/", import.meta.url);
 const vectorsUrl = new URL("canonical-values.json", artifactRoot);
 const reportUrl = new URL("closed-schema-report.json", artifactRoot);
 const manifestUrl = new URL("manifest.json", artifactRoot);
-const previousManifestUrl = new URL("manifest-0.10.json", artifactRoot);
+const previousManifestUrl = new URL("manifest-0.11.json", artifactRoot);
 
 interface UnknownObject {
   readonly [key: string]: unknown;
@@ -144,8 +146,8 @@ function loadVectors(): ContractVectors {
   const artifact = readJson(vectorsUrl);
   if (
     !isUnknownObject(artifact) ||
-    artifact.fixtureRevision !== "0.11" ||
-    artifact.contractRevision !== "sytui.core:0.11" ||
+    artifact.fixtureRevision !== "0.12" ||
+    artifact.contractRevision !== "sytui.core:0.12" ||
     artifact.canonicalization !== "RFC8785-after-closed-schema-validation" ||
     typeof artifact.schemaCatalogDigest !== "string" ||
     !Array.isArray(artifact.cases) ||
@@ -226,8 +228,8 @@ function loadSchemaReport(): SchemaReport {
   const report = readJson(reportUrl);
   if (
     !isUnknownObject(report) ||
-    report.reportRevision !== "0.11" ||
-    report.contractRevision !== "sytui.core:0.11" ||
+    report.reportRevision !== "0.12" ||
+    report.contractRevision !== "sytui.core:0.12" ||
     report.schemaDialect !== "https://json-schema.org/draft/2020-12/schema" ||
     report.closure !== "additionalProperties-false-on-every-object-schema" ||
     typeof report.catalogDigest !== "string" ||
@@ -478,14 +480,14 @@ describe("SyTUI closed JSON Schema contract", () => {
     );
   });
 
-  it("records the immutable 0.10 to Kitty keyboard 0.11 identity transition", () => {
-    expect(schemaReport.contractRevision).toBe("sytui.core:0.11");
+  it("records the immutable 0.11 to bounded Uint64 0.12 identity transition", () => {
+    expect(schemaReport.contractRevision).toBe("sytui.core:0.12");
     expect(schemaReport.identityDecision).toEqual({
       kind: "new-minor-revision",
-      from: "sytui.core:0.10",
-      to: "sytui.core:0.11",
-      previousManifestDigest: "6d96460cf3d999def037c9830a843b5bec93a5f5c3d0eb963ccc08f07aea0767",
-      reason: "Kitty keyboard modifier fields extend the immutable 0.10 event contract",
+      from: "sytui.core:0.11",
+      to: "sytui.core:0.12",
+      previousManifestDigest: "465ed3d9077c40e4af5e7af336927b901b75d8b873ad7f9ca4b7528f43245287",
+      reason: "Bound canonical decimal Uint64 values to the unsigned 64-bit range",
     });
     expect(schemaReport.identityDecision.previousManifestDigest).toBe(
       requireManifestDigest(readJson(previousManifestUrl)),
@@ -533,6 +535,40 @@ describe("SyTUI closed JSON Schema contract", () => {
         value: "Injected",
       });
     }).toThrow(/Cannot redefine property|object is not extensible/u);
+  });
+});
+
+describe("standalone JSON Schema Uint64 range", () => {
+  it("matches the built-in validator through the complete accessibility document", () => {
+    const document = getContractSchemaDocument("AccessibilitySnapshot");
+    expect(document).toBe(SCHEMA_DOCUMENTS.accessibility);
+    expect(document.$ref).toBe("#/$defs/AccessibilitySnapshot");
+
+    const validate = new Ajv2020({ allErrors: true }).compile(document);
+    const fixture = requireVectorObject("AccessibilitySnapshot");
+    for (const sessionGeneration of ["0", "42", "18446744073709551615"]) {
+      const candidate = { ...fixture, sessionGeneration };
+      expect(validate(candidate)).toBe(true);
+      expect(validateContractValue("AccessibilitySnapshot", candidate).ok).toBe(true);
+    }
+
+    const invalidValues = [
+      ["18446744073709551616", "SYTUI_ID_OUT_OF_RANGE"],
+      ["99999999999999999999", "SYTUI_ID_OUT_OF_RANGE"],
+      ["100000000000000000000", "SYTUI_SCHEMA_VALIDATION_FAILED"],
+      ["", "SYTUI_SCHEMA_VALIDATION_FAILED"],
+      ["00", "SYTUI_SCHEMA_VALIDATION_FAILED"],
+      ["-1", "SYTUI_SCHEMA_VALIDATION_FAILED"],
+      ["1e2", "SYTUI_SCHEMA_VALIDATION_FAILED"],
+      ["not-decimal", "SYTUI_SCHEMA_VALIDATION_FAILED"],
+    ] as const;
+    for (const [sessionGeneration, expectedCode] of invalidValues) {
+      const candidate = { ...fixture, sessionGeneration };
+      expect(validate(candidate)).toBe(false);
+      const result = validateContractValue("AccessibilitySnapshot", candidate);
+      expect(requireFailure(result)).toBe(expectedCode);
+      expect(requireContractError(result).received).toEqual(["<invalid-at:$.sessionGeneration>"]);
+    }
   });
 });
 
@@ -956,7 +992,7 @@ describe("SyTUI malformed boundary rejection", () => {
       remedy: "correct the input",
       context: contractErrorContext({
         contractId: "sytui.core",
-        contractRevision: "0.11",
+        contractRevision: "0.12",
         instanceId: "7",
         generation: "8",
         correlationId: "9",
@@ -967,7 +1003,7 @@ describe("SyTUI malformed boundary rejection", () => {
     const error = requireContractError(result);
     expect(error).toMatchObject({
       contractId: "sytui.core",
-      contractRevision: "0.11",
+      contractRevision: "0.12",
       instanceId: "7",
       generation: "8",
       correlationId: "9",

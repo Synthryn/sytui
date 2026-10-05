@@ -66,7 +66,7 @@ export const TRACES_SCHEMA: JsonSchemaDocument = document(
   "TraceRecord",
   {
     ...COMMON_DEFINITIONS,
-    TracesIdentity: object({ contractId: literal("traces"), revision: literal("0.2") }),
+    TracesIdentity: object({ contractId: literal("traces"), revision: literal("0.3") }),
     TraceRecord: object({
       spec: reference("TracesIdentity"),
       traceSchema: literal("0.1"),
@@ -107,4 +107,5 @@ export const TRACES_SCHEMA: JsonSchemaDocument = document(
     BenchmarkEnvironment: BENCHMARK_ENVIRONMENT,
     BenchmarkResult: BENCHMARK_RESULT,
   },
+  "0.3",
 );
