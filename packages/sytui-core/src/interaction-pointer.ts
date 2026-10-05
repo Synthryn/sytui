@@ -1,3 +1,8 @@
+import {
+  admitInteractionInput,
+  registerPointerCancellation,
+  type InteractionAdmission,
+} from "./interaction-admission-private.ts";
 import type {
   EventDispatchResult,
   EventDispatcher,
@@ -424,6 +429,9 @@ export class PointerRouter {
     this.#isTargetAllowed = options.isTargetAllowed ?? (() => true);
     this.#resolveHitTest = options.resolveHitTest;
     this.#isCaptureEligible = options.isCaptureEligible;
+    registerPointerCancellation(this, (pointerId, admission) =>
+      this.cancelAdmitted(pointerId, admission),
+    );
   }
 
   private hitTest(
@@ -597,6 +605,13 @@ export class PointerRouter {
   }
 
   cancel(pointerId: number): InteractionResult<PointerOutcome> {
+    return this.cancelAdmitted(pointerId);
+  }
+
+  private cancelAdmitted(
+    pointerId: number,
+    admission?: InteractionAdmission,
+  ): InteractionResult<PointerOutcome> {
     if (!validPointerId(pointerId)) return failure(this.pointerError("cancel", String(pointerId)));
     const state = this.#pointers.get(pointerId);
     if (state === undefined) return success(this.emptyPointerOutcome(true));
@@ -605,15 +620,21 @@ export class PointerRouter {
     if (this.#dispatcher.getTarget(targetId) === undefined) {
       return success(this.emptyPointerOutcome(true));
     }
-    const event = this.#dispatcher.dispatch(targetId, {
-      kind: "pointer",
-      pointerId,
-      phase: "cancel",
-      column: 0,
-      row: 0,
-      gesture: "activate",
-      button: state.button,
-    });
+    const event = this.#dispatcher.dispatch(
+      targetId,
+      admitInteractionInput(
+        {
+          kind: "pointer",
+          pointerId,
+          phase: "cancel",
+          column: 0,
+          row: 0,
+          gesture: "activate",
+          button: state.button,
+        },
+        admission,
+      ),
+    );
     if (!event.ok) return event;
     return success(
       Object.freeze({

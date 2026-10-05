@@ -1,3 +1,4 @@
+import { cancelInteractionPointer } from "@sytui/core/_private/interaction-admission";
 import type {
   InteractionResult,
   PointerButton,
@@ -45,7 +46,11 @@ export function dispatchPointerCancellation<Receipt>(
   lastPointerMetadata: PointerEventMetadata | null,
 ): InteractionResult<PointerOutcome> {
   const activePointer = options.activePointer;
-  const cancelled = options.pointer.cancel(activePointer?.pointerId ?? LEGACY_POINTER_ID);
+  const cancelled = cancelInteractionPointer(
+    options.pointer,
+    activePointer?.pointerId ?? LEGACY_POINTER_ID,
+    options.authorizeCallbacks,
+  );
   clearPointerCancellationState(options);
   if (!cancelled.ok) return cancelled;
   if (activePointer === null || cancelled.value.ownerId === null) return cancelled;
@@ -76,6 +81,8 @@ export function dispatchPointerCancellation<Receipt>(
   );
   if (!command.ok) return command;
   if (command.value === null) return cancelled;
+  const allowed = options.authorizeCallbacks?.();
+  if (allowed !== undefined && !allowed.ok) return failure(allowed.error);
   const handler = invokeCommandSync(
     options.onCommand,
     command.value,
@@ -90,7 +97,11 @@ export async function dispatchPointerCancellationAsync<Receipt>(
   lastPointerMetadata: PointerEventMetadata | null,
 ): Promise<InteractionResult<PointerOutcome>> {
   const activePointer = options.activePointer;
-  const cancelled = options.pointer.cancel(activePointer?.pointerId ?? LEGACY_POINTER_ID);
+  const cancelled = cancelInteractionPointer(
+    options.pointer,
+    activePointer?.pointerId ?? LEGACY_POINTER_ID,
+    options.authorizeCallbacks,
+  );
   clearPointerCancellationState(options);
   if (!cancelled.ok) return cancelled;
   if (activePointer === null || cancelled.value.ownerId === null) return cancelled;

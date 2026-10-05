@@ -31,7 +31,7 @@ export function prepareMouseEvent<Receipt>(
     const captured = captureDragPointer(options, button, event);
     if (!captured.ok) return captured;
   }
-  const outcome = dispatchPointerLifecycle(options.pointer, input);
+  const outcome = dispatchPointerLifecycle(options.pointer, input, options.authorizeCallbacks);
   if (!outcome.ok) {
     if (event.action === "release") options.setActivePointer(null);
     return failure(outcome.error);
@@ -82,7 +82,7 @@ export async function prepareMouseEventAsync<Receipt>(
     const captured = captureDragPointer(options, button, event);
     if (!captured.ok) return captured;
   }
-  const outcome = dispatchPointerLifecycle(options.pointer, input);
+  const outcome = dispatchPointerLifecycle(options.pointer, input, options.authorizeCallbacks);
   if (!outcome.ok) {
     if (event.action === "release") options.setActivePointer(null);
     return failure(outcome.error);

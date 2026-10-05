@@ -1,4 +1,8 @@
 import {
+  NativeDispatchAuthorityError,
+  type NativeDispatchScope,
+} from "./interaction-native-dispatch.ts";
+import {
   type CommandInvocation,
   type FocusManager,
   type InteractionResult,
@@ -63,6 +67,12 @@ export interface InteractionHostDispatchContext {
     readonly generation: number;
   };
   readonly dispatchGenerationCurrent: (generation: number) => boolean;
+  readonly nativeScope: NativeDispatchScope | undefined;
+  readonly focusNativeTarget: (nodeId: bigint | null) => InteractionResult<bigint | null>;
+  readonly synchronizeRouteAsync: (
+    routeGeneration: string,
+    dispatchGeneration: number,
+  ) => Promise<InteractionResult<boolean>>;
   readonly focus: FocusManager;
   readonly lifecycle: InputInteractionLifecycle;
   readonly lifecycleContext: (dispatchGeneration?: number) => LifecycleContext;
@@ -182,40 +192,56 @@ export function dispatchHostEvent(
   }
 }
 
+function currentDispatch(
+  context: InteractionHostDispatchContext,
+  event: InputParserEvent,
+  generation: number,
+): InteractionResult<InputInteractionReceipt> | null {
+  const native = context.nativeScope?.validate();
+  if (native !== undefined && !native.ok) return native;
+  return context.dispatchGenerationCurrent(generation)
+    ? null
+    : ignoredInteractionReceipt(event, context.receipt);
+}
+
 export async function dispatchHostEventAsync(
   context: InteractionHostDispatchContext,
   event: InputParserEvent,
   dispatchGeneration: number,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
-  if (!context.dispatchGenerationCurrent(dispatchGeneration)) {
-    return ignoredInteractionReceipt(event, context.receipt);
-  }
-  const previousFocus = context.focus.state.focusedNodeId;
-  const previousHover = hoverOwnerFor(context.pointer);
-  if (event.type === "mouse" && context.operations.pendingPointerCancellation !== null) {
-    const cancellation = await context.operations.pendingPointerCancellation;
-    if (!cancellation.ok) return failure(cancellation.error);
-    if (!context.dispatchGenerationCurrent(dispatchGeneration)) {
-      return ignoredInteractionReceipt(event, context.receipt);
-    }
-  }
-  const route = await context.operations.synchronizeRouteAsync(
-    event.routeGeneration,
-    dispatchGeneration,
-  );
-  if (!route.ok) {
-    if (route.error === ASYNC_INTERACTION_ABORTED)
-      return ignoredInteractionReceipt(event, context.receipt);
-    return failure(route.error);
-  }
-  if (!context.dispatchGenerationCurrent(dispatchGeneration)) {
-    return ignoredInteractionReceipt(event, context.receipt);
-  }
   const previousNativeHitTest = context.nativeHitTest.get();
-  context.nativeHitTest.set(
-    event.type === "mouse" ? context.prepareNativeHitTest(event) : undefined,
-  );
   try {
+    const admitted = currentDispatch(context, event, dispatchGeneration);
+    if (admitted !== null) return admitted;
+    let previousFocus = context.focus.state.focusedNodeId;
+    let previousHover = hoverOwnerFor(context.pointer);
+    if (event.type === "mouse" && context.operations.pendingPointerCancellation !== null) {
+      const cancellation = await context.operations.pendingPointerCancellation;
+      if (!cancellation.ok) return failure(cancellation.error);
+      const afterCancellation = currentDispatch(context, event, dispatchGeneration);
+      if (afterCancellation !== null) return afterCancellation;
+    }
+    const route = await context.synchronizeRouteAsync(event.routeGeneration, dispatchGeneration);
+    const synchronized = currentDispatch(context, event, dispatchGeneration);
+    if (synchronized !== null) return synchronized;
+    if (!route.ok) {
+      if (route.error === ASYNC_INTERACTION_ABORTED)
+        return ignoredInteractionReceipt(event, context.receipt);
+      return failure(route.error);
+    }
+    const preparation = context.nativeScope?.prepare?.({
+      focusNode: context.focusNativeTarget,
+    });
+    if (preparation !== undefined) {
+      if (!preparation.ok) return preparation;
+      previousFocus = context.focus.state.focusedNodeId;
+      previousHover = hoverOwnerFor(context.pointer);
+    }
+    const prepared = currentDispatch(context, event, dispatchGeneration);
+    if (prepared !== null) return prepared;
+    context.nativeHitTest.set(
+      event.type === "mouse" ? context.prepareNativeHitTest(event) : undefined,
+    );
     const result = await (async (): Promise<InteractionResult<InputInteractionReceipt>> => {
       switch (event.type) {
         case "key":
@@ -260,6 +286,13 @@ export async function dispatchHostEventAsync(
           );
       }
     })();
+    const nativeFailure = context.nativeScope?.failure();
+    if (
+      nativeFailure !== undefined &&
+      nativeFailure !== null &&
+      (result.ok || result.error === ASYNC_INTERACTION_ABORTED)
+    )
+      return failure(nativeFailure);
     if (!result.ok && result.error === ASYNC_INTERACTION_ABORTED) {
       return ignoredInteractionReceipt(event, context.receipt);
     }
@@ -267,7 +300,11 @@ export async function dispatchHostEventAsync(
       event,
       context.finishDispatch(result, previousFocus, previousHover),
       context.onPointerContinuation,
+      context.nativeScope?.validate,
     );
+  } catch (cause: unknown) {
+    if (cause instanceof NativeDispatchAuthorityError) return failure(cause.error);
+    throw cause;
   } finally {
     context.nativeHitTest.set(previousNativeHitTest);
   }

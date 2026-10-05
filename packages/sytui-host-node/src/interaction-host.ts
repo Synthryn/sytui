@@ -1,4 +1,10 @@
-import { nativeDispatchGuard } from "./interaction-native-dispatch.ts";
+import {
+  createNativeDispatchScope,
+  NativeDispatchAuthorityError,
+  nativeDispatchGuard,
+  nativeDispatchPreparation,
+  type NativeDispatchScope,
+} from "./interaction-native-dispatch.ts";
 import {
   CompositeKeyRouter,
   KeyboardRouter,
@@ -40,7 +46,7 @@ import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import { type ActivePointerState } from "./interaction-pointer-state.ts";
 import { createInteractionReceipt, failure } from "./interaction-dispatch-support.ts";
-import { type LifecycleContext } from "./interaction-lifecycle.ts";
+import { ASYNC_INTERACTION_ABORTED, type LifecycleContext } from "./interaction-lifecycle.ts";
 import {
   createAsyncInteractionDispatchQueue,
   type AsyncInteractionDispatchQueue,
@@ -255,7 +261,10 @@ export class InputInteractionHost {
     viewport: this.#viewport,
   }));
 
-  private lifecycleContext(dispatchGeneration = this.#dispatchGeneration): LifecycleContext {
+  private lifecycleContext(
+    dispatchGeneration = this.#dispatchGeneration,
+    scope?: NativeDispatchScope,
+  ): LifecycleContext {
     const options: InteractionHostLifecycleContextOptions = {
       keyboard: this.#keyboard,
       focus: this.#focus,
@@ -273,12 +282,24 @@ export class InputInteractionHost {
       onResize: this.#onResize,
       onText: this.#onText,
       onTextAsync: this.#onTextAsync,
-      lifecycle: this.#lifecycle,
-      cancelPointer: () => this.cancelPointer(),
-      cancelPointerAsync: () => this.cancelPointerAsync(dispatchGeneration),
-      dispatchKey: (event) => dispatchHostKey(this.routingOptions(), event),
+      lifecycle: scope?.lifecycle ?? this.#lifecycle,
+      authorizeCallbacks: scope?.validate,
+      cancelPointer: () =>
+        this.#operations.cancelPointer(
+          scope === undefined
+            ? undefined
+            : createHostMouseDispatchOptions(this.routingOptions(scope), dispatchGeneration),
+        ),
+      cancelPointerAsync: () =>
+        this.#operations.cancelPointerAsync(
+          dispatchGeneration,
+          scope === undefined
+            ? undefined
+            : createHostMouseDispatchOptions(this.routingOptions(scope), dispatchGeneration),
+        ),
+      dispatchKey: (event) => dispatchHostKey(this.routingOptions(scope), event),
       dispatchKeyAsync: (event) =>
-        dispatchHostKeyAsync(this.routingOptions(), event, dispatchGeneration),
+        dispatchHostKeyAsync(this.routingOptions(scope), event, dispatchGeneration),
       receipt: this.#receipt,
       setTerminalFocused: (focused) => {
         this.#terminalFocused = focused;
@@ -371,10 +392,10 @@ export class InputInteractionHost {
       hitTester: this.#hitTester,
       isCurrentDispatch: (generation) => this.isCurrentDispatch(generation),
       lastPointerMetadata: () => this.#lastPointerMetadata,
-      lifecycleContext: (generation) => this.lifecycleContext(generation),
-      mouseDispatchOptions: (generation) =>
+      lifecycleContext: (generation, scope) => this.lifecycleContext(generation, scope),
+      mouseDispatchOptions: (generation, scope) =>
         createHostMouseDispatchOptions(
-          this.routingOptions(),
+          this.routingOptions(scope),
           generation ?? this.#dispatchGeneration,
         ),
       pointer: this.#pointer,
@@ -382,15 +403,15 @@ export class InputInteractionHost {
     });
   }
 
-  private routingOptions(): InteractionHostRoutingOptions {
+  private routingOptions(scope?: NativeDispatchScope): InteractionHostRoutingOptions {
     return {
       activePointer: () => this.#activePointer,
       commands: this.#commands,
       dispatcher: this.#dispatcher,
       focus: this.#focus,
       hitTester: this.#hitTester,
-      lifecycle: this.#lifecycle,
-      lifecycleContext: (generation) => this.lifecycleContext(generation),
+      lifecycle: scope?.lifecycle ?? this.#lifecycle,
+      lifecycleContext: (generation) => this.lifecycleContext(generation, scope),
       onCommand: this.#onCommand,
       onCommandAsync: this.#onCommandAsync,
       onMouse: this.#onMouse,
@@ -408,18 +429,29 @@ export class InputInteractionHost {
       setPointerMetadata: (pointer) => {
         this.#lastPointerMetadata = pointer;
       },
-      isCurrent: (generation) => this.isCurrentDispatch(generation),
+      isCurrent: (generation) => this.isCurrentDispatch(generation, scope),
     };
   }
 
-  private dispatchContext(): InteractionHostDispatchContext {
-    const routing = this.routingOptions();
+  private dispatchContext(
+    scope?: NativeDispatchScope,
+    effectScope: NativeDispatchScope | undefined = scope,
+  ): InteractionHostDispatchContext {
+    const routing = this.routingOptions(effectScope);
     return {
       dispatchQueue: this.#dispatchQueue,
+      nativeScope: scope,
+      focusNativeTarget: (nodeId) => this.#operations.focusNode(nodeId, effectScope),
+      synchronizeRouteAsync: (routeGeneration, generation) =>
+        this.#operations.synchronizeRouteAsync(
+          routeGeneration,
+          generation,
+          this.lifecycleContext(generation, effectScope),
+        ),
       dispatchGenerationCurrent: (generation) => this.isCurrentDispatch(generation),
       focus: this.#focus,
-      lifecycle: this.#lifecycle,
-      lifecycleContext: (generation) => this.lifecycleContext(generation),
+      lifecycle: effectScope?.lifecycle ?? this.#lifecycle,
+      lifecycleContext: (generation) => this.lifecycleContext(generation, effectScope),
       onMouse: this.#onMouse,
       onMouseAsync: this.#onMouseAsync,
       onPaste: this.#onPaste,
@@ -444,11 +476,63 @@ export class InputInteractionHost {
       dispatchMouseEventAsync: (event, generation, delta, deltaColumn) =>
         dispatchHostMouseEventAsync(routing, event, generation, delta, deltaColumn),
       dispatchFocusAsync: (event, generation) => dispatchHostFocusAsync(routing, event, generation),
-      cancelPointer: () => this.cancelPointer(),
-      cancelPointerAsync: (generation) => this.cancelPointerAsync(generation),
+      cancelPointer: () =>
+        this.#operations.cancelPointer(
+          effectScope === undefined
+            ? undefined
+            : createHostMouseDispatchOptions(routing, this.#dispatchGeneration),
+        ),
+      cancelPointerAsync: (generation) =>
+        this.#operations.cancelPointerAsync(
+          generation,
+          effectScope === undefined
+            ? undefined
+            : createHostMouseDispatchOptions(routing, generation),
+        ),
       finishDispatch: (result, previousFocus, previousHover) =>
-        this.#operations.finishDispatch(result, previousFocus, previousHover),
+        this.#operations.finishDispatch(
+          result,
+          previousFocus,
+          previousHover,
+          effectScope?.validate,
+        ),
     };
+  }
+
+  private dispatchEffectScope(
+    scope: NativeDispatchScope | undefined,
+    dispatchGeneration: number,
+  ): NativeDispatchScope | undefined {
+    if (scope === undefined) return undefined;
+    const validate = (): InteractionResult<boolean> => {
+      const admitted = scope.validate();
+      if (!admitted.ok) return admitted;
+      return this.#dispatchQueue.closed || !this.isCurrentDispatch(dispatchGeneration)
+        ? failure(ASYNC_INTERACTION_ABORTED)
+        : admitted;
+    };
+    const lifecycle = Object.freeze({
+      signal: scope.lifecycle.signal,
+      beginCallback: () => {
+        const admitted = validate();
+        if (!admitted.ok) throw new NativeDispatchAuthorityError(admitted.error);
+        const release = scope.lifecycle.beginCallback();
+        try {
+          const current = validate();
+          if (!current.ok) throw new NativeDispatchAuthorityError(current.error);
+          return release;
+        } catch (cause: unknown) {
+          release();
+          throw cause;
+        }
+      },
+    });
+    return Object.freeze({
+      validate,
+      failure: scope.failure,
+      lifecycle,
+      prepare: scope.prepare,
+    });
   }
 
   get snapshot(): InputInteractionHostSnapshot {
@@ -536,11 +620,15 @@ export class InputInteractionHost {
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     const dispatchGeneration = this.#dispatchGeneration;
     const guard = nativeDispatchGuard(event);
+    const prepare = nativeDispatchPreparation(event);
     return this.#dispatchQueue.enqueue(
       () => {
-        const checked = guard?.();
-        if (checked !== undefined && !checked.ok) return Promise.resolve(checked);
-        return dispatchHostEventAsync(this.dispatchContext(), event, dispatchGeneration);
+        const scope = createNativeDispatchScope(this.#lifecycle, guard, prepare);
+        return dispatchHostEventAsync(
+          this.dispatchContext(scope, this.dispatchEffectScope(scope, dispatchGeneration)),
+          event,
+          dispatchGeneration,
+        );
       },
       () => this.ignoredReceipt(event),
     );
@@ -576,12 +664,15 @@ export class InputInteractionHost {
     return ignoredInteractionReceipt(event, this.#receipt);
   }
 
-  private isCurrentDispatch(dispatchGeneration: number): boolean {
-    return isCurrentInteractionDispatch(
-      dispatchGeneration,
-      this.#dispatchGeneration,
-      this.#dispatchAbort.signal.aborted,
-      this.#lifecycle.signal.aborted,
+  private isCurrentDispatch(dispatchGeneration: number, scope?: NativeDispatchScope): boolean {
+    return (
+      isCurrentInteractionDispatch(
+        dispatchGeneration,
+        this.#dispatchGeneration,
+        this.#dispatchAbort.signal.aborted,
+        this.#lifecycle.signal.aborted,
+      ) &&
+      (scope?.validate().ok ?? true)
     );
   }
 

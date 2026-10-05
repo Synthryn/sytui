@@ -1,5 +1,13 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
+  "compilerOptions": {
+    "outDir": "./dist",
+    "rootDir": "./src",
+    "paths": {
+      "@sytui/core/_private/interaction-admission": [
+        "../sytui-core/dist/interaction-admission-private.d.ts"
+      ]
+    }
+  },
   "include": ["src/**/*.ts"]
 }

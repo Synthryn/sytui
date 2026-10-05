@@ -45,6 +45,7 @@ export interface MouseDispatchOptions<Receipt> {
   readonly onMouseAsync: InputAsyncMouseHandler | undefined;
   readonly lifecycle: InputInteractionLifecycle | undefined;
   readonly isCurrent?: () => boolean;
+  readonly authorizeCallbacks?: (() => InteractionResult<boolean>) | undefined;
   readonly pointer: PointerRouter;
   readonly receipt: (
     event: InputMouseEvent,

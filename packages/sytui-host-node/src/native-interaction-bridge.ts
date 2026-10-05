@@ -774,7 +774,12 @@ export class NativeInteractionRouteBridge {
     if (route.value.suppressed) return success(null);
     try {
       const input = nativeInputEvent(event, this.#routeGeneration);
-      attachNativeDispatchGuard(input, () => {
+      const target = route.value.target;
+      const prepare =
+        event.kind === "focus" && event.focused && target !== null
+          ? (context: Pick<InputInteractionHost, "focusNode">) => context.focusNode(target.node)
+          : undefined;
+      const validate = (): InteractionResult<boolean> => {
         if (
           cancellation?.cancelled === true ||
           nativeEventRouteCancellation(event)?.cancelled === true
@@ -802,13 +807,9 @@ export class NativeInteractionRouteBridge {
           artifacts,
           route.value.evidence,
         );
-        if (!identity.ok) return identity;
-        if (event.kind === "focus" && event.focused && route.value.target !== null) {
-          const focused = this.#interaction.focusNode(route.value.target.node);
-          if (!focused.ok) return focused;
-        }
-        return success(true);
-      });
+        return identity.ok ? success(true) : identity;
+      };
+      attachNativeDispatchGuard(input, validate, prepare);
       const result = await this.#interaction.dispatchAsync(input);
       if (!result.ok) return result;
       return compareReceiptTarget(result.value, route.value.target);

@@ -6,10 +6,13 @@ export function continuePointerDispatch(
   event: InputParserEvent,
   result: InteractionResult<InputInteractionReceipt>,
   handler: InputInteractionMouseHandler | undefined,
+  authorize?: () => InteractionResult<boolean>,
 ): InteractionResult<InputInteractionReceipt> {
   if (handler === undefined || event.type !== "mouse" || !isPointerContinuation(event.action)) {
     return result;
   }
+  const allowed = authorize?.();
+  if (allowed !== undefined && !allowed.ok) return result.ok ? allowed : result;
   let handled = false;
   try {
     handled = handler(event) === true;

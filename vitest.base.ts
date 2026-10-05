@@ -39,6 +39,9 @@ const packagePaths = {
   facadeUi: fileURLToPath(new URL("./packages/sytui/src/ui.ts", import.meta.url)),
   spec: fileURLToPath(new URL("./packages/sytui-spec/src/index.ts", import.meta.url)),
   core: fileURLToPath(new URL("./packages/sytui-core/src/index.ts", import.meta.url)),
+  coreInteractionAdmission: fileURLToPath(
+    new URL("./packages/sytui-core/src/interaction-admission-private.ts", import.meta.url),
+  ),
   coreNativeBackgroundTrace: fileURLToPath(
     new URL("./packages/sytui-core/src/native-background-trace-private.ts", import.meta.url),
   ),
@@ -64,6 +67,10 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     {
       find: /^@sytui\/core\/_private\/native-background-trace$/u,
       replacement: packagePaths.coreNativeBackgroundTrace,
+    },
+    {
+      find: /^@sytui\/core\/_private\/interaction-admission$/u,
+      replacement: packagePaths.coreInteractionAdmission,
     },
     { find: /^@sytui\/core$/u, replacement: packagePaths.core },
     { find: /^@sytui\/controllers$/u, replacement: packagePaths.controllers },

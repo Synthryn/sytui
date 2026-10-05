@@ -1,3 +1,7 @@
+import {
+  interactionAdmission,
+  type InteractionAdmission,
+} from "./interaction-admission-private.ts";
 import { validateTargetReplacement } from "./interaction-reconciliation.ts";
 import type { VisualLayer } from "./interaction-pointer.ts";
 import {
@@ -6,7 +10,6 @@ import {
   errorRecord,
   failure,
   success,
-  type InteractionError,
   type InteractionResult,
   MAX_INTERACTION_DEPTH,
   MAX_INTERACTION_TARGETS,
@@ -150,7 +153,6 @@ export class EventDispatcher {
   readonly #targets = new Map<string, InteractionTarget>();
   readonly #listeners = new Map<string, ListenerBucket>();
   readonly #maxTargets: number;
-  #listenerFailure: InteractionError | null = null;
 
   constructor(options: Readonly<{ readonly maxTargets?: number }> = {}) {
     this.#maxTargets = Math.min(
@@ -225,7 +227,6 @@ export class EventDispatcher {
     for (const target of checked.value) this.#targets.set(decimalId(target.nodeId), target);
     this.#listeners.clear();
     for (const [key, bucket] of retainedListeners) this.#listeners.set(key, bucket);
-    this.#listenerFailure = null;
     return success(true);
   }
 
@@ -256,7 +257,7 @@ export class EventDispatcher {
   }
 
   dispatch(targetId: NodeId, input: InteractionInput): InteractionResult<EventDispatchResult> {
-    this.#listenerFailure = null;
+    const admission = interactionAdmission(input);
     const targetKey = decimalId(targetId);
     if (!this.#targets.has(targetKey)) {
       return failure(
@@ -309,17 +310,21 @@ export class EventDispatcher {
     }
     for (const nodeId of capturePath) {
       if (nodeId === targetId) break;
-      if (!this.invoke(nodeId, "capture", event)) break;
-      if (event.propagationStopped) break;
+      const invoked = this.invoke(nodeId, "capture", event, admission);
+      if (!invoked.ok) return invoked;
+      if (!invoked.value || event.propagationStopped) break;
     }
-    if (!event.propagationStopped) this.invoke(targetId, "target", event);
+    if (!event.propagationStopped) {
+      const invoked = this.invoke(targetId, "target", event, admission);
+      if (!invoked.ok) return invoked;
+    }
     if (!event.propagationStopped) {
       for (const nodeId of path.slice(1)) {
-        if (!this.invoke(nodeId, "bubble", event)) break;
-        if (event.propagationStopped) break;
+        const invoked = this.invoke(nodeId, "bubble", event, admission);
+        if (!invoked.ok) return invoked;
+        if (!invoked.value || event.propagationStopped) break;
       }
     }
-    if (this.#listenerFailure !== null) return failure(this.#listenerFailure);
     return success(Object.freeze({ event: event.snapshot(), path: Object.freeze(path) }));
   }
 
@@ -331,26 +336,33 @@ export class EventDispatcher {
     nodeId: NodeId,
     phase: InteractionEventPhase,
     event: SyntheticInteractionEvent,
-  ): boolean {
+    admission?: InteractionAdmission,
+  ): InteractionResult<boolean> {
     const bucket = this.#listeners.get(decimalId(nodeId));
-    if (bucket === undefined) return true;
+    if (bucket === undefined) return success(true);
     event.setCurrentTarget(nodeId, phase);
     for (const listener of bucket[phase]) {
+      const allowed = admission?.();
+      if (allowed !== undefined && !allowed.ok) {
+        event.stopImmediatePropagation();
+        return failure(allowed.error);
+      }
       try {
         listener(event);
       } catch (cause: unknown) {
-        this.#listenerFailure = errorRecord(
-          "interaction-event-failed",
-          "interaction.event.listener",
-          ["a listener that completes without throwing"],
-          [describeUnknown(cause)],
-          "repair the listener before dispatching this event again",
-        );
         event.stopImmediatePropagation();
-        return false;
+        return failure(
+          errorRecord(
+            "interaction-event-failed",
+            "interaction.event.listener",
+            ["a listener that completes without throwing"],
+            [describeUnknown(cause)],
+            "repair the listener before dispatching this event again",
+          ),
+        );
       }
-      if (event.immediatePropagationStopped) return false;
+      if (event.immediatePropagationStopped) return success(false);
     }
-    return true;
+    return success(true);
   }
 }

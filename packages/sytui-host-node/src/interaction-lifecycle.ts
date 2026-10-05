@@ -130,10 +130,12 @@ export interface LifecycleContext {
   readonly routeGeneration: string | null;
   readonly setRouteGeneration: (generation: string) => void;
   readonly isCurrent: () => boolean;
+  readonly authorizeCallbacks: (() => InteractionResult<boolean>) | undefined;
 }
 
 function assertCurrent(context: LifecycleContext): InteractionResult<boolean> {
-  return context.isCurrent() ? success(true) : failure(ASYNC_INTERACTION_ABORTED);
+  if (!context.isCurrent()) return failure(ASYNC_INTERACTION_ABORTED);
+  return context.authorizeCallbacks?.() ?? success(true);
 }
 
 function compositionCancel(routeGeneration: string): InputTextEvent {
@@ -434,7 +436,8 @@ export async function dispatchInteractionResizeAsync(
 ): Promise<InteractionResult<InputInteractionReceipt>> {
   const cancelled = await context.cancelPointerAsync();
   if (!cancelled.ok) return failure(cancelled.error);
-  if (!context.isCurrent()) return failure(ASYNC_INTERACTION_ABORTED);
+  const current = assertCurrent(context);
+  if (!current.ok) return current;
   try {
     context.onResize?.(event);
   } catch (cause: unknown) {
@@ -524,7 +527,12 @@ export function dispatchInteractionKey(
   if (isKeyRelease(event)) return context.receipt(event, "ignored", false, null, null, null);
   const normalized = normalizedInputKey(event);
   if (!normalized.ok) return normalized;
-  const outcome = dispatchKeyboardEvent(context.keyboard, context.focus, event);
+  const outcome = dispatchKeyboardEvent(
+    context.keyboard,
+    context.focus,
+    event,
+    context.authorizeCallbacks,
+  );
   if (!outcome.ok) return failure(outcome.error);
   if (outcome.value.command !== null) {
     const handler = invokeCommandSync(
@@ -598,10 +606,17 @@ export async function dispatchInteractionKeyAsync(
   context: LifecycleContext,
   event: InputKeyEvent,
 ): Promise<InteractionResult<InputInteractionReceipt>> {
+  const admitted = assertCurrent(context);
+  if (!admitted.ok) return admitted;
   if (isKeyRelease(event)) return context.receipt(event, "ignored", false, null, null, null);
   const normalized = normalizedInputKey(event);
   if (!normalized.ok) return normalized;
-  const outcome = dispatchKeyboardEvent(context.keyboard, context.focus, event);
+  const outcome = dispatchKeyboardEvent(
+    context.keyboard,
+    context.focus,
+    event,
+    context.authorizeCallbacks,
+  );
   if (!outcome.ok) return failure(outcome.error);
   if (outcome.value.command !== null) {
     const handler = await invokeCommandAsync(

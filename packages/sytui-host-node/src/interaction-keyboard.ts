@@ -1,3 +1,4 @@
+import { admitInteractionInput } from "@sytui/core/_private/interaction-admission";
 import {
   type FocusManager,
   type InteractionResult,
@@ -62,6 +63,7 @@ export function dispatchKeyboardEvent(
   keyboard: KeyboardRouter,
   focus: FocusManager,
   event: InputKeyEvent,
+  authorize?: () => InteractionResult<boolean>,
 ): InteractionResult<KeyboardOutcome> {
   const unsupported = event.modifiers.filter(
     (modifier) => modifier === "super" || modifier === "hyper",
@@ -71,7 +73,7 @@ export function dispatchKeyboardEvent(
     event,
     (key) =>
       keyboard.dispatch(
-        keyboardInput(key, event.modifiers),
+        admitInteractionInput(keyboardInput(key, event.modifiers), authorize),
         createCommandContext(focus, "keyboard"),
       ),
     (value) => value.command !== null,
