@@ -5,7 +5,7 @@ const HASH = "a".repeat(64);
 export function frame(frameId = "1", text = "hi"): CellFrame {
   const spanId = "0";
   return {
-    spec: { contractId: "CellFrame", revision: "0.2" },
+    spec: { contractId: "CellFrame", revision: "0.3" },
     frameId,
     sceneRevision: frameId,
     columns: 4,
