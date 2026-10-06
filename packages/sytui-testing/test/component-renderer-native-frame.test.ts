@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { sha256CanonicalJson, validateContractValue } from "@sytui/spec";
 import type {
   NativeFrameSnapshot,
   NativeGeometryPlacement,
@@ -96,6 +97,50 @@ describe("native component frame links", () => {
 });
 
 describe("native component frame source ownership", () => {
+  it("emits a complete canonical CellFrame 0.3 artifact and rejects stale identity", () => {
+    const semantic = requiredSemantic(View({ id: 131n, children: Text({ id: 132n, text: "x" }) }));
+    const frame = nativeCellFrame(
+      semantic,
+      nativeFrame("232"),
+      "1",
+      HASH,
+      HASH,
+      nativeGeometry([placement("131", "231"), placement("132", "232")]),
+    );
+    const { frameHash, ...payload } = frame;
+
+    expect(frame.spec).toEqual({ contractId: "CellFrame", revision: "0.3" });
+    expect(Object.keys(frame).toSorted()).toEqual([
+      "cells",
+      "columns",
+      "cursor",
+      "frameHash",
+      "frameId",
+      "links",
+      "rows",
+      "sceneRevision",
+      "spans",
+      "spec",
+      "styles",
+      "themeProfileHash",
+      "unicodeProfileHash",
+    ]);
+    expect(validateContractValue("CellFrame", frame).ok).toBe(true);
+    expect(frameHash).toBe(sha256CanonicalJson(payload));
+    expect(
+      validateContractValue("CellFrame", {
+        ...frame,
+        spec: { ...frame.spec, revision: "0.2" },
+      }).ok,
+    ).toBe(false);
+    expect(
+      validateContractValue("CellFrame", {
+        ...frame,
+        spec: { ...frame.spec, revision: "0.4" },
+      }).ok,
+    ).toBe(false);
+  });
+
   it("projects retained styles on empty native cells", () => {
     const semantic = requiredSemantic(View({ id: 100n, children: Text({ id: 101n, text: "x" }) }));
     const styleId = ((1n << 63n) | (272n << 17n)).toString();

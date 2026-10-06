@@ -147,7 +147,7 @@ export function nativeCellFrame(
     }
   });
   const payload = Object.freeze({
-    spec: Object.freeze({ contractId: "CellFrame" as const, revision: "0.2" as const }),
+    spec: Object.freeze({ contractId: "CellFrame" as const, revision: "0.3" as const }),
     frameId: native.frameHash,
     sceneRevision,
     columns: native.columns,

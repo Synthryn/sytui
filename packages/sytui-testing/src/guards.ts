@@ -19,7 +19,7 @@ export function isScenario(value: unknown): value is Scenario {
   return (
     isObject(spec) &&
     spec.contractId === "scenarios" &&
-    spec.revision === "0.2" &&
+    spec.revision === "0.3" &&
     isIdentifier(value.scenarioId) &&
     isSha256(value.contractHash) &&
     isUint64(value.seed) &&

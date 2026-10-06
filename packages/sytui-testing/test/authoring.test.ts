@@ -1,11 +1,17 @@
 import { describe, expect, it } from "vitest";
-import { SYTUI_CORE_REVISION } from "@sytui/spec";
+import {
+  sha256CanonicalJson,
+  serializeCanonicalJson,
+  SYTUI_CORE_REVISION,
+  validateContractValue,
+} from "@sytui/spec";
 
 import {
   ADAPTER_FIXTURE_CORPUS,
   createAdapterManifest,
   decideAdapterSupportLabel,
   runAdapterConformance,
+  serializeScenario,
   validateAdapterManifest,
   type AdapterConformanceAdapter,
   type AdapterFixture,
@@ -121,6 +127,22 @@ describe("SyTUI author and adapter test kit", () => {
         supportLabels: { tsx: "supported", alternate: "experimental" },
       },
     });
+    const scenario = requireFixtureScenario();
+    expect(scenario.spec).toEqual({ contractId: "scenarios", revision: "0.3" });
+    expect(validateContractValue("Scenario", scenario).ok).toBe(true);
+    const serializedScenario = requireSerializedScenario(serializeScenario(scenario));
+    expect(Object.keys(serializedScenario).toSorted()).toEqual(["canonicalJson", "scenarioHash"]);
+    expect(serializedScenario.canonicalJson).toBe(serializeCanonicalJson(scenario));
+    expect(serializedScenario.scenarioHash).toBe(sha256CanonicalJson(scenario));
+    expect(requireReport(report).fixtures[0]?.replay.scenarioHash).toBe(
+      serializedScenario.scenarioHash,
+    );
+    expect(serializeScenario({ ...scenario, spec: { ...scenario.spec, revision: "0.2" } }).ok).toBe(
+      false,
+    );
+    expect(serializeScenario({ ...scenario, spec: { ...scenario.spec, revision: "0.4" } }).ok).toBe(
+      false,
+    );
     const fixtureReport = requireReport(report).fixtures[0];
     expect(fixtureReport?.replay).toMatchObject({ outcome: "closed", outcomeMatches: true });
     expect(fixtureReport?.replay.evidence.find((entry) => entry.class === "adapter")).toMatchObject(
@@ -162,6 +184,18 @@ function supportedEvidence() {
 function requireReport(
   result: ReturnType<typeof runAdapterConformance>,
 ): Extract<typeof result, { readonly ok: true }>["value"] {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireFixtureScenario(): AdapterFixture["scenario"] {
+  if (fixture === undefined) throw new Error("adapter scenario fixture is missing");
+  return fixture.scenario;
+}
+
+function requireSerializedScenario(
+  result: ReturnType<typeof serializeScenario>,
+): Extract<ReturnType<typeof serializeScenario>, { readonly ok: true }>["value"] {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
