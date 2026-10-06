@@ -14,7 +14,8 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import { createRequire } from "node:module";
+import { dirname, join } from "node:path";
 import test from "node:test";
 import { pathToFileURL } from "node:url";
 import {
@@ -22,7 +23,10 @@ import {
   assertLegalAssets,
   assertPackedArchive,
   assertPackedLegalAssets,
+  runConsumerJsxVerification,
+  runCommand,
 } from "./pack-check.mjs";
+import { writeConsumerJsxVerification } from "./pack-jsx-check.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { extractPackedFile } from "./pack-native-extraction.mjs";
 import {
@@ -43,6 +47,94 @@ const REPOSITORY_ROOT = join(SOURCE_PACKAGE_ROOT, "..", "..");
 function legalFixtureManifest(name, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
   return { name, files };
 }
+
+test("executes pragma-free consumer JSX in production and development and rejects broken exports", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-jsx-consumer-harness-"));
+  const fixturePackage = join(directory, "node_modules", "sytui");
+  const typescriptCli = join(
+    dirname(createRequire(import.meta.url).resolve("typescript/package.json")),
+    "bin",
+    "tsc",
+  );
+  try {
+    mkdirSync(fixturePackage, { recursive: true });
+    writeFileSync(join(directory, "package.json"), JSON.stringify({ type: "module" }));
+    writeFileSync(
+      join(fixturePackage, "package.json"),
+      JSON.stringify({
+        name: "sytui",
+        type: "module",
+        exports: Object.fromEntries(
+          [".", "./ui", "./jsx-runtime", "./jsx-dev-runtime"].map((name) => [
+            name,
+            { types: "./index.d.ts", import: "./index.js" },
+          ]),
+        ),
+      }),
+    );
+    writeFileSync(
+      join(fixturePackage, "index.d.ts"),
+      `
+export interface UIElement {
+  readonly kind: string;
+  readonly key: string | null;
+  readonly props: Readonly<Record<string, unknown>>;
+  readonly children: readonly UIElement[];
+}
+export function Text(props: Readonly<{ text: string }>): UIElement;
+export namespace JSX {
+  type Element = UIElement;
+  interface ElementChildrenAttribute { children: UIElement; }
+  interface IntrinsicAttributes { key?: string | number | bigint; }
+  interface IntrinsicElements {
+    view: { label?: string; children?: UIElement };
+    text: { text: string };
+  }
+}
+`,
+    );
+    const runtime = `
+export function jsx(type, input = {}, explicitKey) {
+  const { key, children, ...props } = input;
+  const element = typeof type === "function" ? type({ ...props, children }) : {
+    kind: type, key: null, props, children: Object.freeze(children === undefined ? [] : [children].flat()),
+  };
+  return Object.freeze({ ...element, key: String(explicitKey ?? key ?? "") || null });
+}
+export const jsxs = jsx;
+export const jsxDEV = jsx;
+export const Fragment = (props) => jsx("fragment", props);
+export const Text = (props) => jsx("text", props);
+`;
+    writeFileSync(join(fixturePackage, "index.js"), runtime);
+    writeConsumerJsxVerification(directory);
+    assert.doesNotMatch(readFileSync(join(directory, "verify-jsx.tsx"), "utf8"), /@jsx/u);
+    runConsumerJsxVerification(directory, process.env, typescriptCli);
+    for (const mode of ["react-jsx", "react-jsxdev"]) {
+      const emitted = readFileSync(join(directory, mode, "verify-jsx.js"), "utf8");
+      assert.match(
+        emitted,
+        new RegExp(`sytui/${mode === "react-jsx" ? "jsx-runtime" : "jsx-dev-runtime"}`),
+      );
+      assert.doesNotMatch(emitted, /createElement/u);
+    }
+    writeFileSync(
+      join(fixturePackage, "index.js"),
+      runtime.replace("export const jsxDEV = jsx;", ""),
+    );
+    assert.throws(
+      () =>
+        runCommand(process.execPath, ["verify-jsx.mjs"], {
+          cwd: directory,
+          env: process.env,
+          label: "checking missing development runtime export",
+        }),
+      /does not provide an export named 'jsxDEV'/u,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
 
 function writeLegalFixture(directory, notice, files = ["LICENSE", "THIRD-PARTY-NOTICES"]) {
   writeFileSync(join(directory, "LICENSE"), readFileSync(join(REPOSITORY_ROOT, "LICENSE")));

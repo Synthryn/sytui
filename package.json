@@ -15,7 +15,7 @@
     "build:styles:watch": "node scripts/build-style-bundle.mjs --watch",
     "test": "npm run test:release && node --test scripts/dense-community-fixture.test.mjs && npm run test --workspaces --if-present",
     "test:prepared": "node scripts/run-prepared-package-tests.mjs --root",
-    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p packages/sytui-react/tsconfig.json --noEmit",
     "lint": "oxlint --type-aware --deny-warnings .",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check .",

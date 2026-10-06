@@ -1,5 +1,10 @@
 {
   "extends": "../../tsconfig.base.json",
-  "compilerOptions": { "outDir": "./dist", "rootDir": "./src" },
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@sytui/react",
+    "outDir": "./dist",
+    "rootDir": "./src"
+  },
   "include": ["src/**/*.ts", "src/**/*.tsx"]
 }

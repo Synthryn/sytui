@@ -9,9 +9,38 @@ focus, input routing, frame construction, and terminal lifecycle.
 Interactive callbacks stay outside immutable props. Register stable command
 handlers on the root and declare keyboard and pointer routes in `bindings`:
 
-```tsx
-/** @jsxImportSource @sytui/react */
+Set the React runtime at the project level instead of adding JSX pragmas. In
+TypeScript, configure:
 
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "@sytui/react"
+  }
+}
+```
+
+Configure Vite's Oxc transform separately; TypeScript settings do not configure
+the runtime used by Vite:
+
+```ts
+import { defineConfig } from "vite";
+
+export default defineConfig({
+  oxc: {
+    jsx: {
+      runtime: "automatic",
+      importSource: "@sytui/react",
+    },
+  },
+});
+```
+
+The automatic runtime uses `@sytui/react/jsx-dev-runtime` in development and
+`@sytui/react/jsx-runtime` in production; both package subpaths are exported.
+
+```tsx
 import { useState } from "react";
 import { createRoot } from "@sytui/react";
 

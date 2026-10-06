@@ -491,9 +491,7 @@ ${starterRenderSource()}
 }
 
 function starterAppPrelude(facadePackage: string, uiPackage: string): string {
-  return `/** @jsxImportSource sytui */
-
-import {
+  return `import {
   createAppSource,
   createInputRef,
   cx,

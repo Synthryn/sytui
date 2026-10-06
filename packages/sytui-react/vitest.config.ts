@@ -4,12 +4,30 @@ import { workspaceSourceAliases } from "../../vitest.base.ts";
 import { sytuiVitestTestDefaults } from "../sytui-vitest.ts";
 
 export default defineConfig({
+  oxc: {
+    jsx: {
+      runtime: "automatic",
+      importSource: "@sytui/react",
+    },
+  },
   test: {
     ...sytuiVitestTestDefaults(["test/**/*.test.ts", "test/**/*.test.tsx"]),
     testTimeout: 30_000,
   },
   resolve: {
     alias: [
+      {
+        find: /^@sytui\/react\/jsx-dev-runtime$/u,
+        replacement: fileURLToPath(new URL("./src/jsx-dev-runtime.ts", import.meta.url)),
+      },
+      {
+        find: /^@sytui\/react\/jsx-runtime$/u,
+        replacement: fileURLToPath(new URL("./src/jsx-runtime.ts", import.meta.url)),
+      },
+      {
+        find: /^@sytui\/react$/u,
+        replacement: fileURLToPath(new URL("./src/index.ts", import.meta.url)),
+      },
       {
         find: /^@sytui\/core\/_private\/custom-surface$/u,
         replacement: fileURLToPath(

@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/react */
-
 import type { ReactElement } from "react";
 
 export const typedCounter: ReactElement = (

@@ -1,4 +1,5 @@
 import { fileURLToPath } from "node:url";
+import type { OxcOptions } from "vite";
 import { defineConfig } from "vitest/config";
 
 export const SYTUI_VITEST_MAX_WORKERS_ENV = "SYTUI_VITEST_MAX_WORKERS";
@@ -37,6 +38,10 @@ export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**
 const packagePaths = {
   facade: fileURLToPath(new URL("./packages/sytui/src/index.ts", import.meta.url)),
   facadeUi: fileURLToPath(new URL("./packages/sytui/src/ui.ts", import.meta.url)),
+  facadeJsxRuntime: fileURLToPath(new URL("./packages/sytui/src/jsx-runtime.ts", import.meta.url)),
+  facadeJsxDevRuntime: fileURLToPath(
+    new URL("./packages/sytui/src/jsx-dev-runtime.ts", import.meta.url),
+  ),
   spec: fileURLToPath(new URL("./packages/sytui-spec/src/index.ts", import.meta.url)),
   core: fileURLToPath(new URL("./packages/sytui-core/src/index.ts", import.meta.url)),
   coreInteractionAdmission: fileURLToPath(
@@ -47,6 +52,10 @@ const packagePaths = {
   ),
   controllers: fileURLToPath(new URL("./packages/sytui-controllers/src/index.ts", import.meta.url)),
   jsx: fileURLToPath(new URL("./packages/sytui-jsx/src/index.ts", import.meta.url)),
+  jsxRuntime: fileURLToPath(new URL("./packages/sytui-jsx/src/jsx-runtime.ts", import.meta.url)),
+  jsxDevRuntime: fileURLToPath(
+    new URL("./packages/sytui-jsx/src/jsx-dev-runtime.ts", import.meta.url),
+  ),
   primitives: fileURLToPath(new URL("./packages/sytui-primitives/src/index.ts", import.meta.url)),
   ui: fileURLToPath(new URL("./packages/sytui-ui/src/index.ts", import.meta.url)),
   hostNode: fileURLToPath(new URL("./packages/sytui-host-node/src/index.ts", import.meta.url)),
@@ -63,6 +72,8 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
   return [
     { find: /^sytui$/u, replacement: packagePaths.facade },
     { find: /^sytui\/ui$/u, replacement: packagePaths.facadeUi },
+    { find: /^sytui\/jsx-runtime$/u, replacement: packagePaths.facadeJsxRuntime },
+    { find: /^sytui\/jsx-dev-runtime$/u, replacement: packagePaths.facadeJsxDevRuntime },
     { find: /^@sytui\/spec$/u, replacement: packagePaths.spec },
     {
       find: /^@sytui\/core\/_private\/native-background-trace$/u,
@@ -75,6 +86,8 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^@sytui\/core$/u, replacement: packagePaths.core },
     { find: /^@sytui\/controllers$/u, replacement: packagePaths.controllers },
     { find: /^@sytui\/jsx$/u, replacement: packagePaths.jsx },
+    { find: /^@sytui\/jsx\/jsx-runtime$/u, replacement: packagePaths.jsxRuntime },
+    { find: /^@sytui\/jsx\/jsx-dev-runtime$/u, replacement: packagePaths.jsxDevRuntime },
     { find: /^@sytui\/primitives$/u, replacement: packagePaths.primitives },
     { find: /^@sytui\/ui$/u, replacement: packagePaths.ui },
     { find: /^@sytui\/host-node$/u, replacement: packagePaths.hostNode },
@@ -84,7 +97,21 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
   ];
 }
 
-export default defineConfig({
+export function workspaceOxcJsxOptions(
+  command: "serve" | "build",
+  importSource = "@sytui/jsx",
+): OxcOptions {
+  return {
+    jsx: {
+      runtime: "automatic",
+      importSource,
+      development: command === "serve",
+    },
+  };
+}
+
+export default defineConfig(({ command }) => ({
+  oxc: workspaceOxcJsxOptions(command),
   test: {
     environment: "node",
     testTimeout: 30_000,
@@ -96,4 +123,4 @@ export default defineConfig({
   resolve: {
     alias: workspaceSourceAliases(),
   },
-});
+}));
