@@ -555,6 +555,7 @@ jobs:
           SYTUI_GNU_TOOLCHAIN_ROOT: ${{ runner.temp }}/sytui-gnu-toolchain
         run: |
           set -euo pipefail
+          unset CARGO_INCREMENTAL CARGO_TERM_COLOR
           SHADOW_DIR="${RUNNER_TEMP}/sytui-gnu-shadow"
           mkdir -p "$SHADOW_DIR"
           for TOOL in gcc ld ld.bfd readelf objcopy; do
