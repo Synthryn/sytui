@@ -139,12 +139,34 @@ jobs:
           docker pull "$PRODUCER_IMAGE"
           CONTAINER_ID="$(docker create "$PRODUCER_IMAGE")"
           trap 'docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true' EXIT
+          PRODUCER_PATH_LIST="$(
+            node -e '
+              const schema = require("./packages/sytui-host-node/native-provenance-schema.json");
+              const paths = schema.build.cargo.gnuTargetConfigurations[process.env.TARGET]?.producer?.archivePaths;
+              if (
+                !Array.isArray(paths) ||
+                paths.length === 0 ||
+                paths.some((path) => typeof path !== "string" || path.trim() === "" || /[\r\n]/u.test(path))
+              ) {
+                console.error("invalid GNU producer archive path list");
+                process.exitCode = 1;
+              } else {
+                process.stdout.write(paths.join("\n"));
+              }
+            '
+          )" || exit "$?"
+          if [[ -z "${PRODUCER_PATH_LIST//[[:space:]]/}" ]]; then
+            printf '%s\n' "GNU producer archive path list is empty" >&2
+            exit 1
+          fi
           PRODUCER_PATHS=()
           while IFS= read -r path; do
+            if [[ -z "${path//[[:space:]]/}" ]]; then
+              printf '%s\n' "GNU producer archive path list contains an empty entry" >&2
+              exit 1
+            fi
             PRODUCER_PATHS+=("$path")
-          done < <(
-            node -e 'const schema=require("./packages/sytui-host-node/native-provenance-schema.json"); for (const path of schema.build.cargo.gnuTargetConfigurations[process.env.TARGET].producer.archivePaths) console.log(path)'
-          )
+          done <<< "$PRODUCER_PATH_LIST"
           docker export "$CONTAINER_ID" | tar -C "$SYTUI_GNU_TOOLCHAIN_ROOT" -xf - "${PRODUCER_PATHS[@]}"
           docker rm "$CONTAINER_ID"
           trap - EXIT

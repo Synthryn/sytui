@@ -863,11 +863,24 @@ void test("keeps the local ARM64 GNU producer closure offline", () => {
     assert.equal(dockerfile.includes(`/${path}`), true, path);
   const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
   assert.ok(checkJob);
-  const localClosureStep = checkJob.match(
-    /      - name: Verify local GNU producer closure\n([\s\S]*?)(?=\n      - name: )/u,
-  )?.[1];
+  const checkJobSteps = checkJob.split(/(?=^ {6}- )/mu);
+  const hostedClosureSteps = checkJobSteps.filter((step) =>
+    step.startsWith("      - name: Provision hosted GNU producer closure\n"),
+  );
+  assert.equal(hostedClosureSteps.length, 1);
+  assert.match(
+    hostedClosureSteps[0],
+    /^      - name: Provision hosted GNU producer closure\r?\n        if: \$\{\{ env\.ACT != 'true' \}\}/mu,
+  );
+  assert.doesNotMatch(
+    checkJobSteps.filter((step) => step !== hostedClosureSteps[0]).join("\n"),
+    /\bdocker\b/iu,
+  );
+  const localClosureStep = checkJobSteps.find((step) =>
+    step.startsWith("      - name: Verify local GNU producer closure\n"),
+  );
   assert.ok(localClosureStep);
-  assert.doesNotMatch(localClosureStep, /docker\s+(?:pull|create|export)/u);
+  assert.doesNotMatch(localClosureStep, /\bdocker\b/iu);
   assert.match(actrc, /--container-options --user 1000:1000/u);
   assert.match(actrc, /--container-daemon-socket -/u);
   assert.match(actrc, /--action-offline-mode/u);
