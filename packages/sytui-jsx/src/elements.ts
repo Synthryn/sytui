@@ -363,6 +363,47 @@ function renderJSX(type: UIElementType, props: RawProps, key?: UIKey | null): UI
   return createElement(type, props, readChildren(props), key);
 }
 
+export function createElementFallback(
+  type: (...args: never[]) => UIElement,
+  props?: Readonly<object> | null,
+  ...children: UIChild[]
+): UIElement;
+export function createElementFallback(
+  type: UIElementKind,
+  props?: Readonly<object> | null,
+  ...children: UIChild[]
+): UIElement;
+export function createElementFallback(
+  type: UIElementType,
+  props: Readonly<object> | null = {},
+  ...children: UIChild[]
+): UIElement {
+  const forwardedProps: Record<string, unknown> = { ...props };
+  const hasKey = Object.prototype.propertyIsEnumerable.call(forwardedProps, "key");
+  const key = hasKey ? keyFromFactoryProps(Reflect.get(forwardedProps, "key")) : undefined;
+  Reflect.deleteProperty(forwardedProps, "key");
+  Reflect.deleteProperty(forwardedProps, "__self");
+  Reflect.deleteProperty(forwardedProps, "__source");
+  if (children.length > 0) {
+    forwardedProps.children = children.length === 1 ? (children[0] ?? null) : children;
+    readChildren(forwardedProps);
+  }
+  return renderJSX(type, forwardedProps, key);
+}
+
+function keyFromFactoryProps(value: unknown): UIKey | null | undefined {
+  if (
+    value === undefined ||
+    value === null ||
+    typeof value === "string" ||
+    typeof value === "number" ||
+    typeof value === "bigint"
+  ) {
+    return value;
+  }
+  throw new UIInputError("key must be a string, number, bigint, or null");
+}
+
 /** Evaluate a component while retaining its TypeScript-only identity marker. */
 export function renderComponent(
   component: UIComponentIdentity,

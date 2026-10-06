@@ -17,7 +17,11 @@ import {
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
 } from "@sytui/host-node";
-import { lowerSemanticTreeWithMetadata, semanticArtifactsForScene } from "@sytui/jsx";
+import {
+  createElementFallback as createJSXElement,
+  lowerSemanticTreeWithMetadata,
+  semanticArtifactsForScene,
+} from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import { normalizeInputBindings } from "./input-binding.ts";
@@ -84,6 +88,15 @@ export {
 } from "./keymap.ts";
 
 export { cx } from "./class-names.ts";
+
+export function createElement(
+  type: PublicTypes.SytuiUIElementKind | ((...args: never[]) => PublicTypes.UIElement),
+  props: Readonly<object> | null = {},
+  ...children: PublicTypes.UIChild[]
+): PublicTypes.UIElement {
+  if (typeof type === "function") return createJSXElement(type, props, ...children);
+  return createJSXElement(type, props, ...children);
+}
 
 export {
   SytuiAppError,

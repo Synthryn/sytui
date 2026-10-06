@@ -76,6 +76,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createApp",
     "createAppSource",
     "createControllerSource",
+    "createElement",
     "createInputAttachment",
     "createInputRef",
     "createSourceScheduler",
@@ -113,6 +114,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
   ]);
   for (const name of [
     "createApp",
+    "createElement",
     "createSytuiApp",
     "createSytuiRenderRoot",
     "projectSytuiCellFrame",
