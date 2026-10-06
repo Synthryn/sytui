@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createCustomSurface, DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";

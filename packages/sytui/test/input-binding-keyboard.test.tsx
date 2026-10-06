@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import { describe, expect, it } from "vitest";
 import { createAccessibilitySnapshot } from "@sytui/core";
 import { TextInputController } from "@sytui/controllers";

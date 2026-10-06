@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import type { TextInputController } from "@sytui/controllers";
 import { Input, Text } from "@sytui/ui";
 import type { UIElement } from "@sytui/jsx";

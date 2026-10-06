@@ -1,5 +1,3 @@
-/** @jsxImportSource sytui */
-
 import { describe, expect, it } from "vitest";
 import { createPublicConsumerApp } from "./fixtures/public-consumer.tsx";
 

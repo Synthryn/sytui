@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import { DEFAULT_THEME, type StyleTheme } from "@sytui/core";
 import type { ComponentTestRendererOptions } from "@sytui/testing";
 import type { TerminalAppRenderContext } from "@sytui/host-node";

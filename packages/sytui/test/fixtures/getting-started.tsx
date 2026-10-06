@@ -1,5 +1,3 @@
-/** @jsxImportSource sytui */
-
 import {
   createApp,
   createAppSource,

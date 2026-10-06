@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import { EventEmitter } from "node:events";
 import { expect } from "vitest";
 import type { TextInputController } from "@sytui/controllers";

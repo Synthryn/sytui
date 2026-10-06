@@ -1,5 +1,3 @@
-/** @jsxImportSource sytui */
-
 import { Panel } from "sytui/ui";
 
 export function OpacityExamples() {

@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";

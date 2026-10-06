@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/jsx */
-
 import { describe, expect, it } from "vitest";
 import { TextInputController, type ClipboardOperationOptions } from "@sytui/controllers";
 import {

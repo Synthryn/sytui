@@ -1,8 +1,15 @@
 import { fileURLToPath } from "node:url";
 import { defineConfig } from "vitest/config";
+import { workspaceSourceAliases } from "../../vitest.base.ts";
 import { sytuiVitestTestDefaults } from "../sytui-vitest.ts";
 
 export default defineConfig({
+  oxc: {
+    jsx: {
+      runtime: "automatic",
+      importSource: "sytui",
+    },
+  },
   test: {
     ...sytuiVitestTestDefaults(["test/**/*.test.ts", "test/**/*.test.tsx"]),
   },
@@ -33,6 +40,14 @@ export default defineConfig({
         replacement: fileURLToPath(new URL("../sytui-jsx/src/index.ts", import.meta.url)),
       },
       {
+        find: /^sytui\/jsx-runtime$/u,
+        replacement: fileURLToPath(new URL("./src/jsx-runtime.ts", import.meta.url)),
+      },
+      {
+        find: /^sytui\/jsx-dev-runtime$/u,
+        replacement: fileURLToPath(new URL("./src/jsx-dev-runtime.ts", import.meta.url)),
+      },
+      {
         find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,
         replacement: fileURLToPath(
           new URL("../sytui-jsx/src/semantic-projection-internal.ts", import.meta.url),
@@ -60,6 +75,7 @@ export default defineConfig({
           new URL("../sytui-extension-host/src/index.ts", import.meta.url),
         ),
       },
+      ...workspaceSourceAliases(),
     ],
   },
 });
