@@ -123,6 +123,45 @@ jobs:
             if (producer?.root !== "/opt/sytui-gnu-toolchain") throw new Error("unexpected GNU producer root");
             console.log("authenticated GNU producer closure: " + producer.closureSha256);
           '
+      - name: Provision hosted GNU producer closure
+        if: ${{ env.ACT != 'true' }}
+        shell: bash
+        env:
+          PRODUCER_IMAGE: quay.io/pypa/manylinux_2_28_x86_64@sha256:53390351aeb4688114b02c36a23b3e6ce1166ee9b7afc5df1a4f776354fc764c
+          SYTUI_GNU_TOOLCHAIN_ROOT: ${{ runner.temp }}/sytui-gnu-toolchain
+          SYTUI_GNU_MACHINE: x86_64-redhat-linux
+          TARGET: x86_64-unknown-linux-gnu
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          test ! -e "$SYTUI_GNU_TOOLCHAIN_ROOT"
+          mkdir -p "$SYTUI_GNU_TOOLCHAIN_ROOT"
+          docker pull "$PRODUCER_IMAGE"
+          CONTAINER_ID="$(docker create "$PRODUCER_IMAGE")"
+          trap 'docker rm -f "$CONTAINER_ID" >/dev/null 2>&1 || true' EXIT
+          PRODUCER_PATHS=()
+          while IFS= read -r path; do
+            PRODUCER_PATHS+=("$path")
+          done < <(
+            node -e 'const schema=require("./packages/sytui-host-node/native-provenance-schema.json"); for (const path of schema.build.cargo.gnuTargetConfigurations[process.env.TARGET].producer.archivePaths) console.log(path)'
+          )
+          docker export "$CONTAINER_ID" | tar -C "$SYTUI_GNU_TOOLCHAIN_ROOT" -xf - "${PRODUCER_PATHS[@]}"
+          docker rm "$CONTAINER_ID"
+          trap - EXIT
+          node --input-type=module -e '
+            import { authenticateGnuProducerClosure } from "./packages/sytui-host-node/scripts/native-producer.mjs";
+            const producer = authenticateGnuProducerClosure({ target: "x86_64-unknown-linux-gnu" });
+            if (
+              producer?.root !== process.env.SYTUI_GNU_TOOLCHAIN_ROOT ||
+              producer.configuration.producer.machine !== process.env.SYTUI_GNU_MACHINE ||
+              producer.configuration.producer.image !== process.env.PRODUCER_IMAGE
+            ) throw new Error("unexpected GNU producer identity");
+            console.log("authenticated GNU producer closure: " + producer.closureSha256);
+          '
+          {
+            printf 'SYTUI_GNU_TOOLCHAIN_ROOT=%s\n' "$SYTUI_GNU_TOOLCHAIN_ROOT"
+            printf 'SYTUI_GNU_MACHINE=%s\n' "$SYTUI_GNU_MACHINE"
+          } >> "$GITHUB_ENV"
       - name: Cache Cargo registry and git data
         uses: actions/cache@1bd1e32a3bdc45362d1e726936510720a7c30a57 # v4.2.0
         with:

@@ -840,7 +840,7 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 
-void test("pins the local ARM64 GNU producer closure without a check-job pull", () => {
+void test("keeps the local ARM64 GNU producer closure offline", () => {
   const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
   const dockerfile = readFileSync(join(ROOT, "scripts/local-ci-runner.Dockerfile"), "utf8");
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
@@ -863,8 +863,11 @@ void test("pins the local ARM64 GNU producer closure without a check-job pull", 
     assert.equal(dockerfile.includes(`/${path}`), true, path);
   const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
   assert.ok(checkJob);
-  assert.match(checkJob, /Verify local GNU producer closure/u);
-  assert.doesNotMatch(checkJob, /docker\s+(?:pull|create|export)/u);
+  const localClosureStep = checkJob.match(
+    /      - name: Verify local GNU producer closure\n([\s\S]*?)(?=\n      - name: )/u,
+  )?.[1];
+  assert.ok(localClosureStep);
+  assert.doesNotMatch(localClosureStep, /docker\s+(?:pull|create|export)/u);
   assert.match(actrc, /--container-options --user 1000:1000/u);
   assert.match(actrc, /--container-daemon-socket -/u);
   assert.match(actrc, /--action-offline-mode/u);
