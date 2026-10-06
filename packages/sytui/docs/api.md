@@ -24,6 +24,10 @@ the facade. There is no JavaScript renderer fallback.
 | `@sytui/controllers`    | Headless controllers for adapter and advanced integration code          |
 | `@sytui/testing`        | Deterministic component and interaction tests (development only)        |
 
+Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in the consumer
+project's `tsconfig.json`; TypeScript then selects the facade runtime without
+per-file JSX comments.
+
 Application code should import lifecycle, source, action-handler, and theme
 contracts from `sytui`, and components, action bindings, and catalogue
 controllers from `sytui/ui`. Import the testing harness from the
@@ -51,8 +55,6 @@ conventions:
 operations. Prefer `createApp` and `runApp` in new application code.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, staticSource } from "sytui";
 import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
@@ -233,8 +235,6 @@ optional render context, into an `AppSource`. For stateful applications,
 `createAppSource` owns the snapshot and subscription plumbing:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource } from "sytui";
 import { Text } from "sytui/ui";
 
@@ -473,8 +473,6 @@ the root facade. Define a closed props interface so TypeScript catches
 misspelled component options while JSX still normalizes child values.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { AppShell, List, Panel, Stack, Text } from "sytui/ui";
 
@@ -529,8 +527,6 @@ controllers needed by ordinary applications, while the root facade bridges
 their notifications to an `AppSource`:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createAppSource, createControllerSource } from "sytui";
 import { createActionBinding, ListController, Text } from "sytui/ui";
 
@@ -562,8 +558,6 @@ For a headless test, import the separate testing package root. It does not add
 terminal ownership or a runtime dependency to the application:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { testRender } from "@sytui/testing";
 import { Text } from "sytui/ui";
 
@@ -586,8 +580,6 @@ documented cell, rich, semantic, or diagnostic route. See the
 boundary.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
 
@@ -630,8 +622,6 @@ promise of browser CSS compositing. A typed `style.paint.opacity` override
 applies after `className`.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { Panel } from "sytui/ui";
 
 export function OpacityExamples() {

@@ -37,6 +37,15 @@ const resolvesGettingStartedTarget = (siteRoot, target, crossTicketTargets) =>
     crossTicketTargets.has(target),
   ].some(Boolean);
 
+function assertProjectJsxConfiguration(document, label) {
+  const snippet = document.match(/```json\r?\n([\s\S]*?)\r?\n```/u);
+  assert.ok(snippet?.[1], `${label} omits its tsconfig example`);
+  assert.match(document, /`tsconfig\.json`/u, `${label} does not identify the config file`);
+  const configuration = JSON.parse(snippet[1]);
+  assert.equal(configuration.compilerOptions?.jsx, "react-jsx", `${label} JSX mode`);
+  assert.equal(configuration.compilerOptions?.jsxImportSource, "sytui", `${label} JSX runtime`);
+}
+
 test("requires the process-boundary phrase across Markdown whitespace", () => {
   assert.match(
     "Production admission requires fail-closed OS/process\nboundary.",
@@ -46,6 +55,33 @@ test("requires the process-boundary phrase across Markdown whitespace", () => {
     "Production admission requires OS/process boundary.",
     PROCESS_BOUNDARY_PHRASE,
   );
+});
+
+test("keeps JSX project options and removes per-file pragmas", () => {
+  const repositoryReadme = readFileSync(join(PACKAGE_ROOT, "../../README.md"), "utf8");
+  const readme = readDoc("README.md");
+  const api = readDoc("docs/api.md");
+  const migration = readDoc("docs/migration-guide.md");
+  const productGuide = readDoc("docs/product-guide.md");
+  const quickstart = readDoc("docs/quickstart.md");
+
+  for (const [label, document] of [
+    ["root README", repositoryReadme],
+    ["facade README", readme],
+    ["migration guide", migration],
+  ]) {
+    assertProjectJsxConfiguration(document, label);
+  }
+  for (const [label, document] of [
+    ["root README", repositoryReadme],
+    ["facade README", readme],
+    ["API guide", api],
+    ["migration guide", migration],
+    ["product guide", productGuide],
+    ["quickstart", quickstart],
+  ]) {
+    assert.doesNotMatch(document, /\/\*\*\s*@jsxImportSource\b/u, `${label} uses a file pragma`);
+  }
 });
 
 test("keeps public documentation aligned with the facade contracts", () => {
@@ -196,8 +232,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
     );
   }
 
-  assert.match(readme, /@jsxImportSource sytui/u);
-  assert.match(api, /@jsxImportSource sytui/u);
   assert.match(stability, /jsxImportSource: "sytui"/u);
   assert.doesNotMatch(stability, /jsxImportSource: "@sytui\/jsx"/u);
   assert.match(stability, /packed Node and Bun consumers only on Windows build\s+`10\.0\.26200`/u);

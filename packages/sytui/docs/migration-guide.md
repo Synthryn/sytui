@@ -30,7 +30,7 @@ lease, or second renderer in the application.
 
 The only supported authoring model is first-party TypeScript TSX. It does not
 need a browser, DOM, CSS runtime, or external component framework. Configure
-TypeScript once:
+the consumer project's `tsconfig.json` once:
 
 ```json
 {
@@ -44,11 +44,7 @@ TypeScript once:
 }
 ```
 
-Every TSX file can also select the runtime locally:
-
-```tsx
-/** @jsxImportSource sytui */
-```
+These project settings apply to every TSX file; no source comment is needed.
 
 ## Embedding a legacy ANSI pane
 
@@ -182,8 +178,6 @@ function saveLegacyState(state: LegacyState): LegacyState {
 **After: the same state and action through public SyTUI imports.**
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource, type UIActionContext } from "sytui";
 import { Button, Panel, Text } from "sytui/ui";
 
@@ -250,8 +244,6 @@ function activateLegacySession(): string | undefined {
 **After: public catalogue component and controller.**
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource, type UIActionContext, type UIElement } from "sytui";
 import { dispatchControllerAction, List, ListController } from "sytui/ui";
 
@@ -332,8 +324,6 @@ Large content must not rebuild an unbounded string or enumerate every row on
 each repaint. Use the retained controllers and bounded source windows.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { cx, type UIElement } from "sytui";
 import {
   DataGrid,
@@ -411,8 +401,6 @@ conditions; it does not make `rem`, font, grid, animation, or browser shadow
 values executable.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
 
@@ -516,8 +504,6 @@ boundary. A statically non-whitespace first argument gives a non-optional
 result; compositions made only from conditional values remain optional.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
 

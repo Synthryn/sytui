@@ -69,11 +69,20 @@ npm run format:check
 npm run pack
 ```
 
+Set these compiler options in the application project's `tsconfig.json` once:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "sytui"
+  }
+}
+```
+
 A minimal TSX surface looks like this:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { runApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 
@@ -173,8 +182,9 @@ are not a substitute for the headless suite.
 
 SyTUI supports first-party TSX through the `sytui` facade and its JSX runtime.
 It does not require an external UI framework, a DOM, or framework-specific peer
-dependencies. Use `/** @jsxImportSource sytui */` (or configure
-`jsxImportSource: "sytui"`) and import components from `sytui/ui`.
+dependencies. With `jsx: "react-jsx"` and `jsxImportSource: "sytui"` in the
+project configuration, TypeScript selects the facade runtime for every TSX
+file. Import components from `sytui/ui`.
 
 ## License
 

@@ -5,6 +5,8 @@ are useful in an application. Import application code from `sytui` and
 `sytui/ui`; import `@sytui/testing` only from development and test code. The
 [API guide](./api.md) documents the complete facade and the
 [stability matrix](../STABILITY.md) defines the current incubation boundary.
+Set the project's JSX options once as shown in the [facade README](../README.md);
+these examples do not need per-file runtime comments.
 
 ## Catalogue
 
@@ -41,8 +43,6 @@ measured width, use semantic labels, and provide a visible loading or failure
 branch for asynchronous work:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource, type UIActionContext } from "sytui";
 import { AppShell, Button, LoadingState, Panel, Stack, StatusBar, Text } from "sytui/ui";
 
@@ -150,8 +150,6 @@ controller it needs without a scene ID or a manual subscription. Keep the
 controller alive until the app closes:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createInputRef, runApp, staticSource, type UIElement } from "sytui";
 import { Form, FormField, Input, TextInputController } from "sytui/ui";
 

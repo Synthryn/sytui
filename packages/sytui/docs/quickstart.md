@@ -99,8 +99,6 @@ responsive shell, a real action, semantic status, and a data surface without
 numeric scene IDs or manual subscriptions:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource, type UIActionContext } from "sytui";
 import { AppShell, Button, DataGrid, Panel, Stack, StatusBar, Text } from "sytui/ui";
 
@@ -172,12 +170,11 @@ the same two public entry points.
 ## Smallest app
 
 The public facade and UI catalogue are enough for a minimal application. The
-JSX runtime is selected by `jsxImportSource`; application code does not import
-internal `@sytui/*` packages.
+consumer project's `tsconfig.json` sets `jsx: "react-jsx"` and
+`jsxImportSource: "sytui"`; TypeScript then selects the facade runtime. Application
+code does not import internal `@sytui/*` packages.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { runApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 
@@ -192,8 +189,6 @@ ordinary application contract remains semantic.
 Use `createApp` when the caller owns the surrounding lifecycle:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 
@@ -212,8 +207,6 @@ For a stateful view, `createAppSource` supplies a small synchronous state
 store. State and rendering stay in application code:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource } from "sytui";
 import { Button, Stack, Text } from "sytui/ui";
 
@@ -250,8 +243,6 @@ components. These classes are compiled into terminal cells and layout; they
 do not load Tailwind, parse CSS, or create a browser-style cascade.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { cx } from "sytui";
 import { Panel, Stack, Text } from "sytui/ui";
 

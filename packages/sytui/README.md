@@ -8,9 +8,18 @@ The facade package includes the standard `sytui/ui` component library. Apps
 can replace those components with another library while continuing to use the
 same public facade and JSX runtime.
 
-```tsx
-/** @jsxImportSource sytui */
+Set the consumer project's JSX compiler options once in its `tsconfig.json`:
 
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "sytui"
+  }
+}
+```
+
+```tsx
 import { runApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 
@@ -31,8 +40,6 @@ chains or dynamic values; a statically non-whitespace first value produces a
 required composed class, while conditional-only compositions remain optional.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { cx } from "sytui";
 import { Panel, Stack, Text } from "sytui/ui";
 
@@ -136,8 +143,6 @@ tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
 accessibility, and extensions.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource } from "sytui";
 import { Text } from "sytui/ui";
 
