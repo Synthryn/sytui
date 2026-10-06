@@ -229,7 +229,7 @@ void test("compiles every manifest example against its public component", () => 
         const fixture = join(scratch, `${slugFor(component.name)}-${slugFor(example.id)}.tsx`);
         writeFileSync(
           fixture,
-          `/** @jsxImportSource sytui */\nimport { ${[...new Set([component.name, "Text"])].join(", ")} } from "sytui/ui";\n\n${example.source}\n`,
+          `import { ${[...new Set([component.name, "Text"])].join(", ")} } from "sytui/ui";\n\n${example.source}\n`,
           "utf8",
         );
         fixtures.push(fixture);
