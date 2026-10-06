@@ -5,7 +5,7 @@ import { nativeAuthoritySnapshot } from "../src/native-authority-snapshot.ts";
 const invalidArtifact = (message: string, artifactPath: string): Error =>
   new TypeError(`${artifactPath}: ${message}`);
 
-function snapshot(value: string | null = null) {
+function snapshot(value: string | null = null, specRevision = "0.4") {
   return {
     scene: {
       root_id: "1",
@@ -18,7 +18,7 @@ function snapshot(value: string | null = null) {
     focus: { focused_node_id: null, order: [], scope: "root" },
     semantic_snapshot: {
       spec_contract_id: "accessibility",
-      spec_revision: "0.4",
+      spec_revision: specRevision,
       session_generation: "1",
       revision: "1",
       focused_node_id: null,
@@ -56,6 +56,7 @@ describe("native authority accessibility snapshots", () => {
       textRange: null,
       value: null,
     });
+    expect(parsed?.semanticSnapshot.spec.revision).toBe("0.5");
     expect(parsed?.semanticSnapshot.textualProjection[0]?.text).toBe("");
     expect(JSON.stringify(parsed?.semanticSnapshot)).not.toContain("secret");
   });
@@ -64,5 +65,11 @@ describe("native authority accessibility snapshots", () => {
     expect(() =>
       nativeAuthoritySnapshot(snapshot("secret"), "/native.node", invalidArtifact),
     ).toThrow(/SYTUI_CROSS_REFERENCE_INVALID/u);
+  });
+
+  it.each(["0.5", "0.6"])("rejects unsupported native revision %s", (specRevision) => {
+    expect(() =>
+      nativeAuthoritySnapshot(snapshot(null, specRevision), "/native.node", invalidArtifact),
+    ).toThrow(/unsupported AccessibilitySnapshot contract revision/u);
   });
 });

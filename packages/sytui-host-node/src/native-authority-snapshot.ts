@@ -1,4 +1,4 @@
-import { validateContractValue } from "@sytui/spec";
+import { ACCESSIBILITY_REVISION, validateContractValue } from "@sytui/spec";
 
 import type {
   NativeAuthoritySnapshot,
@@ -169,14 +169,20 @@ function semantic(
     artifactPath,
     invalidArtifact,
   );
-  const revision = requiredString(
+  const sourceRevision = requiredString(
     value.spec_revision ?? value.specRevision,
     "semantic contract revision",
     artifactPath,
     invalidArtifact,
   );
+  if (contractId !== "accessibility" || sourceRevision !== "0.4") {
+    throw invalidArtifact(
+      "the artifact returned an unsupported AccessibilitySnapshot contract revision",
+      artifactPath,
+    );
+  }
   const snapshot = Object.freeze({
-    spec: Object.freeze({ contractId, revision }),
+    spec: Object.freeze({ contractId, revision: ACCESSIBILITY_REVISION }),
     sessionGeneration: requiredString(
       value.session_generation ?? value.sessionGeneration,
       "semantic session generation",
@@ -342,7 +348,7 @@ function isNativeSemanticSnapshot(value: unknown): value is NativeSemanticSnapsh
     isRecord(value) &&
     isRecord(value.spec) &&
     value.spec.contractId === "accessibility" &&
-    value.spec.revision === "0.4" &&
+    value.spec.revision === ACCESSIBILITY_REVISION &&
     typeof value.sessionGeneration === "string" &&
     typeof value.revision === "string" &&
     (value.focusedNodeId === null || typeof value.focusedNodeId === "string") &&
