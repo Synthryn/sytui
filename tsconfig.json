@@ -1,6 +1,13 @@
 {
   "extends": "./tsconfig.sytui.json",
   "compilerOptions": {
-    "noEmit": true
-  }
+    "noEmit": true,
+    "jsxImportSource": "sytui"
+  },
+  "exclude": [
+    "**/dist/**",
+    "**/node_modules/**",
+    "packages/sytui-testing/fixtures/**/*.tsx",
+    "packages/sytui-react/**"
+  ]
 }

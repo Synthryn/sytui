@@ -5,6 +5,7 @@
     "target": "ES2024",
     "lib": ["ES2024"],
     "jsx": "react-jsx",
+    "jsxImportSource": "@sytui/jsx",
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
     "paths": {
@@ -19,11 +20,15 @@
       ],
       "@sytui/controllers": ["./packages/sytui-controllers/src/index.ts"],
       "@sytui/jsx": ["./packages/sytui-jsx/src/index.ts"],
+      "@sytui/jsx/jsx-runtime": ["./packages/sytui-jsx/src/jsx-runtime.ts"],
+      "@sytui/jsx/jsx-dev-runtime": ["./packages/sytui-jsx/src/jsx-dev-runtime.ts"],
       "@sytui/jsx/*": ["./packages/sytui-jsx/src/*"],
       "@sytui/jsx/_internal/semantic-projection": [
         "./packages/sytui-jsx/src/semantic-projection-internal.ts"
       ],
       "@sytui/react": ["./packages/sytui-react/src/index.ts"],
+      "@sytui/react/jsx-runtime": ["./packages/sytui-react/src/jsx-runtime.ts"],
+      "@sytui/react/jsx-dev-runtime": ["./packages/sytui-react/src/jsx-dev-runtime.ts"],
       "@sytui/react/*": ["./packages/sytui-react/src/*"],
       "@sytui/primitives": ["./packages/sytui-primitives/src/index.ts"],
       "@sytui/ui": ["./packages/sytui-ui/src/index.ts"],
