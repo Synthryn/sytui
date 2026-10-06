@@ -1,6 +1,8 @@
 import * as fs from "node:fs";
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import type { PathLike } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { tmpdir } from "node:os";
 
 import { describe, expect, it, vi } from "vitest";
@@ -122,6 +124,20 @@ describe("sytui starter", () => {
         jsxImportSource: "sytui",
       });
       const source = fs.readFileSync(join(first, "src/app.tsx"), "utf8");
+      const require = createRequire(import.meta.url);
+      const typescriptDirectory = dirname(require.resolve("typescript/package.json"));
+      const generatedNodeModules = join(first, "node_modules");
+      expect(fs.existsSync(generatedNodeModules)).toBe(false);
+      fs.symlinkSync(dirname(typescriptDirectory), generatedNodeModules, "junction");
+      const compiler = spawnSync(
+        process.execPath,
+        [join(typescriptDirectory, "bin/tsc"), "-p", join(first, "tsconfig.json"), "--noCheck"],
+        { encoding: "utf8", timeout: 15_000 },
+      );
+      expect(compiler.error).toBeUndefined();
+      expect(compiler.status, compiler.stdout + compiler.stderr).toBe(0);
+      const emittedApp = fs.readFileSync(join(first, "dist/app.js"), "utf8");
+      expect(importedPackages(emittedApp)).toContain("sytui/jsx-runtime");
       expect(source).toContain("<AppShell");
       expect(source).toContain("columns={columns}");
       expect(source).toContain("<StatusBar");
@@ -162,7 +178,9 @@ describe("sytui starter", () => {
       expect(source).not.toMatch(/\.subscribe\(/u);
       expect(source).not.toMatch(/@sytui\//u);
       for (const file of ["src/app.tsx", "src/main.tsx"] as const) {
-        expect(fs.readFileSync(join(first, file), "utf8"), file).not.toMatch(/@sytui\//u);
+        const applicationSource = fs.readFileSync(join(first, file), "utf8");
+        expect(applicationSource).not.toContain("@jsxImportSource");
+        expect(applicationSource).not.toMatch(/@sytui\//u);
       }
       const main = fs.readFileSync(join(first, "src/main.tsx"), "utf8");
       expect(main).not.toContain("inputBinding");
