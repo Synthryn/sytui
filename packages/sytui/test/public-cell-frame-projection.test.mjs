@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 
 const { cx, projectSytuiCellFrame, projectSytuiCellFrameWindow } = await import("sytui");
+const { sha256CanonicalJson, validateContractValue } = await import("@sytui/spec");
 const { Panel, Text } = await import("sytui/ui");
 const { renderMarkdownRowWindow } = await import("@sytui/ui");
 
@@ -31,12 +32,50 @@ test("packed facade projects a UIElement through the native CellFrame path", asy
     viewport: { columns: 20, rows: 4 },
   });
 
-  assert.deepEqual(frame.spec, { contractId: "CellFrame", revision: "0.2" });
+  assert.deepEqual(frame.spec, { contractId: "CellFrame", revision: "0.3" });
+  assert.deepEqual(Object.keys(frame).toSorted(), [
+    "cells",
+    "columns",
+    "cursor",
+    "frameHash",
+    "frameId",
+    "links",
+    "rows",
+    "sceneRevision",
+    "spans",
+    "spec",
+    "styles",
+    "themeProfileHash",
+    "unicodeProfileHash",
+  ]);
+  assert.equal(validateContractValue("CellFrame", frame).ok, true);
+  assert.equal(
+    frame.frameHash,
+    sha256CanonicalJson(
+      Object.fromEntries(Object.entries(frame).filter(([key]) => key !== "frameHash")),
+    ),
+  );
   assert.equal(frame.columns, 20);
   assert.equal(frame.rows, 4);
   assert.equal(frame.spans.map((span) => span.text).join(""), "ready");
   assert.equal(frame.cells.length, 80);
   assert.equal(Object.isFrozen(frame), true);
+});
+
+test("public CellFrame projection rejects stale and forged contract revisions", async () => {
+  const frame = await projectSytuiCellFrame(Text({ text: "ready" }), {
+    viewport: { columns: 20, rows: 4 },
+  });
+
+  for (const revision of ["0.2", "99.0"]) {
+    const payload = {
+      ...Object.fromEntries(Object.entries(frame).filter(([key]) => key !== "frameHash")),
+      spec: { contractId: "CellFrame", revision },
+    };
+    const candidate = { ...payload, frameHash: sha256CanonicalJson(payload) };
+
+    assert.equal(validateContractValue("CellFrame", candidate).ok, false, revision);
+  }
 });
 
 test("public ANSI cell frames reject active non-opaque opacity with a stable remedy", async () => {

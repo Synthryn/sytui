@@ -1,3 +1,4 @@
+import type { AccessibilitySnapshot, CellFrame } from "@sytui/spec";
 import type { SytuiStyleAttribute } from "./public-types-style.ts";
 
 export type SytuiUint64String = string;
@@ -62,7 +63,10 @@ export interface SytuiAccessibilityNode {
   readonly redacted: boolean;
 }
 export interface SytuiAccessibilitySnapshot {
-  readonly spec: Readonly<{ readonly contractId: "accessibility"; readonly revision: "0.4" }>;
+  readonly spec: Readonly<{
+    readonly contractId: "accessibility";
+    readonly revision: AccessibilitySnapshot["spec"]["revision"];
+  }>;
   readonly sessionGeneration: SytuiUint64String;
   readonly revision: SytuiUint64String;
   readonly focusedNodeId: SytuiUint64String | null;
@@ -115,7 +119,10 @@ export type SytuiFrameCell =
       readonly headOffset: number;
     }>;
 export interface SytuiCellFrame {
-  readonly spec: Readonly<{ readonly contractId: "CellFrame"; readonly revision: "0.2" }>;
+  readonly spec: Readonly<{
+    readonly contractId: "CellFrame";
+    readonly revision: CellFrame["spec"]["revision"];
+  }>;
   readonly frameId: SytuiUint64String;
   readonly sceneRevision: SytuiUint64String;
   readonly columns: number;
