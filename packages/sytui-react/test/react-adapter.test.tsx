@@ -1,5 +1,3 @@
-/** @jsxImportSource @sytui/react */
-
 import { execFileSync } from "node:child_process";
 import { createElement, startTransition, useEffect, useState, type ReactElement } from "react";
 import { describe, expect, it } from "vitest";
@@ -9,7 +7,7 @@ import {
   semanticArtifactsForScene,
   type UIElement,
 } from "@sytui/jsx";
-import { ReactAdapterError, createRoot } from "../src/index.ts";
+import { ReactAdapterError, createRoot } from "@sytui/react";
 
 function textContent(element: UIElement): string {
   if (element.kind === "text")
@@ -98,6 +96,11 @@ function runViewTransitionChild(mode: "development" | "production"): string {
   });
 }
 
+function ItemText({ label }: { readonly label: string }) {
+  const [initialLabel] = useState(label);
+  return <text>{initialLabel}</text>;
+}
+
 describe("@sytui/react", () => {
   it("reconciles hooks through the canonical host and routes keyboard and pointer input", async () => {
     let setCount: ((value: (current: number) => number) => void) | undefined;
@@ -164,6 +167,54 @@ describe("@sytui/react", () => {
     root.unmount();
     expect(root.snapshot.status).toBe("disposed");
     expect(lifecycle).toEqual(["mounted", "unmounted"]);
+  });
+
+  it("preserves component, fragment, key, and spread behavior without JSX pragmas", () => {
+    const hostProps = {
+      id: 5n,
+      semantics: { role: "region", name: "keyed items" },
+    } as const;
+    type Item = { readonly key: string; readonly label: string };
+
+    function ItemList({ items }: { readonly items: readonly Item[] }) {
+      return (
+        <view {...hostProps}>
+          <>
+            {items.map((item) => (
+              <ItemText key={item.key} label={item.label} />
+            ))}
+          </>
+        </view>
+      );
+    }
+
+    const root = createRoot();
+    root.render(
+      <ItemList
+        items={[
+          { key: "first", label: "A" },
+          { key: "second", label: "B" },
+        ]}
+      />,
+    );
+    expect(root.source.element).toMatchObject({ kind: "fragment", props: {} });
+    expect(root.source.element.children).toHaveLength(1);
+    expect(root.source.element.children[0]).toMatchObject({
+      kind: "view",
+      props: { id: 5n, semantics: hostProps.semantics },
+    });
+    expect(textContent(root.source.element)).toBe("AB");
+
+    root.render(
+      <ItemList
+        items={[
+          { key: "second", label: "changed B" },
+          { key: "first", label: "changed A" },
+        ]}
+      />,
+    );
+    expect(textContent(root.source.element)).toBe("BA");
+    root.unmount();
   });
 
   it("fails closed for callback props and rejects work after unmount", () => {
