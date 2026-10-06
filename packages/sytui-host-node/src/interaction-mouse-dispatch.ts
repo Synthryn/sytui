@@ -348,6 +348,7 @@ function dispatchMouseCommand<Receipt>(
     ownerId,
     pointer,
     options.pointerTargetAllowed,
+    options.authorizeCallbacks,
   );
   if (!command.ok) return command;
   if (command.value === null) return command;
@@ -378,6 +379,7 @@ async function dispatchMouseCommandAsync<Receipt>(
     ownerId,
     pointer,
     options.pointerTargetAllowed,
+    options.authorizeCallbacks,
   );
   if (!command.ok) return command;
   if (command.value === null) return command;

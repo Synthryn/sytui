@@ -1,3 +1,4 @@
+import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
 import type { InteractionResult } from "@sytui/core";
 import type { InputMouseEvent, InputParserEvent } from "./input-parser-types.ts";
 import type { InputInteractionMouseHandler, InputInteractionReceipt } from "./interaction-host.ts";
@@ -12,7 +13,8 @@ export function continuePointerDispatch(
     return result;
   }
   const allowed = authorize?.();
-  if (allowed !== undefined && !allowed.ok) return result.ok ? allowed : result;
+  if (allowed !== undefined && !allowed.ok)
+    return allowed.error === ASYNC_INTERACTION_ABORTED || !result.ok ? result : allowed;
   let handled = false;
   try {
     handled = handler(event) === true;

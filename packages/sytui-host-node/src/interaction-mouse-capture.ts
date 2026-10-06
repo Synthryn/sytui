@@ -78,6 +78,7 @@ export function dispatchPointerCancellation<Receipt>(
     cancelled.value.ownerId,
     pointer,
     options.pointerTargetAllowed,
+    options.authorizeCallbacks,
   );
   if (!command.ok) return command;
   if (command.value === null) return cancelled;
@@ -129,6 +130,7 @@ export async function dispatchPointerCancellationAsync<Receipt>(
     cancelled.value.ownerId,
     pointer,
     options.pointerTargetAllowed,
+    options.authorizeCallbacks,
   );
   if (!command.ok) return command;
   if (command.value === null) return cancelled;

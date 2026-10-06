@@ -1,5 +1,8 @@
 import {
   admitInteractionInput,
+  admitCommandInput,
+  checkInteractionAdmission,
+  registerKeyboardBurst,
   interactionAdmission,
   type InteractionAdmission,
 } from "./interaction-admission-private.ts";
@@ -109,19 +112,33 @@ export class KeyboardRouter {
     this.#commands = commands;
     this.#dispatcher = dispatcher;
     this.#composite = composite ?? null;
+    registerKeyboardBurst(this, (sequence, context, admission) =>
+      this.canConsumePrintableBurstAdmitted(sequence, context, admission),
+    );
   }
 
   /** Whether the current context has a modifier-free composite route for a burst. */
   canConsumePrintableBurst(sequence: readonly KeyStroke[], context: CommandContext): boolean {
+    const result = this.canConsumePrintableBurstAdmitted(sequence, context);
+    return result.ok && result.value;
+  }
+
+  private canConsumePrintableBurstAdmitted(
+    sequence: readonly KeyStroke[],
+    context: CommandContext,
+    admission?: InteractionAdmission,
+  ): InteractionResult<boolean> {
+    const admitted = checkInteractionAdmission(admission);
+    if (!admitted.ok) return admitted;
     if (
       this.#composite === null ||
       sequence.length === 0 ||
       !this.focusedTargetAvailable(context.focusedNodeId)
     ) {
-      return false;
+      return success(false);
     }
     const requested = keySignature(sequence);
-    if (!requested.ok) return false;
+    if (!requested.ok) return success(false);
     const keyboardContext: CommandContext = { ...context, inputRoute: "keyboard" };
     for (const definition of this.#commands.list()) {
       if (!keyboardCommandAllowed(definition, keyboardContext, context.focusedNodeId)) continue;
@@ -137,17 +154,24 @@ export class KeyboardRouter {
         ) {
           continue;
         }
+        const allowed = checkInteractionAdmission(admission);
+        if (!allowed.ok) return allowed;
         if (definition.contextPredicate !== undefined) {
+          let eligible: boolean;
           try {
-            if (!definition.contextPredicate(keyboardContext)) continue;
+            eligible = definition.contextPredicate(keyboardContext);
           } catch {
             continue;
           }
+          const current = checkInteractionAdmission(admission);
+          if (!current.ok) return current;
+          if (!eligible) continue;
         }
-        return true;
+        return success(true);
       }
     }
-    return false;
+    const current = checkInteractionAdmission(admission);
+    return current.ok ? success(false) : current;
   }
 
   dispatch(
@@ -155,8 +179,8 @@ export class KeyboardRouter {
     context: CommandContext,
   ): InteractionResult<KeyboardOutcome> {
     const admission = interactionAdmission(input);
-    const allowed = admission?.();
-    if (allowed !== undefined && !allowed.ok) return allowed;
+    const allowed = checkInteractionAdmission(admission);
+    if (!allowed.ok) return allowed;
     return this.dispatchAdmitted(input, context, admission);
   }
 
@@ -201,8 +225,16 @@ export class KeyboardRouter {
       this.#composite.clearPending();
     }
     const pending = this.#composite?.pending ?? [];
-    const eligibility = this.resolveEligibility(keyboardContext, normalized, pending);
+    const eligibility = this.resolveEligibility(
+      keyboardContext,
+      normalized,
+      pending,
+      undefined,
+      admission,
+    );
     if (!eligibility.ok) return eligibility;
+    const current = checkInteractionAdmission(admission);
+    if (!current.ok) return current;
     const eligibleCommandIds = eligibility.value;
     let commandSequence = normalized;
     if (this.#composite !== null && normalized.length === 1) {
@@ -232,7 +264,10 @@ export class KeyboardRouter {
       if (progress.resolution.status === "match") commandSequence = [...progress.sequence];
     }
     const command = this.#commands.dispatch(
-      { kind: "keyboard", sequence: commandSequence, targetId: context.focusedNodeId },
+      admitCommandInput(
+        { kind: "keyboard", sequence: commandSequence, targetId: context.focusedNodeId },
+        admission,
+      ),
       keyboardContext,
       { eligibleCommandIds: new Set<string>(eligibleCommandIds) },
     );
@@ -258,11 +293,17 @@ export class KeyboardRouter {
       }
       return command;
     }
-    const targetId = command.value.targetId;
+    return this.dispatchCommandEvent(command.value, commandSequence, admission);
+  }
+
+  private dispatchCommandEvent(
+    command: CommandInvocation,
+    commandSequence: readonly KeyStroke[],
+    admission?: InteractionAdmission,
+  ): InteractionResult<KeyboardOutcome> {
+    const targetId = command.targetId;
     if (targetId === null)
-      return success(
-        Object.freeze({ targetId: null, command: command.value, event: null, handled: true }),
-      );
+      return success(Object.freeze({ targetId: null, command, event: null, handled: true }));
     const event = this.#dispatcher.dispatch(
       targetId,
       admitInteractionInput(
@@ -277,7 +318,7 @@ export class KeyboardRouter {
     return success(
       Object.freeze({
         targetId,
-        command: command.value,
+        command,
         event: event.value,
         handled: true,
       }),
@@ -304,11 +345,17 @@ export class KeyboardRouter {
     if (!targets.ok) return targets;
     const pending = this.#composite?.pending ?? [];
     for (const targetId of targets.value.slice(1)) {
-      const eligibility = this.resolveEligibility(context, normalized, pending, targetId);
+      const eligibility = this.resolveEligibility(
+        context,
+        normalized,
+        pending,
+        targetId,
+        admission,
+      );
       if (!eligibility.ok) return eligibility;
       if (eligibility.value.length === 0) continue;
       const command = this.#commands.dispatch(
-        { kind: "keyboard", sequence: normalized, targetId },
+        admitCommandInput({ kind: "keyboard", sequence: normalized, targetId }, admission),
         context,
         { eligibleCommandIds: new Set<string>(eligibility.value) },
       );
@@ -316,36 +363,7 @@ export class KeyboardRouter {
         if (command.error.code === "interaction-command-missing") continue;
         return command;
       }
-      const invocationTargetId = command.value.targetId;
-      if (invocationTargetId === null) {
-        return success(
-          Object.freeze({
-            targetId: null,
-            command: command.value,
-            event: null,
-            handled: true,
-          }),
-        );
-      }
-      const event = this.#dispatcher.dispatch(
-        invocationTargetId,
-        admitInteractionInput(
-          {
-            kind: "keyboard",
-            sequence: normalized,
-          },
-          admission,
-        ),
-      );
-      if (!event.ok) return event;
-      return success(
-        Object.freeze({
-          targetId: invocationTargetId,
-          command: command.value,
-          event: event.value,
-          handled: true,
-        }),
-      );
+      return this.dispatchCommandEvent(command.value, normalized, admission);
     }
     return success(null);
   }
@@ -381,6 +399,7 @@ export class KeyboardRouter {
     normalized: readonly KeyStroke[],
     pending: readonly KeyStroke[],
     targetId: NodeId | null = context.focusedNodeId,
+    admission?: InteractionAdmission,
   ): InteractionResult<readonly string[]> {
     const hasPendingStroke = this.#composite !== null && normalized.length === 1;
     if (hasPendingStroke && pending.length > 0) {
@@ -396,9 +415,10 @@ export class KeyboardRouter {
         [[...pending, stroke]],
         true,
         targetId,
+        admission,
       );
       if (!pendingResult.ok || pendingResult.value.length > 0) return pendingResult;
-      return this.resolveKeyboardEligibility(context, [normalized], true, targetId);
+      return this.resolveKeyboardEligibility(context, [normalized], true, targetId, admission);
     }
 
     // Prefix eligibility only applies while a single stroke is being routed
@@ -410,6 +430,7 @@ export class KeyboardRouter {
       [normalized],
       this.prefixRoutingEnabled(normalized.length),
       targetId,
+      admission,
     );
   }
 
@@ -423,6 +444,7 @@ export class KeyboardRouter {
     sequences: readonly (readonly KeyStroke[])[],
     allowPrefixes: boolean,
     targetId: NodeId | null = context.focusedNodeId,
+    admission?: InteractionAdmission,
   ): InteractionResult<readonly string[]> {
     const signatures: string[] = [];
     for (const sequence of sequences) {
@@ -463,6 +485,7 @@ export class KeyboardRouter {
     const exactResult = this.evaluatePredicates(
       [...exact.values()].toSorted(compareCommandPriority),
       context,
+      admission,
     );
     if (!exactResult.ok) return exactResult;
     if (exactResult.value.length > 0 || !allowPrefixes) return exactResult;
@@ -470,27 +493,29 @@ export class KeyboardRouter {
     const prefixDefinitions = [...prefixes.values()].filter(
       (definition) => !exactIds.has(definition.id),
     );
-    return this.evaluatePredicates(prefixDefinitions.toSorted(compareCommandPriority), context);
+    return this.evaluatePredicates(
+      prefixDefinitions.toSorted(compareCommandPriority),
+      context,
+      admission,
+    );
   }
 
   private evaluatePredicates(
     definitions: Iterable<CommandDefinition>,
     context: CommandContext,
+    admission?: InteractionAdmission,
   ): InteractionResult<readonly string[]> {
     const ids: string[] = [];
     for (const definition of definitions) {
+      const allowed = checkInteractionAdmission(admission);
+      if (!allowed.ok) return allowed;
       if (definition.contextPredicate === undefined) {
         ids.push(definition.id);
         break;
       }
+      let eligible: boolean;
       try {
-        if (definition.contextPredicate(context)) {
-          // Dispatch selects one command by source precedence and stable ID.
-          // Do not evaluate lower-precedence predicates after a match: a
-          // broken command that cannot win this route must not poison it.
-          ids.push(definition.id);
-          break;
-        }
+        eligible = definition.contextPredicate(context);
       } catch (cause: unknown) {
         return failure(
           errorRecord(
@@ -501,6 +526,15 @@ export class KeyboardRouter {
             "repair the command context predicate before dispatch",
           ),
         );
+      }
+      const current = checkInteractionAdmission(admission);
+      if (!current.ok) return current;
+      if (eligible) {
+        // Dispatch selects one command by source precedence and stable ID.
+        // Do not evaluate lower-precedence predicates after a match: a
+        // broken command that cannot win this route must not poison it.
+        ids.push(definition.id);
+        break;
       }
     }
     ids.sort((left, right) => left.localeCompare(right));

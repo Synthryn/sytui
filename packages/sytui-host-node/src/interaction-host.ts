@@ -441,6 +441,7 @@ export class InputInteractionHost {
     return {
       dispatchQueue: this.#dispatchQueue,
       nativeScope: scope,
+      authorizeCallbacks: effectScope?.validate,
       focusNativeTarget: (nodeId) => this.#operations.focusNode(nodeId, effectScope),
       synchronizeRouteAsync: (routeGeneration, generation) =>
         this.#operations.synchronizeRouteAsync(

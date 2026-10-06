@@ -1,3 +1,5 @@
+import { resolveAdmittedKeyboardBurst } from "@sytui/core/_private/interaction-admission";
+import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
 import type {
   FocusManager,
   InteractionError,
@@ -514,10 +516,14 @@ export async function dispatchInteractionTextAsync(
 }
 
 function canReplayPrintableBurst(context: LifecycleContext, text: string): boolean {
-  return context.keyboard.canConsumePrintableBurst(
+  const result = resolveAdmittedKeyboardBurst(
+    context.keyboard,
     Array.from(text).map((key) => ({ key })),
     createCommandContext(context.focus, "keyboard"),
+    context.authorizeCallbacks,
   );
+  if (!result.ok) throw new NativeDispatchAuthorityError(result.error);
+  return result.value;
 }
 
 export function dispatchInteractionKey(

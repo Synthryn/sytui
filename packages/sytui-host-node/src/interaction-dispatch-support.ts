@@ -1,4 +1,8 @@
 import {
+  admitCommandInput,
+  type InteractionAdmission,
+} from "@sytui/core/_private/interaction-admission";
+import {
   MAX_INTERACTION_DEPTH,
   type CommandContext,
   type CommandInvocation,
@@ -83,13 +87,17 @@ export function dispatchPointerCommand(
   pointer: PointerEventMetadata,
   isTargetAllowed: (targetId: bigint, ownerId: bigint) => boolean = (target, owner) =>
     isPointerTargetAllowed(focus, dispatcher, target, owner),
+  admission?: InteractionAdmission,
 ): InteractionResult<CommandInvocation | null> {
   const context = createCommandContext(focus, "pointer");
   const candidates = pointerCommandTargetIds(dispatcher, targetId, ownerId, isTargetAllowed);
   if (!candidates.ok) return candidates;
   for (const candidateId of candidates.value) {
     const command = commands.dispatch(
-      { kind: "pointer", gesture, button, targetId: candidateId, pointer },
+      admitCommandInput(
+        { kind: "pointer", gesture, button, targetId: candidateId, pointer },
+        admission,
+      ),
       context,
     );
     if (command.ok) return command;

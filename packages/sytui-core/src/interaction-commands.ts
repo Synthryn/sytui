@@ -1,3 +1,4 @@
+import { commandAdmission, checkInteractionAdmission } from "./interaction-admission-private.ts";
 import {
   errorRecord,
   failure,
@@ -213,6 +214,9 @@ export class CommandRegistry {
     context: CommandContext,
     options: Readonly<{ readonly eligibleCommandIds?: ReadonlySet<string> }> = {},
   ): InteractionResult<CommandInvocation> {
+    const admission = commandAdmission(input);
+    const admitted = checkInteractionAdmission(admission);
+    if (!admitted.ok) return admitted;
     let pointer: PointerEventMetadata | undefined;
     if (input.kind === "pointer" && input.pointer !== undefined) {
       const normalized = normalizePointerMetadata(input.pointer);
@@ -236,12 +240,16 @@ export class CommandRegistry {
     candidates.sort(compareStoredCommandPriority);
     let selected: StoredCommand | undefined;
     for (const candidate of candidates) {
+      const allowed = checkInteractionAdmission(admission);
+      if (!allowed.ok) return allowed;
       if (
         options.eligibleCommandIds === undefined &&
         candidate.definition.contextPredicate !== undefined
       ) {
         const predicate = validateContextPredicate(candidate.definition, context);
         if (!predicate.ok) return failure(predicate.error);
+        const current = checkInteractionAdmission(admission);
+        if (!current.ok) return current;
         if (!predicate.value) continue;
       }
       selected = candidate;
@@ -258,6 +266,8 @@ export class CommandRegistry {
         ),
       );
     }
+    const current = checkInteractionAdmission(admission);
+    if (!current.ok) return current;
     const argumentsResult = validateArguments(
       selected.definition.argumentSchema,
       input.kind === "programmatic" ? input.arguments : undefined,

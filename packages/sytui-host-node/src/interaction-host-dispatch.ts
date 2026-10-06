@@ -68,6 +68,7 @@ export interface InteractionHostDispatchContext {
   };
   readonly dispatchGenerationCurrent: (generation: number) => boolean;
   readonly nativeScope: NativeDispatchScope | undefined;
+  readonly authorizeCallbacks: (() => InteractionResult<boolean>) | undefined;
   readonly focusNativeTarget: (nodeId: bigint | null) => InteractionResult<bigint | null>;
   readonly synchronizeRouteAsync: (
     routeGeneration: string,
@@ -300,7 +301,7 @@ export async function dispatchHostEventAsync(
       event,
       context.finishDispatch(result, previousFocus, previousHover),
       context.onPointerContinuation,
-      context.nativeScope?.validate,
+      context.authorizeCallbacks,
     );
   } catch (cause: unknown) {
     if (cause instanceof NativeDispatchAuthorityError) return failure(cause.error);
