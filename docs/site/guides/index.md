@@ -22,9 +22,10 @@ Use the guide that matches the task in front of you:
 
 The smallest public screen uses only the facade and catalogue:
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { runApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 

@@ -8,9 +8,10 @@ semantic token values.
 Start from `UI_THEME_PRESETS.dark` and override its tokens so native components
 keep their semantic roles.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { compileKeymap, createApp, createAppSource, defineTheme } from "sytui";
 import type { UIElement, UIViewport } from "sytui";
 import {
@@ -152,8 +153,6 @@ eligibility invalidates capture, including clipping, overlays, disabling, and
 unmounting. A drop outside an enabled row is rejected without changing items.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource, type SytuiActionHandlers, type SytuiApp } from "sytui";
 import { Button, createActionBinding, OutlineController, Panel, Text } from "sytui/ui";
 import type { SytuiHitRegion, UIElement } from "sytui";

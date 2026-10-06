@@ -1,8 +1,9 @@
 # Handle resize, input, and close
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](first-app.md#project-jsx-configuration).
 
+```tsx
 import { createApp, createAppSource, createInputRef } from "sytui";
 import { AppShell, Input, Panel, Text, TextInputController } from "sytui/ui";
 

@@ -31,9 +31,10 @@ explicit state or capability evidence.
 
 Start with the public component path:
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { cx } from "sytui";
 import { Panel, Text } from "sytui/ui";
 

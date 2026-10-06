@@ -11,9 +11,10 @@ Give the Panel a semantic theme and keep actions on child controls. The Panel
 owns the painted surface; the Buttons keep their own focus, accessible names,
 and command routes.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import type { UIElement } from "sytui";
 import { defineTheme } from "sytui";
 import { Button, Panel, Text } from "sytui/ui";
@@ -61,8 +62,6 @@ same snapshot, while the palette owns bounded filtering and reports explicit
 ready, loading, or error states.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { CommandPalette, Input, Panel, TextInputController } from "sytui/ui";
 
@@ -108,8 +107,6 @@ hiding a failed request or treating an empty result as success.
 Use a bounded status surface when the failed operation is outside the palette:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { FailureState, LoadingState, Text } from "sytui/ui";
 
@@ -147,8 +144,6 @@ an accessibility-backed target and assert the command receipt, then exercise
 the keyboard route against the same command ID.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 import type { UIElement } from "sytui";
@@ -211,8 +206,6 @@ semantic menu when open, and `invokerId` gives the host a restoration target
 when the surface closes.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { Button, Drawer, Panel, Stack, Text } from "sytui/ui";
 

@@ -6,9 +6,10 @@ Create a `TextInputController`, attach it with `createInputRef`, and keep the
 controller alive until the workflow closes. `Form` supplies a semantic submit
 route; your action owns validation and persistence.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { createInputRef, runApp, staticSource } from "sytui";
 import { Form, FormField, Input, TextInputController } from "sytui/ui";
 
@@ -43,8 +44,6 @@ document line windows, selection, undo, and save/cancel routes, attach a
 `DocumentEditorInputController` to `DocumentEditor`:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createInputRef, runApp, staticSource, type UIActionContext } from "sytui";
 import { DocumentEditor, DocumentEditorController, DocumentEditorInputController } from "sytui/ui";
 

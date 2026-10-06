@@ -1,8 +1,9 @@
 # Add state and actions
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](first-app.md#project-jsx-configuration).
 
+```tsx
 import { createApp, createAppSource, type UIActionContext } from "sytui";
 import { AppShell, Button, DataGrid, Panel, Stack, StatusBar, Text } from "sytui/ui";
 

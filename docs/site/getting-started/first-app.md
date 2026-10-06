@@ -1,8 +1,24 @@
 # Build your first app
 
-```tsx
-/** @jsxImportSource sytui */
+## Project JSX configuration
 
+Set your app's `tsconfig.json` to use the automatic JSX runtime, with SyTUI as
+its import source:
+
+```json
+{
+  "compilerOptions": {
+    "jsx": "react-jsx",
+    "jsxImportSource": "sytui"
+  }
+}
+```
+
+If your build tool does not read `tsconfig.json`, configure the same automatic
+runtime and import source there. This project-level setting means TSX files do
+not need file-level `@jsxImportSource` directives.
+
+```tsx
 import { runApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 
@@ -15,8 +31,8 @@ Save this as `src/main.tsx` in the app created by the
 [checkout bootstrap](index.md#install-from-this-checkout), then run `npm start`
 from that app directory.
 The two imports are the application boundary: `sytui` owns the lifecycle and
-`sytui/ui` supplies catalogue components. The JSX directive selects SyTUI's
-public JSX runtime; application code does not import an implementation package.
+`sytui/ui` supplies catalogue components; application code does not import an
+implementation package.
 
 `runApp` owns the run and the default interrupt handling. It resolves when the
 source or host closes. Keep one lifecycle owner; do not add another raw-mode,
@@ -25,8 +41,6 @@ signal, or terminal writer layer around it.
 For a caller-managed lifecycle, use `createApp` and close it in `finally`:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 

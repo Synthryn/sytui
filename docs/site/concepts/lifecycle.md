@@ -60,9 +60,10 @@ for the `NO_COLOR`, `COLORTERM`, `TERM`, and non-TTY rules.
 `staticSource(element)` adapts a fixed element or a render function. For a
 stateful app, `createAppSource` owns the snapshot and subscription plumbing:
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { createApp, createAppSource } from "sytui";
 import { Text } from "sytui/ui";
 

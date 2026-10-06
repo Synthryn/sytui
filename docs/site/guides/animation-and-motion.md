@@ -89,9 +89,10 @@ Tailwind/CSS `transition-*`, `duration-*`, `delay-*`, `ease-*`, and bounded
 adapter. The public `sytui` facade installs that adapter when the application
 starts, so ordinary application code keeps using `sytui` and `sytui/ui`:
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { createApp, staticSource } from "sytui";
 import { Text } from "sytui/ui";
 

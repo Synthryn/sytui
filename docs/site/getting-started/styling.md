@@ -3,9 +3,10 @@
 After creating an app with the [checkout bootstrap](index.md#install-from-this-checkout),
 replace `src/main.tsx` with this sample and run `npm start` from the app directory:
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](first-app.md#project-jsx-configuration).
 
+```tsx
 import { runApp, staticSource } from "sytui";
 import { Panel, Text } from "sytui/ui";
 

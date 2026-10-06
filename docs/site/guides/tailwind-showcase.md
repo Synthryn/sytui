@@ -19,9 +19,10 @@ bounded terminal utility vocabulary. `className` controls layout, semantic
 paint, and state cues; it does not create a DOM or run Tailwind's browser
 runtime.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { compileKeymap, cx } from "sytui";
 import type { UIElement } from "sytui";
 import { Button, Chart, Panel, Stack, Text } from "sytui/ui";
@@ -109,8 +110,6 @@ validated `PaintIR`/custom-paint element when a graphics-capable host owns the
 geometry. Keep semantic text, labels, and a cell alternative beside it:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { Chart } from "sytui/ui";
 
@@ -134,8 +133,6 @@ capable, set `forceCell` to `true` (or omit `customPaint`) to select the
 deterministic cell renderer:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { Chart } from "sytui/ui";
 
 export function CellActivityPlot() {

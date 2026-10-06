@@ -6,9 +6,10 @@ Use catalogue items with stable IDs and command IDs. The same action registry
 can receive keyboard and pointer routes, while the catalogue keeps focus and
 semantic names visible.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { CommandPalette, ConfirmDialog, Stack, Tabs, createActionRegistry } from "sytui/ui";
 
 const actions = createActionRegistry();
@@ -105,8 +106,6 @@ both ends of your supported range; the surface stays in the workspace instead
 of forcing a reflow:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { DialogController } from "@sytui/controllers";
 import { Button, Editor, Overlay, Panel, Popover, Sidebar, Stack, Text } from "sytui/ui";

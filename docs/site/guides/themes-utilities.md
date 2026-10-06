@@ -41,9 +41,10 @@ not a DOM or browser CSS runtime, but the separate Tailwind/CSS compatibility
 boundary can parse selected v4 theme, utility, and declaration inputs with
 explicit diagnostics.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { cx, defineTheme } from "sytui";
 import { Panel, Text, UI_THEME_PRESETS } from "sytui/ui";
 
@@ -112,8 +113,6 @@ Use the same semantic roles on distinct surfaces instead of duplicating a
 palette in each component:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { Panel, Text } from "sytui/ui";
 
 const surfaces = (
@@ -267,8 +266,6 @@ deterministic cell capture. The renderer still resolves the preset through its
 host environment:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import assert from "node:assert/strict";
 import { renderComponent } from "@sytui/testing";
 import { Panel, Stack, Text, UI_THEME_PRESETS } from "sytui/ui";

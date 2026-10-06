@@ -12,9 +12,10 @@ Pass `CHAT_THEME` and `CHAT_ACTIONS` to `runApp` or `createApp` so the host
 resolves these tokens and commands; the view itself remains independent of
 terminal escape sequences.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { createAppSource, cx, type SytuiMeasuredScroll, type UIElement } from "sytui";
 import {
   AppShell,
@@ -295,8 +296,6 @@ application reads and updates the draft and owns loading, error, success, and
 cancel transitions:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { Composer, TextInputController, type ComposerStatus } from "sytui/ui";
 
 type ComposerWork = (draft: string, signal: AbortSignal) => Promise<void>;

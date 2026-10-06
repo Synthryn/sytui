@@ -5,9 +5,10 @@ counter proves that a semantic handler was reached, but it is not application
 state. Treat no-op or local-counter handlers as layout/routing checks, not as
 connected production interaction tests.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](first-app.md#project-jsx-configuration).
 
+```tsx
 import { renderComponent } from "@sytui/testing";
 import { Button } from "sytui/ui";
 
@@ -51,8 +52,6 @@ action map and keymap. Drive both routes, wait for the source and renderer to
 be idle, then assert the model state and the UI it produces:
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import assert from "node:assert/strict";
 import { compileKeymap, createAppSource, type UIActionContext } from "sytui";
 import { renderComponent } from "@sytui/testing";

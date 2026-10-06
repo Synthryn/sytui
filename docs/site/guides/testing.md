@@ -6,9 +6,10 @@ Use `@sytui/testing` for semantic interaction and resize checks. This recipe
 attaches the public `TextInputController` binding, drives focus and text input,
 then renders the controller state again before checking a narrow capture.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import assert from "node:assert/strict";
 import { createInputRef } from "sytui";
 import { testRender } from "@sytui/testing";

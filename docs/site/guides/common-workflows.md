@@ -19,9 +19,10 @@ button for the ordinary case by setting `submitCommandId` and `submitLabel`;
 pass `submit` when the form needs a replacement control with its own command
 ID. Keep an `EmptyState` visible rather than leaving a data surface blank.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { createAppSource, createInputRef, runApp } from "sytui";
 import {
   Button,
@@ -101,8 +102,6 @@ React-style `key` to the catalogue component; `key` can trigger a confusing
 on the button so its normal keyboard and pointer routes remain paired.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import type { UIElement } from "sytui";
 import { Button, Panel, Text } from "sytui/ui";
 
@@ -132,8 +131,6 @@ the same invocation with `onCommand` when telemetry or logging is needed.
 and action behavior as terminal input.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { compileKeymap, createApp, staticSource } from "sytui";
 import { Button } from "sytui/ui";
 
@@ -193,8 +190,6 @@ in one detail view; `RichTextBlocks` wraps it by terminal cells, including at
 draft intact, and only Confirm copies that draft into submitted state.
 
 ```tsx
-/** @jsxImportSource sytui */
-
 import { createApp, createAppSource, createInputRef } from "sytui";
 import type { UIElement } from "sytui";
 import {

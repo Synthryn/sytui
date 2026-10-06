@@ -205,9 +205,10 @@ shutdown handling.
 
 ### After: SyTUI public API
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { compileKeymap, createApp, createAppSource } from "sytui";
 import { Button, Panel, Text } from "sytui/ui";
 

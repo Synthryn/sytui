@@ -31,9 +31,10 @@ cancelled ID is rejected by the controller instead of creating a second row.
 Treat a `false` result from `ingest` as a stale or malformed event and stop
 applying that event; do not silently retry it against a newer request.
 
-```tsx
-/** @jsxImportSource sytui */
+These TSX examples require project-level `jsxImportSource: "sytui"`. See
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
 
+```tsx
 import { createAppSource, createControllerSource } from "sytui";
 import type {
   RenderContext,
