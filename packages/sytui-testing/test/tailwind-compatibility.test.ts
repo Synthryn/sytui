@@ -4,6 +4,7 @@ import manifest from "../../../spec/tailwind-terminal-mapping.json" with { type:
 import { compileStyle, type StyleCompileInput } from "@sytui/core";
 import {
   createTailwindCompatibilityCorpus,
+  materializeTailwindCompatibilityToken,
   runTailwindCompatibilityCorpus,
   type TailwindCompatibilityCorpus,
   type TailwindCompatibilitySemanticMode,
@@ -109,6 +110,49 @@ describe("Tailwind compatibility corpus", () => {
       counts.entryTokens - counts.entries,
     );
     expect(corpus.entries.map((probe) => probe.inventoryToken)).toEqual(expectedInventoryTokens());
+    const motionWildcardIds = new Set([
+      "entry:0:1:.ease-linear / .ease-*",
+      "entry:17:1:.transition / .transition-*",
+    ]);
+    expect(
+      corpus.entries
+        .filter((probe) => motionWildcardIds.has(probe.id))
+        .map(({ id, token, inventoryToken, classification, route, materialization }) => ({
+          id,
+          token,
+          inventoryToken,
+          classification,
+          route: { cell: route.cell, rich: route.rich },
+          materialization,
+        })),
+    ).toEqual([
+      {
+        id: "entry:0:1:.ease-linear / .ease-*",
+        token: "ease-in",
+        inventoryToken: "ease-*",
+        classification: "conditional-native",
+        route: { cell: "diagnostic", rich: "diagnostic" },
+        materialization: {
+          strategy: "canonical",
+          invalidReason: null,
+          unresolvedReason: null,
+        },
+      },
+      {
+        id: "entry:17:1:.transition / .transition-*",
+        token: "transition-colors",
+        inventoryToken: "transition-*",
+        classification: "conditional-native",
+        route: { cell: "diagnostic", rich: "diagnostic" },
+        materialization: {
+          strategy: "canonical",
+          invalidReason: null,
+          unresolvedReason: null,
+        },
+      },
+    ]);
+    expect(materializeTailwindCompatibilityToken(".ease-*")).toBe("ease-1");
+    expect(materializeTailwindCompatibilityToken(".transition-*")).toBe("transition-1");
     expect(
       corpus.namespaces
         .filter((probe) => probe.materialization.strategy === "namespace-unresolved")
@@ -343,6 +387,10 @@ describe("Tailwind compatibility corpus", () => {
       "entry:407:1:.items-stretch / .items-*",
       "entry:409:1:.justify-start / .justify-*",
     ]);
+    const motionWildcardIds = new Set([
+      "entry:0:1:.ease-linear / .ease-*",
+      "entry:17:1:.transition / .transition-*",
+    ]);
     const projectedObservations = report.observations.filter((observation) =>
       projectedTokenIds.has(observation.id),
     );
@@ -362,6 +410,69 @@ describe("Tailwind compatibility corpus", () => {
       { profile: "cell", expected: "cell", observed: "success", passed: true },
       { profile: "rich", expected: "cell", observed: "success", passed: true },
     ]);
+    const motionWildcardObservations = report.observations.filter((observation) =>
+      motionWildcardIds.has(observation.id),
+    );
+    expect(
+      motionWildcardObservations.map(
+        ({ id, profile, token, expected, observed, passed, code, failureKind }) => ({
+          id,
+          profile,
+          token,
+          expected,
+          observed,
+          passed,
+          code,
+          failureKind,
+        }),
+      ),
+    ).toEqual([
+      {
+        id: "entry:0:1:.ease-linear / .ease-*",
+        profile: "cell",
+        token: "ease-in",
+        expected: "diagnostic",
+        observed: "diagnostic",
+        passed: true,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: null,
+      },
+      {
+        id: "entry:0:1:.ease-linear / .ease-*",
+        profile: "rich",
+        token: "ease-in",
+        expected: "diagnostic",
+        observed: "diagnostic",
+        passed: true,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: null,
+      },
+      {
+        id: "entry:17:1:.transition / .transition-*",
+        profile: "cell",
+        token: "transition-colors",
+        expected: "diagnostic",
+        observed: "diagnostic",
+        passed: true,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: null,
+      },
+      {
+        id: "entry:17:1:.transition / .transition-*",
+        profile: "rich",
+        token: "transition-colors",
+        expected: "diagnostic",
+        observed: "diagnostic",
+        passed: true,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: null,
+      },
+    ]);
+    expect(
+      report.unresolvedMaterializations.some((observation) =>
+        motionWildcardIds.has(observation.id),
+      ),
+    ).toBe(false);
     expect(
       wildcardObservations.map(({ profile, expected, observed, passed, code, failureKind }) => ({
         profile,

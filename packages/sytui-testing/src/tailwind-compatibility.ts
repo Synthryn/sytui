@@ -421,8 +421,11 @@ function createProbe(
   if (typeof fallbackSource !== "string" || fallbackSource.length === 0) {
     throw new Error(`Tailwind compatibility ${kind} ${index} has no materializable source token`);
   }
+  const sourceToken = typeof inventoryToken === "string" ? inventoryToken : fallbackSource;
+  const documentedWitness = documentedPatternWitnessFor(kind, record.kind, sourceToken);
   const token =
-    kind === "variant"
+    documentedWitness ??
+    (kind === "variant"
       ? materializeVariantToken(fallbackSource)
       : kind === "namespace"
         ? materializeNamespaceToken(
@@ -430,15 +433,15 @@ function createProbe(
             record.kind,
             canonicalNamespaceValue,
           )
-        : materializeTailwindCompatibilityToken(fallbackSource);
+        : materializeTailwindCompatibilityToken(fallbackSource));
   const label = record.label ?? record.namespace ?? record.name ?? token;
   const strategy = materializationStrategy(
     kind,
     fallbackSource,
     record.kind,
     canonicalNamespaceValue,
+    documentedWitness !== undefined,
   );
-  const sourceToken = typeof inventoryToken === "string" ? inventoryToken : fallbackSource;
   const mappedRecord = mappedRecordForProbe(record, kind, tokenIndex);
   const invalidReason = inventoryMaterializationReason(kind, sourceToken, token);
   const unresolvedReason =
@@ -462,12 +465,32 @@ function createProbe(
   });
 }
 
+function documentedPatternWitnessFor(
+  kind: Exclude<TailwindCompatibilityProbeKind, "property">,
+  recordKind: string | undefined,
+  sourceToken: string,
+): string | undefined {
+  if (kind !== "entry" || recordKind !== "pattern") return undefined;
+  switch (sourceToken.replace(/^\./u, "")) {
+    case "ease-*":
+      // https://tailwindcss.com/docs/transition-timing-function documents ease-in.
+      return "ease-in";
+    case "transition-*":
+      // https://tailwindcss.com/docs/transition-property documents transition-colors.
+      return "transition-colors";
+    default:
+      return undefined;
+  }
+}
+
 function materializationStrategy(
   kind: Exclude<TailwindCompatibilityProbeKind, "property">,
   source: string,
   recordKind: string | undefined,
   canonicalNamespaceValue: string | undefined,
+  hasDocumentedWitness: boolean,
 ): TailwindCompatibilityMaterializationStrategy {
+  if (hasDocumentedWitness) return "canonical";
   if (kind === "namespace" && (recordKind === "functional" || recordKind === "spacing")) {
     return canonicalNamespaceValue === undefined ? "namespace-unresolved" : "canonical";
   }
