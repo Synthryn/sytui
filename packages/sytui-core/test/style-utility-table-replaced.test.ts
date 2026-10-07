@@ -5,7 +5,7 @@ import {
   applyTableReplacedUtility,
   validateTableReplacedUtility,
 } from "../src/style-utility-table-replaced.ts";
-import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import { StyleInputError } from "../src/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {
@@ -23,6 +23,8 @@ describe("table, list, box, column, and replaced-content utilities", () => {
       "border-spacing-1.5",
       "caption-side-top",
       "box-decoration-clone",
+      "contents",
+      "collapse",
       "list-disc",
       "list-[upper-roman]",
       "list-image-none",
@@ -56,8 +58,32 @@ describe("table, list, box, column, and replaced-content utilities", () => {
     }
   });
 
+  it("keeps exact diagnostics in compiler utility sources and preserves alias priority", () => {
+    for (const utility of ["contents", "collapse"]) {
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input), utility).toMatchObject({
+          ok: false,
+          error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+        });
+      }
+    }
+
+    expect(
+      compileStyle({
+        theme: { ...DEFAULT_THEME, utilityAliases: { contents: "p-1", collapse: "p-1" } },
+        className: "contents collapse",
+      }),
+    ).toMatchObject({ ok: true });
+  });
+
   it("does not claim unknown or malformed patterns", () => {
-    expect(validateTableReplacedUtility("not-a-table-utility", resolvedDefaultTheme())).toBe(false);
+    for (const utility of ["not-a-table-utility", "content", "contentsx", "collapse-row"]) {
+      expect(validateTableReplacedUtility(utility, resolvedDefaultTheme()), utility).toBe(false);
+    }
+    expect(compileStyle({ className: "contentsx" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+    });
     expect(() => validateTableReplacedUtility("columns-0", resolvedDefaultTheme())).toThrow(
       StyleInputError,
     );
@@ -82,6 +108,8 @@ describe("table, list, box, column, and replaced-content utilities", () => {
       "box-content",
       "columns-2",
       "object-contain",
+      "contents",
+      "collapse",
     ]) {
       const style = createMutableStyle();
       const before = structuredClone(style);
