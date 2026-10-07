@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { transformWithOxc } from "vite";
 import { describe, expect, it } from "vitest";
 import buildConfig from "../tsconfig.build.json" with { type: "json" };
-import { AGENT_CONSOLE_VITEST_CONFIG } from "../vitest.config.ts";
+import vitestConfig from "../vitest.config.ts";
 
 const VITEST_CONFIG_URL = new URL("../vitest.config.ts", import.meta.url);
 const VIEW_URL = new URL("../src/view.tsx", import.meta.url);
@@ -32,15 +32,21 @@ describe("agent-console JSX configuration", () => {
   });
 
   it("emits exact Oxc runtimes for a focused public component", async () => {
-    const jsx = AGENT_CONSOLE_VITEST_CONFIG.oxc.jsx;
+    const oxc = vitestConfig.oxc;
+    if (oxc === undefined || oxc === false) {
+      throw new Error("Oxc configuration is required");
+    }
+    const jsx = oxc.jsx;
+    if (typeof jsx !== "object" || jsx === null) {
+      throw new Error("Automatic JSX configuration is required");
+    }
     expect(jsx).toEqual({
       development: true,
       importSource: "sytui",
       runtime: "automatic",
     });
 
-    const aliases = AGENT_CONSOLE_VITEST_CONFIG.resolve.alias;
-    expect(aliases).toEqual([
+    expect(vitestConfig.resolve?.alias).toEqual([
       {
         find: /^@sytui\/testing$/u,
         replacement: builtOutput("../../packages/sytui-testing/dist/index.js"),

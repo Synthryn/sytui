@@ -1,20 +1,18 @@
 import { fileURLToPath } from "node:url";
 
-import type { OxcOptions, UserConfig } from "vite";
+import type { UserConfig } from "vite";
 import { defineConfig } from "vitest/config";
 
 const builtOutput = (specifier: string): string =>
   fileURLToPath(new URL(specifier, import.meta.url));
 
-export const AGENT_CONSOLE_OXC_JSX: NonNullable<OxcOptions["jsx"]> = {
-  development: true,
-  importSource: "sytui",
-  runtime: "automatic",
-};
-
-export const AGENT_CONSOLE_VITEST_CONFIG = {
+export default defineConfig({
   oxc: {
-    jsx: AGENT_CONSOLE_OXC_JSX,
+    jsx: {
+      development: true,
+      importSource: "sytui",
+      runtime: "automatic",
+    },
   },
   resolve: {
     alias: [
@@ -44,6 +42,4 @@ export const AGENT_CONSOLE_VITEST_CONFIG = {
     include: ["test/**/*.test.ts"],
     testTimeout: 30_000,
   },
-} satisfies UserConfig;
-
-export default defineConfig(AGENT_CONSOLE_VITEST_CONFIG);
+} satisfies UserConfig);
