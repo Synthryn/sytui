@@ -109,6 +109,7 @@ describe("Tailwind-style variant composition", () => {
 
   it("parses and evaluates variant arrays directly in source order", () => {
     const composition = composeStyleVariants(["md", "hover", "motion-safe"], {
+      mouse: true,
       reducedMotion: false,
       state: { hover: true },
       viewportWidth: 768,
@@ -125,6 +126,26 @@ describe("Tailwind-style variant composition", () => {
       "hover",
       "motion-safe",
     ]);
+  });
+
+  it("requires known mouse capability as well as local hover state", () => {
+    expect(composeStyleVariants(["hover"], { mouse: true, state: { hover: true } }).status).toBe(
+      "active",
+    );
+    expect(composeStyleVariants(["hover"], { state: { hover: true } }).status).toBe("inactive");
+    expect(composeStyleVariants(["hover"], { mouse: false, state: { hover: true } }).status).toBe(
+      "inactive",
+    );
+    expect(composeStyleVariants(["hover"], { mouse: true, state: { hover: false } }).status).toBe(
+      "inactive",
+    );
+
+    expect(
+      compileStyle({
+        utilities: "bg-surface hover:bg-accent",
+        capabilities: { mouse: true },
+      }),
+    ).toMatchObject({ ok: true, value: { ir: { paint: { background: "surface" } } } });
   });
 
   it("keeps variant-array validation bounded and fail-closed", () => {
@@ -164,6 +185,7 @@ describe("Tailwind-style variant composition", () => {
     const context: StyleVariantContext = {
       colorScheme: "dark",
       colorDepth: "truecolor",
+      mouse: true,
       reducedMotion: false,
       viewportWidth: 768,
       state: { hover: true },

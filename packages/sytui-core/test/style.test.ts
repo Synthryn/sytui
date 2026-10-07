@@ -129,6 +129,7 @@ describe("SyTUI StyleIR and utility compiler", () => {
     const active = compileStyle({
       className: "flex-row hover:flex-col",
       state: { hover: true },
+      capabilities: { mouse: true },
     });
 
     expect(inactive).toMatchObject({ ok: true, value: { ir: { layout: { direction: "row" } } } });
@@ -409,7 +410,11 @@ describe("SyTUI StyleIR and utility compiler", () => {
       compiler.compile({ utilities: "bg-surface hover:bg-accent", state: { hover: false } }),
     );
     const entered = requireCompilation(
-      compiler.compile({ utilities: "bg-surface hover:bg-accent", state: { hover: true } }),
+      compiler.compile({
+        utilities: "bg-surface hover:bg-accent",
+        state: { hover: true },
+        capabilities: { mouse: true },
+      }),
     );
     const left = requireCompilation(
       compiler.compile({ utilities: "bg-surface hover:bg-accent", state: { hover: false } }),

@@ -177,6 +177,26 @@ describe("Tailwind v4 theme and custom utility boundary", () => {
     expect(result.values.get("color")).toMatchObject({ kind: "color" });
   });
 
+  it("requires mouse evidence before activating a custom utility hover variant", () => {
+    const theme = requireTheme("@utility panel { color: red; }");
+    const active = compileTailwindUtilityOrThrow("hover:panel", theme, {
+      context: { mouse: true, state: { hover: true } },
+    });
+    const stateOnly = compileTailwindUtilityOrThrow("hover:panel", theme, {
+      context: { state: { hover: true } },
+    });
+    const mouseOnly = compileTailwindUtilityOrThrow("hover:panel", theme, {
+      context: { mouse: true, state: { hover: false } },
+    });
+
+    expect(active.status).toBe("active");
+    expect(active.declarations).not.toHaveLength(0);
+    expect(stateOnly.status).toBe("inactive");
+    expect(stateOnly.declarations).toEqual([]);
+    expect(mouseOnly.status).toBe("inactive");
+    expect(mouseOnly.declarations).toEqual([]);
+  });
+
   it("orders custom min breakpoint utilities by theme thresholds in either permutation", () => {
     const theme = requireTheme(`
       @theme { --breakpoint-tablet: 50rem; }

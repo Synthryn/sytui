@@ -208,7 +208,10 @@ function evaluateState(
   const state = Object.hasOwn(context.state, parsed.name)
     ? context.state[parsed.name]
     : context.state[stateKey];
-  return state === true ? active() : inactive("local state is inactive");
+  if (state !== true) return inactive("local state is inactive");
+  return parsed.name === "hover" && context.mouse !== true
+    ? inactive("mouse capability is inactive")
+    : active();
 }
 
 function evaluateCapability(
