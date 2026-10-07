@@ -5,6 +5,7 @@ import {
   type AccessibilityBridgeProjection,
 } from "@sytui/core";
 import {
+  ACCESSIBILITY_REVISION,
   contractSuccess,
   normalizeJsonValue,
   parseJsonStrict,
@@ -446,7 +447,8 @@ function normalizeLineTransportOptions(options: AccessibilityLineTransportOption
   if (typeof bridgeRevision !== "string" || bridgeRevision.length === 0) {
     throw new Error("line accessibility transport bridge revision is invalid");
   }
-  const accessibilityContractRevision = options.accessibilityContractRevision ?? "0.4";
+  const accessibilityContractRevision =
+    options.accessibilityContractRevision ?? ACCESSIBILITY_REVISION;
   if (!isAccessibilityContractRevision(accessibilityContractRevision)) {
     throw new Error("line accessibility transport contract revision is invalid");
   }
@@ -774,5 +776,5 @@ function hostFailure<Value>(
 function isAccessibilityContractRevision(
   value: unknown,
 ): value is AccessibilityNativeHostContractRevision {
-  return value === "0.2" || value === "0.3" || value === "0.4";
+  return value === "0.2" || value === "0.3" || value === "0.4" || value === ACCESSIBILITY_REVISION;
 }
