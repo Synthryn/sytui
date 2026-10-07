@@ -1,4 +1,3 @@
-/** @jsxImportSource sytui */
 import { createElement, type UIElement, type UIKey } from "@sytui/jsx";
 
 type ProbeProps = Readonly<Record<string, unknown>>;
