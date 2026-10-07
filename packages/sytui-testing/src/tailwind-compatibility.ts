@@ -273,9 +273,30 @@ export function createTailwindCompatibilityCorpus(manifest: unknown): TailwindCo
       createProbe(record, "entry", index, tokenIndex, canonicalNamespaceValues),
     ),
   );
-  const namespaces = manifest.utilityNamespaces.map((record, index) =>
-    createProbe(record, "namespace", index, 0, canonicalNamespaceValues),
-  );
+  const namespaceEntryProjections = new Map<
+    string,
+    Map<string | null, TailwindCompatibilityProbe | null>
+  >();
+  for (const entry of entries) {
+    const properties =
+      namespaceEntryProjections.get(entry.inventoryToken) ??
+      new Map<string | null, TailwindCompatibilityProbe | null>();
+    namespaceEntryProjections.set(entry.inventoryToken, properties);
+    properties.set(entry.property, properties.has(entry.property) ? null : entry);
+  }
+  const namespaces = manifest.utilityNamespaces.map((record, index) => {
+    const probe = createProbe(record, "namespace", index, 0, canonicalNamespaceValues);
+    if (probe.materialization.strategy === "namespace-unresolved") return probe;
+    const entry = namespaceEntryProjections.get(probe.token)?.get(probe.property);
+    if (entry === undefined || entry === null) return probe;
+    return Object.freeze({
+      ...probe,
+      property: entry.property,
+      classification: entry.classification,
+      route: entry.route,
+      diagnostic: entry.diagnostic,
+    });
+  });
   const variants = manifest.variants.map((record, index) =>
     createProbe(record, "variant", index, 0, canonicalNamespaceValues),
   );
@@ -294,16 +315,16 @@ export function createTailwindCompatibilityCorpus(manifest: unknown): TailwindCo
       label: property,
       property,
       classification: record.classification,
-      route: copyRoute(record.route),
-      diagnostic: copyDiagnostic(record.diagnostic),
+      route: copyRecord(record.route),
+      diagnostic: copyRecord(record.diagnostic),
     });
   });
   const legacyAliases = Object.freeze(
     (manifest.legacyAliases ?? []).map((record) =>
       Object.freeze({
         ...record,
-        route: copyRoute(record.route),
-        diagnostic: copyDiagnostic(record.diagnostic),
+        route: copyRecord(record.route),
+        diagnostic: copyRecord(record.diagnostic),
       }),
     ),
   );
@@ -469,8 +490,8 @@ function createProbe(
     inventoryToken: (inventoryToken ?? fallbackSource).replace(/^\./u, ""),
     tokenIndex,
     classification: mappedRecord.classification,
-    route: copyRoute(mappedRecord.route),
-    diagnostic: copyDiagnostic(mappedRecord.diagnostic),
+    route: copyRecord(mappedRecord.route),
+    diagnostic: copyRecord(mappedRecord.diagnostic),
     materialization: Object.freeze({ strategy, invalidReason, unresolvedReason }),
   });
 }
@@ -526,13 +547,7 @@ function materializeVariantToken(value: string): string {
   return `${prefix}:bg-red-500`;
 }
 
-function copyRoute(value: TailwindCompatibilityRouteRecord): TailwindCompatibilityRouteRecord {
-  return Object.freeze({ ...value });
-}
-
-function copyDiagnostic(
-  value: TailwindCompatibilityDiagnosticRecord,
-): TailwindCompatibilityDiagnosticRecord {
+function copyRecord<T extends object>(value: T): Readonly<T> {
   return Object.freeze({ ...value });
 }
 
@@ -767,11 +782,6 @@ function styleInputFor(
   if (probe.classification !== "semantic-only") return input;
   return {
     ...input,
-    capabilities: {
-      colorDepth,
-      mouse: semantic.mouse,
-      reducedMotion: semantic.reducedMotion,
-    },
     state:
       semanticMode === "active" || semanticMode === "state-only"
         ? semanticStateFor(probe)

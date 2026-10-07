@@ -95,6 +95,44 @@ function tokenMappingAt(candidate: typeof manifest, index: number) {
   return mapping;
 }
 
+function setNamespaceRecord(
+  candidate: typeof manifest,
+  index: number,
+  changes: Partial<(typeof manifest.utilityNamespaces)[number]>,
+): void {
+  const record = candidate.utilityNamespaces[index];
+  if (record === undefined) throw new Error(`missing namespace fixture record ${index}`);
+  expect(Reflect.set(candidate.utilityNamespaces, index, { ...record, ...changes })).toBe(true);
+}
+
+function namespaceAt(candidate: typeof manifest, index: number) {
+  const record = candidate.utilityNamespaces[index];
+  if (record === undefined) throw new Error(`missing namespace fixture record ${index}`);
+  return record;
+}
+
+function nullableProperty(property: string | null | undefined): string | null {
+  return property ?? null;
+}
+
+function requireNamespace(corpus: TailwindCompatibilityCorpus, namespace: string) {
+  const probe = corpus.namespaces.find((candidate) => candidate.namespace === namespace);
+  if (probe === undefined) throw new Error(`missing namespace compatibility probe: ${namespace}`);
+  return probe;
+}
+
+function freezeRecursively(value: unknown): void {
+  if (Array.isArray(value)) {
+    const items: readonly unknown[] = value;
+    items.forEach(freezeRecursively);
+    Object.freeze(value);
+    return;
+  }
+  if (!isRecord(value)) return;
+  Object.values(value).forEach(freezeRecursively);
+  Object.freeze(value);
+}
+
 function rejectsMalformedTokenMapping(mutate: (candidate: typeof manifest) => void) {
   const candidate = structuredClone(manifest);
   mutate(candidate);
@@ -337,6 +375,219 @@ describe("Tailwind compatibility corpus", () => {
     }
 
     expect(JSON.stringify(createCorpus())).toBe(JSON.stringify(corpus));
+  });
+
+  it("projects only unique exact entry mappings into canonical namespace expectations", () => {
+    const corpus = createCorpus();
+
+    expect(corpus.counts).toEqual(expectedMappingCounts());
+    expect(
+      corpus.namespaces
+        .toSpliced(350, 1)
+        .toSpliced(351, 1)
+        .map(({ property, classification, route, diagnostic }) => ({
+          property,
+          classification,
+          route,
+          diagnostic,
+        })),
+    ).toEqual(
+      manifest.utilityNamespaces
+        .toSpliced(350, 1)
+        .toSpliced(351, 1)
+        .map(({ property, classification, route, diagnostic }) => ({
+          property: nullableProperty(property),
+          classification,
+          route,
+          diagnostic,
+        })),
+    );
+    expect(requireNamespace(corpus, "min-h")).toMatchObject({
+      id: "namespace:350:0:min-h",
+      token: "min-h-0",
+      property: "min-height",
+      classification: "exact-cell",
+      route: { cell: "cell", rich: "cell" },
+      diagnostic: { code: "SYTUI_STYLE_MAPPING_EXACT_CELL" },
+    });
+    expect(requireNamespace(corpus, "min-w")).toMatchObject({
+      id: "namespace:352:0:min-w",
+      token: "min-w-0",
+      property: "min-width",
+      classification: "exact-cell",
+      route: { cell: "cell", rich: "cell" },
+      diagnostic: { code: "SYTUI_STYLE_MAPPING_EXACT_CELL" },
+    });
+    expect(findProbe(corpus, "min-w-full")).toMatchObject({
+      classification: "unsupported",
+      route: { cell: "diagnostic", rich: "diagnostic" },
+      diagnostic: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+  });
+
+  it("keeps fallback for missing, wrong-property, duplicate, and wildcard-only candidates", () => {
+    const candidate = structuredClone(manifest);
+    const exact = entryAt(candidate, 533);
+    const unsupported = entryAt(candidate, 1556);
+    const exactFallback = {
+      classification: exact.classification,
+      route: exact.route,
+      diagnostic: exact.diagnostic,
+    };
+    const unsupportedFallback = {
+      classification: unsupported.classification,
+      route: unsupported.route,
+      diagnostic: unsupported.diagnostic,
+    };
+
+    setNamespaceRecord(candidate, 8, { ...exactFallback, property: "vertical-align" });
+    setNamespaceRecord(candidate, 9, {
+      namespace: "items-stretch",
+      property: "align-items",
+      ...unsupportedFallback,
+    });
+    setNamespaceRecord(candidate, 10, {
+      namespace: "justify-start",
+      property: "justify-content",
+      ...unsupportedFallback,
+    });
+    setNamespaceRecord(candidate, 148, { property: null, ...exactFallback });
+    setNamespaceRecord(candidate, 193, { property: "gap", ...unsupportedFallback });
+    setNamespaceRecord(candidate, 198, { property: "grid-template-columns", ...exactFallback });
+    setNamespaceRecord(candidate, 514, { property: "margin-inline", ...exactFallback });
+    setNamespaceRecord(candidate, 516, { property: "margin-block", ...exactFallback });
+    setNamespaceRecord(candidate, 517, { property: null, ...exactFallback });
+    setNamespaceRecord(candidate, 596, { property: "zoom", ...exactFallback });
+    const zoom = namespaceAt(candidate, 596);
+    expect(
+      Reflect.set(candidate.utilityNamespaces, 597, {
+        ...zoom,
+        namespace: "whitespace-pre",
+        kind: "static",
+        property: "white-space",
+        ...exactFallback,
+      }),
+    ).toBe(true);
+
+    const corpus = createTailwindCompatibilityCorpus(candidate);
+
+    expect(requireNamespace(corpus, "align")).toMatchObject({
+      token: "align-baseline",
+      property: "vertical-align",
+      classification: "exact-cell",
+      route: { cell: "cell", rich: "cell" },
+    });
+    expect(requireNamespace(corpus, "zoom")).toMatchObject({
+      token: "zoom-1",
+      property: "zoom",
+      classification: "exact-cell",
+      route: { cell: "cell", rich: "cell" },
+    });
+    expect(requireNamespace(corpus, "gap")).toMatchObject({
+      token: "gap-0",
+      property: "gap",
+      classification: "unsupported",
+      route: { cell: "diagnostic", rich: "diagnostic" },
+    });
+    const gapEntries = corpus.entries.filter(({ inventoryToken }) => inventoryToken === "gap-0");
+    expect(gapEntries).toHaveLength(2);
+    expect(gapEntries[0]).toMatchObject({ classification: "exact-cell", property: "gap" });
+    expect(gapEntries[1]).toMatchObject({ classification: "exact-cell", property: "gap" });
+    expect(gapEntries[0]).toMatchObject({
+      route: gapEntries[1]?.route,
+      diagnostic: gapEntries[1]?.diagnostic,
+    });
+    expect(requireNamespace(corpus, "divide-x-reverse")).toMatchObject({
+      property: null,
+      classification: "exact-cell",
+      route: { cell: "cell", rich: "cell" },
+    });
+    for (const [namespace, token, property] of [
+      ["items-stretch", "items-stretch", "align-items"],
+      ["justify-start", "justify-start", "justify-content"],
+    ] as const) {
+      expect(requireNamespace(corpus, namespace)).toMatchObject({
+        token,
+        property,
+        classification: "exact-cell",
+        route: { cell: "cell", rich: "cell" },
+      });
+    }
+    for (const [namespace, token, property] of [
+      ["grid-cols", "grid-cols-1", "grid-template-columns"],
+      ["space-x", "space-x-1", "margin-inline"],
+      ["space-y", "space-y-1", "margin-block"],
+    ] as const) {
+      expect(requireNamespace(corpus, namespace)).toMatchObject({
+        token,
+        property,
+        classification: "unsupported",
+        route: { cell: "diagnostic", rich: "diagnostic" },
+      });
+    }
+    expect(corpus.namespaces[597]).toMatchObject({
+      id: "namespace:597:0:whitespace-pre",
+      token: "whitespace-pre",
+      property: "white-space",
+      classification: "exact-cell",
+      route: { cell: "cell", rich: "cell" },
+    });
+    expect(requireNamespace(corpus, "space-y-reverse")).toMatchObject({
+      classification: "unsupported",
+      route: { cell: "diagnostic", rich: "diagnostic" },
+    });
+    expect(
+      corpus.entries.find(({ id }) => id === "entry:1107:1:.space-x-reverse / .space-y-reverse"),
+    ).toMatchObject({ tokenIndex: 1, inventoryToken: "space-y-reverse" });
+  });
+
+  it("refuses min-w-full candidates and isolates frozen or later-mutated input", () => {
+    const forcedFull = structuredClone(manifest);
+    const minWZero = entryAt(forcedFull, 1555);
+    expect(Reflect.set(forcedFull.entries, 1555, { ...minWZero, tokens: [".min-w-z"] })).toBe(true);
+    const exact = entryAt(forcedFull, 533);
+    setNamespaceRecord(forcedFull, 352, {
+      classification: exact.classification,
+      route: exact.route,
+      diagnostic: exact.diagnostic,
+    });
+    const forcedFullCorpus = createTailwindCompatibilityCorpus(forcedFull);
+    expect(requireNamespace(forcedFullCorpus, "min-w")).toMatchObject({
+      token: "min-w-full",
+      property: "min-width",
+      classification: "unsupported",
+      route: { cell: "diagnostic", rich: "diagnostic" },
+      diagnostic: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+    });
+
+    const frozen = structuredClone(manifest);
+    const before = JSON.stringify(frozen);
+    freezeRecursively(frozen);
+    expect(createTailwindCompatibilityCorpus(frozen).counts).toEqual(expectedMappingCounts());
+    expect(JSON.stringify(frozen)).toBe(before);
+
+    const changing = structuredClone(manifest);
+    const first = createTailwindCompatibilityCorpus(changing);
+    const firstMinH = requireNamespace(first, "min-h");
+    const unsupported = entryAt(changing, 1556);
+    const minHZero = entryAt(changing, 533);
+    expect(
+      Reflect.set(changing.entries, 533, {
+        ...minHZero,
+        classification: unsupported.classification,
+        route: unsupported.route,
+        diagnostic: unsupported.diagnostic,
+      }),
+    ).toBe(true);
+    expect(firstMinH).toMatchObject({ classification: "exact-cell", route: { cell: "cell" } });
+    const second = createTailwindCompatibilityCorpus(changing);
+    expect(requireNamespace(second, "min-h")).toMatchObject({
+      classification: "unsupported",
+      route: { cell: "diagnostic", rich: "diagnostic" },
+    });
+    expect(JSON.stringify(createTailwindCompatibilityCorpus(changing))).toBe(
+      JSON.stringify(second),
+    );
   });
 
   it("observes only allowlisted legacy placeholder selectors as bare classes", () => {
