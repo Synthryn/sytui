@@ -61,7 +61,7 @@ function writeJson(path, value) {
 void test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.21");
+  assert.equal(contract.revision, "0.22");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
@@ -77,7 +77,7 @@ void test("resolves only compatibility 0.20 from exact frozen archive bytes", ()
   const originalOtherRevision = readFileSync(otherRevisionMappingPath);
 
   try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.21");
+    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.22");
     rmSync(archiveMappingPath);
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture),
@@ -99,6 +99,49 @@ void test("resolves only compatibility 0.20 from exact frozen archive bytes", ()
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture),
       /historical mapping sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("authenticates compatibility 0.21 snapshots without changing its ledger row", () => {
+  const fixture = writeTailwindCompatibilityFixture();
+  const archiveMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.21.json");
+  const archiveContractPath = join(fixture, "spec/tailwind-compatibility-contract-0.21.json");
+  const ledger = json(join(fixture, "spec/tailwind-compatibility-revision-ledger.json"));
+  const history = ledger.entries.find((entry) => entry.revision === "0.21");
+  assert.ok(history);
+  assert.deepEqual(Object.keys(history).toSorted(), [
+    "contractId",
+    "manifest",
+    "manifestDigest",
+    "revision",
+  ]);
+
+  const originalMapping = readFileSync(archiveMappingPath);
+  const originalContract = readFileSync(archiveContractPath);
+  try {
+    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.22");
+
+    rmSync(archiveMappingPath);
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical mapping is missing: spec\/tailwind-terminal-mapping-0\.21\.json/u,
+    );
+    writeFileSync(archiveMappingPath, originalMapping);
+
+    writeFileSync(archiveContractPath, Buffer.concat([originalContract, Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical 0\.21 contract sha256 is stale/u,
+    );
+    writeFileSync(archiveContractPath, originalContract);
+
+    writeFileSync(archiveMappingPath, Buffer.concat([originalMapping, Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical 0\.21 mapping sha256 is stale/u,
     );
   } finally {
     rmSync(fixture, { force: true, recursive: true });

@@ -81,7 +81,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     capabilities: [
       ...new Set([...(template.capabilities ?? []), NATIVE_MOTION_AUTHORING_CAPABILITY]),
     ],
-    revision: "0.18",
+    revision: "0.19",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",

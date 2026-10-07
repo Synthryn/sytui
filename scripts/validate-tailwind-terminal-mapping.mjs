@@ -314,6 +314,9 @@ export function canonicalEntryProperty(source, property) {
   const projection = Object.values(ENTRY_TOKEN_PROJECTIONS).find(
     (entry) => entry.label === sourceLabel,
   );
+  if (sourceLabel === ".contents") return "display";
+  if (sourceLabel === ".no-underline") return "text-decoration-line";
+  if (sourceLabel === ".not-italic") return "font-style";
   if (projection !== undefined) return projection.baseProperty;
   if (
     namespace === "transition" ||
@@ -1140,7 +1143,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.18") errors.push("revision must be 0.18");
+  if (manifest.revision !== "0.19") errors.push("revision must be 0.19");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

@@ -162,7 +162,7 @@ void test("reconciles the committed mapping from the current inventory without d
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
 });
 
-void test("preserves every baseline mapping record outside the two literal projections", () => {
+void test("preserves every baseline mapping record outside the token projections and exact properties", () => {
   for (const section of [
     "entries",
     "utilityNamespaces",
@@ -174,6 +174,13 @@ void test("preserves every baseline mapping record outside the two literal proje
     if (section === "entries") {
       delete currentRecords[407].tokenMappings;
       delete currentRecords[409].tokenMappings;
+      for (const label of [".contents", ".no-underline", ".not-italic"]) {
+        const current = currentRecords.find((entry) => entry.label === label);
+        const baseline = baselineMapping.entries.find((entry) => entry.label === label);
+        assert.ok(current, label);
+        assert.ok(baseline, label);
+        current.property = baseline.property;
+      }
     }
     assert.deepEqual(
       currentRecords,
@@ -582,6 +589,41 @@ void test("keeps concrete height tokens aligned with their runtime sizing routes
       reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
     });
   }
+});
+
+void test("maps exact property exceptions without widening routes", () => {
+  for (const [label, property] of [
+    [".contents", "display"],
+    [".no-underline", "text-decoration-line"],
+    [".not-italic", "font-style"],
+  ]) {
+    const source = inventory.entries.find((entry) => entry.label === label);
+    const entry = manifest.entries.find((candidate) => candidate.label === label);
+    assert.ok(source, label);
+    assert.ok(entry, label);
+    assert.equal(canonicalEntryProperty(source, entry.property), property, label);
+    assert.equal(entry.property, property, label);
+    assert.equal(entry.classification, "unsupported", label);
+    assert.deepEqual(
+      entry.route,
+      {
+        cell: "diagnostic",
+        rich: "diagnostic",
+        reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+      },
+      label,
+    );
+    assert.equal(entry.diagnostic.code, "SYTUI_STYLE_UNSUPPORTED_PROPERTY", label);
+  }
+
+  assert.equal(
+    canonicalEntryProperty({ label: ".contents-extra" }, "flex-direction"),
+    "flex-direction",
+  );
+  assert.equal(
+    canonicalEntryProperty({ label: ".no-underline-extra" }, "text-align"),
+    "text-align",
+  );
 });
 
 void test("maps canonical gap-zero entries to the retained gap route", () => {

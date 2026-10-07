@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.18",
+  "revision": "0.19",
   "hashAlgorithm": "sha256",
   "styleCatalog": "sytui.style-catalog@0.11",
   "inventory": {
@@ -22328,7 +22328,7 @@
         }
       ],
       "flags": [],
-      "property": "flex-direction",
+      "property": "display",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -44269,7 +44269,7 @@
         }
       ],
       "flags": [],
-      "property": "text-align",
+      "property": "text-decoration-line",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -45111,7 +45111,7 @@
         }
       ],
       "flags": [],
-      "property": "text-align",
+      "property": "font-style",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -71432,5 +71432,5 @@
       }
     }
   ],
-  "mappingDigest": "e76d7328c92fde75cb348171dc4168b6e5b4eb6c20ef4a363865f937b0b122f6"
+  "mappingDigest": "deb673210058cd81be5412b7cefc4ad3b461316bb79dfde182d23fcaaf44e7e0"
 }

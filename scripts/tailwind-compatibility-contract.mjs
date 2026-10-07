@@ -12,7 +12,7 @@ import { CANONICAL_SOURCE_IDS } from "./tailwind-compat.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.21";
+export const CONTRACT_REVISION = "0.22";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -25,6 +25,17 @@ const INVENTORY_SCHEMA_PATH = "spec/tailwind-compat.schema.json";
 const MAPPING_PATH = "spec/tailwind-terminal-mapping.json";
 const HISTORICAL_0_20_MAPPING_ARCHIVE_PATH = "spec/tailwind-terminal-mapping-0.20.json";
 const HISTORICAL_0_20_CONTRACT_ARCHIVE_PATH = "spec/tailwind-compatibility-contract-0.20.json";
+const TRUSTED_0_21_ARCHIVE = Object.freeze({
+  contract: Object.freeze({
+    path: "spec/tailwind-compatibility-contract-0.21.json",
+    sha256: "82174a219c0bcdd6656a6d42d3a17ab5c033dc9c40280bd7f0e91ced2aee3981",
+  }),
+  mapping: Object.freeze({
+    path: "spec/tailwind-terminal-mapping-0.21.json",
+    sha256: "af947600f19847e81eea2766e47ea29ee082a46a5f6a69d2561bcf9628f44ed2",
+    mappingDigest: "e76d7328c92fde75cb348171dc4168b6e5b4eb6c20ef4a363865f937b0b122f6",
+  }),
+});
 const STYLE_CATALOG_PATH = "spec/sytui/styleir-layout-catalog.json";
 const HISTORICAL_0_5_INVENTORY_PATH = "spec/tailwind-compat-0.5.json";
 const HISTORICAL_0_5_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.5.json";
@@ -413,6 +424,26 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
     manifest: CONTRACT_PATH,
     manifestDigest: "2fb2a62bdb97f04ca9baf05dc780f6d0422dc8be14e29f3b0a4190c58028359d",
   }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.22",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "7e5598db0394d476a4c417d925226cc3076df8edc13c6b21f62a4016613aa0a2",
+    artifacts: Object.freeze({
+      manifestSha256: "ba10c5e58d6304ee6c6c7db8471f77c2b1c32c2d597e4a3ee80ee9e6ca9341cb",
+      inventory: Object.freeze({
+        path: INVENTORY_PATH,
+        schemaPath: INVENTORY_SCHEMA_PATH,
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+        schemaSha256: "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba",
+      }),
+      mapping: Object.freeze({
+        path: MAPPING_PATH,
+        sha256: "f2f5ee5de5cce9ee93530fc730bca0748fe663f0e8f3ae8567951a0ae593c3e7",
+        mappingDigest: "deb673210058cd81be5412b7cefc4ad3b461316bb79dfde182d23fcaaf44e7e0",
+      }),
+    }),
+  }),
 ]);
 
 function isRecord(value) {
@@ -588,6 +619,50 @@ function assertPackageAgreement(metadata, packageAgreement) {
 }
 
 function assertHistoricalArtifacts(root, expected, entry) {
+  if (expected.contractId === CONTRACT_ID && expected.revision === "0.21") {
+    const contractBytes = readRegularFile(
+      root,
+      TRUSTED_0_21_ARCHIVE.contract.path,
+      "historical contract",
+    );
+    if (sha256(contractBytes) !== TRUSTED_0_21_ARCHIVE.contract.sha256) {
+      throw new Error("tailwind compatibility historical 0.21 contract sha256 is stale");
+    }
+    const historicalContract = JSON.parse(contractBytes.toString("utf8"));
+    if (
+      historicalContract.contractId !== expected.contractId ||
+      historicalContract.revision !== expected.revision ||
+      historicalContract.manifestDigest !== expected.manifestDigest ||
+      manifestDigest(historicalContract) !== expected.manifestDigest
+    ) {
+      throw new Error("tailwind compatibility historical 0.21 contract is not immutable");
+    }
+
+    const mappingBytes = readRegularFile(
+      root,
+      TRUSTED_0_21_ARCHIVE.mapping.path,
+      "historical mapping",
+    );
+    if (sha256(mappingBytes) !== TRUSTED_0_21_ARCHIVE.mapping.sha256) {
+      throw new Error("tailwind compatibility historical 0.21 mapping sha256 is stale");
+    }
+    const historicalMapping = JSON.parse(mappingBytes.toString("utf8"));
+    const mappingArtifact = historicalContract.artifacts?.mapping;
+    if (
+      mappingArtifact?.path !== MAPPING_PATH ||
+      mappingArtifact.revision !== historicalMapping.revision ||
+      mappingArtifact.sha256 !== TRUSTED_0_21_ARCHIVE.mapping.sha256 ||
+      mappingArtifact.mappingDigest !== TRUSTED_0_21_ARCHIVE.mapping.mappingDigest ||
+      historicalMapping.contractId !== "sytui.tailwind-terminal-mapping" ||
+      historicalMapping.revision !== "0.18" ||
+      historicalMapping.mappingDigest !== TRUSTED_0_21_ARCHIVE.mapping.mappingDigest ||
+      historicalMapping.inventory?.digest !== historicalContract.artifacts?.inventory?.sha256
+    ) {
+      throw new Error("tailwind compatibility historical 0.21 mapping is not immutable");
+    }
+    return;
+  }
+
   const expectedArtifacts = expected.artifacts;
   if (expectedArtifacts === undefined) return;
   assertExactKeys(
