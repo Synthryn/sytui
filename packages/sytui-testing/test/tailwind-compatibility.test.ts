@@ -181,6 +181,25 @@ describe("Tailwind compatibility corpus", () => {
         route: "diagnostic",
       },
     ]);
+    const whitespaceProbes = corpus.entries.filter((probe) => probe.id.startsWith("entry:1177:"));
+    expect(whitespaceProbes).toHaveLength(2);
+    for (const probe of whitespaceProbes) {
+      expect(probe).toMatchObject({
+        property: "white-space",
+        classification: "unsupported",
+        route: {
+          cell: "diagnostic",
+          rich: "diagnostic",
+          reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+        },
+        diagnostic: {
+          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+          reason: "The namespace has no safe terminal or PaintIR representation.",
+          remedy:
+            "Replace the property with a supported terminal utility or handle the diagnostic explicitly.",
+        },
+      });
+    }
     expect(corpus.entries.filter((probe) => probe.tokenIndex > 0)).toHaveLength(
       counts.entryTokens - counts.entries,
     );
@@ -415,6 +434,34 @@ describe("Tailwind compatibility corpus", () => {
       expect(Reflect.set(entryAt(candidate, 1177), "propertyResolution", "heterogeneous")).toBe(
         true,
       );
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177), "property", "text-align")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(
+        Reflect.set(entryAt(candidate, 1177), "label", ".whitespace-nowrap / .whitespace-*"),
+      ).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177).tokens, 1, ".whitespace-nowrap")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177), "classification", "exact-cell")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177).route, "cell", "cell")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177).route, "reason", "inferred route")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(
+        Reflect.set(entryAt(candidate, 1177).diagnostic, "code", "SYTUI_STYLE_MAPPING_EXACT_CELL"),
+      ).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177), "tokenMappings", [])).toBe(true);
     });
     rejectsMalformedTokenMapping((candidate) => {
       expect(

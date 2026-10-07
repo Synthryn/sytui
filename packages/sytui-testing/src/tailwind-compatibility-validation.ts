@@ -92,6 +92,24 @@ const ENTRY_TOKEN_PROJECTIONS: Readonly<
     tokenClassification: "unsupported",
   }),
 });
+const ENTRY_RECORD_FENCES: Readonly<
+  Record<
+    number,
+    Readonly<{
+      label: string;
+      tokens: readonly string[];
+      property: string;
+      classification: TailwindCompatibilityClassification;
+    }>
+  >
+> = Object.freeze({
+  1177: Object.freeze({
+    label: ".whitespace-normal / .whitespace-*",
+    tokens: Object.freeze([".whitespace-normal", ".whitespace-*"]),
+    property: "white-space",
+    classification: "unsupported",
+  }),
+});
 const EXACT_CELL_ROUTE = Object.freeze({
   cell: "cell",
   rich: "cell",
@@ -164,7 +182,11 @@ function isTokenMappingProjection(
 ): boolean {
   const projection = family === "entry" ? ENTRY_TOKEN_PROJECTIONS[index] : undefined;
   if (projection === undefined) {
-    return !Object.hasOwn(value, "tokenMappings") && !Object.hasOwn(value, "propertyResolution");
+    return (
+      !Object.hasOwn(value, "tokenMappings") &&
+      !Object.hasOwn(value, "propertyResolution") &&
+      isExactEntryRecordFence(value, family, index)
+    );
   }
   if (value.label !== projection.label || !hasExactTokenArray(value.tokens, projection.tokens)) {
     return false;
@@ -183,6 +205,29 @@ function isTokenMappingProjection(
     (projection.tokenClassification === "unsupported"
       ? isUnsupportedTokenMapping(tokenMappings[0], projection)
       : isExactCellTokenMapping(tokenMappings[0], projection))
+  );
+}
+
+function isExactEntryRecordFence(
+  value: Readonly<Record<string, unknown>>,
+  family: MappedRecordFamily,
+  index: number,
+): boolean {
+  const fence = family === "entry" ? ENTRY_RECORD_FENCES[index] : undefined;
+  return (
+    fence === undefined ||
+    (value.label === fence.label &&
+      hasExactTokenArray(value.tokens, fence.tokens) &&
+      value.property === fence.property &&
+      value.classification === fence.classification &&
+      isStrictRouteRecord(value.route) &&
+      value.route.cell === UNSUPPORTED_BASE_ROUTE.cell &&
+      value.route.rich === UNSUPPORTED_BASE_ROUTE.rich &&
+      value.route.reason === UNSUPPORTED_BASE_ROUTE.reason &&
+      isStrictDiagnosticRecord(value.diagnostic) &&
+      value.diagnostic.code === UNSUPPORTED_BASE_DIAGNOSTIC.code &&
+      value.diagnostic.reason === UNSUPPORTED_BASE_DIAGNOSTIC.reason &&
+      value.diagnostic.remedy === UNSUPPORTED_BASE_DIAGNOSTIC.remedy)
   );
 }
 
