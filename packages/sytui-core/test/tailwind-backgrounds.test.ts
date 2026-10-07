@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 
+import { compileStyle } from "../src/style.ts";
 import {
   MAX_TAILWIND_BACKGROUND_LENGTH,
   composeTailwindBackgroundUtilities,
@@ -179,6 +180,47 @@ describe("Tailwind background family", () => {
     expect(diagnoseTailwindBackground("bg-clip-text")?.property).toBe("background-clip");
     expect(diagnoseTailwindBackground("bg-origin-border")?.property).toBe("background-origin");
     expect(diagnoseTailwindBackground("via-none")?.property).toBe("background-gradient");
+  });
+
+  it.each(["bg-top-left", "bg-top-right", "bg-bottom-left", "bg-bottom-right"])(
+    "reports %s as unsupported background positioning",
+    (utility) => {
+      expect(parseTailwindBackgroundUtility(utility)).toMatchObject({
+        ok: false,
+        kind: "unsupported",
+        diagnostic: {
+          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+          utility,
+          property: "background-position",
+        },
+      });
+
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input)).toMatchObject({
+          ok: false,
+          error: {
+            code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+            expected: ["a retained StyleIR background-position utility"],
+            received: [utility],
+          },
+        });
+      }
+    },
+  );
+
+  it("preserves reversed position aliases without matching malformed or unknown utilities", () => {
+    for (const utility of ["bg-left-top", "bg-right-top", "bg-left-bottom", "bg-right-bottom"]) {
+      expect(diagnoseTailwindBackground(utility)?.property).toBe("background-position");
+    }
+    expect(parseTailwindBackgroundUtility("bg-top-middle")).toMatchObject({
+      ok: false,
+      kind: "unrecognized",
+    });
+    expect(parseTailwindBackgroundUtility("bg-[position:top_left")).toMatchObject({
+      ok: false,
+      kind: "unsupported",
+      diagnostic: { property: "background-image" },
+    });
   });
 
   it("returns explicit unrecognized results without claiming neighboring families", () => {
