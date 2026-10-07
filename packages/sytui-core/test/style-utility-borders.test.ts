@@ -131,6 +131,57 @@ describe("border utility family", () => {
     }
   });
 
+  it("classifies only the exact hidden border style before color resolution", () => {
+    const classification = classifyBorderUtility("border-hidden");
+    expect(classification).toEqual({
+      kind: "unsupported",
+      property: "border-style",
+      received: "border-hidden",
+    });
+    expect(() => validateBorderUtility("border-hidden", DEFAULT_THEME)).toThrowError(
+      expect.objectContaining({
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        received: "border-hidden",
+      }),
+    );
+
+    const state = createBorderUtilityState();
+    applyBorderUtility(state, "border-accent");
+    const before = structuredClone(state.paint);
+    expect(() => applyBorderUtility(state, "border-hidden")).toThrow(
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    );
+    expect(state.paint).toEqual(before);
+
+    for (const input of [{ utilities: "border-hidden" }, { className: "border-hidden" }]) {
+      expect(compileStyle(input)).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    }
+  });
+
+  it("preserves color and utility-alias precedence around the exact style token", () => {
+    const theme = {
+      ...DEFAULT_THEME,
+      id: "border-hidden-color-priority",
+      tokens: { ...DEFAULT_THEME.tokens, hidden: "blue", hiddenish: "red" },
+      utilityAliases: { "border-hidden": "border-4" },
+    };
+
+    expect(() => validateBorderUtility("border-hidden", theme)).toThrow(
+      "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    );
+    expect(compileStyle({ theme, utilities: "border-hiddenish" })).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { border: "red" } } },
+    });
+    expect(compileStyle({ theme, className: "border-hidden" })).toMatchObject({
+      ok: true,
+      value: { richPaint: { borderWidth: 4 } },
+    });
+  });
+
   it("lowers Tailwind palette targets through declared border aliases", () => {
     const aliasTheme = {
       ...DEFAULT_THEME,

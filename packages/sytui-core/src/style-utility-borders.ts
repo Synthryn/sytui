@@ -177,7 +177,7 @@ function classifyBorder(value: string, utility: string): BorderUtilityClassifica
   if (value === "collapse" || value === "separate" || value.startsWith("spacing")) {
     return { kind: "unknown" };
   }
-  if (isBorderStyle(value)) return unsupported("border-style", utility);
+  if (value === "hidden" || isBorderStyle(value)) return unsupported("border-style", utility);
   if (value.startsWith("opacity-")) return unsupported("border-opacity", utility);
   const side = /^([xysertbl])(?:-(.*))?$/u.exec(value);
   if (side !== null) {
