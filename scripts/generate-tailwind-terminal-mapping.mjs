@@ -16,6 +16,7 @@ import {
   NATIVE_MOTION_AUTHORING_CAPABILITY,
   STYLE_CATALOG_PATH,
 } from "./validate-tailwind-terminal-mapping.mjs";
+import { ENTRY_TOKEN_PROJECTIONS } from "./tailwind-terminal-mapping-projections.mjs";
 
 const readJson = (path) => JSON.parse(readFileSync(path, "utf8"));
 const sha256 = (bytes) => createHash("sha256").update(bytes).digest("hex");
@@ -81,7 +82,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     capabilities: [
       ...new Set([...(template.capabilities ?? []), NATIVE_MOTION_AUTHORING_CAPABILITY]),
     ],
-    revision: "0.19",
+    revision: "0.20",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",
@@ -101,9 +102,20 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
       const property = isDiscardedBorderGeometryEntry(source)
         ? null
         : canonicalEntryProperty(source, previous?.property ?? null);
-      const tokenMappings = expectedEntryTokenMappings(source, index, property, catalogEntries);
+      const projection = ENTRY_TOKEN_PROJECTIONS[index];
+      const propertyResolution =
+        projection?.label === source.label &&
+        JSON.stringify(source.tokens) === JSON.stringify(projection.tokens)
+          ? (projection.propertyResolution ?? null)
+          : null;
+      const tokenMappings = expectedEntryTokenMappings(source, index, catalogEntries);
       return decorate(
-        { ...source, property, ...(tokenMappings.length === 0 ? {} : { tokenMappings }) },
+        {
+          ...source,
+          property,
+          ...(propertyResolution === null ? {} : { propertyResolution }),
+          ...(tokenMappings.length === 0 ? {} : { tokenMappings }),
+        },
         property,
         catalogEntries,
         classifications,

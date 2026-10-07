@@ -18,6 +18,7 @@ export function isRecord(value: unknown): value is Readonly<Record<string, unkno
 export function isManifest(value: unknown): value is TailwindCompatibilityManifest {
   return (
     isRecord(value) &&
+    !Object.hasOwn(value, "propertyResolution") &&
     (value.revision === undefined || typeof value.revision === "string") &&
     isMappedRecordArray(value.entries, "entry") &&
     isMappedRecordArray(value.utilityNamespaces, "namespace") &&
@@ -60,8 +61,10 @@ const ENTRY_TOKEN_PROJECTIONS: Readonly<
       label: string;
       tokens: readonly string[];
       tokenIndex: number;
-      property: string;
-      baseProperty: string;
+      property: string | null;
+      baseProperty: string | null;
+      propertyResolution?: "heterogeneous";
+      tokenClassification?: "unsupported";
     }>
   >
 > = Object.freeze({
@@ -78,6 +81,15 @@ const ENTRY_TOKEN_PROJECTIONS: Readonly<
     tokenIndex: 0,
     property: "justify-content",
     baseProperty: "flex-direction",
+  }),
+  537: Object.freeze({
+    label: ".list-disc / .list-*",
+    tokens: Object.freeze([".list-disc", ".list-*"]),
+    tokenIndex: 0,
+    property: "list-style-type",
+    baseProperty: null,
+    propertyResolution: "heterogeneous",
+    tokenClassification: "unsupported",
   }),
 });
 const EXACT_CELL_ROUTE = Object.freeze({
@@ -140,6 +152,7 @@ function isMappedRecord(
     isDiagnosticRecord(value.diagnostic) &&
     (value.tokens === undefined || isNonEmptyTokenList(value.tokens)) &&
     (value.property === undefined || value.property === null || isNonEmptyString(value.property)) &&
+    (value.propertyResolution === undefined || value.propertyResolution === "heterogeneous") &&
     isTokenMappingProjection(value, family, index)
   );
 }
@@ -150,17 +163,26 @@ function isTokenMappingProjection(
   index: number,
 ): boolean {
   const projection = family === "entry" ? ENTRY_TOKEN_PROJECTIONS[index] : undefined;
-  if (projection === undefined) return !Object.hasOwn(value, "tokenMappings");
+  if (projection === undefined) {
+    return !Object.hasOwn(value, "tokenMappings") && !Object.hasOwn(value, "propertyResolution");
+  }
   if (value.label !== projection.label || !hasExactTokenArray(value.tokens, projection.tokens)) {
     return false;
   }
+  const propertyResolutionMatches =
+    projection.propertyResolution === undefined
+      ? !Object.hasOwn(value, "propertyResolution")
+      : value.propertyResolution === projection.propertyResolution;
   const tokenMappings: readonly unknown[] = Array.isArray(value.tokenMappings)
     ? value.tokenMappings
     : [];
   return (
+    propertyResolutionMatches &&
     isFailClosedEntryMapping(value, projection) &&
     tokenMappings.length === 1 &&
-    isExactCellTokenMapping(tokenMappings[0], projection)
+    (projection.tokenClassification === "unsupported"
+      ? isUnsupportedTokenMapping(tokenMappings[0], projection)
+      : isExactCellTokenMapping(tokenMappings[0], projection))
   );
 }
 
@@ -211,6 +233,30 @@ function isExactCellTokenMapping(
     value.diagnostic.code === EXACT_CELL_DIAGNOSTIC.code &&
     value.diagnostic.reason === EXACT_CELL_DIAGNOSTIC.reason &&
     value.diagnostic.remedy === EXACT_CELL_DIAGNOSTIC.remedy
+  );
+}
+
+function isUnsupportedTokenMapping(
+  value: unknown,
+  projection: (typeof ENTRY_TOKEN_PROJECTIONS)[number],
+): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    hasExactKeys(value, ["classification", "diagnostic", "property", "route", "tokenIndex"]) &&
+    value.tokenIndex === projection.tokenIndex &&
+    typeof value.tokenIndex === "number" &&
+    Number.isSafeInteger(value.tokenIndex) &&
+    !/[<>*]/u.test(projection.tokens[projection.tokenIndex] ?? "") &&
+    value.property === projection.property &&
+    value.classification === "unsupported" &&
+    isStrictRouteRecord(value.route) &&
+    value.route.cell === UNSUPPORTED_BASE_ROUTE.cell &&
+    value.route.rich === UNSUPPORTED_BASE_ROUTE.rich &&
+    value.route.reason === UNSUPPORTED_BASE_ROUTE.reason &&
+    isStrictDiagnosticRecord(value.diagnostic) &&
+    value.diagnostic.code === UNSUPPORTED_BASE_DIAGNOSTIC.code &&
+    value.diagnostic.reason === UNSUPPORTED_BASE_DIAGNOSTIC.reason &&
+    value.diagnostic.remedy === UNSUPPORTED_BASE_DIAGNOSTIC.remedy
   );
 }
 

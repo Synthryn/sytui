@@ -44,6 +44,21 @@ void test("renders the compatibility page from the current contract and mapping"
     document,
     /\| `\.justify-\*`\s+\| Flex\s+\| flex-direction\s+\| `unsupported`\s+\| `diagnostic`\s+\| `diagnostic`\s+\| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u,
   );
+  assert.match(
+    document,
+    /\| `\.list-disc`\s+\| List\s+\| list-style-type\s+\| `unsupported`\s+\| `diagnostic`\s+\| `diagnostic`\s+\| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u,
+  );
+  assert.match(
+    document,
+    /\| `\.list-\*`\s+\| List\s+\| heterogeneous\s+\| `unsupported`\s+\| `diagnostic`\s+\| `diagnostic`\s+\| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u,
+  );
+  assert.match(
+    document,
+    /\| `\.whitespace-normal \/ \.whitespace-\*`\s+\| Text\s+\| white-space\s+\| `unsupported`\s+\| `diagnostic`\s+\| `diagnostic`\s+\| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u,
+  );
+  assert.match(document, /An unannotated `-` means the property is unresolved/u);
+  assert.match(document, /`heterogeneous` means the\s+family has no single property/u);
+  assert.match(document, /Wildcard listings describe inventory, not\s+runtime support/u);
   assert.equal(document.match(/^\| `\.content-start \/ \.content-\*`[^\n]*$/gmu)?.length, 1);
   assert.ok(
     document.includes(

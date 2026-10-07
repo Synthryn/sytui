@@ -84,6 +84,7 @@ export interface TailwindCompatibilityMappedRecord {
   readonly source?: string;
   readonly kind?: string;
   readonly property?: string | null;
+  readonly propertyResolution?: "heterogeneous";
   readonly tokenMappings?: readonly TailwindCompatibilityTokenMapping[];
   readonly classification: TailwindCompatibilityClassification;
   readonly route: TailwindCompatibilityRouteRecord;

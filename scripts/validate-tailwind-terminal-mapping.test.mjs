@@ -19,7 +19,7 @@ import { reconcileMapping } from "./generate-tailwind-terminal-mapping.mjs";
 
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
 const baselineMapping = JSON.parse(
-  readFileSync(new URL("../spec/tailwind-terminal-mapping-0.20.json", import.meta.url), "utf8"),
+  readFileSync(new URL("../spec/tailwind-terminal-mapping-0.22.json", import.meta.url), "utf8"),
 );
 const inventoryBytes = readFileSync(INVENTORY_PATH);
 const inventory = JSON.parse(inventoryBytes);
@@ -39,8 +39,8 @@ function classificationCounts(values) {
   );
 }
 
-function errorsFor(value) {
-  return validateMapping(value, inventory, catalog, inventoryDigest);
+function errorsFor(value, sourceInventory = inventory) {
+  return validateMapping(value, sourceInventory, catalog, inventoryDigest);
 }
 
 void test("accepts the complete token, namespace, variant, and StyleIR mapping", () => {
@@ -162,39 +162,22 @@ void test("reconciles the committed mapping from the current inventory without d
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
 });
 
-void test("preserves every baseline mapping record outside the token projections and exact properties", () => {
-  for (const section of [
-    "entries",
-    "utilityNamespaces",
-    "styleProperties",
-    "variants",
-    "legacyAliases",
-  ]) {
-    const currentRecords = clone(manifest[section]);
-    if (section === "entries") {
-      delete currentRecords[407].tokenMappings;
-      delete currentRecords[409].tokenMappings;
-      for (const label of [".contents", ".no-underline", ".not-italic"]) {
-        const current = currentRecords.find((entry) => entry.label === label);
-        const baseline = baselineMapping.entries.find((entry) => entry.label === label);
-        assert.ok(current, label);
-        assert.ok(baseline, label);
-        current.property = baseline.property;
-      }
-    }
-    assert.deepEqual(
-      currentRecords,
-      baselineMapping[section],
-      `${section} changed beyond projection`,
-    );
-  }
+void test("preserves the current 0.22 baseline outside reviewed property metadata", () => {
+  const normalized = clone(manifest);
+  normalized.revision = baselineMapping.revision;
+  normalized.mappingDigest = baselineMapping.mappingDigest;
+  normalized.entries[537].property = baselineMapping.entries[537].property;
+  delete normalized.entries[537].propertyResolution;
+  delete normalized.entries[537].tokenMappings;
+  normalized.entries[1177].property = baselineMapping.entries[1177].property;
+  assert.deepEqual(normalized, baselineMapping);
   assert.deepEqual(
     reconcileMapping(baselineMapping, inventory, catalog, inventoryDigest),
     manifest,
   );
 });
 
-void test("projects the two exact alignment tokens without changing wildcard records", () => {
+void test("projects reviewed literal tokens without changing family rows", () => {
   const regenerated = reconcileMapping(manifest, inventory, catalog, inventoryDigest);
   for (const [index, token, wildcard, property] of [
     [407, ".items-stretch", ".items-*", "align-items"],
@@ -225,10 +208,64 @@ void test("projects the two exact alignment tokens without changing wildcard rec
     assert.equal(entry.route.rich, "diagnostic");
   }
 
+  for (const index of [407, 409]) {
+    assert.deepEqual(
+      regenerated.entries[index].tokenMappings,
+      baselineMapping.entries[index].tokenMappings,
+    );
+  }
+
+  const list = regenerated.entries[537];
+  assert.ok(list);
+  assert.deepEqual(list.tokens, [".list-disc", ".list-*"]);
+  assert.equal(list.property, null);
+  assert.equal(list.propertyResolution, "heterogeneous");
+  assert.deepEqual(list.tokenMappings, [
+    {
+      tokenIndex: 0,
+      property: "list-style-type",
+      classification: "unsupported",
+      route: {
+        cell: "diagnostic",
+        rich: "diagnostic",
+        reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+      },
+      diagnostic: {
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        reason: "The namespace has no safe terminal or PaintIR representation.",
+        remedy:
+          "Replace the property with a supported terminal utility or handle the diagnostic explicitly.",
+      },
+    },
+  ]);
+  assert.deepEqual(list.route, baselineMapping.entries[537].route);
+  assert.deepEqual(list.diagnostic, baselineMapping.entries[537].diagnostic);
+
+  const whitespace = regenerated.entries[1177];
+  assert.ok(whitespace);
+  assert.deepEqual(whitespace.tokens, [".whitespace-normal", ".whitespace-*"]);
+  assert.equal(whitespace.property, "white-space");
+  assert.equal(whitespace.tokenMappings, undefined);
+  assert.deepEqual(whitespace.route, baselineMapping.entries[1177].route);
+  assert.deepEqual(whitespace.diagnostic, baselineMapping.entries[1177].diagnostic);
+  assert.equal(canonicalEntryProperty(inventory.entries[537], list.property), null);
+  assert.equal(canonicalEntryProperty({ label: ".list-disc" }, null), "list-style-type");
+  assert.equal(canonicalEntryProperty(inventory.entries[1177], whitespace.property), "white-space");
+  assert.equal(canonicalEntryProperty({ label: ".whitespace-normal" }, null), "white-space");
+
   const missingTemplateProjection = clone(manifest);
   delete missingTemplateProjection.entries[407].tokenMappings;
   assert.deepEqual(
     reconcileMapping(missingTemplateProjection, inventory, catalog, inventoryDigest),
+    manifest,
+  );
+
+  const staleHeterogeneousMetadata = clone(manifest);
+  staleHeterogeneousMetadata.entries[537].property = "list-style-position";
+  staleHeterogeneousMetadata.entries[537].propertyResolution = "invalid";
+  delete staleHeterogeneousMetadata.entries[537].tokenMappings;
+  assert.deepEqual(
+    reconcileMapping(staleHeterogeneousMetadata, inventory, catalog, inventoryDigest),
     manifest,
   );
 });
@@ -244,7 +281,7 @@ void test("rejects missing, extra, wildcard, duplicate, out-of-range, and malfor
   assert.ok(
     invalid((candidate) => {
       candidate.entries[0].tokenMappings = candidate.entries[407].tokenMappings;
-    }).some((error) => /only allowed for canonical literal alignment projections/u.test(error)),
+    }).some((error) => /unsupported tokenMappings\/propertyResolution/u.test(error)),
   );
   assert.ok(
     invalid((candidate) => {
@@ -264,7 +301,7 @@ void test("rejects missing, extra, wildcard, duplicate, out-of-range, and malfor
   assert.ok(
     invalid((candidate) => {
       candidate.utilityNamespaces[0].tokenMappings = candidate.entries[407].tokenMappings;
-    }).some((error) => /only allowed on canonical entries/u.test(error)),
+    }).some((error) => /non-entry metadata/u.test(error)),
   );
   assert.ok(
     invalid((candidate) => {
@@ -290,6 +327,65 @@ void test("rejects missing, extra, wildcard, duplicate, out-of-range, and malfor
     invalid((candidate) => {
       candidate.entries[407].tokenMappings[0].diagnostic.code = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
     }).some((error) => /code does not match exact-cell/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      delete candidate.entries[537].propertyResolution;
+    }).some((error) => /propertyResolution is not canonical/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[537].propertyResolution = "scalar";
+    }).some((error) => /propertyResolution/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[537].property = "list-style-type";
+    }).some((error) => /preserve its fail-closed base mapping/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[537].tokenMappings[0].property = "list-style-position";
+    }).some((error) => /property does not match the canonical literal token/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[537].tokenMappings[0].classification = "exact-cell";
+    }).some((error) => /classification does not match the canonical literal token/u.test(error)),
+  );
+  const staleListLabel = clone(inventory);
+  staleListLabel.entries[537].label = ".list-decimal / .list-*";
+  assert.ok(
+    errorsFor(manifest, staleListLabel).some((error) =>
+      /entries\[537\]\.tokenMappings canonical literal source is stale/u.test(error),
+    ),
+  );
+  const staleListTokens = clone(inventory);
+  staleListTokens.entries[537].tokens[1] = ".list-image-*";
+  assert.ok(
+    errorsFor(manifest, staleListTokens).some((error) =>
+      /entries\[537\]\.tokenMappings canonical literal source is stale/u.test(error),
+    ),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[1177].property = "text-align";
+    }).some((error) => /canonical runtime mapping/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[1177].propertyResolution = "heterogeneous";
+    }).some((error) => /unsupported tokenMappings\/propertyResolution/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.utilityNamespaces[0].propertyResolution = "heterogeneous";
+    }).some((error) => /non-entry metadata/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.propertyResolution = "heterogeneous";
+    }).some((error) => /root propertyResolution is invalid/u.test(error)),
   );
 });
 

@@ -25,6 +25,7 @@ const documentedEnumWildcardWitnesses = [
     token: "list-decimal",
     inventoryToken: "list-*",
     tokenIndex: 1,
+    property: null,
     classification: "unsupported",
     route: { cell: "diagnostic", rich: "diagnostic" },
     materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
@@ -34,6 +35,7 @@ const documentedEnumWildcardWitnesses = [
     token: "whitespace-pre",
     inventoryToken: "whitespace-*",
     tokenIndex: 1,
+    property: "white-space",
     classification: "unsupported",
     route: { cell: "diagnostic", rich: "diagnostic" },
     materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
@@ -43,6 +45,7 @@ const documentedEnumWildcardWitnesses = [
     token: "overflow-visible",
     inventoryToken: "overflow-*",
     tokenIndex: 1,
+    property: "overflow",
     classification: "exact-cell",
     route: { cell: "cell", rich: "cell" },
     materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
@@ -91,15 +94,19 @@ describe("Tailwind compatibility corpus", () => {
     expect(corpus.propertyMappings).toHaveLength(counts.propertyMappings);
     expect(corpus.legacyAliases).toHaveLength(counts.legacyAliases);
     expect(corpus.mappingRevision).toBe(manifest.revision);
-    const alignmentProbeIds = new Set([
+    const reviewedProjectionProbeIds = new Set([
       "entry:407:0:.items-stretch / .items-*",
       "entry:407:1:.items-stretch / .items-*",
       "entry:409:0:.justify-start / .justify-*",
       "entry:409:1:.justify-start / .justify-*",
+      "entry:537:0:.list-disc / .list-*",
+      "entry:537:1:.list-disc / .list-*",
+      "entry:1177:0:.whitespace-normal / .whitespace-*",
+      "entry:1177:1:.whitespace-normal / .whitespace-*",
     ]);
     expect(
       corpus.entries
-        .filter((probe) => alignmentProbeIds.has(probe.id))
+        .filter((probe) => reviewedProjectionProbeIds.has(probe.id))
         .map((probe) => ({
           id: probe.id,
           token: probe.inventoryToken,
@@ -138,6 +145,38 @@ describe("Tailwind compatibility corpus", () => {
         token: "justify-*",
         tokenIndex: 1,
         property: "flex-direction",
+        classification: "unsupported",
+        route: "diagnostic",
+      },
+      {
+        id: "entry:537:0:.list-disc / .list-*",
+        token: "list-disc",
+        tokenIndex: 0,
+        property: "list-style-type",
+        classification: "unsupported",
+        route: "diagnostic",
+      },
+      {
+        id: "entry:537:1:.list-disc / .list-*",
+        token: "list-*",
+        tokenIndex: 1,
+        property: null,
+        classification: "unsupported",
+        route: "diagnostic",
+      },
+      {
+        id: "entry:1177:0:.whitespace-normal / .whitespace-*",
+        token: "whitespace-normal",
+        tokenIndex: 0,
+        property: "white-space",
+        classification: "unsupported",
+        route: "diagnostic",
+      },
+      {
+        id: "entry:1177:1:.whitespace-normal / .whitespace-*",
+        token: "whitespace-*",
+        tokenIndex: 1,
+        property: "white-space",
         classification: "unsupported",
         route: "diagnostic",
       },
@@ -191,11 +230,21 @@ describe("Tailwind compatibility corpus", () => {
       corpus.entries
         .filter((probe) => documentedEnumWildcardIds.has(probe.id))
         .map(
-          ({ id, token, inventoryToken, tokenIndex, classification, route, materialization }) => ({
+          ({
             id,
             token,
             inventoryToken,
             tokenIndex,
+            property,
+            classification,
+            route,
+            materialization,
+          }) => ({
+            id,
+            token,
+            inventoryToken,
+            tokenIndex,
+            property,
             classification,
             route: { cell: route.cell, rich: route.rich },
             materialization,
@@ -342,6 +391,38 @@ describe("Tailwind compatibility corpus", () => {
           "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
         ),
       ).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.deleteProperty(entryAt(candidate, 537), "propertyResolution")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 537), "propertyResolution", "scalar")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 537), "property", "list-style-type")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 537), "property", "list-style-position")).toBe(
+        true,
+      );
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 537), "classification", "exact-cell")).toBe(
+        true,
+      );
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 1177), "propertyResolution", "heterogeneous")).toBe(
+        true,
+      );
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(
+        Reflect.set(candidate.utilityNamespaces[0], "propertyResolution", "heterogeneous"),
+      ).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(candidate, "propertyResolution", "heterogeneous")).toBe(true);
     });
   });
 

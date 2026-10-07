@@ -4,6 +4,11 @@ import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import {
+  ENTRY_TOKEN_PROJECTIONS,
+  entryProjectionMetadataErrors,
+  nonEntryProjectionMetadataErrors,
+} from "./tailwind-terminal-mapping-projections.mjs";
 
 export const ROOT = join(import.meta.dirname, "..");
 export const MANIFEST_PATH = join(ROOT, "spec", "tailwind-terminal-mapping.json");
@@ -139,18 +144,6 @@ const EXECUTABLE_ALIGNMENT_UTILITIES = new Set([
   "justify-evenly",
   "justify-start",
 ]);
-const ENTRY_TOKEN_PROJECTIONS = Object.freeze({
-  407: Object.freeze({
-    label: ".items-stretch / .items-*",
-    token: ".items-stretch",
-    baseProperty: "flex-direction",
-  }),
-  409: Object.freeze({
-    label: ".justify-start / .justify-*",
-    token: ".justify-start",
-    baseProperty: "flex-direction",
-  }),
-});
 
 // The catalog registers these CSS properties, but the public utility route
 // deliberately rejects the corresponding Tailwind namespaces. Keep the
@@ -317,6 +310,9 @@ export function canonicalEntryProperty(source, property) {
   if (sourceLabel === ".contents") return "display";
   if (sourceLabel === ".no-underline") return "text-decoration-line";
   if (sourceLabel === ".not-italic") return "font-style";
+  if (sourceLabel === ".list-disc") return "list-style-type";
+  if ([".whitespace-normal / .whitespace-*", ".whitespace-normal"].includes(sourceLabel))
+    return "white-space";
   if (projection !== undefined) return projection.baseProperty;
   if (
     namespace === "transition" ||
@@ -566,13 +562,13 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   return expectedCatalogMapping(catalogEntries.get(mappedProperty));
 }
 
-/** Project only the reviewed literal token out of the two canonical alignment families. */
-export function expectedEntryTokenMappings(source, index, property, catalogEntries) {
+/** Project only the reviewed literal token for a canonical family. */
+export function expectedEntryTokenMappings(source, index, catalogEntries) {
   const projection = ENTRY_TOKEN_PROJECTIONS[index];
   if (projection === undefined) return [];
 
-  const literalSource = { ...source, label: projection.token };
-  const literalProperty = canonicalEntryProperty(literalSource, property);
+  const literalSource = { ...source, label: projection.tokens[0] };
+  const literalProperty = projection.literalProperty;
   const expected = expectedEntryMapping(literalSource, literalProperty, catalogEntries);
   const diagnostic = DIAGNOSTIC_TEXT[expected.classification];
   return [
@@ -735,16 +731,8 @@ function validateEntryTokenMappings(errors, mapping, source, index, catalogEntri
   const path = `entries[${index}].tokenMappings`;
   const projection = ENTRY_TOKEN_PROJECTIONS[index];
   const actual = mapping.tokenMappings;
-  if (projection === undefined) {
-    if (Object.hasOwn(mapping, "tokenMappings")) {
-      errors.push(`${path} is only allowed for canonical literal alignment projections`);
-    }
-    return;
-  }
-
-  if (source.label !== projection.label || source.tokens?.[0] !== projection.token) {
-    errors.push(`${path} canonical literal source is stale`);
-  }
+  errors.push(...entryProjectionMetadataErrors(mapping, source, index));
+  if (projection === undefined) return;
   const expectedBase = expectedEntryMapping(source, projection.baseProperty, catalogEntries);
   if (mapping.property !== projection.baseProperty) {
     errors.push(`entries[${index}].property must preserve its fail-closed base mapping`);
@@ -756,7 +744,7 @@ function validateEntryTokenMappings(errors, mapping, source, index, catalogEntri
   ) {
     errors.push(`entries[${index}] must preserve its fail-closed base mapping`);
   }
-  const expected = expectedEntryTokenMappings(source, index, mapping.property, catalogEntries);
+  const expected = expectedEntryTokenMappings(source, index, catalogEntries);
   if (!Array.isArray(actual)) {
     errors.push(`${path} must contain exactly the canonical literal projection`);
     return;
@@ -833,19 +821,8 @@ function validateEntryTokenMappings(errors, mapping, source, index, catalogEntri
   }
 }
 
-function rejectNonEntryTokenMappings(errors, manifest) {
-  for (const section of ["utilityNamespaces", "variants", "legacyAliases", "styleProperties"]) {
-    if (!Array.isArray(manifest[section])) continue;
-    for (const [index, record] of manifest[section].entries()) {
-      if (isObject(record) && Object.hasOwn(record, "tokenMappings")) {
-        errors.push(`${section}[${index}].tokenMappings is only allowed on canonical entries`);
-      }
-    }
-  }
-}
-
 function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
-  rejectNonEntryTokenMappings(errors, manifest);
+  errors.push(...nonEntryProjectionMetadataErrors(manifest));
   const catalogEntries = new Map(
     (Array.isArray(styleCatalog.entries) ? styleCatalog.entries : []).map((entry) => [
       entry.name,
@@ -1143,7 +1120,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.19") errors.push("revision must be 0.19");
+  if (manifest.revision !== "0.20") errors.push("revision must be 0.20");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

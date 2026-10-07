@@ -146,7 +146,7 @@ function entryRows(values) {
     })
     .map(
       (value) =>
-        `| ${inlineCode(value.label)} | ${tableText(value.category)} | ${tableText(value.property)} | ${inlineCode(value.classification)} | ${inlineCode(value.route.cell)} | ${inlineCode(value.route.rich)} | ${inlineCode(value.diagnostic.code)} |`,
+        `| ${inlineCode(value.label)} | ${tableText(value.category)} | ${tableText(value.property === null && value.propertyResolution === "heterogeneous" ? "heterogeneous" : value.property)} | ${inlineCode(value.classification)} | ${inlineCode(value.route.cell)} | ${inlineCode(value.route.rich)} | ${inlineCode(value.diagnostic.code)} |`,
     )
     .join("\n");
 }
@@ -409,6 +409,9 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     "aliases. Explicit token mappings appear as separate rows, so a literal route",
     "never implies support for a neighboring wildcard. Search by the class without",
     "its leading dot when comparing an existing Tailwind `className` value.",
+    "An unannotated `-` means the property is unresolved; `heterogeneous` means the",
+    "family has no single property. Wildcard listings describe inventory, not",
+    "runtime support or every recognized spelling.",
     "",
     "| Class listing | Tailwind category | Mapped property | Classification | Cell | Rich | Diagnostic |",
     "| --- | --- | --- | --- | --- | --- | --- |",

@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.tailwind-terminal-mapping",
-  "revision": "0.19",
+  "revision": "0.20",
   "hashAlgorithm": "sha256",
   "styleCatalog": "sytui.style-catalog@0.11",
   "inventory": {
@@ -25856,7 +25856,25 @@
         }
       ],
       "flags": [],
-      "property": "list-style-position",
+      "property": null,
+      "propertyResolution": "heterogeneous",
+      "tokenMappings": [
+        {
+          "tokenIndex": 0,
+          "property": "list-style-type",
+          "classification": "unsupported",
+          "route": {
+            "cell": "diagnostic",
+            "rich": "diagnostic",
+            "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+          },
+          "diagnostic": {
+            "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+            "reason": "The namespace has no safe terminal or PaintIR representation.",
+            "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+          }
+        }
+      ],
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -45142,7 +45160,7 @@
         }
       ],
       "flags": [],
-      "property": "text-align",
+      "property": "white-space",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -71432,5 +71450,5 @@
       }
     }
   ],
-  "mappingDigest": "deb673210058cd81be5412b7cefc4ad3b461316bb79dfde182d23fcaaf44e7e0"
+  "mappingDigest": "943344dfb0c1caa2b11fba62207bb64b7b50d57f1952f34c9d0f3ff0f42bf9b6"
 }
