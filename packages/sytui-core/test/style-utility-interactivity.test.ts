@@ -55,6 +55,9 @@ describe("interactivity utility family", () => {
       "scroll-p-2",
       "scrollbar-auto",
       "scrollbar-thumb-accent",
+      "scrollbar-gutter-auto",
+      "scrollbar-gutter-both",
+      "scrollbar-gutter-stable",
       "overscroll-contain",
       "snap-center",
     ];
@@ -130,18 +133,58 @@ describe("interactivity utility family", () => {
     });
   });
 
+  it("reports only known scrollbar-gutter utilities as unsupported terminal properties", () => {
+    for (const utility of [
+      "scrollbar-gutter-auto",
+      "scrollbar-gutter-both",
+      "scrollbar-gutter-stable",
+    ]) {
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input)).toMatchObject({
+          ok: false,
+          error: {
+            code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+            expected: ["a terminal-supported scrollbar-gutter utility"],
+            received: [utility],
+          },
+        });
+      }
+    }
+
+    for (const utility of [
+      "scrollbar-gutter-",
+      "scrollbar-gutter-any",
+      "scrollbar-gutter-potato",
+    ]) {
+      expect(validateInteractivityUtility(utility, resolvedDefaultTheme())).toBe(false);
+      expect(applyInteractivityUtility(createMutableStyle(), utility)).toBe(false);
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+      });
+    }
+  });
+
   it("keeps aliases and registered custom utilities ahead of this classifier", () => {
     expect(
       compileStyle({
-        theme: { ...DEFAULT_THEME, utilityAliases: { "scheme-dark": "p-1" } },
-        utilities: "scheme-dark",
+        theme: {
+          ...DEFAULT_THEME,
+          utilityAliases: { "scheme-dark": "p-1", "scrollbar-gutter-auto": "p-1" },
+        },
+        utilities: "scheme-dark scrollbar-gutter-auto",
       }),
     ).toMatchObject({ ok: true });
 
-    const theme = requireTailwindTheme("@utility scheme-dark { color: red; }");
+    const theme = requireTailwindTheme(
+      "@utility scheme-dark { color: red; } @utility scrollbar-gutter-stable { color: blue; }",
+    );
     expect(compileTailwindUtilityOrThrow("scheme-dark", theme).declarations).toMatchObject([
       { property: "color", value: "red" },
     ]);
+    expect(
+      compileTailwindUtilityOrThrow("scrollbar-gutter-stable", theme).declarations,
+    ).toMatchObject([{ property: "color", value: "blue" }]);
   });
 
   it("keeps unrelated utilities outside this family", () => {

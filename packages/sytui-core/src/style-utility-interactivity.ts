@@ -22,6 +22,7 @@ const UNSUPPORTED_UTILITY_PATTERNS: readonly [RegExp, string][] = [
     "scroll-margin/scroll-padding",
   ],
   [/^scrollbar-(?:auto|thin|none|thumb-.+|track-.+)$/u, "scrollbar-color/scrollbar-width"],
+  [/^scrollbar-gutter-(?:auto|both|stable)$/u, "scrollbar-gutter"],
   [
     /^overscroll-(?:auto|contain|none|x-(?:auto|contain|none)|y-(?:auto|contain|none))$/u,
     "overscroll-behavior",
