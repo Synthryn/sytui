@@ -584,6 +584,251 @@ describe("Tailwind compatibility corpus", () => {
     ).toBe(false);
   });
 
+  it("verifies the remaining mapped edge and layout fields in both profiles", () => {
+    const report = runTailwindCompatibilityCorpus(createCorpus());
+    const expectedWitnesses = [
+      ["entry", "border-b", "border-bottom-width", "1", false, "cell-ir:border-bottom-width"],
+      ["entry", "border-b-0", "border-bottom-width", "0", false, "cell-ir:border-bottom-width"],
+      ["entry", "border-l", "border-left-width", "1", false, "cell-ir:border-left-width"],
+      ["entry", "border-l-0", "border-left-width", "0", false, "cell-ir:border-left-width"],
+      ["entry", "border-r", "border-right-width", "1", false, "cell-ir:border-right-width"],
+      ["entry", "border-r-0", "border-right-width", "0", false, "cell-ir:border-right-width"],
+      ["entry", "border-t", "border-top-width", "1", false, "cell-ir:border-top-width"],
+      ["entry", "border-t-0", "border-top-width", "0", false, "cell-ir:border-top-width"],
+      ["entry", "flex-row", "flex-direction", "row", false, "cell-ir:flex-direction"],
+      ["entry", "flex-col", "flex-direction", "column", true, "explicit-default:flex-direction"],
+      ["namespace", "flex-row", "flex-direction", "row", false, "cell-ir:flex-direction"],
+      [
+        "namespace",
+        "flex-col",
+        "flex-direction",
+        "column",
+        true,
+        "explicit-default:flex-direction",
+      ],
+      ["entry", "font-bold", "font-weight", '["bold"]', false, "cell-ir:font-weight"],
+      ["namespace", "items-start", "align-items", "start", false, "cell-ir:align-items"],
+      ["namespace", "items-center", "align-items", "center", false, "cell-ir:align-items"],
+      ["namespace", "items-end", "align-items", "end", false, "cell-ir:align-items"],
+      [
+        "namespace",
+        "items-stretch",
+        "align-items",
+        "stretch",
+        true,
+        "explicit-default:align-items",
+      ],
+      [
+        "namespace",
+        "justify-start",
+        "justify-content",
+        "start",
+        true,
+        "explicit-default:justify-content",
+      ],
+      [
+        "namespace",
+        "justify-center",
+        "justify-content",
+        "center",
+        false,
+        "cell-ir:justify-content",
+      ],
+      ["namespace", "justify-end", "justify-content", "end", false, "cell-ir:justify-content"],
+      [
+        "namespace",
+        "justify-between",
+        "justify-content",
+        "space-between",
+        false,
+        "cell-ir:justify-content",
+      ],
+      [
+        "namespace",
+        "justify-around",
+        "justify-content",
+        "space-around",
+        false,
+        "cell-ir:justify-content",
+      ],
+      [
+        "namespace",
+        "justify-evenly",
+        "justify-content",
+        "space-evenly",
+        false,
+        "cell-ir:justify-content",
+      ],
+    ] as const;
+    const expected = expectedWitnesses.flatMap(([kind, token, property, value, noOp, witness]) =>
+      (["cell", "rich"] as const).map((profile) => ({
+        kind,
+        token,
+        property,
+        profile,
+        expectedValue: value,
+        observedValue: value,
+        noOp,
+        witness,
+        passed: true,
+      })),
+    );
+    const observed = report.observations
+      .filter(isRemainingMappedCellObservation)
+      .map((observation) => ({
+        kind: observation.kind,
+        token: observation.token,
+        property: observation.property,
+        profile: observation.profile,
+        expectedValue: observation.oracle.expectedValue,
+        observedValue: observation.oracle.observedValue,
+        noOp: observation.oracle.noOp,
+        witness: observation.oracle.witness,
+        passed: observation.passed,
+      }))
+      .toSorted((left, right) =>
+        `${left.kind}:${left.token}:${left.profile}`.localeCompare(
+          `${right.kind}:${right.token}:${right.profile}`,
+        ),
+      );
+
+    expect(observed).toHaveLength(46);
+    expect(observed).toEqual(
+      expected.toSorted((left, right) =>
+        `${left.kind}:${left.token}:${left.profile}`.localeCompare(
+          `${right.kind}:${right.token}:${right.profile}`,
+        ),
+      ),
+    );
+  });
+
+  it("rejects wrong values, sides, fields, missing utilities, and implicit edge widths", () => {
+    const corpus = createCorpus();
+    const border = findProbe(corpus, "border-b");
+    const borderValue = compileValue(inputFor("rich", border));
+    expect(oracleForSuccess(border, "rich", "cell", borderValue, inputFor).observed).toBe(true);
+    expect(
+      oracleForSuccess(
+        { ...border, property: "border-right-width" },
+        "rich",
+        "cell",
+        borderValue,
+        inputFor,
+      ).observed,
+    ).toBe(false);
+    expect(
+      oracleForSuccess(
+        border,
+        "rich",
+        "cell",
+        {
+          ...borderValue,
+          richPaint: { ...borderValue.richPaint, borderBottomWidth: 0 },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+    expect(
+      oracleForSuccess(border, "rich", "cell", { ...borderValue, utilities: [] }, inputFor)
+        .observed,
+    ).toBe(false);
+
+    const borderZero = findProbe(corpus, "border-b-0");
+    const borderZeroValue = compileValue(inputFor("rich", borderZero));
+    expect(oracleForSuccess(borderZero, "rich", "cell", borderZeroValue, inputFor).observed).toBe(
+      true,
+    );
+    expect(
+      oracleForSuccess(
+        borderZero,
+        "rich",
+        "cell",
+        {
+          ...borderZeroValue,
+          richPaint: { ...borderZeroValue.richPaint, borderWidthsExplicit: false },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+
+    const flexRow = findProbe(corpus, "flex-row");
+    const flexRowValue = compileValue(inputFor("rich", flexRow));
+    expect(oracleForSuccess(flexRow, "rich", "cell", flexRowValue, inputFor).observed).toBe(true);
+    expect(
+      oracleForSuccess(
+        flexRow,
+        "rich",
+        "cell",
+        {
+          ...flexRowValue,
+          ir: {
+            ...flexRowValue.ir,
+            layout: { ...flexRowValue.ir.layout, direction: "column" },
+          },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+
+    const fontBold = findProbe(corpus, "font-bold");
+    const fontBoldValue = compileValue(inputFor("rich", fontBold));
+    expect(oracleForSuccess(fontBold, "rich", "cell", fontBoldValue, inputFor).observed).toBe(true);
+    expect(
+      oracleForSuccess(
+        fontBold,
+        "rich",
+        "cell",
+        {
+          ...fontBoldValue,
+          ir: {
+            ...fontBoldValue.ir,
+            paint: { ...fontBoldValue.ir.paint, emphasis: [] },
+          },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+
+    const itemsCenter = findProbe(corpus, "items-center");
+    const itemsCenterValue = compileValue(inputFor("rich", itemsCenter));
+    expect(oracleForSuccess(itemsCenter, "rich", "cell", itemsCenterValue, inputFor).observed).toBe(
+      true,
+    );
+    expect(
+      oracleForSuccess(
+        itemsCenter,
+        "rich",
+        "cell",
+        {
+          ...itemsCenterValue,
+          ir: { ...itemsCenterValue.ir, layout: { ...itemsCenterValue.ir.layout, align: "end" } },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+
+    const justifyBetween = findProbe(corpus, "justify-between");
+    const justifyBetweenValue = compileValue(inputFor("rich", justifyBetween));
+    expect(
+      oracleForSuccess(justifyBetween, "rich", "cell", justifyBetweenValue, inputFor).observed,
+    ).toBe(true);
+    expect(
+      oracleForSuccess(
+        justifyBetween,
+        "rich",
+        "cell",
+        {
+          ...justifyBetweenValue,
+          ir: {
+            ...justifyBetweenValue.ir,
+            layout: { ...justifyBetweenValue.ir.layout, justify: "space-around" },
+          },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+  });
+
   it("rejects color role, channel, palette, default, and utility-token mutations", () => {
     const corpus = createCorpus();
     const color = findProbe(corpus, "bg-red-500");
@@ -789,6 +1034,24 @@ function createCorpusFrom(
 type CompatibilityObservation = ReturnType<
   typeof runTailwindCompatibilityCorpus
 >["observations"][number];
+
+const REMAINING_MAPPED_CELL_PROPERTIES = new Set([
+  "border-bottom-width",
+  "border-left-width",
+  "border-right-width",
+  "border-top-width",
+  "flex-direction",
+  "font-weight",
+  "align-items",
+  "justify-content",
+]);
+
+function isRemainingMappedCellObservation(observation: CompatibilityObservation): boolean {
+  return (
+    observation.expected === "cell" &&
+    REMAINING_MAPPED_CELL_PROPERTIES.has(observation.property ?? "")
+  );
+}
 
 function isExactColorObservation(observation: CompatibilityObservation): boolean {
   return observation.expected !== "diagnostic";

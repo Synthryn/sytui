@@ -12,20 +12,58 @@ import type {
 
 type SuccessfulStyleCompilation = Extract<ReturnType<typeof compileStyle>, { readonly ok: true }>;
 
-const BORDER_WIDTH_VALUES: Readonly<Record<string, number>> = {
-  border: 1,
-  "border-0": 0,
-  "border-2": 2,
-  "border-4": 4,
-  "border-8": 8,
+const MAPPED_CELL_PROPERTY_VALUES: Readonly<Record<string, Readonly<Record<string, string>>>> = {
+  "border-width": {
+    border: "1",
+    "border-0": "0",
+    "border-2": "2",
+    "border-4": "4",
+    "border-8": "8",
+  },
+  "border-bottom-width": { "border-b": "1", "border-b-0": "0" },
+  "border-left-width": { "border-l": "1", "border-l-0": "0" },
+  "border-right-width": { "border-r": "1", "border-r-0": "0" },
+  "border-top-width": { "border-t": "1", "border-t-0": "0" },
+  "flex-direction": { "flex-col": "column", "flex-row": "row" },
+  "font-weight": { "font-bold": JSON.stringify(["bold"]) },
+  "text-align": {
+    "text-center": "center",
+    "text-end": "end",
+    "text-left": "start",
+    "text-right": "end",
+    "text-start": "start",
+  },
+  "align-items": {
+    "items-center": "center",
+    "items-end": "end",
+    "items-start": "start",
+    "items-stretch": "stretch",
+  },
+  "justify-content": {
+    "justify-around": "space-around",
+    "justify-between": "space-between",
+    "justify-center": "center",
+    "justify-end": "end",
+    "justify-evenly": "space-evenly",
+    "justify-start": "start",
+  },
 };
 
-const TEXT_ALIGNMENT_VALUES: Readonly<Record<string, string>> = {
-  "text-left": "start",
-  "text-start": "start",
-  "text-center": "center",
-  "text-right": "end",
-  "text-end": "end",
+const MAPPED_CELL_PROPERTY_VISIBILITY: Readonly<
+  Record<string, (value: SuccessfulStyleCompilation["value"]) => boolean>
+> = {
+  "border-bottom-width": (value) => value.richPaint.borderWidthsExplicit,
+  "border-left-width": (value) => value.richPaint.borderWidthsExplicit,
+  "border-right-width": (value) => value.richPaint.borderWidthsExplicit,
+  "border-top-width": (value) => value.richPaint.borderWidthsExplicit,
+  "flex-direction": (value) => (["row", "column"] as const).includes(value.ir.layout.direction),
+  "font-weight": (value) => value.ir.paint.emphasis.includes("bold"),
+  "align-items": (value) =>
+    (["start", "center", "end", "stretch"] as const).includes(value.ir.layout.align),
+  "justify-content": (value) =>
+    (["start", "center", "end", "space-between", "space-around", "space-evenly"] as const).includes(
+      value.ir.layout.justify,
+    ),
 };
 
 export type TailwindCompatibilityStyleInputFactory = (
@@ -253,17 +291,12 @@ function expectedCellValue(
       expectedValue,
     };
   }
-  if (property === "border-width") {
-    const value = BORDER_WIDTH_VALUES[body];
-    return value === undefined
+  const mappedValues = MAPPED_CELL_PROPERTY_VALUES[property];
+  if (mappedValues !== undefined) {
+    const expectedValue = mappedValues[body];
+    return expectedValue === undefined
       ? { valid: false, edge: null, expectedValue: null }
-      : { valid: true, edge: null, expectedValue: String(value) };
-  }
-  if (property === "text-align") {
-    const value = TEXT_ALIGNMENT_VALUES[body];
-    return value === undefined
-      ? { valid: false, edge: null, expectedValue: null }
-      : { valid: true, edge: null, expectedValue: value };
+      : { valid: true, edge: null, expectedValue };
   }
   const lengthPrefixes: Readonly<Record<string, string>> = {
     width: "w-",
@@ -459,6 +492,34 @@ function actualCellValue(
     case "color":
       return value.ir.paint.foreground;
     default:
+      return actualMappedCellValue(property, value);
+  }
+}
+
+function actualMappedCellValue(
+  property: string | null,
+  value: SuccessfulStyleCompilation["value"],
+): string | null {
+  switch (property) {
+    case null:
+      return null;
+    case "border-bottom-width":
+      return String(value.richPaint.borderBottomWidth);
+    case "border-left-width":
+      return String(value.richPaint.borderLeftWidth);
+    case "border-right-width":
+      return String(value.richPaint.borderRightWidth);
+    case "border-top-width":
+      return String(value.richPaint.borderTopWidth);
+    case "flex-direction":
+      return value.ir.layout.direction;
+    case "font-weight":
+      return JSON.stringify(value.ir.paint.emphasis);
+    case "align-items":
+      return value.ir.layout.align;
+    case "justify-content":
+      return value.ir.layout.justify;
+    default:
       return null;
   }
 }
@@ -489,6 +550,8 @@ function visibleCellProperty(
   property: string,
   value: SuccessfulStyleCompilation["value"],
 ): boolean {
+  const mappedVisibility = MAPPED_CELL_PROPERTY_VISIBILITY[property];
+  if (mappedVisibility !== undefined) return mappedVisibility(value);
   const layout = value.ir.layout;
   switch (property) {
     case "background-color":
