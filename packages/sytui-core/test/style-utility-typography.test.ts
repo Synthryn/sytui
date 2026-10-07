@@ -37,6 +37,67 @@ describe("typography utility family", () => {
     expect(target.layout.overflow).toBe("clip");
   });
 
+  it("reports negative emphasis utilities as unsupported without mutating style", () => {
+    const theme = resolvedDefaultTheme();
+
+    for (const utility of ["no-underline", "not-italic"]) {
+      const validationError = capture(() => validateTypographyUtility(utility, theme));
+      expect(validationError, utility).toMatchObject({
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        received: [utility],
+      });
+      expect(styleDiagnosticFailureFromError(validationError)).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+
+      const target = createMutableStyle();
+      expect(
+        capture(() => applyTypographyUtility(target, utility)),
+        utility,
+      ).toMatchObject({
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        received: [utility],
+      });
+      expect(target).toEqual(createMutableStyle());
+
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input)).toMatchObject({
+          ok: false,
+          error: {
+            code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+            received: [utility],
+          },
+        });
+      }
+    }
+  });
+
+  it("keeps negative emphasis matching exact and preserves positive aliases and typed-style precedence", () => {
+    const theme = resolvedDefaultTheme();
+
+    for (const utility of ["no-underlined", "not-italics"]) {
+      expect(validateTypographyUtility(utility, theme)).toBe(false);
+      const target = createMutableStyle();
+      expect(applyTypographyUtility(target, utility)).toBe(false);
+      expect(target).toEqual(createMutableStyle());
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+      });
+    }
+
+    expect(
+      compileStyle({
+        className: "font-bold italic underline",
+        style: { paint: { emphasis: ["inverse"] } },
+      }),
+    ).toMatchObject({
+      ok: true,
+      value: { ir: { paint: { emphasis: ["inverse"] } } },
+    });
+  });
+
   it("keeps retained aliases on the shared compiler path without stealing text colors", () => {
     expect(compileStyle({ utilities: "truncate underline text-red-500" })).toMatchObject({
       ok: true,
