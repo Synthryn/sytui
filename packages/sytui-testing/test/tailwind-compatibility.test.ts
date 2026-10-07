@@ -1408,6 +1408,66 @@ describe("Tailwind compatibility corpus", () => {
     ).toBe(false);
   });
 
+  it("accepts overflow-visible defaults only with exact retained evidence", () => {
+    const overflow = findProbe(createCorpus(), "overflow-visible");
+    expect(overflow.property).toBe("overflow");
+
+    for (const profile of ["cell", "rich"] as const) {
+      const value = compileValue(inputFor(profile, overflow));
+      expect(value.utilities).toContain("overflow-visible");
+      expect(value.ir.layout.overflow).toBe("visible");
+      expect(oracleForSuccess(overflow, profile, "cell", value, inputFor)).toMatchObject({
+        kind: "cell-ir",
+        observed: true,
+        property: "overflow",
+        noOp: true,
+        expectedValue: "visible",
+        observedValue: "visible",
+        witness: "explicit-default:overflow",
+      });
+
+      for (const utilities of [[], ["overflow-hidden"]]) {
+        expect(
+          oracleForSuccess(overflow, profile, "cell", { ...value, utilities }, inputFor),
+        ).toMatchObject({ observed: false, witness: "utility-not-retained" });
+      }
+
+      const wrongValue = {
+        ...value,
+        ir: {
+          ...value.ir,
+          layout: { ...value.ir.layout, overflow: "hidden" as const },
+        },
+      };
+      expect(oracleForSuccess(overflow, profile, "cell", wrongValue, inputFor)).toMatchObject({
+        observed: false,
+        expectedValue: "visible",
+        observedValue: "hidden",
+        witness: "wrong-value:overflow",
+      });
+
+      for (const property of ["text-overflow", "overflow-x"]) {
+        expect(
+          oracleForSuccess({ ...overflow, property }, profile, "cell", value, inputFor),
+        ).toMatchObject({
+          observed: false,
+          property,
+          witness: "wrong-property:" + property,
+        });
+      }
+
+      expect(
+        oracleForSuccess(
+          { ...overflow, token: "overflow-hidden" },
+          profile,
+          "cell",
+          value,
+          inputFor,
+        ),
+      ).toMatchObject({ observed: false, witness: "utility-not-retained" });
+    }
+  });
+
   it("keeps hover state and mouse controls independently observable", () => {
     const corpus = createCorpus();
     const hover = requiredVariant(corpus, "hover");

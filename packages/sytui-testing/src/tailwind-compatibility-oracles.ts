@@ -248,7 +248,12 @@ function exactCellValue(
   const richObservedValue = colorProperty(probe.property)
     ? actualRichPaintColor(probe.property, value)
     : observedValue;
-  const visible = probe.property === null || visibleCellProperty(probe.property, value);
+  const visible =
+    probe.property === null ||
+    visibleCellProperty(probe.property, value) ||
+    (probe.property === "overflow" &&
+      probe.token === "overflow-visible" &&
+      value.utilities.includes(probe.token));
   const observed =
     visible &&
     (expected.expectedValue === null || expected.expectedValue === observedValue) &&
