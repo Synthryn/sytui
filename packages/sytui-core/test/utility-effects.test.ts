@@ -28,6 +28,65 @@ function canonicalErrorCode(error: unknown): string {
   return canonicalStyleFailureCode(error);
 }
 
+const STATIC_MASK_UTILITIES = [
+  "mask-add",
+  "mask-alpha",
+  "mask-auto",
+  "mask-bottom-left",
+  "mask-bottom-right",
+  "mask-bottom",
+  "mask-center",
+  "mask-circle",
+  "mask-clip-border",
+  "mask-clip-content",
+  "mask-clip-fill",
+  "mask-clip-padding",
+  "mask-clip-stroke",
+  "mask-clip-view",
+  "mask-contain",
+  "mask-cover",
+  "mask-ellipse",
+  "mask-exclude",
+  "mask-intersect",
+  "mask-left",
+  "mask-luminance",
+  "mask-match",
+  "mask-no-clip",
+  "mask-no-repeat",
+  "mask-none",
+  "mask-origin-border",
+  "mask-origin-content",
+  "mask-origin-fill",
+  "mask-origin-padding",
+  "mask-origin-stroke",
+  "mask-origin-view",
+  "mask-radial-at-bottom-left",
+  "mask-radial-at-bottom-right",
+  "mask-radial-at-bottom",
+  "mask-radial-at-center",
+  "mask-radial-at-left",
+  "mask-radial-at-right",
+  "mask-radial-at-top-left",
+  "mask-radial-at-top-right",
+  "mask-radial-at-top",
+  "mask-radial-closest-corner",
+  "mask-radial-closest-side",
+  "mask-radial-farthest-corner",
+  "mask-radial-farthest-side",
+  "mask-repeat-round",
+  "mask-repeat-space",
+  "mask-repeat-x",
+  "mask-repeat-y",
+  "mask-repeat",
+  "mask-right",
+  "mask-subtract",
+  "mask-top-left",
+  "mask-top-right",
+  "mask-top",
+  "mask-type-alpha",
+  "mask-type-luminance",
+];
+
 describe("effects utility family", () => {
   it("lowers opacity into the integrated rich paint and cell fallback", () => {
     const target = createMutableStyle();
@@ -148,6 +207,52 @@ describe("effects utility family", () => {
       expect(diagnostic).toMatchObject({
         code: EFFECTS_UNSUPPORTED_PROPERTY_CODE,
         utility,
+      });
+    }
+  });
+
+  it("reports exactly the observed static mask utilities as unsupported", () => {
+    const target = createMutableStyle();
+    const before = JSON.stringify(target.paint);
+
+    expect(STATIC_MASK_UTILITIES).toHaveLength(56);
+    for (const utility of STATIC_MASK_UTILITIES) {
+      expect(() => validateEffectsUtility(utility, theme()), utility).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      expect(() => applyEffectsUtility(target, utility, theme()), utility).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      expect(target.paint).toMatchObject(JSON.parse(before));
+      expect(effectsUtilityDiagnostic(utility)).toMatchObject({
+        family: "mask",
+        utility,
+      });
+      expect(compileStyle({ utilities: utility }), utility).toMatchObject({
+        ok: false,
+        error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+      });
+      expect(compileStyle({ className: utility }), utility).toMatchObject({
+        ok: false,
+        error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+      });
+    }
+  });
+
+  it("leaves incomplete, custom, and unobserved mask utilities unknown", () => {
+    const unknown = ["mask", "mask-", "mask-custom", "mask-alpha-[50%]", "mask-radial-from-[50%]"];
+    const target = createMutableStyle();
+
+    for (const utility of unknown) {
+      expect(validateEffectsUtility(utility, theme()), utility).toBe(false);
+      expect(applyEffectsUtility(target, utility, theme()), utility).toBe(false);
+      expect(compileStyle({ utilities: utility }), utility).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+      });
+      expect(compileStyle({ className: utility }), utility).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
       });
     }
   });

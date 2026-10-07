@@ -53,6 +53,65 @@ const FILTER_FAMILIES = [
 
 const BACKDROP_FAMILIES = [...FILTER_FAMILIES, "opacity"] as const;
 
+const STATIC_MASK_UTILITIES = new Set([
+  "mask-add",
+  "mask-alpha",
+  "mask-auto",
+  "mask-bottom-left",
+  "mask-bottom-right",
+  "mask-bottom",
+  "mask-center",
+  "mask-circle",
+  "mask-clip-border",
+  "mask-clip-content",
+  "mask-clip-fill",
+  "mask-clip-padding",
+  "mask-clip-stroke",
+  "mask-clip-view",
+  "mask-contain",
+  "mask-cover",
+  "mask-ellipse",
+  "mask-exclude",
+  "mask-intersect",
+  "mask-left",
+  "mask-luminance",
+  "mask-match",
+  "mask-no-clip",
+  "mask-no-repeat",
+  "mask-none",
+  "mask-origin-border",
+  "mask-origin-content",
+  "mask-origin-fill",
+  "mask-origin-padding",
+  "mask-origin-stroke",
+  "mask-origin-view",
+  "mask-radial-at-bottom-left",
+  "mask-radial-at-bottom-right",
+  "mask-radial-at-bottom",
+  "mask-radial-at-center",
+  "mask-radial-at-left",
+  "mask-radial-at-right",
+  "mask-radial-at-top-left",
+  "mask-radial-at-top-right",
+  "mask-radial-at-top",
+  "mask-radial-closest-corner",
+  "mask-radial-closest-side",
+  "mask-radial-farthest-corner",
+  "mask-radial-farthest-side",
+  "mask-repeat-round",
+  "mask-repeat-space",
+  "mask-repeat-x",
+  "mask-repeat-y",
+  "mask-repeat",
+  "mask-right",
+  "mask-subtract",
+  "mask-top-left",
+  "mask-top-right",
+  "mask-top",
+  "mask-type-alpha",
+  "mask-type-luminance",
+]);
+
 const SHADOW_PRESETS = new Set([
   "shadow-2xs",
   "shadow-xs",
@@ -69,7 +128,8 @@ export type EffectsUnsupportedFamily =
   | "backdrop-filter"
   | "text-shadow"
   | "inset-shadow"
-  | "box-shadow";
+  | "box-shadow"
+  | "mask";
 
 export interface EffectsUtilityDiagnostic {
   readonly code: typeof EFFECTS_UNSUPPORTED_PROPERTY_CODE;
@@ -125,6 +185,7 @@ export function validateEffectsUtility(utility: string, theme: ResolvedTheme): b
     validateBackdropUtility(utility);
     throw unsupportedEffects("backdrop-filter", utility);
   }
+  if (STATIC_MASK_UTILITIES.has(utility)) throw unsupportedEffects("mask", utility);
   return false;
 }
 
@@ -348,5 +409,6 @@ function unsupportedFamily(utility: string): EffectsUnsupportedFamily | null {
   if (utility.startsWith("inset-shadow")) return "inset-shadow";
   if (isBackdropUtility(utility)) return "backdrop-filter";
   if (isFilterUtility(utility)) return "filter";
+  if (STATIC_MASK_UTILITIES.has(utility)) return "mask";
   return null;
 }
