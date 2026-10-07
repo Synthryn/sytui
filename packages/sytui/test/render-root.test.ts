@@ -53,7 +53,7 @@ function artifacts(
   ];
   return createInputInteractionArtifactSnapshot({
     accessibility: {
-      spec: { contractId: "accessibility", revision: "0.4" },
+      spec: { contractId: "accessibility", revision: "0.5" },
       sessionGeneration: "1",
       revision: "1",
       focusedNodeId: null,

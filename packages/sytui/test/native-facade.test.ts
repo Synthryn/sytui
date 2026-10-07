@@ -1163,7 +1163,7 @@ describe("native public facade bridge", () => {
     const firstRoot = element;
     const secondRoot: UIElement = Object.freeze({ ...element, key: "second" });
     const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.2" },
+      spec: { contractId: "CellFrame", revision: "0.3" },
       frameId: "1",
       sceneRevision: "1",
       columns: 1,
@@ -2137,7 +2137,7 @@ describe("native public facade bridge", () => {
     const first = element;
     const second: UIElement = Object.freeze({ ...element, key: "second" });
     const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.2" },
+      spec: { contractId: "CellFrame", revision: "0.3" },
       frameId: "1",
       sceneRevision: "1",
       columns: 1,
@@ -2174,7 +2174,7 @@ describe("native public facade bridge", () => {
     const first = element;
     const second: UIElement = Object.freeze({ ...element, key: "retry" });
     const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.2" },
+      spec: { contractId: "CellFrame", revision: "0.3" },
       frameId: "retry-frame",
       sceneRevision: "1",
       columns: 1,
@@ -2214,7 +2214,7 @@ describe("native public facade bridge", () => {
 
   it("stages a prepared root once and cancels it when publication aborts", async () => {
     const frame: SytuiCellFrame = {
-      spec: { contractId: "CellFrame", revision: "0.2" },
+      spec: { contractId: "CellFrame", revision: "0.3" },
       frameId: "bridge-frame",
       sceneRevision: "1",
       columns: 1,

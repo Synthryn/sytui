@@ -110,7 +110,7 @@ function pointerInvocation(
 
 function emptyAccessibility(): InputInteractionArtifactSnapshot["accessibility"] {
   return {
-    spec: { contractId: "accessibility", revision: "0.4" },
+    spec: { contractId: "accessibility", revision: "0.5" },
     sessionGeneration: "0",
     revision: "0",
     focusedNodeId: null,
