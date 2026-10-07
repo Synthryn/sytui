@@ -3,9 +3,81 @@ import type {
   TailwindCompatibilityDiagnosticRecord,
   TailwindCompatibilityMappedRecord,
   TailwindCompatibilityManifest,
+  TailwindCompatibilityProbeKind,
   TailwindCompatibilityRoute,
   TailwindCompatibilityRouteRecord,
 } from "./tailwind-compatibility.ts";
+
+const legacyPlaceholderClasses: ReadonlySet<string> = new Set([
+  "placeholder-transparent",
+  "placeholder-current",
+  "placeholder-black",
+  "placeholder-white",
+  "placeholder-gray-600",
+  "placeholder-red-600",
+  "placeholder-orange-600",
+  "placeholder-yellow-600",
+  "placeholder-green-600",
+  "placeholder-teal-600",
+  "placeholder-blue-600",
+  "placeholder-indigo-600",
+  "placeholder-purple-600",
+  "placeholder-pink-600",
+  "placeholder-gray-100",
+  "placeholder-gray-200",
+  "placeholder-gray-300",
+  "placeholder-gray-400",
+  "placeholder-gray-500",
+  "placeholder-gray-700",
+  "placeholder-gray-800",
+  "placeholder-gray-900",
+]);
+
+export function legacyPlaceholderClassFor(
+  record: TailwindCompatibilityMappedRecord,
+  kind: Exclude<TailwindCompatibilityProbeKind, "property">,
+  tokenIndex: number,
+  sourceToken: string,
+): string | undefined {
+  const suffix = "::placeholder";
+  if (
+    kind !== "entry" ||
+    tokenIndex !== 0 ||
+    record.kind !== "token" ||
+    record.label !== sourceToken ||
+    record.tokens?.length !== 1 ||
+    record.tokens[0] !== sourceToken ||
+    !sourceToken.startsWith(".") ||
+    !sourceToken.endsWith(suffix)
+  ) {
+    return undefined;
+  }
+  const className = sourceToken.slice(1, -suffix.length);
+  return legacyPlaceholderClasses.has(className) ? className : undefined;
+}
+
+export function inventoryMaterializationReason(
+  kind: Exclude<TailwindCompatibilityProbeKind, "property">,
+  source: string,
+  token: string,
+  legacyPlaceholderClass?: string,
+): string | null {
+  if (legacyPlaceholderClass !== undefined) return null;
+  if (kind === "entry" && source.includes("::")) {
+    return "inventory entry is a CSS pseudo-selector, not a complete utility";
+  }
+  if (kind === "entry" && (source.endsWith(":") || isVariantOnlyEntry(token))) {
+    return "inventory entry names a variant prefix, not a complete utility";
+  }
+  if (token.endsWith(":")) return "materialized token has no utility body";
+  return null;
+}
+
+function isVariantOnlyEntry(token: string): boolean {
+  return /^(?:2xl|dark|focus|focus-visible|focus-within|group(?:-[a-z-]+)?|hover|lg|md|motion-(?:reduce|safe)|peer(?:-[a-z-]+)?|sm|xl)$/u.test(
+    token,
+  );
+}
 
 function compareOrdinal(left: string, right: string): number {
   return left < right ? -1 : left > right ? 1 : 0;

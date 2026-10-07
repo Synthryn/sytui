@@ -54,6 +54,33 @@ const documentedEnumWildcardWitnesses = [
 const documentedEnumWildcardIds = new Set<string>(
   documentedEnumWildcardWitnesses.map(({ id }) => id),
 );
+const legacyPlaceholderClasses = [
+  "placeholder-transparent",
+  "placeholder-current",
+  "placeholder-black",
+  "placeholder-white",
+  "placeholder-gray-600",
+  "placeholder-red-600",
+  "placeholder-orange-600",
+  "placeholder-yellow-600",
+  "placeholder-green-600",
+  "placeholder-teal-600",
+  "placeholder-blue-600",
+  "placeholder-indigo-600",
+  "placeholder-purple-600",
+  "placeholder-pink-600",
+  "placeholder-gray-100",
+  "placeholder-gray-200",
+  "placeholder-gray-300",
+  "placeholder-gray-400",
+  "placeholder-gray-500",
+  "placeholder-gray-700",
+  "placeholder-gray-800",
+  "placeholder-gray-900",
+] as const;
+const legacyPlaceholderSelectors = new Set(
+  legacyPlaceholderClasses.map((className) => `.${className}::placeholder`),
+);
 
 function entryAt(candidate: typeof manifest, index: number) {
   const entry = candidate.entries[index];
@@ -74,6 +101,15 @@ function rejectsMalformedTokenMapping(mutate: (candidate: typeof manifest) => vo
   expect(() => createTailwindCompatibilityCorpus(candidate)).toThrow(
     "Tailwind compatibility manifest is malformed",
   );
+}
+
+function requireProbe(
+  corpus: TailwindCompatibilityCorpus,
+  idPrefix: string,
+): ReturnType<typeof findProbe> {
+  const probe = corpus.entries.find(({ id }) => id.startsWith(idPrefix));
+  if (probe === undefined) throw new Error(`missing placeholder materialization probe ${idPrefix}`);
+  return probe;
 }
 
 describe("Tailwind compatibility corpus", () => {
@@ -303,7 +339,154 @@ describe("Tailwind compatibility corpus", () => {
     expect(JSON.stringify(createCorpus())).toBe(JSON.stringify(corpus));
   });
 
-  it("probes container as a utility without weakening variant or selector checks", () => {
+  it("observes only allowlisted legacy placeholder selectors as bare classes", () => {
+    const corpus = createCorpus();
+    const probes = corpus.entries.filter((probe) => legacyPlaceholderSelectors.has(probe.label));
+    expect(corpus.counts).toEqual(expectedMappingCounts());
+    expect(
+      probes.map(
+        ({
+          id,
+          label,
+          token,
+          inventoryToken,
+          tokenIndex,
+          classification,
+          route,
+          materialization,
+        }) => ({
+          id,
+          label,
+          token,
+          inventoryToken,
+          tokenIndex,
+          classification,
+          route: { cell: route.cell, rich: route.rich },
+          materialization,
+        }),
+      ),
+    ).toEqual(
+      legacyPlaceholderClasses.map((className, index) => ({
+        id: `entry:${1431 + index}:0:.${className}::placeholder`,
+        label: `.${className}::placeholder`,
+        token: className,
+        inventoryToken: `${className}::placeholder`,
+        tokenIndex: 0,
+        classification: "unsupported",
+        route: { cell: "diagnostic", rich: "diagnostic" },
+        materialization: {
+          strategy: "canonical",
+          invalidReason: null,
+          unresolvedReason: null,
+        },
+      })),
+    );
+    expect(probes).toHaveLength(22);
+
+    const ids = new Set(probes.map(({ id }) => id));
+    const report = runTailwindCompatibilityCorpus(corpus);
+    const observations = report.observations.filter(({ id }) => ids.has(id));
+    expect(
+      observations.map(({ id, profile, token, expected, observed, code, passed, failureKind }) => ({
+        id,
+        profile,
+        token,
+        expected,
+        observed,
+        code,
+        passed,
+        failureKind,
+      })),
+    ).toEqual(
+      probes.flatMap(({ id, token }) =>
+        (["cell", "rich"] as const).map((profile) => ({
+          id,
+          profile,
+          token,
+          expected: "diagnostic",
+          observed: "diagnostic",
+          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+          passed: true,
+          failureKind: null,
+        })),
+      ),
+    );
+    expect(observations).toHaveLength(44);
+    expect(report.invalidMaterializations.filter(({ id }) => ids.has(id))).toEqual([]);
+    const otherPseudoSelectors = corpus.entries
+      .filter((probe) => probe.inventoryToken.includes("::"))
+      .filter((probe) => !legacyPlaceholderSelectors.has(`.${probe.inventoryToken}`));
+    expect(
+      otherPseudoSelectors.map(({ token, materialization }) => ({
+        token,
+        invalidReason: materialization.invalidReason,
+      })),
+    ).toEqual(
+      otherPseudoSelectors.map(({ inventoryToken }) => ({
+        token: inventoryToken,
+        invalidReason: "inventory entry is a CSS pseudo-selector, not a complete utility",
+      })),
+    );
+  });
+
+  it("rejects arbitrary, mutated, nonzero-index, and suffixed placeholder selectors", () => {
+    const selector = ".placeholder-transparent::placeholder";
+    const pseudoSelectorReason = "inventory entry is a CSS pseudo-selector, not a complete utility";
+    const corpusWithEntry = (changes: Readonly<Record<string, unknown>>) => {
+      const candidate = structuredClone(manifest);
+      const record = entryAt(candidate, 1431);
+      expect(Reflect.set(candidate.entries, 1431, { ...record, ...changes })).toBe(true);
+      return createTailwindCompatibilityCorpus(candidate);
+    };
+    const arbitrarySelector = ".placeholder-unlisted::placeholder";
+    expect(
+      requireProbe(
+        corpusWithEntry({ label: arbitrarySelector, tokens: [arbitrarySelector] }),
+        "entry:1431:0:",
+      ),
+    ).toMatchObject({
+      token: "placeholder-unlisted::placeholder",
+      materialization: { invalidReason: pseudoSelectorReason },
+    });
+
+    expect(
+      requireProbe(
+        corpusWithEntry({ label: ".placeholder-renamed::placeholder" }),
+        "entry:1431:0:",
+      ),
+    ).toMatchObject({
+      token: "placeholder-transparent::placeholder",
+      materialization: { invalidReason: pseudoSelectorReason },
+    });
+    expect(requireProbe(corpusWithEntry({ kind: "pattern" }), "entry:1431:0:")).toMatchObject({
+      token: "placeholder-transparent::placeholder",
+      materialization: { invalidReason: pseudoSelectorReason },
+    });
+
+    expect(
+      requireProbe(
+        corpusWithEntry({ tokens: [".other-selector::placeholder", selector] }),
+        "entry:1431:1:",
+      ),
+    ).toMatchObject({
+      tokenIndex: 1,
+      token: "placeholder-transparent::placeholder",
+      materialization: { invalidReason: pseudoSelectorReason },
+    });
+
+    const suffixedSelector = `${selector}:hover`;
+    expect(
+      requireProbe(
+        corpusWithEntry({ label: suffixedSelector, tokens: [suffixedSelector] }),
+        "entry:1431:0:",
+      ),
+    ).toMatchObject({
+      token: "placeholder-transparent::placeholder:hover",
+      materialization: { invalidReason: pseudoSelectorReason },
+    });
+  });
+
+  it("probes container as a utility without weakening variant checks", () => {
     const corpus = createCorpus();
     const containerId = "entry:1051:0:.container";
     const container = corpus.entries.find((probe) => probe.id === containerId);
@@ -317,11 +500,6 @@ describe("Tailwind compatibility corpus", () => {
     expect(corpus.entries.find((probe) => probe.inventoryToken === "sm:")).toMatchObject({
       materialization: {
         invalidReason: "inventory entry names a variant prefix, not a complete utility",
-      },
-    });
-    expect(corpus.entries.find((probe) => probe.inventoryToken.includes("::"))).toMatchObject({
-      materialization: {
-        invalidReason: "inventory entry is a CSS pseudo-selector, not a complete utility",
       },
     });
     expect(corpus.entries.find((probe) => probe.inventoryToken === "items-*")).toMatchObject({

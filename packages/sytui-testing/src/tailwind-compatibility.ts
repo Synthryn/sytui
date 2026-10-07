@@ -3,8 +3,10 @@ import { compileStyle, type StyleCompileInput } from "@sytui/core";
 import { oracleForSuccess } from "./tailwind-compatibility-oracles.ts";
 import {
   deriveCanonicalNamespaceValues,
+  inventoryMaterializationReason,
   isManifest,
   isRecord,
+  legacyPlaceholderClassFor,
 } from "./tailwind-compatibility-validation.ts";
 
 export const TAILWIND_COMPATIBILITY_CORPUS_REVISION = "0.1" as const;
@@ -424,8 +426,10 @@ function createProbe(
   }
   const sourceToken = typeof inventoryToken === "string" ? inventoryToken : fallbackSource;
   const documentedWitness = documentedPatternWitnessFor(kind, record.kind, sourceToken);
+  const legacyPlaceholderClass = legacyPlaceholderClassFor(record, kind, tokenIndex, sourceToken);
   const token =
     documentedWitness ??
+    legacyPlaceholderClass ??
     (kind === "variant"
       ? materializeVariantToken(fallbackSource)
       : kind === "namespace"
@@ -444,7 +448,12 @@ function createProbe(
     documentedWitness !== undefined,
   );
   const mappedRecord = mappedRecordForProbe(record, kind, tokenIndex);
-  const invalidReason = inventoryMaterializationReason(kind, sourceToken, token);
+  const invalidReason = inventoryMaterializationReason(
+    kind,
+    sourceToken,
+    token,
+    legacyPlaceholderClass,
+  );
   const unresolvedReason =
     strategy === "namespace-unresolved"
       ? `namespace ${namespace ?? fallbackSource} has no concrete canonical inventory value`
@@ -498,27 +507,6 @@ function materializationStrategy(
   if (kind === "variant") return "variant-composition";
   if (kind === "entry" && /[*<>]/u.test(source)) return "pattern-replacement";
   return "canonical";
-}
-
-function inventoryMaterializationReason(
-  kind: Exclude<TailwindCompatibilityProbeKind, "property">,
-  source: string,
-  token: string,
-): string | null {
-  if (kind === "entry" && source.includes("::")) {
-    return "inventory entry is a CSS pseudo-selector, not a complete utility";
-  }
-  if (kind === "entry" && (source.endsWith(":") || isVariantOnlyEntry(token))) {
-    return "inventory entry names a variant prefix, not a complete utility";
-  }
-  if (token.endsWith(":")) return "materialized token has no utility body";
-  return null;
-}
-
-function isVariantOnlyEntry(token: string): boolean {
-  return /^(?:2xl|dark|focus|focus-visible|focus-within|group(?:-[a-z-]+)?|hover|lg|md|motion-(?:reduce|safe)|peer(?:-[a-z-]+)?|sm|xl)$/u.test(
-    token,
-  );
 }
 
 function materializeNamespaceToken(
