@@ -16,6 +16,42 @@ import {
 import { oracleForSuccess } from "../src/tailwind-compatibility-oracles.ts";
 import { isRecord } from "../src/tailwind-compatibility-validation.ts";
 
+// Tailwind examples: https://tailwindcss.com/docs/transition-timing-function,
+// https://tailwindcss.com/docs/transition-property, https://tailwindcss.com/docs/list-style-type,
+// https://tailwindcss.com/docs/white-space, https://tailwindcss.com/docs/overflow.
+const documentedEnumWildcardWitnesses = [
+  {
+    id: "entry:537:1:.list-disc / .list-*",
+    token: "list-decimal",
+    inventoryToken: "list-*",
+    tokenIndex: 1,
+    classification: "unsupported",
+    route: { cell: "diagnostic", rich: "diagnostic" },
+    materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
+  },
+  {
+    id: "entry:1177:1:.whitespace-normal / .whitespace-*",
+    token: "whitespace-pre",
+    inventoryToken: "whitespace-*",
+    tokenIndex: 1,
+    classification: "unsupported",
+    route: { cell: "diagnostic", rich: "diagnostic" },
+    materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
+  },
+  {
+    id: "entry:1459:1:.overflow-hidden / .overflow-*",
+    token: "overflow-visible",
+    inventoryToken: "overflow-*",
+    tokenIndex: 1,
+    classification: "exact-cell",
+    route: { cell: "cell", rich: "cell" },
+    materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
+  },
+] as const;
+const documentedEnumWildcardIds = new Set<string>(
+  documentedEnumWildcardWitnesses.map(({ id }) => id),
+);
+
 function entryAt(candidate: typeof manifest, index: number) {
   const entry = candidate.entries[index];
   if (entry === undefined) throw new Error(`missing Tailwind compatibility fixture entry ${index}`);
@@ -151,6 +187,21 @@ describe("Tailwind compatibility corpus", () => {
         },
       },
     ]);
+    expect(
+      corpus.entries
+        .filter((probe) => documentedEnumWildcardIds.has(probe.id))
+        .map(
+          ({ id, token, inventoryToken, tokenIndex, classification, route, materialization }) => ({
+            id,
+            token,
+            inventoryToken,
+            tokenIndex,
+            classification,
+            route: { cell: route.cell, rich: route.rich },
+            materialization,
+          }),
+        ),
+    ).toEqual(documentedEnumWildcardWitnesses);
     expect(materializeTailwindCompatibilityToken(".ease-*")).toBe("ease-1");
     expect(materializeTailwindCompatibilityToken(".transition-*")).toBe("transition-1");
     expect(
@@ -471,6 +522,11 @@ describe("Tailwind compatibility corpus", () => {
     expect(
       report.unresolvedMaterializations.some((observation) =>
         motionWildcardIds.has(observation.id),
+      ),
+    ).toBe(false);
+    expect(
+      report.unresolvedMaterializations.some((observation) =>
+        documentedEnumWildcardIds.has(observation.id),
       ),
     ).toBe(false);
     expect(

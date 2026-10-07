@@ -465,22 +465,22 @@ function createProbe(
   });
 }
 
+// Finite documented grammar witnesses only; unmatched patterns keep generic materialization.
+const documentedPatternWitnesses: ReadonlyMap<string, string> = new Map<string, string>([
+  ["ease-*", "ease-in"],
+  ["transition-*", "transition-colors"],
+  ["list-*", "list-decimal"],
+  ["whitespace-*", "whitespace-pre"],
+  ["overflow-*", "overflow-visible"],
+]);
+
 function documentedPatternWitnessFor(
   kind: Exclude<TailwindCompatibilityProbeKind, "property">,
   recordKind: string | undefined,
   sourceToken: string,
 ): string | undefined {
   if (kind !== "entry" || recordKind !== "pattern") return undefined;
-  switch (sourceToken.replace(/^\./u, "")) {
-    case "ease-*":
-      // https://tailwindcss.com/docs/transition-timing-function documents ease-in.
-      return "ease-in";
-    case "transition-*":
-      // https://tailwindcss.com/docs/transition-property documents transition-colors.
-      return "transition-colors";
-    default:
-      return undefined;
-  }
+  return documentedPatternWitnesses.get(sourceToken.replace(/^\./u, ""));
 }
 
 function materializationStrategy(
