@@ -110,12 +110,12 @@ export const Text = (props) => jsx("text", props);
     writeConsumerJsxVerification(directory);
     assert.doesNotMatch(readFileSync(join(directory, "verify-jsx.tsx"), "utf8"), /@jsx/u);
     runConsumerJsxVerification(directory, process.env, typescriptCli);
-    for (const mode of ["react-jsx", "react-jsxdev"]) {
+    for (const { mode, runtimeSubpath } of [
+      { mode: "react-jsx", runtimeSubpath: "jsx-runtime" },
+      { mode: "react-jsxdev", runtimeSubpath: "jsx-dev-runtime" },
+    ]) {
       const emitted = readFileSync(join(directory, mode, "verify-jsx.js"), "utf8");
-      assert.match(
-        emitted,
-        new RegExp(`sytui/${mode === "react-jsx" ? "jsx-runtime" : "jsx-dev-runtime"}`),
-      );
+      assert.match(emitted, new RegExp(`sytui/${runtimeSubpath}`));
       assert.doesNotMatch(emitted, /createElement/u);
     }
     writeFileSync(
