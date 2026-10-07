@@ -509,6 +509,7 @@ function materializeNamespaceToken(
 
 function materializeVariantToken(value: string): string {
   const raw = value.replace(/:$/u, "");
+  if (raw === "not") return "not-focus:bg-red-500";
   const prefix = raw === "*" || raw === "**" ? raw : materializeTailwindCompatibilityToken(raw);
   return `${prefix}:bg-red-500`;
 }

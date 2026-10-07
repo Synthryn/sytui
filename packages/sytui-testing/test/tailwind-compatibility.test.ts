@@ -45,6 +45,11 @@ describe("Tailwind compatibility corpus", () => {
     expect(corpus.entries).toHaveLength(counts.entryTokens);
     expect(corpus.namespaces).toHaveLength(counts.namespaces);
     expect(corpus.variants).toHaveLength(counts.variants);
+    expect(corpus.variants[100]).toMatchObject({
+      id: "variant:100:0:not",
+      token: "not-focus:bg-red-500",
+      inventoryToken: "not:",
+    });
     expect(corpus.aliasProbes).toHaveLength(counts.legacyAliases);
     expect(corpus.propertyMappings).toHaveLength(counts.propertyMappings);
     expect(corpus.legacyAliases).toHaveLength(counts.legacyAliases);
@@ -166,35 +171,38 @@ describe("Tailwind compatibility corpus", () => {
     );
     expect(observations).toHaveLength(2);
     expect(
-      observations.map(({ profile, observed, passed, failureKind, materializationReason }) => ({
-        profile,
-        observed,
-        passed,
-        failureKind,
-        materializationReason,
-      })),
+      observations.map(
+        ({ profile, observed, code, passed, failureKind, materializationReason }) => ({
+          profile,
+          observed,
+          code,
+          passed,
+          failureKind,
+          materializationReason,
+        }),
+      ),
     ).toEqual([
       {
         profile: "cell",
-        observed: "mismatch",
-        passed: false,
-        failureKind: "product-mismatch",
+        observed: "diagnostic",
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        passed: true,
+        failureKind: null,
         materializationReason: null,
       },
       {
         profile: "rich",
-        observed: "mismatch",
-        passed: false,
-        failureKind: "product-mismatch",
+        observed: "diagnostic",
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        passed: true,
+        failureKind: null,
         materializationReason: null,
       },
     ]);
     expect(
       report.invalidMaterializations.filter((observation) => observation.id === containerId),
     ).toEqual([]);
-    expect(report.mismatches.filter((observation) => observation.id === containerId)).toHaveLength(
-      2,
-    );
+    expect(report.mismatches.filter((observation) => observation.id === containerId)).toEqual([]);
   });
 
   it("rejects missing, extra, wildcard, duplicate, out-of-range, and malformed token mappings", () => {
@@ -305,6 +313,28 @@ describe("Tailwind compatibility corpus", () => {
 
   it("runs every concrete probe through cell and rich compile profiles", () => {
     const report = runTailwindCompatibilityCorpus(createCorpus());
+    expect(
+      report.observations.filter((observation) => observation.id === "variant:100:0:not"),
+    ).toEqual([
+      expect.objectContaining({
+        profile: "cell",
+        token: "not-focus:bg-red-500",
+        expected: "diagnostic",
+        observed: "diagnostic",
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        passed: true,
+        failureKind: null,
+      }),
+      expect.objectContaining({
+        profile: "rich",
+        token: "not-focus:bg-red-500",
+        expected: "diagnostic",
+        observed: "diagnostic",
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        passed: true,
+        failureKind: null,
+      }),
+    ]);
     const projectedTokenIds = new Set([
       "entry:407:0:.items-stretch / .items-*",
       "entry:409:0:.justify-start / .justify-*",

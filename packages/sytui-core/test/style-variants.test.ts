@@ -465,15 +465,25 @@ describe("Tailwind-style variant composition", () => {
       ok: false,
       error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
     });
-    expect(compileStyle({ utilities: "not-hover:bg-accent" })).toMatchObject({
-      ok: false,
-      error: { code: "SYTUI_STYLE_UNSUPPORTED_CAPABILITY" },
-    });
     expect(compileStyle({ utilities: "not-unknown:bg-accent" })).toMatchObject({
       ok: false,
       error: { code: "SYTUI_STYLE_INVALID_VARIANT" },
     });
   });
+
+  it.each(["not-focus", "not-hover", "not-supports-[display:grid]"])(
+    "classifies validated negation %s as an unsupported property",
+    (name) => {
+      expect(parseStyleUtilityToken(name + ":bg-accent").variants[0]).toMatchObject({
+        kind: "unsupported",
+        name,
+      });
+      expect(compileStyle({ utilities: name + ":bg-accent" })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    },
+  );
 
   it.each(MALFORMED_INVENTORY_VARIANT_SPELLINGS)(
     "keeps malformed inventory variant spelling invalid: %s",

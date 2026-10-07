@@ -146,7 +146,10 @@ export function styleVariantCascadeOrder(
 export function isMappedUnsupportedStyleVariant(
   parsed: Pick<ParsedStyleVariant, "name"> | undefined,
 ): boolean {
-  return parsed !== undefined && MAPPED_UNSUPPORTED_VARIANT_NAMES.has(parsed.name);
+  return (
+    parsed !== undefined &&
+    (MAPPED_UNSUPPORTED_VARIANT_NAMES.has(parsed.name) || parsed.name.startsWith("not-"))
+  );
 }
 
 /** Build evaluator evidence from the existing style compiler inputs. */
