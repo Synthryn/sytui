@@ -90,6 +90,7 @@ describe("line accessibility host adapter", () => {
       createOptionalLineAccessibilityHost({
         sessionGeneration: 11n,
         line: {
+          accessibilityContractRevision: "0.4",
           writeLine: (line) => {
             lines.push(line);
           },
@@ -101,7 +102,7 @@ describe("line accessibility host adapter", () => {
     );
 
     await host.transport.announce();
-    expect(await host.receiveLine(peerHello())).toMatchObject({
+    expect(await host.receiveLine(peerHello(["0.4"]))).toMatchObject({
       ok: true,
       value: { kind: "hello-accepted", accessibilityContractRevision: "0.4" },
     });
@@ -146,7 +147,7 @@ describe("line accessibility host adapter", () => {
       }),
     );
     expect(result).toMatchObject({ ok: true, value: { kind: "action-accepted" } });
-    expect(actions).toEqual([action]);
+    expect(actions).toEqual([{ ...action, spec: { ...action.spec, revision: "0.5" } }]);
     await host.close();
   });
 
@@ -178,7 +179,7 @@ describe("line accessibility host adapter", () => {
         protocolRevision: ACCESSIBILITY_LINE_PROTOCOL_REVISION,
         kind: "hello",
         bridgeRevisions: ["0.2"],
-        accessibilityContractRevisions: ["0.4"],
+        accessibilityContractRevisions: ["0.5"],
       }),
     );
 
@@ -187,7 +188,7 @@ describe("line accessibility host adapter", () => {
       error: {
         code: "SYTUI_ACCESSIBILITY_HOST_CONTRACT_UNSUPPORTED",
         remedy:
-          "advertise bridge 0.1 and accessibility contract 0.4, or remove unsupported semantic roles",
+          "advertise bridge 0.1 and accessibility contract 0.5, 0.4, 0.3, or 0.2, or remove unsupported semantic roles",
       },
     });
     expect(transport.negotiation).toBe("rejected");
@@ -236,7 +237,10 @@ describe("line accessibility host adapter", () => {
   });
 
   it("retains partial UTF-8 lines only until a bounded terminator arrives", async () => {
-    const transport = createLineAccessibilityTransport({ writeLine: () => undefined });
+    const transport = createLineAccessibilityTransport({
+      accessibilityContractRevision: "0.4",
+      writeLine: () => undefined,
+    });
     const hello = peerHello();
     expect(await transport.feed(hello.slice(0, 12))).toHaveLength(0);
     expect(await transport.feed(`${hello.slice(12)}\n`)).toMatchObject([
