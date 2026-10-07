@@ -677,11 +677,13 @@ function assertLegacyRepositoryRemoval(root) {
     if (existsSync(join(root, path))) throw new Error(`removed engine path exists: ${path}`);
   }
   const violations = [];
+  const entries = [];
   for (const path of sourceFiles(root)) {
     const relativeValue = relativePath(root, path);
     if (relativeValue === REMOVAL_GUARD_PATH) continue;
     const text = readText(path);
     if (text === null) continue;
+    entries.push([relativeValue, text]);
     for (const violation of legacySourceViolations(relativeValue, text)) {
       violations.push(`${relativeValue}: ${violation}`);
     }
@@ -694,6 +696,7 @@ function assertLegacyRepositoryRemoval(root) {
         .join("\\n")}`,
     );
   }
+  return entries;
 }
 
 function assertLegacyPackedRemoval(name, files, contents) {
@@ -752,16 +755,8 @@ function assertTextInventory(entries, rules, label) {
 
 export function assertRepositoryRemoval(root, additionalRules = []) {
   const repositoryRoot = resolve(root);
-  assertLegacyRepositoryRemoval(repositoryRoot);
+  const entries = assertLegacyRepositoryRemoval(repositoryRoot);
   const rules = mergedRules(additionalRules);
-  const entries = [];
-  for (const path of sourceFiles(repositoryRoot)) {
-    const relativeValue = relativePath(repositoryRoot, path);
-    if (relativeValue === REMOVAL_GUARD_PATH) continue;
-    const text = readText(path);
-    if (text === null) continue;
-    entries.push([relativeValue, text]);
-  }
   for (const path of rules.paths) {
     if (existsSync(join(repositoryRoot, path))) {
       throw new Error(`removed engine path exists: ${path}`);

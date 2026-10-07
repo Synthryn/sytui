@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFileSync } from "node:child_process";
-import {
+import fs, {
   mkdirSync,
   mkdtempSync,
   readFileSync,
@@ -9,6 +9,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import test from "node:test";
@@ -815,5 +816,42 @@ void test("fails closed when a source inventory entry is a symlink", () => {
   } finally {
     rmSync(root, { force: true, recursive: true });
     rmSync(external, { force: true, recursive: true });
+  }
+});
+
+void test("reuses one source inventory for legacy and current repository rules", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-removal-inventory-reuse-"));
+  const sourcePath = join(root, "packages/fixture/src/a.ts");
+  const cleanPath = join(root, "packages/fixture/src/b.ts");
+  const readCounts = new Map([
+    [sourcePath, 0],
+    [cleanPath, 0],
+  ]);
+  const originalReadFileSync = fs.readFileSync;
+  try {
+    mkdirSync(join(sourcePath, ".."), { recursive: true });
+    writeFileSync(sourcePath, 'import "./frame.js";\n');
+    writeFileSync(cleanPath, "export const retained = true;\n");
+    fs.readFileSync = function (path, ...options) {
+      if (readCounts.has(path)) readCounts.set(path, readCounts.get(path) + 1);
+      return Reflect.apply(originalReadFileSync, fs, [path, ...options]);
+    };
+    syncBuiltinESMExports();
+
+    assert.throws(() => assertRepositoryRemoval(root), {
+      message:
+        "repository removal inventory contains task-owned TypeScript engine residue:\n- packages/fixture/src/a.ts: removed module frame",
+    });
+    assert.deepEqual(
+      [...readCounts],
+      [
+        [sourcePath, 1],
+        [cleanPath, 1],
+      ],
+    );
+  } finally {
+    fs.readFileSync = originalReadFileSync;
+    syncBuiltinESMExports();
+    rmSync(root, { force: true, recursive: true });
   }
 });
