@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import {
   applyLayoutPositionUtility,
   validateLayoutPositionUtility,
@@ -69,6 +69,68 @@ describe("display and position utility family", () => {
       expectUnsupported(utility);
     }
     expect(utilities).toHaveLength(37);
+  });
+
+  it("reports only exact container and legacy clearfix utilities as unsupported", () => {
+    const theme = resolvedDefaultTheme();
+    const unsupported = [
+      ["container", "terminal-cell responsive container width/max-width breakpoint semantics"],
+      ["clearfix", "terminal-cell clearfix display/float containment semantics"],
+    ] as const;
+
+    for (const [utility, feature] of unsupported) {
+      expect(() => validateLayoutPositionUtility(utility, theme)).toThrowError(
+        expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY", expected: [feature] }),
+      );
+
+      const target = createMutableStyle();
+      const before = structuredClone(target);
+      expect(() => applyLayoutPositionUtility(target, utility)).toThrowError(
+        expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY", expected: [feature] }),
+      );
+      expect(target).toEqual(before);
+
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input)).toMatchObject({
+          ok: false,
+          error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY", expected: [feature] },
+        });
+      }
+    }
+
+    const aliases = {
+      ...DEFAULT_THEME,
+      utilityAliases: { responsiveContainer: "container", legacyClearfix: "clearfix" },
+    };
+    for (const [utility, feature] of [
+      [
+        "responsiveContainer",
+        "terminal-cell responsive container width/max-width breakpoint semantics",
+      ],
+      ["legacyClearfix", "terminal-cell clearfix display/float containment semantics"],
+    ] as const) {
+      expect(compileStyle({ theme: aliases, utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY", expected: [feature] },
+      });
+    }
+
+    for (const utility of [
+      "container-sm",
+      "container-md",
+      "container-fluid",
+      "containerized",
+      "clearfix-start",
+    ]) {
+      expect(validateLayoutPositionUtility(utility, theme)).toBe(false);
+      const target = createMutableStyle();
+      expect(applyLayoutPositionUtility(target, utility)).toBe(false);
+      expect(target).toEqual(createMutableStyle());
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+      });
+    }
   });
 
   it("validates bounded inset and z-index patterns before reporting unsupported routes", () => {

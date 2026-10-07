@@ -70,12 +70,17 @@ const UNSUPPORTED_OVERFLOW_AXIS = "terminal-cell overflow-axis semantics";
 const UNSUPPORTED_OVERFLOW_AUTO = "terminal-cell overflow-auto semantics";
 const UNSUPPORTED_OBJECT = "terminal-cell object-fit/object-position semantics";
 const UNSUPPORTED_ISOLATION = "terminal-cell isolation semantics";
+const UNSUPPORTED_CONTAINER =
+  "terminal-cell responsive container width/max-width breakpoint semantics";
+const UNSUPPORTED_CLEARFIX = "terminal-cell clearfix display/float containment semantics";
 
 /** Validate one [TW-11] display/position utility body. */
 export function validateLayoutPositionUtility(utility: string, _theme?: ResolvedTheme): boolean {
   if (DISPLAY_UTILITIES.has(utility)) unsupportedProperty(UNSUPPORTED_DISPLAY);
   if (VISIBILITY_UTILITIES.has(utility)) unsupportedProperty(UNSUPPORTED_VISIBILITY);
   if (POSITION_UTILITIES.has(utility)) unsupportedProperty(UNSUPPORTED_POSITION);
+  if (utility === "container") unsupportedProperty(UNSUPPORTED_CONTAINER);
+  if (utility === "clearfix") unsupportedProperty(UNSUPPORTED_CLEARFIX);
   if (isPrefixedPattern(utility, "float")) {
     unsupportedProperty("terminal-cell float semantics");
   }
@@ -136,6 +141,8 @@ function isLayoutPositionUtility(utility: string): boolean {
     DISPLAY_UTILITIES.has(utility) ||
     VISIBILITY_UTILITIES.has(utility) ||
     POSITION_UTILITIES.has(utility) ||
+    utility === "container" ||
+    utility === "clearfix" ||
     isPrefixedPattern(utility, "float") ||
     isPrefixedPattern(utility, "clear") ||
     utility === "isolate" ||
