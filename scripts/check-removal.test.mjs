@@ -20,6 +20,12 @@ import {
   TASK_156_REMOVAL_RULES,
   TASK_157_REMOVAL_RULES,
 } from "./check-removal.mjs";
+import {
+  dynamicModuleReferenceNames,
+  lexicalLegacyModuleReferenceNames,
+  lexicalModuleReferenceNames,
+  pairedModuleReferenceNames,
+} from "./check-removal-dynamic.mjs";
 
 const ROOT = join(import.meta.dirname, "..");
 
@@ -60,6 +66,96 @@ function assertDynamicParity(source, rejected) {
     rmSync(root, { force: true, recursive: true });
   }
 }
+
+void test("paired removal scan matches standalone references across syntax and bounds", () => {
+  const moduleNames = ["layout", "render", "unicode"];
+  let nestedTemplate = 'void import("./layout.js")';
+  for (let depth = 0; depth < 17; depth += 1) {
+    nestedTemplate = "`${" + nestedTemplate + "}`";
+  }
+  const sources = [
+    'void import("./layout.js?raw#snapshot");',
+    'void import(`./${"render"}.mjs`);',
+    'function load(require) { require("./unicode.js"); }\nvoid import("./retained.js");',
+    [
+      'const matcher = /import\\("\\.\\/layout\\.js"\\)/u;',
+      '// void require("./render.js");',
+      "const text = \"import('./unicode.js')\";",
+      'const template = `import("./layout.js")`;',
+    ].join("\n"),
+    'void import("./" + dynamicStem + "unicode.js?raw#fragment");',
+    'void new URL("./layout.js#fragment", import.meta.url);',
+    'void import("./%ZZrender.js");',
+    boundedLoader("render", 4_097),
+    Array.from(
+      { length: 513 },
+      (_, index) => `void import("./retained-${String(index)}.js");`,
+    ).join("\n"),
+    nestedTemplate,
+  ];
+  const contexts = [
+    { options: {}, legacy: false, allowRelative: false },
+    { options: { legacyOnly: true }, legacy: true, allowRelative: false },
+    { options: { allowRelative: true, legacyOnly: true }, legacy: true, allowRelative: true },
+  ];
+
+  for (const source of sources) {
+    for (const context of contexts) {
+      const paired = pairedModuleReferenceNames(source, moduleNames, context.options);
+      const dynamic = dynamicModuleReferenceNames(source, moduleNames, context.options);
+      const lexical = context.legacy
+        ? lexicalLegacyModuleReferenceNames(source, moduleNames, context.allowRelative)
+        : lexicalModuleReferenceNames(source, moduleNames);
+      assert.deepEqual(paired.dynamic, dynamic, source);
+      assert.deepEqual(paired.lexical, lexical, source);
+    }
+  }
+
+  const relativeSource = 'void import("./layout.js");';
+  const relativeRefused = pairedModuleReferenceNames(relativeSource, moduleNames, {
+    legacyOnly: true,
+  });
+  const relativeAllowed = pairedModuleReferenceNames(relativeSource, moduleNames, {
+    allowRelative: true,
+    legacyOnly: true,
+  });
+  assert.deepEqual([...relativeRefused.dynamic], []);
+  assert.deepEqual([...relativeRefused.lexical], []);
+  assert.deepEqual([...relativeAllowed.dynamic], ["layout"]);
+  assert.deepEqual([...relativeAllowed.lexical], ["layout"]);
+});
+
+void test("paired removal scan uses one scan with each exact caller context", () => {
+  const dynamicSource = readFileSync(
+    new URL("./check-removal-dynamic.mjs", import.meta.url),
+    "utf8",
+  );
+  const helperStart = dynamicSource.indexOf("function pairedModuleReferenceNames(");
+  const helperEnd = dynamicSource.indexOf("\nfunction dynamicModuleReferenceNames(", helperStart);
+  assert.ok(helperStart >= 0);
+  assert.ok(helperEnd > helperStart);
+  const helperSource = dynamicSource.slice(helperStart, helperEnd);
+  assert.equal((helperSource.match(/\bscanLoaderCandidates\s*\(/gu) ?? []).length, 1);
+  assert.match(
+    helperSource,
+    /scanLoaderCandidates\(\s*text,\s*moduleNames,\s*\{\s*legacyOnly,\s*allowRelative,?\s*\}\)/u,
+  );
+  assert.match(
+    helperSource,
+    /dynamicModuleReferenceNamesFromScan\(\s*text,\s*moduleNames,\s*legacyOnly,\s*allowRelative,\s*scan,?\s*\)/u,
+  );
+  assert.match(
+    helperSource,
+    /lexicalModuleReferenceNamesFromScan\(\s*text,\s*moduleNames,\s*scan,\s*legacyOnly,\s*allowRelative,?\s*\)/u,
+  );
+
+  const removalSource = readFileSync(new URL("./check-removal.mjs", import.meta.url), "utf8");
+  assert.match(removalSource, /pairedModuleReferenceNames\(\s*text,\s*rules\.modules,\s*\)/u);
+  assert.match(
+    removalSource,
+    /pairedModuleReferenceNames\(\s*text,\s*REMOVAL_RULES\.modules,\s*\{\s*allowRelative,\s*legacyOnly:\s*true,?\s*\},\s*\)/u,
+  );
+});
 
 function boundedLoader(moduleName, argumentLength) {
   const prefix = `void import(${moduleName}Module + "`;

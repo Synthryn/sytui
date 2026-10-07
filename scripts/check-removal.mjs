@@ -5,10 +5,8 @@ import { existsSync, lstatSync, readFileSync, readdirSync } from "node:fs";
 import { basename, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
-  dynamicModuleReferenceNames,
   findBracedExpressionEnd,
-  lexicalLegacyModuleReferenceNames,
-  lexicalModuleReferenceNames,
+  pairedModuleReferenceNames,
   readIdentifier,
   scanLoaderCandidates,
   skipTrivia,
@@ -608,8 +606,10 @@ function hasUnallowedPathReference(text, removedPath) {
 
 function sourceViolations(relativePathValue, text, rules) {
   const violations = [];
-  const dynamicModules = dynamicModuleReferenceNames(text, rules.modules);
-  const lexicalModules = lexicalModuleReferenceNames(text, rules.modules);
+  const { dynamic: dynamicModules, lexical: lexicalModules } = pairedModuleReferenceNames(
+    text,
+    rules.modules,
+  );
   for (const path of rules.paths) {
     if (hasUnallowedPathReference(text, path)) {
       violations.push(`removed path ${path}`);
@@ -645,14 +645,10 @@ function legacySourceViolations(path, text, options = {}) {
     options.allowRelative === true ||
     path.includes("packages/sytui-core/") ||
     path === "@sytui/core";
-  const dynamicModules = dynamicModuleReferenceNames(text, REMOVAL_RULES.modules, {
-    allowRelative,
-    legacyOnly: true,
-  });
-  const lexicalModules = lexicalLegacyModuleReferenceNames(
+  const { dynamic: dynamicModules, lexical: lexicalModules } = pairedModuleReferenceNames(
     text,
     REMOVAL_RULES.modules,
-    allowRelative,
+    { allowRelative, legacyOnly: true },
   );
   for (const removedPath of REMOVAL_RULES.paths) {
     if (hasUnallowedPathReference(text, removedPath)) {

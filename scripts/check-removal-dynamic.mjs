@@ -695,12 +695,8 @@ function hasModuleStemHint(text, moduleName) {
   return false;
 }
 
-function dynamicModuleReferenceNames(text, moduleNames, options = {}) {
-  if (moduleNames.length === 0) return new Set();
-  const legacyOnly = options.legacyOnly === true;
-  const allowRelative = options.allowRelative === true;
+function dynamicModuleReferenceNamesFromScan(text, moduleNames, legacyOnly, allowRelative, scan) {
   const references = new Set();
-  const scan = scanLoaderCandidates(text, moduleNames, { legacyOnly, allowRelative });
   if (scan.bounded) {
     for (const moduleName of moduleNames) references.add(moduleName);
     return references;
@@ -736,12 +732,20 @@ function dynamicModuleReferenceNames(text, moduleNames, options = {}) {
   return references;
 }
 
-function lexicalModuleReferenceNames(text, moduleNames) {
+function lexicalModuleReferenceNamesFromScan(
+  text,
+  moduleNames,
+  scan,
+  legacyOnly = false,
+  allowRelative = false,
+) {
   const references = new Set();
-  const scan = scanLoaderCandidates(text);
   if (scan.bounded) return new Set(moduleNames);
   for (const moduleName of moduleNames) {
-    for (const pattern of moduleReferencePatterns(moduleName)) {
+    const patterns = legacyOnly
+      ? legacyModuleReferencePatterns(moduleName, allowRelative)
+      : moduleReferencePatterns(moduleName);
+    for (const pattern of patterns) {
       const matcher = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`);
       let match;
       while ((match = matcher.exec(text)) !== null) {
@@ -756,24 +760,45 @@ function lexicalModuleReferenceNames(text, moduleNames) {
   return references;
 }
 
-function lexicalLegacyModuleReferenceNames(text, moduleNames, allowRelative) {
-  const references = new Set();
+function pairedModuleReferenceNames(text, moduleNames, options = {}) {
+  const legacyOnly = options.legacyOnly === true;
+  const allowRelative = options.allowRelative === true;
+  if (moduleNames.length === 0) return { dynamic: new Set(), lexical: new Set() };
+  const scan = scanLoaderCandidates(text, moduleNames, { legacyOnly, allowRelative });
+  return {
+    dynamic: dynamicModuleReferenceNamesFromScan(
+      text,
+      moduleNames,
+      legacyOnly,
+      allowRelative,
+      scan,
+    ),
+    lexical: lexicalModuleReferenceNamesFromScan(
+      text,
+      moduleNames,
+      scan,
+      legacyOnly,
+      allowRelative,
+    ),
+  };
+}
+
+function dynamicModuleReferenceNames(text, moduleNames, options = {}) {
+  if (moduleNames.length === 0) return new Set();
+  const legacyOnly = options.legacyOnly === true;
+  const allowRelative = options.allowRelative === true;
+  const scan = scanLoaderCandidates(text, moduleNames, { legacyOnly, allowRelative });
+  return dynamicModuleReferenceNamesFromScan(text, moduleNames, legacyOnly, allowRelative, scan);
+}
+
+function lexicalModuleReferenceNames(text, moduleNames) {
   const scan = scanLoaderCandidates(text);
-  if (scan.bounded) return new Set(moduleNames);
-  for (const moduleName of moduleNames) {
-    for (const pattern of legacyModuleReferencePatterns(moduleName, allowRelative)) {
-      const matcher = new RegExp(pattern.source, `${pattern.flags.replace("g", "")}g`);
-      let match;
-      while ((match = matcher.exec(text)) !== null) {
-        if (scan.executableMask[match.index] === 1) {
-          references.add(moduleName);
-          break;
-        }
-      }
-      if (references.has(moduleName)) break;
-    }
-  }
-  return references;
+  return lexicalModuleReferenceNamesFromScan(text, moduleNames, scan);
+}
+
+function lexicalLegacyModuleReferenceNames(text, moduleNames, allowRelative) {
+  const scan = scanLoaderCandidates(text);
+  return lexicalModuleReferenceNamesFromScan(text, moduleNames, scan, true, allowRelative);
 }
 
 export {
@@ -791,6 +816,7 @@ export {
   lexicalLegacyModuleReferenceNames,
   lexicalModuleReferenceNames,
   moduleSpecifierName,
+  pairedModuleReferenceNames,
   readIdentifier,
   readStringLiteral,
   scanLoaderCandidates,
