@@ -22538,7 +22538,7 @@
         }
       ],
       "flags": [],
-      "property": "justify-content",
+      "property": "flex-direction",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -22568,7 +22568,7 @@
         }
       ],
       "flags": [],
-      "property": "justify-content",
+      "property": "flex-direction",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -22598,7 +22598,7 @@
         }
       ],
       "flags": [],
-      "property": "justify-content",
+      "property": "flex-direction",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -22628,7 +22628,7 @@
         }
       ],
       "flags": [],
-      "property": "justify-content",
+      "property": "flex-direction",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -22658,7 +22658,7 @@
         }
       ],
       "flags": [],
-      "property": "justify-content",
+      "property": "flex-direction",
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61224,7 +61224,7 @@
       "namespace": "justify-self-auto",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61241,7 +61241,7 @@
       "namespace": "justify-self-center",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61258,7 +61258,7 @@
       "namespace": "justify-self-center-safe",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61275,7 +61275,7 @@
       "namespace": "justify-self-end",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61292,7 +61292,7 @@
       "namespace": "justify-self-end-safe",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61309,7 +61309,7 @@
       "namespace": "justify-self-start",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -61326,7 +61326,7 @@
       "namespace": "justify-self-stretch",
       "kind": "static",
       "source": "tailwindcss.utilities",
-      "property": "justify-content",
+      "property": null,
       "classification": "unsupported",
       "route": {
         "cell": "diagnostic",
@@ -71432,5 +71432,5 @@
       }
     }
   ],
-  "mappingDigest": "f462ce46d3784f584165163e8d0b69ed19c630cb5a7ae1a22d4d5fe9081af0e5"
+  "mappingDigest": "e76d7328c92fde75cb348171dc4168b6e5b4eb6c20ef4a363865f937b0b122f6"
 }

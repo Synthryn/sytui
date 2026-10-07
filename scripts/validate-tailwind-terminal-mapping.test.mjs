@@ -18,6 +18,9 @@ import {
 import { reconcileMapping } from "./generate-tailwind-terminal-mapping.mjs";
 
 const manifest = JSON.parse(readFileSync(MANIFEST_PATH, "utf8"));
+const baselineMapping = JSON.parse(
+  readFileSync(new URL("../spec/tailwind-terminal-mapping-0.20.json", import.meta.url), "utf8"),
+);
 const inventoryBytes = readFileSync(INVENTORY_PATH);
 const inventory = JSON.parse(inventoryBytes);
 const catalog = JSON.parse(readFileSync(STYLE_CATALOG_PATH, "utf8"));
@@ -157,6 +160,31 @@ void test("reports malformed capability metadata without throwing", () => {
 
 void test("reconciles the committed mapping from the current inventory without drift", () => {
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
+});
+
+void test("preserves every baseline mapping record outside the two literal projections", () => {
+  for (const section of [
+    "entries",
+    "utilityNamespaces",
+    "styleProperties",
+    "variants",
+    "legacyAliases",
+  ]) {
+    const currentRecords = clone(manifest[section]);
+    if (section === "entries") {
+      delete currentRecords[407].tokenMappings;
+      delete currentRecords[409].tokenMappings;
+    }
+    assert.deepEqual(
+      currentRecords,
+      baselineMapping[section],
+      `${section} changed beyond projection`,
+    );
+  }
+  assert.deepEqual(
+    reconcileMapping(baselineMapping, inventory, catalog, inventoryDigest),
+    manifest,
+  );
 });
 
 void test("projects the two exact alignment tokens without changing wildcard records", () => {

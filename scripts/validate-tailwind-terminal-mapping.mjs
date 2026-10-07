@@ -336,8 +336,8 @@ export function canonicalEntryProperty(source, property) {
     return "justify-items";
   }
   const utility = utilityName(source);
-  if (utility?.startsWith("items-")) return "align-items";
-  if (utility?.startsWith("justify-")) return "justify-content";
+  if (utility === "items-stretch") return "align-items";
+  if (utility === "justify-start") return "justify-content";
   if (CANONICAL_GAP_ENTRY.test(sourceLabel)) return "gap";
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
   if (terminalProperty !== undefined) return terminalProperty;
