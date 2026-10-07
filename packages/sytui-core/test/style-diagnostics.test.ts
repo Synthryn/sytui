@@ -60,7 +60,7 @@ describe("style compile diagnostics", () => {
       error: {
         code: "SYTUI_STYLE_UNKNOWN_UTILITY",
         contractId: "sytui.core",
-        contractRevision: "0.11",
+        contractRevision: "0.12",
       },
     });
     expect(diagnostic.source.provenance[0]).toEqual({
