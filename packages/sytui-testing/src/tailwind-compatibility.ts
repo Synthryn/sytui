@@ -67,6 +67,14 @@ export interface TailwindCompatibilityDiagnosticRecord {
   readonly remedy: string;
 }
 
+export interface TailwindCompatibilityTokenMapping {
+  readonly tokenIndex: number;
+  readonly property: string;
+  readonly classification: TailwindCompatibilityClassification;
+  readonly route: TailwindCompatibilityRouteRecord;
+  readonly diagnostic: TailwindCompatibilityDiagnosticRecord;
+}
+
 export interface TailwindCompatibilityMappedRecord {
   readonly label?: string;
   readonly namespace?: string;
@@ -76,6 +84,7 @@ export interface TailwindCompatibilityMappedRecord {
   readonly source?: string;
   readonly kind?: string;
   readonly property?: string | null;
+  readonly tokenMappings?: readonly TailwindCompatibilityTokenMapping[];
   readonly classification: TailwindCompatibilityClassification;
   readonly route: TailwindCompatibilityRouteRecord;
   readonly diagnostic: TailwindCompatibilityDiagnosticRecord;
@@ -379,6 +388,16 @@ export function runTailwindCompatibilityCorpus(
   });
 }
 
+function mappedRecordForProbe(
+  record: TailwindCompatibilityMappedRecord,
+  kind: Exclude<TailwindCompatibilityProbeKind, "property">,
+  tokenIndex: number,
+) {
+  return kind === "entry"
+    ? (record.tokenMappings?.find((mapping) => mapping.tokenIndex === tokenIndex) ?? record)
+    : record;
+}
+
 function createProbe(
   record: TailwindCompatibilityMappedRecord,
   kind: Exclude<TailwindCompatibilityProbeKind, "property">,
@@ -420,6 +439,7 @@ function createProbe(
     canonicalNamespaceValue,
   );
   const sourceToken = typeof inventoryToken === "string" ? inventoryToken : fallbackSource;
+  const mappedRecord = mappedRecordForProbe(record, kind, tokenIndex);
   const invalidReason = inventoryMaterializationReason(kind, sourceToken, token);
   const unresolvedReason =
     strategy === "namespace-unresolved"
@@ -431,13 +451,13 @@ function createProbe(
     source: record.source ?? kind,
     label,
     namespace: record.namespace ?? (kind === "variant" ? (record.name ?? null) : null),
-    property: record.property ?? null,
+    property: mappedRecord.property ?? null,
     token,
     inventoryToken: (inventoryToken ?? fallbackSource).replace(/^\./u, ""),
     tokenIndex,
-    classification: record.classification,
-    route: copyRoute(record.route),
-    diagnostic: copyDiagnostic(record.diagnostic),
+    classification: mappedRecord.classification,
+    route: copyRoute(mappedRecord.route),
+    diagnostic: copyDiagnostic(mappedRecord.diagnostic),
     materialization: Object.freeze({ strategy, invalidReason, unresolvedReason }),
   });
 }

@@ -159,6 +159,105 @@ void test("reconciles the committed mapping from the current inventory without d
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
 });
 
+void test("projects the two exact alignment tokens without changing wildcard records", () => {
+  const regenerated = reconcileMapping(manifest, inventory, catalog, inventoryDigest);
+  for (const [index, token, wildcard, property] of [
+    [407, ".items-stretch", ".items-*", "align-items"],
+    [409, ".justify-start", ".justify-*", "justify-content"],
+  ]) {
+    const entry = regenerated.entries[index];
+    assert.ok(entry);
+    assert.deepEqual(entry.tokens, [token, wildcard]);
+    assert.deepEqual(entry.tokenMappings, [
+      {
+        tokenIndex: 0,
+        property,
+        classification: "exact-cell",
+        route: {
+          cell: "cell",
+          rich: "cell",
+          reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+        },
+        diagnostic: {
+          code: "SYTUI_STYLE_MAPPING_EXACT_CELL",
+          reason: "The namespace has a deterministic cell representation.",
+          remedy: "Use the mapped StyleIR value; no capability upgrade is required.",
+        },
+      },
+    ]);
+    assert.equal(entry.classification, "unsupported");
+    assert.equal(entry.route.cell, "diagnostic");
+    assert.equal(entry.route.rich, "diagnostic");
+  }
+
+  const missingTemplateProjection = clone(manifest);
+  delete missingTemplateProjection.entries[407].tokenMappings;
+  assert.deepEqual(
+    reconcileMapping(missingTemplateProjection, inventory, catalog, inventoryDigest),
+    manifest,
+  );
+});
+
+void test("rejects missing, extra, wildcard, duplicate, out-of-range, and malformed projections", () => {
+  const invalid = (mutate) => {
+    const candidate = clone(manifest);
+    mutate(candidate);
+    return errorsFor(candidate);
+  };
+
+  assert.ok(invalid((candidate) => delete candidate.entries[407].tokenMappings).length > 0);
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[0].tokenMappings = candidate.entries[407].tokenMappings;
+    }).some((error) => /only allowed for canonical literal alignment projections/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings[0].tokenIndex = 1;
+    }).some((error) => /canonical literal token/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings.push({ ...candidate.entries[407].tokenMappings[0] });
+    }).some((error) => /duplicate tokenIndex/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings[0].tokenIndex = 2;
+    }).some((error) => /out of range/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.utilityNamespaces[0].tokenMappings = candidate.entries[407].tokenMappings;
+    }).some((error) => /only allowed on canonical entries/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings[0].unexpected = true;
+    }).some((error) => /has unexpected fields/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings[0].property = "flex-direction";
+    }).some((error) => /property does not match the canonical literal token/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].property = "align-items";
+    }).some((error) => /preserve its fail-closed base mapping/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings[0].route.rich = "diagnostic";
+    }).some((error) => /route does not match the canonical literal token/u.test(error)),
+  );
+  assert.ok(
+    invalid((candidate) => {
+      candidate.entries[407].tokenMappings[0].diagnostic.code = "SYTUI_STYLE_UNSUPPORTED_PROPERTY";
+    }).some((error) => /code does not match exact-cell/u.test(error)),
+  );
+});
+
 void test("keeps generated classification totals exact", () => {
   assert.deepEqual(classificationCounts(manifest.entries), {
     "exact-cell": 537,

@@ -130,6 +130,20 @@ function variantRows(values) {
 
 function entryRows(values) {
   return values
+    .flatMap((entry) => {
+      if (entry.tokenMappings === undefined) return [entry];
+      return entry.tokens.map((token, tokenIndex) => {
+        const projection = entry.tokenMappings.find((mapping) => mapping.tokenIndex === tokenIndex);
+        return {
+          ...entry,
+          label: token,
+          property: projection?.property ?? entry.property,
+          classification: projection?.classification ?? entry.classification,
+          route: projection?.route ?? entry.route,
+          diagnostic: projection?.diagnostic ?? entry.diagnostic,
+        };
+      });
+    })
     .map(
       (value) =>
         `| ${inlineCode(value.label)} | ${tableText(value.category)} | ${tableText(value.property)} | ${inlineCode(value.classification)} | ${inlineCode(value.route.cell)} | ${inlineCode(value.route.rich)} | ${inlineCode(value.diagnostic.code)} |`,
@@ -301,7 +315,7 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     `| Style catalog | ${inlineCode(`${artifact.styleCatalog.revision} ${artifact.styleCatalog.manifestDigest}`)} |`,
     "",
     `Inventory counts: ${mapping.inventory.counts.entries} concrete listings, ${mapping.inventory.counts.namespaces} utility namespaces, ${mapping.inventory.counts.variants} variants, and ${mapping.inventory.counts.aliases} legacy aliases.`,
-    `Route counts across the generated indexes: ${routeCounts}.`,
+    `Route counts across the canonical record indexes: ${routeCounts}.`,
     "",
     "## Classifications and diagnostics",
     "",
@@ -316,13 +330,14 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     "| Index | Exact-cell | Exact-rich | Approximated/fallback | Semantic-only | Conditional-native | Unsupported | Total |",
     "| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |",
     classificationSummaryRows([
-      { label: "Concrete class listings", values: mapping.entries },
+      { label: "Canonical entry records", values: mapping.entries },
       { label: "Utility namespaces", values: mapping.utilityNamespaces },
       { label: "CSS properties", values: mapping.styleProperties },
       { label: "Variants", values: mapping.variants },
     ]),
     "",
-    `The concrete listing distributions are ${classificationCounts}; namespace distributions are ${namespaceCounts}; property distributions are ${propertyCounts}; variant distributions are ${variantCounts}.`,
+    `Canonical entry-record distributions are ${classificationCounts}; namespace distributions are ${namespaceCounts}; property distributions are ${propertyCounts}; variant distributions are ${variantCounts}.`,
+    "Classification and route totals count canonical mapping records. Token-specific rows in the concrete class index are views of those records, not additional inventory entries.",
     "",
     "## Routes",
     "",
@@ -390,9 +405,10 @@ export function renderCompatibilityDocument({ contract, inventory, mapping }) {
     "",
     "## Concrete class index",
     "",
-    "The inventory preserves the source listing, including patterns and legacy",
-    "aliases. Search by the class without its leading dot when comparing an",
-    "existing Tailwind `className` value.",
+    "The inventory preserves each source listing, including patterns and legacy",
+    "aliases. Explicit token mappings appear as separate rows, so a literal route",
+    "never implies support for a neighboring wildcard. Search by the class without",
+    "its leading dot when comparing an existing Tailwind `className` value.",
     "",
     "| Class listing | Tailwind category | Mapped property | Classification | Cell | Rich | Diagnostic |",
     "| --- | --- | --- | --- | --- | --- | --- |",

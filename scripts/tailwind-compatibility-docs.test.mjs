@@ -28,6 +28,30 @@ void test("renders the compatibility page from the current contract and mapping"
     assert.ok(document.includes(`\`${classification}\``));
   }
   assert.match(document, /`\.bg-red-500`/u);
+  assert.match(
+    document,
+    /\| `\.items-stretch`\s+\| Flex\s+\| align-items\s+\| `exact-cell`\s+\| `cell`\s+\| `cell`\s+\| `SYTUI_STYLE_MAPPING_EXACT_CELL`/u,
+  );
+  assert.match(
+    document,
+    /\| `\.items-\*`\s+\| Flex\s+\| flex-direction\s+\| `unsupported`\s+\| `diagnostic`\s+\| `diagnostic`\s+\| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u,
+  );
+  assert.match(
+    document,
+    /\| `\.justify-start`\s+\| Flex\s+\| justify-content\s+\| `exact-cell`\s+\| `cell`\s+\| `cell`\s+\| `SYTUI_STYLE_MAPPING_EXACT_CELL`/u,
+  );
+  assert.match(
+    document,
+    /\| `\.justify-\*`\s+\| Flex\s+\| flex-direction\s+\| `unsupported`\s+\| `diagnostic`\s+\| `diagnostic`\s+\| `SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u,
+  );
+  assert.equal(document.match(/^\| `\.content-start \/ \.content-\*`[^\n]*$/gmu)?.length, 1);
+  assert.ok(
+    document.includes(
+      `Inventory counts: ${mapping.inventory.counts.entries} concrete listings, ${mapping.inventory.counts.namespaces} utility namespaces, ${mapping.inventory.counts.variants} variants, and ${mapping.inventory.counts.aliases} legacy aliases.`,
+    ),
+  );
+  assert.match(document, /Classification and route totals count canonical mapping records/u);
+  assert.match(document, /\| Canonical entry records\s+\|/u);
   assert.match(document, /`hover:`/u);
   assert.match(document, /`SYTUI_STYLE_UNSUPPORTED_PROPERTY`/u);
   assert.match(
@@ -51,7 +75,14 @@ void test("renders the compatibility page from the current contract and mapping"
   );
   assert.match(
     document,
-    /\| Total\s+\|\s+593 \|\s+7 \|\s+9 \|\s+81 \|\s+26 \|\s+2012 \|\s+2728 \|/u,
+    new RegExp(
+      `\\| Total\\s+\\|[^\\n]*\\|\\s*${
+        mapping.entries.length +
+        mapping.utilityNamespaces.length +
+        mapping.styleProperties.length +
+        mapping.variants.length
+      }\\s*\\|`,
+    ),
   );
 });
 

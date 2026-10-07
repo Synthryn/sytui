@@ -10,6 +10,10 @@ export const MANIFEST_PATH = join(ROOT, "spec", "tailwind-terminal-mapping.json"
 export const INVENTORY_PATH = join(ROOT, "spec", "tailwind-compat.json");
 export const STYLE_CATALOG_PATH = join(ROOT, "spec", "sytui", "styleir-layout-catalog.json");
 
+function compareOrdinal(left, right) {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 export const CLASSIFICATIONS = Object.freeze([
   "exact-cell",
   "exact-rich",
@@ -135,6 +139,18 @@ const EXECUTABLE_ALIGNMENT_UTILITIES = new Set([
   "justify-evenly",
   "justify-start",
 ]);
+const ENTRY_TOKEN_PROJECTIONS = Object.freeze({
+  407: Object.freeze({
+    label: ".items-stretch / .items-*",
+    token: ".items-stretch",
+    baseProperty: "flex-direction",
+  }),
+  409: Object.freeze({
+    label: ".justify-start / .justify-*",
+    token: ".justify-start",
+    baseProperty: "flex-direction",
+  }),
+});
 
 // The catalog registers these CSS properties, but the public utility route
 // deliberately rejects the corresponding Tailwind namespaces. Keep the
@@ -295,6 +311,10 @@ export function canonicalEntryProperty(source, property) {
   const label = source?.label;
   const namespace = source?.namespace;
   const sourceLabel = typeof label === "string" ? label : "";
+  const projection = Object.values(ENTRY_TOKEN_PROJECTIONS).find(
+    (entry) => entry.label === sourceLabel,
+  );
+  if (projection !== undefined) return projection.baseProperty;
   if (
     namespace === "transition" ||
     (sourceLabel.startsWith(".transition") &&
@@ -315,8 +335,10 @@ export function canonicalEntryProperty(source, property) {
   if (sourceLabel.startsWith(".justify-items-") || namespace?.startsWith("justify-items-")) {
     return "justify-items";
   }
-  if (CANONICAL_GAP_ENTRY.test(sourceLabel)) return "gap";
   const utility = utilityName(source);
+  if (utility?.startsWith("items-")) return "align-items";
+  if (utility?.startsWith("justify-")) return "justify-content";
+  if (CANONICAL_GAP_ENTRY.test(sourceLabel)) return "gap";
   const terminalProperty = utility === null ? undefined : TERMINAL_UTILITY_PROPERTIES[utility];
   if (terminalProperty !== undefined) return terminalProperty;
   if (CANONICAL_BG_OPACITY_ENTRY.test(sourceLabel)) return "background-opacity";
@@ -541,6 +563,30 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   return expectedCatalogMapping(catalogEntries.get(mappedProperty));
 }
 
+/** Project only the reviewed literal token out of the two canonical alignment families. */
+export function expectedEntryTokenMappings(source, index, property, catalogEntries) {
+  const projection = ENTRY_TOKEN_PROJECTIONS[index];
+  if (projection === undefined) return [];
+
+  const literalSource = { ...source, label: projection.token };
+  const literalProperty = canonicalEntryProperty(literalSource, property);
+  const expected = expectedEntryMapping(literalSource, literalProperty, catalogEntries);
+  const diagnostic = DIAGNOSTIC_TEXT[expected.classification];
+  return [
+    {
+      tokenIndex: 0,
+      property: literalProperty,
+      classification: expected.classification,
+      route: expected.route,
+      diagnostic: {
+        code: DIAGNOSTIC_CODES[expected.classification],
+        reason: diagnostic.reason,
+        remedy: diagnostic.remedy,
+      },
+    },
+  ];
+}
+
 function variantMatchesPattern(pattern, value) {
   let patternCursor = 0;
   let valueCursor = 0;
@@ -667,7 +713,136 @@ function validateCatalogRoute(errors, mapping, catalogEntries, path, source) {
   }
 }
 
+function requireExactKeys(errors, value, expected, path) {
+  if (!isObject(value)) {
+    errors.push(`${path} must be an object`);
+    return;
+  }
+  const actualKeys = Object.keys(value).toSorted(compareOrdinal);
+  const expectedKeys = [...expected].toSorted(compareOrdinal);
+  if (
+    actualKeys.length !== expectedKeys.length ||
+    actualKeys.some((key, index) => key !== expectedKeys[index])
+  ) {
+    errors.push(`${path} has unexpected fields`);
+  }
+}
+
+function validateEntryTokenMappings(errors, mapping, source, index, catalogEntries) {
+  const path = `entries[${index}].tokenMappings`;
+  const projection = ENTRY_TOKEN_PROJECTIONS[index];
+  const actual = mapping.tokenMappings;
+  if (projection === undefined) {
+    if (Object.hasOwn(mapping, "tokenMappings")) {
+      errors.push(`${path} is only allowed for canonical literal alignment projections`);
+    }
+    return;
+  }
+
+  if (source.label !== projection.label || source.tokens?.[0] !== projection.token) {
+    errors.push(`${path} canonical literal source is stale`);
+  }
+  const expectedBase = expectedEntryMapping(source, projection.baseProperty, catalogEntries);
+  if (mapping.property !== projection.baseProperty) {
+    errors.push(`entries[${index}].property must preserve its fail-closed base mapping`);
+  }
+  if (
+    mapping.classification !== expectedBase.classification ||
+    mapping.route?.cell !== expectedBase.route.cell ||
+    mapping.route?.rich !== expectedBase.route.rich
+  ) {
+    errors.push(`entries[${index}] must preserve its fail-closed base mapping`);
+  }
+  const expected = expectedEntryTokenMappings(source, index, mapping.property, catalogEntries);
+  if (!Array.isArray(actual)) {
+    errors.push(`${path} must contain exactly the canonical literal projection`);
+    return;
+  }
+  if (actual.length !== expected.length) {
+    errors.push(`${path} must contain exactly the canonical literal projection`);
+  }
+
+  const seen = new Set();
+  for (const [projectionIndex, value] of actual.entries()) {
+    const itemPath = `${path}[${projectionIndex}]`;
+    if (!isObject(value)) {
+      errors.push(`${itemPath} must be an object`);
+      continue;
+    }
+    requireExactKeys(
+      errors,
+      value,
+      ["classification", "diagnostic", "property", "route", "tokenIndex"],
+      itemPath,
+    );
+    if (!Number.isSafeInteger(value.tokenIndex) || value.tokenIndex < 0) {
+      errors.push(`${itemPath}.tokenIndex must be a non-negative integer`);
+    } else {
+      if (seen.has(value.tokenIndex))
+        errors.push(`${path} has duplicate tokenIndex ${value.tokenIndex}`);
+      seen.add(value.tokenIndex);
+      if (value.tokenIndex >= (source.tokens?.length ?? 0)) {
+        errors.push(`${itemPath}.tokenIndex is out of range`);
+      } else if (/[<>*]/u.test(source.tokens?.[value.tokenIndex] ?? "")) {
+        errors.push(`${itemPath}.tokenIndex must select a literal token`);
+      }
+    }
+
+    const expectedMapping = expected[projectionIndex];
+    if (expectedMapping === undefined) {
+      errors.push(`${path} has an extra projection`);
+      continue;
+    }
+    if (value.tokenIndex !== expectedMapping.tokenIndex) {
+      errors.push(`${itemPath}.tokenIndex does not match the canonical literal token`);
+    }
+    requireOptionalString(errors, value.property, `${itemPath}.property`);
+    if (value.property !== expectedMapping.property) {
+      errors.push(`${itemPath}.property does not match the canonical literal token`);
+    }
+    requireClassification(errors, value.classification, `${itemPath}.classification`);
+    if (value.classification !== expectedMapping.classification) {
+      errors.push(`${itemPath}.classification does not match the canonical literal token`);
+    }
+    requireRoute(errors, value.route, `${itemPath}.route`);
+    requireExactKeys(errors, value.route, ["cell", "reason", "rich"], `${itemPath}.route`);
+    if (
+      value.route?.cell !== expectedMapping.route.cell ||
+      value.route?.rich !== expectedMapping.route.rich ||
+      value.route?.reason !== expectedMapping.route.reason
+    ) {
+      errors.push(`${itemPath}.route does not match the canonical literal token`);
+    }
+    requireDiagnostic(errors, value.diagnostic, value.classification, `${itemPath}.diagnostic`);
+    requireExactKeys(
+      errors,
+      value.diagnostic,
+      ["code", "reason", "remedy"],
+      `${itemPath}.diagnostic`,
+    );
+    if (
+      value.diagnostic?.code !== expectedMapping.diagnostic.code ||
+      value.diagnostic?.reason !== expectedMapping.diagnostic.reason ||
+      value.diagnostic?.remedy !== expectedMapping.diagnostic.remedy
+    ) {
+      errors.push(`${itemPath}.diagnostic does not match the canonical literal token`);
+    }
+  }
+}
+
+function rejectNonEntryTokenMappings(errors, manifest) {
+  for (const section of ["utilityNamespaces", "variants", "legacyAliases", "styleProperties"]) {
+    if (!Array.isArray(manifest[section])) continue;
+    for (const [index, record] of manifest[section].entries()) {
+      if (isObject(record) && Object.hasOwn(record, "tokenMappings")) {
+        errors.push(`${section}[${index}].tokenMappings is only allowed on canonical entries`);
+      }
+    }
+  }
+}
+
 function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
+  rejectNonEntryTokenMappings(errors, manifest);
   const catalogEntries = new Map(
     (Array.isArray(styleCatalog.entries) ? styleCatalog.entries : []).map((entry) => [
       entry.name,
@@ -729,6 +904,7 @@ function validateMappedCollections(errors, manifest, inventory, styleCatalog) {
         errors.push(`${path} does not match the canonical runtime mapping`);
       }
       validateCatalogRoute(errors, entry, catalogEntries, path, source);
+      validateEntryTokenMappings(errors, entry, source, index, catalogEntries);
     }
   }
 
@@ -964,7 +1140,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.17") errors.push("revision must be 0.17");
+  if (manifest.revision !== "0.18") errors.push("revision must be 0.18");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

@@ -1,11 +1,13 @@
 import assert from "node:assert/strict";
 import { createHash } from "node:crypto";
-import { readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
+import { tmpdir } from "node:os";
 import test from "node:test";
 import {
   assertTailwindCompatibilityContract,
   CONTRACT_PATH,
+  ROOT,
 } from "./tailwind-compatibility-contract.mjs";
 import { writeMinimalReleaseFixture } from "./release-check-fixture.mjs";
 
@@ -59,10 +61,48 @@ function writeJson(path, value) {
 void test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.20");
+  assert.equal(contract.revision, "0.21");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
+});
+
+void test("resolves only compatibility 0.20 from exact frozen archive bytes", () => {
+  const fixture = writeTailwindCompatibilityFixture();
+  const archiveMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.20.json");
+  const archiveContractPath = join(fixture, "spec/tailwind-compatibility-contract-0.20.json");
+  const otherRevisionMappingPath = join(fixture, "spec/tailwind-terminal-mapping-0.18.json");
+  const originalMapping = readFileSync(archiveMappingPath);
+  const originalContract = readFileSync(archiveContractPath);
+  const originalOtherRevision = readFileSync(otherRevisionMappingPath);
+
+  try {
+    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.21");
+    rmSync(archiveMappingPath);
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical mapping is missing: spec\/tailwind-terminal-mapping-0\.20\.json/u,
+    );
+    writeFileSync(archiveMappingPath, originalMapping);
+
+    writeFileSync(archiveContractPath, Buffer.concat([originalContract, Buffer.from("\n")]));
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical contract sha256 is stale/u,
+    );
+    writeFileSync(archiveContractPath, originalContract);
+
+    writeFileSync(
+      otherRevisionMappingPath,
+      Buffer.concat([originalOtherRevision, Buffer.from("\n")]),
+    );
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical mapping sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
 });
 
 void test("excludes exactly the pinned Tailwind snapshots from oxlint", () => {
@@ -132,6 +172,17 @@ void test("rejects a contract whose manifest digest is stale", () => {
     rmSync(fixture, { force: true, recursive: true });
   }
 });
+
+function writeTailwindCompatibilityFixture() {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-tailwind-contract-"));
+  cpSync(join(ROOT, "spec"), join(fixture, "spec"), { recursive: true });
+  mkdirSync(join(fixture, "packages/sytui"), { recursive: true });
+  cpSync(
+    join(ROOT, "packages/sytui/release-metadata.json"),
+    join(fixture, "packages/sytui/release-metadata.json"),
+  );
+  return fixture;
+}
 
 void test("rejects package metadata that drifts from the exact contract set", () => {
   const fixture = writeMinimalReleaseFixture();

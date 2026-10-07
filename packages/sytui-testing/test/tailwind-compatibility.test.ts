@@ -15,6 +15,27 @@ import {
 import { oracleForSuccess } from "../src/tailwind-compatibility-oracles.ts";
 import { isRecord } from "../src/tailwind-compatibility-validation.ts";
 
+function entryAt(candidate: typeof manifest, index: number) {
+  const entry = candidate.entries[index];
+  if (entry === undefined) throw new Error(`missing Tailwind compatibility fixture entry ${index}`);
+  return entry;
+}
+
+function tokenMappingAt(candidate: typeof manifest, index: number) {
+  const mapping = entryAt(candidate, index).tokenMappings?.[0];
+  if (mapping === undefined)
+    throw new Error(`missing Tailwind compatibility token mapping ${index}`);
+  return mapping;
+}
+
+function rejectsMalformedTokenMapping(mutate: (candidate: typeof manifest) => void) {
+  const candidate = structuredClone(manifest);
+  mutate(candidate);
+  expect(() => createTailwindCompatibilityCorpus(candidate)).toThrow(
+    "Tailwind compatibility manifest is malformed",
+  );
+}
+
 describe("Tailwind compatibility corpus", () => {
   it("materializes every canonical mapping deterministically", () => {
     const corpus = createCorpus();
@@ -28,6 +49,57 @@ describe("Tailwind compatibility corpus", () => {
     expect(corpus.propertyMappings).toHaveLength(counts.propertyMappings);
     expect(corpus.legacyAliases).toHaveLength(counts.legacyAliases);
     expect(corpus.mappingRevision).toBe(manifest.revision);
+    const alignmentProbeIds = new Set([
+      "entry:407:0:.items-stretch / .items-*",
+      "entry:407:1:.items-stretch / .items-*",
+      "entry:409:0:.justify-start / .justify-*",
+      "entry:409:1:.justify-start / .justify-*",
+    ]);
+    expect(
+      corpus.entries
+        .filter((probe) => alignmentProbeIds.has(probe.id))
+        .map((probe) => ({
+          id: probe.id,
+          token: probe.inventoryToken,
+          tokenIndex: probe.tokenIndex,
+          property: probe.property,
+          classification: probe.classification,
+          route: probe.route.cell,
+        })),
+    ).toEqual([
+      {
+        id: "entry:407:0:.items-stretch / .items-*",
+        token: "items-stretch",
+        tokenIndex: 0,
+        property: "align-items",
+        classification: "exact-cell",
+        route: "cell",
+      },
+      {
+        id: "entry:407:1:.items-stretch / .items-*",
+        token: "items-*",
+        tokenIndex: 1,
+        property: "flex-direction",
+        classification: "unsupported",
+        route: "diagnostic",
+      },
+      {
+        id: "entry:409:0:.justify-start / .justify-*",
+        token: "justify-start",
+        tokenIndex: 0,
+        property: "justify-content",
+        classification: "exact-cell",
+        route: "cell",
+      },
+      {
+        id: "entry:409:1:.justify-start / .justify-*",
+        token: "justify-*",
+        tokenIndex: 1,
+        property: "flex-direction",
+        classification: "unsupported",
+        route: "diagnostic",
+      },
+    ]);
     expect(corpus.entries.filter((probe) => probe.tokenIndex > 0)).toHaveLength(
       counts.entryTokens - counts.entries,
     );
@@ -61,6 +133,51 @@ describe("Tailwind compatibility corpus", () => {
     }
 
     expect(JSON.stringify(createCorpus())).toBe(JSON.stringify(corpus));
+  });
+
+  it("rejects missing, extra, wildcard, duplicate, out-of-range, and malformed token mappings", () => {
+    rejectsMalformedTokenMapping((candidate) => {
+      const entry = entryAt(candidate, 407);
+      expect(Object.hasOwn(entry, "tokenMappings")).toBe(true);
+      expect(Reflect.deleteProperty(entry, "tokenMappings")).toBe(true);
+      expect(Object.hasOwn(entry, "tokenMappings")).toBe(false);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      const entry = entryAt(candidate, 0);
+      expect(Reflect.set(entry, "tokenMappings", entryAt(candidate, 407).tokenMappings)).toBe(true);
+      expect(Object.hasOwn(entry, "tokenMappings")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(entryAt(candidate, 407), "property", "align-items")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 407), "tokenIndex", 1)).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      const mappings = entryAt(candidate, 407).tokenMappings;
+      expect(mappings?.push({ ...tokenMappingAt(candidate, 407) })).toBe(2);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 407), "tokenIndex", 2)).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 407), "extra", true)).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 407), "property", "flex-direction")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(Reflect.set(tokenMappingAt(candidate, 407).route, "rich", "diagnostic")).toBe(true);
+    });
+    rejectsMalformedTokenMapping((candidate) => {
+      expect(
+        Reflect.set(
+          tokenMappingAt(candidate, 407).diagnostic,
+          "code",
+          "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        ),
+      ).toBe(true);
+    });
   });
 
   it("rejects malformed mapped-record types and empty family discriminators", () => {
@@ -126,6 +243,76 @@ describe("Tailwind compatibility corpus", () => {
 
   it("runs every concrete probe through cell and rich compile profiles", () => {
     const report = runTailwindCompatibilityCorpus(createCorpus());
+    const projectedTokenIds = new Set([
+      "entry:407:0:.items-stretch / .items-*",
+      "entry:409:0:.justify-start / .justify-*",
+    ]);
+    const wildcardTokenIds = new Set([
+      "entry:407:1:.items-stretch / .items-*",
+      "entry:409:1:.justify-start / .justify-*",
+    ]);
+    const projectedObservations = report.observations.filter((observation) =>
+      projectedTokenIds.has(observation.id),
+    );
+    const wildcardObservations = report.observations.filter((observation) =>
+      wildcardTokenIds.has(observation.id),
+    );
+    expect(
+      projectedObservations.map(({ profile, expected, observed, passed }) => ({
+        profile,
+        expected,
+        observed,
+        passed,
+      })),
+    ).toEqual([
+      { profile: "cell", expected: "cell", observed: "success", passed: true },
+      { profile: "rich", expected: "cell", observed: "success", passed: true },
+      { profile: "cell", expected: "cell", observed: "success", passed: true },
+      { profile: "rich", expected: "cell", observed: "success", passed: true },
+    ]);
+    expect(
+      wildcardObservations.map(({ profile, expected, observed, passed, code, failureKind }) => ({
+        profile,
+        expected,
+        observed,
+        passed,
+        code,
+        failureKind,
+      })),
+    ).toEqual([
+      {
+        profile: "cell",
+        expected: "diagnostic",
+        observed: "unresolved-materialization",
+        passed: false,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: "inventory-unresolved",
+      },
+      {
+        profile: "rich",
+        expected: "diagnostic",
+        observed: "unresolved-materialization",
+        passed: false,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: "inventory-unresolved",
+      },
+      {
+        profile: "cell",
+        expected: "diagnostic",
+        observed: "unresolved-materialization",
+        passed: false,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: "inventory-unresolved",
+      },
+      {
+        profile: "rich",
+        expected: "diagnostic",
+        observed: "unresolved-materialization",
+        passed: false,
+        code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+        failureKind: "inventory-unresolved",
+      },
+    ]);
     const executableCount =
       report.corpus.entries.length +
       report.corpus.namespaces.length +
@@ -626,6 +813,15 @@ describe("Tailwind compatibility corpus", () => {
         true,
         "explicit-default:justify-content",
       ],
+      ["entry", "items-stretch", "align-items", "stretch", true, "explicit-default:align-items"],
+      [
+        "entry",
+        "justify-start",
+        "justify-content",
+        "start",
+        true,
+        "explicit-default:justify-content",
+      ],
       [
         "namespace",
         "justify-center",
@@ -692,7 +888,7 @@ describe("Tailwind compatibility corpus", () => {
         ),
       );
 
-    expect(observed).toHaveLength(46);
+    expect(observed).toHaveLength(expected.length);
     expect(observed).toEqual(
       expected.toSorted((left, right) =>
         `${left.kind}:${left.token}:${left.profile}`.localeCompare(

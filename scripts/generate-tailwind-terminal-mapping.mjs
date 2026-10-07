@@ -8,6 +8,7 @@ import {
   DIAGNOSTIC_TEXT,
   expectedCatalogMapping,
   expectedEntryMapping,
+  expectedEntryTokenMappings,
   expectedRequiredCapabilities,
   expectedVariantMapping,
   INVENTORY_PATH,
@@ -80,7 +81,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     capabilities: [
       ...new Set([...(template.capabilities ?? []), NATIVE_MOTION_AUTHORING_CAPABILITY]),
     ],
-    revision: "0.17",
+    revision: "0.18",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",
@@ -95,12 +96,19 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
         aliases: inventory.legacyAliases.length,
       },
     },
-    entries: inventory.entries.map((source) => {
+    entries: inventory.entries.map((source, index) => {
       const previous = entries.get(source.label);
       const property = isDiscardedBorderGeometryEntry(source)
         ? null
         : canonicalEntryProperty(source, previous?.property ?? null);
-      return decorate({ ...source, property }, property, catalogEntries, classifications, source);
+      const tokenMappings = expectedEntryTokenMappings(source, index, property, catalogEntries);
+      return decorate(
+        { ...source, property, ...(tokenMappings.length === 0 ? {} : { tokenMappings }) },
+        property,
+        catalogEntries,
+        classifications,
+        source,
+      );
     }),
     utilityNamespaces: inventory.utilityNamespaces.map((source) => {
       const previous = namespaces.get(source.namespace);

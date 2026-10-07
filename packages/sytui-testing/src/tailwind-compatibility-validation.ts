@@ -7,6 +7,10 @@ import type {
   TailwindCompatibilityRouteRecord,
 } from "./tailwind-compatibility.ts";
 
+function compareOrdinal(left: string, right: string): number {
+  return left < right ? -1 : left > right ? 1 : 0;
+}
+
 export function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
@@ -49,6 +53,55 @@ export function deriveCanonicalNamespaceValues(
 
 type MappedRecordFamily = "entry" | "namespace" | "variant" | "property" | "alias";
 
+const ENTRY_TOKEN_PROJECTIONS: Readonly<
+  Record<
+    number,
+    Readonly<{
+      label: string;
+      tokens: readonly string[];
+      tokenIndex: number;
+      property: string;
+      baseProperty: string;
+    }>
+  >
+> = Object.freeze({
+  407: Object.freeze({
+    label: ".items-stretch / .items-*",
+    tokens: Object.freeze([".items-stretch", ".items-*"]),
+    tokenIndex: 0,
+    property: "align-items",
+    baseProperty: "flex-direction",
+  }),
+  409: Object.freeze({
+    label: ".justify-start / .justify-*",
+    tokens: Object.freeze([".justify-start", ".justify-*"]),
+    tokenIndex: 0,
+    property: "justify-content",
+    baseProperty: "flex-direction",
+  }),
+});
+const EXACT_CELL_ROUTE = Object.freeze({
+  cell: "cell",
+  rich: "cell",
+  reason: "StyleIR lowers this namespace to deterministic terminal-cell semantics.",
+});
+const EXACT_CELL_DIAGNOSTIC = Object.freeze({
+  code: "SYTUI_STYLE_MAPPING_EXACT_CELL",
+  reason: "The namespace has a deterministic cell representation.",
+  remedy: "Use the mapped StyleIR value; no capability upgrade is required.",
+});
+const UNSUPPORTED_BASE_ROUTE = Object.freeze({
+  cell: "diagnostic",
+  rich: "diagnostic",
+  reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
+});
+const UNSUPPORTED_BASE_DIAGNOSTIC = Object.freeze({
+  code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+  reason: "The namespace has no safe terminal or PaintIR representation.",
+  remedy:
+    "Replace the property with a supported terminal utility or handle the diagnostic explicitly.",
+});
+
 const REQUIRED_RECORD_FIELDS: Readonly<Record<MappedRecordFamily, readonly string[]>> = {
   entry: ["label", "kind", "tokens"],
   namespace: ["namespace", "kind", "source"],
@@ -61,12 +114,15 @@ function isMappedRecordArray(
   value: unknown,
   family: MappedRecordFamily,
 ): value is readonly TailwindCompatibilityMappedRecord[] {
-  return Array.isArray(value) && value.every((record) => isMappedRecord(record, family));
+  return (
+    Array.isArray(value) && value.every((record, index) => isMappedRecord(record, family, index))
+  );
 }
 
 function isMappedRecord(
   value: unknown,
   family: MappedRecordFamily,
+  index: number,
 ): value is TailwindCompatibilityMappedRecord {
   return (
     isRecord(value) &&
@@ -83,8 +139,86 @@ function isMappedRecord(
     isRouteRecord(value.route) &&
     isDiagnosticRecord(value.diagnostic) &&
     (value.tokens === undefined || isNonEmptyTokenList(value.tokens)) &&
-    (value.property === undefined || value.property === null || isNonEmptyString(value.property))
+    (value.property === undefined || value.property === null || isNonEmptyString(value.property)) &&
+    isTokenMappingProjection(value, family, index)
   );
+}
+
+function isTokenMappingProjection(
+  value: Readonly<Record<string, unknown>>,
+  family: MappedRecordFamily,
+  index: number,
+): boolean {
+  const projection = family === "entry" ? ENTRY_TOKEN_PROJECTIONS[index] : undefined;
+  if (projection === undefined) return !Object.hasOwn(value, "tokenMappings");
+  if (value.label !== projection.label || !hasExactTokenArray(value.tokens, projection.tokens)) {
+    return false;
+  }
+  const tokenMappings: readonly unknown[] = Array.isArray(value.tokenMappings)
+    ? value.tokenMappings
+    : [];
+  return (
+    isFailClosedEntryMapping(value, projection) &&
+    tokenMappings.length === 1 &&
+    isExactCellTokenMapping(tokenMappings[0], projection)
+  );
+}
+
+function hasExactTokenArray(value: unknown, expected: readonly string[]): boolean {
+  if (!Array.isArray(value)) return false;
+  const tokens: readonly unknown[] = value;
+  return (
+    tokens.length === expected.length && expected.every((token, index) => tokens[index] === token)
+  );
+}
+
+function isFailClosedEntryMapping(
+  value: Readonly<Record<string, unknown>>,
+  projection: (typeof ENTRY_TOKEN_PROJECTIONS)[number],
+): boolean {
+  return (
+    value.property === projection.baseProperty &&
+    value.classification === "unsupported" &&
+    isRouteRecord(value.route) &&
+    value.route.cell === UNSUPPORTED_BASE_ROUTE.cell &&
+    value.route.rich === UNSUPPORTED_BASE_ROUTE.rich &&
+    value.route.reason === UNSUPPORTED_BASE_ROUTE.reason &&
+    isDiagnosticRecord(value.diagnostic) &&
+    value.diagnostic.code === UNSUPPORTED_BASE_DIAGNOSTIC.code &&
+    value.diagnostic.reason === UNSUPPORTED_BASE_DIAGNOSTIC.reason &&
+    value.diagnostic.remedy === UNSUPPORTED_BASE_DIAGNOSTIC.remedy
+  );
+}
+
+function isExactCellTokenMapping(
+  value: unknown,
+  projection: (typeof ENTRY_TOKEN_PROJECTIONS)[number],
+): boolean {
+  if (!isRecord(value)) return false;
+  return (
+    hasExactKeys(value, ["classification", "diagnostic", "property", "route", "tokenIndex"]) &&
+    value.tokenIndex === projection.tokenIndex &&
+    typeof value.tokenIndex === "number" &&
+    Number.isSafeInteger(value.tokenIndex) &&
+    !/[<>*]/u.test(projection.tokens[projection.tokenIndex] ?? "") &&
+    value.property === projection.property &&
+    value.classification === "exact-cell" &&
+    isStrictRouteRecord(value.route) &&
+    value.route.cell === EXACT_CELL_ROUTE.cell &&
+    value.route.rich === EXACT_CELL_ROUTE.rich &&
+    value.route.reason === EXACT_CELL_ROUTE.reason &&
+    isStrictDiagnosticRecord(value.diagnostic) &&
+    value.diagnostic.code === EXACT_CELL_DIAGNOSTIC.code &&
+    value.diagnostic.reason === EXACT_CELL_DIAGNOSTIC.reason &&
+    value.diagnostic.remedy === EXACT_CELL_DIAGNOSTIC.remedy
+  );
+}
+
+function hasExactKeys(value: unknown, expected: readonly string[]): boolean {
+  if (!isRecord(value)) return false;
+  const actual = Object.keys(value).toSorted(compareOrdinal);
+  const keys = [...expected].toSorted(compareOrdinal);
+  return actual.length === keys.length && actual.every((key, index) => key === keys[index]);
 }
 
 function isOptionalNonEmptyString(value: unknown): value is string | undefined {
@@ -140,4 +274,12 @@ function isDiagnosticRecord(value: unknown): value is TailwindCompatibilityDiagn
     typeof value.reason === "string" &&
     typeof value.remedy === "string"
   );
+}
+
+function isStrictRouteRecord(value: unknown): value is TailwindCompatibilityRouteRecord {
+  return isRouteRecord(value) && hasExactKeys(value, ["cell", "reason", "rich"]);
+}
+
+function isStrictDiagnosticRecord(value: unknown): value is TailwindCompatibilityDiagnosticRecord {
+  return isDiagnosticRecord(value) && hasExactKeys(value, ["code", "reason", "remedy"]);
 }

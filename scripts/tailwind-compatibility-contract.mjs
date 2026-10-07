@@ -12,7 +12,7 @@ import { CANONICAL_SOURCE_IDS } from "./tailwind-compat.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.20";
+export const CONTRACT_REVISION = "0.21";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -23,6 +23,8 @@ const REVISION_PATTERN = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/u;
 const INVENTORY_PATH = "spec/tailwind-compat.json";
 const INVENTORY_SCHEMA_PATH = "spec/tailwind-compat.schema.json";
 const MAPPING_PATH = "spec/tailwind-terminal-mapping.json";
+const HISTORICAL_0_20_MAPPING_ARCHIVE_PATH = "spec/tailwind-terminal-mapping-0.20.json";
+const HISTORICAL_0_20_CONTRACT_ARCHIVE_PATH = "spec/tailwind-compatibility-contract-0.20.json";
 const STYLE_CATALOG_PATH = "spec/sytui/styleir-layout-catalog.json";
 const HISTORICAL_0_5_INVENTORY_PATH = "spec/tailwind-compat-0.5.json";
 const HISTORICAL_0_5_MAPPING_PATH = "spec/tailwind-terminal-mapping-0.5.json";
@@ -405,6 +407,12 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
       }),
     }),
   }),
+  Object.freeze({
+    contractId: CONTRACT_ID,
+    revision: "0.21",
+    manifest: CONTRACT_PATH,
+    manifestDigest: "24ff881ec0e0925a3d95ce86865a2f2abd78f74c7b569a202138e9eb2d9e5c26",
+  }),
 ]);
 
 function isRecord(value) {
@@ -601,7 +609,14 @@ function assertHistoricalArtifacts(root, expected, entry) {
     throw new Error("tailwind compatibility historical artifact ledger is stale");
   }
 
-  const manifestBytes = readRegularFile(root, expected.manifest, "historical contract");
+  const isArchived020 = expected.contractId === CONTRACT_ID && expected.revision === "0.20";
+  const historicalContractPath = isArchived020
+    ? HISTORICAL_0_20_CONTRACT_ARCHIVE_PATH
+    : expected.manifest;
+  const historicalMappingPath = isArchived020
+    ? HISTORICAL_0_20_MAPPING_ARCHIVE_PATH
+    : expectedArtifacts.mapping.path;
+  const manifestBytes = readRegularFile(root, historicalContractPath, "historical contract");
   if (sha256(manifestBytes) !== expectedArtifacts.manifestSha256) {
     throw new Error("tailwind compatibility historical contract sha256 is stale");
   }
@@ -634,7 +649,7 @@ function assertHistoricalArtifacts(root, expected, entry) {
       throw new Error("tailwind compatibility historical inventory schema sha256 is stale");
     }
   }
-  const mappingBytes = readRegularFile(root, expectedArtifacts.mapping.path, "historical mapping");
+  const mappingBytes = readRegularFile(root, historicalMappingPath, "historical mapping");
   if (sha256(mappingBytes) !== expectedArtifacts.mapping.sha256) {
     throw new Error("tailwind compatibility historical mapping sha256 is stale");
   }
