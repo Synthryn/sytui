@@ -225,6 +225,9 @@ function expectedCellValue(
 } {
   const property = probe.property;
   if (property === null) return { valid: false, edge: null, expectedValue: null };
+  if (property === "background-color" && probe.token === "bg-transparent") {
+    return { valid: true, edge: null, expectedValue: "transparent" };
+  }
   const body = probe.token.split(":").at(-1) ?? probe.token;
   if (property === "background-color" || property === "border-color" || property === "color") {
     const expectedValue = colorWitnessValue(probe.token, property, profile);

@@ -234,7 +234,44 @@ describe("Tailwind compatibility corpus", () => {
     expect(TAILWIND_COLOR_WITNESSES).toHaveLength(100);
     expect(colorObservations).toHaveLength(612);
     expect(colorObservations.every((observation) => observation.passed)).toBe(true);
-    const exactColorObservations = colorObservations.filter(isExactColorObservation);
+    const transparentColorObservations = colorObservations.filter(
+      (observation) => probes.get(observation.id)?.token === "bg-transparent",
+    );
+    expect(transparentColorObservations).toHaveLength(2);
+    expect(
+      transparentColorObservations.map((observation) => ({
+        profile: observation.profile,
+        expected: observation.expected,
+        observed: observation.observed,
+        passed: observation.passed,
+        expectedValue: observation.oracle.expectedValue,
+        observedValue: observation.oracle.observedValue,
+      })),
+    ).toEqual([
+      {
+        profile: "cell",
+        expected: "cell",
+        observed: "success",
+        passed: true,
+        expectedValue: "transparent",
+        observedValue: "transparent",
+      },
+      {
+        profile: "rich",
+        expected: "cell",
+        observed: "success",
+        passed: true,
+        expectedValue: "transparent",
+        observedValue: "transparent",
+      },
+    ]);
+    expect(
+      colorObservations.filter((observation) => observation.expected === "diagnostic"),
+    ).toHaveLength(10);
+    const nonTransparentColorObservations = colorObservations.filter(
+      (observation) => probes.get(observation.id)?.token !== "bg-transparent",
+    );
+    const exactColorObservations = nonTransparentColorObservations.filter(isExactColorObservation);
     expect(exactColorObservations).toHaveLength(600);
     expect(exactColorObservations.every((observation) => observation.passed)).toBe(true);
     expect(exactColorObservations.every(hasExactColorWitness)).toBe(true);
@@ -462,6 +499,55 @@ describe("Tailwind compatibility corpus", () => {
     expect(oracleForSuccess(mutatedToken, "rich", "cell", richValue, inputFor).observed).toBe(
       false,
     );
+  });
+
+  it("verifies transparent background as an independent literal witness", () => {
+    const transparent = findProbe(createCorpus(), "bg-transparent");
+    const richValue = compileValue(inputFor("rich", transparent));
+    expect(transparent.property).toBe("background-color");
+    for (const profile of ["cell", "rich"] as const) {
+      const value = compileValue(inputFor(profile, transparent));
+      const oracle = oracleForSuccess(transparent, profile, "cell", value, inputFor);
+      expect(oracle.observed).toBe(true);
+      expect(oracle.expectedValue).toBe("transparent");
+      expect(oracle.observedValue).toBe("transparent");
+    }
+
+    const defaultBackground = {
+      ...richValue,
+      ir: {
+        ...richValue.ir,
+        paint: { ...richValue.ir.paint, background: "default" },
+      },
+    };
+    expect(
+      oracleForSuccess(transparent, "rich", "cell", defaultBackground, inputFor).observed,
+    ).toBe(false);
+
+    const opaqueBackground = {
+      ...richValue,
+      ir: {
+        ...richValue.ir,
+        paint: { ...richValue.ir.paint, background: "truecolor:ef4444" },
+      },
+      richPaint: { ...richValue.richPaint, background: "truecolor:ef4444" },
+    };
+    expect(oracleForSuccess(transparent, "rich", "cell", opaqueBackground, inputFor).observed).toBe(
+      false,
+    );
+    expect(
+      oracleForSuccess({ ...transparent, property: "color" }, "rich", "cell", richValue, inputFor)
+        .observed,
+    ).toBe(false);
+    expect(
+      oracleForSuccess(
+        { ...transparent, token: "bg-transparent-ish" },
+        "rich",
+        "cell",
+        richValue,
+        inputFor,
+      ).observed,
+    ).toBe(false);
   });
 
   it("fails closed for unknown and null cell properties", () => {
