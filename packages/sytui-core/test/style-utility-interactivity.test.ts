@@ -6,11 +6,19 @@ import {
 } from "../src/style-utility-interactivity.ts";
 import { diagnoseStyleFailure } from "../src/style-diagnostics.ts";
 import { createMutableStyle } from "../src/style-utilities.ts";
-import { DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
+import { parseTailwindTheme } from "../src/tailwind-theme.ts";
+import { compileTailwindUtilityOrThrow } from "../src/tailwind-utility.ts";
+import { compileStyle, DEFAULT_THEME, resolveTheme, type ResolvedTheme } from "../src/style.ts";
 import type { StyleInputError } from "../src/style-validation.ts";
 
 function resolvedDefaultTheme(): ResolvedTheme {
   const result = resolveTheme(DEFAULT_THEME, {});
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireTailwindTheme(source: string) {
+  const result = parseTailwindTheme(source);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
@@ -84,6 +92,56 @@ describe("interactivity utility family", () => {
       expect(validateInteractivityUtility(utility, resolvedDefaultTheme())).toBe(false);
       expect(applyInteractivityUtility(createMutableStyle(), utility)).toBe(false);
     }
+  });
+
+  it("reports only known color-scheme utilities as unsupported terminal properties", () => {
+    for (const scheme of ["dark", "light", "light-dark", "normal", "only-dark", "only-light"]) {
+      const utility = `scheme-${scheme}`;
+
+      expect(() => validateInteractivityUtility(utility, resolvedDefaultTheme())).toThrowError(
+        expect.objectContaining<Partial<StyleInputError>>({
+          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+          expected: "a terminal-supported color-scheme utility",
+          received: utility,
+        }),
+      );
+      expect(() => applyInteractivityUtility(createMutableStyle(), utility)).toThrowError(
+        expect.objectContaining<Partial<StyleInputError>>({
+          code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+          expected: "a terminal-supported color-scheme utility",
+          received: utility,
+        }),
+      );
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input)).toMatchObject({
+          ok: false,
+          error: {
+            code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+            expected: ["a terminal-supported color-scheme utility"],
+            received: [utility],
+          },
+        });
+      }
+    }
+
+    expect(compileStyle({ utilities: "scheme-potato" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+    });
+  });
+
+  it("keeps aliases and registered custom utilities ahead of this classifier", () => {
+    expect(
+      compileStyle({
+        theme: { ...DEFAULT_THEME, utilityAliases: { "scheme-dark": "p-1" } },
+        utilities: "scheme-dark",
+      }),
+    ).toMatchObject({ ok: true });
+
+    const theme = requireTailwindTheme("@utility scheme-dark { color: red; }");
+    expect(compileTailwindUtilityOrThrow("scheme-dark", theme).declarations).toMatchObject([
+      { property: "color", value: "red" },
+    ]);
   });
 
   it("keeps unrelated utilities outside this family", () => {
