@@ -135,6 +135,68 @@ describe("Tailwind compatibility corpus", () => {
     expect(JSON.stringify(createCorpus())).toBe(JSON.stringify(corpus));
   });
 
+  it("probes container as a utility without weakening variant or selector checks", () => {
+    const corpus = createCorpus();
+    const containerId = "entry:1051:0:.container";
+    const container = corpus.entries.find((probe) => probe.id === containerId);
+    expect(container).toMatchObject({
+      id: containerId,
+      token: "container",
+      classification: "unsupported",
+      route: { cell: "diagnostic", rich: "diagnostic" },
+      materialization: { strategy: "canonical", invalidReason: null, unresolvedReason: null },
+    });
+    expect(corpus.entries.find((probe) => probe.inventoryToken === "sm:")).toMatchObject({
+      materialization: {
+        invalidReason: "inventory entry names a variant prefix, not a complete utility",
+      },
+    });
+    expect(corpus.entries.find((probe) => probe.inventoryToken.includes("::"))).toMatchObject({
+      materialization: {
+        invalidReason: "inventory entry is a CSS pseudo-selector, not a complete utility",
+      },
+    });
+    expect(corpus.entries.find((probe) => probe.inventoryToken === "items-*")).toMatchObject({
+      materialization: { strategy: "pattern-replacement", invalidReason: null },
+    });
+
+    const report = runTailwindCompatibilityCorpus(corpus);
+    const observations = report.observations.filter(
+      (observation) => observation.id === containerId,
+    );
+    expect(observations).toHaveLength(2);
+    expect(
+      observations.map(({ profile, observed, passed, failureKind, materializationReason }) => ({
+        profile,
+        observed,
+        passed,
+        failureKind,
+        materializationReason,
+      })),
+    ).toEqual([
+      {
+        profile: "cell",
+        observed: "mismatch",
+        passed: false,
+        failureKind: "product-mismatch",
+        materializationReason: null,
+      },
+      {
+        profile: "rich",
+        observed: "mismatch",
+        passed: false,
+        failureKind: "product-mismatch",
+        materializationReason: null,
+      },
+    ]);
+    expect(
+      report.invalidMaterializations.filter((observation) => observation.id === containerId),
+    ).toEqual([]);
+    expect(report.mismatches.filter((observation) => observation.id === containerId)).toHaveLength(
+      2,
+    );
+  });
+
   it("rejects missing, extra, wildcard, duplicate, out-of-range, and malformed token mappings", () => {
     rejectsMalformedTokenMapping((candidate) => {
       const entry = entryAt(candidate, 407);

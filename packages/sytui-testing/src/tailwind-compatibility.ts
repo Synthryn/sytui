@@ -492,7 +492,7 @@ function inventoryMaterializationReason(
 }
 
 function isVariantOnlyEntry(token: string): boolean {
-  return /^(?:2xl|container|dark|focus|focus-visible|focus-within|group(?:-[a-z-]+)?|hover|lg|md|motion-(?:reduce|safe)|peer(?:-[a-z-]+)?|sm|xl)$/u.test(
+  return /^(?:2xl|dark|focus|focus-visible|focus-within|group(?:-[a-z-]+)?|hover|lg|md|motion-(?:reduce|safe)|peer(?:-[a-z-]+)?|sm|xl)$/u.test(
     token,
   );
 }
