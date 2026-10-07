@@ -427,7 +427,7 @@ function frameWithSpans(spans: CellFrame["spans"], columns = 512, rows = 512): C
     spans,
     styles: [],
     sceneRevision: "0",
-    spec: { contractId: "CellFrame", revision: "0.2" },
+    spec: { contractId: "CellFrame", revision: "0.3" },
     themeProfileHash: "0".repeat(64),
     unicodeProfileHash: "0".repeat(64),
     cursor: null,

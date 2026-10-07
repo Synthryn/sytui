@@ -1,9 +1,11 @@
+import { createHash } from "node:crypto";
 import { describe, expect, it } from "vitest";
 import {
-  sha256CanonicalJson,
+  normalizeJsonValue,
   serializeCanonicalJson,
   SYTUI_CORE_REVISION,
   validateContractValue,
+  type JsonValue,
 } from "@sytui/spec";
 
 import {
@@ -132,8 +134,12 @@ describe("SyTUI author and adapter test kit", () => {
     expect(validateContractValue("Scenario", scenario).ok).toBe(true);
     const serializedScenario = requireSerializedScenario(serializeScenario(scenario));
     expect(Object.keys(serializedScenario).toSorted()).toEqual(["canonicalJson", "scenarioHash"]);
-    expect(serializedScenario.canonicalJson).toBe(serializeCanonicalJson(scenario));
-    expect(serializedScenario.scenarioHash).toBe(sha256CanonicalJson(scenario));
+    expect(serializedScenario.canonicalJson).toBe(
+      serializeCanonicalJson(requireNormalizedJson(scenario)),
+    );
+    expect(serializedScenario.scenarioHash).toBe(
+      createHash("sha256").update(serializedScenario.canonicalJson).digest("hex"),
+    );
     expect(requireReport(report).fixtures[0]?.replay.scenarioHash).toBe(
       serializedScenario.scenarioHash,
     );
@@ -196,6 +202,12 @@ function requireFixtureScenario(): AdapterFixture["scenario"] {
 function requireSerializedScenario(
   result: ReturnType<typeof serializeScenario>,
 ): Extract<ReturnType<typeof serializeScenario>, { readonly ok: true }>["value"] {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
+function requireNormalizedJson(value: unknown): JsonValue {
+  const result = normalizeJsonValue(value);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
