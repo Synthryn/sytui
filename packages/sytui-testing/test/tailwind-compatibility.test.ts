@@ -444,6 +444,146 @@ describe("Tailwind compatibility corpus", () => {
     ).toBe(false);
   });
 
+  it("verifies exact border widths and text alignment in both profiles", () => {
+    const report = runTailwindCompatibilityCorpus(createCorpus());
+    const expectedWitnesses = [
+      ["entry", "border", "border-width", "1", false, "cell-ir:border-width"],
+      ["entry", "border-0", "border-width", "0", false, "cell-ir:border-width"],
+      ["entry", "border-2", "border-width", "2", false, "cell-ir:border-width"],
+      ["entry", "border-4", "border-width", "4", false, "cell-ir:border-width"],
+      ["entry", "border-8", "border-width", "8", false, "cell-ir:border-width"],
+      ["entry", "text-left", "text-align", "start", true, "explicit-default:text-align"],
+      ["entry", "text-center", "text-align", "center", false, "cell-ir:text-align"],
+      ["entry", "text-right", "text-align", "end", false, "cell-ir:text-align"],
+      ["namespace", "text-center", "text-align", "center", false, "cell-ir:text-align"],
+      ["namespace", "text-end", "text-align", "end", false, "cell-ir:text-align"],
+      ["namespace", "text-left", "text-align", "start", true, "explicit-default:text-align"],
+      ["namespace", "text-right", "text-align", "end", false, "cell-ir:text-align"],
+      ["namespace", "text-start", "text-align", "start", true, "explicit-default:text-align"],
+    ] as const;
+    const expected = expectedWitnesses.flatMap(([kind, token, property, value, noOp, witness]) =>
+      (["cell", "rich"] as const).map((profile) => ({
+        kind,
+        token,
+        property,
+        profile,
+        expectedValue: value,
+        observedValue: value,
+        noOp,
+        witness,
+        passed: true,
+      })),
+    );
+    const observed = report.observations
+      .filter(isExactNonColorCellObservation)
+      .map((observation) => ({
+        kind: observation.kind,
+        token: observation.token,
+        property: observation.property,
+        profile: observation.profile,
+        expectedValue: observation.oracle.expectedValue,
+        observedValue: observation.oracle.observedValue,
+        noOp: observation.oracle.noOp,
+        witness: observation.oracle.witness,
+        passed: observation.passed,
+      }))
+      .toSorted((left, right) =>
+        `${left.kind}:${left.token}:${left.profile}`.localeCompare(
+          `${right.kind}:${right.token}:${right.profile}`,
+        ),
+      );
+
+    expect(observed).toHaveLength(26);
+    expect(observed).toEqual(
+      expected.toSorted((left, right) =>
+        `${left.kind}:${left.token}:${left.profile}`.localeCompare(
+          `${right.kind}:${right.token}:${right.profile}`,
+        ),
+      ),
+    );
+  });
+
+  it("rejects wrong border values, side fields, explicitness, and text alignment", () => {
+    const corpus = createCorpus();
+    const border = findProbe(corpus, "border-2");
+    const borderValue = compileValue(inputFor("rich", border));
+    expect(oracleForSuccess(border, "rich", "cell", borderValue, inputFor).observed).toBe(true);
+    expect(
+      oracleForSuccess(
+        border,
+        "rich",
+        "cell",
+        {
+          ...borderValue,
+          richPaint: { ...borderValue.richPaint, borderWidth: 4 },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+    expect(
+      oracleForSuccess(
+        border,
+        "rich",
+        "cell",
+        {
+          ...borderValue,
+          richPaint: { ...borderValue.richPaint, borderLeftWidth: 4 },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+
+    const borderZero = findProbe(corpus, "border-0");
+    const borderZeroValue = compileValue(inputFor("rich", borderZero));
+    expect(oracleForSuccess(borderZero, "rich", "cell", borderZeroValue, inputFor)).toMatchObject({
+      observed: true,
+      noOp: false,
+      expectedValue: "0",
+      observedValue: "0",
+    });
+    expect(
+      oracleForSuccess(
+        borderZero,
+        "rich",
+        "cell",
+        {
+          ...borderZeroValue,
+          richPaint: { ...borderZeroValue.richPaint, borderWidthsExplicit: false },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+
+    const textStart = findProbe(corpus, "text-start");
+    const textStartValue = compileValue(inputFor("rich", textStart));
+    expect(oracleForSuccess(textStart, "rich", "cell", textStartValue, inputFor)).toMatchObject({
+      observed: true,
+      noOp: true,
+      expectedValue: "start",
+      observedValue: "start",
+      witness: "explicit-default:text-align",
+    });
+    expect(
+      oracleForSuccess(
+        textStart,
+        "rich",
+        "cell",
+        {
+          ...textStartValue,
+          ir: {
+            ...textStartValue.ir,
+            layout: { ...textStartValue.ir.layout, textAlign: "end" },
+          },
+        },
+        inputFor,
+      ).observed,
+    ).toBe(false);
+    expect(
+      oracleForSuccess(textStart, "rich", "cell", { ...textStartValue, utilities: [] }, inputFor)
+        .observed,
+    ).toBe(false);
+  });
+
   it("rejects color role, channel, palette, default, and utility-token mutations", () => {
     const corpus = createCorpus();
     const color = findProbe(corpus, "bg-red-500");
@@ -656,6 +796,13 @@ function isExactColorObservation(observation: CompatibilityObservation): boolean
 
 function isColorObservation(observation: CompatibilityObservation): boolean {
   return ["color", "background-color", "border-color"].includes(observation.property ?? "");
+}
+
+function isExactNonColorCellObservation(observation: CompatibilityObservation): boolean {
+  return (
+    observation.expected === "cell" &&
+    ["border-width", "text-align"].includes(observation.property ?? "")
+  );
 }
 
 function hasExactColorWitness(observation: CompatibilityObservation): boolean {

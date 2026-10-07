@@ -12,6 +12,22 @@ import type {
 
 type SuccessfulStyleCompilation = Extract<ReturnType<typeof compileStyle>, { readonly ok: true }>;
 
+const BORDER_WIDTH_VALUES: Readonly<Record<string, number>> = {
+  border: 1,
+  "border-0": 0,
+  "border-2": 2,
+  "border-4": 4,
+  "border-8": 8,
+};
+
+const TEXT_ALIGNMENT_VALUES: Readonly<Record<string, string>> = {
+  "text-left": "start",
+  "text-start": "start",
+  "text-center": "center",
+  "text-right": "end",
+  "text-end": "end",
+};
+
 export type TailwindCompatibilityStyleInputFactory = (
   profile: TailwindCompatibilityProfile,
   probe: TailwindCompatibilityProbe,
@@ -237,6 +253,18 @@ function expectedCellValue(
       expectedValue,
     };
   }
+  if (property === "border-width") {
+    const value = BORDER_WIDTH_VALUES[body];
+    return value === undefined
+      ? { valid: false, edge: null, expectedValue: null }
+      : { valid: true, edge: null, expectedValue: String(value) };
+  }
+  if (property === "text-align") {
+    const value = TEXT_ALIGNMENT_VALUES[body];
+    return value === undefined
+      ? { valid: false, edge: null, expectedValue: null }
+      : { valid: true, edge: null, expectedValue: value };
+  }
   const lengthPrefixes: Readonly<Record<string, string>> = {
     width: "w-",
     height: "h-",
@@ -274,24 +302,7 @@ function expectedCellValue(
     return { valid: body === value[0], edge: null, expectedValue: JSON.stringify(value) };
   }
   if (property === "border-radius") {
-    const values: Readonly<Record<string, number>> = {
-      rounded: 1,
-      none: 0,
-      sm: 1,
-      "1": 1,
-      md: 2,
-      lg: 3,
-      xl: 4,
-      "2xl": 6,
-      "3xl": 8,
-      full: 8,
-    };
-    const suffix =
-      body === "rounded" ? "rounded" : body.startsWith("rounded-") ? body.slice(8) : null;
-    const value = suffix === null ? undefined : values[suffix];
-    return value === undefined
-      ? { valid: false, edge: null, expectedValue: null }
-      : { valid: true, edge: null, expectedValue: String(value) };
+    return borderRadiusExpectation(body);
   }
   if (property === "opacity" && body.startsWith("opacity-")) {
     const value = Number(body.slice(8));
@@ -300,6 +311,27 @@ function expectedCellValue(
       : { valid: false, edge: null, expectedValue: null };
   }
   return { valid: false, edge: null, expectedValue: null };
+}
+
+function borderRadiusExpectation(body: string) {
+  const values: Readonly<Record<string, number>> = {
+    rounded: 1,
+    none: 0,
+    sm: 1,
+    "1": 1,
+    md: 2,
+    lg: 3,
+    xl: 4,
+    "2xl": 6,
+    "3xl": 8,
+    full: 8,
+  };
+  const suffix =
+    body === "rounded" ? "rounded" : body.startsWith("rounded-") ? body.slice(8) : null;
+  const value = suffix === null ? undefined : values[suffix];
+  return value === undefined
+    ? { valid: false, edge: null, expectedValue: null }
+    : { valid: true, edge: null, expectedValue: String(value) };
 }
 
 function semanticWitness(
@@ -416,6 +448,10 @@ function actualCellValue(
       return String(value.richPaint.opacity);
     case "border-radius":
       return String(value.richPaint.radius);
+    case "border-width":
+      return String(value.richPaint.borderWidth);
+    case "text-align":
+      return layout.textAlign;
     case "background-color":
       return value.ir.paint.background;
     case "border-color":
@@ -470,6 +506,18 @@ function visibleCellProperty(
       return layout.overflow !== "visible";
     case "border-radius":
       return typeof value.richPaint.radius === "number";
+    case "border-width":
+      return (
+        value.richPaint.borderWidthsExplicit &&
+        value.richPaint.borderTopWidth === value.richPaint.borderWidth &&
+        value.richPaint.borderRightWidth === value.richPaint.borderWidth &&
+        value.richPaint.borderBottomWidth === value.richPaint.borderWidth &&
+        value.richPaint.borderLeftWidth === value.richPaint.borderWidth
+      );
+    case "text-align":
+      return (
+        layout.textAlign === "start" || layout.textAlign === "center" || layout.textAlign === "end"
+      );
     case "gap":
       return typeof layout.gap === "number";
     case "height":
