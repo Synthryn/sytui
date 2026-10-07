@@ -50,6 +50,8 @@ describe("interactivity utility family", () => {
       "accent-brand",
       "field-sizing-content",
       "will-change-transform",
+      "forced-color-adjust-auto",
+      "forced-color-adjust-none",
       "scroll-smooth",
       "scroll-m-2",
       "scroll-p-2",
@@ -91,9 +93,39 @@ describe("interactivity utility family", () => {
   });
 
   it("does not classify incomplete or over-broad prefixes as canonical utilities", () => {
-    for (const utility of ["accent-", "touch-", "snap-", "will-change-", "field-sizing-"]) {
+    for (const utility of [
+      "accent-",
+      "touch-",
+      "snap-",
+      "will-change-",
+      "field-sizing-",
+      "forced-color-adjust-",
+      "forced-color-adjust-preserve-parent-color",
+    ]) {
       expect(validateInteractivityUtility(utility, resolvedDefaultTheme())).toBe(false);
       expect(applyInteractivityUtility(createMutableStyle(), utility)).toBe(false);
+    }
+  });
+
+  it("reports only known forced-color-adjust utilities as unsupported terminal properties", () => {
+    for (const utility of ["forced-color-adjust-auto", "forced-color-adjust-none"]) {
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input)).toMatchObject({
+          ok: false,
+          error: {
+            code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+            expected: ["a terminal-supported forced-color-adjust utility"],
+            received: [utility],
+          },
+        });
+      }
+    }
+
+    for (const utility of ["forced-color-adjust-", "forced-color-adjust-preserve-parent-color"]) {
+      expect(compileStyle({ utilities: utility })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNKNOWN_UTILITY" },
+      });
     }
   });
 
@@ -170,14 +202,20 @@ describe("interactivity utility family", () => {
       compileStyle({
         theme: {
           ...DEFAULT_THEME,
-          utilityAliases: { "scheme-dark": "p-1", "scrollbar-gutter-auto": "p-1" },
+          utilityAliases: {
+            "scheme-dark": "p-1",
+            "scrollbar-gutter-auto": "p-1",
+            "forced-color-adjust-auto": "p-1",
+            "forced-color-adjust-none": "p-1",
+          },
         },
-        utilities: "scheme-dark scrollbar-gutter-auto",
+        utilities:
+          "scheme-dark scrollbar-gutter-auto forced-color-adjust-auto forced-color-adjust-none",
       }),
     ).toMatchObject({ ok: true });
 
     const theme = requireTailwindTheme(
-      "@utility scheme-dark { color: red; } @utility scrollbar-gutter-stable { color: blue; }",
+      "@utility scheme-dark { color: red; } @utility scrollbar-gutter-stable { color: blue; } @utility forced-color-adjust-auto { color: green; } @utility forced-color-adjust-none { color: yellow; }",
     );
     expect(compileTailwindUtilityOrThrow("scheme-dark", theme).declarations).toMatchObject([
       { property: "color", value: "red" },
@@ -185,6 +223,12 @@ describe("interactivity utility family", () => {
     expect(
       compileTailwindUtilityOrThrow("scrollbar-gutter-stable", theme).declarations,
     ).toMatchObject([{ property: "color", value: "blue" }]);
+    expect(
+      compileTailwindUtilityOrThrow("forced-color-adjust-auto", theme).declarations,
+    ).toMatchObject([{ property: "color", value: "green" }]);
+    expect(
+      compileTailwindUtilityOrThrow("forced-color-adjust-none", theme).declarations,
+    ).toMatchObject([{ property: "color", value: "yellow" }]);
   });
 
   it("keeps unrelated utilities outside this family", () => {

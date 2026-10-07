@@ -16,6 +16,7 @@ const UNSUPPORTED_UTILITY_PATTERNS: readonly [RegExp, string][] = [
   [/^overflow-[xy]-auto$/u, "overflow-x/overflow-y"],
   [/^scroll-(?:auto|smooth)$/u, "scroll-behavior"],
   [/^scrolling-(?:auto|touch)$/u, "scroll-behavior"],
+  [/^forced-color-adjust-(?:auto|none)$/u, "forced-color-adjust"],
   [/^scheme-(?:dark|light|light-dark|normal|only-dark|only-light)$/u, "color-scheme"],
   [
     /^scroll-(?:m|mx|my|ms|me|mbs|mbe|mt|mr|mb|ml|p|px|py|ps|pe|pbs|pbe|pt|pr|pb|pl)-.+$/u,
