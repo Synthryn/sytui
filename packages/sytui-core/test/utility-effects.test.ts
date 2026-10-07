@@ -211,6 +211,31 @@ describe("effects utility family", () => {
     }
   });
 
+  it("routes inset-shadow-initial to the unsupported effects diagnostic", () => {
+    const utility = "inset-shadow-initial";
+    const target = createMutableStyle();
+    const before = structuredClone(target);
+
+    expect(() => validateEffectsUtility(utility, theme())).toThrow(
+      EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+    );
+    expect(() => applyEffectsUtility(target, utility, theme())).toThrow(
+      EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+    );
+    expect(target).toEqual(before);
+    expect(effectsUtilityDiagnostic(utility)).toMatchObject({
+      code: EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      family: "inset-shadow",
+      utility,
+    });
+    for (const input of [{ utilities: utility }, { className: utility }]) {
+      expect(compileStyle(input)).toMatchObject({
+        ok: false,
+        error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+      });
+    }
+  });
+
   it("reports exactly the observed static mask utilities as unsupported", () => {
     const target = createMutableStyle();
     const before = JSON.stringify(target.paint);

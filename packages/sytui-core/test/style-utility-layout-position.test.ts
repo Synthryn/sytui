@@ -177,6 +177,17 @@ describe("display and position utility family", () => {
     }
   });
 
+  it("leaves inset-shadow-initial for the effects family", () => {
+    const target = createMutableStyle();
+    const before = structuredClone(target);
+
+    expect(validateLayoutPositionUtility("inset-shadow-initial", resolvedDefaultTheme())).toBe(
+      false,
+    );
+    expect(applyLayoutPositionUtility(target, "inset-shadow-initial")).toBe(false);
+    expect(target).toEqual(before);
+  });
+
   it("leaves unrelated utility families for their own handlers", () => {
     expect(validateLayoutPositionUtility("gap-2", resolvedDefaultTheme())).toBe(false);
     expect(() => applyLayoutPositionUtility(createMutableStyle(), "gap-2")).not.toThrow();
