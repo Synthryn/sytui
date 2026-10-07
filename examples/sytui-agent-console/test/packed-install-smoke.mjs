@@ -34,6 +34,7 @@ import {
   sourceTreeSha256 as sourceTreeDigest,
 } from "../../../packages/sytui/scripts/native-provenance.mjs";
 import {
+  assertCleanSourceStatus,
   assertExactInternalPins,
   assertExactNativeClosureEntries,
   assertLocalLockfile,
@@ -190,9 +191,7 @@ async function readSourceRevision(environment) {
     env: environment,
     maxBuffer: 10_000,
   });
-  if (status.stdout.trim().length > 0) {
-    throw new Error("packed external consumer producer must come from a clean revision");
-  }
+  assertCleanSourceStatus(status.stdout);
   const result = await execFileAsync(GIT_COMMAND, ["rev-parse", "HEAD"], {
     cwd: repositoryDirectory,
     env: environment,

@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import path from "node:path";
 import { promisify } from "node:util";
 import test from "node:test";
-import { resolveNativeHostCell } from "./packed-consumer-contract.mjs";
+import { assertCleanSourceStatus, resolveNativeHostCell } from "./packed-consumer-contract.mjs";
 
 const execFileAsync = promisify(execFile);
 const exampleRoot = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
@@ -46,6 +46,20 @@ void test("single-cell native host follows non-darwin build provenance", () => {
     provenance: { cell: "linux-x64-gnu" },
   });
   assert.equal(host.id, "linux-x64-gnu");
+});
+
+void test("dirty source refusal retains escaped porcelain status", () => {
+  assert.doesNotThrow(() => assertCleanSourceStatus(""));
+
+  for (const status of [
+    " M tracked file.js\n",
+    "?? untracked file.js\n",
+    '?? "quoted\\npath.js"\n',
+  ]) {
+    assert.throws(() => assertCleanSourceStatus(status), {
+      message: `packed external consumer producer must come from a clean revision: ${JSON.stringify(status)}`,
+    });
+  }
 });
 
 function sha256(bytes) {

@@ -10,6 +10,14 @@ const INTERNAL_PACKAGE_FIELDS = Object.freeze([
   "peerDependencies",
 ]);
 
+export function assertCleanSourceStatus(statusOutput) {
+  if (statusOutput.trim().length > 0) {
+    throw new Error(
+      `packed external consumer producer must come from a clean revision: ${JSON.stringify(statusOutput)}`,
+    );
+  }
+}
+
 export function assertNoLoaderEnvironment(environment) {
   for (const key of LOADER_VARIABLES) {
     if (typeof environment[key] === "string" && environment[key].trim().length > 0) {
