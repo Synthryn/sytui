@@ -177,15 +177,38 @@ describe("display and position utility family", () => {
     }
   });
 
-  it("leaves inset-shadow-initial for the effects family", () => {
-    const target = createMutableStyle();
-    const before = structuredClone(target);
+  it("leaves positive inset-shadow utilities for the effects family", () => {
+    const utilities = [
+      "inset-shadow",
+      "inset-shadow-initial",
+      "inset-shadow-sm",
+      "inset-shadow-blue-500",
+      "inset-shadow-[1px_2px_4px_rgb(0,0,0)]",
+      "inset-shadow-[",
+    ];
 
-    expect(validateLayoutPositionUtility("inset-shadow-initial", resolvedDefaultTheme())).toBe(
-      false,
+    for (const utility of utilities) {
+      const target = createMutableStyle();
+      const before = structuredClone(target);
+
+      expect(validateLayoutPositionUtility(utility, resolvedDefaultTheme())).toBe(false);
+      expect(applyLayoutPositionUtility(target, utility)).toBe(false);
+      expect(target).toEqual(before);
+    }
+
+    expectUnsupported("inset-2");
+    expect(() => applyLayoutPositionUtility(createMutableStyle(), "inset-2")).toThrowError(
+      expect.objectContaining({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" }),
     );
-    expect(applyLayoutPositionUtility(target, "inset-shadow-initial")).toBe(false);
-    expect(target).toEqual(before);
+
+    for (const utility of ["-inset-shadow-sm", "inset-shadowed-sm"]) {
+      expect(() => validateLayoutPositionUtility(utility, resolvedDefaultTheme())).toThrowError(
+        expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+      );
+      expect(() => applyLayoutPositionUtility(createMutableStyle(), utility)).toThrowError(
+        expect.objectContaining({ code: "SYTUI_BOUNDARY_MALFORMED_VALUE" }),
+      );
+    }
   });
 
   it("leaves unrelated utility families for their own handlers", () => {

@@ -213,7 +213,7 @@ function validateZIndexUtility(utility: string): void {
 function parseInsetUtility(
   utility: string,
 ): { readonly name: (typeof INSET_NAMES)[number]; readonly value: string } | undefined {
-  if (utility === "inset-shadow-initial") return undefined;
+  if (utility === "inset-shadow" || utility.startsWith("inset-shadow-")) return undefined;
   const body = utility.startsWith("-") ? utility.slice(1) : utility;
   for (const name of INSET_NAMES) {
     const value = utilityValue(body, name);

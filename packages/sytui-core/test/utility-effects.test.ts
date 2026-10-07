@@ -211,29 +211,49 @@ describe("effects utility family", () => {
     }
   });
 
-  it("routes inset-shadow-initial to the unsupported effects diagnostic", () => {
-    const utility = "inset-shadow-initial";
+  it("routes inset-shadow utilities to the unsupported effects diagnostic", () => {
+    const utilities = [
+      "inset-shadow",
+      "inset-shadow-initial",
+      "inset-shadow-sm",
+      "inset-shadow-blue-500",
+      "inset-shadow-[1px_2px_4px_rgb(0,0,0)]",
+    ];
     const target = createMutableStyle();
     const before = structuredClone(target);
 
-    expect(() => validateEffectsUtility(utility, theme())).toThrow(
-      EFFECTS_UNSUPPORTED_PROPERTY_CODE,
-    );
-    expect(() => applyEffectsUtility(target, utility, theme())).toThrow(
-      EFFECTS_UNSUPPORTED_PROPERTY_CODE,
-    );
-    expect(target).toEqual(before);
-    expect(effectsUtilityDiagnostic(utility)).toMatchObject({
-      code: EFFECTS_UNSUPPORTED_PROPERTY_CODE,
-      family: "inset-shadow",
-      utility,
-    });
-    for (const input of [{ utilities: utility }, { className: utility }]) {
-      expect(compileStyle(input)).toMatchObject({
-        ok: false,
-        error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+    for (const utility of utilities) {
+      expect(() => validateEffectsUtility(utility, theme()), utility).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      expect(() => applyEffectsUtility(target, utility, theme()), utility).toThrow(
+        EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+      );
+      expect(target).toEqual(before);
+      expect(effectsUtilityDiagnostic(utility)).toMatchObject({
+        code: EFFECTS_UNSUPPORTED_PROPERTY_CODE,
+        family: "inset-shadow",
+        utility,
       });
+      for (const input of [{ utilities: utility }, { className: utility }]) {
+        expect(compileStyle(input), utility).toMatchObject({
+          ok: false,
+          error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+        });
+      }
     }
+  });
+
+  it("validates malformed inset-shadow arbitrary values", () => {
+    for (const utility of ["inset-shadow-[", "inset-shadow-[]"]) {
+      expect(() => validateEffectsUtility(utility, theme()), utility).toThrow(
+        "SYTUI_BOUNDARY_MALFORMED_VALUE",
+      );
+    }
+    expect(compileStyle({ utilities: "inset-shadow-[]" })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
   });
 
   it("reports exactly the observed static mask utilities as unsupported", () => {
