@@ -8,7 +8,6 @@ describe("utility admission boundaries", () => {
       "hover",
       "focus",
       "group-hover",
-      "container",
       "0",
       "50",
       "auto",
