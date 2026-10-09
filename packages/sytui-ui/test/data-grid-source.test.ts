@@ -282,15 +282,17 @@ describe("DataGrid bounded sources", () => {
       },
     });
 
+    const mixedProps = {
+      id: "mixed-grid",
+      columns: [{ id: "value", label: "value" }],
+      rows: [row(0)],
+      source,
+      viewportColumns: 80,
+    };
+
     expect(() =>
       // @ts-expect-error A grid cannot combine eager rows with a lazy source.
-      DataGrid({
-        id: "mixed-grid",
-        columns: [{ id: "value", label: "value" }],
-        rows: [row(0)],
-        source,
-        viewportColumns: 80,
-      }),
+      DataGrid(mixedProps),
     ).toThrow("DataGrid rows cannot be combined with source or dataSource");
     expect(queries).toBe(0);
   });
@@ -305,15 +307,17 @@ describe("DataGrid bounded sources", () => {
       },
     });
 
+    const mixedProps = {
+      id: "mixed-grid-alias",
+      columns: [{ id: "value", label: "value" }],
+      rows: [row(0)],
+      dataSource: source,
+      viewportColumns: 80,
+    };
+
     expect(() =>
       // @ts-expect-error A grid cannot combine eager rows with the source alias.
-      DataGrid({
-        id: "mixed-grid-alias",
-        columns: [{ id: "value", label: "value" }],
-        rows: [row(0)],
-        dataSource: source,
-        viewportColumns: 80,
-      }),
+      DataGrid(mixedProps),
     ).toThrow("DataGrid rows cannot be combined with source or dataSource");
     expect(queries).toBe(0);
   });
@@ -336,15 +340,17 @@ describe("DataGrid bounded sources", () => {
       },
     });
 
+    const mixedProps = {
+      id: "mixed-sources",
+      columns: [{ id: "value", label: "value" }],
+      source,
+      dataSource,
+      viewportColumns: 80,
+    };
+
     expect(() =>
       // @ts-expect-error A grid cannot combine source and its dataSource alias.
-      DataGrid({
-        id: "mixed-sources",
-        columns: [{ id: "value", label: "value" }],
-        source,
-        dataSource,
-        viewportColumns: 80,
-      }),
+      DataGrid(mixedProps),
     ).toThrow("DataGrid source cannot be combined with dataSource");
     expect(sourceQueries).toBe(0);
     expect(aliasQueries).toBe(0);
