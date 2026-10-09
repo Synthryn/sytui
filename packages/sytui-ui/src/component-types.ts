@@ -20,19 +20,23 @@ import type {
 } from "@sytui/controllers";
 import type { UIThemeGlyphProps } from "./theme.ts";
 
-type ExactCatalogueProps<Shape extends object, Input extends Shape> =
-  Exclude<keyof Input, keyof Shape> extends never ? Input : never;
+type ExactCatalogueProps<Shape extends object, Input extends object> = Input &
+  NoInfer<
+    Shape & {
+      readonly [Key in Exclude<keyof Input, keyof Shape>]: never;
+    }
+  >;
 
 /**
  * Exact callable contract shared by public catalogue components.
  *
  * The generic input preserves literal inference for callers while the
- * conditional closes excess keys on both literals and variables. Implementing
- * components can still accept their normalized `Props` shape when assigned to
- * this contract; runtime extension records therefore remain an internal
- * normalization seam rather than leaking into the public declarations.
+ * independent guard closes excess keys on both literals and variables.
+ * Implementing components can still accept their normalized `Props` shape
+ * when assigned to this contract; runtime extension records therefore remain
+ * an internal normalization seam rather than leaking into the public declarations.
  */
-export type CatalogueComponent<Props extends object> = <Input extends Props>(
+export type CatalogueComponent<Props extends object> = <Input extends object>(
   props: ExactCatalogueProps<Props, Input>,
 ) => UIElement;
 

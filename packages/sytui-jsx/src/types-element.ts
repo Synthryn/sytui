@@ -239,6 +239,11 @@ export type UIElementType = UIElementKind | UIComponent<never>;
 
 export namespace JSX {
   export type Element = UIElement;
+  export type LibraryManagedAttributes<Component, Props> = Component extends (
+    ...args: never[]
+  ) => UIElement
+    ? { [Key in keyof Props]: Key extends "key" ? UIKey : Props[Key] }
+    : Props;
   export interface ElementChildrenAttribute {
     readonly children: UIChild;
   }

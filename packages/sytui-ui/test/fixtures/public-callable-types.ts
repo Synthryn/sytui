@@ -32,6 +32,7 @@ import {
   type DataGridColumnDefinition,
   type DataGridColumnState,
 } from "../../dist/index.js";
+import { jsx } from "@sytui/jsx";
 import type {
   VirtualizationMeasuredCommit,
   VirtualizationMeasuredTarget,
@@ -134,6 +135,12 @@ dataGridColumnIdForAction(
 
 // @ts-expect-error Exported component callables reject misspelled literal keys.
 Button({ label: "Open", commmandId: "open" });
+
+// @ts-expect-error JSX's reserved key is not a direct catalogue prop.
+Button({ label: "Open", key: "open" });
+
+// @ts-expect-error JSX factories still reject reserved keys inside component props.
+jsx(Button, { label: "Open", key: "open" });
 
 const typoButton = { label: "Open", commmandId: "open" };
 // @ts-expect-error Exported component callables reject misspelled variable keys.
