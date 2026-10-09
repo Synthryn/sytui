@@ -508,6 +508,7 @@ function runProbe(
         saveEvidence(
           {
             closedReceipt,
+            failureReceipt,
             openRawPrefix,
             openReceipt,
             openScreen,
