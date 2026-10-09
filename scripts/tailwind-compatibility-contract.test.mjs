@@ -48,6 +48,8 @@ const OXFMT_TAILWIND_HISTORICAL_PATHS = Object.freeze([
   "spec/tailwind-terminal-mapping-0.17.json",
   "spec/tailwind-terminal-mapping-0.18.json",
   "spec/tailwind-terminal-mapping-0.19.json",
+  "spec/tailwind-terminal-mapping-0.20.json",
+  "spec/tailwind-terminal-mapping-0.21.json",
   "spec/tailwind-compatibility-contract-0.22.json",
   "spec/tailwind-terminal-mapping-0.22.json",
 ]);
@@ -218,6 +220,8 @@ void test("excludes only exact immutable Tailwind artifacts from oxfmt", () => {
         path.endsWith("-0.17.json") ||
         path.endsWith("-0.18.json") ||
         path.endsWith("-0.19.json") ||
+        path.endsWith("-0.20.json") ||
+        path.endsWith("-0.21.json") ||
         path.endsWith("-0.22.json"),
     ),
     OXFMT_TAILWIND_HISTORICAL_PATHS,

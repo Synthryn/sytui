@@ -54,6 +54,8 @@
     "spec/tailwind-terminal-mapping-0.17.json",
     "spec/tailwind-terminal-mapping-0.18.json",
     "spec/tailwind-terminal-mapping-0.19.json",
+    "spec/tailwind-terminal-mapping-0.20.json",
+    "spec/tailwind-terminal-mapping-0.21.json",
     "spec/tailwind-terminal-mapping.json",
     "spec/tailwind-compatibility-contract-0.22.json",
     "spec/tailwind-terminal-mapping-0.22.json"
