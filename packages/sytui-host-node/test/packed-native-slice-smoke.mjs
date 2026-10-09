@@ -17,7 +17,7 @@ const npmInvocation = resolveNpmInvocation({
       : process.execPath,
 });
 const packageRoot = resolve(dirname(fileURLToPath(import.meta.url)), "..");
-const packageNames = ["@sytui/spec", "@sytui/core", "@sytui/host-node"];
+const packageNames = ["@sytui/spec", "@sytui/core", "@sytui/jsx", "@sytui/host-node"];
 
 function runtimeCommand() {
   const requested = process.argv[2] ?? "node";
