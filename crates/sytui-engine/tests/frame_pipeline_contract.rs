@@ -11,7 +11,7 @@ use sytui_engine::{
     MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH, PaintNode, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness, RasterPromotionProfile,
     ScreenBuffer, ScreenPoint, ScreenSelection, StyleCacheContext, StyleCacheNodeIdentity,
-    StyleLocalVariantContext, default_unicode_profile,
+    StyleLocalVariantContext, TextRunError, UnicodeProfile, default_unicode_profile,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -339,6 +339,52 @@ fn repeated_commit_without_new_revision_is_a_noop() {
     let stats = engine.render_cache_stats();
     assert_eq!(stats.misses, 1);
     assert_eq!(stats.hits, 1);
+}
+
+#[test]
+fn commit_frame_rejects_noncanonical_profile_on_cold_cache() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch");
+    let canonical = default_unicode_profile();
+    let altered = UnicodeProfile { tab_size: canonical.tab_size + 1, ..canonical };
+
+    let result =
+        engine.commit_frame_with_options(FramePipelineOptions::new(8).with_profile(altered));
+
+    assert!(matches!(result, Err(FramePipelineError::Text(TextRunError::InvalidProfile))));
+    let stats = engine.render_cache_stats();
+    assert_eq!(stats.misses, 0);
+    assert_eq!(stats.hits, 0);
+}
+
+#[test]
+fn commit_frame_rejects_noncanonical_profile_on_warm_cache() {
+    let mut engine = Engine::new();
+    engine.apply_batch(&first_frame("ready")).expect("batch");
+    engine.commit_frame(8).expect("canonical default frame");
+    let canonical = default_unicode_profile();
+    let altered = UnicodeProfile { tab_size: canonical.tab_size + 1, ..canonical };
+
+    let result =
+        engine.commit_frame_with_options(FramePipelineOptions::new(8).with_profile(altered));
+
+    assert!(matches!(result, Err(FramePipelineError::Text(TextRunError::InvalidProfile))));
+    let stats = engine.render_cache_stats();
+    assert_eq!(stats.misses, 1);
+    assert_eq!(stats.hits, 0);
+
+    assert!(engine.commit_frame(8).expect("valid cache hit").is_noop());
+    let cjk = sytui_engine::CJK_WIDE_UNICODE_PROFILE;
+    let _frame = engine
+        .commit_frame_with_options(FramePipelineOptions::new(8).with_profile(cjk))
+        .expect("canonical CJK frame");
+    let repeated = engine
+        .commit_frame_with_options(FramePipelineOptions::new(8).with_profile(cjk))
+        .expect("repeated canonical CJK frame");
+    assert!(repeated.is_noop());
+    let stats = engine.render_cache_stats();
+    assert_eq!(stats.misses, 2);
+    assert_eq!(stats.hits, 2);
 }
 
 #[test]
@@ -1559,6 +1605,15 @@ fn fixed_height_padded_border_clips_text_and_matches_retained_paint() {
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("projection")
         .expect("geometry");
+
+    let canonical = default_unicode_profile();
+    let altered = UnicodeProfile { tab_size: canonical.tab_size + 1, ..canonical };
+    let result = engine.commit_frame_with_pixel_geometry(
+        FramePipelineOptions::new(6).with_profile(altered),
+        geometry.clone(),
+    );
+    assert!(matches!(result, Err(FramePipelineError::Text(TextRunError::InvalidProfile))));
+    assert_eq!(engine.render_cache_stats().hits, 0);
 
     let frame = engine
         .commit_frame_with_pixel_geometry(FramePipelineOptions::new(6), geometry)

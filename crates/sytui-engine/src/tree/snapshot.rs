@@ -280,6 +280,8 @@ impl Engine {
             graphics,
             false,
         )?;
+        crate::unicode::validate_unicode_profile(options.profile)
+            .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
@@ -377,6 +379,8 @@ impl Engine {
                 "graphics frame geometry is stale: {error}"
             )))
         })?;
+        crate::unicode::validate_unicode_profile(options.profile)
+            .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
         let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
