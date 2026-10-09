@@ -778,6 +778,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
+        "const originalClock = process.hrtime.bigint;",
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         'import { chmodSync, existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
@@ -790,10 +792,15 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "writeFileSync(join(orphan, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
         "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "let result;",
+        "try {",
         "initializePrivateRuntime();",
         "const temporary = readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-'));",
-        "const result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), links: statSync(victim).nlink, temporary };",
+        "result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), links: statSync(victim).nlink, temporary };",
+        "} finally {",
+        "process.hrtime.bigint = originalClock;",
         "rmSync(root, { recursive: true, force: true });",
+        "}",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
@@ -807,6 +814,67 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
             cursor: "cursor-victim-data",
             links: 2,
             temporary: false,
+          }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform === "win32")(
+    "defers a same-uid hardlinked scavenger cursor victim at the source receipt cutoff",
+    async () => {
+      const runtimeRoot = createTestOwnedRoot("sytui-cursor-hardlink-cutoff-");
+      const probeEnvironment: NodeJS.ProcessEnv = {
+        ...process.env,
+        NODE_ENV: "test",
+        SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+        TMPDIR: runtimeRoot,
+      };
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { chmodSync, existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"; import { createRequire, syncBuiltinESMExports } from "node:module"; import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)}; const victim = join(root, 'cursor-victim'); const cursor = join(root, '.sytui-scavenge-cursor');`,
+        "writeFileSync(victim, 'cursor-victim-data'); chmodSync(victim, 0o600); linkSync(victim, cursor);",
+        "const orphan = mkdtempSync(join(root, 'sytui-node-worker-2000000000-')); const owner = join(orphan, '.sytui-owner');",
+        "writeFileSync(owner, 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n'); chmodSync(owner, 0o600);",
+        "const victimBefore = statSync(victim); const cursorBefore = statSync(cursor);",
+        "const require = createRequire(import.meta.url); const fs = require('node:fs');",
+        "const originalOpenSync = fs.openSync; const originalFsyncSync = fs.fsyncSync; const originalClock = process.hrtime.bigint;",
+        "const sourceReceiptDescriptors = new Set(); let injectionCount = 0; let monotonicTime = 1n;",
+        "let result;",
+        "try {",
+        "  process.hrtime.bigint = () => monotonicTime;",
+        "  fs.openSync = function (filePath, ...args) { const descriptor = originalOpenSync.call(fs, filePath, ...args); if (typeof filePath === 'string' && filePath.includes('.sytui-source-receipt-init-')) sourceReceiptDescriptors.add(descriptor); return descriptor; };",
+        "  fs.fsyncSync = function (descriptor) { const synced = originalFsyncSync.call(fs, descriptor); if (sourceReceiptDescriptors.delete(descriptor) && injectionCount === 0) { injectionCount += 1; monotonicTime += 25_000_000n; } return synced; };",
+        "  syncBuiltinESMExports();",
+        `  const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "  initializePrivateRuntime();",
+        "  const victimAfter = statSync(victim); const cursorAfter = statSync(cursor);",
+        "  result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimInodeUnchanged: victimAfter.ino === victimBefore.ino, cursorInodeUnchanged: cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, cursorLinks: cursorAfter.nlink, temporary: readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-')), injectionCount };",
+        "} finally {",
+        "  process.hrtime.bigint = originalClock; fs.openSync = originalOpenSync; fs.fsyncSync = originalFsyncSync; syncBuiltinESMExports(); rmSync(root, { recursive: true, force: true });",
+        "}",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runConcurrentWorkerProbe(source, probeEnvironment);
+        expect(result.status, describeChildResult(result)).toBe(0);
+        expect(result.stderr, describeChildResult(result)).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            orphan: true,
+            victim: "cursor-victim-data",
+            cursor: "cursor-victim-data",
+            victimInodeUnchanged: true,
+            cursorInodeUnchanged: true,
+            links: 2,
+            cursorLinks: 2,
+            temporary: false,
+            injectionCount: 1,
           }),
         );
       } finally {
