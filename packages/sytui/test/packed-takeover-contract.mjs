@@ -1,6 +1,6 @@
 export const PACKED_TAKEOVER_CONTRACT = String.raw`
 import { createHash } from "node:crypto";
-import { serializeCanonicalJson, sha256Text } from "@sytui/spec";
+import { SYTUI_CORE_REVISION, serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
 const takeoverFacade = await import(packageNames[0]);
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
@@ -100,7 +100,7 @@ const extensionArtifact = {
   artifactDigest: extensionArtifactDigest,
   semanticHash: "b".repeat(64),
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   platform: process.platform === "win32" ? "windows" : process.platform,
   provenanceDigest: "c".repeat(64),
   publisher: { name: "Packed", source: "https://example.test" },
@@ -112,7 +112,7 @@ const extensionManifest = {
   artifactVersion: "1.0.0",
   artifactDigest: extensionArtifactDigest,
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   semanticHash: "b".repeat(64),
   extensionApi: ">=0.4 <0.5",
   contributionId: "packed.surface",
