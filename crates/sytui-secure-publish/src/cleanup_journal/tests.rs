@@ -54,6 +54,64 @@ fn v1_payload_checksum(payload: &V1JournalPayload) -> String {
     format!("{:x}", Sha256::digest(serde_json::to_vec(payload).expect("serialize v1 payload")))
 }
 
+fn test_root_identity(root: &Path) -> RootIdentity {
+    let metadata = fs::metadata(root).expect("read test root identity");
+    RootIdentity { device: metadata.dev(), inode: metadata.ino(), uid: geteuid().as_raw() }
+}
+
+fn write_journal_slot(root: &Path, payload: JournalPayload) {
+    let slot = usize::try_from(payload.generation % JOURNAL_SLOT_COUNT as u64)
+        .expect("convert journal slot");
+    let envelope = JournalEnvelope {
+        checksum: payload_checksum(&payload).expect("checksum journal payload"),
+        preservation_checksum: preservation_checksum(&payload).expect("preservation checksum"),
+        payload,
+    };
+    let mut bytes = serde_json::to_vec(&envelope).expect("serialize journal envelope");
+    bytes.push(b'\n');
+    let path = root.join(journal_slot_name(slot));
+    fs::write(&path, bytes).expect("write journal slot");
+    fs::set_permissions(path, fs::Permissions::from_mode(0o600)).expect("secure journal slot");
+}
+
+fn read_journal_slot(root: &Path, slot: usize) -> JournalPayload {
+    serde_json::from_slice::<JournalEnvelope>(
+        &fs::read(root.join(journal_slot_name(slot))).expect("read journal slot"),
+    )
+    .expect("parse journal slot")
+    .payload
+}
+
+fn mark_legacy_lock(root: &Path) {
+    let path = root.join(LOCK_FILE);
+    fs::write(&path, lock_header(test_root_identity(root))).expect("write legacy v1 lock header");
+    fs::set_permissions(&path, fs::Permissions::from_mode(0o600)).expect("secure legacy lock");
+    let metadata = fs::symlink_metadata(path).expect("read legacy lock metadata");
+    assert!(metadata.is_file());
+    assert_eq!(metadata.uid(), geteuid().as_raw());
+    assert_eq!(metadata.mode() & 0o777, 0o600);
+    assert_eq!(metadata.nlink(), 1);
+}
+
+fn lock_state_byte_at(path: &Path) -> u8 {
+    let bytes = fs::read(path).expect("read lock marker");
+    bytes[LOCK_V2_HEADER.len() + b"\nstate=".len()]
+}
+
+fn lock_state_byte(root: &Path) -> u8 {
+    lock_state_byte_at(&root.join(LOCK_FILE))
+}
+
+fn leave_pending_initial_pair(root: &Path) {
+    fail_next_journal_io_at(JournalIoFailurePoint::ReadyWrite);
+    assert_eq!(
+        begin_cleanup_journal(root).err(),
+        Some(CleanupJournalOutcome::Unknown),
+        "stop after durable initial slots but before ready marker"
+    );
+    assert_eq!(lock_state_byte(root), LOCK_V2_PENDING);
+}
+
 struct Case {
     _guard: MutexGuard<'static, ()>,
     root: PathBuf,
@@ -1043,6 +1101,7 @@ fn rejects_any_existing_corrupt_generation() {
     transaction.publish().expect("publish second generation");
     let newest = transaction.journal.generation;
     drop(transaction);
+    mark_legacy_lock(&case.root);
     fs::write(case.root.join(journal_slot_name((newest % 2) as usize)), b"corrupt\n")
         .expect("corrupt newest slot");
     assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
@@ -1057,6 +1116,376 @@ fn accepts_a_new_dual_slot_bootstrap_on_reopen() {
     drop(transaction);
     let reopened = begin_cleanup_journal(&case.root).expect("reopen dual-slot bootstrap");
     assert_eq!(reopened.journal.generation, 1);
+}
+
+#[test]
+fn resumes_pending_lock_published_before_first_flock_on_same_inode() {
+    let case = Case::new("pending-before-flock");
+    fail_next_journal_io_at(JournalIoFailurePoint::LockPublished);
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    assert!(!case.root.join(journal_slot_name(0)).exists());
+    assert!(!case.root.join(journal_slot_name(1)).exists());
+    assert_eq!(lock_state_byte(&case.root), LOCK_V2_PENDING);
+    let inode = fs::metadata(case.root.join(LOCK_FILE)).expect("lock metadata").ino();
+
+    let transaction = begin_cleanup_journal(&case.root).expect("resume pending lock");
+    assert_eq!(transaction.journal.generation, 1);
+    assert_eq!(lock_state_byte(&case.root), LOCK_V2_READY);
+    assert_eq!(
+        fs::metadata(case.root.join(LOCK_FILE)).expect("resumed lock metadata").ino(),
+        inode
+    );
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Busy));
+}
+
+#[test]
+fn resumes_pending_generation_zero_without_rewriting_it() {
+    let case = Case::new("pending-generation-zero");
+    fail_next_journal_io_at(JournalIoFailurePoint::BootstrapGenerationZero);
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    assert_eq!(lock_state_byte(&case.root), LOCK_V2_PENDING);
+    assert_eq!(read_journal_slot(&case.root, 0).generation, 0);
+    assert!(!case.root.join(journal_slot_name(1)).exists());
+    let slot_zero = fs::read(case.root.join(journal_slot_name(0))).expect("save generation zero");
+
+    let transaction = begin_cleanup_journal(&case.root).expect("resume generation zero");
+    assert_eq!(transaction.journal.generation, 1);
+    assert_eq!(lock_state_byte(&case.root), LOCK_V2_READY);
+    assert_eq!(
+        fs::read(case.root.join(journal_slot_name(0))).expect("read generation zero"),
+        slot_zero
+    );
+}
+
+#[test]
+fn pending_ready_write_and_sync_failures_never_admit_unready_state() {
+    let write_case = Case::new("ready-write-failure");
+    leave_pending_initial_pair(&write_case.root);
+    let pending_marker = fs::read(write_case.root.join(LOCK_FILE)).expect("save pending marker");
+    let slots = [
+        fs::read(write_case.root.join(journal_slot_name(0))).expect("save slot zero"),
+        fs::read(write_case.root.join(journal_slot_name(1))).expect("save slot one"),
+    ];
+    let transaction = begin_cleanup_journal(&write_case.root).expect("retry ready write");
+    assert_eq!(transaction.journal.generation, 1);
+    assert_eq!(lock_state_byte(&write_case.root), LOCK_V2_READY);
+    assert_eq!(
+        fs::read(write_case.root.join(journal_slot_name(0))).expect("read slot zero"),
+        slots[0]
+    );
+    assert_eq!(
+        fs::read(write_case.root.join(journal_slot_name(1))).expect("read slot one"),
+        slots[1]
+    );
+    assert_ne!(
+        fs::read(write_case.root.join(LOCK_FILE)).expect("read ready marker"),
+        pending_marker
+    );
+    drop(transaction);
+    drop(write_case);
+
+    let sync_case = Case::new("ready-sync-failure");
+    fail_next_journal_io_at(JournalIoFailurePoint::ReadyFileSync);
+    assert_eq!(begin_cleanup_journal(&sync_case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    assert_eq!(lock_state_byte(&sync_case.root), LOCK_V2_READY);
+    fail_next_journal_io_at(JournalIoFailurePoint::ReadyReopenSync);
+    assert_eq!(begin_cleanup_journal(&sync_case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    assert_eq!(lock_state_byte(&sync_case.root), LOCK_V2_READY);
+    let reopened = begin_cleanup_journal(&sync_case.root).expect("durably reopen ready marker");
+    assert_eq!(reopened.journal.generation, 1);
+}
+
+#[test]
+fn lock_publication_file_and_directory_sync_failures_do_not_admit() {
+    let file_sync_case = Case::new("lock-file-sync-failure");
+    fail_next_journal_io_at(JournalIoFailurePoint::LockPublishFileSync);
+    assert_eq!(
+        begin_cleanup_journal(&file_sync_case.root).err(),
+        Some(CleanupJournalOutcome::Unknown)
+    );
+    assert!(!file_sync_case.root.join(LOCK_FILE).exists());
+    assert!(!file_sync_case.root.join(journal_slot_name(0)).exists());
+    drop(file_sync_case);
+
+    let directory_sync_case = Case::new("lock-directory-sync-failure");
+    fail_next_journal_io_at(JournalIoFailurePoint::LockPublishRootSync);
+    assert_eq!(
+        begin_cleanup_journal(&directory_sync_case.root).err(),
+        Some(CleanupJournalOutcome::Unknown)
+    );
+    assert_eq!(lock_state_byte(&directory_sync_case.root), LOCK_V2_PENDING);
+    assert!(!directory_sync_case.root.join(journal_slot_name(0)).exists());
+    let resumed = begin_cleanup_journal(&directory_sync_case.root)
+        .expect("resume after directory sync failure");
+    assert_eq!(resumed.journal.generation, 1);
+}
+
+#[test]
+fn pending_capacity_returns_cap_without_mutation() {
+    let case = Case::new("pending-capacity");
+    leave_pending_initial_pair(&case.root);
+    let mut over_capacity = read_journal_slot(&case.root, 1);
+    over_capacity.reserved = vec![CleanupStageKind::Remove; MAX_STAGE_TRANSACTIONS + 1];
+    write_journal_slot(&case.root, over_capacity);
+    let marker = fs::read(case.root.join(LOCK_FILE)).expect("save pending marker");
+    let slots = [
+        fs::read(case.root.join(journal_slot_name(0))).expect("save slot zero"),
+        fs::read(case.root.join(journal_slot_name(1))).expect("save slot one"),
+    ];
+
+    assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Cap));
+    assert_eq!(fs::read(case.root.join(LOCK_FILE)).expect("read pending marker"), marker);
+    assert_eq!(fs::read(case.root.join(journal_slot_name(0))).expect("read slot zero"), slots[0]);
+    assert_eq!(fs::read(case.root.join(journal_slot_name(1))).expect("read slot one"), slots[1]);
+}
+
+#[test]
+fn pending_bootstrap_rejects_noninitial_or_foreign_history_without_mutation() {
+    for scenario in ["newer", "nonempty", "slot-one-only", "gapped", "root-mismatch", "corrupt"] {
+        let case = Case::new(&format!("pending-invalid-{scenario}"));
+        leave_pending_initial_pair(&case.root);
+        match scenario {
+            "newer" => {
+                let mut payload = read_journal_slot(&case.root, 1);
+                payload.version = JOURNAL_VERSION + 1;
+                write_journal_slot(&case.root, payload);
+            }
+            "nonempty" => {
+                let mut payload = read_journal_slot(&case.root, 1);
+                payload.reserved.push(CleanupStageKind::Remove);
+                write_journal_slot(&case.root, payload);
+            }
+            "slot-one-only" => {
+                fs::remove_file(case.root.join(journal_slot_name(0))).expect("remove slot zero");
+            }
+            "gapped" => {
+                let mut payload = read_journal_slot(&case.root, 0);
+                payload.generation = 2;
+                write_journal_slot(&case.root, payload);
+            }
+            "root-mismatch" => {
+                let mut payload = read_journal_slot(&case.root, 0);
+                payload.root.inode = payload.root.inode.checked_add(1).expect("increment inode");
+                write_journal_slot(&case.root, payload);
+            }
+            "corrupt" => fs::write(case.root.join(journal_slot_name(0)), b"corrupt\n")
+                .expect("corrupt pending slot"),
+            _ => unreachable!(),
+        }
+        let marker = fs::read(case.root.join(LOCK_FILE)).expect("save pending marker");
+        let zero_path = case.root.join(journal_slot_name(0));
+        let one_path = case.root.join(journal_slot_name(1));
+        let zero = zero_path.exists().then(|| fs::read(&zero_path).expect("save slot zero"));
+        let one = one_path.exists().then(|| fs::read(&one_path).expect("save slot one"));
+
+        assert_eq!(
+            begin_cleanup_journal(&case.root).err(),
+            Some(CleanupJournalOutcome::Unknown),
+            "pending history {scenario}"
+        );
+        assert_eq!(fs::read(case.root.join(LOCK_FILE)).expect("read pending marker"), marker);
+        assert_eq!(zero_path.exists(), zero.is_some());
+        assert_eq!(one_path.exists(), one.is_some());
+        if let Some(zero) = zero {
+            assert_eq!(fs::read(zero_path).expect("read slot zero"), zero);
+        }
+        if let Some(one) = one {
+            assert_eq!(fs::read(one_path).expect("read slot one"), one);
+        }
+    }
+}
+
+#[test]
+fn preflock_pending_observation_does_not_override_fresh_ready_state() {
+    let case = Case::new("fresh-ready-after-flock");
+    let root = case.root.clone();
+    journal_io_hook_at(JournalIoFailurePoint::BeforeFlock, move || {
+        let (mut child, mut output) = spawn_helper("try", &root);
+        read_marker(&mut output, "OUTCOME:acquired");
+        assert!(child.wait().expect("wait competing bootstrap").success());
+    });
+
+    let transaction = begin_cleanup_journal(&case.root).expect("open using fresh ready state");
+    assert_eq!(transaction.journal.generation, 1);
+    assert_eq!(lock_state_byte(&case.root), LOCK_V2_READY);
+}
+
+#[test]
+fn ready_transition_revalidates_root_authority_at_write_and_sync() {
+    for point in [JournalIoFailurePoint::ReadyWrite, JournalIoFailurePoint::ReadyFileSync] {
+        let case = Case::new(&format!("ready-authority-{point:?}"));
+        let root = case.root.join("active");
+        fs::create_dir(&root).expect("create active root");
+        fs::set_permissions(&root, fs::Permissions::from_mode(0o700)).expect("secure active root");
+        leave_pending_initial_pair(&root);
+        let moved = case.root.join("moved");
+        let foreign = case.root.join("foreign");
+        fs::create_dir(&foreign).expect("create foreign root");
+        fs::set_permissions(&foreign, fs::Permissions::from_mode(0o700))
+            .expect("secure foreign root");
+        let foreign_lock = foreign.join(LOCK_FILE);
+        fs::write(&foreign_lock, b"foreign lock").expect("write foreign lock");
+        let hook_root = root.clone();
+        let hook_moved = moved.clone();
+        let hook_foreign = foreign.clone();
+        journal_io_hook_at(point, move || {
+            fs::rename(&hook_root, &hook_moved).expect("move retained root");
+            symlink(&hook_foreign, &hook_root).expect("rebind root path");
+        });
+
+        assert_eq!(begin_cleanup_journal(&root).err(), Some(CleanupJournalOutcome::Unknown));
+        assert_eq!(fs::read(&foreign_lock).expect("read foreign lock"), b"foreign lock");
+        assert_eq!(
+            lock_state_byte(&moved),
+            if point == JournalIoFailurePoint::ReadyWrite {
+                LOCK_V2_PENDING
+            } else {
+                LOCK_V2_READY
+            }
+        );
+    }
+}
+
+#[test]
+fn ready_transition_revalidates_lock_pathname_at_write_and_sync() {
+    for point in [JournalIoFailurePoint::ReadyWrite, JournalIoFailurePoint::ReadyFileSync] {
+        let case = Case::new(&format!("ready-lock-path-{point:?}"));
+        leave_pending_initial_pair(&case.root);
+        let lock_path = case.root.join(LOCK_FILE);
+        let retained_path = case.root.join("retained-lock-inode");
+        let lock_inode = fs::metadata(&lock_path).expect("lock metadata").ino();
+        let replacement = b"replacement lock";
+        let hook_lock = lock_path.clone();
+        let hook_retained = retained_path.clone();
+        journal_io_hook_at(point, move || {
+            fs::rename(&hook_lock, &hook_retained).expect("retain original lock inode");
+            fs::write(&hook_lock, replacement).expect("replace lock pathname");
+            fs::set_permissions(&hook_lock, fs::Permissions::from_mode(0o600))
+                .expect("secure replacement lock");
+        });
+
+        assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+        assert_eq!(fs::metadata(&retained_path).expect("retained lock metadata").ino(), lock_inode);
+        assert_ne!(fs::metadata(&lock_path).expect("replacement metadata").ino(), lock_inode);
+        assert_eq!(fs::read(&lock_path).expect("read replacement lock"), replacement);
+        assert_eq!(
+            lock_state_byte_at(&retained_path),
+            if point == JournalIoFailurePoint::ReadyWrite {
+                LOCK_V2_PENDING
+            } else {
+                LOCK_V2_READY
+            }
+        );
+    }
+}
+
+#[test]
+fn invalid_new_lock_markers_fail_closed_without_rewrite() {
+    for scenario in ["invalid-state", "truncated", "trailing"] {
+        let case = Case::new(&format!("invalid-lock-marker-{scenario}"));
+        let transaction = begin_cleanup_journal(&case.root).expect("bootstrap journal");
+        drop(transaction);
+        let lock_path = case.root.join(LOCK_FILE);
+        let mut bytes = fs::read(&lock_path).expect("read ready marker");
+        match scenario {
+            "invalid-state" => bytes[LOCK_V2_HEADER.len() + b"\nstate=".len()] = b'X',
+            "truncated" => {
+                bytes.pop();
+            }
+            "trailing" => bytes.push(b'X'),
+            _ => unreachable!(),
+        }
+        fs::write(&lock_path, &bytes).expect("write invalid marker");
+
+        assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+        assert_eq!(fs::read(lock_path).expect("read preserved invalid marker"), bytes);
+    }
+}
+
+#[test]
+fn legacy_v1_lock_keeps_intact_dual_slot_history_and_rejects_empty_history() {
+    let valid_case = Case::new("legacy-valid");
+    let transaction = begin_cleanup_journal(&valid_case.root).expect("bootstrap journal");
+    drop(transaction);
+    let slots = [
+        fs::read(valid_case.root.join(journal_slot_name(0))).expect("save slot zero"),
+        fs::read(valid_case.root.join(journal_slot_name(1))).expect("save slot one"),
+    ];
+    mark_legacy_lock(&valid_case.root);
+    let legacy = fs::read(valid_case.root.join(LOCK_FILE)).expect("save legacy header");
+    let reopened = begin_cleanup_journal(&valid_case.root).expect("reopen legacy dual slots");
+    assert_eq!(reopened.journal.generation, 1);
+    assert_eq!(fs::read(valid_case.root.join(LOCK_FILE)).expect("read legacy lock"), legacy);
+    assert_eq!(
+        fs::read(valid_case.root.join(journal_slot_name(0))).expect("read slot zero"),
+        slots[0]
+    );
+    assert_eq!(
+        fs::read(valid_case.root.join(journal_slot_name(1))).expect("read slot one"),
+        slots[1]
+    );
+    drop(reopened);
+    drop(valid_case);
+
+    let empty_case = Case::new("legacy-empty");
+    mark_legacy_lock(&empty_case.root);
+    let legacy = fs::read(empty_case.root.join(LOCK_FILE)).expect("save empty legacy header");
+    assert_eq!(begin_cleanup_journal(&empty_case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    assert_eq!(fs::read(empty_case.root.join(LOCK_FILE)).expect("read legacy header"), legacy);
+}
+
+#[test]
+fn missing_lock_never_promotes_existing_ready_or_legacy_slots_to_pending() {
+    for legacy in [false, true] {
+        let case = Case::new(if legacy { "missing-legacy-lock" } else { "missing-ready-lock" });
+        let transaction = begin_cleanup_journal(&case.root).expect("bootstrap journal");
+        drop(transaction);
+        if legacy {
+            mark_legacy_lock(&case.root);
+        }
+        let slots = [
+            fs::read(case.root.join(journal_slot_name(0))).expect("save slot zero"),
+            fs::read(case.root.join(journal_slot_name(1))).expect("save slot one"),
+        ];
+        fs::remove_file(case.root.join(LOCK_FILE)).expect("remove lock fixture");
+
+        assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
+        assert!(!case.root.join(LOCK_FILE).exists());
+        assert_eq!(
+            fs::read(case.root.join(journal_slot_name(0))).expect("read slot zero"),
+            slots[0]
+        );
+        assert_eq!(
+            fs::read(case.root.join(journal_slot_name(1))).expect("read slot one"),
+            slots[1]
+        );
+    }
+}
+
+#[test]
+fn rejects_legacy_nonconsecutive_and_root_mismatched_histories() {
+    let gap_case = Case::new("legacy-gap");
+    let mut transaction = begin_cleanup_journal(&gap_case.root).expect("bootstrap journal");
+    transaction.publish().expect("publish generation two");
+    let mut gap = read_journal_slot(&gap_case.root, 0);
+    gap.generation = 4;
+    write_journal_slot(&gap_case.root, gap);
+    drop(transaction);
+    mark_legacy_lock(&gap_case.root);
+    assert_eq!(begin_cleanup_journal(&gap_case.root).err(), Some(CleanupJournalOutcome::Unknown));
+    drop(gap_case);
+
+    let mismatch_case = Case::new("legacy-root-mismatch");
+    let transaction = begin_cleanup_journal(&mismatch_case.root).expect("bootstrap journal");
+    let mut mismatch = read_journal_slot(&mismatch_case.root, 0);
+    mismatch.root.inode = mismatch.root.inode.checked_add(1).expect("increment inode");
+    write_journal_slot(&mismatch_case.root, mismatch);
+    drop(transaction);
+    mark_legacy_lock(&mismatch_case.root);
+    assert_eq!(
+        begin_cleanup_journal(&mismatch_case.root).err(),
+        Some(CleanupJournalOutcome::Unknown)
+    );
 }
 
 #[test]
@@ -1078,6 +1507,7 @@ fn rejects_a_legacy_sole_generation_one_slot() {
     let case = Case::new("legacy-sole-generation-one");
     let transaction = begin_cleanup_journal(&case.root).expect("bootstrap transaction");
     drop(transaction);
+    mark_legacy_lock(&case.root);
     fs::remove_file(case.root.join(journal_slot_name(0))).expect("remove bootstrap slot");
     assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
 }
@@ -1099,6 +1529,7 @@ fn rejects_newer_schema_and_root_mismatch() {
     fs::set_permissions(&newer_path, fs::Permissions::from_mode(0o600))
         .expect("set newer journal mode");
     drop(transaction);
+    mark_legacy_lock(&case.root);
     assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
 }
 

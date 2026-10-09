@@ -21,8 +21,8 @@ use super::encoding::{journal_slot_name, lock_header, payload_checksum, preserva
 use super::model::{
     BeginError, CleanupJournalOutcome, CleanupJournalResult, CleanupJournalTransaction,
     JOURNAL_MAX_BYTES, JOURNAL_SCHEMA, JOURNAL_SLOT_COUNT, JOURNAL_TEMP_PREFIX, JOURNAL_VERSION,
-    JournalEnvelope, JournalPayload, LOCK_FILE, LOCK_TEMP_PREFIX, PROCESS_MUTEX, ROOT_PREFIX,
-    RootIdentity, SlotProblem, TEMP_SEQUENCE,
+    JournalEnvelope, JournalPayload, LOCK_FILE, LOCK_TEMP_PREFIX, LOCK_V2_HEADER, LOCK_V2_PENDING,
+    LOCK_V2_READY, PROCESS_MUTEX, ROOT_PREFIX, RootIdentity, SlotProblem, TEMP_SEQUENCE,
 };
 use super::validation::{
     absolute_normal_path, metadata_matches_root, root_identity, valid_lock_stat, validate_journal,
@@ -37,10 +37,34 @@ pub(super) enum JournalIoFailurePoint {
     FileSync,
     Rename,
     PublishRootSync,
+    LockPublishFileSync,
+    LockPublishRootSync,
+    LockPublished,
+    BootstrapGenerationZero,
+    ReadyWrite,
+    ReadyFileSync,
+    ReadyReopenSync,
+    BeforeFlock,
     BeginRootSync,
     CleanupScan,
     TemporaryCleanupAfterCheck,
 }
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum LockState {
+    Legacy,
+    Pending,
+    Ready,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum PendingBootstrap {
+    Seed,
+    GenerationZero,
+    InitialPair,
+}
+
+const LOCK_V2_STATE_OFFSET: usize = LOCK_V2_HEADER.len() + b"\nstate=".len();
 
 #[cfg(test)]
 type JournalIoHook = (JournalIoFailurePoint, Box<dyn FnOnce()>);
@@ -117,7 +141,59 @@ impl CleanupJournalTransaction {
         }
         self.validate_authority()?;
         self.publish_current()?;
+        #[cfg(test)]
+        if fail_journal_io_at(JournalIoFailurePoint::BootstrapGenerationZero) {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
         self.publish()
+    }
+
+    fn finish_pending_bootstrap(
+        &mut self,
+        step: PendingBootstrap,
+    ) -> Result<(), CleanupJournalOutcome> {
+        match step {
+            PendingBootstrap::Seed => self.publish_bootstrap()?,
+            PendingBootstrap::GenerationZero => self.publish()?,
+            PendingBootstrap::InitialPair => {}
+        }
+        self.publish_bootstrap_ready()
+    }
+
+    fn publish_bootstrap_ready(&self) -> Result<(), CleanupJournalOutcome> {
+        self.validate_authority()?;
+        #[cfg(test)]
+        run_journal_io_hook(JournalIoFailurePoint::ReadyWrite);
+        self.validate_authority()?;
+        #[cfg(test)]
+        if fail_journal_io_at(JournalIoFailurePoint::ReadyWrite) {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+        if read_lock_state(&self.lock_fd, self.root_identity)? != LockState::Pending {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+
+        let mut file = file_from_owned(
+            duplicate_read_descriptor(&self.lock_fd).map_err(|_| CleanupJournalOutcome::Unknown)?,
+        );
+        file.seek(SeekFrom::Start(LOCK_V2_STATE_OFFSET as u64))
+            .map_err(|_| CleanupJournalOutcome::Unknown)?;
+        file.write_all(&[LOCK_V2_READY]).map_err(|_| CleanupJournalOutcome::Unknown)?;
+        drop(file);
+
+        #[cfg(test)]
+        run_journal_io_hook(JournalIoFailurePoint::ReadyFileSync);
+        self.validate_authority()?;
+        #[cfg(test)]
+        if fail_journal_io_at(JournalIoFailurePoint::ReadyFileSync) {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+        fsync(&self.lock_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
+        self.validate_authority()?;
+        if read_lock_state(&self.lock_fd, self.root_identity)? != LockState::Ready {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+        Ok(())
     }
 
     pub(super) fn publish_current(&self) -> Result<(), CleanupJournalOutcome> {
@@ -187,25 +263,7 @@ impl CleanupJournalTransaction {
     }
 
     pub(super) fn validate_authority(&self) -> Result<(), CleanupJournalOutcome> {
-        let root = fstat(&self.root_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
-        if root_identity(&root).ok_or(CleanupJournalOutcome::Unknown)? != self.root_identity {
-            return Err(CleanupJournalOutcome::Unknown);
-        }
-        let path =
-            fs::symlink_metadata(&self.root_path).map_err(|_| CleanupJournalOutcome::Unknown)?;
-        if !metadata_matches_root(&path, self.root_identity) {
-            return Err(CleanupJournalOutcome::Unknown);
-        }
-        let lock = fstat(&self.lock_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
-        if !valid_lock_stat(&lock, self.root_identity.uid) {
-            return Err(CleanupJournalOutcome::Unknown);
-        }
-        let path_lock = statat(&self.root_fd, LOCK_FILE, AtFlags::SYMLINK_NOFOLLOW)
-            .map_err(|_| CleanupJournalOutcome::Unknown)?;
-        if path_lock.st_dev != lock.st_dev || path_lock.st_ino != lock.st_ino {
-            return Err(CleanupJournalOutcome::Unknown);
-        }
-        Ok(())
+        validate_live_authority(&self.root_fd, &self.root_path, &self.lock_fd, self.root_identity)
     }
 
     pub(super) fn result(&self, outcome: CleanupJournalOutcome) -> CleanupJournalResult {
@@ -299,7 +357,9 @@ pub(super) fn begin_cleanup_journal_posix(
     let root_stat = fstat(&root_fd).map_err(|_| BeginError::Io)?;
     let root_identity =
         root_identity(&root_stat).ok_or(BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
-    let (lock_created, lock_fd) = open_or_bootstrap_lock(&root_fd, root_identity)?;
+    let lock_fd = open_or_bootstrap_lock(&root_fd, root_identity)?;
+    #[cfg(test)]
+    run_journal_io_hook(JournalIoFailurePoint::BeforeFlock);
     match flock(&lock_fd, FlockOperation::NonBlockingLockExclusive) {
         Ok(()) => {}
         Err(error) if error == Errno::AGAIN || error == Errno::WOULDBLOCK => {
@@ -307,13 +367,30 @@ pub(super) fn begin_cleanup_journal_posix(
         }
         Err(_) => return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown)),
     }
-    validate_lock_descriptor(&root_fd, &lock_fd, root_identity)?;
+    validate_live_authority(&root_fd, &root_path, &lock_fd, root_identity)
+        .map_err(BeginError::Outcome)?;
+    let lock_state = read_lock_state(&lock_fd, root_identity).map_err(BeginError::Outcome)?;
+    if lock_state == LockState::Ready {
+        #[cfg(test)]
+        if fail_journal_io_at(JournalIoFailurePoint::ReadyReopenSync) {
+            return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+        }
+        fsync(&lock_fd).map_err(|_| BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
+        validate_live_authority(&root_fd, &root_path, &lock_fd, root_identity)
+            .map_err(BeginError::Outcome)?;
+    }
     #[cfg(test)]
     if fail_journal_io_at(JournalIoFailurePoint::BeginRootSync) {
         return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
     fsync(&root_fd).map_err(|_| BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
-    let journal = load_journal(&root_fd, root_identity, lock_created)?;
+    let (journal, pending) = match lock_state {
+        LockState::Legacy | LockState::Ready => (load_journal(&root_fd, root_identity)?, None),
+        LockState::Pending => {
+            let (journal, step) = load_pending_bootstrap(&root_fd, root_identity)?;
+            (journal, Some(step))
+        }
+    };
     let mut transaction = CleanupJournalTransaction {
         _process_guard: process_guard,
         root_path,
@@ -323,24 +400,57 @@ pub(super) fn begin_cleanup_journal_posix(
         journal,
         invalidated: false,
     };
-    if lock_created {
-        transaction.publish_bootstrap().map_err(BeginError::Outcome)?;
+    if let Some(step) = pending {
+        transaction.finish_pending_bootstrap(step).map_err(BeginError::Outcome)?;
+    } else if read_lock_state(&transaction.lock_fd, root_identity).map_err(BeginError::Outcome)?
+        != lock_state
+    {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
+    transaction.validate_authority().map_err(BeginError::Outcome)?;
     Ok(transaction)
+}
+
+fn validate_live_authority(
+    root_fd: &OwnedFd,
+    root_path: &Path,
+    lock_fd: &OwnedFd,
+    root: RootIdentity,
+) -> Result<(), CleanupJournalOutcome> {
+    let root_stat = fstat(root_fd).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    if root_identity(&root_stat).ok_or(CleanupJournalOutcome::Unknown)? != root {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    let path = fs::symlink_metadata(root_path).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    if !metadata_matches_root(&path, root) {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    validate_lock_descriptor(root_fd, lock_fd, root).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    Ok(())
 }
 
 pub(super) fn open_or_bootstrap_lock(
     root_fd: &OwnedFd,
     root: RootIdentity,
-) -> Result<(bool, OwnedFd), BeginError> {
+) -> Result<OwnedFd, BeginError> {
     match open_lock(root_fd, root) {
-        Ok(fd) => return Ok((false, fd)),
+        Ok(fd) => return Ok(fd),
         Err(BeginError::Outcome(CleanupJournalOutcome::Unknown)) => {
-            if statat(root_fd, LOCK_FILE, AtFlags::SYMLINK_NOFOLLOW).is_ok() {
-                return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+            match statat(root_fd, LOCK_FILE, AtFlags::SYMLINK_NOFOLLOW) {
+                Err(error) if error == Errno::NOENT => {}
+                Ok(_) | Err(_) => {
+                    return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+                }
             }
         }
         Err(error) => return Err(error),
+    }
+    for slot in 0..JOURNAL_SLOT_COUNT {
+        match statat(root_fd, journal_slot_name(slot).as_str(), AtFlags::SYMLINK_NOFOLLOW) {
+            Err(error) if error == Errno::NOENT => {}
+            Ok(_) => return open_lock(root_fd, root),
+            Err(_) => return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown)),
+        }
     }
     let temporary = unique_name(LOCK_TEMP_PREFIX);
     let temporary_fd = openat(
@@ -351,19 +461,29 @@ pub(super) fn open_or_bootstrap_lock(
     )
     .map_err(|_| BeginError::Io)?;
     let mut file = file_from_owned(temporary_fd);
-    file.write_all(lock_header(root).as_bytes())?;
+    file.write_all(&pending_lock_header(root))?;
+    #[cfg(test)]
+    if fail_journal_io_at(JournalIoFailurePoint::LockPublishFileSync) {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+    }
     file.sync_all()?;
     let temporary_fd = owned_from_file(file);
     let published =
         renameat_with(root_fd, temporary.as_str(), root_fd, LOCK_FILE, RenameFlags::NOREPLACE);
-    let created = match published {
+    match published {
         Ok(()) => {
+            #[cfg(test)]
+            if fail_journal_io_at(JournalIoFailurePoint::LockPublishRootSync) {
+                return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+            }
             fsync(root_fd).map_err(|_| BeginError::Io)?;
-            true
+            #[cfg(test)]
+            if fail_journal_io_at(JournalIoFailurePoint::LockPublished) {
+                return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+            }
         }
         Err(error) if error == Errno::EXIST => {
             unlinkat(root_fd, temporary.as_str(), AtFlags::empty()).map_err(|_| BeginError::Io)?;
-            false
         }
         Err(_) => {
             let _ = unlinkat(root_fd, temporary.as_str(), AtFlags::empty());
@@ -371,7 +491,7 @@ pub(super) fn open_or_bootstrap_lock(
         }
     };
     drop(temporary_fd);
-    Ok((created, open_lock(root_fd, root)?))
+    open_lock(root_fd, root)
 }
 
 pub(super) fn open_lock(root_fd: &OwnedFd, root: RootIdentity) -> Result<OwnedFd, BeginError> {
@@ -389,10 +509,47 @@ pub(super) fn open_lock(root_fd: &OwnedFd, root: RootIdentity) -> Result<OwnedFd
         return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
     let bytes = read_descriptor(&fd, 512).map_err(|_| BeginError::Io)?;
-    if bytes != lock_header(root).as_bytes() {
+    if parse_lock_state(&bytes, root).is_none() {
         return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
     Ok(fd)
+}
+
+fn pending_lock_header(root: RootIdentity) -> Vec<u8> {
+    format!(
+        "{LOCK_V2_HEADER}\nstate={}\nroot-dev={}\nroot-ino={}\nuid={}\n",
+        char::from(LOCK_V2_PENDING),
+        root.device,
+        root.inode,
+        root.uid
+    )
+    .into_bytes()
+}
+
+fn parse_lock_state(bytes: &[u8], root: RootIdentity) -> Option<LockState> {
+    if bytes == lock_header(root).as_bytes() {
+        return Some(LockState::Legacy);
+    }
+    let mut expected = pending_lock_header(root);
+    if bytes.len() != expected.len() {
+        return None;
+    }
+    let state = bytes[LOCK_V2_STATE_OFFSET];
+    let parsed = match state {
+        LOCK_V2_PENDING => LockState::Pending,
+        LOCK_V2_READY => LockState::Ready,
+        _ => return None,
+    };
+    expected[LOCK_V2_STATE_OFFSET] = state;
+    (bytes == expected.as_slice()).then_some(parsed)
+}
+
+fn read_lock_state(
+    lock_fd: &OwnedFd,
+    root: RootIdentity,
+) -> Result<LockState, CleanupJournalOutcome> {
+    let bytes = read_descriptor(lock_fd, 512).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    parse_lock_state(&bytes, root).ok_or(CleanupJournalOutcome::Unknown)
 }
 
 pub(super) fn validate_lock_descriptor(
@@ -415,7 +572,6 @@ pub(super) fn validate_lock_descriptor(
 pub(super) fn load_journal(
     root_fd: &OwnedFd,
     root: RootIdentity,
-    lock_created: bool,
 ) -> Result<JournalPayload, BeginError> {
     let slots = [read_slot(root_fd, 0, root), read_slot(root_fd, 1, root)];
     for slot in &slots {
@@ -427,20 +583,6 @@ pub(super) fn load_journal(
         }
     }
     let mut valid = slots.into_iter().filter_map(Result::ok).collect::<Vec<_>>();
-    if valid.is_empty() {
-        if !lock_created {
-            return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
-        }
-        return Ok(JournalPayload {
-            schema: JOURNAL_SCHEMA.to_owned(),
-            version: JOURNAL_VERSION,
-            generation: 0,
-            root,
-            reserved: Vec::new(),
-            live: Vec::new(),
-            cursor: None,
-        });
-    }
     if valid.len() != JOURNAL_SLOT_COUNT {
         return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
@@ -449,6 +591,54 @@ pub(super) fn load_journal(
         return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
     }
     valid.pop().ok_or(BeginError::Outcome(CleanupJournalOutcome::Unknown))
+}
+
+fn load_pending_bootstrap(
+    root_fd: &OwnedFd,
+    root: RootIdentity,
+) -> Result<(JournalPayload, PendingBootstrap), BeginError> {
+    let slots = [read_slot(root_fd, 0, root), read_slot(root_fd, 1, root)];
+    for slot in &slots {
+        if let Err(SlotProblem::Cap) = slot {
+            return Err(BeginError::Outcome(CleanupJournalOutcome::Cap));
+        }
+        if let Err(SlotProblem::Corrupt | SlotProblem::Newer | SlotProblem::RootMismatch) = slot {
+            return Err(BeginError::Outcome(CleanupJournalOutcome::Unknown));
+        }
+    }
+    match slots {
+        [Err(SlotProblem::Missing), Err(SlotProblem::Missing)] => {
+            Ok((initial_journal(root), PendingBootstrap::Seed))
+        }
+        [Ok(zero), Err(SlotProblem::Missing)] if is_initial_generation(&zero, 0) => {
+            Ok((zero, PendingBootstrap::GenerationZero))
+        }
+        [Ok(zero), Ok(one)]
+            if is_initial_generation(&zero, 0) && is_initial_generation(&one, 1) =>
+        {
+            Ok((one, PendingBootstrap::InitialPair))
+        }
+        _ => Err(BeginError::Outcome(CleanupJournalOutcome::Unknown)),
+    }
+}
+
+fn initial_journal(root: RootIdentity) -> JournalPayload {
+    JournalPayload {
+        schema: JOURNAL_SCHEMA.to_owned(),
+        version: JOURNAL_VERSION,
+        generation: 0,
+        root,
+        reserved: Vec::new(),
+        live: Vec::new(),
+        cursor: None,
+    }
+}
+
+fn is_initial_generation(journal: &JournalPayload, generation: u64) -> bool {
+    journal.generation == generation
+        && journal.reserved.is_empty()
+        && journal.live.is_empty()
+        && journal.cursor.is_none()
 }
 
 pub(super) fn read_slot(

@@ -9,6 +9,9 @@ use serde::{Deserialize, Serialize};
 
 pub(super) const LOCK_FILE: &str = ".sytui-cleanup-lock";
 pub(super) const LOCK_HEADER: &str = "sytui-private-runtime-cleanup-lock-v1";
+pub(super) const LOCK_V2_HEADER: &str = "sytui-private-runtime-cleanup-lock-v2";
+pub(super) const LOCK_V2_PENDING: u8 = b'P';
+pub(super) const LOCK_V2_READY: u8 = b'R';
 pub(super) const LOCK_TEMP_PREFIX: &str = ".sytui-cleanup-lock-init-";
 pub(super) const JOURNAL_FILE_PREFIX: &str = ".sytui-cleanup-journal-";
 pub(super) const JOURNAL_TEMP_PREFIX: &str = ".sytui-cleanup-journal-temp-";
