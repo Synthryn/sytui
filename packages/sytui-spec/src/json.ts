@@ -13,6 +13,12 @@ export interface JsonObject {
   readonly [key: string]: JsonValue;
 }
 
+export interface JsonNormalizationLimits {
+  readonly maxArrayLength?: number;
+  readonly maxObjectEntries?: number;
+  readonly maxSerializedBytes?: number;
+}
+
 const MAX_JSON_INPUT_CODE_UNITS = 16_777_216;
 const MAX_JSON_DEPTH = 512;
 const MAX_JSON_CONTAINER_ENTRIES = 1_048_576;
@@ -20,6 +26,10 @@ const MAX_JSON_TRAVERSAL_NODES = 1_048_576;
 
 interface TraversalBudget {
   remainingNodes: number;
+  readonly maxArrayLength: number;
+  readonly maxObjectEntries: number;
+  readonly maxSerializedBytes: number | null;
+  remainingSerializedBytes: number | null;
 }
 
 const JSON_BOUNDARY_FAULTS: WeakSet<object> = new WeakSet();
@@ -279,7 +289,10 @@ class StrictJsonParser {
   }
 }
 
-export function parseJsonStrict(text: string): ContractResult<JsonValue> {
+export function parseJsonStrict(
+  text: string,
+  limits?: JsonNormalizationLimits,
+): ContractResult<JsonValue> {
   if (text.length > MAX_JSON_INPUT_CODE_UNITS) {
     return contractFailure({
       code: "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
@@ -293,7 +306,7 @@ export function parseJsonStrict(text: string): ContractResult<JsonValue> {
   }
   try {
     const parsed = new StrictJsonParser(text).parse();
-    return normalizeJsonValue(parsed);
+    return normalizeJsonValue(parsed, limits);
   } catch (cause: unknown) {
     if (isJsonBoundaryFault(cause)) return boundaryFailure(cause, "boundary.parse");
     return contractFailure({
@@ -308,11 +321,21 @@ export function parseJsonStrict(text: string): ContractResult<JsonValue> {
   }
 }
 
-export function normalizeJsonValue(value: unknown): ContractResult<JsonValue> {
+export function normalizeJsonValue(
+  value: unknown,
+  limits: JsonNormalizationLimits = {},
+): ContractResult<JsonValue> {
+  const maxArrayLength = limits.maxArrayLength ?? MAX_JSON_CONTAINER_ENTRIES;
+  const maxObjectEntries = limits.maxObjectEntries ?? MAX_JSON_CONTAINER_ENTRIES;
+  const maxSerializedBytes = limits.maxSerializedBytes ?? null;
   try {
     return contractSuccess(
       normalizeValue(value, new WeakSet(), "$", 0, {
         remainingNodes: MAX_JSON_TRAVERSAL_NODES,
+        maxArrayLength,
+        maxObjectEntries,
+        maxSerializedBytes,
+        remainingSerializedBytes: maxSerializedBytes,
       }),
     );
   } catch (cause: unknown) {
@@ -377,8 +400,16 @@ function normalizeValue(
       "split or flatten the candidate before retrying",
     );
   }
-  if (value === null || typeof value === "boolean") return value;
+  if (value === null) {
+    consumeSerializedBytes(4, budget, path);
+    return value;
+  }
+  if (typeof value === "boolean") {
+    consumeSerializedBytes(value ? 4 : 5, budget, path);
+    return value;
+  }
   if (typeof value === "string") {
+    consumeJsonStringBytes(value, budget, path);
     assertValidUnicode(value, path);
     return value;
   }
@@ -390,6 +421,11 @@ function normalizeValue(
         `<number-at:${path}>`,
         "encode abstract 64-bit values as bounded canonical decimal strings",
       );
+    }
+    if (budget.remainingSerializedBytes !== null) {
+      const serialized = JSON.stringify(value);
+      if (serialized === undefined) return malformedValue(path);
+      consumeSerializedBytes(serialized.length, budget, path);
     }
     return value;
   }
@@ -412,11 +448,15 @@ function normalizeValue(
     if (arrayValue) {
       return normalizeArray(value, active, path, depth, budget);
     }
-    const output: { [key: string]: JsonValue } = {};
     const keys = Reflect.ownKeys(value);
-    if (keys.length > MAX_JSON_CONTAINER_ENTRIES) return traversalLimit(path);
+    if (keys.length > budget.maxObjectEntries) {
+      return containerLimit(path, "object", budget.maxObjectEntries);
+    }
+    consumeSerializedBytes(keys.length === 0 ? 2 : keys.length * 2 + 1, budget, path);
+    const output: { [key: string]: JsonValue } = {};
     for (const key of keys) {
       if (typeof key !== "string") return malformedValue(path);
+      consumeJsonStringBytes(key, budget, path);
       assertValidUnicode(key, `${path}.<key>`);
       const childPath = appendObjectPath(path, key);
       const descriptor = Object.getOwnPropertyDescriptor(value, key);
@@ -457,11 +497,12 @@ function normalizeArray(
     typeof lengthDescriptor.value !== "number" ||
     !Number.isSafeInteger(lengthDescriptor.value) ||
     lengthDescriptor.value < 0 ||
-    lengthDescriptor.value > MAX_JSON_CONTAINER_ENTRIES
+    lengthDescriptor.value > budget.maxArrayLength
   ) {
-    return traversalLimit(path);
+    return containerLimit(path, "array", budget.maxArrayLength);
   }
   const length = lengthDescriptor.value;
+  consumeSerializedBytes(length === 0 ? 2 : length + 1, budget, path);
   const keys = Reflect.ownKeys(value);
   if (keys.length !== length + 1) return malformedValue(path);
   for (const key of keys) {
@@ -505,6 +546,60 @@ function traversalLimit(path: string): never {
     `JSON traversal no larger than ${MAX_JSON_TRAVERSAL_NODES} nodes and ${MAX_JSON_CONTAINER_ENTRIES} entries per container`,
     `<value-limit-at:${path}>`,
     "split the candidate into bounded closed JSON values before retrying",
+  );
+}
+
+function containerLimit(path: string, kind: "array" | "object", maximum: number): never {
+  if (maximum === MAX_JSON_CONTAINER_ENTRIES) return traversalLimit(path);
+  throw new JsonBoundaryFault(
+    "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+    `JSON ${kind} no larger than ${maximum} entries`,
+    `<value-limit-at:${path}>`,
+    "reduce the candidate to the declared container bound before retrying",
+  );
+}
+
+function consumeSerializedBytes(count: number, budget: TraversalBudget, path: string): void {
+  const remaining = budget.remainingSerializedBytes;
+  if (remaining === null) return;
+  if (count > remaining) return serializedSizeLimit(path, budget.maxSerializedBytes);
+  budget.remainingSerializedBytes = remaining - count;
+}
+
+function consumeJsonStringBytes(value: string, budget: TraversalBudget, path: string): void {
+  const remaining = budget.remainingSerializedBytes;
+  if (remaining === null) return;
+  let bytes = 2;
+  if (bytes > remaining) return serializedSizeLimit(path, budget.maxSerializedBytes);
+  for (let index = 0; index < value.length; index += 1) {
+    const code = value.charCodeAt(index);
+    if (code === 0x22 || code === 0x5c) bytes += 2;
+    else if (code < 0x20) {
+      bytes +=
+        code === 0x08 || code === 0x09 || code === 0x0a || code === 0x0c || code === 0x0d ? 2 : 6;
+    } else if (code <= 0x7f) bytes += 1;
+    else if (code <= 0x7ff) bytes += 2;
+    else if (
+      code >= 0xd800 &&
+      code <= 0xdbff &&
+      value.charCodeAt(index + 1) >= 0xdc00 &&
+      value.charCodeAt(index + 1) <= 0xdfff
+    ) {
+      bytes += 4;
+      index += 1;
+    } else bytes += 3;
+    if (bytes > remaining) return serializedSizeLimit(path, budget.maxSerializedBytes);
+  }
+  budget.remainingSerializedBytes = remaining - bytes;
+}
+
+function serializedSizeLimit(path: string, maximum: number | null): never {
+  if (maximum === null) return traversalLimit(path);
+  throw new JsonBoundaryFault(
+    "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+    `serialized JSON no larger than ${maximum} UTF-8 bytes`,
+    `<value-limit-at:${path}>`,
+    "reduce the complete candidate to the declared byte bound before retrying",
   );
 }
 
