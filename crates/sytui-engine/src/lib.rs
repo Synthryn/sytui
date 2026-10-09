@@ -25,6 +25,7 @@ mod invalidation;
 mod layout;
 mod layout_mapping;
 mod line_layout;
+mod modal_focus;
 mod motion;
 mod motion_interpolation;
 mod node;
@@ -508,6 +509,12 @@ pub use unicode::{
 
 /// Result type returned by engine operations.
 pub type EngineResult<T> = Result<T, EngineError>;
+
+pub use modal_focus::{
+    ModalCapture, ModalEntry, ModalEscape, ModalFocusPolicy, ModalFocusScene, ModalGraph,
+    ModalInvoker, ModalOperation, ModalPolicyError, ModalProvenance, ModalReturn, ModalScope,
+    ModalWorkspace,
+};
 
 #[cfg(test)]
 mod tests {

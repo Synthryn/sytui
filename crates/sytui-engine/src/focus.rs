@@ -364,6 +364,129 @@ impl FocusGeometry {
     }
 }
 
+/// Allocation-free failures shared by public geometry and modal admission.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) struct GeometryFailure {
+    pub(crate) kind: FocusGeometryErrorKind,
+    pub(crate) message: &'static str,
+}
+
+impl GeometryFailure {
+    fn invalid(message: &'static str) -> Self {
+        Self { kind: FocusGeometryErrorKind::InvalidInput, message }
+    }
+    fn limit(message: &'static str) -> Self {
+        Self { kind: FocusGeometryErrorKind::LimitExceeded, message }
+    }
+    fn overflow(message: &'static str) -> Self {
+        Self { kind: FocusGeometryErrorKind::ArithmeticOverflow, message }
+    }
+}
+
+impl From<GeometryFailure> for FocusGeometryError {
+    fn from(value: GeometryFailure) -> Self {
+        Self { kind: value.kind, message: value.message.into() }
+    }
+}
+
+pub(crate) trait GeometryLookup {
+    fn lookup_placement(&self, id: u64) -> Option<&LayoutPlacement>;
+    fn lookup_target(&self, id: u64) -> Option<&FocusTarget>;
+}
+
+pub(crate) fn validate_owners(
+    placements: &[LayoutPlacement],
+    index: &impl GeometryLookup,
+) -> Result<(), GeometryFailure> {
+    for placement in placements {
+        if let Some(owner_id) = placement.owner_id {
+            if owner_id == placement.id {
+                return Err(GeometryFailure::invalid("layout placement owns itself"));
+            }
+            if index.lookup_placement(owner_id).is_none() {
+                return Err(GeometryFailure::invalid(
+                    "layout placement owner does not name a placement",
+                ));
+            }
+        }
+    }
+    for placement in placements {
+        let mut current = placement.owner_id;
+        let mut visited = [0; MAX_FOCUS_DEPTH];
+        let mut len = 0;
+        while let Some(owner_id) = current {
+            if visited[..len].contains(&owner_id) {
+                return Err(GeometryFailure::invalid("layout owner chain contains a cycle"));
+            }
+            if len == MAX_FOCUS_DEPTH {
+                return Err(GeometryFailure::limit("layout owner chain exceeds focus depth"));
+            }
+            visited[len] = owner_id;
+            len += 1;
+            current = index.lookup_placement(owner_id).and_then(|owner| owner.owner_id);
+        }
+    }
+    Ok(())
+}
+
+pub(crate) fn validate_target(
+    target: &FocusTarget,
+    index: &impl GeometryLookup,
+) -> Result<(), GeometryFailure> {
+    for (id, message) in [
+        (Some(target.id), "focus target does not name a layout placement"),
+        (target.owner_id, "focus target owner does not name a layout placement"),
+        (target.modal_scope, "focus modal scope does not name a layout placement"),
+    ] {
+        if id.is_some_and(|id| index.lookup_placement(id).is_none()) {
+            return Err(GeometryFailure::invalid(message));
+        }
+    }
+    Ok(())
+}
+
+fn effectively_inert(index: &impl GeometryLookup, id: u64) -> Result<bool, GeometryFailure> {
+    let mut current = Some(id);
+    let mut visited = [0; MAX_FOCUS_DEPTH];
+    let mut len = 0;
+    while let Some(current_id) = current {
+        if visited[..len].contains(&current_id) {
+            return Err(GeometryFailure::invalid("layout owner chain contains a cycle"));
+        }
+        if len == MAX_FOCUS_DEPTH {
+            return Err(GeometryFailure::limit("layout owner chain exceeds focus depth"));
+        }
+        visited[len] = current_id;
+        len += 1;
+        if index.lookup_target(current_id).is_some_and(|target| target.inert) {
+            return Ok(true);
+        }
+        current = index
+            .lookup_placement(current_id)
+            .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?
+            .owner_id;
+    }
+    Ok(false)
+}
+
+pub(crate) fn geometry_eligible(
+    index: &impl GeometryLookup,
+    id: u64,
+) -> Result<bool, GeometryFailure> {
+    let target = index
+        .lookup_target(id)
+        .ok_or_else(|| GeometryFailure::invalid("focus source metadata does not exist"))?;
+    Ok(target.focusable
+        && !target.disabled
+        && !effectively_inert(index, id)?
+        && visible_rect(
+            index
+                .lookup_placement(id)
+                .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?,
+        )?
+        .is_some())
+}
+
 #[derive(Debug)]
 struct GeometryIndex<'placements, 'targets> {
     placements: BTreeMap<u64, &'placements LayoutPlacement>,
@@ -387,60 +510,17 @@ impl<'placements, 'targets> GeometryIndex<'placements, 'targets> {
                 return Err(FocusGeometryError::invalid("layout placements contain duplicate IDs"));
             }
         }
-        for placement in placements {
-            if let Some(owner_id) = placement.owner_id {
-                if owner_id == placement.id {
-                    return Err(FocusGeometryError::invalid("layout placement owns itself"));
-                }
-                if !placement_map.contains_key(&owner_id) {
-                    return Err(FocusGeometryError::invalid(
-                        "layout placement owner does not name a placement",
-                    ));
-                }
-            }
-        }
-        for placement in placements {
-            let mut current = placement.owner_id;
-            let mut visited = Vec::new();
-            while let Some(owner_id) = current {
-                if visited.contains(&owner_id) {
-                    return Err(FocusGeometryError::invalid("layout owner chain contains a cycle"));
-                }
-                if visited.len() >= MAX_FOCUS_DEPTH {
-                    return Err(FocusGeometryError::limit(
-                        "layout owner chain exceeds focus depth",
-                    ));
-                }
-                visited.push(owner_id);
-                current = placement_map.get(&owner_id).and_then(|owner| owner.owner_id);
-            }
-        }
+        let mut index = Self { placements: placement_map, targets: BTreeMap::new() };
+        validate_owners(placements, &index)?;
         let mut target_map = BTreeMap::new();
         for target in targets {
-            if !placement_map.contains_key(&target.id) {
-                return Err(FocusGeometryError::invalid(
-                    "focus target does not name a layout placement",
-                ));
-            }
-            if let Some(owner_id) = target.owner_id {
-                if !placement_map.contains_key(&owner_id) {
-                    return Err(FocusGeometryError::invalid(
-                        "focus target owner does not name a layout placement",
-                    ));
-                }
-            }
-            if let Some(modal_scope) = target.modal_scope {
-                if !placement_map.contains_key(&modal_scope) {
-                    return Err(FocusGeometryError::invalid(
-                        "focus modal scope does not name a layout placement",
-                    ));
-                }
-            }
+            validate_target(target, &index)?;
             if target_map.insert(target.id, target).is_some() {
                 return Err(FocusGeometryError::invalid("focus targets contain duplicate IDs"));
             }
         }
-        Ok(Self { placements: placement_map, targets: target_map })
+        index.targets = target_map;
+        Ok(index)
     }
 
     fn placement(&self, id: u64) -> Result<&LayoutPlacement, FocusGeometryError> {
@@ -458,22 +538,7 @@ impl<'placements, 'targets> GeometryIndex<'placements, 'targets> {
     }
 
     fn effectively_inert(&self, id: u64) -> Result<bool, FocusGeometryError> {
-        let mut current = Some(id);
-        let mut visited = Vec::new();
-        while let Some(current_id) = current {
-            if visited.contains(&current_id) {
-                return Err(FocusGeometryError::invalid("layout owner chain contains a cycle"));
-            }
-            if visited.len() >= MAX_FOCUS_DEPTH {
-                return Err(FocusGeometryError::limit("layout owner chain exceeds focus depth"));
-            }
-            visited.push(current_id);
-            if self.targets.get(&current_id).is_some_and(|target| target.inert) {
-                return Ok(true);
-            }
-            current = self.placement(current_id)?.owner_id;
-        }
-        Ok(false)
+        Ok(effectively_inert(self, id)?)
     }
 
     fn modal_allowed(
@@ -515,29 +580,38 @@ impl<'placements, 'targets> GeometryIndex<'placements, 'targets> {
     }
 }
 
-fn validate_placement(placement: &LayoutPlacement) -> Result<(), FocusGeometryError> {
+impl GeometryLookup for GeometryIndex<'_, '_> {
+    fn lookup_placement(&self, id: u64) -> Option<&LayoutPlacement> {
+        self.placements.get(&id).copied()
+    }
+    fn lookup_target(&self, id: u64) -> Option<&FocusTarget> {
+        self.targets.get(&id).copied()
+    }
+}
+
+pub(crate) fn validate_placement(placement: &LayoutPlacement) -> Result<(), GeometryFailure> {
     validate_rect(placement.rect)?;
     validate_rect(placement.content_rect)?;
     if let Some(clipped_rect) = placement.clipped_rect {
         validate_rect(clipped_rect)?;
         if clipped_rect.width == 0 || clipped_rect.height == 0 {
-            return Err(FocusGeometryError::invalid(
+            return Err(GeometryFailure::invalid(
                 "focus placement clipped rectangle must be non-empty",
             ));
         }
         if !contains_rect(placement.rect, clipped_rect) {
-            return Err(FocusGeometryError::invalid(
+            return Err(GeometryFailure::invalid(
                 "focus placement clipped rectangle exceeds its border box",
             ));
         }
     }
     if placement.visible != placement.clipped_rect.is_some() {
-        return Err(FocusGeometryError::invalid(
+        return Err(GeometryFailure::invalid(
             "focus placement visibility disagrees with clipped geometry",
         ));
     }
     if !placement.scroll_axes.columns && placement.scroll_offset.columns != 0 {
-        return Err(FocusGeometryError::invalid(
+        return Err(GeometryFailure::invalid(
             "focus horizontal scroll offset is disabled by overflow policy",
         ));
     }
@@ -545,10 +619,10 @@ fn validate_placement(placement: &LayoutPlacement) -> Result<(), FocusGeometryEr
         && placement.scroll_offset.columns
             > placement.scroll_extent.width.saturating_sub(placement.content_rect.width)
     {
-        return Err(FocusGeometryError::invalid("focus horizontal scroll offset exceeds extent"));
+        return Err(GeometryFailure::invalid("focus horizontal scroll offset exceeds extent"));
     }
     if !placement.scroll_axes.rows && placement.scroll_offset.rows != 0 {
-        return Err(FocusGeometryError::invalid(
+        return Err(GeometryFailure::invalid(
             "focus vertical scroll offset is disabled by overflow policy",
         ));
     }
@@ -556,24 +630,24 @@ fn validate_placement(placement: &LayoutPlacement) -> Result<(), FocusGeometryEr
         && placement.scroll_offset.rows
             > placement.scroll_extent.height.saturating_sub(placement.content_rect.height)
     {
-        return Err(FocusGeometryError::invalid("focus vertical scroll offset exceeds extent"));
+        return Err(GeometryFailure::invalid("focus vertical scroll offset exceeds extent"));
     }
     Ok(())
 }
 
-fn validate_rect(rect: LayoutRect) -> Result<(), FocusGeometryError> {
+fn validate_rect(rect: LayoutRect) -> Result<(), GeometryFailure> {
     let _ = rect
         .x
         .checked_add(i32::try_from(rect.width).map_err(|_| {
-            FocusGeometryError::overflow("focus rectangle width exceeds coordinate range")
+            GeometryFailure::overflow("focus rectangle width exceeds coordinate range")
         })?)
-        .ok_or_else(|| FocusGeometryError::overflow("focus rectangle right edge overflows"))?;
+        .ok_or_else(|| GeometryFailure::overflow("focus rectangle right edge overflows"))?;
     let _ = rect
         .y
         .checked_add(i32::try_from(rect.height).map_err(|_| {
-            FocusGeometryError::overflow("focus rectangle height exceeds coordinate range")
+            GeometryFailure::overflow("focus rectangle height exceeds coordinate range")
         })?)
-        .ok_or_else(|| FocusGeometryError::overflow("focus rectangle bottom edge overflows"))?;
+        .ok_or_else(|| GeometryFailure::overflow("focus rectangle bottom edge overflows"))?;
     Ok(())
 }
 
@@ -588,13 +662,13 @@ fn contains_rect(outer: LayoutRect, inner: LayoutRect) -> bool {
         && inner_bottom <= outer_bottom
 }
 
-fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, FocusGeometryError> {
+fn visible_rect(placement: &LayoutPlacement) -> Result<Option<LayoutRect>, GeometryFailure> {
     if !placement.visible {
         return Ok(None);
     }
     placement
         .clipped_rect
-        .ok_or_else(|| FocusGeometryError::invalid("visible placement is missing clipped geometry"))
+        .ok_or_else(|| GeometryFailure::invalid("visible placement is missing clipped geometry"))
         .map(Some)
 }
 
