@@ -271,7 +271,7 @@ describe("public style-state projection", () => {
   });
 
   it("rejects opacity only after its public focus or hover variant becomes active", async () => {
-    const renderRoot = createSytuiRenderRoot();
+    const renderRoot = createSytuiRenderRoot({ styleEnvironment: { mouse: true } });
     const initial = renderRoot(opacityStateElement, baseContext);
     initial.onCommit?.();
     const inactive = await projectSytuiCellFrame(nativeRootFor(initial), {
@@ -494,7 +494,7 @@ describe("public style-state projection", () => {
   });
 
   it("moves public utility hover between owners and clears it on leave, focus loss, and resize", () => {
-    const renderRoot = createSytuiRenderRoot();
+    const renderRoot = createSytuiRenderRoot({ styleEnvironment: { mouse: true } });
     const initial = renderRoot(hoverUtilityElement, baseContext);
     initial.onCommit?.();
 
@@ -559,6 +559,24 @@ describe("public style-state projection", () => {
     });
     expect(nativeStyles(resized)).not.toContainEqual(
       expect.objectContaining({ foreground: "red" }),
+    );
+  });
+
+  it("keeps public utility hover inactive without mouse capability", () => {
+    const renderRoot = createSytuiRenderRoot({ styleEnvironment: { mouse: false } });
+    const initial = renderRoot(hoverUtilityElement, baseContext);
+    initial.onCommit?.();
+
+    const hovered = renderRoot(hoverUtilityElement, {
+      ...baseContext,
+      events: [pointerMoveReceipt(31n, 0)],
+    });
+
+    expect(nativeStyles(hovered)).not.toContainEqual(
+      expect.objectContaining({ foreground: "red" }),
+    );
+    expect(nativeStyles(hovered)).not.toContainEqual(
+      expect.objectContaining({ foreground: "green" }),
     );
   });
 });
