@@ -31,7 +31,7 @@ export { PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT } from "./pack-extension-host
 
 export const PACKED_EXTENSION_HOST_CONTRACT = String.raw`
 import { createHash } from "node:crypto";
-import { serializeCanonicalJson, sha256Text } from "@sytui/spec";
+import { SYTUI_CORE_REVISION, serializeCanonicalJson, sha256Text } from "@sytui/spec";
 
 const extensionHostPackageJson = await import.meta.resolve("@sytui/extension-host/package.json");
 const extensionHostRoot = dirname(fileURLToPath(extensionHostPackageJson));
@@ -268,7 +268,7 @@ const forgedArtifact = {
   artifactDigest: forgedArtifactDigest,
   semanticHash: "b".repeat(64),
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   platform: process.platform === "win32" ? "windows" : process.platform,
   provenanceDigest: "c".repeat(64),
   publisher: { name: "Packed", source: "https://example.test" },
@@ -298,7 +298,7 @@ const forgedManifest = {
   artifactVersion: "1.0.0",
   artifactDigest: forgedArtifactDigest,
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   semanticHash: "b".repeat(64),
   extensionApi: ">=0.4 <0.5",
   contributionId: "packed.surface",
@@ -358,7 +358,7 @@ try {
 }
 const lifecycleSource = [
   "const scene = {",
-  '  spec: { contractId: "sytui.core", revision: "0.11" },',
+  '  spec: { contractId: "sytui.core", revision: ' + JSON.stringify(SYTUI_CORE_REVISION) + " },",
   '  sessionGeneration: "2",',
   "  baseRevision: null,",
   '  revision: "1",',
@@ -398,7 +398,7 @@ const lifecycleArtifact = {
   artifactDigest: lifecycleDigest,
   semanticHash: "b".repeat(64),
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   platform: process.platform === "win32" ? "windows" : process.platform,
   provenanceDigest: "c".repeat(64),
   publisher: { name: "Packed", source: "https://example.test" },
@@ -428,7 +428,7 @@ const lifecycleManifest = {
   artifactVersion: "1.0.0",
   artifactDigest: lifecycleDigest,
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   semanticHash: "b".repeat(64),
   extensionApi: ">=0.4 <0.5",
   contributionId: "packed.surface",
