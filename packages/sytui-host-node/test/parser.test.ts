@@ -1017,6 +1017,85 @@ describe("SyTUI bounded input parser", () => {
     }
   });
 
+  it("replays bounded surrogate strings as TextEncoder bytes", () => {
+    const cases = [
+      {
+        source: "\ud800",
+        text: "\ufffd",
+        maxInputBytes: 1,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+      {
+        source: "\ud800",
+        text: "\ufffd",
+        maxInputBytes: 2,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+      { source: "\ud800", text: "\ufffd", maxInputBytes: 3, expectedErrors: [] },
+      {
+        source: "\udc00",
+        text: "\ufffd",
+        maxInputBytes: 1,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+      {
+        source: "\udc00",
+        text: "\ufffd",
+        maxInputBytes: 2,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+      { source: "\udc00", text: "\ufffd", maxInputBytes: 3, expectedErrors: [] },
+      {
+        source: "\ud800\udc00",
+        text: "𐀀",
+        maxInputBytes: 1,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+      {
+        source: "\ud800\udc00",
+        text: "𐀀",
+        maxInputBytes: 2,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+      {
+        source: "\ud800\udc00",
+        text: "𐀀",
+        maxInputBytes: 3,
+        expectedErrors: ["SYTUI_INPUT_LIMIT_EXCEEDED"],
+      },
+    ];
+
+    for (const { source, text, maxInputBytes, expectedErrors } of cases) {
+      const encoded = new TextEncoder().encode(source);
+      const parser = new InputParser({ limits: { maxInputBytes } });
+      const first = parser.feed(source, { atMs: 1 });
+      const events = [...first];
+      let totalAcceptedByteOffset = first.acceptedByteOffset;
+      let offset = first.acceptedByteOffset;
+      let atMs = 1;
+
+      const chunks = collectRemainderChunks(first.remainder, first.remainderContinuation).filter(
+        (chunk) => chunk.byteLength > 0,
+      );
+      for (const chunk of chunks) {
+        expect(chunk).toEqual(encoded.slice(offset, offset + chunk.byteLength));
+        offset += chunk.byteLength;
+        atMs += 1;
+        const replay = parser.feed(chunk, { atMs });
+        events.push(...replay);
+        totalAcceptedByteOffset += replay.acceptedByteOffset;
+      }
+
+      expect(offset).toBe(encoded.byteLength);
+      expect(totalAcceptedByteOffset).toBe(encoded.byteLength);
+      const textEvents = events.filter(
+        (event): event is Extract<InputParserEvent, { type: "text" }> => event.type === "text",
+      );
+      expect(textEvents.map((event) => event.text).join("")).toBe(text);
+      expect(errorCodes(events)).toEqual(expectedErrors);
+    }
+  });
+
   it("bounds a large string feed without eagerly encoding its tail", () => {
     const parser = new InputParser({ limits: { maxInputBytes: 3 } });
     const input = `${"🙂a".repeat(20_000)}!`;

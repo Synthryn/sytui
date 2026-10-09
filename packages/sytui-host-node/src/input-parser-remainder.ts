@@ -256,7 +256,7 @@ function copyStringBytes(
     const first = input.source.charCodeAt(offset);
     let codePoint = first;
     let nextOffset = offset + 1;
-    if (first >= 0xd800 && first <= 0xdbff && offset + 1 < input.source.length) {
+    if (first >= 0xd800 && first <= 0xdbff) {
       const second = input.source.charCodeAt(offset + 1);
       if (second >= 0xdc00 && second <= 0xdfff) {
         codePoint = 0x10000 + ((first - 0xd800) << 10) + (second - 0xdc00);
