@@ -4,7 +4,180 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { test } from "node:test";
-import { buildStyleBundle, watchStyleBundle } from "./build-style-bundle.mjs";
+import {
+  buildStyleBundle,
+  runRustStyleBundle,
+  runRustStyleBundleValidator,
+  runRustStyleScan,
+  watchStyleBundle,
+} from "./build-style-bundle.mjs";
+import { assertHermeticBuildEnvironment } from "../packages/sytui-host-node/scripts/build-native.mjs";
+
+void test(
+  "style Cargo offline policy preserves arguments and fails without fallback",
+  { skip: process.platform === "win32" },
+  () => {
+    const root = mkdtempSync(join(tmpdir(), "sytui-style-offline-"));
+    const previous = { ...process.env };
+    const log = join(root, "cargo.jsonl");
+    const options = {
+      root,
+      output: join(root, "bundle.bin"),
+      scanManifest: join(root, "scan.json"),
+      metadata: join(root, "metadata.json"),
+      sourceGlobs: ["**/*.ts", "source with spaces.ts"],
+    };
+    writeFileSync(
+      join(root, "cargo"),
+      `#!${process.execPath}
+import("./cargo.mjs");
+`,
+      { mode: 0o755 },
+    );
+    writeFileSync(
+      join(root, "cargo.mjs"),
+      `import { appendFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+if (process.env.SYTUI_TEST_CARGO_FAIL === "1") process.exit(17);
+const scan = args.indexOf("--scan-manifest");
+if (scan !== -1) writeFileSync(args[scan + 1], ${JSON.stringify(JSON.stringify({ format: "sytui.style-scan", version: 1, inputIdentity: "0102030405060708", dependencyIdentity: "1112131415161718", files: [], candidates: 0, diagnostics: 0 }))});
+const output = args.indexOf("--output");
+if (output !== -1) writeFileSync(args[output + 1], Buffer.from(${JSON.stringify([...validBundle()])}));
+const metadata = args.indexOf("--metadata");
+if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.stringify(fakeBundleMetadata()))});
+`,
+    );
+    const calls = () =>
+      readFileSync(log, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+    const invoke = () => {
+      runRustStyleScan(options);
+      runRustStyleBundle(options);
+      runRustStyleBundleValidator({ ...options, artifact: options.output });
+    };
+    try {
+      process.env.PATH = `${root}${process.platform === "win32" ? ";" : ":"}${previous.PATH ?? ""}`;
+      delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
+      delete process.env.SYTUI_TEST_CARGO_FAIL;
+      invoke();
+      const baseline = calls();
+      assert.equal(baseline.length, 3);
+      const prefix = [
+        "run",
+        "--quiet",
+        "--locked",
+        "--package",
+        "sytui-engine",
+        "--bin",
+        "style-bundle",
+        "--",
+      ];
+      assert.deepEqual(baseline, [
+        [
+          ...prefix,
+          "--root",
+          root,
+          "--scan-manifest",
+          options.scanManifest,
+          "--source-glob",
+          "**/*.ts",
+          "--source-glob",
+          "source with spaces.ts",
+        ],
+        [
+          ...prefix,
+          "--root",
+          root,
+          "--output",
+          options.output,
+          "--scan-manifest",
+          options.scanManifest,
+          "--metadata",
+          options.metadata,
+          "--source-glob",
+          "**/*.ts",
+          "--source-glob",
+          "source with spaces.ts",
+        ],
+        [...prefix, "--validate", options.output, "--metadata", options.metadata],
+      ]);
+      assert.deepEqual(baseline[0].slice(-4), [
+        "--source-glob",
+        "**/*.ts",
+        "--source-glob",
+        "source with spaces.ts",
+      ]);
+      process.env.SYTUI_STYLE_CARGO_OFFLINE = "0";
+      invoke();
+      assert.deepEqual(calls().slice(3), baseline);
+      process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
+      invoke();
+      assert.deepEqual(
+        calls().slice(6),
+        baseline.map((args) => ["--offline", ...args]),
+      );
+      assert.equal(process.env.CARGO_NET_OFFLINE, previous.CARGO_NET_OFFLINE);
+      assert.equal(process.env.SYTUI_STYLE_CARGO_OFFLINE, "1");
+      assert.doesNotThrow(() =>
+        assertHermeticBuildEnvironment({ SYTUI_STYLE_CARGO_OFFLINE: "1" }, root),
+      );
+      assert.throws(
+        () =>
+          assertHermeticBuildEnvironment(
+            { SYTUI_STYLE_CARGO_OFFLINE: "1", CARGO_NET_OFFLINE: "1" },
+            root,
+          ),
+        /CARGO_NET_OFFLINE/u,
+      );
+      for (const value of ["", "true", "2", " 1"]) {
+        process.env.SYTUI_STYLE_CARGO_OFFLINE = value;
+        assert.throws(invoke, /SYTUI_STYLE_CARGO_OFFLINE must be 0 or 1/u);
+        assert.equal(calls().length, 9);
+      }
+      process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
+      process.env.SYTUI_TEST_CARGO_FAIL = "1";
+      assert.throws(invoke, /Rust style scan failed \(17\)/u);
+      assert.equal(calls().length, 10);
+      assert.throws(() => runRustStyleBundle(options), /Rust style bundle build failed \(17\)/u);
+      assert.throws(
+        () => runRustStyleBundleValidator({ ...options, artifact: options.output }),
+        /Rust style bundle validation failed \(17\)/u,
+      );
+      assert.equal(calls().length, 12);
+      delete process.env.SYTUI_TEST_CARGO_FAIL;
+      const buildOptions = {
+        root,
+        output: options.output,
+        metadata: options.metadata,
+        manifest: join(root, "manifest.json"),
+        sourceMap: join(root, "map.json"),
+        cacheDirectory: join(root, "cache"),
+      };
+      assert.equal(buildStyleBundle(buildOptions).rebuilt, true);
+      const beforeReuse = calls().length;
+      assert.equal(buildStyleBundle(buildOptions).rebuilt, false);
+      const reusedCalls = calls().slice(beforeReuse);
+      assert.ok(reusedCalls.some((args) => args.includes("--validate")));
+      assert.ok(
+        calls()
+          .slice(12)
+          .every((args) => args[0] === "--offline"),
+      );
+    } finally {
+      if (previous.PATH === undefined) delete process.env.PATH;
+      else process.env.PATH = previous.PATH;
+      if (previous.SYTUI_STYLE_CARGO_OFFLINE === undefined)
+        delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
+      else process.env.SYTUI_STYLE_CARGO_OFFLINE = previous.SYTUI_STYLE_CARGO_OFFLINE;
+      if (previous.SYTUI_TEST_CARGO_FAIL === undefined) delete process.env.SYTUI_TEST_CARGO_FAIL;
+      else process.env.SYTUI_TEST_CARGO_FAIL = previous.SYTUI_TEST_CARGO_FAIL;
+      rmSync(root, { force: true, recursive: true });
+    }
+  },
+);
 
 void test("style bundle reuses a stable Rust scan and invalidates custom globs", () => {
   const root = mkdtempSync(join(tmpdir(), "sytui-style-build-"));

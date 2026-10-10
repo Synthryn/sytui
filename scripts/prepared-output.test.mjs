@@ -111,6 +111,82 @@ function fixture() {
   return root;
 }
 
+void test(
+  "prepared capture and recording use offline style Cargo and fail closed",
+  { skip: process.platform === "win32" },
+  () => {
+    const root = fixture();
+    const previous = { ...process.env };
+    const log = join(root, "style-cargo.jsonl");
+    const scan = {
+      format: "sytui.style-scan",
+      version: 1,
+      inputIdentity: "0102030405060708",
+      dependencyIdentity: "1112131415161718",
+      files: [],
+      candidates: 0,
+      diagnostics: 0,
+    };
+    try {
+      writeFileSync(
+        join(root, "cargo"),
+        `#!${process.execPath}
+import("./style-cargo.mjs");
+`,
+        { mode: 0o755 },
+      );
+      writeFileSync(
+        join(root, "style-cargo.mjs"),
+        `import { appendFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+if (process.env.SYTUI_TEST_CARGO_FAIL === "1") process.exit(17);
+writeFileSync(args[args.indexOf("--scan-manifest") + 1], ${JSON.stringify(JSON.stringify(scan))});
+`,
+      );
+      process.env.PATH = `${root}:${previous.PATH ?? ""}`;
+      process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
+      delete process.env.SYTUI_TEST_CARGO_FAIL;
+      const calls = () =>
+        readFileSync(log, "utf8")
+          .trim()
+          .split("\n")
+          .map((line) => JSON.parse(line));
+      const captured = capturePreparedInputs(root);
+      assert.equal(calls().length, 1);
+      process.env.SYTUI_TEST_CARGO_FAIL = "1";
+      assert.throws(() => capturePreparedInputs(root), /Rust style scan failed \(17\)/u);
+      assert.equal(calls().length, 2);
+      assert.throws(() => recordPreparedOutputs(root, captured), /Rust style scan failed \(17\)/u);
+      assert.equal(calls().length, 3);
+      assert.throws(() => assertPreparedOutputs(root));
+      delete process.env.SYTUI_TEST_CARGO_FAIL;
+      const recorded = recordPreparedOutputs(root, captured);
+      assert.equal(recorded.inputsSha256, captured.inputsSha256);
+      assert.equal(calls().length, 5);
+      assert.ok(
+        calls().every(
+          (args) =>
+            args[0] === "--offline" &&
+            args.includes("--locked") &&
+            args.includes("--scan-manifest"),
+        ),
+      );
+      assert.equal(process.env.SYTUI_STYLE_CARGO_OFFLINE, "1");
+      assert.equal(process.env.CARGO_NET_OFFLINE, previous.CARGO_NET_OFFLINE);
+    } finally {
+      if (previous.PATH === undefined) delete process.env.PATH;
+      else process.env.PATH = previous.PATH;
+      if (previous.SYTUI_STYLE_CARGO_OFFLINE === undefined)
+        delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
+      else process.env.SYTUI_STYLE_CARGO_OFFLINE = previous.SYTUI_STYLE_CARGO_OFFLINE;
+      if (previous.SYTUI_TEST_CARGO_FAIL === undefined) delete process.env.SYTUI_TEST_CARGO_FAIL;
+      else process.env.SYTUI_TEST_CARGO_FAIL = previous.SYTUI_TEST_CARGO_FAIL;
+      rmSync(root, { force: true, recursive: true });
+    }
+  },
+);
+
 void test("prepared outputs bind build inputs, toolchain, and emitted package artifacts", () => {
   const root = fixture();
   try {

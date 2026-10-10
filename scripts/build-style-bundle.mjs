@@ -152,7 +152,12 @@ export function runRustStyleBundleValidator({ root, artifact, metadata }) {
 }
 
 function runCargo(root, argumentsList, label) {
-  const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", argumentsList, {
+  const offline = process.env.SYTUI_STYLE_CARGO_OFFLINE;
+  if (offline !== undefined && offline !== "0" && offline !== "1") {
+    throw new Error("SYTUI_STYLE_CARGO_OFFLINE must be 0 or 1 when set");
+  }
+  const cargoArguments = offline === "1" ? ["--offline", ...argumentsList] : argumentsList;
+  const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", cargoArguments, {
     cwd: root,
     shell: false,
     stdio: "inherit",
