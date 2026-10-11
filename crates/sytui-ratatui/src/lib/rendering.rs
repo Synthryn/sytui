@@ -167,20 +167,56 @@ impl Backend for RatatuiBackend {
     where
         I: Iterator<Item = (u16, u16, &'a Cell)>,
     {
-        let mut next = self.buffer.clone();
+        let profile = self.adapter.unicode_profile().map_err(io_error)?;
+        let mut candidate = self.clone();
+        let next = &mut candidate.buffer;
+        let columns = usize::from(self.buffer.area.width);
+        let content = content.collect::<Vec<_>>();
+        let mut continuation_clear_updates = vec![false; next.content().len()];
+        for (column, row, cell) in &content {
+            if cell.skip {
+                continue;
+            }
+            if *column >= self.buffer.area.width || *row >= self.buffer.area.height {
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Ratatui draw coordinate is outside the capture buffer",
+                ));
+            }
+            if cell.symbol() == " " {
+                let index = usize::from(*row) * columns + usize::from(*column);
+                continuation_clear_updates[index] = true;
+            }
+        }
+        let mut continuations = vec![false; next.content().len()];
         for (column, row, cell) in content {
             if cell.skip {
                 continue;
             }
-            let width = cell.symbol().width();
-            if width > usize::from(self.buffer.area.width).saturating_sub(usize::from(column)) {
+            let index = usize::from(row) * columns + usize::from(column);
+            if continuations[index] {
+                if cell.symbol() == " " {
+                    continue;
+                }
+                return Err(io::Error::new(
+                    io::ErrorKind::InvalidInput,
+                    "Ratatui draw overlaps a profile continuation",
+                ));
+            }
+            let profile_width = profile.cell_width(cell.symbol()).max(1);
+            let ratatui_width = cell.symbol().width();
+            let draw_width = profile_width.max(ratatui_width);
+            if draw_width > 2
+                || draw_width
+                    > usize::from(self.buffer.area.width).saturating_sub(usize::from(column))
+            {
                 return Err(io::Error::new(
                     io::ErrorKind::InvalidInput,
                     "Ratatui wide cell exceeds the capture buffer",
                 ));
             }
-            if width > 1 {
-                for offset in 0..width {
+            if draw_width > 1 {
+                for offset in 1..draw_width {
                     let target_column = usize::from(column)
                         .checked_add(offset)
                         .and_then(|value| u16::try_from(value).ok());
@@ -190,12 +226,29 @@ impl Backend for RatatuiBackend {
                             "Ratatui wide cell exceeds the capture buffer",
                         ));
                     };
+                    let target_index = usize::from(row) * columns + usize::from(target_column);
+                    if continuations[target_index] {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "Ratatui draw overlaps a profile continuation",
+                        ));
+                    }
                     let Some(target) = next.cell_mut((target_column, row)) else {
                         return Err(io::Error::new(
                             io::ErrorKind::InvalidInput,
                             "Ratatui wide cell exceeds the capture buffer",
                         ));
                     };
+                    if target.symbol() != " "
+                        && !continuation_clear_updates[target_index]
+                        && profile_width != ratatui_width
+                    {
+                        return Err(io::Error::new(
+                            io::ErrorKind::InvalidInput,
+                            "Ratatui wide cell conflicts with retained content",
+                        ));
+                    }
+                    continuations[target_index] = true;
                     target.reset();
                 }
             }
@@ -207,8 +260,9 @@ impl Backend for RatatuiBackend {
             })?;
             *target = cell.clone();
         }
-        self.advance_frame_id().map_err(io_error)?;
-        self.buffer = next;
+        candidate.advance_frame_id().map_err(io_error)?;
+        candidate.frame().map_err(io_error)?;
+        *self = candidate;
         Ok(())
     }
 

@@ -216,6 +216,42 @@ fn assert_rejected_cell_frame_preserves_receipt_and_transaction(frame: &[u8]) {
 }
 
 #[test]
+fn cell_frame_profile_widths_match_ratatui_capture_fixtures() {
+    let cases = [
+        ("·", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("·", 2, CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("·", 2, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), false),
+        ("·", 1, CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(), false),
+        ("\u{10efd}", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("\u{10efd}", 1, CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(), true),
+        ("\u{10efd}", 2, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), false),
+        ("\u{10efd}", 2, CJK_WIDE_UNICODE_PROFILE.hash.as_bytes(), false),
+    ];
+
+    for (text, width, profile, accepted) in cases {
+        let (columns, cells) = if width == 2 {
+            (2, vec![(1, width, text.as_bytes()), (2, 0, b"")])
+        } else {
+            (1, vec![(1, width, text.as_bytes())])
+        };
+        let frame = cell_frame_with_profile(1, profile, columns, 1, &cells);
+        if accepted {
+            assert_eq!(
+                validate_cell_frame(&frame).map(|header| header.columns),
+                Ok(columns),
+                "{text:?}, width {width}"
+            );
+        } else {
+            assert_eq!(
+                validate_cell_frame(&frame),
+                Err(Failure::new(SYTUI_STATUS_PROTOCOL_ERROR)),
+                "{text:?}, width {width}"
+            );
+        }
+    }
+}
+
+#[test]
 fn cell_frame_grapheme_validation_keeps_unicode_rejections() {
     let cases = [
         ("a", 1, DEFAULT_UNICODE_PROFILE.hash.as_bytes(), true),

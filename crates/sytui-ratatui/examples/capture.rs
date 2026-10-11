@@ -14,7 +14,12 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         .style(Style::new().fg(Color::Cyan).add_modifier(Modifier::BOLD))
         .render(Rect::new(1, 1, 18, 1), &mut buffer);
 
-    let metadata = CellFrameMetadata::new(1, 1, [0xaa; 32], [0xbb; 32]);
+    let metadata = CellFrameMetadata::new(
+        1,
+        1,
+        CellFrameMetadata::default().unicode_profile_hash(),
+        [0xbb; 32],
+    );
     let frame = RatatuiCellFrameAdapter::new(metadata).translate(&buffer, None)?;
     assert_eq!((frame.columns(), frame.rows()), (20, 3));
     assert!(frame.spans().iter().any(|span| span.text() == "S"));

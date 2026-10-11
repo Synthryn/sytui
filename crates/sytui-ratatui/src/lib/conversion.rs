@@ -5,8 +5,8 @@ use ratatui::{
     style::{Color, Modifier},
 };
 use sha2::{Digest, Sha256};
+use sytui_engine::{CJK_WIDE_UNICODE_PROFILE, DEFAULT_UNICODE_PROFILE, UnicodeProfile};
 use sytui_protocol::CellSurfaceErrorKind;
-use unicode_width::UnicodeWidthStr;
 
 use crate::{
     model::{
@@ -102,6 +102,10 @@ impl RatatuiCellFrameAdapter {
         Ok(())
     }
 
+    pub(super) fn unicode_profile(&self) -> Result<UnicodeProfile, RatatuiAdapterError> {
+        resolve_unicode_profile(self.metadata.unicode_profile_hash)
+    }
+
     /// Translate one complete Ratatui buffer in one batch.
     ///
     /// # Errors
@@ -157,7 +161,8 @@ pub fn translate_buffer(
     }
     validate_cursor(cursor, columns, rows)?;
 
-    let translated = translate_cells(buffer, columns, rows, cell_count)?;
+    let profile = resolve_unicode_profile(metadata.unicode_profile_hash)?;
+    let translated = translate_cells(buffer, columns, rows, cell_count, profile)?;
     let mut frame = CellFrame {
         frame_id: metadata.frame_id.to_string(),
         scene_revision: metadata.scene_revision.to_string(),
@@ -188,6 +193,7 @@ fn translate_cells(
     columns: usize,
     rows: usize,
     cell_count: usize,
+    profile: UnicodeProfile,
 ) -> Result<TranslatedCells, RatatuiAdapterError> {
     let mut styles = Vec::new();
     let mut style_ids = HashMap::new();
@@ -222,8 +228,8 @@ fn translate_cells(
                 continue;
             }
             validate_symbol(symbol)?;
-            let width = symbol.width();
-            if width == 0 || width > columns.saturating_sub(column) {
+            let width = profile.cell_width(symbol).max(1);
+            if width > 2 || width > columns.saturating_sub(column) {
                 return Err(RatatuiAdapterError::new(
                     CellSurfaceErrorKind::InvalidBounds,
                     "cell grapheme does not fit the frame row",
@@ -265,6 +271,21 @@ fn translate_cells(
         ));
     }
     Ok(TranslatedCells { styles, spans, cells })
+}
+
+pub(super) fn resolve_unicode_profile(
+    unicode_profile_hash: [u8; 32],
+) -> Result<UnicodeProfile, RatatuiAdapterError> {
+    let hash = hex_digest(&unicode_profile_hash);
+    [DEFAULT_UNICODE_PROFILE, CJK_WIDE_UNICODE_PROFILE]
+        .into_iter()
+        .find(|profile| profile.hash == hash)
+        .ok_or_else(|| {
+            RatatuiAdapterError::new(
+                CellSurfaceErrorKind::InvalidShape,
+                "Unicode profile hash is not supported by the Ratatui adapter",
+            )
+        })
 }
 
 fn validate_continuations(

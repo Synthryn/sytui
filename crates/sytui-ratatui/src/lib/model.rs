@@ -4,6 +4,11 @@ use sytui_protocol::{CellSurfaceError, CellSurfaceErrorKind};
 
 use crate::validation::validate_frame;
 
+pub(super) const DEFAULT_UNICODE_PROFILE_HASH_BYTES: [u8; 32] = [
+    0xcd, 0x00, 0x6b, 0xbe, 0x3a, 0x24, 0xd5, 0x83, 0x46, 0x34, 0xe9, 0x3e, 0x0d, 0xd6, 0x79, 0xd8,
+    0xf0, 0x4f, 0x05, 0x03, 0x71, 0xd7, 0xaa, 0x8f, 0x07, 0xe5, 0x53, 0x64, 0x2d, 0x8a, 0x9a, 0x47,
+];
+
 /// The `CellFrame` contract identifier.
 pub const CELL_FRAME_CONTRACT_ID: &str = "CellFrame";
 /// The `CellFrame` contract revision captured by this adapter.
@@ -299,7 +304,7 @@ impl CellFrameMetadata {
 
 impl Default for CellFrameMetadata {
     fn default() -> Self {
-        Self::new(0, 0, [0; 32], [0; 32])
+        Self::new(0, 0, DEFAULT_UNICODE_PROFILE_HASH_BYTES, [0; 32])
     }
 }
 
