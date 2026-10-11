@@ -103,13 +103,15 @@ fn lower_cell_background_entries(
         });
     }
 
+    let cells =
+        ordered.iter().copied().filter(|entry| entry.kind.is_native_cell()).collect::<Vec<_>>();
     let mut cell_background_promotions = Vec::new();
     let mut under_cell_mapping = Vec::new();
     for index in 0..ordered.len() {
         if !ordered[index].kind.is_image() {
             continue;
         }
-        let resolution = resolve_cell_background_intent(&ordered[index], ordered);
+        let resolution = resolve_cell_background_intent(&ordered[index], &cells);
         let intent = match resolution {
             CellBackgroundResolution::Intent(intent) => intent,
             CellBackgroundResolution::Mixed => {
@@ -119,7 +121,7 @@ fn lower_cell_background_entries(
                     entry,
                     KittyCellBackgroundIntent::Mixed,
                     KittyCellBackgroundPromotionReason::MixedFootprint,
-                    ordered,
+                    &cells,
                 ));
                 continue;
             }
@@ -140,7 +142,7 @@ fn lower_cell_background_entries(
                 let entry = ordered[index];
                 ordered[index] = entry.suppress_native();
                 cell_background_promotions
-                    .push(cell_background_promotion(entry, intent, reason, ordered));
+                    .push(cell_background_promotion(entry, intent, reason, &cells));
             }
         }
     }
@@ -153,7 +155,7 @@ fn lower_cell_background_entries(
                 entry,
                 entry.cell_background,
                 KittyCellBackgroundPromotionReason::MappingUnavailable,
-                ordered,
+                &cells,
             ));
             continue;
         };
@@ -171,7 +173,7 @@ enum CellBackgroundResolution {
 
 fn resolve_cell_background_intent(
     image: &KittyStackingEntry,
-    entries: &[KittyStackingEntry],
+    cells: &[KittyStackingEntry],
 ) -> CellBackgroundResolution {
     // Precedence is explicit image intent, then a uniform set of overlapping
     // native-cell intents, then the profile's default intent. A mixed overlap
@@ -187,7 +189,7 @@ fn resolve_cell_background_intent(
 
     let mut inherited = None;
     let mut overlaps_cell = false;
-    for cell in entries.iter().filter(|entry| entry.kind.is_native_cell()) {
+    for cell in cells {
         if !cell.bounds.overlaps(image.bounds) {
             continue;
         }
@@ -220,10 +222,9 @@ fn cell_background_promotion(
     entry: KittyStackingEntry,
     intent: KittyCellBackgroundIntent,
     reason: KittyCellBackgroundPromotionReason,
-    entries: &[KittyStackingEntry],
+    cells: &[KittyStackingEntry],
 ) -> KittyCellBackgroundPromotion {
-    let retains_native_cells =
-        entries.iter().any(|cell| cell.kind.is_native_cell() && cell.bounds.overlaps(entry.bounds));
+    let retains_native_cells = cells.iter().any(|cell| cell.bounds.overlaps(entry.bounds));
     KittyCellBackgroundPromotion {
         identity: entry.identity,
         intent,
