@@ -107,18 +107,18 @@ fn lower_cell_background_entries(
         ordered.iter().copied().filter(|entry| entry.kind.is_native_cell()).collect::<Vec<_>>();
     let mut cell_background_promotions = Vec::new();
     let mut under_cell_mapping = Vec::new();
-    for index in 0..ordered.len() {
-        if !ordered[index].kind.is_image() {
+    for (index, entry) in ordered.iter_mut().enumerate() {
+        if !entry.kind.is_image() {
             continue;
         }
-        let resolution = resolve_cell_background_intent(&ordered[index], &cells);
+        let resolution = resolve_cell_background_intent(entry, &cells);
         let intent = match resolution {
             CellBackgroundResolution::Intent(intent) => intent,
             CellBackgroundResolution::Mixed => {
-                let entry = ordered[index];
-                ordered[index] = entry.suppress_native();
+                let promoted_entry = *entry;
+                *entry = promoted_entry.suppress_native();
                 cell_background_promotions.push(cell_background_promotion(
-                    entry,
+                    promoted_entry,
                     KittyCellBackgroundIntent::Mixed,
                     KittyCellBackgroundPromotionReason::MixedFootprint,
                     &cells,
@@ -126,23 +126,24 @@ fn lower_cell_background_entries(
                 continue;
             }
         };
-        ordered[index].cell_background = intent;
-        match lower_cell_background(ordered[index].z_index, ordered[index].alpha, intent, profile) {
+        entry.cell_background = intent;
+        match lower_cell_background(entry.z_index, entry.alpha, intent, profile) {
             KittyCellBackgroundDecision::Native { z_index } => {
-                if intent.is_non_default()
-                    && ordered[index].alpha != 0
-                    && ordered[index].z_index < 0
-                {
+                if intent.is_non_default() && entry.alpha != 0 && entry.z_index < 0 {
                     under_cell_mapping.push(index);
-                } else if z_index != ordered[index].z_index {
-                    ordered[index] = ordered[index].with_effective_z_index(z_index);
+                } else if z_index != entry.z_index {
+                    *entry = entry.with_effective_z_index(z_index);
                 }
             }
             KittyCellBackgroundDecision::RasterPromotion { reason } => {
-                let entry = ordered[index];
-                ordered[index] = entry.suppress_native();
-                cell_background_promotions
-                    .push(cell_background_promotion(entry, intent, reason, &cells));
+                let promoted_entry = *entry;
+                *entry = promoted_entry.suppress_native();
+                cell_background_promotions.push(cell_background_promotion(
+                    promoted_entry,
+                    intent,
+                    reason,
+                    &cells,
+                ));
             }
         }
     }
