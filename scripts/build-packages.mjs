@@ -215,24 +215,54 @@ export function packageBuildOrder(root = ROOT) {
   return Object.freeze(buildOrder(readPackages(root)));
 }
 
-export function buildPackages({ root = ROOT, script = "build", execute = runPackageBuild } = {}) {
+export function buildPackages({
+  root = ROOT,
+  script = "build",
+  execute = runPackageBuild,
+  admit = () => {},
+} = {}) {
   if (typeof script !== "string" || script.length === 0) {
     throw new Error("package build script is missing");
   }
   const packages = readPackages(root);
   const order = buildOrder(packages);
   const npm = process.platform === "win32" ? "npm.cmd" : "npm";
+  const plan = Object.freeze(
+    order.map((name) => {
+      const packageInfo = packages.get(name);
+      if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
+      const packageScript = packageBuildScript(packageInfo, script);
+      const command = packageInfo.scripts?.[packageScript];
+      if (typeof command !== "string" || command.trim().length === 0) {
+        throw new Error(`package ${name} has an invalid script ${packageScript}`);
+      }
+      return Object.freeze({
+        npm,
+        root,
+        directory: packageInfo.directory,
+        name,
+        script: packageScript,
+        command,
+      });
+    }),
+  );
+  // Admission rejects by throwing; synchronous return values are ignored.
+  const admission = admit(plan);
+  if (
+    admission !== null &&
+    (typeof admission === "object" || typeof admission === "function") &&
+    typeof admission.then === "function"
+  ) {
+    throw new Error("package build admission must be synchronous");
+  }
 
   if (script === "build" || script === "build:typescript") {
     cleanWorkspaceTypeScriptOutputs(root, packages);
   }
 
-  for (const name of order) {
-    const packageInfo = packages.get(name);
-    if (packageInfo === undefined) throw new Error(`missing local package ${name}`);
-    const packageScript = packageBuildScript(packageInfo, script);
+  for (const { npm: planNpm, root: planRoot, directory, name, script: packageScript } of plan) {
     process.stdout.write(`build: ${name}\n`);
-    execute({ npm, root, directory: packageInfo.directory, name, script: packageScript });
+    execute({ npm: planNpm, root: planRoot, directory, name, script: packageScript });
   }
 
   process.stdout.write("build: all packages complete\n");

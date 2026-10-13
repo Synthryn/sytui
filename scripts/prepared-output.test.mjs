@@ -22,6 +22,9 @@ import {
   recordPreparedOutputs,
 } from "./prepared-output.mjs";
 import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
+import { registerBuildPackageTests } from "./build-packages.test.mjs";
+
+registerBuildPackageTests();
 
 const REPOSITORY_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const PACKAGE_TEST_RUNNER = fileURLToPath(
