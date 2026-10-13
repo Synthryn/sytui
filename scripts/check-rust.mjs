@@ -41,15 +41,19 @@ export function runRustChecks({
   spawn = spawnSync,
 } = {}) {
   const cargo = platform === "win32" ? "cargo.exe" : "cargo";
+  const resourceEnvironment =
+    environment.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
+      ? { ...RESOURCE_SAFE_ENVIRONMENT, RUST_TEST_THREADS: "1" }
+      : RESOURCE_SAFE_ENVIRONMENT;
   for (const check of CHECKS) {
     const result = spawn(cargo, check.args, {
       cwd: root,
       env:
         check.rustflags === undefined
-          ? { ...environment, ...RESOURCE_SAFE_ENVIRONMENT }
+          ? { ...environment, ...resourceEnvironment }
           : {
               ...environment,
-              ...RESOURCE_SAFE_ENVIRONMENT,
+              ...resourceEnvironment,
               RUSTFLAGS: check.rustflags,
             },
       shell: false,

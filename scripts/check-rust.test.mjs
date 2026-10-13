@@ -68,6 +68,134 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
   }
 });
 
+void test("local Rust test threads: literal opt-in caps every command", () => {
+  for (const [platform, command] of [
+    ["win32", "cargo.exe"],
+    ["linux", "cargo"],
+  ]) {
+    const environment = Object.freeze({
+      PATH: "test-path",
+      RUST_TEST_THREADS: "8",
+      SYTUI_LOCAL_VALIDATION_LIMITS: "1",
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    });
+    const calls = [];
+    const status = runRustChecks({
+      root: "test-root",
+      platform,
+      environment,
+      spawn: (actualCommand, args, options) => {
+        calls.push({ actualCommand, args, options });
+        return { status: 0 };
+      },
+    });
+
+    assert.equal(status, 0);
+    assert.equal(calls.length, 5);
+    assert.equal(
+      calls.every(
+        ({ actualCommand, options }) =>
+          actualCommand === command &&
+          options.env.RUST_TEST_THREADS === "1" &&
+          options.env.CARGO_BUILD_JOBS === "1" &&
+          options.env.CARGO_INCREMENTAL === "0",
+      ),
+      true,
+    );
+    assert.deepEqual(environment, {
+      PATH: "test-path",
+      RUST_TEST_THREADS: "8",
+      SYTUI_LOCAL_VALIDATION_LIMITS: "1",
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    });
+  }
+});
+
+void test("local Rust test threads: non-literal opt-in preserves inherited threads", () => {
+  for (const validationLimits of [undefined, "0", "true"]) {
+    const environment = Object.freeze({
+      PATH: "test-path",
+      RUST_TEST_THREADS: "8",
+      SYTUI_LOCAL_VALIDATION_LIMITS: validationLimits,
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    });
+    const calls = [];
+    const status = runRustChecks({
+      root: "test-root",
+      platform: "linux",
+      environment,
+      spawn: (actualCommand, args, options) => {
+        calls.push({ actualCommand, args, options });
+        return { status: 0 };
+      },
+    });
+
+    assert.equal(status, 0);
+    assert.equal(calls.length, 5);
+    assert.equal(
+      calls.every(
+        ({ actualCommand, options }) =>
+          actualCommand === "cargo" &&
+          options.env.RUST_TEST_THREADS === "8" &&
+          options.env.CARGO_BUILD_JOBS === "1" &&
+          options.env.CARGO_INCREMENTAL === "0",
+      ),
+      true,
+    );
+    assert.deepEqual(environment, {
+      PATH: "test-path",
+      RUST_TEST_THREADS: "8",
+      SYTUI_LOCAL_VALIDATION_LIMITS: validationLimits,
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    });
+  }
+});
+
+void test("local Rust test threads: absent threads remain absent by default", () => {
+  for (const [platform, command] of [
+    ["win32", "cargo.exe"],
+    ["linux", "cargo"],
+  ]) {
+    const environment = Object.freeze({
+      PATH: "test-path",
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    });
+    const calls = [];
+    const status = runRustChecks({
+      root: "test-root",
+      platform,
+      environment,
+      spawn: (actualCommand, args, options) => {
+        calls.push({ actualCommand, args, options });
+        return { status: 0 };
+      },
+    });
+
+    assert.equal(status, 0);
+    assert.equal(calls.length, 5);
+    assert.equal(
+      calls.every(
+        ({ actualCommand, options }) =>
+          actualCommand === command &&
+          !Object.hasOwn(options.env, "RUST_TEST_THREADS") &&
+          options.env.CARGO_BUILD_JOBS === "1" &&
+          options.env.CARGO_INCREMENTAL === "0",
+      ),
+      true,
+    );
+    assert.deepEqual(environment, {
+      PATH: "test-path",
+      CARGO_BUILD_JOBS: "99",
+      CARGO_INCREMENTAL: "1",
+    });
+  }
+});
+
 void test("stops at the first failed Rust command and preserves its status", () => {
   let calls = 0;
   assert.equal(
