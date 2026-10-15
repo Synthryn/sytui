@@ -1216,7 +1216,7 @@ describe("private runtime cleanup boundary", () => {
         "const result = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes);",
         "const stages = readdirSync(root).filter((name) => name.startsWith('.sytui-remove-'));",
         "const stageEntries = stages.length === 1 ? readdirSync(`${root}/${stages[0]}`) : [];",
-        "const snapshot = { removed: result.removed, quarantine: result.quarantine !== null, source: existsSync(lease.directory), stages: stages.length, stageEntries };",
+        "const snapshot = { injected, removed: result.removed, quarantine: result.quarantine !== null, source: existsSync(lease.directory), stages: stages.length, stageEntries };",
         "if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(snapshot));",
@@ -1231,7 +1231,7 @@ describe("private runtime cleanup boundary", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toMatch(
-          /^\{"removed":true,"quarantine":false,"source":false,"stages":1,"stageEntries":\["\.sytui-remove-record"\]\}$/u,
+          /^\{"injected":true,"removed":true,"quarantine":false,"source":false,"stages":1,"stageEntries":\["\.sytui-remove-record"\]\}$/u,
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
@@ -1278,13 +1278,13 @@ describe("private runtime cleanup boundary", () => {
             "fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!injected && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { injected = true; const parent = dirname(dirname(stageEntry)); backupPath = join(parent, '.sytui-owner-backup'); retainedPath = join(parent, 'owner-backup-raced-original'); if (replacementKind === 'regular') writeFileSync(backupPath, 'regular-replacement', { mode: 0o600 }); else if (replacementKind === 'symlink') symlinkSync(sentinelPath, backupPath); else linkSync(hardlinkSource, backupPath); } return stats; }; syncBuiltinESMExports();",
             "if (phase === 'cleanup') { removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); quarantine = removal.quarantine; } else { retryFinish = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); }",
             "if (quarantine === null) process.exit(74);",
-            "const replacementSurvives = !injected ? false : replacementKind === 'regular' ? readFileSync(backupPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(backupPath).isSymbolicLink() && readlinkSync(backupPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : (() => { const backup = lstatSync(backupPath); const source = lstatSync(hardlinkSource); return backup.dev === source.dev && backup.ino === source.ino && source.nlink === 2; })();",
+            "const replacementSurvives = !injected ? false : replacementKind === 'regular' ? readFileSync(backupPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(backupPath).isSymbolicLink() && readlinkSync(backupPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : (() => { const backup = lstatSync(backupPath); const source = lstatSync(hardlinkSource); return backup.dev === source.dev && backup.ino === source.ino && readFileSync(backupPath, 'utf8') === 'hardlink-preserved' && readFileSync(hardlinkSource, 'utf8') === 'hardlink-preserved' && source.nlink === 2; })();",
             "const stagedOriginal = findStageEntry(); const originalSurvives = (existsSync(retainedPath) && Buffer.compare(readFileSync(retainedPath), ownerBytes) === 0) || (stagedOriginal !== null && Buffer.compare(readFileSync(stagedOriginal), ownerBytes) === 0);",
             "const terminalReported = phase === 'cleanup' ? !removal.removed : !retryFinish; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
             "const stageEntriesAfterRace = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).length;",
             "fs.fstatSync = originalFstat; syncBuiltinESMExports();",
             "unlinkSync(backupPath); if (existsSync(retainedPath)) renameSync(retainedPath, quarantine.ownerBackup); const stageToResolve = findStageEntry(); if (stageToResolve !== null) unlinkSync(stageToResolve); const backupFinished = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recoveredJournalOutcome = reconcilePrivateRuntimeCleanupJournal(); const finished = phase === 'cleanup' ? finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000)) : backupFinished;",
-            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, stageEntriesAfterRace, backupFinished, recoveredJournalOutcome, finished, parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, stageEntriesAfterRace, backupFinished, recoveredJournalOutcome, finished, parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource), hardlinkSourceBytes: readFileSync(hardlinkSource, 'utf8') };",
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
@@ -1313,6 +1313,7 @@ describe("private runtime cleanup boundary", () => {
                 parentMissing: phase === "cleanup",
                 sentinel: "sentinel-preserved",
                 hardlinkSourceExists: true,
+                hardlinkSourceBytes: "hardlink-preserved",
               }),
             );
           } finally {
@@ -1363,10 +1364,10 @@ describe("private runtime cleanup boundary", () => {
             "fs.fstatSync = (fd, ...args) => { const stats = originalFstat(fd, ...args); const stageEntry = findStageEntry(); if (!injected && stageEntry !== null && stats.dev === ownerIdentity.dev && stats.ino === ownerIdentity.ino) { injected = true; stageEntryPath = stageEntry; renameSync(stageEntryPath, savedOriginal); if (replacementKind === 'regular') writeFileSync(stageEntryPath, 'regular-replacement', { mode: 0o600 }); else if (replacementKind === 'symlink') symlinkSync(sentinelPath, stageEntryPath); else linkSync(hardlinkSource, stageEntryPath); } return stats; }; syncBuiltinESMExports();",
             "if (phase === 'cleanup') { removal = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes); quarantine = removal.quarantine; } else { retryFinish = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); }",
             "if (quarantine === null) process.exit(73);",
-            "const terminalReported = phase === 'cleanup' ? !removal.removed : retryFinish; const replacementSurvives = replacementKind === 'regular' ? readFileSync(stageEntryPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(stageEntryPath).isSymbolicLink() && readlinkSync(stageEntryPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : (() => { const replacement = lstatSync(stageEntryPath); const source = lstatSync(hardlinkSource); return replacement.dev === source.dev && replacement.ino === source.ino && source.nlink === 2; })(); const originalSurvives = existsSync(savedOriginal) && Buffer.compare(readFileSync(savedOriginal), ownerBytes) === 0; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
+            "const terminalReported = phase === 'cleanup' ? !removal.removed : retryFinish; const replacementSurvives = replacementKind === 'regular' ? readFileSync(stageEntryPath, 'utf8') === 'regular-replacement' : replacementKind === 'symlink' ? lstatSync(stageEntryPath).isSymbolicLink() && readlinkSync(stageEntryPath) === sentinelPath && readFileSync(sentinelPath, 'utf8') === 'sentinel-preserved' : (() => { const replacement = lstatSync(stageEntryPath); const source = lstatSync(hardlinkSource); return replacement.dev === source.dev && replacement.ino === source.ino && readFileSync(stageEntryPath, 'utf8') === 'hardlink-preserved' && readFileSync(hardlinkSource, 'utf8') === 'hardlink-preserved' && source.nlink === 2; })(); const originalSurvives = existsSync(savedOriginal) && Buffer.compare(readFileSync(savedOriginal), ownerBytes) === 0; const pendingJournalOutcome = reconcilePrivateRuntimeCleanupJournal();",
             "fs.fstatSync = originalFstat; syncBuiltinESMExports(); unlinkSync(stageEntryPath);",
             "unlinkSync(savedOriginal); const backupRecovered = unlinkQuarantineOwnerBackup(quarantine, createCleanupBudget(4096, 60_000)); const recoveredJournalOutcome = reconcilePrivateRuntimeCleanupJournal(); const resumed = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), quarantine, ownerBytes); const recovered = backupRecovered && resumed.removed && resumed.quarantine === null;",
-            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, backupRecovered, recoveredJournalOutcome, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource) };",
+            "const snapshot = { injected, terminalReported, pendingJournalOutcome, replacementSurvives, originalSurvives, backupRecovered, recoveredJournalOutcome, recovered, stageEntryRemains: existsSync(stageEntryPath), parentMissing: !existsSync(quarantine.parent), sentinel: readFileSync(sentinelPath, 'utf8'), hardlinkSourceExists: existsSync(hardlinkSource), hardlinkSourceBytes: readFileSync(hardlinkSource, 'utf8') };",
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
@@ -1395,6 +1396,7 @@ describe("private runtime cleanup boundary", () => {
                 parentMissing: true,
                 sentinel: "sentinel-preserved",
                 hardlinkSourceExists: true,
+                hardlinkSourceBytes: "hardlink-preserved",
               }),
             );
           } finally {
@@ -1448,7 +1450,7 @@ describe("private runtime cleanup boundary", () => {
         "unlinkSync(backupPath); const aliasPath = join(root, 'owner-backup-alias'); writeFileSync(aliasPath, 'foreign-hardlink', { mode: 0o600 }); linkSync(aliasPath, backupPath);",
         "const linkedRejected = !finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
         "const aliasNlink = lstatSync(aliasPath).nlink;",
-        "const backupSurvivedAsAlias = (() => { if (!existsSync(backupPath)) return false; const backup = lstatSync(backupPath); const alias = lstatSync(aliasPath); return backup.dev === alias.dev && backup.ino === alias.ino; })();",
+        "const backupSurvivedAsAlias = (() => { if (!existsSync(backupPath)) return false; const backup = lstatSync(backupPath); const alias = lstatSync(aliasPath); return backup.dev === alias.dev && backup.ino === alias.ino && readFileSync(backupPath, 'utf8') === 'foreign-hardlink' && readFileSync(aliasPath, 'utf8') === 'foreign-hardlink'; })();",
         "unlinkSync(backupPath); unlinkSync(aliasPath);",
         "const finished = finishPrivateRuntimeQuarantine(quarantine, createCleanupBudget(4096, 60_000));",
         "const stageRetained = readdirSync(quarantine.parent).filter((name) => name.startsWith('.sytui-owner-backup-remove-')).some((name) => readFileSync(join(quarantine.parent, name, 'entry')).equals(ownerBytes));",
