@@ -30,6 +30,7 @@ import {
   type PrivateRuntimeRetirementAuthority,
 } from "./private-runtime-retirement.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
+import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
 import { relocateScavengeCursorRetiredStage } from "./private-runtime-removal-staging.ts";
 import { reconcileScavengeCursorCleanupJournal } from "./private-runtime-cleanup-journal.ts";
 import {
@@ -523,12 +524,12 @@ export function recoverScavengeCursorRetiredStages(
   if (
     location === null ||
     !matchesScavengeCursorLocation(location) ||
-    !hasScavengeScanBudget(budget)
+    (process.platform === "linux" && !hasScavengeScanBudget(budget))
   )
     return;
   let directory: ReturnType<typeof opendirSync> | null = null;
   try {
-    if (!reconcileScavengeCursorCleanupJournal(location)) return;
+    if (process.platform === "linux" && !reconcileScavengeCursorCleanupJournal(location)) return;
     directory = opendirSync(location.path, { bufferSize: 8 });
     while (hasScavengeScanBudget(budget)) {
       const entry = directory.readSync();
@@ -590,9 +591,28 @@ function recoverScavengeCursorRetiredStage(
           { path: location.path, device: location.device, inode: location.inode },
         );
         if (retired.outcome !== "retired") return;
-      } else if (canonical !== "valid") return;
+      } else if (canonical === "valid") {
+        if (process.platform !== "linux") {
+          consumeCleanupBudget(budget);
+          const current = lstatSync(stagedCursor);
+          if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
+          unlinkSync(stagedCursor);
+        }
+      } else return;
     }
-    relocateScavengeCursorRetiredStage(location, name, stageDescriptor, budget);
+    if (process.platform === "linux") {
+      relocateScavengeCursorRetiredStage(location, name, stageDescriptor, budget);
+      return;
+    }
+    closePrivateRuntimeDescriptor(stageDescriptor);
+    stageDescriptor = null;
+    removePrivateRuntimeDirectoryEntryAttested(
+      location.descriptor,
+      name,
+      { directoryDevice: retained.dev, directoryInode: retained.ino },
+      budget,
+      stagePath,
+    );
   } catch {
     // Preserve a stage whose identity or contents cannot be re-attested.
   } finally {
