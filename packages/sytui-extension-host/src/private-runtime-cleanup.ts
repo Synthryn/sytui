@@ -14,6 +14,7 @@ import {
   PRIVATE_RUNTIME_NOFOLLOW,
   PRIVATE_RUNTIME_OWNER_BACKUP,
   PRIVATE_RUNTIME_OWNER_FILE,
+  PRIVATE_RUNTIME_ROOT,
   closePrivateRuntimeDescriptor,
   closePrivateRuntimeQuarantine,
   consumeCleanupBudget,
@@ -26,6 +27,7 @@ import {
   matchesPrivateRuntimeLock,
   matchesPrivateRuntimeQuarantineDescriptors,
   matchesPrivateRuntimeQuarantineParent,
+  openPrivateRuntimeRoot,
   privateRuntimePathExists as pathExists,
   requirePrivateRuntimeDirectory,
   samePrivateRuntimeIdentity,
@@ -48,7 +50,10 @@ import {
   privateRuntimePathMissing,
 } from "./private-runtime-tree.ts";
 import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
-import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
+import {
+  retirePrivateRuntimeEntry,
+  type PrivateRuntimeRetirement,
+} from "./private-runtime-retirement.ts";
 import {
   createPrivateRuntimeQuarantine,
   finishPrivateRuntimeQuarantine,
@@ -322,16 +327,30 @@ function movePrivateRuntimeToQuarantine(
       throw new Error("private runtime ownership changed while preparing quarantine");
   }
   consumeCleanupBudget(budget);
-  const retired = retirePrivateRuntimeEntry(
-    directory,
-    sourceStats.dev,
-    sourceStats.ino,
-    quarantine.payload,
-    parentDirectoryDescriptor,
-    quarantine.parentOwnership.directoryDevice,
-    quarantine.parentOwnership.directoryInode,
-    budget,
-  );
+  const sourceParent = openPrivateRuntimeRoot();
+  if (sourceParent === null) throw new Error("private runtime source parent is unavailable");
+  let retired: PrivateRuntimeRetirement;
+  try {
+    retired = retirePrivateRuntimeEntry(
+      directory,
+      sourceStats.dev,
+      sourceStats.ino,
+      quarantine.payload,
+      parentDirectoryDescriptor,
+      quarantine.parentOwnership.directoryDevice,
+      quarantine.parentOwnership.directoryInode,
+      budget,
+      null,
+      {
+        path: PRIVATE_RUNTIME_ROOT,
+        descriptor: sourceParent.descriptor,
+        device: sourceParent.identity.device,
+        inode: sourceParent.identity.inode,
+      },
+    );
+  } finally {
+    closePrivateRuntimeDescriptor(sourceParent.descriptor);
+  }
   if (retired.outcome !== "retired")
     throw new Error(`private runtime quarantine retirement ${retired.outcome}`);
   quarantine.payloadMoved = true;

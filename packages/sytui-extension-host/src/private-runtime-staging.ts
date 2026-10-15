@@ -175,6 +175,13 @@ function reclaimOwnerlessLinuxStage(
       stagingStats.dev,
       stagingStats.ino,
       budget,
+      null,
+      {
+        path: PRIVATE_RUNTIME_ROOT,
+        descriptor: rootDescriptor,
+        device: rootIdentity.device,
+        inode: rootIdentity.inode,
+      },
     );
     if (retired.outcome !== "retired")
       throw new Error(`private runtime staging retirement ${retired.outcome}`);

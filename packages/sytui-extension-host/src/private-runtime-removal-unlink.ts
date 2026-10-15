@@ -7,6 +7,7 @@ import {
   rmdirSync,
   unlinkSync,
 } from "node:fs";
+import { dirname } from "node:path";
 import {
   PRIVATE_RUNTIME_LOCK_MODE,
   PRIVATE_RUNTIME_NOFOLLOW,
@@ -117,6 +118,13 @@ export function writeRemovalStageRecord(
       stageStats.dev,
       stageStats.ino,
       budget,
+      null,
+      {
+        path: dirname(temporaryPath),
+        descriptor: stage.descriptor,
+        device: stageStats.dev,
+        inode: stageStats.ino,
+      },
     );
     if (retired.outcome !== "retired")
       throw new Error(`removal stage record retirement ${retired.outcome}`);

@@ -357,6 +357,12 @@ function retireExistingCursor(
       stats.ino,
       budget,
       cursorRetirementAuthority(location),
+      {
+        path: location.path,
+        descriptor: location.descriptor,
+        device: location.device,
+        inode: location.inode,
+      },
     );
     const result = retired.outcome === "retired" ? { directory, descriptor } : null;
     retained = result !== null;

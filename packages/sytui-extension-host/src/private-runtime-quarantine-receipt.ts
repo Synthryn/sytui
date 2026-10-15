@@ -495,6 +495,7 @@ function retireNamedReceipt(
     consumeReceiptWork(budget);
     const stageStats = fstatSync(stageDescriptor, { bigint: false });
     const operationBudget = budget ?? createReceiptBudget();
+    const parentStats = fstatSync(parentDescriptor, { bigint: false });
     const retired = retirePrivateRuntimeEntry(
       source,
       expected.dev,
@@ -504,6 +505,13 @@ function retireNamedReceipt(
       stageStats.dev,
       stageStats.ino,
       operationBudget,
+      null,
+      {
+        path: parent,
+        descriptor: parentDescriptor,
+        device: parentStats.dev,
+        inode: parentStats.ino,
+      },
     );
     if (retired.outcome !== "retired") return false;
     const commitBudget = createReceiptBudget();

@@ -7,7 +7,7 @@ import {
   rmdirSync,
   type Stats,
 } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import {
   PRIVATE_RUNTIME_NOFOLLOW,
   closePrivateRuntimeDescriptor,
@@ -217,6 +217,13 @@ function removePrivateRuntimeDirectoryEntryStagedPayload(
     stageStats.dev,
     stageStats.ino,
     budget,
+    null,
+    {
+      path: dirname(childPath),
+      descriptor: parentDescriptor,
+      device: parentStats.dev,
+      inode: parentStats.ino,
+    },
   );
   if (retired.outcome !== "retired") return false;
   state.moved = true;
