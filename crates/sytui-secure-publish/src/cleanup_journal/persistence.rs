@@ -17,6 +17,8 @@ use rustix::fs::{
 use rustix::io::{Errno, FdFlags, fcntl_getfd};
 use rustix::process::geteuid;
 
+use crate::ExpectedIdentity;
+
 use super::encoding::{journal_slot_name, lock_header, payload_checksum, preservation_checksum};
 use super::model::{
     BeginError, CleanupJournalOutcome, CleanupJournalResult, CleanupJournalTransaction,
@@ -337,6 +339,55 @@ pub fn begin_cleanup_journal(
 pub(super) fn begin_cleanup_journal_posix(
     root: &Path,
 ) -> Result<CleanupJournalTransaction, BeginError> {
+    begin_journal_posix(root, None)
+}
+
+/// Open only the existing current-user cursor root, bound to its caller's identity.
+///
+/// # Errors
+///
+/// Returns a fail-closed outcome before bootstrapping when the root changed.
+pub fn begin_scavenge_cursor_cleanup_journal(
+    identity: ExpectedIdentity,
+) -> Result<CleanupJournalTransaction, CleanupJournalOutcome> {
+    let root = scavenge_cursor_journal_root()?;
+    begin_journal_posix(&root, Some(identity)).map_err(|error| match error {
+        BeginError::Outcome(outcome) => outcome,
+        BeginError::Io => CleanupJournalOutcome::Unknown,
+    })
+}
+
+fn scavenge_cursor_journal_root() -> Result<PathBuf, CleanupJournalOutcome> {
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "the cursor shares the existing private Node test-root boundary"
+    )]
+    if std::env::var_os("NODE_ENV").as_deref() == Some(std::ffi::OsStr::new("test")) {
+        #[expect(
+            clippy::disallowed_methods,
+            reason = "the cursor shares the existing private Node test-root boundary"
+        )]
+        if std::env::var_os("SYTUI_TEST_PRIVATE_RUNTIME_ROOT").is_some() {
+            return private_runtime_journal_root();
+        }
+    }
+    #[expect(
+        clippy::disallowed_methods,
+        reason = "HOME selects the same fixed .sytui coordination root as the host cursor"
+    )]
+    let home = std::env::var_os("HOME").ok_or(CleanupJournalOutcome::Unsupported)?;
+    let home = absolute_normal_path(Path::new(&home)).ok_or(CleanupJournalOutcome::Unknown)?;
+    let metadata = fs::symlink_metadata(&home).map_err(|_| CleanupJournalOutcome::Unknown)?;
+    if !metadata.is_dir() || metadata.uid() != geteuid().as_raw() || metadata.mode() & 0o022 != 0 {
+        return Err(CleanupJournalOutcome::Unknown);
+    }
+    Ok(home.join(".sytui"))
+}
+
+pub(super) fn begin_journal_posix(
+    root: &Path,
+    expected: Option<ExpectedIdentity>,
+) -> Result<CleanupJournalTransaction, BeginError> {
     let process_guard = match PROCESS_MUTEX.try_lock() {
         Ok(guard) => guard,
         Err(TryLockError::WouldBlock) => {
@@ -357,6 +408,11 @@ pub(super) fn begin_cleanup_journal_posix(
     let root_stat = fstat(&root_fd).map_err(|_| BeginError::Io)?;
     let root_identity =
         root_identity(&root_stat).ok_or(BeginError::Outcome(CleanupJournalOutcome::Unknown))?;
+    if expected.is_some_and(|identity| {
+        identity.device != root_identity.device || identity.inode != root_identity.inode
+    }) {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Conflict));
+    }
     let lock_fd = open_or_bootstrap_lock(&root_fd, root_identity)?;
     #[cfg(test)]
     run_journal_io_hook(JournalIoFailurePoint::BeforeFlock);
@@ -399,7 +455,21 @@ pub(super) fn begin_cleanup_journal_posix(
         root_identity,
         journal,
         invalidated: false,
+        cursor_root: expected.is_some(),
     };
+    if transaction.cursor_root
+        && (transaction
+            .journal
+            .reserved
+            .iter()
+            .any(|kind| *kind != super::model::CleanupStageKind::Remove)
+            || transaction.journal.live.iter().any(|stage| {
+                stage.kind != super::model::CleanupStageKind::Remove
+                    || stage.relative_path.contains('/')
+            }))
+    {
+        return Err(BeginError::Outcome(CleanupJournalOutcome::Conflict));
+    }
     if let Some(step) = pending {
         transaction.finish_pending_bootstrap(step).map_err(BeginError::Outcome)?;
     } else if read_lock_state(&transaction.lock_fd, root_identity).map_err(BeginError::Outcome)?

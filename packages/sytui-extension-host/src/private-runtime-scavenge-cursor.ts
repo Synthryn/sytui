@@ -30,7 +30,8 @@ import {
   type PrivateRuntimeRetirementAuthority,
 } from "./private-runtime-retirement.ts";
 import { decodeUtf8, encodeUtf8 } from "./trusted-bytes.ts";
-import { removePrivateRuntimeDirectoryEntryAttested } from "./private-runtime-staging.ts";
+import { relocateScavengeCursorRetiredStage } from "./private-runtime-removal-staging.ts";
+import { reconcileScavengeCursorCleanupJournal } from "./private-runtime-cleanup-journal.ts";
 import {
   hasScavengeScanBudget,
   processScavengeCandidate,
@@ -519,9 +520,15 @@ export function recoverScavengeCursorRetiredStages(
   budget: CleanupBudget,
 ): void {
   const location = parent.cursor;
-  if (location === null || !matchesScavengeCursorLocation(location)) return;
+  if (
+    location === null ||
+    !matchesScavengeCursorLocation(location) ||
+    !hasScavengeScanBudget(budget)
+  )
+    return;
   let directory: ReturnType<typeof opendirSync> | null = null;
   try {
+    if (!reconcileScavengeCursorCleanupJournal(location)) return;
     directory = opendirSync(location.path, { bufferSize: 8 });
     while (hasScavengeScanBudget(budget)) {
       const entry = directory.readSync();
@@ -583,22 +590,9 @@ function recoverScavengeCursorRetiredStage(
           { path: location.path, device: location.device, inode: location.inode },
         );
         if (retired.outcome !== "retired") return;
-      } else if (canonical === "valid") {
-        consumeCleanupBudget(budget);
-        const current = lstatSync(stagedCursor);
-        if (current.dev !== stagedStats.dev || current.ino !== stagedStats.ino) return;
-        unlinkSync(stagedCursor);
-      } else return;
+      } else if (canonical !== "valid") return;
     }
-    closePrivateRuntimeDescriptor(stageDescriptor);
-    stageDescriptor = null;
-    removePrivateRuntimeDirectoryEntryAttested(
-      location.descriptor,
-      name,
-      { directoryDevice: retained.dev, directoryInode: retained.ino },
-      budget,
-      stagePath,
-    );
+    relocateScavengeCursorRetiredStage(location, name, stageDescriptor, budget);
   } catch {
     // Preserve a stage whose identity or contents cannot be re-attested.
   } finally {

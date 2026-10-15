@@ -11,8 +11,8 @@ use super::encoding::journal_slot_name;
 use super::model::{
     CleanupBudget, CleanupCursor, CleanupJournalOutcome, CleanupJournalResult,
     CleanupJournalTransaction, CleanupStageKind, JOURNAL_TEMP_PREFIX, LOCK_FILE, LOCK_TEMP_PREFIX,
-    LiveStage, MAX_BOOTSTRAP_TEMPS, MAX_STAGE_TRANSACTIONS, QUARANTINE_PREFIX, RUNTIME_PREFIX,
-    StageCandidate, TRASH_RECEIPT_STAGE_PREFIX,
+    LiveStage, MAX_BOOTSTRAP_TEMPS, MAX_STAGE_TRANSACTIONS, QUARANTINE_PREFIX, REMOVE_PREFIX,
+    RUNTIME_PREFIX, StageCandidate, TRASH_RECEIPT_STAGE_PREFIX,
 };
 #[cfg(test)]
 use super::persistence::{JournalIoFailurePoint, run_journal_io_hook};
@@ -45,6 +45,9 @@ impl CleanupJournalTransaction {
 
     /// Reserve capacity before one recognized stage is created.
     pub fn reserve(&mut self, kind: CleanupStageKind) -> CleanupJournalResult {
+        if self.cursor_root && kind != CleanupStageKind::Remove {
+            return self.result(CleanupJournalOutcome::Conflict);
+        }
         if self.invalidated {
             return self.result(CleanupJournalOutcome::Unknown);
         }
@@ -80,6 +83,9 @@ impl CleanupJournalTransaction {
         device: u64,
         inode: u64,
     ) -> CleanupJournalResult {
+        if self.cursor_root && kind != CleanupStageKind::Remove {
+            return self.result(CleanupJournalOutcome::Conflict);
+        }
         if self.invalidated {
             return self.result(CleanupJournalOutcome::Unknown);
         }
@@ -538,6 +544,28 @@ impl CleanupJournalTransaction {
                 continue;
             }
             if is_preserved_path(&self.root_path, &entry.path(), &preserved_paths) {
+                continue;
+            }
+            if self.cursor_root {
+                if name.starts_with(REMOVE_PREFIX) {
+                    let Some(CleanupStageKind::Remove) = root_stage_kind(name)? else {
+                        return Err(CleanupJournalOutcome::Unknown);
+                    };
+                    let mut candidate =
+                        stage_candidate(&self.root_path, &entry.path(), CleanupStageKind::Remove)?;
+                    // An incomplete relocation keeps its reservation and blocks allocation.
+                    validate_stage_contents(&candidate.path, &candidate.record, budget).map_err(
+                        |outcome| {
+                            if outcome == CleanupJournalOutcome::Retained {
+                                CleanupJournalOutcome::Unknown
+                            } else {
+                                outcome
+                            }
+                        },
+                    )?;
+                    candidate.record.preserved = true;
+                    candidates.push(candidate);
+                }
                 continue;
             }
             if let Some(kind) = root_stage_kind(name)? {

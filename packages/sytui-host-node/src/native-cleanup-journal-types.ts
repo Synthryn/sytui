@@ -32,3 +32,13 @@ export interface NativeCleanupJournalHandle {
   readonly attestPreserved: (device: bigint, inode: bigint) => NativeCleanupJournalResult;
   readonly close: () => void;
 }
+
+export interface NativeScavengeCursorJournalLocation {
+  readonly device: bigint;
+  readonly inode: bigint;
+}
+
+export interface NativeCleanupJournalConstructor {
+  new (): unknown;
+  readonly forScavengeCursor?: (device: string, inode: string) => unknown;
+}

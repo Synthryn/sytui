@@ -1,10 +1,12 @@
 import {
   openNativeCleanupJournal,
+  openNativeScavengeCursorCleanupJournal,
   type NativeCleanupJournalHandle,
   type NativeCleanupJournalOutcome,
   type NativeCleanupStageKind,
 } from "@sytui/host-node/_private/native-cleanup-journal";
 import type { RemovalStage } from "./private-runtime-removal-types.ts";
+import type { ScavengeCursorLocation } from "./private-runtime-scavenge.ts";
 
 export type { NativeCleanupJournalOutcome } from "@sytui/host-node/_private/native-cleanup-journal";
 
@@ -35,6 +37,50 @@ export function reservePrivateRuntimeCleanupStage(
     return null;
   }
   return { handle, kind, closed: false };
+}
+
+/** Reserve only below the existing, identity-bound cursor coordination root. */
+export function reserveScavengeCursorCleanupStage(
+  location: ScavengeCursorLocation,
+): PrivateRuntimeCleanupStageJournal | null {
+  if (
+    !Number.isSafeInteger(location.device) ||
+    location.device < 0 ||
+    !Number.isSafeInteger(location.inode) ||
+    location.inode < 0
+  )
+    return null;
+  const handle = openNativeScavengeCursorCleanupJournal({
+    device: BigInt(location.device),
+    inode: BigInt(location.inode),
+  });
+  if (handle.outcome !== "retained" || handle.reserve("remove").outcome !== "retained") {
+    handle.close();
+    return null;
+  }
+  return { handle, kind: "remove", closed: false };
+}
+
+/** Reconcile moved cursor stages without allocating a new container. */
+export function reconcileScavengeCursorCleanupJournal(location: ScavengeCursorLocation): boolean {
+  if (
+    !Number.isSafeInteger(location.device) ||
+    location.device < 0 ||
+    !Number.isSafeInteger(location.inode) ||
+    location.inode < 0
+  )
+    return false;
+  const handle = openNativeScavengeCursorCleanupJournal({
+    device: BigInt(location.device),
+    inode: BigInt(location.inode),
+  });
+  try {
+    if (handle.outcome !== "retained") return false;
+    const outcome = handle.reconcile().outcome;
+    return outcome === "disposed" || outcome === "preserved";
+  } finally {
+    handle.close();
+  }
 }
 
 /** Commit one durable stage identity without accepting its caller path. */

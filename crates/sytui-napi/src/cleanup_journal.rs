@@ -3,7 +3,8 @@
 use napi_derive::napi;
 use sytui_secure_publish::{
     CleanupJournalOutcome, CleanupJournalResult, CleanupJournalTransaction, CleanupStageKind,
-    begin_cleanup_journal, ensure_private_runtime_journal_root,
+    ExpectedIdentity, begin_cleanup_journal, begin_scavenge_cursor_cleanup_journal,
+    ensure_private_runtime_journal_root,
 };
 
 /// Stable private-runtime cleanup journal result.
@@ -25,6 +26,21 @@ pub struct NativeCleanupJournalTransaction {
 
 #[napi]
 impl NativeCleanupJournalTransaction {
+    /// Open the fixed cursor root only when its retained identity still matches.
+    #[napi(factory)]
+    pub fn for_scavenge_cursor(device: String, inode: String) -> Self {
+        let (Ok(device), Ok(inode)) = (device.parse::<u64>(), inode.parse::<u64>()) else {
+            return Self { inner: None, initial: CleanupJournalOutcome::Unknown, root: None };
+        };
+        match begin_scavenge_cursor_cleanup_journal(ExpectedIdentity { device, inode }) {
+            Ok(transaction) => {
+                let root = transaction.root().to_str().map(str::to_owned);
+                Self { inner: Some(transaction), initial: CleanupJournalOutcome::Retained, root }
+            }
+            Err(outcome) => Self { inner: None, initial: outcome, root: None },
+        }
+    }
+
     /// Open the fixed current-user cleanup journal without waiting for contention.
     #[napi(constructor)]
     pub fn new() -> Self {

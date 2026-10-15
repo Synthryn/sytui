@@ -112,7 +112,7 @@ function moveRemovalRecord(
     stageStats.dev,
     stageStats.ino,
     budget,
-    null,
+    stage.cursorLocation ?? null,
     {
       path: dirname(source),
       descriptor: stage.descriptor,

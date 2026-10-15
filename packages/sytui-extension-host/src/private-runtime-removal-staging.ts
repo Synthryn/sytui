@@ -28,7 +28,10 @@ import {
   commitPrivateRuntimeRemovalStage,
   releasePrivateRuntimeCleanupStage,
   reservePrivateRuntimeCleanupStage,
+  reserveScavengeCursorCleanupStage,
+  preservePrivateRuntimeCleanupStage,
 } from "./private-runtime-cleanup-journal.ts";
+import type { ScavengeCursorLocation } from "./private-runtime-scavenge.ts";
 import {
   descriptorRelativePath,
   isPrivateRuntimeRemovalName,
@@ -301,11 +304,15 @@ function createRemovalStage(
   ownership: RemovalOwnership,
   ownerDescriptor: number | null,
   budget: CleanupBudget,
+  cursorLocation: ScavengeCursorLocation | null = null,
 ): RemovalStage | null {
   if (!isPrivateRuntimeRemovalName(sourceName)) return null;
   let directory: string | null = null;
   let descriptor: number | null = null;
-  const cleanupJournal = reservePrivateRuntimeCleanupStage("remove");
+  const cleanupJournal =
+    cursorLocation === null
+      ? reservePrivateRuntimeCleanupStage("remove")
+      : reserveScavengeCursorCleanupStage(cursorLocation);
   if (cleanupJournal === null) return null;
   try {
     if (process.platform !== "linux") {
@@ -342,6 +349,7 @@ function createRemovalStage(
       },
       ownerStartToken,
       cleanupJournal,
+      ...(cursorLocation === null ? {} : { cursorLocation }),
     };
     writeRemovalStageRecord(
       stage,
@@ -359,14 +367,14 @@ function createRemovalStage(
           directoryInode: sourceStats.ino,
         },
         lock: removalLockIdentity(ownership),
-        ownerRequired: ownerDescriptor === null,
+        ownerRequired: cursorLocation === null && ownerDescriptor === null,
       },
       budget,
     );
     return stage;
   } catch {
     if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
-    if (directory !== null) {
+    if (directory !== null && cursorLocation === null) {
       try {
         rmdirSync(directory);
       } catch {
@@ -409,8 +417,87 @@ function stageRecordFor(
       directoryInode: sourceStats.ino,
     },
     lock: removalLockIdentity(ownership),
-    ownerRequired: ownerDescriptor === null,
+    ownerRequired: stage.cursorLocation === undefined && ownerDescriptor === null,
   };
+}
+
+/** Relocate the exact cursor stage for durable manual recovery, never disposal. */
+export function relocateScavengeCursorRetiredStage(
+  location: ScavengeCursorLocation,
+  name: string,
+  descriptor: number,
+  budget: CleanupBudget,
+): boolean {
+  if (process.platform !== "linux") return false;
+  // Leave room for the prepared/moved records and both parent syncs before allocating.
+  if (budget.maxWork - budget.work < 32 || budget.deadline - process.hrtime.bigint() < 25_000_000n)
+    return false;
+  const parentStats = fstatSync(location.descriptor, { bigint: false });
+  const sourceStats = fstatSync(descriptor, { bigint: false });
+  if (
+    !isPrivateRuntimeDirectoryStats(sourceStats) ||
+    !matchesPrivateRuntimeDirectoryStats(parentStats, {
+      directoryDevice: location.device,
+      directoryInode: location.inode,
+    })
+  )
+    return false;
+  consumeCleanupBudget(budget);
+  const namedSource = lstatSync(join(location.path, name));
+  if (
+    !namedSource.isDirectory() ||
+    !samePrivateRuntimeIdentity(sourceStats, namedSource.dev, namedSource.ino)
+  )
+    return false;
+  const ownership = { directoryDevice: sourceStats.dev, directoryInode: sourceStats.ino };
+  const stage = createRemovalStage(
+    location.descriptor,
+    location.path,
+    parentStats,
+    sourceStats,
+    name,
+    ownership,
+    null,
+    budget,
+    location,
+  );
+  if (stage === null) return false;
+  try {
+    if (stage.descriptor === null) return false;
+    syncPrivateRuntimeDirectory(location.descriptor, budget);
+    const moved = retirePrivateRuntimeEntry(
+      join(location.path, name),
+      sourceStats.dev,
+      sourceStats.ino,
+      stage.path,
+      stage.descriptor,
+      stage.identity.directoryDevice,
+      stage.identity.directoryInode,
+      budget,
+      location,
+      location,
+    );
+    if (moved.outcome !== "retired") return false;
+    syncPrivateRuntimeDirectory(location.descriptor, budget);
+    syncPrivateRuntimeDirectory(stage.descriptor, budget);
+    writeRemovalStageRecord(
+      stage,
+      stageRecordFor(stage, ownership, sourceStats, parentStats, name, null, "moved"),
+      budget,
+    );
+    return (
+      commitPrivateRuntimeRemovalStage(stage) &&
+      stage.cleanupJournal !== null &&
+      preservePrivateRuntimeCleanupStage(
+        stage.cleanupJournal,
+        stage.identity.directoryDevice,
+        stage.identity.directoryInode,
+      ) === "preserved"
+    );
+  } finally {
+    if (stage.descriptor !== null) closePrivateRuntimeDescriptor(stage.descriptor);
+    closePrivateRuntimeCleanupStage(stage.cleanupJournal);
+  }
 }
 
 function removeEmptyRemovalStage(stage: RemovalStage, budget: CleanupBudget): void {

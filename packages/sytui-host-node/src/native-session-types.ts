@@ -9,7 +9,11 @@ import type {
   NativeRetirementRequest,
   NativeRetirementResult,
 } from "./native-retirement-types.ts";
-import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
+import type {
+  NativeCleanupJournalHandle,
+  NativeCleanupJournalConstructor,
+  NativeScavengeCursorJournalLocation,
+} from "./native-cleanup-journal-types.ts";
 
 export type NativeSessionOwnership = "app" | "caller";
 
@@ -46,7 +50,7 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly retireEntry?: (...args: readonly unknown[]) => unknown;
   readonly remove_entry?: (...args: readonly unknown[]) => unknown;
   readonly removeEntry?: (...args: readonly unknown[]) => unknown;
-  readonly NativeCleanupJournalTransaction?: new () => unknown;
+  readonly NativeCleanupJournalTransaction?: NativeCleanupJournalConstructor;
 }
 
 export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
@@ -162,6 +166,9 @@ export interface NativeBinding {
   readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;
   readonly removeEntry?: (request: NativeEntryRemovalRequest) => NativeRetirementResult;
   readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
+  readonly createScavengeCursorCleanupJournal?: (
+    location: NativeScavengeCursorJournalLocation,
+  ) => NativeCleanupJournalHandle;
 }
 
 export type NativeOptionalSessionMethods = Pick<

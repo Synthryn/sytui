@@ -46,8 +46,15 @@ import type {
   NativeRetirementRequest,
   NativeRetirementResult,
 } from "./native-retirement-types.ts";
-import { loadedNativeCleanupJournal } from "./native-cleanup-journal.ts";
-import type { NativeCleanupJournalHandle } from "./native-cleanup-journal-types.ts";
+import {
+  loadedNativeCleanupJournal,
+  loadedNativeScavengeCursorCleanupJournal,
+} from "./native-cleanup-journal.ts";
+import type {
+  NativeCleanupJournalHandle,
+  NativeCleanupJournalConstructor,
+  NativeScavengeCursorJournalLocation,
+} from "./native-cleanup-journal-types.ts";
 type NativeSessionConstructor = new () => unknown;
 
 const defineProperty = Object.defineProperty;
@@ -404,12 +411,28 @@ export function loadedNativeEntryRemovalBinding(
 }
 
 export function loadedNativeCleanupJournalBinding(
-  NativeTransaction: (new () => unknown) | undefined,
+  NativeTransaction: NativeCleanupJournalConstructor | undefined,
   artifactPath: string,
-): { readonly createCleanupJournal?: () => NativeCleanupJournalHandle } {
-  return NativeTransaction === undefined
-    ? {}
-    : { createCleanupJournal: loadedNativeCleanupJournal(NativeTransaction, artifactPath) };
+  cursorRetirementAvailable = false,
+): {
+  readonly createCleanupJournal?: () => NativeCleanupJournalHandle;
+  readonly createScavengeCursorCleanupJournal?: (
+    location: NativeScavengeCursorJournalLocation,
+  ) => NativeCleanupJournalHandle;
+} {
+  if (NativeTransaction === undefined) return {};
+  const cursorFactory = NativeTransaction.forScavengeCursor;
+  return {
+    createCleanupJournal: loadedNativeCleanupJournal(NativeTransaction, artifactPath),
+    ...(cursorRetirementAvailable && typeof cursorFactory === "function"
+      ? {
+          createScavengeCursorCleanupJournal: loadedNativeScavengeCursorCleanupJournal(
+            (device, inode) => cursorFactory.call(NativeTransaction, device, inode),
+            artifactPath,
+          ),
+        }
+      : {}),
+  };
 }
 
 /** Guard and isolate the stateless native motion authoring handle. */
@@ -535,6 +558,7 @@ export function asNativeBinding(
         ? candidate.NativeCleanupJournalTransaction
         : undefined,
       artifactPath,
+      typeof nativeRetireEntry === "function",
     ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);

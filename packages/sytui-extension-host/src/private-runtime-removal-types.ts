@@ -3,6 +3,7 @@ import type {
   PrivateRuntimeOwnership,
 } from "./private-runtime-shared.ts";
 import type { PrivateRuntimeCleanupStageJournal } from "./private-runtime-cleanup-journal.ts";
+import type { ScavengeCursorLocation } from "./private-runtime-scavenge.ts";
 
 export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD = ".sytui-remove-record" as const;
 export const PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_TEMP_PREFIX = ".sytui-remove-record-" as const;
@@ -34,4 +35,5 @@ export interface RemovalStage {
   readonly identity: PrivateRuntimeDirectoryOwnership;
   readonly ownerStartToken: string;
   readonly cleanupJournal: PrivateRuntimeCleanupStageJournal | null;
+  readonly cursorLocation?: ScavengeCursorLocation;
 }

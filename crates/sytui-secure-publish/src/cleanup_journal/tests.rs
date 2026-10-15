@@ -1699,3 +1699,6 @@ fn never_reinitializes_an_existing_lock_after_both_slots_disappear() {
 
 #[path = "removal_namespace_tests.rs"]
 mod removal_namespace_tests;
+
+#[path = "cursor_tests.rs"]
+mod cursor_tests;

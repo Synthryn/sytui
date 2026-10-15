@@ -221,6 +221,7 @@ pub struct CleanupJournalTransaction {
     pub(super) root_identity: RootIdentity,
     pub(super) journal: JournalPayload,
     pub(super) invalidated: bool,
+    pub(super) cursor_root: bool,
 }
 
 pub(super) fn monotonic_ns() -> i128 {
