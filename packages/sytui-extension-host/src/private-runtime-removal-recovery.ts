@@ -4,7 +4,6 @@ import {
   lstatSync,
   openSync,
   opendirSync,
-  readSync,
   rmdirSync,
   type Stats,
 } from "node:fs";
@@ -15,7 +14,6 @@ import {
   consumeCleanupBudget,
   hasCleanupBudget,
   isPrivateRuntimeDirectoryStats,
-  isPrivateRuntimeLockStats,
   isPrivateRuntimeRootStats,
   matchesPrivateRuntimeDirectoryStats,
   samePrivateRuntimeDirectoryOwnership,
@@ -35,7 +33,6 @@ import {
   descriptorRelativePath,
   isPrivateRuntimeRemovalName,
   matchesRemovalStageEntry,
-  parseRemovalStageRecord,
 } from "./private-runtime-removal-validation.ts";
 import {
   removeRemovalStageContainer,
@@ -46,12 +43,11 @@ import {
 } from "./private-runtime-removal-unlink.ts";
 import {
   PRIVATE_RUNTIME_REMOVE_STAGE_RECORD,
-  PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_BYTES,
   type RemovalStage,
   type RemovalStageRecord,
 } from "./private-runtime-removal-types.ts";
 import { privateRuntimeProcessStatus } from "./private-runtime-process.ts";
-import { decodeUtf8 } from "./trusted-bytes.ts";
+import { recoverRemovalStageRecord } from "./private-runtime-removal-record.ts";
 
 export function reclaimPrivateRuntimeRemovalStage(
   parentDescriptor: number,
@@ -258,7 +254,7 @@ function recoverPrivateRuntimeRemovalStage(
       ownerStartToken: "",
       cleanupJournal: null,
     };
-    const record = readRemovalStageRecord(stage, budget);
+    const record = recoverRemovalStageRecord(stage, budget);
     if (record === null) {
       const entries = readRemovalStageEntries(stage, budget);
       if (entries === null || entries.length !== 0) return;
@@ -389,32 +385,5 @@ function readRemovalStageEntries(
         // The descriptor may already have been closed while reading the stage.
       }
     }
-  }
-}
-
-function readRemovalStageRecord(
-  stage: RemovalStage,
-  budget: CleanupBudget,
-): RemovalStageRecord | null {
-  let descriptor: number | null = null;
-  try {
-    if (stage.descriptor === null) return null;
-    const recordPath = descriptorRelativePath(
-      stage.descriptor,
-      PRIVATE_RUNTIME_REMOVE_STAGE_RECORD,
-    );
-    if (recordPath === null) return null;
-    consumeCleanupBudget(budget);
-    descriptor = openSync(recordPath, constants.O_RDONLY | PRIVATE_RUNTIME_NOFOLLOW);
-    const stats = fstatSync(descriptor, { bigint: false });
-    if (!isPrivateRuntimeLockStats(stats) || stats.nlink !== 1) return null;
-    const bytes = new Uint8Array(PRIVATE_RUNTIME_REMOVE_STAGE_RECORD_BYTES);
-    const length = readSync(descriptor, bytes, 0, bytes.byteLength, 0);
-    if (length <= 0 || length >= bytes.byteLength) return null;
-    return parseRemovalStageRecord(decodeUtf8(bytes.subarray(0, length)));
-  } catch {
-    return null;
-  } finally {
-    if (descriptor !== null) closePrivateRuntimeDescriptor(descriptor);
   }
 }

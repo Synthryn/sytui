@@ -432,15 +432,41 @@ export function restorePrivateRuntimeDirectoryEntry(
   record: RemovalStageRecord,
   budget: CleanupBudget,
 ): void {
-  // Node has no no-replace directory rename primitive. Leaving the entry in
-  // its descriptor-anchored stage is safer than replacing a raced destination.
-  if (process.platform !== "linux") return;
-  if (
-    stage.entryDescriptor === null ||
-    !matchesRemovalStageEntry(stage.path, record, budget, stage.entryDescriptor)
-  )
+  if (process.platform !== "linux" || stage.descriptor === null || stage.entryDescriptor === null)
     return;
-  // A descriptor-relative no-replace native seam can be added when the host
-  // exposes one. Node's renameSync replaces an existing destination.
-  void childPath;
+  if (!matchesRemovalStageEntry(stage.path, record, budget, stage.entryDescriptor)) return;
+  const destination = descriptorRelativePath(stage.parentDescriptor, record.sourceName);
+  if (destination === null || childPath.slice(childPath.lastIndexOf("/") + 1) !== record.sourceName)
+    return;
+  try {
+    const parentStats = fstatSync(stage.parentDescriptor, { bigint: false });
+    const stageStats = fstatSync(stage.descriptor, { bigint: false });
+    if (
+      !matchesPrivateRuntimeDirectoryStats(parentStats, record.parent) ||
+      !matchesPrivateRuntimeDirectoryStats(stageStats, stage.identity)
+    )
+      return;
+    const restored = retirePrivateRuntimeEntry(
+      stage.path,
+      record.source.directoryDevice,
+      record.source.directoryInode,
+      destination,
+      stage.parentDescriptor,
+      parentStats.dev,
+      parentStats.ino,
+      budget,
+      null,
+      {
+        path: dirname(stage.path),
+        descriptor: stage.descriptor,
+        device: stageStats.dev,
+        inode: stageStats.ino,
+      },
+    );
+    if (restored.outcome !== "retired") return;
+    syncPrivateRuntimeDirectory(stage.parentDescriptor, budget);
+    syncPrivateRuntimeDirectory(stage.descriptor, budget);
+  } catch {
+    // Preserve uncertain entries and records for attested startup recovery.
+  }
 }
