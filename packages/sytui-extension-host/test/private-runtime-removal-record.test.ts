@@ -27,12 +27,15 @@ import { restorePrivateRuntimeDirectoryEntry } from "../src/private-runtime-remo
 
 import type * as Validation from "../src/private-runtime-removal-validation.ts";
 
-const harness = vi.hoisted(() => ({
-  paths: new Map<number, string>(),
-  owner: "dead",
-  interrupt: false,
-  collision: false,
-}));
+const harness = vi.hoisted(() => {
+  vi.resetModules();
+  return {
+    paths: new Map<number, string>(),
+    owner: "dead",
+    interrupt: false,
+    collision: false,
+  };
+});
 vi.mock("../src/private-runtime-process.ts", () => ({
   privateRuntimeProcessStatus: () => harness.owner,
   privateRuntimeProcessStartToken: () => "owner",
