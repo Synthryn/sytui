@@ -651,7 +651,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
-      const source = `import { statSync } from "node:fs";\nimport childProcess from "node:child_process";\nimport { syncBuiltinESMExports } from "node:module";\nconst originalSpawnSync = childProcess.spawnSync;\nchildProcess.spawnSync = (executable, argumentsList, options) => argumentsList?.length === 1 && argumentsList[0] === "--version" && options?.timeout <= 2_000 ? { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) } : originalSpawnSync(executable, argumentsList, options);\nsyncBuiltinESMExports();\nconst { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});\nconst runtime = resolveTrustedNodeWorkerRuntime();\nif (runtime === null) { process.stderr.write("trusted Node worker runtime was unavailable"); process.exitCode = 71; } else {\n  const source = statSync(process.execPath);\n  const privateImage = statSync(runtime.executable);\n  if (\n    !privateImage.isFile() ||\n    (privateImage.mode & 0o222) !== 0 ||\n    privateImage.dev !== runtime.identity.device ||\n    privateImage.ino !== runtime.identity.inode ||\n    (privateImage.dev === source.dev && privateImage.ino === source.ino)\n  ) { process.stderr.write("private Node worker image failed its invariants"); process.exitCode = 71; }\n  else process.stdout.write(JSON.stringify({\n    executable: runtime.executable,\n    sourceInode: source.ino,\n    sourceDevice: source.dev,\n    privateInode: privateImage.ino,\n    privateDevice: privateImage.dev,\n    privateMode: privateImage.mode,\n    digest: runtime.identity.sha256,\n  }));\n}`;
+      const source = `import { statSync } from "node:fs";\nimport childProcess from "node:child_process";\nimport { syncBuiltinESMExports } from "node:module";\nconst originalSpawnSync = childProcess.spawnSync;\nlet versionProbeCount = 0; let versionProbeTimeout = 0;\nchildProcess.spawnSync = (executable, argumentsList, options) => { if (argumentsList?.length === 1 && argumentsList[0] === "--version") { versionProbeCount += 1; versionProbeTimeout = options?.timeout ?? 0; if (versionProbeTimeout <= 2_000) return { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }; } return originalSpawnSync(executable, argumentsList, options); };\nsyncBuiltinESMExports();\nconst { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});\nconst runtime = resolveTrustedNodeWorkerRuntime();\nif (versionProbeCount !== 1 || versionProbeTimeout <= 2_000) { process.stderr.write("cold-start failure injection did not observe the current version probe"); process.exitCode = 72; } else if (runtime === null) { process.stderr.write("trusted Node worker runtime was unavailable"); process.exitCode = 71; } else {\n  const source = statSync(process.execPath);\n  const privateImage = statSync(runtime.executable);\n  if (!privateImage.isFile() || (privateImage.mode & 0o222) !== 0 || privateImage.dev !== runtime.identity.device || privateImage.ino !== runtime.identity.inode || (privateImage.dev === source.dev && privateImage.ino === source.ino)) { process.stderr.write("private Node worker image failed its invariants"); process.exitCode = 71; }\n  else process.stdout.write(JSON.stringify({ executable: runtime.executable, sourceInode: source.ino, sourceDevice: source.dev, privateInode: privateImage.ino, privateDevice: privateImage.dev, privateMode: privateImage.mode, digest: runtime.identity.sha256 }));\n}`;
       let results: readonly ChildResult[];
       try {
         results = await runConcurrentWorkerProbes(source, probeEnvironment, 4);
@@ -669,15 +669,15 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         );
       }
       expect(
-        new Set(
-          snapshots.map(
-            (snapshot) => `${snapshot.privateDevice}:${snapshot.privateInode}:${snapshot.digest}`,
-          ),
-        ).size,
+        new Set(snapshots.map((snapshot) => `${snapshot.privateDevice}:${snapshot.privateInode}`))
+          .size,
       ).toBe(snapshots.length);
       for (const snapshot of snapshots) {
         expect(snapshot.privateMode & 0o222).toBe(0);
-        expect(snapshot.privateInode).not.toBe(snapshot.sourceInode);
+        expect([snapshot.privateDevice, snapshot.privateInode]).not.toEqual([
+          snapshot.sourceDevice,
+          snapshot.sourceInode,
+        ]);
         expect(snapshot.digest).toMatch(/^[a-f0-9]{64}$/u);
       }
     },
@@ -785,7 +785,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const source = [
         "const originalClock = process.hrtime.bigint;",
         FREEZE_CLEANUP_CLOCK_SOURCE,
-        'import { chmodSync, existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";',
+        'import { chmodSync, closeSync, constants, existsSync, fstatSync, linkSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
         "const victim = join(root, 'cursor-victim');",
@@ -793,6 +793,9 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "writeFileSync(victim, 'cursor-victim-data');",
         "chmodSync(victim, 0o600);",
         "linkSync(victim, cursor);",
+        "const victimDescriptor = openSync(victim, constants.O_RDONLY);",
+        "const victimBefore = fstatSync(victimDescriptor);",
+        "const cursorBefore = statSync(cursor);",
         "const orphan = mkdtempSync(join(root, 'sytui-node-worker-2000000000-'));",
         "writeFileSync(join(orphan, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
         "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
@@ -801,9 +804,10 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "try {",
         "initializePrivateRuntime();",
         "const temporary = readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-'));",
-        "result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), links: statSync(victim).nlink, temporary };",
+        "const victimAfter = statSync(victim); const cursorAfter = statSync(cursor); result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimIdentityUnchanged: victimAfter.dev === victimBefore.dev && victimAfter.ino === victimBefore.ino, cursorIdentityUnchanged: cursorAfter.dev === cursorBefore.dev && cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, temporary };",
         "} finally {",
         "process.hrtime.bigint = originalClock;",
+        "closeSync(victimDescriptor);",
         "rmSync(root, { recursive: true, force: true });",
         "}",
         "process.stdout.write(JSON.stringify(result));",
@@ -817,6 +821,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
             orphan: false,
             victim: "cursor-victim-data",
             cursor: "cursor-victim-data",
+            victimIdentityUnchanged: true,
+            cursorIdentityUnchanged: true,
             links: 2,
             temporary: false,
           }),
@@ -841,12 +847,12 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
       const source = [
-        'import { chmodSync, existsSync, linkSync, mkdtempSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"; import { createRequire, syncBuiltinESMExports } from "node:module"; import { join } from "node:path";',
+        'import { chmodSync, closeSync, constants, existsSync, fstatSync, linkSync, mkdtempSync, openSync, readFileSync, readdirSync, rmSync, statSync, writeFileSync } from "node:fs"; import { createRequire, syncBuiltinESMExports } from "node:module"; import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)}; const victim = join(root, 'cursor-victim'); const cursor = join(root, '.sytui-scavenge-cursor');`,
         "writeFileSync(victim, 'cursor-victim-data'); chmodSync(victim, 0o600); linkSync(victim, cursor);",
         "const orphan = mkdtempSync(join(root, 'sytui-node-worker-2000000000-')); const owner = join(orphan, '.sytui-owner');",
         "writeFileSync(owner, 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n'); chmodSync(owner, 0o600);",
-        "const victimBefore = statSync(victim); const cursorBefore = statSync(cursor);",
+        "const victimDescriptor = openSync(victim, constants.O_RDONLY); const victimBefore = fstatSync(victimDescriptor); const cursorBefore = statSync(cursor);",
         "const require = createRequire(import.meta.url); const fs = require('node:fs');",
         "const originalOpenSync = fs.openSync; const originalFsyncSync = fs.fsyncSync; const originalClock = process.hrtime.bigint;",
         "const sourceReceiptDescriptors = new Set(); let injectionCount = 0; let monotonicTime = 1n;",
@@ -859,9 +865,9 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         `  const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         "  initializePrivateRuntime();",
         "  const victimAfter = statSync(victim); const cursorAfter = statSync(cursor);",
-        "  result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimInodeUnchanged: victimAfter.ino === victimBefore.ino, cursorInodeUnchanged: cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, cursorLinks: cursorAfter.nlink, temporary: readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-')), injectionCount };",
+        "  result = { orphan: existsSync(orphan), victim: readFileSync(victim, 'utf8'), cursor: readFileSync(cursor, 'utf8'), victimIdentityUnchanged: victimAfter.dev === victimBefore.dev && victimAfter.ino === victimBefore.ino, cursorIdentityUnchanged: cursorAfter.dev === cursorBefore.dev && cursorAfter.ino === cursorBefore.ino, links: victimAfter.nlink, cursorLinks: cursorAfter.nlink, temporary: readdirSync(root).some((name) => name.startsWith('.sytui-scavenge-cursor-')), injectionCount };",
         "} finally {",
-        "  process.hrtime.bigint = originalClock; fs.openSync = originalOpenSync; fs.fsyncSync = originalFsyncSync; syncBuiltinESMExports(); rmSync(root, { recursive: true, force: true });",
+        "  process.hrtime.bigint = originalClock; fs.openSync = originalOpenSync; fs.fsyncSync = originalFsyncSync; syncBuiltinESMExports(); closeSync(victimDescriptor); rmSync(root, { recursive: true, force: true });",
         "}",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
@@ -874,8 +880,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
             orphan: true,
             victim: "cursor-victim-data",
             cursor: "cursor-victim-data",
-            victimInodeUnchanged: true,
-            cursorInodeUnchanged: true,
+            victimIdentityUnchanged: true,
+            cursorIdentityUnchanged: true,
             links: 2,
             cursorLinks: 2,
             temporary: false,

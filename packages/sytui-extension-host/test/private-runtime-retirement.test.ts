@@ -31,6 +31,7 @@ describe("private runtime retirement", () => {
     const foreignDescriptor = openSync(foreign, flags);
     const sourceStats = fstatSync(sourceDescriptor);
     const stageStats = fstatSync(stageDescriptor);
+    const foreignStats = fstatSync(foreignDescriptor);
     const entry = join(source, "entry");
     writeFileSync(entry, "owned");
     const entryDescriptor = openSync(entry, constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -110,9 +111,13 @@ describe("private runtime retirement", () => {
       } finally {
         ordinaryRename.mockRestore();
       }
-      expect(fstatSync(sourceDescriptor).ino).toBe(sourceStats.ino);
-      expect(fstatSync(stageDescriptor).ino).toBe(stageStats.ino);
-      expect(fstatSync(foreignDescriptor).isDirectory()).toBe(true);
+      const sourceAfter = fstatSync(sourceDescriptor);
+      const stageAfter = fstatSync(stageDescriptor);
+      const foreignAfter = fstatSync(foreignDescriptor);
+      expect([sourceAfter.dev, sourceAfter.ino]).toEqual([sourceStats.dev, sourceStats.ino]);
+      expect([stageAfter.dev, stageAfter.ino]).toEqual([stageStats.dev, stageStats.ino]);
+      expect([foreignAfter.dev, foreignAfter.ino]).toEqual([foreignStats.dev, foreignStats.ino]);
+      expect(foreignAfter.isDirectory()).toBe(true);
     } finally {
       vi.doUnmock("@sytui/host-node/_private/native-retirement");
       vi.resetModules();
