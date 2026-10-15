@@ -1,10 +1,12 @@
-import {
+import fs, {
   closeSync,
   constants,
+  existsSync,
   fstatSync,
   mkdirSync,
   mkdtempSync,
   openSync,
+  readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
@@ -93,11 +95,21 @@ describe("private runtime retirement", () => {
         expect(invoke(invalid)).toEqual({ outcome: "retryable", device: null, inode: null });
       }
       expect(retire).toHaveBeenCalledOnce();
-      retire.mockImplementationOnce(() => {
-        throw new Error("native retirement failed");
-      });
-      expect(invoke(authority)).toEqual({ outcome: "retryable", device: null, inode: null });
-      expect(retire).toHaveBeenCalledTimes(2);
+      const ordinaryRename = vi.spyOn(fs, "renameSync");
+      try {
+        retire.mockImplementationOnce(() => {
+          const cause = new Error("cross-device");
+          Object.defineProperty(cause, "code", { value: "EXDEV" });
+          throw cause;
+        });
+        expect(invoke(authority)).toEqual({ outcome: "retryable", device: null, inode: null });
+        expect(retire).toHaveBeenCalledTimes(2);
+        expect(ordinaryRename).not.toHaveBeenCalled();
+        expect(readFileSync(entry, "utf8")).toBe("owned");
+        expect(existsSync(join(stage, "entry"))).toBe(false);
+      } finally {
+        ordinaryRename.mockRestore();
+      }
       expect(fstatSync(sourceDescriptor).ino).toBe(sourceStats.ino);
       expect(fstatSync(stageDescriptor).ino).toBe(stageStats.ino);
       expect(fstatSync(foreignDescriptor).isDirectory()).toBe(true);

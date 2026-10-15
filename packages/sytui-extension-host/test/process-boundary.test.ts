@@ -101,6 +101,11 @@ import {
   type ComponentRunnerStartRequest,
 } from "../src/contracts.ts";
 
+const initializationRetryPattern =
+  process.platform === "darwin"
+    ? /^\{"firstFailed":true,"token":"[a-f0-9]{64}"\}$/u
+    : /^\{"firstFailed":true,"token":"[0-9]+"\}$/u;
+
 const linuxAvailability = process.platform === "linux" ? processBoundaryAvailability() : null;
 const linuxBoundaryAvailable =
   linuxAvailability?.ok === true && linuxAvailability.boundary.kind === "linux-isolated-process";
@@ -1434,28 +1439,23 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
         TMPDIR: runtimeRoot,
       };
-      const privateRuntimeUrl = pathToFileURL(
-        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      const processIdentityUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-process.ts", import.meta.url)),
       ).href;
       const source = [
         'import { createHash } from "node:crypto";',
-        'import { readFileSync, rmSync } from "node:fs";',
+        'import { rmSync } from "node:fs";',
         "const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');",
         "if (platformDescriptor === undefined) process.exit(71);",
         "Object.defineProperty(process, 'platform', { ...platformDescriptor, value: 'darwin' });",
         "const hashPrototype = Object.getPrototypeOf(createHash('sha256'));",
         "const updateDescriptor = Object.getOwnPropertyDescriptor(hashPrototype, 'update');",
         "const digestDescriptor = Object.getOwnPropertyDescriptor(hashPrototype, 'digest');",
-        `const { createPrivateRuntimeLease, initializePrivateRuntime, releasePrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        `const { privateRuntimeProcessStartToken } = await import(${JSON.stringify(processIdentityUrl)});`,
         "if (updateDescriptor === undefined || digestDescriptor === undefined) process.exit(72);",
         "Object.defineProperty(hashPrototype, 'update', { ...updateDescriptor, value() { throw new Error('tampered hash update was called'); } });",
         "Object.defineProperty(hashPrototype, 'digest', { ...digestDescriptor, value() { throw new Error('tampered hash digest was called'); } });",
-        "initializePrivateRuntime();",
-        "const lease = createPrivateRuntimeLease();",
-        "if (lease === null) process.exit(73);",
-        "const owner = readFileSync(`${lease.directory}/.sytui-owner`, 'utf8');",
-        "const token = /^sytui-node-worker-owner-v1\\npid=\\d+\\nstart=([a-f0-9]{64})\\n$/u.exec(owner)?.[1] ?? null;",
-        "releasePrivateRuntimeLease(lease);",
+        "const token = privateRuntimeProcessStartToken(process.pid);",
         "Object.defineProperty(hashPrototype, 'update', updateDescriptor);",
         "Object.defineProperty(hashPrototype, 'digest', digestDescriptor);",
         "Object.defineProperty(process, 'platform', platformDescriptor);",
@@ -1464,7 +1464,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       ].join("\n");
       try {
         const result = await runConcurrentWorkerProbe(source, probeEnvironment);
-        expect(result.status).toBe(0);
+        expect(result.status, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toMatch(/^\{"token":"[a-f0-9]{64}"\}$/u);
       } finally {
@@ -1488,10 +1488,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       ).href;
       const source = [
         'import { readFileSync, rmSync } from "node:fs";',
-        "const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');",
         "const pidDescriptor = Object.getOwnPropertyDescriptor(process, 'pid');",
-        "if (platformDescriptor === undefined || pidDescriptor === undefined || typeof pidDescriptor.value !== 'number') process.exit(71);",
-        "Object.defineProperty(process, 'platform', { ...platformDescriptor, value: 'darwin' });",
+        "if (pidDescriptor === undefined || typeof pidDescriptor.value !== 'number') process.exit(71);",
         `const { createPrivateRuntimeLease, initializePrivateRuntime, releasePrivateRuntimeLease } = await import(${JSON.stringify(`${privateRuntimeUrl}?retry=1`)});`,
         "let pidReads = 0;",
         "Object.defineProperty(process, 'pid', { configurable: true, enumerable: pidDescriptor.enumerable, get() { pidReads += 1; if (pidReads === 1) throw new Error('injected process identity failure'); return pidDescriptor.value; } });",
@@ -1502,17 +1500,16 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "const lease = createPrivateRuntimeLease();",
         "if (lease === null) process.exit(72);",
         "const owner = readFileSync(`${lease.directory}/.sytui-owner`, 'utf8');",
-        "const token = /^sytui-node-worker-owner-v1\\npid=\\d+\\nstart=([a-f0-9]{64})\\n$/u.exec(owner)?.[1] ?? null;",
+        "const token = /^sytui-node-worker-owner-v1\\npid=\\d+\\nstart=([A-Za-z0-9_-]+)\\n$/u.exec(owner)?.[1] ?? null;",
         "releasePrivateRuntimeLease(lease);",
-        "Object.defineProperty(process, 'platform', platformDescriptor);",
         "rmSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '', { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify({ firstFailed, token }));",
       ].join("\n");
       try {
         const result = await runConcurrentWorkerProbe(source, probeEnvironment);
-        expect(result.status).toBe(0);
+        expect(result.status, result.stderr).toBe(0);
         expect(result.stderr).toBe("");
-        expect(result.stdout).toMatch(/^\{"firstFailed":true,"token":"[a-f0-9]{64}"\}$/u);
+        expect(result.stdout).toMatch(initializationRetryPattern);
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
       }

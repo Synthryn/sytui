@@ -919,13 +919,14 @@ describe("private runtime cleanup boundary", () => {
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import fs, { existsSync, lstatSync, mkdtempSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
         "const ownerless = mkdtempSync(join(root, 'ownerless-'));",
         "const replacement = mkdtempSync(join(root, 'replacement-'));",
         "writeFileSync(join(replacement, 'foreign-marker'), 'preserve');",
+        "const replacementStats = lstatSync(replacement);",
         "const retained = `${ownerless}-retained`;",
         "const originalStats = lstatSync(ownerless);",
         "const originalLstat = fs.lstatSync;",
@@ -935,9 +936,12 @@ describe("private runtime cleanup boundary", () => {
         `const { createCleanupBudget, reclaimPrivateRuntimeOwnerlessQuarantine } = await import(${JSON.stringify(cleanupUrl)});`,
         "const ownership = { directoryDevice: originalStats.dev, directoryInode: originalStats.ino };",
         "const removed = reclaimPrivateRuntimeOwnerlessQuarantine(ownerless, ownership, createCleanupBudget(64, 60_000));",
-        "const staging = readdirSync(root).find((name) => name.startsWith('.sytui-ownerless-reclaim-'));",
-        "const preserved = staging !== undefined && existsSync(join(root, staging, 'directory', 'foreign-marker'));",
-        "const result = { removed, retained: existsSync(retained), preserved };",
+        "const retainedStats = lstatSync(retained);",
+        "const foreignStats = lstatSync(ownerless);",
+        "const control = mkdtempSync(join(root, 'control-'));",
+        "const controlStats = lstatSync(control);",
+        "const controlRemoved = reclaimPrivateRuntimeOwnerlessQuarantine(control, { directoryDevice: controlStats.dev, directoryInode: controlStats.ino }, createCleanupBudget(4096, 60_000));",
+        "const result = { removed, swapped, retainedIdentity: retainedStats.dev === originalStats.dev && retainedStats.ino === originalStats.ino, foreignIdentity: foreignStats.dev === replacementStats.dev && foreignStats.ino === replacementStats.ino, foreignContent: readFileSync(join(ownerless, 'foreign-marker'), 'utf8'), replacementMissing: !existsSync(replacement), controlRemoved, controlMissing: !existsSync(control) };",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
@@ -951,7 +955,16 @@ describe("private runtime cleanup boundary", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(
-          JSON.stringify({ removed: false, retained: true, preserved: true }),
+          JSON.stringify({
+            removed: false,
+            swapped: true,
+            retainedIdentity: true,
+            foreignIdentity: true,
+            foreignContent: "preserve",
+            replacementMissing: true,
+            controlRemoved: true,
+            controlMissing: true,
+          }),
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
@@ -967,7 +980,7 @@ describe("private runtime cleanup boundary", () => {
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { constants, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";',
+        'import fs, { constants, existsSync, fstatSync, lstatSync, mkdirSync, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
@@ -975,15 +988,14 @@ describe("private runtime cleanup boundary", () => {
         "const child = join(parent, 'entry'); mkdirSync(child, 0o700);",
         "const parentDescriptor = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);",
         "const childStats = lstatSync(child);",
-        "const childPath = `/proc/self/fd/${String(parentDescriptor)}/entry`;",
         "const originalRmdir = fs.rmdirSync; let injected = false;",
-        "fs.rmdirSync = (path, ...arguments_) => { if (!injected && path === childPath) { injected = true; const cause = new Error('post-retirement failure'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalRmdir(path, ...arguments_); };",
+        "fs.rmdirSync = (path, ...arguments_) => { const match = typeof path === 'string' ? /^\\/proc\\/self\\/fd\\/(\\d+)\\/entry$/u.exec(path) : null; const stage = readdirSync(parent).find((name) => { if (!name.startsWith('.sytui-remove-') || match === null) return false; const named = lstatSync(join(parent, name)); const opened = fstatSync(Number(match[1])); return named.dev === opened.dev && named.ino === opened.ino; }); if (!injected && stage !== undefined) { injected = true; budget.work = budget.maxWork - 16; const cause = new Error('post-retirement failure'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalRmdir(path, ...arguments_); };",
         "syncBuiltinESMExports();",
         `const { createCleanupBudget, removePrivateRuntimeDirectoryEntry } = await import(${JSON.stringify(cleanupUrl)});`,
-        "const budget = createCleanupBudget(64, 60_000); budget.work = 16;",
+        "const budget = createCleanupBudget(256, 60_000); budget.work = 16;",
         "const removed = removePrivateRuntimeDirectoryEntry(parentDescriptor, 'entry', { directoryDevice: childStats.dev, directoryInode: childStats.ino }, budget, child, null);",
         "const stageEntries = readdirSync(parent).filter((name) => name.startsWith('.sytui-remove-')).length;",
-        "const result = { removed, injected, source: existsSync(child), stageEntries, withinBudget: budget.work <= budget.maxWork, work: budget.work };",
+        "const result = { removed, injected, source: existsSync(child), stageEntries, withinBudget: budget.work <= budget.maxWork, reservedWorkUsed: budget.work > budget.maxWork - 16 };",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
@@ -997,7 +1009,7 @@ describe("private runtime cleanup boundary", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toMatch(
-          /^\{"removed":false,"injected":true,"source":true,"stageEntries":0,"withinBudget":true,"work":(?:1[6-9]|[2-5][0-9]|6[0-4])\}$/u,
+          /^\{"removed":false,"injected":true,"source":true,"stageEntries":0,"withinBudget":true,"reservedWorkUsed":true\}$/u,
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
@@ -1591,47 +1603,7 @@ describe("private runtime cleanup boundary", () => {
   );
 
   it.skipIf(process.platform !== "linux")(
-    "refuses an ownerless move when the source crosses filesystems",
-    async () => {
-      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-exdev-");
-      const cleanupUrl = pathToFileURL(
-        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
-      ).href;
-      const source = [
-        'import fs, { existsSync, lstatSync, mkdtempSync, readdirSync, rmSync } from "node:fs";',
-        'import { syncBuiltinESMExports } from "node:module";',
-        'import { join } from "node:path";',
-        `const root = ${JSON.stringify(runtimeRoot)};`,
-        "const ownerless = mkdtempSync(join(root, 'ownerless-'));",
-        `const { createCleanupBudget, reclaimPrivateRuntimeOwnerlessQuarantine } = await import(${JSON.stringify(cleanupUrl)});`,
-        "const originalRename = fs.renameSync;",
-        "fs.renameSync = () => { const cause = new Error('cross-device'); Object.defineProperty(cause, 'code', { value: 'EXDEV' }); throw cause; };",
-        "syncBuiltinESMExports();",
-        "const stats = lstatSync(ownerless);",
-        "const removed = reclaimPrivateRuntimeOwnerlessQuarantine(ownerless, { directoryDevice: stats.dev, directoryInode: stats.ino }, createCleanupBudget(128, 60_000));",
-        "const stages = readdirSync(root).filter((name) => name.startsWith('.sytui-ownerless-reclaim-'));",
-        "const result = { removed, original: existsSync(ownerless), stages: stages.length };",
-        "fs.renameSync = originalRename;",
-        "rmSync(root, { recursive: true, force: true });",
-        "process.stdout.write(JSON.stringify(result));",
-      ].join("\n");
-      try {
-        const result = await runProbe(source, {
-          ...process.env,
-          NODE_ENV: "test",
-          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
-          TMPDIR: runtimeRoot,
-        });
-        expect(result.status).toBe(0);
-        expect(result.stderr).toBe("");
-        expect(result.stdout).toBe(JSON.stringify({ removed: false, original: true, stages: 0 }));
-      } finally {
-        rmSync(runtimeRoot, { recursive: true, force: true });
-      }
-    },
-  );
 
-  it.skipIf(process.platform !== "linux")(
     "fails closed when the final stage component changes during removal",
     async () => {
       const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-final-race-");
