@@ -643,6 +643,27 @@ pub(super) fn scan_ownerless_nested_removals(
     candidates: &mut Vec<StageCandidate>,
     preserved_paths: &HashSet<&str>,
 ) -> Result<(), CleanupJournalOutcome> {
+    for entry in fs::read_dir(ownerless).map_err(|_| CleanupJournalOutcome::Unknown)? {
+        budget.check_time()?;
+        let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
+        if entry.file_name() == "directory"
+            || is_preserved_path(root, &entry.path(), preserved_paths)
+        {
+            continue;
+        }
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else {
+            return Err(CleanupJournalOutcome::Unknown);
+        };
+        if nested_stage_kind(name, false)? != Some(CleanupStageKind::Remove) {
+            return Err(CleanupJournalOutcome::Unknown);
+        }
+        admit_candidate(
+            stage_candidate(root, &entry.path(), CleanupStageKind::Remove)?,
+            budget,
+            candidates,
+        )?;
+    }
     let directory = ownerless.join("directory");
     let metadata = match fs::symlink_metadata(&directory) {
         Ok(metadata) if metadata.is_dir() => metadata,

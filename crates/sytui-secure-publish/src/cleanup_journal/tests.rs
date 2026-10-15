@@ -1696,3 +1696,6 @@ fn never_reinitializes_an_existing_lock_after_both_slots_disappear() {
     }
     assert_eq!(begin_cleanup_journal(&case.root).err(), Some(CleanupJournalOutcome::Unknown));
 }
+
+#[path = "removal_namespace_tests.rs"]
+mod removal_namespace_tests;

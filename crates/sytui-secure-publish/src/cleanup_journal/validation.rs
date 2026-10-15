@@ -114,7 +114,7 @@ pub(super) fn validate_stage_contents(
     budget.check_time()?;
     match stage.kind {
         CleanupStageKind::Remove => validate_remove_stage(path, budget),
-        CleanupStageKind::Ownerless => validate_ownerless_stage(path),
+        CleanupStageKind::Ownerless => validate_ownerless_stage(path, budget),
         CleanupStageKind::OwnerBackup => validate_owner_backup_stage(path),
         CleanupStageKind::TrashReceipt => validate_trash_receipt_stage(path),
     }
@@ -203,7 +203,10 @@ pub(super) fn parse_remove_record(bytes: &[u8]) -> Result<(u64, u64), CleanupJou
     Ok((device, inode))
 }
 
-pub(super) fn validate_ownerless_stage(path: &Path) -> Result<(), CleanupJournalOutcome> {
+pub(super) fn validate_ownerless_stage(
+    path: &Path,
+    budget: &CleanupBudget,
+) -> Result<(), CleanupJournalOutcome> {
     if !path.is_dir() {
         return Err(CleanupJournalOutcome::Unknown);
     }
@@ -212,16 +215,30 @@ pub(super) fn validate_ownerless_stage(path: &Path) -> Result<(), CleanupJournal
     let expected = identity_from_stage_name(name, OWNERLESS_PREFIX)?;
     let mut seen = false;
     for entry in fs::read_dir(path).map_err(|_| CleanupJournalOutcome::Unknown)? {
+        budget.check_time()?;
         let entry = entry.map_err(|_| CleanupJournalOutcome::Unknown)?;
         let metadata =
             fs::symlink_metadata(entry.path()).map_err(|_| CleanupJournalOutcome::Unknown)?;
-        if entry.file_name() != "directory" || !metadata.is_dir() {
+        if !metadata.is_dir() {
             return Err(CleanupJournalOutcome::Unknown);
         }
-        if (metadata.dev(), metadata.ino()) != expected {
-            return Err(CleanupJournalOutcome::Conflict);
+        if entry.file_name() == "directory" {
+            if (metadata.dev(), metadata.ino()) != expected {
+                return Err(CleanupJournalOutcome::Conflict);
+            }
+            seen = true;
+        } else if entry
+            .file_name()
+            .to_str()
+            .is_some_and(|name| valid_simple_suffix(name, REMOVE_PREFIX))
+        {
+            match validate_remove_stage(&entry.path(), budget) {
+                Ok(()) | Err(CleanupJournalOutcome::Retained) => {}
+                Err(outcome) => return Err(outcome),
+            }
+        } else {
+            return Err(CleanupJournalOutcome::Unknown);
         }
-        seen = true;
     }
     if seen { Ok(()) } else { Err(CleanupJournalOutcome::Retained) }
 }
@@ -381,7 +398,10 @@ pub(super) fn valid_relative_stage_path(path: &str, kind: CleanupStageKind) -> b
             valid_simple_suffix(name, REMOVE_PREFIX)
                 && match components.as_slice() {
                     [_] => true,
-                    [parent, _] => valid_runtime_name(parent),
+                    [parent, _] => {
+                        valid_runtime_name(parent)
+                            || valid_identity_stage_name(parent, OWNERLESS_PREFIX)
+                    }
                     [parent, structural, _] => {
                         (valid_runtime_name(parent)
                             && matches!(*structural, "payload" | ".sytui-trash"))
