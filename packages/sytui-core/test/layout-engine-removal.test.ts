@@ -49,6 +49,12 @@ const REMOVED_EXPORTS = Object.freeze([
   "wrapLineBreaks",
   "wrapToCells",
 ] as const);
+const NATIVE_SURFACE_MODULES = Object.freeze([
+  "custom-surface.ts",
+  "custom-surface-admission.ts",
+  "custom-surface-native.ts",
+] as const);
+
 function sourceText(fileName: string): string {
   return readFileSync(new URL(fileName, SOURCE_ROOT), "utf8");
 }
@@ -96,5 +102,15 @@ describe("native layout and text engine removal", () => {
     for (const moduleName of REMOVED_MODULES) {
       expect(publicApi).not.toContain(`./${moduleName}`);
     }
+  });
+
+  it("keeps custom-surface admission on the semantic/native boundary", () => {
+    const seam = NATIVE_SURFACE_MODULES.map(sourceText).join("\n");
+    expect(seam).not.toContain("CustomSurfaceNativeAdmission");
+    expect(seam).not.toContain("nativeAdmission");
+    expect(seam).not.toMatch(/from ["']\.\/(?:unicode|line-break|cell-text|layout)\.ts/u);
+    expect(seam).not.toMatch(
+      /(?:segmentUnicode|renderUnicode|cellWidth|wrapToCells|truncateToCells)/u,
+    );
   });
 });
