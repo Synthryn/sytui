@@ -317,8 +317,8 @@ describe("bounded style cascade", () => {
   });
 
   it("rejects malformed parsed values at the public declaration boundary", () => {
+    expect.hasAssertions();
     runMalformedParsedValueChecks();
-    expect(true).toBe(true);
   });
 
   it("retains declaration order inside one rule", () => {
