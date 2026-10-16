@@ -41,8 +41,8 @@ function composePossiblyWhitespace(first: " " | "row"): ComposedClassName | unde
   return cx(first);
 }
 
-describe("JSX style authoring types", () => {
-  it("keeps direct className props on the fast string boundary", () => {
+function checkStyleAuthoringTypes(): void {
+  {
     const arbitraryClassName: string = "vendor:card not-a-built-in-utility";
     const longClassName: string =
       "row gap-1 p-1 bg-surface fg-text border-border opacity-50 rounded-md custom-token another-token";
@@ -52,33 +52,10 @@ describe("JSX style authoring types", () => {
     const themedProps: UICommonPropsForTheme<typeof literalTheme> = {
       className: dynamicClassName,
     };
+    void [arbitraryClassName, longClassName, dynamicClassName, directProps, longProps, themedProps];
+  }
 
-    expect(directProps.className).toBe(arbitraryClassName);
-    expect(longProps.className).toBe(longClassName);
-    expect(themedProps.className).toBe(dynamicClassName);
-  });
-
-  it("keeps compatibility class-name aliases open to arbitrary strings", () => {
-    const className: StyleClassName = "row gap-1";
-    const longerClassName: StyleClassName = "col gap-1 bg-canvas";
-    const arbitraryClassName: StyleClassName = "vendor:card not-a-built-in-utility";
-    const parameterizedClassName: StyleClassName<UIStyleTokenName, "card:compact"> = "card:compact";
-    const themedClassName: StyleClassNameForTheme<typeof literalTheme> = `theme-${literalTheme.id}`;
-    const longClassName = cx("row gap-1", "p-1", "bg-surface", "fg-text", "border-border");
-    const customThemeUtility: StyleUtilityToken<"brand"> = "fg-brand";
-    const element = Text({ text: "ready" });
-
-    expect(element.props.text).toBe("ready");
-    expect(className).toBe("row gap-1");
-    expect(longerClassName).toBe("col gap-1 bg-canvas");
-    expect(arbitraryClassName).toBe("vendor:card not-a-built-in-utility");
-    expect(parameterizedClassName).toBe("card:compact");
-    expect(themedClassName).toBe("theme-literal-theme");
-    expect(longClassName).toBe("row gap-1 p-1 bg-surface fg-text border-border");
-    expect(customThemeUtility).toBe("fg-brand");
-  });
-
-  it("accepts runtime-supported layout and paint utility compositions", () => {
+  {
     const utilityClassNames: readonly StyleClassName[] = [
       "col gap-1 px-1",
       "flex-row gap-1",
@@ -109,11 +86,67 @@ describe("JSX style authoring types", () => {
     const unsupportedLogicalPadding: StyleClassName = "ps-1";
     const unsupportedLogicalPaddingEnd: StyleClassName = "pe-1";
     const unsupportedCornerRadius: StyleClassName = "rounded-t-xl";
+    void [
+      utilityClassNames,
+      unsupportedLogicalPadding,
+      unsupportedLogicalPaddingEnd,
+      unsupportedCornerRadius,
+    ];
+  }
 
-    expect(utilityClassNames).toHaveLength(23);
-    expect(unsupportedLogicalPadding).toBe("ps-1");
-    expect(unsupportedLogicalPaddingEnd).toBe("pe-1");
-    expect(unsupportedCornerRadius).toBe("rounded-t-xl");
+  {
+    const misspelledUtility: StyleClassName = "roow";
+    const misspelledToken: StyleClassName = "fg-acccent";
+    const misspelledLaterToken: StyleClassName = "row gap-1 roow";
+    void [misspelledUtility, misspelledToken, misspelledLaterToken];
+  }
+
+  {
+    // @ts-expect-error A token separator belongs to the utility grammar, not a token name.
+    const invalidToken: StyleUtilityToken<"brand:light"> = "fg-brand:light";
+    const invalidAlias: StyleClassName<UIStyleTokenName, "card:compact"> = "card:compact";
+    void [invalidToken, invalidAlias];
+  }
+
+  {
+    const themeWithRecipe = {
+      ...literalTheme,
+      recipes: { card: { base: { paint: { background: "surface" } } } },
+    } as const;
+    const style: UIStyleForTheme<typeof themeWithRecipe> = {
+      recipe: "card",
+      utilities: ["hover:card", "fg-primary"],
+    };
+
+    // @ts-expect-error A recipe absent from the literal theme must not enter the facade.
+    const unknownRecipe: UIStyleForTheme<typeof themeWithRecipe> = { recipe: "missing" };
+    const unknownUtility: UIStyleForTheme<typeof themeWithRecipe> = { utilities: ["hover:crad"] };
+    void [themeWithRecipe, style, unknownRecipe, unknownUtility];
+  }
+}
+void checkStyleAuthoringTypes;
+
+describe("JSX style authoring types", () => {
+  it("keeps compatibility class-name aliases open to arbitrary strings", () => {
+    const className: StyleClassName = "row gap-1";
+    const longerClassName: StyleClassName = "col gap-1 bg-canvas";
+    const arbitraryClassName: StyleClassName = "vendor:card not-a-built-in-utility";
+    const parameterizedClassName: StyleClassName<UIStyleTokenName, "card:compact"> = "card:compact";
+    const themedClassName: StyleClassNameForTheme<typeof literalTheme> = `theme-${literalTheme.id}`;
+    const longClassName = cx("row gap-1", "p-1", "bg-surface", "fg-text", "border-border");
+    const customThemeUtility: StyleUtilityToken<"brand"> = "fg-brand";
+    const element = Text({ text: "ready" });
+
+    expect(element.props.text).toBe("ready");
+    expect(longClassName).toBe("row gap-1 p-1 bg-surface fg-text border-border");
+    void [
+      className,
+      longerClassName,
+      arbitraryClassName,
+      parameterizedClassName,
+      themedClassName,
+      customThemeUtility,
+    ];
   });
 
   it("marks compositions with a present first value as non-optional", () => {
@@ -135,25 +168,6 @@ describe("JSX style authoring types", () => {
     expect(maybeWhitespace).toBeUndefined();
   });
 
-  it("leaves utility validation to the runtime compiler", () => {
-    const misspelledUtility: StyleClassName = "roow";
-    const misspelledToken: StyleClassName = "fg-acccent";
-    const misspelledLaterToken: StyleClassName = "row gap-1 roow";
-
-    expect(misspelledUtility).toBe("roow");
-    expect(misspelledToken).toBe("fg-acccent");
-    expect(misspelledLaterToken).toBe("row gap-1 roow");
-  });
-
-  it("keeps strict utility tokens separate from class-name aliases", () => {
-    // @ts-expect-error A token separator belongs to the utility grammar, not a token name.
-    const invalidToken: StyleUtilityToken<"brand:light"> = "fg-brand:light";
-    const invalidAlias: StyleClassName<UIStyleTokenName, "card:compact"> = "card:compact";
-
-    expect(invalidToken).toBe("fg-brand:light");
-    expect(invalidAlias).toBe("card:compact");
-  });
-
   it("keeps themed class-name aliases compatible with arbitrary strings", () => {
     const className: StyleClassNameForTheme<typeof literalTheme> = "card fg-primary";
     const tripleClassName: StyleClassNameForTheme<typeof literalTheme> = "col gap-1 card";
@@ -165,38 +179,14 @@ describe("JSX style authoring types", () => {
     const misspelledAlias: StyleClassNameForTheme<typeof literalTheme> = "crad";
     const tokenAliasUtility: StyleClassNameForTheme<typeof literalTheme> = "primary";
 
-    expect(className).toBe("card fg-primary");
-    expect(tripleClassName).toBe("col gap-1 card");
     expect(compoundAlias).toBe("focus:mouse:card fg-primary");
-    expect(common.className).toBe("card fg-brand");
-    expect(misspelledAlias).toBe("crad");
-    expect(tokenAliasUtility).toBe("primary");
+    void [className, tripleClassName, common, misspelledAlias, tokenAliasUtility];
   });
 
   it("binds catalogue shapes to a literal theme through an explicit type path", () => {
     const element = themedText({ className: "card fg-brand", text: "ready" });
 
     expect(element.props.className).toBe("card fg-brand");
-  });
-
-  it("keeps recipe typing while themed utility arrays remain strings", () => {
-    const themeWithRecipe = {
-      ...literalTheme,
-      recipes: { card: { base: { paint: { background: "surface" } } } },
-    } as const;
-    const style: UIStyleForTheme<typeof themeWithRecipe> = {
-      recipe: "card",
-      utilities: ["hover:card", "fg-primary"],
-    };
-
-    // @ts-expect-error A recipe absent from the literal theme must not enter the facade.
-    const unknownRecipe: UIStyleForTheme<typeof themeWithRecipe> = { recipe: "missing" };
-    const unknownUtility: UIStyleForTheme<typeof themeWithRecipe> = { utilities: ["hover:crad"] };
-
-    expect(style.recipe).toBe("card");
-    expect(style.utilities).toEqual(["hover:card", "fg-primary"]);
-    expect(unknownRecipe).toEqual({ recipe: "missing" });
-    expect(unknownUtility).toEqual({ utilities: ["hover:crad"] });
   });
 
   it("keeps custom component calls exact even when props come from a variable", () => {

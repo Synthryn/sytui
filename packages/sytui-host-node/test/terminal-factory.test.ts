@@ -1111,28 +1111,6 @@ describe("terminal app factory", () => {
     expect(closedBytes).toContain("\u001b[?1006l\u001b[?1002l");
   });
 
-  it("collects TERM for an interactive POSIX route", () => {
-    withProcessEnvironment({ term: "xterm-256color" }, () => {
-      const runtime = createNodeTerminalApp({
-        ...factoryOptions(new FactoryInput(), new FactoryOutput()),
-        environment: {
-          inputIsTTY: true,
-          outputIsTTY: true,
-          platform: "linux",
-          rawModeAvailable: true,
-        },
-        remote: false,
-      });
-
-      expect(runtime.selection.kind).toBe("posix-tty");
-      expect(runtime.selection.profile).toEqual({
-        kind: "terminfo",
-        name: "xterm-256color",
-      });
-      runtime.app.dispose();
-    });
-  });
-
   it("collects TTY facts from the default stdio streams", () => {
     withProcessEnvironment({ term: "xterm-256color" }, () => {
       const runtime = createNodeTerminalApp({

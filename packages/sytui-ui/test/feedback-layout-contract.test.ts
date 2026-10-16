@@ -80,13 +80,13 @@ describe("@sytui/ui feedback and layout contracts", () => {
   });
 
   it("keeps feedback and progress usable at the 20-column boundary", () => {
+    expect.hasAssertions();
     const surfaces = [
       Alert({ tone: "danger", title: "failure", message: "retry", dismissible: true }),
       Toast({ open: true, loading: true, message: "uploading" }),
       ConfirmDialog({ open: true, columns: 20, message: "continue?" }),
       Progress({ value: 42, columns: 20, label: "upload" }),
     ];
-    expect(surfaces).toHaveLength(4);
     for (const surface of surfaces) expectBounded(renderAt(surface, 20), 20);
   });
 
