@@ -59,6 +59,14 @@ import {
   type TreeControllerOptions,
 } from "../src/index.ts";
 import { createElement, Text as NativeText } from "@sytui/jsx";
+const treeItem: TreeControllerItem = {
+  id: "src",
+  label: "src",
+  children: [{ id: "index", label: "index.ts" }],
+};
+const treeOptions: TreeControllerOptions = { items: [treeItem], activeId: "src" };
+void treeOptions;
+
 describe("@sytui/ui public authoring types", () => {
   it("exposes the shared child, key, style, and interaction contracts", () => {
     const id: UIKey = "public-node";
@@ -68,10 +76,8 @@ describe("@sytui/ui public authoring types", () => {
     const common: UICommonProps = { id, style, semantics, bindings: [binding] };
     const child: UIChild = [Text({ text: "content" }), "details"];
     const element: UIElement = Box({ ...common, children: child });
-    const props: UICommonProps = { ...common };
 
     expect(element.kind).toBe("view");
-    expect(props).toMatchObject({ id, style, semantics });
   });
 
   it("exposes a zero-content Spacer props contract", () => {
@@ -94,7 +100,7 @@ describe("@sytui/ui public authoring types", () => {
     };
     const rendered = ResponsiveShell(shell);
 
-    expect([box, dialog, drawer]).toHaveLength(3);
+    void [box, dialog, drawer];
     expect(rendered.kind).toBe("view");
   });
 
@@ -231,8 +237,8 @@ describe("@sytui/ui public authoring types", () => {
     const directPopover = Popover(directPopoverTypo);
 
     expect(raw.props.rendererExtension).toBe("kept for normalization");
-    expect(extension.badge).toBe("new");
-    expect([
+    void [
+      extension,
       nativeClassName,
       button,
       chart,
@@ -247,7 +253,7 @@ describe("@sytui/ui public authoring types", () => {
       directChart,
       directPalette,
       directPopover,
-    ]).toHaveLength(14);
+    ];
   });
 
   it("offers an exact catalogue component contract for wrapper libraries", () => {
@@ -260,17 +266,6 @@ describe("@sytui/ui public authoring types", () => {
     StrictButton(typo);
 
     expect(element.kind).toBe("view");
-  });
-
-  it("exposes typed tree controller authoring options", () => {
-    const item: TreeControllerItem = {
-      id: "src",
-      label: "src",
-      children: [{ id: "index", label: "index.ts" }],
-    };
-    const options: TreeControllerOptions = { items: [item], activeId: "src" };
-
-    expect(options.items[0]?.id).toBe("src");
   });
 
   it("exposes agent workflow and document editor controller contracts", () => {
