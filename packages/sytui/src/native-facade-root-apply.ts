@@ -1,8 +1,26 @@
-import type { NativeOrchestrator } from "@sytui/host-node";
+import {
+  sameNativeFacadePublicationContext as samePublicationContext,
+  type NativeFacadeAppliedPublication,
+} from "./native-facade-commit.ts";
+import {
+  isNativeFacadeCommitCurrent,
+  type NativeFacadeCommitAuthority,
+} from "./native-facade-authority.ts";
+import {
+  quarantineAcceptedRenderPublication,
+  type RenderPublicationAttempt,
+} from "@sytui/host-node/_private/render-publication";
+import type {
+  NativeOrchestrator,
+  NativeCommitContext,
+  NativeAppliedCommit,
+  InputInteractionHost,
+} from "@sytui/host-node";
 
 import type { NativeRootCommit } from "./native-root.ts";
 
 export interface NativeFacadeRootApplyOptions {
+  readonly publicationReady?: ((commit: NativeRootCommit) => boolean) | undefined;
   readonly appliedRootEpoch: () => bigint;
   readonly committedViewport: { columns: number; rows: number };
   readonly committedViewportEpoch: () => bigint;
@@ -31,6 +49,11 @@ export function applyNativeFacadeRootCommit(
     }
     return;
   }
+  if (options.publicationReady?.(commit) === false) {
+    options.notifySourceCommit("committed-root");
+    options.requestBackgroundDrain();
+    return;
+  }
   if (commit.epoch <= options.appliedRootEpoch()) return;
   options.setAppliedRootEpoch(commit.epoch);
   if (commit.epoch > options.rootEpoch()) options.setRootEpoch(commit.epoch);
@@ -52,4 +75,203 @@ export function applyNativeFacadeRootCommit(
   if (viewportChanged) orchestrator.resize(viewport.columns, viewport.rows);
   options.notifySourceCommit("committed-root");
   options.requestBackgroundDrain();
+}
+
+export interface RootPublicationJoin {
+  readonly attempt: RenderPublicationAttempt;
+  readonly prepared: NativeRootCommit;
+  committed: NativeRootCommit | null;
+  hostAccepted: boolean;
+  nativeApplied: NativeFacadeAppliedPublication | null;
+}
+
+export interface RootPublicationContext {
+  readonly attempt: RenderPublicationAttempt;
+  readonly root: NativeRootCommit;
+  readonly fact: NativeFacadeAppliedPublication;
+}
+
+export function attemptMatchesRoot(
+  attempt: RenderPublicationAttempt,
+  root: NativeRootCommit,
+): boolean {
+  return (
+    root.artifacts !== undefined &&
+    root.viewport !== null &&
+    attempt.sourceArtifacts === root.artifacts &&
+    attempt.targetFrameId === root.frameId &&
+    attempt.sessionGeneration === root.artifacts.sessionGeneration &&
+    attempt.sceneRevision === root.artifacts.sceneRevision &&
+    attempt.viewport !== null &&
+    attempt.viewport.columns === root.viewport.columns &&
+    attempt.viewport.rows === root.viewport.rows
+  );
+}
+
+export function samePublicationRoot(first: NativeRootCommit, second: NativeRootCommit): boolean {
+  return (
+    first.epoch === second.epoch &&
+    first.root === second.root &&
+    first.artifacts === second.artifacts &&
+    first.frameId === second.frameId &&
+    first.viewport?.columns === second.viewport?.columns &&
+    first.viewport?.rows === second.viewport?.rows
+  );
+}
+
+export function contextMatchesRoot(context: NativeCommitContext, root: NativeRootCommit): boolean {
+  return (
+    root.artifacts !== undefined &&
+    root.viewport !== null &&
+    context.sessionGeneration === root.artifacts.sessionGeneration &&
+    context.sceneRevision === root.artifacts.sceneRevision &&
+    context.frame === root.frameId &&
+    context.rootEpoch === String(root.epoch) &&
+    context.columns === root.viewport.columns &&
+    context.rows === root.viewport.rows
+  );
+}
+
+export function bindRootPublication(
+  attempt: RenderPublicationAttempt,
+  root: NativeRootCommit,
+  currentJoin: RootPublicationJoin | null,
+): RootPublicationJoin {
+  if (!attemptMatchesRoot(attempt, root))
+    throw new Error("render publication does not match its prepared native root");
+  const current = currentJoin;
+  if (current?.attempt.attempt === attempt.attempt) {
+    if (current.prepared !== root)
+      throw new Error("render publication is already bound to another native root");
+    return current;
+  }
+  return {
+    attempt,
+    prepared: root,
+    committed: null,
+    hostAccepted: false,
+    nativeApplied: null,
+  };
+}
+
+export function recordAppliedRootPublication(
+  join: RootPublicationJoin,
+  fact: NativeFacadeAppliedPublication,
+): boolean {
+  const previous = join.nativeApplied;
+  if (previous !== null) {
+    if (
+      previous.nativeMutationTransactionId === fact.nativeMutationTransactionId &&
+      samePublicationContext(previous.context, fact.context)
+    )
+      return false;
+    if (!samePublicationContext(previous.context, fact.context)) return false;
+  }
+  join.nativeApplied = fact;
+  return true;
+}
+
+export function isAcceptedPublicationRoot(
+  root: NativeRootCommit,
+  join: RootPublicationJoin | null,
+  accepted: RootPublicationContext | null,
+): boolean {
+  return (
+    (join !== null && join.hostAccepted && samePublicationRoot(root, join.prepared)) ||
+    (accepted !== null && samePublicationRoot(root, accepted.root))
+  );
+}
+
+export function isAcceptedPublicationContext(
+  context: NativeCommitContext | undefined,
+  join: RootPublicationJoin | null,
+  accepted: RootPublicationContext | null,
+  applied: NativeAppliedCommit,
+): boolean {
+  if (context === undefined)
+    return (
+      accepted !== null &&
+      accepted.fact.nativeMutationTransactionId === applied.transaction &&
+      sameAppliedPublicationScene(accepted.fact.context, applied)
+    );
+  if (join !== null && join.hostAccepted && contextMatchesRoot(context, join.prepared)) {
+    return (
+      join.nativeApplied === null || samePublicationContext(context, join.nativeApplied.context)
+    );
+  }
+  return accepted !== null && samePublicationContext(context, accepted.fact.context);
+}
+
+export function acceptRootPublication(
+  join: RootPublicationJoin | null,
+  attempt: RenderPublicationAttempt,
+): RootPublicationJoin {
+  if (join === null || join.attempt !== attempt || !attemptMatchesRoot(attempt, join.prepared))
+    throw new Error("accepted render publication has no matching prepared native root");
+  join.hostAccepted = true;
+  return join;
+}
+
+export function acceptedRootPublicationContext(
+  join: RootPublicationJoin,
+  authority: NativeFacadeCommitAuthority,
+): RootPublicationContext | null {
+  const fact = join.nativeApplied;
+  if (
+    !join.hostAccepted ||
+    fact === null ||
+    join.committed === null ||
+    !isNativeFacadeCommitCurrent({ context: fact.context }, authority)
+  )
+    return null;
+  return { attempt: join.attempt, root: join.prepared, fact };
+}
+
+function sameAppliedPublicationScene(
+  context: NativeCommitContext,
+  applied: NativeAppliedCommit,
+): boolean {
+  return (
+    context.sessionGeneration === applied.sessionGeneration &&
+    context.sceneRevision === applied.sceneRevision &&
+    context.rootEpoch === applied.rootEpoch &&
+    context.frame === applied.frame &&
+    context.columns === applied.columns &&
+    context.rows === applied.rows
+  );
+}
+
+export function admitRootPublicationFailure(
+  host: InputInteractionHost | undefined,
+  applied: RootPublicationContext | null,
+  fact: NativeFacadeAppliedPublication,
+  join: RootPublicationJoin | null,
+  accepted: RootPublicationContext | null,
+): boolean {
+  if (applied === null || applied.fact !== fact) return false;
+  // Stale acceptance must not poison a newer render on the same host.
+  return (
+    host === undefined ||
+    !isAcceptedPublicationRoot(applied.root, join, accepted) ||
+    quarantineAcceptedRenderPublication(host, applied.attempt)
+  );
+}
+
+export function isRootPublicationReady(
+  root: NativeRootCommit,
+  join: RootPublicationJoin | null,
+  standalone: boolean,
+  active: boolean,
+): boolean {
+  if (join === null || !samePublicationRoot(root, join.prepared)) return standalone;
+  return join.hostAccepted && join.nativeApplied !== null && active;
+}
+
+export function publicationOwnerActive(owner: {
+  readonly disposeRequested: boolean;
+  readonly disposed: boolean;
+  readonly disposing: boolean;
+  readonly failure: unknown;
+}): boolean {
+  return !owner.disposeRequested && !owner.disposed && !owner.disposing && owner.failure === null;
 }

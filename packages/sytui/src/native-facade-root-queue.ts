@@ -16,6 +16,7 @@ import { stageNativeRootCorrelation } from "./native-facade-root-support.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 
 export interface NativeFacadeRootQueueOptions {
+  readonly publicationReady?: (commit: NativeRootCommit) => boolean;
   readonly abort: (commit: NativeRootCommit) => void;
   readonly abortedRootEpochs: Set<string>;
   readonly appliedRootEpoch: () => bigint;
@@ -112,23 +113,7 @@ export function queueNativeFacadeRootCommit(
     const pending = options.getPendingRootCommit();
     options.setPendingRootCommit(null);
     if (pending === null || options.isDisposed()) return undefined;
-    applyNativeFacadeRootCommit(pending, {
-      appliedRootEpoch: options.appliedRootEpoch,
-      committedViewport: options.committedViewport,
-      committedViewportEpoch: options.committedViewportEpoch,
-      notifySourceCommit: options.notifySourceCommit,
-      orchestrator: options.getOrchestrator(),
-      preparedRootCommit: options.getPreparedRootCommit,
-      requestBackgroundDrain: options.requestBackgroundDrain,
-      rootEpoch: options.getRootEpoch,
-      setAppliedRootEpoch: options.setAppliedRootEpoch,
-      setCommittedViewportEpoch: options.setCommittedViewportEpoch,
-      setNativeViewportEpoch: options.setNativeViewportEpoch,
-      setPreparedRootCommit: options.setPreparedRootCommit,
-      setRootEpoch: options.setRootEpoch,
-      viewport: options.viewport,
-      viewportEpoch: options.getViewportEpoch,
-    });
+    applyQueuedNativeFacadeRootCommit(pending, options);
     return undefined;
   });
   options.setRootCommitTail(
@@ -139,4 +124,28 @@ export function queueNativeFacadeRootCommit(
       },
     ),
   );
+}
+
+export function applyQueuedNativeFacadeRootCommit(
+  commit: NativeRootCommit,
+  options: NativeFacadeRootQueueOptions,
+): void {
+  applyNativeFacadeRootCommit(commit, {
+    publicationReady: options.publicationReady,
+    appliedRootEpoch: options.appliedRootEpoch,
+    committedViewport: options.committedViewport,
+    committedViewportEpoch: options.committedViewportEpoch,
+    notifySourceCommit: options.notifySourceCommit,
+    orchestrator: options.getOrchestrator(),
+    preparedRootCommit: options.getPreparedRootCommit,
+    requestBackgroundDrain: options.requestBackgroundDrain,
+    rootEpoch: options.getRootEpoch,
+    setAppliedRootEpoch: options.setAppliedRootEpoch,
+    setCommittedViewportEpoch: options.setCommittedViewportEpoch,
+    setNativeViewportEpoch: options.setNativeViewportEpoch,
+    setPreparedRootCommit: options.setPreparedRootCommit,
+    setRootEpoch: options.setRootEpoch,
+    viewport: options.viewport,
+    viewportEpoch: options.getViewportEpoch,
+  });
 }

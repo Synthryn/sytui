@@ -1,4 +1,4 @@
-import type { NativeCommitEvidence } from "@sytui/host-node";
+import type { NativeCommitEvidence, NativeCommitContext } from "@sytui/host-node";
 
 import type {
   NativeFacadePendingCommit,
@@ -6,13 +6,14 @@ import type {
 } from "./native-facade-commit.ts";
 import {
   cancelNativeRootCorrelation,
-  discardPendingNativeCommit,
   rememberAbortedRecoveryTransaction,
   rememberAbortedRootEpoch,
 } from "./native-facade-root-support.ts";
 import type { NativeRootCommit } from "./native-root.ts";
 
 export interface NativeFacadeRootAbortOptions {
+  readonly matchesContext?: (context: NativeCommitContext) => boolean;
+  readonly invalidateAuthority?: () => boolean;
   readonly abortedRootEpochs: Set<string>;
   readonly discardOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly output: { readonly removeRootEpoch: (rootEpoch: string) => void };
@@ -54,7 +55,11 @@ export function abortNativeFacadeRootCommit(
   runRootAbortCleanup(failures, () => options.output.removeRootEpoch(rootEpoch));
   discardRootAbortPendingState(commit, rootEpoch, options, failures);
   for (const [transaction, pending] of options.pendingCommits) {
-    if (pending.context.rootEpoch !== rootEpoch) continue;
+    if (
+      pending.context.rootEpoch !== rootEpoch ||
+      options.matchesContext?.(pending.context) === false
+    )
+      continue;
     runRootAbortCleanup(failures, () => {
       options.pendingCommits.delete(transaction);
       options.nativeRecoveryTransactions.delete(transaction);
@@ -70,8 +75,10 @@ export function abortNativeFacadeRootCommit(
   });
   runRootAbortCleanup(failures, () => {
     if (options.getLastNativeCommit()?.rootEpoch === rootEpoch) options.setLastNativeCommit(null);
-    options.setNativeRootEpoch(-1n);
-    options.setNativeViewportEpoch(-1n);
+    if (options.invalidateAuthority?.() !== false) {
+      options.setNativeRootEpoch(-1n);
+      options.setNativeViewportEpoch(-1n);
+    }
     if (options.getPreparedRootCommit()?.epoch === commit.epoch)
       options.setPreparedRootCommit(null);
     if (options.getPendingRootCommit()?.epoch === commit.epoch) options.setPendingRootCommit(null);
@@ -102,11 +109,19 @@ function discardRootAbortPendingState(
   options: NativeFacadeRootAbortOptions,
   failures: unknown[],
 ): void {
+  runRootAbortCleanup(failures, () => {
+    for (let index = options.pendingCommitQueue.length - 1; index >= 0; index -= 1) {
+      const pending = options.pendingCommitQueue[index];
+      if (
+        pending !== undefined &&
+        pending.context.rootEpoch === rootEpoch &&
+        options.matchesContext?.(pending.context) !== false
+      )
+        options.pendingCommitQueue.splice(index, 1);
+    }
+  });
   runRootAbortCleanup(failures, () =>
-    discardPendingNativeCommit(options.pendingCommitQueue, commit.epoch),
-  );
-  runRootAbortCleanup(failures, () =>
-    discardPendingPublications(options.pendingPublications, rootEpoch),
+    discardPendingPublications(options.pendingPublications, commit, rootEpoch),
   );
 }
 
@@ -120,9 +135,58 @@ function runRootAbortCleanup(failures: unknown[], operation: () => void): void {
 
 function discardPendingPublications(
   pendingPublications: NativeFacadePendingPublication[],
+  root: NativeRootCommit,
   rootEpoch: string,
 ): void {
   for (let index = pendingPublications.length - 1; index >= 0; index -= 1) {
-    if (pendingPublications[index]?.rootEpoch === rootEpoch) pendingPublications.splice(index, 1);
+    const publication = pendingPublications[index];
+    if (publication?.rootEpoch !== rootEpoch) continue;
+    const evidence = publication.evidence.commit;
+    if (
+      root.artifacts !== undefined &&
+      (String(evidence.sessionGeneration) !== root.artifacts.sessionGeneration ||
+        String(evidence.sceneRevision) !== root.artifacts.sceneRevision ||
+        root.viewport === null ||
+        evidence.viewport.columns !== root.viewport.columns ||
+        evidence.viewport.rows !== root.viewport.rows)
+    )
+      continue;
+    pendingPublications.splice(index, 1);
+  }
+}
+
+export function cleanupNativeFacadePublicationContext(
+  options: {
+    readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
+    readonly nativeRecoveryTransactions: Set<string>;
+    readonly pendingCommitQueue?: NativeFacadePendingCommit[];
+    readonly pendingPublications: NativeFacadePendingPublication[];
+  },
+  transaction: string,
+  pending: NativeFacadePendingCommit | undefined,
+  matches: (first: NativeCommitContext, second: NativeCommitContext) => boolean,
+  clearRootState: boolean,
+): void {
+  if (options.pendingCommits.get(transaction) === pending) {
+    options.pendingCommits.delete(transaction);
+    options.nativeRecoveryTransactions.delete(transaction);
+  }
+  if (!clearRootState || pending === undefined) return;
+  for (const [key, candidate] of options.pendingCommits) {
+    if (!matches(candidate.context, pending.context)) continue;
+    options.pendingCommits.delete(key);
+    options.nativeRecoveryTransactions.delete(key);
+  }
+  const queue = options.pendingCommitQueue;
+  if (queue !== undefined) {
+    for (let index = queue.length - 1; index >= 0; index -= 1) {
+      const candidate = queue[index];
+      if (candidate !== undefined && matches(candidate.context, pending.context))
+        queue.splice(index, 1);
+    }
+  }
+  for (let index = options.pendingPublications.length - 1; index >= 0; index -= 1) {
+    if (options.pendingPublications[index]?.evidence.commit.transaction === transaction)
+      options.pendingPublications.splice(index, 1);
   }
 }

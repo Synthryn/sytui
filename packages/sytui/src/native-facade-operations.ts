@@ -1,3 +1,8 @@
+import {
+  getPreparingRenderPublication,
+  subscribeAcceptedRenderPublication,
+  type RenderPublicationAttempt,
+} from "@sytui/host-node/_private/render-publication";
 import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
 import type {
   NativeInteractionRouteBridge,
@@ -18,13 +23,37 @@ import {
   drainNativeFacadeAfterIdle,
   requestNativeFacadeBackgroundDrain,
 } from "./native-facade-idle.ts";
-import { flushNativeFacadePublications } from "./native-facade-commit.ts";
+import {
+  flushNativeFacadePublications,
+  isNativeFacadeCommitCurrent,
+  registerNativeFacadeAppliedPublicationObserver,
+  type NativeFacadeAppliedPublication,
+} from "./native-facade-commit.ts";
+import {
+  publicationOwnerActive as ownerActive,
+  admitRootPublicationFailure,
+  isRootPublicationReady,
+  acceptRootPublication,
+  acceptedRootPublicationContext,
+  bindRootPublication,
+  recordAppliedRootPublication,
+  isAcceptedPublicationRoot,
+  isAcceptedPublicationContext,
+  contextMatchesRoot,
+  samePublicationRoot,
+  type RootPublicationJoin,
+  type RootPublicationContext,
+} from "./native-facade-root-apply.ts";
 import {
   assertNativeFacadeHealthy,
   ignoreNativeCommitAdmissionObserverError,
 } from "./native-facade-error.ts";
 import { abortNativeFacadeRootCommit } from "./native-facade-root-abort.ts";
-import { queueNativeFacadeRootCommit } from "./native-facade-root-queue.ts";
+import {
+  queueNativeFacadeRootCommit,
+  applyQueuedNativeFacadeRootCommit,
+  type NativeFacadeRootQueueOptions,
+} from "./native-facade-root-queue.ts";
 import {
   cancelNativeRootCorrelation,
   clearNativeTracking,
@@ -40,7 +69,11 @@ export class NativeFacadeOperations<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #capabilities: NativeFacadeCapabilities<State>;
   readonly #owner: object;
-  // Skip any root already queued when terminal output was suspended.
+  #removeAppliedPublication: (() => void) | null = null;
+  #removeAcceptedPublication: (() => void) | null = null;
+  #publicationJoin: RootPublicationJoin | null = null;
+  #acceptedPublicationContext: RootPublicationContext | null = null;
+  #appliedPublicationContext: RootPublicationContext | null = null;
   #forceFullFrameAfterRootEpoch: bigint | null = null;
   #uncertainMouseModeRetryOperation: Promise<void> | null = null;
 
@@ -52,11 +85,45 @@ export class NativeFacadeOperations<State> {
     this.#runtime = runtime;
     this.#capabilities = capabilities;
     this.#owner = owner;
+    try {
+      this.#removeAppliedPublication = registerNativeFacadeAppliedPublicationObserver(
+        runtime.pendingCommits,
+        (fact) => this.receiveAppliedPublication(fact),
+        (fact, error) => this.failAppliedPublication(fact, error),
+        (context, applied) =>
+          isAcceptedPublicationContext(
+            context,
+            this.#publicationJoin,
+            this.#acceptedPublicationContext,
+            applied,
+          ),
+      );
+      if (runtime.interaction !== undefined && runtime.rootCommitSource !== undefined) {
+        this.#removeAcceptedPublication = subscribeAcceptedRenderPublication(
+          runtime.interaction,
+          (attempt) => this.receiveAcceptedPublication(attempt),
+        );
+      }
+      runtime.removeRootCommit =
+        runtime.rootCommitSource?.subscribe((commit) => this.queueRootCommit(commit)) ?? null;
+    } catch (error: unknown) {
+      const failures = [error];
+      for (const remove of [this.#removeAcceptedPublication, this.#removeAppliedPublication]) {
+        try {
+          remove?.();
+        } catch (cleanupError: unknown) {
+          if (!failures.includes(cleanupError)) failures.push(cleanupError);
+        }
+      }
+      if (failures.length > 1)
+        throw new AggregateError(failures, "native publication subscription failed", {
+          cause: error,
+        });
+      throw error;
+    }
     runtime.requestBackgroundDrain = () => this.requestBackgroundDrain();
     runtime.queueRootCommit = (commit) => this.queueRootCommit(commit);
     runtime.disposeNow = () => this.disposeNow();
-    runtime.removeRootCommit =
-      runtime.rootCommitSource?.subscribe((commit) => this.queueRootCommit(commit)) ?? null;
   }
 
   async start(): Promise<void> {
@@ -144,6 +211,7 @@ export class NativeFacadeOperations<State> {
     setNativeFacadeDisposalStatus(this.#owner, "pending");
     runtime.started = false;
     runtime.disposeRequested = true;
+    this.retirePublicationObservers();
     const startOperation = runtime.startOperation;
     const operation =
       startOperation === null
@@ -279,6 +347,7 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     if (runtime.disposeResourcesOperation !== null) return runtime.disposeResourcesOperation;
     runtime.disposed = true;
+    this.retirePublicationObservers();
     const operation = this.disposeResources().catch((error: unknown) =>
       ignoreNativeCommitAdmissionObserverError(error, runtime.failure),
     );
@@ -346,6 +415,7 @@ export class NativeFacadeOperations<State> {
         disposeNativeFacadeFinalResources(
           {
             clearFinalState: () => {
+              this.#acceptedPublicationContext = this.#appliedPublicationContext = null;
               runtime.nativeRouteBridge = null;
               runtime.inputAdmissions.length = runtime.pendingCommitQueue.length = 0;
               clearNativeTracking(
@@ -475,6 +545,8 @@ export class NativeFacadeOperations<State> {
         this.#capabilities.releaseSessionLease();
       },
       release: () => {
+        this.retirePublicationObservers();
+        this.#acceptedPublicationContext = this.#appliedPublicationContext = null;
         if (runtime.nativeRouteBridge === nativeRouteBridge) runtime.nativeRouteBridge = null;
         if (runtime.nativeReconciler === nativeReconciler) runtime.nativeReconciler = null;
         if (runtime.reconciler === reconciler) runtime.reconciler = null;
@@ -507,7 +579,40 @@ export class NativeFacadeOperations<State> {
 
   private queueRootCommit(commit: NativeRootCommit): void {
     const runtime = this.#runtime;
-    queueNativeFacadeRootCommit(commit, {
+    if (runtime.disposeRequested || runtime.disposed || runtime.disposing) return;
+    if (commit.phase === "prepared" && runtime.interaction !== undefined) {
+      const attempt = getPreparingRenderPublication(runtime.interaction);
+      if (attempt !== null)
+        this.#publicationJoin = bindRootPublication(attempt, commit, this.#publicationJoin);
+    }
+    const join = this.#publicationJoin;
+    if (commit.phase === "committed" && join !== null && samePublicationRoot(commit, join.prepared))
+      join.committed = commit;
+    queueNativeFacadeRootCommit(commit, this.rootQueueOptions());
+    const forceAfter = this.#forceFullFrameAfterRootEpoch;
+    // Apply the invalidation to the first generation rendered after resume.
+    if (
+      !runtime.disposed &&
+      forceAfter !== null &&
+      commit.phase !== "aborted" &&
+      commit.epoch > forceAfter &&
+      runtime.nativeReconciler !== null
+    ) {
+      this.#forceFullFrameAfterRootEpoch = null;
+      runtime.nativeReconciler.forceNativeFullFrame();
+    }
+  }
+
+  private rootQueueOptions(): NativeFacadeRootQueueOptions {
+    const runtime = this.#runtime;
+    return {
+      publicationReady: (root) =>
+        isRootPublicationReady(
+          root,
+          this.#publicationJoin,
+          this.#removeAcceptedPublication === null,
+          ownerActive(this.#runtime),
+        ),
       abort: (nextCommit) => this.abortRootCommit(nextCommit),
       abortedRootEpochs: runtime.abortedRootEpochs,
       appliedRootEpoch: () => runtime.appliedRootEpoch,
@@ -547,25 +652,28 @@ export class NativeFacadeOperations<State> {
       setRootCommitTail: (tail) => void (runtime.rootCommitTail = tail),
       setRootEpoch: (epoch) => void (runtime.rootEpoch = epoch),
       viewport: runtime.viewport,
-    });
-    const forceAfter = this.#forceFullFrameAfterRootEpoch;
-    // Apply the invalidation to the first generation rendered after resume.
-    if (
-      !runtime.disposed &&
-      forceAfter !== null &&
-      commit.phase !== "aborted" &&
-      commit.epoch > forceAfter &&
-      runtime.nativeReconciler !== null
-    ) {
-      this.#forceFullFrameAfterRootEpoch = null;
-      runtime.nativeReconciler.forceNativeFullFrame();
-    }
+    };
   }
 
   private abortRootCommit(commit: NativeRootCommit): void {
     const runtime = this.#runtime;
+    if (isAcceptedPublicationRoot(commit, this.#publicationJoin, this.#acceptedPublicationContext))
+      return;
+    const current = runtime.preparedRootCommit ?? runtime.committedRootCommit;
+    if (current !== null && current.epoch === commit.epoch && !samePublicationRoot(current, commit))
+      return;
+    const join = this.#publicationJoin;
+    if (join !== null && samePublicationRoot(commit, join.prepared)) this.#publicationJoin = null;
     runtime.nativeInputCallbacks.cancelDeferredRoutesForRootEpoch(String(commit.epoch));
     abortNativeFacadeRootCommit(commit, {
+      matchesContext: (context) => contextMatchesRoot(context, commit),
+      invalidateAuthority: () => {
+        const applied = this.#appliedPublicationContext;
+        if (applied === null) return this.#acceptedPublicationContext === null;
+        if (!samePublicationRoot(applied.root, commit)) return false;
+        this.#appliedPublicationContext = null;
+        return true;
+      },
       abortedRootEpochs: runtime.abortedRootEpochs,
       discardOverlayFollowups: (rootEpoch) =>
         runtime.nativeReconciler?.discardNativeOverlayFollowups(rootEpoch),
@@ -594,6 +702,62 @@ export class NativeFacadeOperations<State> {
       notifySourceCommit: (source) => runtime.notifySourceCommit?.(source),
       requestBackgroundDrain: () => this.requestBackgroundDrain(),
     });
+  }
+
+  private receiveAcceptedPublication(attempt: RenderPublicationAttempt): void {
+    if (!ownerActive(this.#runtime)) return;
+    this.promotePublication(acceptRootPublication(this.#publicationJoin, attempt));
+  }
+
+  private receiveAppliedPublication(fact: NativeFacadeAppliedPublication): void {
+    if (!ownerActive(this.#runtime)) return;
+    const join = this.#publicationJoin;
+    if (join === null || !contextMatchesRoot(fact.context, join.prepared)) return;
+    if (
+      !isNativeFacadeCommitCurrent(
+        { context: fact.context },
+        this.#capabilities.nativeCommitAuthority(),
+      )
+    )
+      return;
+    if (!recordAppliedRootPublication(join, fact)) return;
+    this.#appliedPublicationContext = { attempt: join.attempt, root: join.prepared, fact };
+    this.promotePublication(join);
+  }
+
+  private promotePublication(join: RootPublicationJoin): void {
+    if (this.#publicationJoin !== join || !ownerActive(this.#runtime)) return;
+    const accepted = acceptedRootPublicationContext(
+      join,
+      this.#capabilities.nativeCommitAuthority(),
+    );
+    if (accepted === null || join.committed === null) return;
+    this.#acceptedPublicationContext = accepted;
+    applyQueuedNativeFacadeRootCommit(join.committed, this.rootQueueOptions());
+  }
+
+  private failAppliedPublication(fact: NativeFacadeAppliedPublication, error: unknown): void {
+    if (!ownerActive(this.#runtime)) return;
+    if (
+      !admitRootPublicationFailure(
+        this.#runtime.interaction,
+        this.#appliedPublicationContext,
+        fact,
+        this.#publicationJoin,
+        this.#acceptedPublicationContext,
+      )
+    )
+      return;
+    this.recordError(error);
+  }
+
+  private retirePublicationObservers(): void {
+    this.#publicationJoin = null;
+    const removeApplied = this.#removeAppliedPublication;
+    const removeAccepted = this.#removeAcceptedPublication;
+    this.#removeAppliedPublication = this.#removeAcceptedPublication = null;
+    removeApplied?.();
+    removeAccepted?.();
   }
 
   private drainAfterNativeIdle(): Promise<void> {
