@@ -781,8 +781,12 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
     const fileName = basename(path);
     const stem = packedModuleStem(fileName);
     const allowedStem = PACKED_MODULE_STEM_ALLOWLIST.get(name)?.has(stem) === true;
+    const allowedPublicationBridge =
+      name === "@sytui/host-node" &&
+      /^package\/dist\/render-publication-private\.(?:js|d\.ts)(?:\.map)?$/u.test(path);
     if (
       !allowedStem &&
+      !allowedPublicationBridge &&
       moduleNames.some((moduleName) => {
         const escaped = moduleName.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
         return new RegExp(`^${escaped}(?:[-.]|$)`, "u").test(fileName);

@@ -848,6 +848,65 @@ void test("distinguishes semantic UI layout modules from the retired core module
   );
 });
 
+void test("allows only host publication bridge artifacts without exempting their contents", () => {
+  const source = readFileSync(
+    join(ROOT, "packages/sytui-host-node/src/render-publication-private.ts"),
+    "utf8",
+  );
+  const contents = new Map([
+    ["package/dist/render-publication-private.js", source],
+    [
+      "package/dist/render-publication-private.d.ts",
+      "export declare function getPreparingRenderPublication(host: object): object | null;\n",
+    ],
+    [
+      "package/dist/render-publication-private.js.map",
+      JSON.stringify({ version: 3, sources: ["../src/render-publication-private.ts"] }),
+    ],
+    [
+      "package/dist/render-publication-private.d.ts.map",
+      JSON.stringify({ version: 3, sources: ["../src/render-publication-private.ts"] }),
+    ],
+  ]);
+  assert.doesNotThrow(() =>
+    assertPackedRemoval("@sytui/host-node", new Set(contents.keys()), contents),
+  );
+  for (const name of ["@sytui/core", "@sytui/ui", "sytui", "fixture"]) {
+    assert.throws(
+      () => assertPackedRemoval(name, new Set(contents.keys()), contents),
+      /removed engine module/u,
+      name,
+    );
+  }
+  for (const path of [
+    "package/dist/render.js",
+    "package/dist/render-pipeline-cache.js",
+    "package/dist/render-publication-private-extra.js",
+    "package/dist/render-publication-private.json",
+    "package/dist/render-publication-private.mjs",
+    "package/dist/render-publication-private.ts",
+    "package/dist/nested/render-publication-private.js",
+    "other/dist/render-publication-private.js",
+  ]) {
+    assert.throws(
+      () => assertPackedRemoval("@sytui/host-node", new Set([path])),
+      /removed engine module/u,
+      path,
+    );
+  }
+  for (const [residue, expected] of [
+    [`export function ${["solve", "Layout"].join("")}() {}`, /removed symbol/u],
+    [`import "./${["render", "pipeline", "cache"].join("-")}.js";`, /removed module/u],
+  ]) {
+    const leaked = new Map(contents);
+    leaked.set("package/dist/render-publication-private.js", `${source}\n${residue}\n`);
+    assert.throws(
+      () => assertPackedRemoval("@sytui/host-node", new Set(leaked.keys()), leaked),
+      expected,
+    );
+  }
+});
+
 void test("rejects references to retired source paths", () => {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-removal-source-"));
   try {
