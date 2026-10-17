@@ -33,6 +33,53 @@ interface InteractionOperationOwner {
 }
 const OPERATION_OWNERS = new AsyncLocalStorage<InteractionOperationOwner>();
 
+interface InteractionActualWork {
+  readonly pending: Set<Promise<void>>;
+  readonly failures: Set<unknown>;
+  failureReport: Error | null;
+}
+const ACTUAL_WORK = new WeakMap<object, InteractionActualWork>();
+
+function actualWorkFor(owner: object): InteractionActualWork {
+  let work = ACTUAL_WORK.get(owner);
+  if (work === undefined) {
+    work = { pending: new Set(), failures: new Set(), failureReport: null };
+    ACTUAL_WORK.set(owner, work);
+  }
+  return work;
+}
+
+export function trackInteractionWork(owner: object, operation: Promise<unknown>): void {
+  const work = actualWorkFor(owner);
+  const settled = operation.then(
+    () => undefined,
+    () => undefined,
+  );
+  work.pending.add(settled);
+  void settled.then(() => work.pending.delete(settled));
+}
+
+export function retainInteractionWorkFailure(owner: object, cause: unknown): void {
+  const work = actualWorkFor(owner);
+  if (!work.failures.has(cause)) {
+    work.failures.add(cause);
+    work.failureReport = null;
+  }
+}
+
+export async function joinInteractionWork(owner: object): Promise<void> {
+  const work = actualWorkFor(owner);
+  while (work.pending.size > 0) await Promise.all(work.pending);
+  if (work.failures.size > 0) {
+    const [first] = work.failures;
+    work.failureReport ??=
+      work.failures.size === 1 && first instanceof Error
+        ? first
+        : new AggregateError([...work.failures], "asynchronous interaction work failed");
+    throw work.failureReport;
+  }
+}
+
 export class ReentrantQueueWaitError extends Error {
   readonly code = "SYTUI_REENTRANT_QUEUE_WAIT";
   constructor(operation: string) {
@@ -46,7 +93,8 @@ export class ReentrantQueueWaitError extends Error {
 export function isInteractionOperationOwner(owner: object): boolean {
   let context = OPERATION_OWNERS.getStore();
   while (context !== undefined) {
-    if (context.owner === owner && context.active) return true;
+    if (!context.active) return false;
+    if (context.owner === owner) return true;
     context = context.parent;
   }
   return false;
@@ -56,16 +104,37 @@ export function assertInteractionQueueWait(owner: object, operation: string): vo
   if (isInteractionOperationOwner(owner)) throw new ReentrantQueueWaitError(operation);
 }
 
-export async function runInteractionOperation<Value>(
+function isAsyncOperation(value: unknown): value is PromiseLike<unknown> {
+  return (
+    value !== null &&
+    (typeof value === "object" || typeof value === "function") &&
+    "then" in value &&
+    typeof value.then === "function"
+  );
+}
+
+export function runInteractionOperation<Value>(
   owner: object,
   operation: () => Value | Promise<Value>,
 ): Promise<Value> {
   const context = { owner, active: true, parent: OPERATION_OWNERS.getStore() };
+  let actual: Promise<Value>;
   try {
-    return await OPERATION_OWNERS.run(context, operation);
-  } finally {
+    const result = OPERATION_OWNERS.run(context, operation);
+    if (isAsyncOperation(result))
+      actual = Promise.resolve(result).finally(() => {
+        context.active = false;
+      });
+    else {
+      context.active = false;
+      actual = Promise.resolve(result);
+    }
+  } catch (cause: unknown) {
     context.active = false;
+    actual = Promise.reject(cause);
   }
+  trackInteractionWork(owner, actual);
+  return actual;
 }
 
 export function runSynchronousInteractionCallback(owner: object, operation: () => void): void {
@@ -77,21 +146,59 @@ export function runSynchronousInteractionCallback(owner: object, operation: () =
   }
 }
 
+function callbackOwnerClosed(): NativeDispatchAuthorityError {
+  return new NativeDispatchAuthorityError(
+    handlerError("callback", new Error("callback owner closed")),
+  );
+}
+
 async function runInputCallback<Value>(
   operation: () => Value | Promise<Value>,
   lifecycle: InputInteractionLifecycle | undefined,
 ): Promise<Value> {
   if (lifecycle === undefined) return operation();
-  return runInteractionOperation(lifecycle.signal, () =>
-    rejectInteractionOnAbort(
-      Promise.resolve().then(operation),
-      lifecycle.signal,
-      () =>
-        new NativeDispatchAuthorityError(
-          handlerError("callback", new Error("callback owner closed")),
-        ),
-    ),
-  );
+  let abandoned = false;
+  let releaseFailed = false;
+  const actual = runInteractionOperation(lifecycle.signal, () => {
+    const release = lifecycle.beginCallback();
+    const finish = (result: { ok: true; value: Value } | { ok: false; cause: unknown }): Value => {
+      try {
+        release();
+      } catch (cleanup: unknown) {
+        releaseFailed = true;
+        retainInteractionWorkFailure(lifecycle.signal, cleanup);
+        if (abandoned && !result.ok) retainInteractionWorkFailure(lifecycle.signal, result.cause);
+        throw new AggregateError(
+          result.ok ? [cleanup] : [result.cause, cleanup],
+          "input callback release failed",
+          { cause: cleanup },
+        );
+      }
+      if (!result.ok) throw result.cause;
+      return result.value;
+    };
+    let result: Value | Promise<Value>;
+    try {
+      if (lifecycle.signal.aborted) throw callbackOwnerClosed();
+      result = operation();
+      if (isAsyncOperation(result))
+        return Promise.resolve(result).then(
+          (value) => finish({ ok: true, value }),
+          (cause: unknown) => finish({ ok: false, cause }),
+        );
+    } catch (cause: unknown) {
+      return finish({ ok: false, cause });
+    }
+    return finish({ ok: true, value: result });
+  }).catch((cause: unknown) => {
+    if (abandoned && !releaseFailed) retainInteractionWorkFailure(lifecycle.signal, cause);
+    throw cause;
+  });
+  trackInteractionWork(lifecycle.signal, actual);
+  return rejectInteractionOnAbort(actual, lifecycle.signal, () => {
+    abandoned = true;
+    return callbackOwnerClosed();
+  });
 }
 
 /** Lifecycle context supplied to asynchronous interaction callbacks. */
@@ -205,7 +312,6 @@ export async function invokeInputAsync<Event>(
 ): Promise<InteractionResult<boolean>> {
   if (handler === undefined) return success(false);
   if (lifecycle?.signal.aborted) return success(false);
-  const release = lifecycle?.beginCallback();
   try {
     const result = await runInputCallback(
       () => handler(event, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
@@ -214,8 +320,6 @@ export async function invokeInputAsync<Event>(
     return success(result !== false);
   } catch (cause: unknown) {
     return failure(handlerError(operation, cause));
-  } finally {
-    release?.();
   }
 }
 
@@ -242,7 +346,6 @@ export async function invokeCommandAsync(
 ): Promise<InteractionResult<null>> {
   if (handler === undefined) return success(null);
   if (lifecycle?.signal.aborted) return success(null);
-  const release = lifecycle?.beginCallback();
   try {
     await runInputCallback(
       () => handler(invocation, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
@@ -251,8 +354,6 @@ export async function invokeCommandAsync(
     return success(null);
   } catch (cause: unknown) {
     return failure(handlerError("command", cause));
-  } finally {
-    release?.();
   }
 }
 

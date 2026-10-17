@@ -63,7 +63,10 @@ function control(routeGeneration: string): InputParserEvent {
   };
 }
 
-function fixture(onTextAsync: InputInteractionAsyncTextHandler) {
+function fixture(
+  onTextAsync: InputInteractionAsyncTextHandler,
+  lifecycle?: InputInteractionLifecycle,
+) {
   const commands = new CommandRegistry();
   const dispatcher = new EventDispatcher();
   const focus = new FocusManager();
@@ -98,7 +101,14 @@ function fixture(onTextAsync: InputInteractionAsyncTextHandler) {
   ).toMatchObject({ ok: true });
   return {
     focus,
-    host: new InputInteractionHost({ commands, dispatcher, focus, hitTester, onTextAsync }),
+    host: new InputInteractionHost({
+      commands,
+      dispatcher,
+      focus,
+      hitTester,
+      onTextAsync,
+      lifecycle,
+    }),
   };
 }
 
@@ -152,6 +162,21 @@ function closePointerHandler(
     if (event.composition === "cancel") {
       compositionStarted.resolve(undefined);
       await compositionRelease.promise;
+    }
+    return true;
+  };
+}
+
+function holdOldText(
+  started: Deferred<void>,
+  release: Deferred<void>,
+  calls: string[],
+): InputInteractionAsyncTextHandler {
+  return async (event) => {
+    calls.push(event.text);
+    if (event.text === "old") {
+      started.resolve(undefined);
+      await release.promise;
     }
     return true;
   };
@@ -420,5 +445,62 @@ describe("SyTUI async interaction serialization", () => {
     ).resolves.toMatchObject({ ok: true });
     await host.close();
     await independent.host.close();
+  });
+  it("keeps the actual callback lease and close join until an aborted handler really settles", async () => {
+    const started = deferred<void>(),
+      release = deferred<void>();
+    const lateFailure = new Error("late handler failure");
+    let leases = 0,
+      releases = 0,
+      closed = false;
+    const lifecycle: InputInteractionLifecycle = {
+      signal: new AbortController().signal,
+      beginCallback: () => {
+        leases += 1;
+        return () => {
+          releases += 1;
+        };
+      },
+    };
+    const { host } = fixture(async () => {
+      started.resolve(undefined);
+      await release.promise;
+      throw lateFailure;
+    }, lifecycle);
+    const dispatch = host.dispatchAsync({ type: "text", text: "held", routeGeneration: "0" });
+    await started.promise;
+    const close = host.close();
+    const observedClose = close.then(
+      () => {
+        closed = true;
+        return undefined;
+      },
+      (cause: unknown) => {
+        closed = true;
+        throw cause;
+      },
+    );
+    await expect(dispatch).resolves.toMatchObject({ ok: false });
+    expect({ leases, releases, closed }).toEqual({ leases: 1, releases: 0, closed: false });
+    release.resolve(undefined);
+    await expect(observedClose).rejects.toMatchObject({ errors: [lateFailure] });
+    expect({ leases, releases }).toEqual({ leases: 1, releases: 1 });
+  });
+
+  it("does not advance new ordinary input past actual work during reusable queue cancellation", async () => {
+    const started = deferred<void>(),
+      release = deferred<void>();
+    const calls: string[] = [];
+    const { host } = fixture(holdOldText(started, release, calls));
+    const old = host.dispatchAsync({ type: "text", text: "old", routeGeneration: "0" });
+    await started.promise;
+    await host.cancelPendingDispatches();
+    const current = host.dispatchAsync({ type: "text", text: "new", routeGeneration: "0" });
+    expect(calls).toEqual(["old"]);
+    release.resolve(undefined);
+    await old;
+    await current;
+    expect(calls).toEqual(["old", "new"]);
+    await host.close();
   });
 });

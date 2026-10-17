@@ -1,3 +1,4 @@
+import { joinInteractionWork } from "../src/interaction-handlers.ts";
 import { CapabilityLedger } from "../src/capability.ts";
 import { normalizeTerminalResourceProfile } from "../src/resource-profile.ts";
 import {
@@ -196,16 +197,12 @@ function publicationFixture(
     cancellation: () => new Error("render closed"),
     onCommitArtifacts: () => undefined,
     onReplaceCandidate: () => undefined,
-    context: {
+    context: () => ({
       events: [],
-      interaction: {
-        focusedNodeId: null,
-        terminalFocused: true,
-        viewport: { columns: 20, rows: 4 },
-      },
+      interaction: host.snapshot,
       previousFrame: null,
       reason: "refresh",
-    },
+    }),
     createError: (_code, _expected, received) => new Error(received),
     interaction: host,
     lifecycleGeneration: 0,
@@ -254,6 +251,57 @@ function publicationFixture(
     },
   };
   return { host, options, written, recorded, cleanup, signal };
+}
+
+function releasePreparedLease(
+  host: InputInteractionHost,
+  lease: ReturnType<InputInteractionHost["acquirePublicationLease"]>,
+): void {
+  if (!lease.ok) throw new Error(lease.error.code);
+  const released = host.releasePublicationLease(lease.value);
+  if (!released.ok) throw new Error(released.error.code);
+}
+
+const LATE_RETIREMENT_FAILURE = new Error("late retirement failed");
+
+function focusOnCancellation(
+  host: () => InputInteractionHost,
+): NonNullable<ConstructorParameters<typeof InputInteractionHost>[0]["onCommandAsync"]> {
+  return (invocation) => {
+    if (invocation.pointer?.phase === "cancel") host().focusNode(2n);
+  };
+}
+
+function focusDependentReplacement(
+  contexts: (bigint | null)[],
+): TerminalRenderExecutionOptions["render"] {
+  return (context) => {
+    const id = context.interaction.focusedNodeId === 2n ? "2" : "1";
+    contexts.push(context.interaction.focusedNodeId);
+    const current = artifacts([target(2n)], [region(2n)], [{ id: "root", nodeIds: [2n] }], []);
+    return {
+      frame: frame(id),
+      artifacts: {
+        ...current,
+        sceneRevision: id,
+        accessibility: { ...current.accessibility, revision: id },
+      },
+    };
+  };
+}
+
+function lateOutput(
+  onAbort: () => void,
+  failure: Error | null,
+): ReturnType<TerminalRenderExecutionOptions["render"]> {
+  return {
+    frame: frame(),
+    artifacts: artifacts(),
+    onAbort: () => {
+      onAbort();
+      if (failure !== null) throw failure;
+    },
+  };
 }
 
 function preparationOrThrow(host: InputInteractionHost): RenderPublicationAttempt {
@@ -629,5 +677,65 @@ describe("terminal publication ownership", () => {
     expect(state.host.acquirePublicationLease()).toMatchObject({ ok: false });
     stop();
     await state.host.close();
+  });
+  it.each([
+    ["successful", null, [{ status: "fulfilled", value: undefined }]],
+    [
+      "throwing",
+      LATE_RETIREMENT_FAILURE,
+      [{ status: "rejected", reason: LATE_RETIREMENT_FAILURE }],
+    ],
+  ] as const)(
+    "retains real renderer ownership through %s late retirement after abort",
+    async (_name, retirementFailure, expected) => {
+      const state = publicationFixture();
+      const entered = Promise.withResolvers<void>();
+      const output =
+        Promise.withResolvers<Awaited<ReturnType<TerminalRenderExecutionOptions["render"]>>>();
+      let retired = 0;
+      const response = executeTerminalRender({
+        ...state.options,
+        render: () => {
+          entered.resolve();
+          return output.promise;
+        },
+      });
+      await entered.promise;
+      state.signal.abort();
+      await expect(response).rejects.toThrow(/render closed/u);
+      expect(state.host.acquirePublicationLease()).toMatchObject({ ok: false });
+      output.resolve(
+        await lateOutput(() => {
+          retired += 1;
+        }, retirementFailure),
+      );
+      const settled = await Promise.allSettled([joinInteractionWork(state.options.callbackOwner)]);
+      expect(settled).toEqual(expected);
+      expect(retired).toBe(1);
+      expect(state.written).toEqual([]);
+      const lease = state.host.acquirePublicationLease();
+      expect(lease.ok).toBe(true);
+      releasePreparedLease(state.host, lease);
+      await state.host.close();
+    },
+  );
+
+  it("writes the replacement using focus changed by the old cancellation handler", async () => {
+    let host: InputInteractionHost;
+    const handler = focusOnCancellation(() => host);
+    const state = publicationFixture(undefined, handler);
+    host = state.host;
+    expect(
+      host.replaceArtifacts(
+        artifacts([target(1n), target(2n)], [region(1n)], [{ id: "root", nodeIds: [1n, 2n] }]),
+      ).ok,
+    ).toBe(true);
+    await host.dispatchAsync(mouse("press"));
+    expect(host.capturePointer(1n).ok).toBe(true);
+    const contexts: (bigint | null)[] = [];
+    await executeTerminalRender({ ...state.options, render: focusDependentReplacement(contexts) });
+    expect(contexts).toEqual([1n, 2n]);
+    expect(state.written).toEqual(["2"]);
+    await host.close();
   });
 });

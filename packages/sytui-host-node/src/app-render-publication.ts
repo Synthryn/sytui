@@ -1,12 +1,5 @@
 import type { InteractionError } from "@sytui/core";
-import type {
-  TerminalAppNativeOnlyRenderOutput,
-  TerminalAppRenderOutput,
-  TerminalAppRenderContext,
-  TerminalAppErrorCode,
-  TerminalAppRenderReason,
-  TerminalAppRenderResult,
-} from "./app.ts";
+import type { TerminalAppErrorCode } from "./app.ts";
 import {
   describeCause,
   isTerminalAppNativeOnlyRenderOutput,
@@ -21,16 +14,68 @@ import {
   getInteractionHandlerCause,
   runInteractionOperation,
   runSynchronousInteractionCallback,
+  trackInteractionWork,
+  retainInteractionWorkFailure,
 } from "./interaction-handlers.ts";
 import {
   getRenderPublicationControl,
   type RenderPublicationAttempt,
   type InputInteractionArtifactPreparation,
   type InputInteractionHost,
+  type InputInteractionArtifactSnapshot,
+  type InputInteractionHostSnapshot,
+  type InputInteractionReceipt,
   type InputInteractionPublicationLease,
 } from "./interaction-host.ts";
 import type { NodeHostWriteReceipt, NodeTerminalHost } from "./host-node.ts";
 import type { ResourceProfile, TerminalTransaction, CellFrame } from "@sytui/spec";
+
+export type TerminalAppRenderReason = "initial" | "input" | "refresh";
+
+export interface TerminalAppRenderContext {
+  readonly events: readonly InputInteractionReceipt[];
+  readonly interaction: InputInteractionHostSnapshot;
+  readonly previousFrame: CellFrame | null;
+  readonly reason: TerminalAppRenderReason;
+  /** Width and height owned by the renderer for this screen mode. */
+  readonly width?: number;
+  readonly height?: number;
+  /** Complete terminal dimensions, distinct from the render region. */
+  readonly terminalWidth?: number;
+  readonly terminalHeight?: number;
+  /** Aborts when the app begins teardown; renderers may use it for cooperative cancellation. */
+  readonly signal?: AbortSignal;
+}
+
+interface TerminalAppRenderOutputLifecycle {
+  readonly artifacts?: InputInteractionArtifactSnapshot;
+  /** Permit a frame-only update only when the published artifact identity is unchanged. */
+  readonly reuseArtifacts?: true;
+  /** Stage a render after artifact preparation and before its host write. */
+  readonly onPrepare?: () => void;
+  /** Discard a staged render when its host write or publication fails. */
+  readonly onAbort?: () => void;
+  /** Runs only after the frame write and interaction publication both succeed. */
+  readonly onCommit?: () => void;
+}
+
+export interface TerminalAppRenderOutput extends TerminalAppRenderOutputLifecycle {
+  readonly frame: CellFrame;
+  readonly nativeOnly?: false;
+}
+
+/** Semantic output accepted while the native bridge owns visual rendering. */
+export interface TerminalAppNativeOnlyRenderOutput extends TerminalAppRenderOutputLifecycle {
+  readonly frame?: never;
+  /** Numeric frame identity used to correlate native output with this render. */
+  readonly nativeFrameId: string;
+  readonly nativeOnly: true;
+}
+
+export type TerminalAppRenderResult =
+  | CellFrame
+  | TerminalAppRenderOutput
+  | TerminalAppNativeOnlyRenderOutput;
 
 const SCHEDULED_RENDER_WAITS = new WeakMap<object, () => Promise<void>>();
 
@@ -68,6 +113,7 @@ export function createDeferredInputRender(): DeferredInputRender {
 
 interface TerminalRenderCandidate {
   readonly renderOutput: TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput | null;
+  readonly context: TerminalAppRenderContext;
   retired: boolean;
   deliveryStarted: boolean;
   fullyAccepted: boolean;
@@ -90,9 +136,21 @@ function retireRenderCandidate(
 }
 
 export function combineRenderFailures(primary: unknown, cleanup: readonly unknown[]): unknown {
-  const failures = [...new Set([primary, ...cleanup])];
+  if (cleanup.every((cause) => cause === primary)) return primary;
+  const pending = [primary, ...cleanup],
+    failures: unknown[] = [];
+  const seen = new Set<unknown>();
+  while (pending.length > 0) {
+    const cause = pending.shift();
+    if (seen.has(cause)) continue;
+    seen.add(cause);
+    const errors: readonly unknown[] = cause instanceof AggregateError ? cause.errors : [];
+    if (errors.length > 0) pending.push(...errors);
+    else failures.push(cause);
+  }
+  if (failures.length === 0) return primary;
   return failures.length === 1
-    ? primary
+    ? failures[0]
     : new AggregateError(failures, "terminal render cleanup failed", { cause: primary });
 }
 
@@ -106,7 +164,7 @@ export interface TerminalRenderExecutionOptions {
   readonly cancellation: () => Error;
   readonly onReplaceCandidate: () => void;
   readonly onCommitArtifacts: (preparation: InputInteractionArtifactPreparation) => void;
-  readonly context: TerminalAppRenderContext;
+  readonly context: () => TerminalAppRenderContext;
   readonly createError: (
     code: TerminalAppErrorCode,
     expected: string,
@@ -146,6 +204,7 @@ export interface TerminalRenderExecutionOptions {
 }
 
 interface LeasedTerminalRenderExecutionOptions extends TerminalRenderExecutionOptions {
+  readonly rendererSettlements: Promise<unknown>[];
   readonly lease: InputInteractionPublicationLease;
 }
 
@@ -153,37 +212,64 @@ interface LeasedTerminalRenderExecutionOptions extends TerminalRenderExecutionOp
 export async function executeTerminalRender(
   options: TerminalRenderExecutionOptions,
 ): Promise<NodeHostWriteReceipt | null> {
-  const control = getRenderPublicationControl(options.interaction);
   const lease = options.interaction.acquirePublicationLease();
   if (!lease.ok) throw artifactFailure(options, lease.error);
   let output: NodeHostWriteReceipt | null = null;
   let primary: unknown;
   let failed = false;
+  const rendererSettlements: Promise<unknown>[] = [];
   try {
-    output = await executeLeasedTerminalRender({ ...options, lease: lease.value });
+    output = await executeLeasedTerminalRender({
+      ...options,
+      lease: lease.value,
+      rendererSettlements,
+    });
   } catch (cause: unknown) {
     primary = cause;
     failed = true;
   }
-  const cleanup: unknown[] = [];
+  const cleanup = releaseTerminalRenderLease(options, lease.value, rendererSettlements);
+  trackInteractionWork(options.callbackOwner, cleanup);
+  if (failed && options.signal.aborted) {
+    void cleanup.catch((cause: unknown) =>
+      retainInteractionWorkFailure(options.callbackOwner, cause),
+    );
+    throw primary;
+  }
   try {
-    const released = options.interaction.releasePublicationLease(lease.value);
+    await cleanup;
+  } catch (cause: unknown) {
+    throw combineRenderFailures(failed ? primary : cause, [cause]);
+  }
+  if (failed) throw primary;
+  return output;
+}
+
+async function releaseTerminalRenderLease(
+  options: TerminalRenderExecutionOptions,
+  lease: InputInteractionPublicationLease,
+  rendererSettlements: readonly Promise<unknown>[],
+): Promise<void> {
+  await Promise.allSettled(rendererSettlements);
+  const control = getRenderPublicationControl(options.interaction);
+  const failures: unknown[] = [];
+  try {
+    const released = options.interaction.releasePublicationLease(lease);
     if (!released.ok) throw artifactFailure(options, released.error);
   } catch (cause: unknown) {
     options.recordCleanupFailure(cause);
-    cleanup.push(cause);
+    retainInteractionWorkFailure(options.callbackOwner, cause);
+    failures.push(cause);
     try {
       await control.quarantine();
     } catch (queueCause: unknown) {
       options.recordCleanupFailure(queueCause);
-      cleanup.push(queueCause);
+      failures.push(queueCause);
     }
   } finally {
     control.setFinalizing(false);
   }
-  if (failed) throw combineRenderFailures(primary, cleanup);
-  if (cleanup.length > 0) throw combineRenderFailures(cleanup[0], cleanup.slice(1));
-  return output;
+  if (failures.length > 0) throw combineRenderFailures(failures[0], failures.slice(1));
 }
 
 async function executeLeasedTerminalRender(
@@ -191,13 +277,7 @@ async function executeLeasedTerminalRender(
 ): Promise<NodeHostWriteReceipt | null> {
   const control = getRenderPublicationControl(options.interaction);
   for (let replacement = 0; replacement < 2; replacement += 1) {
-    const rendered = await renderWithCancellation(options);
-    const candidate: TerminalRenderCandidate = {
-      renderOutput: renderOutputValue(rendered),
-      retired: false,
-      deliveryStarted: false,
-      fullyAccepted: false,
-    };
+    const { rendered, candidate } = await renderWithCancellation(options, options.context());
     try {
       options.assertLifecycle();
       const frame = renderFrameValue(rendered);
@@ -282,7 +362,7 @@ function createRenderPublicationAttempt(
   preparation: InputInteractionArtifactPreparation | null,
   transaction: TerminalTransaction,
 ): RenderPublicationAttempt {
-  const viewport = options.context.interaction.viewport;
+  const viewport = candidate.context.interaction.viewport;
   return Object.freeze({
     attempt: Object.freeze({}),
     hostWriteTransactionId: transaction.transactionId,
@@ -296,14 +376,40 @@ function createRenderPublicationAttempt(
 }
 
 async function renderWithCancellation(
-  options: TerminalRenderExecutionOptions,
-): Promise<TerminalAppRenderResult> {
+  options: LeasedTerminalRenderExecutionOptions,
+  context: TerminalAppRenderContext,
+): Promise<{
+  readonly rendered: TerminalAppRenderResult;
+  readonly candidate: TerminalRenderCandidate;
+}> {
+  let abandoned = false;
+  const actual = runInteractionOperation(options.callbackOwner, () => options.render(context))
+    .then((rendered) => {
+      const candidate: TerminalRenderCandidate = {
+        context,
+        renderOutput: renderOutputValue(rendered),
+        retired: false,
+        deliveryStarted: false,
+        fullyAccepted: false,
+      };
+      if (abandoned) retireRenderCandidate(candidate, options);
+      return { rendered, candidate };
+    })
+    .catch((cause: unknown) => {
+      if (abandoned) {
+        options.recordCleanupFailure(cause);
+        retainInteractionWorkFailure(options.callbackOwner, cause);
+      }
+      throw cause;
+    });
+  trackInteractionWork(options.callbackOwner, actual);
+  getRenderPublicationControl(options.interaction).trackWork(actual);
+  options.rendererSettlements.push(actual);
   try {
-    return await rejectInteractionOnAbort(
-      runInteractionOperation(options.callbackOwner, () => options.render(options.context)),
-      options.signal,
-      options.cancellation,
-    );
+    return await rejectInteractionOnAbort(actual, options.signal, () => {
+      abandoned = true;
+      return options.cancellation();
+    });
   } catch (cause: unknown) {
     const cancellation = options.renderCancellation(
       cause,

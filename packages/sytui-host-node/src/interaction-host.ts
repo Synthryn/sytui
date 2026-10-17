@@ -26,6 +26,7 @@ import {
 } from "./interaction-artifacts.ts";
 import {
   assertInteractionQueueWait,
+  joinInteractionWork,
   isInteractionOperationOwner,
   ReentrantQueueWaitError,
   type InputInteractionReceipt,
@@ -129,7 +130,7 @@ type RenderPublicationListener = (attempt: RenderPublicationAttempt) => void;
 interface RenderPublicationControl {
   readonly callbackOwner: object;
   readonly admission: () => InteractionError | null;
-  readonly trackDispatch: (operation: Promise<unknown>) => void;
+  readonly trackWork: (operation: Promise<unknown>) => void;
   readonly joinDispatches: () => Promise<void>;
   readonly preparing: () => RenderPublicationAttempt | null;
   readonly prepare: (attempt: RenderPublicationAttempt, operation: () => void) => void;
@@ -180,6 +181,7 @@ function createRenderPublicationControl(
     const pending = operations.pendingPointerCancellation;
     const results = await Promise.allSettled([
       ...dispatches,
+      joinInteractionWork(dispatchAbort.signal),
       ...(pending === null ? [] : [pending]),
     ]);
     const failures = results.flatMap((result) =>
@@ -190,7 +192,7 @@ function createRenderPublicationControl(
   };
   return {
     callbackOwner: dispatchAbort.signal,
-    trackDispatch: (operation) => {
+    trackWork: (operation) => {
       dispatches.add(operation);
       const settled = (): boolean => dispatches.delete(operation);
       void operation.then(settled, settled);
@@ -455,7 +457,9 @@ export class InputInteractionHost {
   }
 
   private admissionFailure(): InteractionResult<never> | null {
-    const error = getRenderPublicationControl(this).admission();
+    const error =
+      getRenderPublicationControl(this).admission() ??
+      (this.#dispatchAbort.signal.aborted ? CLOSED_DISPATCH_ERROR : null);
     return error === null ? null : failure(error);
   }
 
@@ -623,11 +627,12 @@ export class InputInteractionHost {
     if (this.#closeOperation !== null) return this.#closeOperation;
     this.#dispatchGeneration += 1;
     this.#dispatchAbort.abort();
-    const failures = this.#elementLifecycle.dispose();
+    const failures: unknown[] = [];
     const operation = Promise.allSettled([
       this.#dispatchQueue.close(),
       getRenderPublicationControl(this).joinDispatches(),
     ]).then((results) => {
+      failures.push(...this.#elementLifecycle.dispose());
       failures.push(
         ...results.flatMap((result) =>
           result.status === "rejected" ? [result.reason as unknown] : [],
@@ -713,7 +718,7 @@ export class InputInteractionHost {
       },
       () => this.ignoredReceipt(event),
     );
-    getRenderPublicationControl(this).trackDispatch(operation);
+    getRenderPublicationControl(this).trackWork(operation);
     return operation;
   }
 
@@ -757,7 +762,7 @@ export class InputInteractionHost {
       },
       () => Object.freeze(events.map((event) => this.ignoredReceipt(event))),
     );
-    getRenderPublicationControl(this).trackDispatch(operation);
+    getRenderPublicationControl(this).trackWork(operation);
     return operation;
   }
 

@@ -1,6 +1,9 @@
 import { describeCause } from "./app-support.ts";
 import {
   createDeferredInputRender,
+  type TerminalAppRenderReason,
+  type TerminalAppRenderContext,
+  type TerminalAppRenderResult,
   registerTerminalAppRenderWait,
   combineRenderFailures,
   executeTerminalRender,
@@ -19,9 +22,7 @@ import type {
 } from "./host-node.ts";
 import {
   getRenderPublicationControl,
-  type InputInteractionArtifactSnapshot,
   type InputInteractionHost,
-  type InputInteractionHostSnapshot,
   type InputInteractionReceipt,
 } from "./interaction-host.ts";
 import type { CellFrame, ResourceProfile, TerminalTransaction } from "@sytui/spec";
@@ -31,58 +32,20 @@ import {
   getInteractionHandlerCause,
   isInteractionOperationOwner,
   rejectInteractionOnAbort,
+  joinInteractionWork,
 } from "./interaction-handlers.ts";
 import {
   normalizeTerminalResourceProfile,
   type TerminalResourceProfile,
 } from "./resource-profile.ts";
 
-export type TerminalAppRenderReason = "initial" | "input" | "refresh";
-
-export interface TerminalAppRenderContext {
-  readonly events: readonly InputInteractionReceipt[];
-  readonly interaction: InputInteractionHostSnapshot;
-  readonly previousFrame: CellFrame | null;
-  readonly reason: TerminalAppRenderReason;
-  /** Width and height owned by the renderer for this screen mode. */
-  readonly width?: number;
-  readonly height?: number;
-  /** Complete terminal dimensions, distinct from the render region. */
-  readonly terminalWidth?: number;
-  readonly terminalHeight?: number;
-  /** Aborts when the app begins teardown; renderers may use it for cooperative cancellation. */
-  readonly signal?: AbortSignal;
-}
-
-interface TerminalAppRenderOutputLifecycle {
-  readonly artifacts?: InputInteractionArtifactSnapshot;
-  /** Permit a frame-only update only when the published artifact identity is unchanged. */
-  readonly reuseArtifacts?: true;
-  /** Stage a render after artifact preparation and before its host write. */
-  readonly onPrepare?: () => void;
-  /** Discard a staged render when its host write or publication fails. */
-  readonly onAbort?: () => void;
-  /** Runs only after the frame write and interaction publication both succeed. */
-  readonly onCommit?: () => void;
-}
-
-export interface TerminalAppRenderOutput extends TerminalAppRenderOutputLifecycle {
-  readonly frame: CellFrame;
-  readonly nativeOnly?: false;
-}
-
-/** Semantic output accepted while the native bridge owns visual rendering. */
-export interface TerminalAppNativeOnlyRenderOutput extends TerminalAppRenderOutputLifecycle {
-  readonly frame?: never;
-  /** Numeric frame identity used to correlate native output with this render. */
-  readonly nativeFrameId: string;
-  readonly nativeOnly: true;
-}
-
-export type TerminalAppRenderResult =
-  | CellFrame
-  | TerminalAppRenderOutput
-  | TerminalAppNativeOnlyRenderOutput;
+export type {
+  TerminalAppRenderReason,
+  TerminalAppRenderContext,
+  TerminalAppRenderOutput,
+  TerminalAppNativeOnlyRenderOutput,
+  TerminalAppRenderResult,
+} from "./app-render-publication.ts";
 
 export interface TerminalAppOptions {
   readonly host: NodeTerminalHost;
@@ -439,7 +402,12 @@ export class TerminalApp {
     // complete. Without these joins, a source-triggered repaint or queued
     // input dispatch can outlive the terminal handle and commit after callers
     // have already observed a closed app.
-    const beforeHostClose = Promise.resolve().then(() => this.#beforeHostClose?.());
+    const actualWork = Promise.allSettled([
+      joinInteractionWork(this),
+      joinInteractionWork(getRenderPublicationControl(this.#interaction).callbackOwner),
+      interactionClose,
+    ]);
+    const beforeHostClose = actualWork.then(() => this.#beforeHostClose?.());
     const beforeHostCloseResult = beforeHostClose.then(
       () => null,
       (cause: unknown) => Object.freeze({ cause }),
@@ -452,6 +420,13 @@ export class TerminalApp {
       hostClose,
       beforeHostCloseResult,
       interactionClose,
+      actualWork.then((results) => {
+        const failures = results.flatMap((result) =>
+          result.status === "rejected" ? [result.reason as unknown] : [],
+        );
+        if (failures.length > 0) throw combineRenderFailures(failures[0], failures.slice(1));
+        return undefined;
+      }),
       this.#stepTail,
       this.#renderTail,
     ]).then((results) => {
@@ -681,7 +656,7 @@ export class TerminalApp {
     lifecycleGeneration = this.#lifecycleGeneration,
   ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
-    const context: TerminalAppRenderContext = {
+    const context = (): TerminalAppRenderContext => ({
       events,
       height: this.#host.snapshot.session.geometry.renderHeight,
       interaction: this.#interaction.snapshot,
@@ -691,7 +666,7 @@ export class TerminalApp {
       terminalHeight: this.#host.snapshot.session.geometry.terminalHeight,
       terminalWidth: this.#host.snapshot.session.geometry.terminalWidth,
       width: this.#host.snapshot.session.geometry.renderWidth,
-    };
+    });
     try {
       const execution: TerminalRenderExecutionOptions = {
         callbackOwner: this,

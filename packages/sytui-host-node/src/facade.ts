@@ -360,7 +360,7 @@ export class TerminalAppFacade<State, Root> {
   /** Wait for a source-triggered render already queued by the facade. */
   async whenIdle(): Promise<void> {
     assertInteractionQueueWait(this.#app, "whenIdle");
-    if (this.#app.isInputHandlerContext()) return;
+    await this.#app.whenIdle();
     while (true) {
       await this.#source.whenIdle?.();
       const scheduled = this.#scheduled;
