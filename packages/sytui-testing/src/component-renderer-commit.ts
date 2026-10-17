@@ -19,6 +19,7 @@ import {
   type UIPropValue,
 } from "@sytui/jsx";
 import {
+  copyDefaultTextSelection,
   projectSemanticWithNativeAdmission,
   resolveViewportElementWithNativeAdmission,
   copyOverlayInvokerMetadata,
@@ -191,6 +192,7 @@ function resolveElementTreeAt(
     return resolved;
   }
   const projected = Object.freeze({ ...resolved, children: Object.freeze(children), props });
+  copyDefaultTextSelection(resolved, projected);
   copyOverlayInvokerMetadata(resolved, projected);
   return copyElementLifecycleMetadata(resolved, projected);
 }
