@@ -1,12 +1,41 @@
+import { NativeSelectionPaintTicket } from "../src/selection-paint.ts";
+import { NativeFacadeRuntime } from "../src/native-facade-construction.ts";
+import { NativeFacadeCapabilities } from "../src/native-facade-capabilities.ts";
+import { NativeFacadeOperations } from "../src/native-facade-operations.ts";
+import { nativeFacadeDisposalStatus } from "../src/native-facade-disposal.ts";
+import {
+  handleNativeFacadeCommitAcknowledged,
+  type NativeFacadePendingCommit,
+} from "../src/native-facade-commit.ts";
+import { createNativeFacadeCommitAdmissionHandler } from "../src/native-facade-admission.ts";
+import { nativeEvidence } from "../src/native-input-boundary.ts";
+import { createComponentReconciler } from "@sytui/jsx";
+import { requestTerminalPresentationRender } from "@sytui/host-node/_private/render-publication";
+import { resource } from "../../sytui-host-node/test/app-fixture.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { TextSelectionController } from "@sytui/controllers";
 import { describe, expect, it } from "vitest";
 import { Text } from "@sytui/ui";
-import type { NativeTextSelection } from "@sytui/host-node";
+import {
+  createFacadeInteractionHost,
+  createTerminalApp,
+  NativeInteractionRouteBridge,
+  NativeOrchestrator,
+  type NativeTextSelection,
+  type NativeCommitContext,
+  type NativeCommitEvidence,
+  type NativeFrameSnapshot,
+} from "@sytui/host-node";
 import { createApp, createAppSource, type SytuiApp } from "../src/index.ts";
 import { createNativeFacadeBridge } from "../src/native-facade.ts";
 import { TestInput, TestOutput, appOptions } from "./public-facade-fixtures.tsx";
-import { FramedFakeNativeSession, sourceFixture } from "./native-facade-fixtures.ts";
+import {
+  FramedFakeNativeSession,
+  sourceFixture,
+  createNativeOutputHost,
+  nativeInteractionArtifacts,
+  element,
+} from "./native-facade-fixtures.ts";
 
 async function pointer<State>(
   app: SytuiApp<State>,
@@ -60,8 +89,10 @@ describe("ordinary application selection presentation", () => {
       expect(app.textSelection.frame?.cells?.filter((cell) => cell.rendererSelected)).toHaveLength(
         9,
       );
+      expect(app.lastError).toBeNull();
     } finally {
-      await app.close();
+      await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
+      expect(app.lastError).toBeNull();
     }
   });
 
@@ -80,8 +111,10 @@ describe("ordinary application selection presentation", () => {
       await app.whenIdle();
       expect(app.interaction.artifacts?.sceneRevision).not.toBe(revision);
       expect(app.textSelection.snapshot.dragging).toBe(false);
+      expect(app.lastError).toBeNull();
     } finally {
-      await app.close();
+      await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
+      expect(app.lastError).toBeNull();
     }
   });
 });
@@ -110,9 +143,14 @@ describe("native-owned initial presentation availability", () => {
       expect(controller.snapshot.selection).toBeNull();
     } finally {
       unsubscribe();
-      await app.close();
-      session.dispose();
-      controller.dispose();
+      try {
+        await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
+        expect(app.lastError).toBeNull();
+        expect(session.disposeCalls()).toBe(0);
+      } finally {
+        session.dispose();
+        controller.dispose();
+      }
     }
   });
 
@@ -149,3 +187,483 @@ describe("native-owned initial presentation availability", () => {
     }
   });
 });
+
+const NO_DISPOSAL_OBSERVER = (): void => undefined;
+
+class ZeroOutputPaintSession extends FramedFakeNativeSession {
+  observeDispose: () => void = NO_DISPOSAL_OBSERVER;
+  override dispose(): void {
+    this.observeDispose();
+    super.dispose();
+  }
+  constructor() {
+    super(true);
+  }
+  override commitWithContext(
+    bytes: Uint8Array,
+    context: NativeCommitContext,
+  ): ReturnType<FramedFakeNativeSession["commitWithContext"]> {
+    const acknowledgement = super.commitWithContext(bytes, context);
+    // Model a worker's zero-byte applied result, not native renderer behavior.
+    let record = this.peekOutputWithProvenance();
+    while (record !== null) {
+      this.drainOutputWithProvenance(record.total);
+      record = this.peekOutputWithProvenance();
+    }
+    return acknowledgement;
+  }
+}
+
+function modelSelectionFrame(transaction: string): NativeFrameSnapshot {
+  return {
+    frameHash: transaction,
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
+    columns: 80,
+    rows: 24,
+    cursor: null,
+    spans: [
+      {
+        id: "1",
+        row: 0,
+        column: 0,
+        width: 1,
+        text: "a",
+        styleId: "0",
+        sourceNode: null,
+        sourceStart: null,
+        sourceEnd: null,
+        selectable: true,
+        selected: false,
+        rendererSelected: false,
+      },
+    ],
+    cells: Array.from({ length: 80 * 24 }, (_value, index) =>
+      index === 0
+        ? {
+            kind: "head" as const,
+            spanId: "1",
+            headOffset: null,
+            styleId: "0",
+            selectable: true,
+            selected: false,
+            rendererSelected: false,
+          }
+        : {
+            kind: "empty" as const,
+            spanId: null,
+            headOffset: null,
+            styleId: "0",
+            selectable: false,
+            selected: false,
+            rendererSelected: false,
+          },
+    ),
+  };
+}
+
+function observeSettlement<Value>(
+  promise: Promise<Value>,
+  settled: () => void,
+): Promise<PromiseSettledResult<Value>> {
+  return promise.then(
+    (value) => {
+      settled();
+      return { status: "fulfilled", value };
+    },
+    (reason: unknown) => {
+      settled();
+      return { status: "rejected", reason };
+    },
+  );
+}
+
+function includesFailure(value: unknown, expected: Error, seen = new Set<unknown>()): boolean {
+  if (value === expected) return true;
+  if (seen.has(value)) return false;
+  seen.add(value);
+  if (
+    value instanceof AggregateError &&
+    value.errors.some((error: unknown) => includesFailure(error, expected, seen))
+  )
+    return true;
+  return value instanceof Error && includesFailure(value.cause, expected, seen);
+}
+
+async function paintFailureModel() {
+  const host = createNativeOutputHost();
+  const interaction = createFacadeInteractionHost({}, { columns: 80, rows: 24 });
+  const semantic = nativeInteractionArtifacts();
+  const artifacts = {
+    ...semantic,
+    bindings: [],
+    commandTargets: [],
+    targets: [],
+    parents: [],
+    hitRegions: [],
+    focusOrder: [],
+    focusScopes: [{ id: "root", nodeIds: [] }],
+  };
+  const replaced = interaction.replaceArtifacts(artifacts);
+  if (!replaced.ok) throw new Error(replaced.error.remedy);
+  const context: NativeCommitContext = {
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    frame: "1",
+    columns: 80,
+    rows: 24,
+    unicodeProfile: "sytui-unicode-17-narrow-v1",
+    targetBindings: [],
+  };
+  const session = new ZeroOutputPaintSession();
+  session.nativeFrameFactory = modelSelectionFrame;
+  const component = createComponentReconciler();
+  session.commitWithContext(component.reconcile(element).encoded, context);
+  session.drainEvents(64);
+  const baselineApplied = session.lastAppliedCommit();
+  if (
+    baselineApplied === null ||
+    baselineApplied.geometry === undefined ||
+    baselineApplied.nativeFrame === undefined
+  )
+    throw new Error("model baseline did not apply a complete frame");
+  const baseline: NativeCommitEvidence = {
+    acknowledged: true,
+    transaction: baselineApplied.transaction,
+    sessionGeneration: context.sessionGeneration,
+    sceneRevision: context.sceneRevision,
+    rootEpoch: context.rootEpoch,
+    viewport: { columns: 80, rows: 24 },
+    geometry: baselineApplied.geometry,
+    nativeFrame: baselineApplied.nativeFrame,
+  };
+  const routeBridge = new NativeInteractionRouteBridge({
+    interaction,
+    sessionGeneration: "1",
+    routeGeneration: "1",
+  });
+  const initial = routeBridge.publish(
+    nativeEvidence(baseline, artifacts, baselineApplied.geometry, []),
+  );
+  if (!initial.ok) throw new Error(initial.error.remedy);
+  const trace: string[] = [];
+  const outputWaiting = Promise.withResolvers<void>();
+  const retirementWaiting = Promise.withResolvers<void>();
+  const primary = new Error("paint operation failed");
+  const cleanup = new Error("fake worker retirement failed");
+  session.disposeError = cleanup;
+  let retirement: Promise<void> | null = null;
+  let ticket: NativeSelectionPaintTicket | null = null;
+  let armed = false;
+  let ackSettled = false,
+    jobSettled = false,
+    hostSettled = false;
+  let published = 0,
+    outputCalls = 0;
+  const disposalSnapshots: Readonly<{
+    ackSettled: boolean;
+    jobSettled: boolean;
+    hostSettled: boolean;
+  }>[] = [];
+  session.observeDispose = () => {
+    trace.push("native-dispose-entered");
+    disposalSnapshots.push({ ackSettled, jobSettled, hostSettled });
+    retirementWaiting.resolve();
+  };
+  const app = createTerminalApp({
+    host: host.host,
+    interaction,
+    profile: { kind: "plain" },
+    resourceProfile: resource(),
+    beforeHostClose: () => retirement ?? Promise.resolve(),
+    render: () => ({
+      nativeOnly: true,
+      nativeFrameId: "1",
+      reuseArtifacts: true,
+      onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
+    }),
+  });
+  const owner = {};
+  const runtime = new NativeFacadeRuntime({
+    source: sourceFixture({ current: null }),
+    interaction,
+    viewport: { columns: 80, rows: 24 },
+    nativeOutputAuthority: true,
+    nativeOutputOwnership: "host",
+    sessionOwnership: "app",
+    selectionPaintHost: { app, host: host.host, interaction },
+    onOutput: () => {
+      outputCalls += 1;
+      throw new Error("zero-output model unexpectedly wrote bytes");
+    },
+    onNativeOutputComplete: () => {
+      trace.push("ack-output-wait");
+      outputWaiting.resolve();
+    },
+    onError: (error) => host.host.rejectNativeOutputAuthority(error),
+  });
+  const capabilities = new NativeFacadeCapabilities(runtime, owner);
+  const operations = new NativeFacadeOperations(runtime, capabilities, owner);
+  capabilities.establishSessionLease(session);
+  runtime.started = true;
+  runtime.nativeRouteBridge = routeBridge;
+  const admitted = createNativeFacadeCommitAdmissionHandler({
+    abortedRootEpochs: runtime.abortedRootEpochs,
+    nativeRecoveryTransactions: runtime.nativeRecovery,
+    pendingCommitQueue: runtime.pendingCommitQueue,
+    pendingCommits: runtime.pendingCommits,
+  });
+  const orchestrator = new NativeOrchestrator({
+    session,
+    sessionOwnership: "caller",
+    source: runtime.sourceBoundary,
+    maxPending: 1,
+    reconciler: {
+      reconcile: () => {
+        if (!armed || ticket === null) return null;
+        armed = false;
+        const result = component.reconcile(element);
+        const pending: NativeFacadePendingCommit = {
+          bytes: result.encoded,
+          context: ticket.context,
+          artifacts,
+          selectionPaint: ticket,
+        };
+        runtime.pendingCommitQueue.push(pending);
+        return {
+          submission: { bytes: result.encoded, context: ticket.context },
+          motionIntents: [],
+        };
+      },
+      dispose: () => {
+        component.dispose();
+      },
+    },
+    onCommitAdmitted: admitted,
+    onCommitAcknowledged: async (acknowledgement, _reason, applied, kind, submission) => {
+      trace.push("ack-entered");
+      try {
+        await handleNativeFacadeCommitAcknowledged({
+          acknowledgement,
+          applied,
+          kind,
+          submission,
+          abortedRootEpochs: runtime.abortedRootEpochs,
+          pendingCommits: runtime.pendingCommits,
+          output: runtime.output,
+          onNativeOutputCorrelation: undefined,
+          disposed: () => runtime.disposed,
+          failure: () => runtime.failure,
+          currentArtifacts: () => interaction.artifacts,
+          deferPublicationUntilCommit: false,
+          interaction,
+          onPublished: () => {
+            published += 1;
+          },
+          pendingPublications: runtime.pendingNativePublications,
+          routeBridge,
+          nativeRecoveryTransactions: runtime.nativeRecovery,
+          recoverableOutputFailure: () => null,
+          clearRecoverableOutputFailure: () => undefined,
+        });
+      } finally {
+        ackSettled = true;
+        trace.push("ack-unwound");
+      }
+    },
+
+    onError: (error) => runtime.recordError(error),
+  });
+  runtime.orchestrator = orchestrator;
+  host.host.enableNativeOutputAuthority();
+  host.host.attachNativeOutputAuthority(() => {
+    host.host.markNativeOutputReady();
+    host.host.acknowledgeNativeOutput({ transaction: "1", frame: "1", rootEpoch: "1" });
+  });
+  try {
+    await app.start();
+  } catch (cause: unknown) {
+    const cleanupResults = await Promise.allSettled([runtime.disposeNow(), app.close()]);
+    throw new AggregateError(
+      [
+        cause,
+        ...cleanupResults.flatMap((result) =>
+          result.status === "rejected" ? [result.reason as unknown] : [],
+        ),
+      ],
+      "paint lifecycle model setup failed",
+      { cause },
+    );
+  }
+  ticket = new NativeSelectionPaintTicket(
+    context,
+    undefined,
+    baseline,
+    { app, host: host.host, interaction },
+    () => {
+      if (runtime.failure !== null || runtime.disposed)
+        throw new Error("model native authority retired");
+    },
+    "1",
+    session,
+    (cause) => {
+      runtime.recordError(cause);
+      retirement = runtime.disposeNow().then(
+        () => {
+          trace.push("native-retired");
+          return undefined;
+        },
+        (error: unknown) => {
+          trace.push("native-retired");
+          throw error;
+        },
+      );
+      return retirement;
+    },
+  );
+  const active = ticket;
+  const job = observeSettlement(active.completion, () => {
+    jobSettled = true;
+    trace.push("job-settled");
+  });
+  const start = (beforeSubmission: boolean): Promise<PromiseSettledResult<unknown>> =>
+    observeSettlement(
+      requestTerminalPresentationRender(app, {
+        output: {
+          nativeOnly: true,
+          nativeFrameId: "1",
+          reuseArtifacts: true,
+          onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
+          onAbort: () => active.fail(primary),
+        },
+        prepare: (attempt, lease, signal) => active.prepare(attempt, lease, signal),
+        deliver: (transaction) =>
+          active.deliver(transaction, () => {
+            if (beforeSubmission) throw primary;
+            armed = true;
+            runtime.notifySourceCommit?.("selection-paint");
+          }),
+      }),
+      () => {
+        hostSettled = true;
+        trace.push("host-settled");
+      },
+    );
+  const close = (): Promise<PromiseSettledResult<unknown>> =>
+    observeSettlement(app.close(), () => undefined);
+  return {
+    primary,
+    cleanup,
+    host,
+    app,
+    session,
+    runtime,
+    owner,
+    operations,
+    trace,
+    job,
+    start,
+    close,
+    active,
+    outputWaiting: outputWaiting.promise,
+    retirementWaiting: retirementWaiting.promise,
+    disposalSnapshots,
+    state: () => ({ ackSettled, jobSettled, hostSettled, published, outputCalls }),
+    settle: async () => {
+      active.fail(primary);
+      await job;
+      await close();
+    },
+  };
+}
+
+describe("paint failure JS lifecycle model", () => {
+  it("observes real retirement before settling a producer failure that submitted no paint", async () => {
+    const model = await paintFailureModel();
+    const host = model.start(true);
+    try {
+      await model.retirementWaiting;
+      expect(model.session.commits).toHaveLength(1);
+      expect(model.disposalSnapshots).toEqual([
+        { ackSettled: false, jobSettled: false, hostSettled: false },
+      ]);
+      const [job, rendered] = await Promise.all([model.job, host]);
+      expect(job.status).toBe("rejected");
+      expect(rendered.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(rendered), model.primary)).toBe(true);
+      expect(includesFailure(rejectionOf(job), model.cleanup)).toBe(true);
+      expect(model.trace.indexOf("native-retired")).toBeLessThan(
+        model.trace.indexOf("job-settled"),
+      );
+      expect(model.trace.indexOf("job-settled")).toBeLessThan(model.trace.indexOf("host-settled"));
+      expect(model.runtime.lastError).not.toBeNull();
+      expect(model.runtime.failure).toBe(model.primary);
+      expect(model.session.isDisposed()).toBe(true);
+      await expect(model.operations.whenIdle()).rejects.toBe(model.primary);
+      const idle = await observeSettlement(model.app.whenIdle(), NO_DISPOSAL_OBSERVER);
+      expect(idle.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(idle), model.primary)).toBe(true);
+      expect(nativeFacadeDisposalStatus(model.owner)).toBe("failed");
+      const closing = await model.close();
+      expect(closing.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(closing), model.cleanup)).toBe(true);
+      expect(model.host.writes).toEqual([]);
+      expect(model.state()).toMatchObject({ published: 0, outputCalls: 0 });
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
+  it("cancels the owned barrier so the submitted ACK unwinds before disposal and job completion", async () => {
+    const model = await paintFailureModel();
+    const host = model.start(false);
+    try {
+      await model.outputWaiting;
+      expect(model.session.commits).toHaveLength(2);
+      expect(model.state()).toMatchObject({
+        ackSettled: false,
+        jobSettled: false,
+        hostSettled: false,
+      });
+      model.host.host.rejectNativeOutputAuthority(model.primary);
+      await model.retirementWaiting;
+      expect(model.disposalSnapshots).toEqual([
+        { ackSettled: true, jobSettled: false, hostSettled: false },
+      ]);
+      expect(model.trace.indexOf("ack-unwound")).toBeLessThan(
+        model.trace.indexOf("native-dispose-entered"),
+      );
+      const [job, rendered] = await Promise.all([model.job, host]);
+      expect(job.status).toBe("rejected");
+      expect(rendered.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(rendered), model.primary)).toBe(true);
+      expect(includesFailure(rejectionOf(job), model.cleanup)).toBe(true);
+      expect(model.trace.indexOf("native-retired")).toBeLessThan(
+        model.trace.indexOf("job-settled"),
+      );
+      expect(model.trace.indexOf("job-settled")).toBeLessThan(model.trace.indexOf("host-settled"));
+      expect(model.runtime.lastError).not.toBeNull();
+      expect(model.runtime.failure).toBe(model.primary);
+      expect(model.session.isDisposed()).toBe(true);
+      await expect(model.operations.whenIdle()).rejects.toBe(model.primary);
+      const idle = await observeSettlement(model.app.whenIdle(), NO_DISPOSAL_OBSERVER);
+      expect(idle.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(idle), model.primary)).toBe(true);
+      expect(nativeFacadeDisposalStatus(model.owner)).toBe("failed");
+      const closing = await model.close();
+      expect(closing.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(closing), model.cleanup)).toBe(true);
+      expect(model.host.writes).toEqual([]);
+      expect(model.state()).toMatchObject({ published: 0, outputCalls: 0 });
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+});
+
+function rejectionOf(result: PromiseSettledResult<unknown>): unknown {
+  if (result.status !== "rejected") throw new Error("expected failed lifecycle result");
+  return result.reason;
+}
