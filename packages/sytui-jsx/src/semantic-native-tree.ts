@@ -1,3 +1,4 @@
+import { copyDefaultTextSelection } from "./text-selection-intent.ts";
 import {
   DEFAULT_THEME,
   resolveStyleEnvironment,
@@ -94,6 +95,7 @@ function projectNativeTreeAt(
     props,
     children: Object.freeze(children),
   });
+  copyDefaultTextSelection(resolved, projected);
   copyNativeInputProvenance(resolved, projected);
   copyElementLifecycleMetadata(resolved, projected);
   copyElementUnmountMetadata(resolved, projected);
@@ -283,6 +285,7 @@ export function nativeElementForDraft(
       appendNativeInputSelection(resolvedProps, element, props.value, effectiveFocused);
       break;
     case "text":
+      resolvedProps.selectable = props.selectable;
       resolvedProps.text = props.text;
       break;
     case "view":

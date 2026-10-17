@@ -1,3 +1,4 @@
+import { retainDefaultTextSelection } from "@sytui/jsx/_internal/semantic-projection";
 import {
   Input as NativeInput,
   Text as NativeText,
@@ -92,7 +93,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
 };
 
 export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement => {
-  // Catalogue text is content by default; chrome callers opt out explicitly.
+  // Retain the content default separately from an explicit selection choice.
   const { tone = "default", selectable = true, ...rest } = props;
   const style =
     tone === "muted"
@@ -111,7 +112,8 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
                   : undefined;
           return foreground === undefined ? rest.style : mergePaint(rest.style, { foreground });
         })();
-  return NativeText(cleanProps({ ...rest, selectable, style }));
+  const element = NativeText(cleanProps({ ...rest, selectable, style }));
+  return props.selectable === undefined ? retainDefaultTextSelection(element) : element;
 };
 
 function appendPartUtilities(

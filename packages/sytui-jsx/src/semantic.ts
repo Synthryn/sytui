@@ -1,3 +1,4 @@
+import { resolveTextSelection } from "./text-selection-intent.ts";
 import {
   contractSuccess,
   semanticRoleSemantics,
@@ -120,6 +121,7 @@ export interface SemanticProjection {
 }
 
 interface NodeDraft {
+  readonly primaryTextScope?: boolean;
   readonly element: UIElement;
   readonly id: string;
   readonly hostIdentity: string;
@@ -381,11 +383,16 @@ function walkResolvedElement(
     parentHostIdentity === null
       ? "root"
       : childIdentityFor(parentHostIdentity, element, childIndex);
-  const props = primitiveProps(element, state.options.viewport.columns);
-  const semantics = semanticInput(element);
+  const { props, bindings, primaryTextScope } = resolveTextSelection(
+    element,
+    primitiveProps(element, state.options.viewport.columns),
+    actionBindings(element, id, state),
+    state.draftsByHostIdentity.get(parentHostIdentity ?? "")?.primaryTextScope ?? false,
+  );
   const anchorId = overlayAnchorId(element, state, parentHostIdentity);
   const focused = state.focusedNodeId === id;
   const draft: NodeDraft = {
+    primaryTextScope,
     element,
     id,
     hostIdentity,
@@ -396,8 +403,8 @@ function walkResolvedElement(
       children: Object.freeze([]),
       props,
       style: sceneStyleFor(DEFAULT_STYLE),
-      semantics,
-      bindings: actionBindings(element, id, state),
+      semantics: semanticInput(element),
+      bindings,
       ...(anchorId === undefined ? {} : { anchorId }),
       portalTarget:
         element.kind === "portal"

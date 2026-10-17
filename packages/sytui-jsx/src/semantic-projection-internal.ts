@@ -45,3 +45,5 @@ export function resolveViewportElementWithNativeAdmission(
 ): UIElement {
   return resolveViewportElement(element, createRenderContext(viewport, admission));
 }
+
+export { retainDefaultTextSelection, copyDefaultTextSelection } from "./text-selection-intent.ts";

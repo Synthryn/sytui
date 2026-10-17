@@ -227,11 +227,14 @@ export function scopedElement(
   index: number,
 ): UIElement {
   const id = scopedNodeId(ownerId, collection, itemId, index);
-  return createElement(
-    element.kind,
-    id === undefined ? element.props : { ...element.props, id },
-    element.children,
-    id === undefined ? scopedNodeKey(collection, itemId, index) : null,
+  return copyDefaultTextSelection(
+    element,
+    createElement(
+      element.kind,
+      id === undefined ? element.props : { ...element.props, id },
+      element.children,
+      id === undefined ? scopedNodeKey(collection, itemId, index) : null,
+    ),
   );
 }
 
