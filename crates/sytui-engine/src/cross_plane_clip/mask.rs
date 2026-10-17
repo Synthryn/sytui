@@ -201,6 +201,21 @@ impl CrossPlaneClipMask {
         let target =
             crate::cross_plane_clip::intersect_paint_rects(self.bounds, surface.absolute_bounds())?;
         let Some(target) = target else { return Ok(()) };
+        if self.bounds == surface.absolute_bounds()
+            && self.pixels.len().checked_mul(crate::RGBA_BYTES_PER_PIXEL)
+                == Some(surface.data().len())
+        {
+            for (coverage, pixel) in self
+                .pixels
+                .iter()
+                .zip(surface.data_mut().chunks_exact_mut(crate::RGBA_BYTES_PER_PIXEL))
+            {
+                if *coverage == 0 {
+                    pixel.fill(0);
+                }
+            }
+            return Ok(());
+        }
         let width = usize::try_from(self.width()).map_err(|_| {
             CrossPlaneClipError::overflow("cross-plane mask width cannot be indexed")
         })?;
@@ -292,5 +307,140 @@ impl CrossPlaneClipMask {
     /// Returns an error when target geometry or mask indexing is inconsistent.
     pub fn apply(&self, surface: &mut crate::RgbaSurface) -> Result<(), CrossPlaneClipError> {
         self.apply_to(surface)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{CrossPlaneClipChain, PaintClip, PaintClipChain, PaintTransform};
+
+    fn rect(x: i32, y: i32, width: u32, height: u32) -> PaintRect {
+        PaintRect::new(x, y, width, height)
+    }
+
+    fn scaled_nested_negative_mask() -> CrossPlaneClipMask {
+        let clips = PaintClipChain::from_clips([
+            PaintClip::rect(rect(-20, -20, 40, 40)),
+            PaintClip::rounded_rect(rect(-5, -4, 8, 8), 3)
+                .with_transform(PaintTransform::scale(2, 2))
+                .with_parent(0),
+            PaintClip::rounded_rect(rect(-4, -3, 6, 6), 2)
+                .with_transform(PaintTransform::scale(2, 2))
+                .with_parent(1),
+        ])
+        .expect("nested clips are valid");
+        CrossPlaneClipChain::from_paint_chain(clips)
+            .expect("scaled rounded clips are admitted")
+            .mask_for(rect(-20, -20, 40, 40))
+            .expect("mask geometry is valid")
+            .expect("rounded clips create a mask")
+    }
+
+    fn patterned_surface(bounds: PaintRect) -> crate::RgbaSurface {
+        let mut surface =
+            crate::RgbaSurface::with_origin(bounds.width, bounds.height, bounds.x, bounds.y)
+                .expect("bounded test surface");
+        for (index, byte) in surface.data_mut().iter_mut().enumerate() {
+            *byte = u8::try_from(index % 251 + 1).expect("test byte is in range");
+        }
+        surface
+    }
+
+    fn scalar_result(
+        mask_bounds: PaintRect,
+        mask: &[u8],
+        surface_bounds: PaintRect,
+        original: &[u8],
+    ) -> Vec<u8> {
+        let mut expected = original.to_vec();
+        let mask_width = usize::try_from(mask_bounds.width).expect("test mask width fits");
+        let surface_width = usize::try_from(surface_bounds.width).expect("test surface width fits");
+        for y in 0..surface_bounds.height {
+            let relative_y = i64::from(surface_bounds.y) + i64::from(y) - i64::from(mask_bounds.y);
+            if relative_y < 0 || relative_y >= i64::from(mask_bounds.height) {
+                continue;
+            }
+            for x in 0..surface_bounds.width {
+                let relative_x =
+                    i64::from(surface_bounds.x) + i64::from(x) - i64::from(mask_bounds.x);
+                if relative_x < 0 || relative_x >= i64::from(mask_bounds.width) {
+                    continue;
+                }
+                let mask_index = usize::try_from(relative_y).expect("in-range mask row")
+                    * mask_width
+                    + usize::try_from(relative_x).expect("in-range mask column");
+                if mask.get(mask_index) != Some(&0) {
+                    continue;
+                }
+                let pixel_index = usize::try_from(y).expect("test row fits") * surface_width
+                    + usize::try_from(x).expect("test column fits");
+                let byte_index = pixel_index * crate::RGBA_BYTES_PER_PIXEL;
+                expected[byte_index..byte_index + crate::RGBA_BYTES_PER_PIXEL].fill(0);
+            }
+        }
+        expected
+    }
+
+    fn assert_matches_scalar(mask: &CrossPlaneClipMask, mut surface: crate::RgbaSurface) {
+        let expected =
+            scalar_result(mask.bounds(), mask.data(), surface.absolute_bounds(), surface.data());
+        mask.apply_to(&mut surface).expect("mask application succeeds");
+        assert_eq!(surface.data(), expected);
+    }
+
+    #[test]
+    fn packed_application_matches_scalar_for_negative_scaled_nested_clip() {
+        let mask = scaled_nested_negative_mask();
+        assert!(mask.bounds().x < 0 && mask.bounds().y < 0);
+        assert!(mask.data().contains(&0));
+        assert!(mask.data().contains(&u8::MAX));
+
+        let surface = patterned_surface(mask.bounds());
+        assert_eq!(surface.absolute_bounds(), mask.bounds());
+        assert_eq!(
+            surface.data().len(),
+            mask.data().len().checked_mul(crate::RGBA_BYTES_PER_PIXEL).expect("bounded mask bytes")
+        );
+        assert_matches_scalar(&mask, surface);
+    }
+
+    #[test]
+    fn packed_application_falls_back_for_mismatched_bounds_and_lengths() {
+        let mask = scaled_nested_negative_mask();
+        let bounds = mask.bounds();
+        let shifted = rect(
+            bounds.x.checked_sub(1).expect("test origin is in range"),
+            bounds.y,
+            bounds.width,
+            bounds.height,
+        );
+        let same_length_surface = patterned_surface(shifted);
+        let expected_length =
+            mask.data().len().checked_mul(crate::RGBA_BYTES_PER_PIXEL).expect("bounded mask bytes");
+        assert_eq!(same_length_surface.data().len(), expected_length);
+        assert_matches_scalar(&mask, same_length_surface);
+
+        let larger = rect(
+            bounds.x.checked_sub(1).expect("test origin is in range"),
+            bounds.y.checked_sub(1).expect("test origin is in range"),
+            bounds.width.checked_add(2).expect("test width is in range"),
+            bounds.height.checked_add(2).expect("test height is in range"),
+        );
+        let different_length_surface = patterned_surface(larger);
+        assert_ne!(different_length_surface.data().len(), expected_length);
+        assert_matches_scalar(&mask, different_length_surface);
+    }
+
+    #[test]
+    fn packed_application_preserves_inconsistent_mask_length_error() {
+        let bounds = rect(-2, -1, 3, 2);
+        let mut mask = CrossPlaneClipMask::new(bounds, 1, 1).expect("bounded test mask");
+        mask.pixels.pop();
+        let mut surface = patterned_surface(bounds);
+
+        let error = mask.apply_to(&mut surface).expect_err("short mask data is rejected");
+        assert_eq!(error.kind(), CrossPlaneClipErrorKind::InvalidInput);
+        assert_eq!(error.message(), "cross-plane mask data is inconsistent");
     }
 }
