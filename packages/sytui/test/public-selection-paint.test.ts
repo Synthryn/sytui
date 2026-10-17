@@ -130,6 +130,7 @@ describe("ordinary application selection presentation", () => {
 describe("native-owned initial presentation availability", () => {
   it("does not turn normal startup frame installation into an unavailable paint request", async () => {
     const session = new FramedFakeNativeSession();
+    session.nativeFrameFactory = modelSelectionFrame;
     registerLoadedNativeSession(session);
     const controller = new TextSelectionController();
     const app = createApp({
@@ -145,6 +146,23 @@ describe("native-owned initial presentation availability", () => {
       const committed = session.commits.length;
       expect(committed).toBeGreaterThan(0);
       expect(installations).toBeGreaterThan(0);
+      expect(session.lastAppliedCommit()?.nativeFrame).toMatchObject({
+        columns: 20,
+        rows: 4,
+        spans: [{ text: "a", selectable: true }],
+      });
+      expect(controller.frame).toMatchObject({
+        columns: 20,
+        rows: 4,
+        spans: [{ text: "a", selectable: true }],
+      });
+      expect(controller.frame?.cells).toHaveLength(80);
+      expect(controller.frame?.cells?.[0]).toMatchObject({
+        kind: "head",
+        spanId: "1",
+        selectable: true,
+      });
+
       await app.whenIdle();
       expect(app.lastError).toBeNull();
       expect(session.commits).toHaveLength(committed);
@@ -238,12 +256,15 @@ class ZeroOutputPaintSession extends FramedFakeNativeSession {
   }
 }
 
-function modelSelectionFrame(transaction: string): NativeFrameSnapshot {
+function modelSelectionFrame(
+  transaction: string,
+  viewport: Pick<NativeCommitContext, "columns" | "rows"> = { columns: 80, rows: 24 },
+): NativeFrameSnapshot {
   return {
     frameHash: transaction,
     unicodeProfile: "sytui-unicode-17-narrow-v1",
-    columns: 80,
-    rows: 24,
+    columns: viewport.columns,
+    rows: viewport.rows,
     cursor: null,
     spans: [
       {
@@ -261,7 +282,7 @@ function modelSelectionFrame(transaction: string): NativeFrameSnapshot {
         rendererSelected: false,
       },
     ],
-    cells: Array.from({ length: 80 * 24 }, (_value, index) =>
+    cells: Array.from({ length: viewport.columns * viewport.rows }, (_value, index) =>
       index === 0
         ? {
             kind: "head" as const,
