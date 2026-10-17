@@ -2,12 +2,18 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   createNativeFacadeCommitAdmissionHandler,
+  handleNativeFacadeCommitAcknowledged,
   type NativeFacadePendingCommit,
   type NativeFacadePendingPublication,
   registerNativeFacadeCommit,
+  registerNativeFacadeAppliedPublicationObserver,
 } from "../src/native-facade-commit.ts";
 import { handleNativeFacadeCommitFailure } from "../src/native-facade-recovery.ts";
-import type { NativeCommitContext, NativeCommitSubmission } from "@sytui/host-node";
+import type {
+  NativeAppliedCommit,
+  NativeCommitContext,
+  NativeCommitSubmission,
+} from "@sytui/host-node";
 import { decodeSliceMutationBatch, encodeSliceMutationBatch } from "@sytui/jsx";
 
 type NativeFacadeRecovery = NonNullable<ReturnType<typeof handleNativeFacadeCommitFailure>>;
@@ -82,7 +88,129 @@ function pendingSubmission(context: NativeCommitContext): NativeCommitSubmission
   return { bytes: Uint8Array.of(1), context };
 }
 
+function acknowledgementRetirementFixture() {
+  const initial = pendingCommit(1n);
+  const pending = { ...initial, context: { ...initial.context, frame: "frame" } };
+  const pendingCommits = new Map<string, NativeFacadePendingCommit>();
+  const register = (): (() => void) =>
+    registerNativeFacadeAppliedPublicationObserver(
+      pendingCommits,
+      () => undefined,
+      () => undefined,
+      () => false,
+    );
+  const retire = register();
+  const outputEntered = Promise.withResolvers<void>();
+  const releaseOutput = Promise.withResolvers<void>();
+  const discards: boolean[] = [];
+  const accepted = vi.fn<(commit: NativeAppliedCommit) => void>();
+  const settle = vi.fn<() => void>();
+  const handle = (transaction = "1"): Promise<void> => {
+    pendingCommits.set(transaction, pending);
+    return handleNativeFacadeCommitAcknowledged({
+      acknowledgement: { accepted: true, transaction },
+      applied: { ...pending.context, transaction },
+      kind: "motion",
+      abortedRootEpochs: new Set<string>(),
+      pendingCommits,
+      output: {
+        removeRootEpoch: () => undefined,
+        queue: async (_watermark, discard = false) => {
+          discards.push(discard);
+          outputEntered.resolve();
+          await releaseOutput.promise;
+          return { watermarkSettled: true };
+        },
+        settle,
+        remember: () => undefined,
+      },
+      onNativeOutputCorrelation: undefined,
+      onAcceptedMotionCommit: accepted,
+      disposed: () => false,
+      failure: () => null,
+      currentArtifacts: undefined,
+      deferPublicationUntilCommit: false,
+      interaction: undefined,
+      onPublished: () => undefined,
+      pendingPublications: [],
+      routeBridge: null,
+      nativeRecoveryTransactions: new Set<string>(),
+      recoverableOutputFailure: () => null,
+      clearRecoverableOutputFailure: () => undefined,
+    });
+  };
+  return {
+    context: pending.context,
+    register,
+    retire,
+    outputEntered,
+    releaseOutput,
+    discards,
+    accepted,
+    settle,
+    handle,
+  };
+}
+
 describe("native facade recovery", () => {
+  it("discards acknowledgements arriving after publication retirement", async () => {
+    const fixture = acknowledgementRetirementFixture();
+    fixture.retire();
+    fixture.releaseOutput.resolve();
+    await fixture.handle();
+
+    expect(fixture.discards).toEqual([true]);
+    expect(fixture.accepted).not.toHaveBeenCalled();
+    expect(fixture.settle).not.toHaveBeenCalled();
+  });
+
+  it("does not publish a held acknowledgement after publication retirement", async () => {
+    const fixture = acknowledgementRetirementFixture();
+    const handling = fixture.handle();
+    try {
+      await fixture.outputEntered.promise;
+      fixture.retire();
+    } finally {
+      fixture.releaseOutput.resolve();
+      await handling;
+    }
+
+    expect(fixture.discards).toEqual([false, true]);
+    expect(fixture.accepted).not.toHaveBeenCalled();
+    expect(fixture.settle).not.toHaveBeenCalled();
+  });
+
+  it("keeps an old acknowledgement retired when its publication owner is replaced", async () => {
+    const fixture = acknowledgementRetirementFixture();
+    const handling = fixture.handle();
+    try {
+      await fixture.outputEntered.promise;
+      fixture.retire();
+      const removeReplacement = fixture.register();
+      try {
+        fixture.releaseOutput.resolve();
+        await handling;
+        expect(fixture.discards).toEqual([false, true]);
+        expect(fixture.accepted).not.toHaveBeenCalled();
+        expect(fixture.settle).not.toHaveBeenCalled();
+
+        fixture.retire();
+        await fixture.handle("2");
+        expect(fixture.discards).toEqual([false, true, false]);
+        expect(fixture.accepted).toHaveBeenCalledExactlyOnceWith({
+          ...fixture.context,
+          transaction: "2",
+        });
+        expect(fixture.settle).toHaveBeenCalledOnce();
+      } finally {
+        removeReplacement();
+      }
+    } finally {
+      fixture.releaseOutput.resolve();
+      await handling;
+    }
+  });
+
   it("skips contextual motion admissions but rejects unrelated facade commits", () => {
     const pending = pendingCommit(1n);
     const pendingCommitQueue = [pending];

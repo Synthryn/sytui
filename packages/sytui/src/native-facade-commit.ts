@@ -91,18 +91,18 @@ export function registerNativeFacadeAppliedPublicationObserver(
   failed: AppliedPublicationObserver["failed"],
   preserveRoot: AppliedPublicationObserver["preserveRoot"],
 ): () => void {
-  if (APPLIED_PUBLICATIONS.has(pendingCommits))
+  if (APPLIED_PUBLICATIONS.get(pendingCommits)?.active === true)
     throw new Error("native applied publication consumer already registered");
   const observer: AppliedPublicationObserver = { receive, failed, preserveRoot, active: true };
   APPLIED_PUBLICATIONS.set(pendingCommits, observer);
   return () => {
+    // Retain retirement so acknowledgements arriving after removal still fail closed.
     observer.active = false;
-    if (APPLIED_PUBLICATIONS.get(pendingCommits) === observer)
-      APPLIED_PUBLICATIONS.delete(pendingCommits);
   };
 }
 
 interface AppliedPublicationDelivery {
+  readonly retired: () => boolean;
   readonly preserveRoot: AppliedPublicationObserver["preserveRoot"];
   readonly failed: (error: unknown) => void;
   readonly publish: (pending: NativeFacadePendingCommit, applied: NativeAppliedCommit) => void;
@@ -149,11 +149,12 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly recoverableOutputFailure: () => unknown;
   readonly clearRecoverableOutputFailure: () => void;
 }): Promise<void> {
-  const { acknowledgement } = options;
+  const { acknowledgement, disposed } = options;
   const pending = options.pendingCommits.get(acknowledgement.transaction);
   const delivery = createAppliedPublicationDelivery(options);
   options = {
     ...options,
+    disposed: () => disposed() || delivery.retired(),
     output: guardNativeFacadeRootOutput(options.output, () =>
       delivery.preserveRoot(pending?.context, options.applied),
     ),
@@ -774,6 +775,7 @@ function createAppliedPublicationDelivery(
   const observerCurrent = (): boolean =>
     observer?.active === true && APPLIED_PUBLICATIONS.get(options.pendingCommits) === observer;
   return {
+    retired: () => observer !== undefined && !observerCurrent(),
     preserveRoot: (context, applied) =>
       observer !== undefined && observer.preserveRoot(context, applied),
     failed: (error) => {

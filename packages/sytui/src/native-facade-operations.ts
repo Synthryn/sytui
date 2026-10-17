@@ -300,7 +300,7 @@ export class NativeFacadeOperations<State> {
       getNativeCommitAuthority: () => this.#capabilities.nativeCommitAuthority(),
       resizeNativeInput: runtime.resizeNativeInput,
       isStarting: () => runtime.startOperation !== null,
-      isDisposed: () => !ownerActive(runtime),
+      isDisposed: () => runtime.disposed,
       getFailure: () => runtime.failure,
       getNativeReconciler: () => runtime.nativeReconciler,
       getNativeRouteBridge: () => runtime.nativeRouteBridge,
