@@ -104,6 +104,22 @@ export function assertInteractionQueueWait(owner: object, operation: string): vo
   if (isInteractionOperationOwner(owner)) throw new ReentrantQueueWaitError(operation);
 }
 
+const CALLBACK_SIGNALS = new WeakMap<InputInteractionLifecycle, AbortSignal>();
+
+export function bindInteractionCallbackSignal(
+  lifecycle: InputInteractionLifecycle,
+  signal: AbortSignal,
+): void {
+  const bound = CALLBACK_SIGNALS.get(lifecycle);
+  if (bound !== undefined && bound !== signal)
+    throw new Error("interaction callback lifecycle already bound");
+  CALLBACK_SIGNALS.set(lifecycle, signal);
+}
+
+export function interactionCallbackSignal(lifecycle: InputInteractionLifecycle): AbortSignal {
+  return CALLBACK_SIGNALS.get(lifecycle) ?? lifecycle.signal;
+}
+
 function isAsyncOperation(value: unknown): value is PromiseLike<unknown> {
   return (
     value !== null &&
@@ -113,24 +129,33 @@ function isAsyncOperation(value: unknown): value is PromiseLike<unknown> {
   );
 }
 
+function runOwnedInteractionCallback<Value>(
+  owner: object,
+  operation: () => Value | Promise<Value>,
+): Value | Promise<Value> {
+  const context = { owner, active: true, parent: OPERATION_OWNERS.getStore() };
+  try {
+    const result = OPERATION_OWNERS.run(context, operation);
+    if (isAsyncOperation(result))
+      return Promise.resolve(result).finally(() => {
+        context.active = false;
+      });
+    context.active = false;
+    return result;
+  } catch (cause: unknown) {
+    context.active = false;
+    throw cause;
+  }
+}
+
 export function runInteractionOperation<Value>(
   owner: object,
   operation: () => Value | Promise<Value>,
 ): Promise<Value> {
-  const context = { owner, active: true, parent: OPERATION_OWNERS.getStore() };
   let actual: Promise<Value>;
   try {
-    const result = OPERATION_OWNERS.run(context, operation);
-    if (isAsyncOperation(result))
-      actual = Promise.resolve(result).finally(() => {
-        context.active = false;
-      });
-    else {
-      context.active = false;
-      actual = Promise.resolve(result);
-    }
+    actual = Promise.resolve(runOwnedInteractionCallback(owner, operation));
   } catch (cause: unknown) {
-    context.active = false;
     actual = Promise.reject(cause);
   }
   trackInteractionWork(owner, actual);
@@ -138,12 +163,7 @@ export function runInteractionOperation<Value>(
 }
 
 export function runSynchronousInteractionCallback(owner: object, operation: () => void): void {
-  const context = { owner, active: true, parent: OPERATION_OWNERS.getStore() };
-  try {
-    OPERATION_OWNERS.run(context, operation);
-  } finally {
-    context.active = false;
-  }
+  void runOwnedInteractionCallback(owner, operation);
 }
 
 function callbackOwnerClosed(): NativeDispatchAuthorityError {
@@ -152,22 +172,24 @@ function callbackOwnerClosed(): NativeDispatchAuthorityError {
   );
 }
 
-async function runInputCallback<Value>(
+export function runInputCallback<Value>(
   operation: () => Value | Promise<Value>,
   lifecycle: InputInteractionLifecycle | undefined,
-): Promise<Value> {
+  failurePolicy: "awaited" | "coalesced" = "awaited",
+): Value | Promise<Value> {
   if (lifecycle === undefined) return operation();
+  const signal = interactionCallbackSignal(lifecycle);
   let abandoned = false;
   let releaseFailed = false;
-  const actual = runInteractionOperation(lifecycle.signal, () => {
+  const returned = runOwnedInteractionCallback(signal, () => {
     const release = lifecycle.beginCallback();
     const finish = (result: { ok: true; value: Value } | { ok: false; cause: unknown }): Value => {
       try {
         release();
       } catch (cleanup: unknown) {
         releaseFailed = true;
-        retainInteractionWorkFailure(lifecycle.signal, cleanup);
-        if (abandoned && !result.ok) retainInteractionWorkFailure(lifecycle.signal, result.cause);
+        retainInteractionWorkFailure(signal, cleanup);
+        if (!result.ok) retainInteractionWorkFailure(signal, result.cause);
         throw new AggregateError(
           result.ok ? [cleanup] : [result.cause, cleanup],
           "input callback release failed",
@@ -179,7 +201,7 @@ async function runInputCallback<Value>(
     };
     let result: Value | Promise<Value>;
     try {
-      if (lifecycle.signal.aborted) throw callbackOwnerClosed();
+      if (signal.aborted) throw callbackOwnerClosed();
       result = operation();
       if (isAsyncOperation(result))
         return Promise.resolve(result).then(
@@ -190,12 +212,16 @@ async function runInputCallback<Value>(
       return finish({ ok: false, cause });
     }
     return finish({ ok: true, value: result });
-  }).catch((cause: unknown) => {
-    if (abandoned && !releaseFailed) retainInteractionWorkFailure(lifecycle.signal, cause);
+  });
+  if (!isAsyncOperation(returned)) return returned;
+  const actual = Promise.resolve(returned).catch((cause: unknown) => {
+    // An aborted hover queue has no awaiting caller to retain its actual failure.
+    if ((abandoned || (failurePolicy === "coalesced" && signal.aborted)) && !releaseFailed)
+      retainInteractionWorkFailure(signal, cause);
     throw cause;
   });
-  trackInteractionWork(lifecycle.signal, actual);
-  return rejectInteractionOnAbort(actual, lifecycle.signal, () => {
+  trackInteractionWork(signal, actual);
+  return rejectInteractionOnAbort(actual, signal, () => {
     abandoned = true;
     return callbackOwnerClosed();
   });
@@ -311,7 +337,8 @@ export async function invokeInputAsync<Event>(
   lifecycle?: InputInteractionLifecycle,
 ): Promise<InteractionResult<boolean>> {
   if (handler === undefined) return success(false);
-  if (lifecycle?.signal.aborted) return success(false);
+  if (lifecycle !== undefined && interactionCallbackSignal(lifecycle).aborted)
+    return success(false);
   try {
     const result = await runInputCallback(
       () => handler(event, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
@@ -345,7 +372,7 @@ export async function invokeCommandAsync(
   lifecycle?: InputInteractionLifecycle,
 ): Promise<InteractionResult<null>> {
   if (handler === undefined) return success(null);
-  if (lifecycle?.signal.aborted) return success(null);
+  if (lifecycle !== undefined && interactionCallbackSignal(lifecycle).aborted) return success(null);
   try {
     await runInputCallback(
       () => handler(invocation, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),

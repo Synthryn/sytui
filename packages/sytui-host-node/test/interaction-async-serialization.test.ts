@@ -1,7 +1,14 @@
+import { attachNativeDispatchGuard } from "../src/interaction-native-dispatch.ts";
 import type { InputInteractionLifecycle } from "../src/interaction-handlers.ts";
 import { describe, expect, it } from "vitest";
 
-import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
+import {
+  CommandRegistry,
+  EventDispatcher,
+  FocusManager,
+  HitTester,
+  type InteractionResult,
+} from "@sytui/core";
 import {
   InputInteractionHost,
   type InputInteractionAsyncTextHandler,
@@ -182,6 +189,24 @@ function holdOldText(
   };
 }
 
+function nativeGuardFor(current: () => boolean): () => InteractionResult<boolean> {
+  return () =>
+    current()
+      ? { ok: true, value: true }
+      : {
+          ok: false,
+          error: {
+            code: "interaction-event-failed",
+            operation: "test.native",
+            expected: ["current native authority"],
+            received: ["stale native authority"],
+            remedy: "discard stale input",
+            severity: "error",
+            redacted: true,
+          },
+        };
+}
+
 describe("SyTUI async interaction serialization", () => {
   it("rejects synchronous input while an async dispatch owns host state", async () => {
     const started = deferred<void>();
@@ -247,18 +272,18 @@ describe("SyTUI async interaction serialization", () => {
     const close = host.close();
     expect(host.close()).toBe(close);
 
-    await expect(close).resolves.toBeUndefined();
+    let closed = false;
+    void close.then(() => (closed = true));
     await expect(second).resolves.toMatchObject({
       ok: true,
       value: { route: "ignored", handled: false },
     });
     expect(phases).toEqual(["start"]);
 
+    await expect(first).resolves.toMatchObject({ ok: false });
+    expect(closed).toBe(false);
     release.resolve(undefined);
-    await expect(first).resolves.toMatchObject({
-      ok: true,
-      value: { route: "text", handled: true },
-    });
+    await expect(close).resolves.toBeUndefined();
     expect(phases).toEqual(["start"]);
     expect(
       host.dispatch({
@@ -321,12 +346,12 @@ describe("SyTUI async interaction serialization", () => {
 
     const beforeClose = host.snapshot;
     const closing = host.close();
-    await expect(closing).resolves.toBeUndefined();
+    let closed = false;
+    void closing.then(() => (closed = true));
+    await expect(pointer).resolves.toMatchObject({ ok: false });
+    expect(closed).toBe(false);
     compositionRelease.resolve(undefined);
-    await expect(pointer).resolves.toMatchObject({
-      ok: true,
-      value: { route: "pointer", handled: false },
-    });
+    await expect(closing).resolves.toBeUndefined();
 
     expect(host.snapshot).toEqual(beforeClose);
     expect(focus.state.focusedNodeId).toBe(1n);
@@ -501,6 +526,97 @@ describe("SyTUI async interaction serialization", () => {
     await old;
     await current;
     expect(calls).toEqual(["old", "new"]);
+    await host.close();
+  });
+  it("keeps native-wrapper ownership host-private when two hosts share one public lifecycle", async () => {
+    const source = new AbortController(),
+      entered = deferred<void>(),
+      release = deferred<void>();
+    let active = 0,
+      closed = false;
+    const lifecycle: InputInteractionLifecycle = {
+      signal: source.signal,
+      beginCallback: () => {
+        active += 1;
+        return () => {
+          active -= 1;
+        };
+      },
+    };
+    const other = fixture(() => true, lifecycle);
+    let host: InputInteractionHost;
+    ({ host } = fixture(async (_event, context) => {
+      expect(context?.signal).toBe(source.signal);
+      await expect(
+        host.dispatchAsync({ type: "text", text: "nested", routeGeneration: "0" }),
+      ).rejects.toMatchObject({ code: "SYTUI_REENTRANT_QUEUE_WAIT" });
+      await expect(host.dispatchBatchAsync([])).rejects.toMatchObject({
+        code: "SYTUI_REENTRANT_QUEUE_WAIT",
+      });
+      await expect(host.cancelPointerAsync()).rejects.toMatchObject({
+        code: "SYTUI_REENTRANT_QUEUE_WAIT",
+      });
+      await expect(host.close()).rejects.toMatchObject({ code: "SYTUI_REENTRANT_QUEUE_WAIT" });
+      await expect(
+        other.host.dispatchAsync({ type: "text", text: "independent", routeGeneration: "0" }),
+      ).resolves.toMatchObject({ ok: true });
+      entered.resolve(undefined);
+      await release.promise;
+      return true;
+    }, lifecycle));
+    const event: InputTextEvent = { type: "text", text: "held", routeGeneration: "0" };
+    attachNativeDispatchGuard(
+      event,
+      nativeGuardFor(() => true),
+    );
+    const response = host.dispatchAsync(event);
+    await entered.promise;
+    const close = host.close().finally(() => (closed = true));
+    await expect(response).resolves.toMatchObject({ ok: false });
+    expect({ active, closed, publicAborted: source.signal.aborted }).toEqual({
+      active: 1,
+      closed: false,
+      publicAborted: false,
+    });
+    await expect(
+      other.host.dispatchAsync({ type: "text", text: "still usable", routeGeneration: "0" }),
+    ).resolves.toMatchObject({ ok: true });
+    release.resolve(undefined);
+    await close;
+    expect(active).toBe(0);
+    expect(source.signal.aborted).toBe(false);
+    await other.host.close();
+  });
+
+  it("releases acquired native authority once when it becomes stale before callback entry", async () => {
+    let current = true,
+      acquired = 0,
+      released = 0,
+      called = 0;
+    const lifecycle: InputInteractionLifecycle = {
+      signal: new AbortController().signal,
+      beginCallback: () => {
+        acquired += 1;
+        current = false;
+        return () => {
+          released += 1;
+        };
+      },
+    };
+    const { host } = fixture(() => {
+      called += 1;
+      return true;
+    }, lifecycle);
+    const event: InputTextEvent = { type: "text", text: "stale", routeGeneration: "0" };
+    attachNativeDispatchGuard(
+      event,
+      nativeGuardFor(() => current),
+    );
+    await expect(host.dispatchAsync(event)).resolves.toMatchObject({
+      ok: false,
+      error: { operation: "test.native" },
+    });
+    expect({ acquired, released, called }).toEqual({ acquired: 1, released: 1, called: 0 });
     await host.close();
   });
 });

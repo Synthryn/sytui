@@ -27,6 +27,9 @@ import {
 import {
   assertInteractionQueueWait,
   joinInteractionWork,
+  bindInteractionCallbackSignal,
+  trackInteractionWork,
+  retainInteractionWorkFailure,
   isInteractionOperationOwner,
   ReentrantQueueWaitError,
   type InputInteractionReceipt,
@@ -138,6 +141,7 @@ interface RenderPublicationControl {
   readonly notifyAccepted: (attempt: RenderPublicationAttempt) => void;
   readonly setFinalizing: (value: boolean) => void;
   readonly quarantine: () => Promise<void>;
+  readonly quarantineAccepted: (attempt: RenderPublicationAttempt) => boolean;
   readonly cancelPointer: (
     preparation: InputInteractionArtifactPreparation,
   ) => Promise<InteractionResult<boolean>>;
@@ -174,9 +178,21 @@ function createRenderPublicationControl(
   let finalizing = false;
   let poisoned = false;
   let preparing: RenderPublicationAttempt | null = null;
+  let accepted: RenderPublicationAttempt | null = null;
   let subscriber: RenderPublicationListener | null = null;
   let cancellation: Promise<void> | null = null;
   const dispatches = new Set<Promise<unknown>>();
+  let queuedCancellation: Promise<void> | null = null;
+  const poison = (): void => {
+    poisoned = true;
+    dispatchAbort.abort();
+    if (queuedCancellation !== null) return;
+    queuedCancellation = host.cancelPendingDispatches().catch((cause: unknown) => {
+      retainInteractionWorkFailure(dispatchAbort.signal, cause);
+      throw cause;
+    });
+    trackInteractionWork(dispatchAbort.signal, queuedCancellation);
+  };
   const joinDispatches = async (): Promise<void> => {
     const pending = operations.pendingPointerCancellation;
     const results = await Promise.allSettled([
@@ -224,24 +240,21 @@ function createRenderPublicationControl(
         if (subscriber === listener) subscriber = null;
       };
     },
-    notifyAccepted: (attempt) => subscriber?.(attempt),
+    notifyAccepted: (attempt) => {
+      accepted = attempt;
+      subscriber?.(attempt);
+    },
     setFinalizing: (value) => {
       finalizing = value;
     },
     quarantine: () => {
-      poisoned = true;
-      dispatchAbort.abort();
-      cancellation ??= Promise.allSettled([host.cancelPendingDispatches(), joinDispatches()]).then(
-        (results) => {
-          const failures = results.flatMap((result) =>
-            result.status === "rejected" ? [result.reason as unknown] : [],
-          );
-          if (failures.length > 0)
-            throw new AggregateError(failures, "interaction quarantine cleanup failed");
-          return undefined;
-        },
-      );
-      return cancellation;
+      poison();
+      return (cancellation ??= joinDispatches());
+    },
+    quarantineAccepted: (attempt) => {
+      if (accepted === null || accepted !== attempt) return false;
+      poison();
+      return true;
     },
     cancelPointer: (preparation) => operations.cancelPreparedPointer(preparation, generation()),
     check: (preparation) => publication.checkArtifactPreparation(preparation),
@@ -395,9 +408,10 @@ export class InputInteractionHost {
     this.#dispatchQueue = createAsyncInteractionDispatchQueue(this.#dispatchAbort.signal);
     const inheritedLifecycle = options.lifecycle;
     this.#lifecycle = {
-      signal: this.#dispatchAbort.signal,
+      signal: inheritedLifecycle?.signal ?? this.#dispatchAbort.signal,
       beginCallback: () => inheritedLifecycle?.beginCallback() ?? (() => undefined),
     };
+    bindInteractionCallbackSignal(this.#lifecycle, this.#dispatchAbort.signal);
     const relayAbort = (): void => {
       if (!this.#dispatchAbort.signal.aborted) this.#dispatchAbort.abort();
       void this.cancelPendingDispatches();
@@ -456,10 +470,10 @@ export class InputInteractionHost {
     );
   }
 
-  private admissionFailure(): InteractionResult<never> | null {
+  private admissionFailure(checkClosed = true): InteractionResult<never> | null {
     const error =
       getRenderPublicationControl(this).admission() ??
-      (this.#dispatchAbort.signal.aborted ? CLOSED_DISPATCH_ERROR : null);
+      (checkClosed && this.#dispatchAbort.signal.aborted ? CLOSED_DISPATCH_ERROR : null);
     return error === null ? null : failure(error);
   }
 
@@ -588,6 +602,7 @@ export class InputInteractionHost {
         }
       },
     });
+    bindInteractionCallbackSignal(lifecycle, this.#dispatchAbort.signal);
     return Object.freeze({
       validate,
       failure: scope.failure,
@@ -611,9 +626,7 @@ export class InputInteractionHost {
   }
 
   acquirePublicationLease(): InteractionResult<InputInteractionPublicationLease> {
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#publication.acquirePublicationLease();
+    return this.admissionFailure() ?? this.#publication.acquirePublicationLease();
   }
 
   releasePublicationLease(lease: InputInteractionPublicationLease): InteractionResult<boolean> {
@@ -622,7 +635,7 @@ export class InputInteractionHost {
 
   /** Abort new input admission and settle queued dispatches before teardown. */
   close(): Promise<void> {
-    if (isInteractionOperationOwner(this.#lifecycle.signal))
+    if (isInteractionOperationOwner(this.#dispatchAbort.signal))
       return Promise.reject(new ReentrantQueueWaitError("close"));
     if (this.#closeOperation !== null) return this.#closeOperation;
     this.#dispatchGeneration += 1;
@@ -663,8 +676,7 @@ export class InputInteractionHost {
     artifacts: InputInteractionArtifactSnapshot,
     lease?: InputInteractionPublicationLease,
   ): InteractionResult<InputInteractionArtifactPreparation> {
-    const denied = this.admissionFailure();
-    return denied ?? this.#publication.prepareArtifacts(artifacts, lease);
+    return this.admissionFailure() ?? this.#publication.prepareArtifacts(artifacts, lease);
   }
 
   /**
@@ -674,9 +686,7 @@ export class InputInteractionHost {
    * unexpectedly rejects after preparation.
    */
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#operations.commitArtifacts(preparation);
+    return this.admissionFailure() ?? this.#operations.commitArtifacts(preparation);
   }
 
   dispatch(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
@@ -697,8 +707,8 @@ export class InputInteractionHost {
   async dispatchAsync(
     event: InputParserEvent,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
-    assertInteractionQueueWait(this.#lifecycle.signal, "dispatchAsync");
-    const denied = this.admissionFailure();
+    assertInteractionQueueWait(this.#dispatchAbort.signal, "dispatchAsync");
+    const denied = this.admissionFailure(false);
     if (denied !== null) return denied;
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted)
       return this.ignoredReceipt(event);
@@ -741,8 +751,8 @@ export class InputInteractionHost {
   async dispatchBatchAsync(
     events: readonly InputParserEvent[],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
-    assertInteractionQueueWait(this.#lifecycle.signal, "dispatchBatchAsync");
-    const denied = this.admissionFailure();
+    assertInteractionQueueWait(this.#dispatchAbort.signal, "dispatchBatchAsync");
+    const denied = this.admissionFailure(false);
     if (denied !== null) return Object.freeze(events.map(() => denied));
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted)
       return Object.freeze(events.map((event) => this.ignoredReceipt(event)));
@@ -783,37 +793,27 @@ export class InputInteractionHost {
   }
 
   capturePointer(targetId: bigint): InteractionResult<boolean> {
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#operations.capturePointer(targetId);
+    return this.admissionFailure() ?? this.#operations.capturePointer(targetId);
   }
 
   releasePointerCapture(): InteractionResult<boolean> {
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#operations.releasePointerCapture();
+    return this.admissionFailure() ?? this.#operations.releasePointerCapture();
   }
 
   /** Apply a host-owned focus transition supplied by native focus evidence. */
   focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#operations.focusNode(nodeId);
+    return this.admissionFailure() ?? this.#operations.focusNode(nodeId);
   }
 
   cancelPointer(): InteractionResult<PointerOutcome> {
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#operations.cancelPointer();
+    return this.admissionFailure() ?? this.#operations.cancelPointer();
   }
 
   async cancelPointerAsync(
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<PointerOutcome>> {
-    assertInteractionQueueWait(this.#lifecycle.signal, "cancelPointerAsync");
-    const denied = this.admissionFailure();
-    if (denied !== null) return denied;
-    return this.#operations.cancelPointerAsync(dispatchGeneration);
+    assertInteractionQueueWait(this.#dispatchAbort.signal, "cancelPointerAsync");
+    return this.admissionFailure() ?? this.#operations.cancelPointerAsync(dispatchGeneration);
   }
 
   private synchronizeRoute(routeGeneration: string): InteractionResult<boolean> {
@@ -830,7 +830,6 @@ export class InputInteractionHost {
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
-    const denied = this.admissionFailure();
-    return denied ?? this.#operations.replaceArtifacts(artifacts);
+    return this.admissionFailure() ?? this.#operations.replaceArtifacts(artifacts);
   }
 }

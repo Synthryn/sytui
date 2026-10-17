@@ -1,11 +1,9 @@
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import {
-  InputInteractionHost,
-  type InputInteractionLifecycle,
-  type InputMouseEvent,
-} from "../src/index.ts";
+import { InputInteractionHost } from "../src/interaction-host.ts";
+import type { InputInteractionLifecycle } from "../src/interaction-handlers.ts";
+import type { InputMouseEvent } from "../src/input-parser-types.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
   return Object.freeze({
@@ -111,6 +109,32 @@ function createHost(
     onMouseAsync: handlers.onMouseAsync,
     lifecycle: handlers.lifecycle,
   });
+}
+
+const HOVER_FAILURE = new Error("late hover failed");
+const HOVER_RELEASE_FAILURE = new Error("hover release failed");
+
+function failingReleaseLifecycle(
+  source: HoverLifecycleFixture,
+  failure: Error | null,
+): InputInteractionLifecycle {
+  if (failure === null) return source.lifecycle;
+  return {
+    signal: source.lifecycle.signal,
+    beginCallback: () => {
+      const finish = source.lifecycle.beginCallback();
+      return () => {
+        finish();
+        throw failure;
+      };
+    },
+  };
+}
+
+function reportedFailures(cause: unknown): readonly unknown[] {
+  if (!(cause instanceof AggregateError)) return [cause];
+  const errors: readonly unknown[] = cause.errors;
+  return errors.flatMap(reportedFailures);
 }
 
 describe("SyTUI pointer hover host bridge", () => {
@@ -255,12 +279,104 @@ describe("SyTUI pointer hover host bridge", () => {
 
     lifecycle.controller.abort();
     expect(signals[0]?.aborted).toBe(true);
-    expect(lifecycle.state.active).toBe(0);
+    expect(lifecycle.state.active).toBe(1);
 
     releaseFirst?.();
     await new Promise<void>((resolve) => setTimeout(resolve, 0));
     expect(events.map(({ column }) => column)).toEqual([3]);
+    await host.close();
+    expect(lifecycle.state.active).toBe(0);
     await expect(host.dispatchAsync(mouse("move", 5, 1))).resolves.toMatchObject({ ok: true });
     expect(events.map(({ column }) => column)).toEqual([3]);
+  });
+  it("holds a bare-hover lease through host-only close without aborting its public signal", async () => {
+    const source = hoverLifecycle(),
+      release = Promise.withResolvers<void>();
+    const events: number[] = [],
+      signals: (AbortSignal | undefined)[] = [];
+    const host = createHost(() => undefined, {
+      lifecycle: source.lifecycle,
+      onMouseAsync: (event, context) => {
+        events.push(event.column);
+        signals.push(context?.signal);
+        return release.promise;
+      },
+    });
+    await host.dispatchAsync(mouse("move", 3, 1));
+    await host.dispatchAsync(mouse("move", 4, 1));
+    let closed = false;
+    const close = host.close().finally(() => (closed = true));
+    await expect(host.dispatchAsync(mouse("move", 5, 1))).resolves.toMatchObject({
+      ok: true,
+      value: { handled: false },
+    });
+    expect({
+      closed,
+      active: source.state.active,
+      publicAborted: source.controller.signal.aborted,
+    }).toEqual({ closed: false, active: 1, publicAborted: false });
+    expect(signals).toEqual([source.controller.signal]);
+    expect(events).toEqual([3]);
+    release.resolve();
+    await close;
+    expect(source.state.active).toBe(0);
+    expect(events).toEqual([3]);
+  });
+
+  it.each([
+    ["handler", null, [HOVER_FAILURE]],
+    ["handler and release", HOVER_RELEASE_FAILURE, [HOVER_FAILURE, HOVER_RELEASE_FAILURE]],
+  ] as const)(
+    "retains late hover %s failures through close",
+    async (_name, releaseFailure, expected) => {
+      const source = hoverLifecycle(),
+        release = Promise.withResolvers<void>();
+      const events: number[] = [];
+      const host = createHost(() => undefined, {
+        lifecycle: failingReleaseLifecycle(source, releaseFailure),
+        onMouseAsync: async (event) => {
+          events.push(event.column);
+          await release.promise;
+          throw HOVER_FAILURE;
+        },
+      });
+      await host.dispatchAsync(mouse("move", 3, 1));
+      await host.dispatchAsync(mouse("move", 4, 1));
+      const closing = host.close();
+      const failures = closing.then(
+        () => [],
+        (cause: unknown) => reportedFailures(cause),
+      );
+      expect(source.state.active).toBe(1);
+      release.resolve();
+      await expect(failures).resolves.toEqual(expect.arrayContaining([...expected]));
+      expect(source.state.active).toBe(0);
+      expect(events).toEqual([3]);
+    },
+  );
+
+  it("preserves immediate handled values and errors from synchronous async-hover callbacks", async () => {
+    const source = hoverLifecycle();
+    const handled = createHost(() => undefined, {
+      lifecycle: source.lifecycle,
+      onMouseAsync: () => true,
+    });
+    await expect(handled.dispatchAsync(mouse("move", 20, 1))).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    const failed = createHost(() => undefined, {
+      lifecycle: source.lifecycle,
+      onMouseAsync: () => {
+        throw new Error("sync hover failed");
+      },
+    });
+    await expect(failed.dispatchAsync(mouse("move", 20, 1))).resolves.toMatchObject({
+      ok: false,
+      error: { operation: "interaction.input.mouse" },
+    });
+    expect(source.state.active).toBe(0);
+    await handled.close();
+    await failed.close();
   });
 });

@@ -11,7 +11,8 @@ import {
   invokeCommandAsync,
   invokeCommandSync,
   invokeInputSync,
-  rejectInteractionOnAbort,
+  runInputCallback,
+  interactionCallbackSignal,
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
@@ -150,7 +151,8 @@ function dispatchHoverFallbackAsync<Receipt>(
   if (options.onMouseAsync === undefined) {
     return invokeInputSync("mouse", options.onMouse, event);
   }
-  if (options.lifecycle?.signal.aborted === true) return success(false);
+  if (options.lifecycle !== undefined && interactionCallbackSignal(options.lifecycle).aborted)
+    return success(false);
   const queue =
     hoverMotionQueues.get(options.pointer) ??
     createHoverMotionQueue(options.pointer, options.lifecycle);
@@ -204,37 +206,17 @@ function startHoverFallback(
   event: InputMouseEvent,
   lifecycle: InputInteractionLifecycle | undefined,
 ): InteractionResult<HoverFallbackOperation> {
-  if (lifecycle?.signal.aborted === true) {
+  if (lifecycle !== undefined && interactionCallbackSignal(lifecycle).aborted) {
     return success({ value: HOVER_ABORTED, release: () => undefined });
   }
-  let release: (() => void) | undefined;
   try {
-    release = lifecycle?.beginCallback();
-  } catch (cause: unknown) {
-    return failure(handlerError("mouse", cause));
-  }
-  let released = false;
-  const releaseOnce = (): void => {
-    if (released) return;
-    released = true;
-    release?.();
-  };
-  try {
-    const result = handler(
-      event,
-      lifecycle === undefined ? undefined : { signal: lifecycle.signal },
+    const result = runInputCallback(
+      () => handler(event, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
+      lifecycle,
+      "coalesced",
     );
-    if (!isPromiseLike(result)) {
-      releaseOnce();
-      return success({ value: result, release: () => undefined });
-    }
-    const promise =
-      lifecycle === undefined
-        ? Promise.resolve(result)
-        : rejectInteractionOnAbort(Promise.resolve(result), lifecycle.signal, () => HOVER_ABORTED);
-    return success({ value: promise.finally(releaseOnce), release: releaseOnce });
+    return success({ value: result, release: () => undefined });
   } catch (cause: unknown) {
-    releaseOnce();
     return failure(handlerError("mouse", cause));
   }
 }
@@ -259,7 +241,7 @@ function settleHoverFallback(
     if (queue.failure === null) retireHoverMotionQueue(pointer, queue);
     return;
   }
-  if (pending.lifecycle?.signal.aborted === true) {
+  if (pending.lifecycle !== undefined && interactionCallbackSignal(pending.lifecycle).aborted) {
     queue.running = false;
     retireHoverMotionQueue(pointer, queue);
     return;
@@ -306,14 +288,14 @@ function createHoverMotionQueue(
     queue.aborted = true;
     queue.pending = null;
     queue.failure = null;
-    queue.currentRelease?.();
     queue.currentRelease = undefined;
     queue.running = false;
     retireHoverMotionQueue(pointer, queue);
   };
-  lifecycle.signal.addEventListener("abort", abort, { once: true });
-  queue.removeAbortListener = () => lifecycle.signal.removeEventListener("abort", abort);
-  if (lifecycle.signal.aborted) abort();
+  const signal = interactionCallbackSignal(lifecycle);
+  signal.addEventListener("abort", abort, { once: true });
+  queue.removeAbortListener = () => signal.removeEventListener("abort", abort);
+  if (signal.aborted) abort();
   return queue;
 }
 

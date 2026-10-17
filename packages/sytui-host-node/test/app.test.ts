@@ -42,7 +42,6 @@ import { frame } from "./frame-fixture.ts";
 
 const HASH = "a".repeat(64);
 const NEVER = new Promise<void>(() => undefined);
-const NEVER_RENDER = new Promise<TerminalAppRenderResult>(() => undefined);
 
 function consumeDelay(queue: Promise<void>[]): Promise<void> {
   const next = queue.shift();
@@ -540,6 +539,32 @@ function fixture(options: FixtureOptions = {}): AppFixture {
   return { app, closeCalls, focus, frames, host, interaction, writes };
 }
 
+function heldRunFixture(
+  kind: "command" | "renderer",
+  started: () => void,
+  release: Promise<void>,
+): AppFixture {
+  const state = fixture({
+    reads: [{ outcome: "input", input: "\r" }],
+    onCommandAsync: () => {
+      started();
+      return release;
+    },
+  });
+  if (kind === "command") return state;
+  const app = createTerminalApp({
+    host: state.host,
+    interaction: state.interaction,
+    profile: { kind: "plain" },
+    resourceProfile: resource(),
+    render: () => {
+      started();
+      return release.then(() => frame());
+    },
+  });
+  return { ...state, app };
+}
+
 describe("SyTUI terminal app runner", () => {
   it("runs the pre-close hook while the terminal host is still active", async () => {
     let fixtureState: AppFixture;
@@ -805,7 +830,7 @@ describe("SyTUI terminal app runner", () => {
     expect(trace).toEqual(["render", "handler", "render", "handler", "render", "render"]);
   });
 
-  it("does not deadlock when an async handler awaits public invalidation and idle", async () => {
+  it("acknowledges invalidation and rejects callback-owned idle waits", async () => {
     const handlerStarted = Promise.withResolvers<void>();
     const listeners = new Set<() => void>();
     let value = "before";
@@ -817,7 +842,10 @@ describe("SyTUI terminal app runner", () => {
         handlerStarted.resolve();
         for (const listener of listeners) listener();
         await facade?.invalidate();
-        await facade?.whenIdle();
+        await expect(facade?.whenIdle()).rejects.toHaveProperty(
+          "code",
+          "SYTUI_REENTRANT_QUEUE_WAIT",
+        );
       },
     });
     const source: TerminalAppSource<string, string> = {
@@ -865,7 +893,6 @@ describe("SyTUI terminal app runner", () => {
         handlerStarted.resolve();
         for (const listener of listeners) listener();
         await facade?.invalidate();
-        await facade?.whenIdle();
       },
     });
     const source: TerminalAppSource<string, string> = {
@@ -921,7 +948,6 @@ describe("SyTUI terminal app runner", () => {
         handlerStarted.resolve();
         for (const listener of listeners) listener();
         await facade?.invalidate();
-        await facade?.whenIdle();
       },
     });
     const source: TerminalAppSource<string, string> = {
@@ -961,53 +987,22 @@ describe("SyTUI terminal app runner", () => {
     });
   });
 
-  it("closes and reports a run when an async command never settles", async () => {
-    const commandStarted = Promise.withResolvers<void>();
-    const fixtureState = fixture({
-      reads: [{ outcome: "input", input: "\r" }],
-      onCommandAsync: () => {
-        commandStarted.resolve();
-        return NEVER;
-      },
-    });
-
-    const run = fixtureState.app.run();
-    await commandStarted.promise;
-
+  it.each(["command", "renderer"] as const)("joins held %s before close", async (kind) => {
+    const started = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
+    const state = heldRunFixture(kind, () => started.resolve(), release.promise);
+    const run = state.app.run();
+    await started.promise;
+    let closed = false;
+    const close = state.app.close().finally(() => (closed = true));
     await expect(
-      awaitWithTimeout(fixtureState.app.close(), () => undefined),
-    ).resolves.toMatchObject({
-      outcome: "closed",
-    });
+      state.interaction.dispatchAsync({ type: "text", text: "late", routeGeneration: "1" }),
+    ).resolves.toMatchObject({ ok: true, value: { handled: false } });
+    expect(closed).toBe(false);
+    release.resolve();
+    await expect(close).resolves.toMatchObject({ outcome: "closed" });
     await expect(run).resolves.toMatchObject({ outcome: "closed", close: { outcome: "closed" } });
-    expect(fixtureState.app.snapshot.state).toBe("closed");
-  });
-
-  it("closes and reports a run when a renderer never settles", async () => {
-    const renderStarted = Promise.withResolvers<void>();
-    const fixtureState = fixture({ reads: [] });
-    const app = createTerminalApp({
-      host: fixtureState.host,
-      interaction: fixtureState.interaction,
-      profile: { kind: "plain" },
-      resourceProfile: resource(),
-      render: () => {
-        renderStarted.resolve();
-        return NEVER_RENDER;
-      },
-    });
-
-    const run = app.run();
-    await renderStarted.promise;
-
-    await expect(awaitWithTimeout(app.close(), () => undefined)).resolves.toMatchObject({
-      outcome: "closed",
-    });
-    await expect(awaitWithTimeout(run, () => undefined)).resolves.toMatchObject({
-      outcome: "closed",
-      close: { outcome: "closed" },
-    });
-    expect(app.snapshot.state).toBe("closed");
+    expect(state.app.snapshot.state).toBe("closed");
   });
 
   it("refreshes an active app for external state without input", async () => {

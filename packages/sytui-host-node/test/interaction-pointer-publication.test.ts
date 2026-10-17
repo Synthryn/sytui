@@ -8,6 +8,7 @@ import {
 import {
   getPreparingRenderPublication,
   subscribeAcceptedRenderPublication,
+  quarantineAcceptedRenderPublication,
   type RenderPublicationAttempt,
 } from "../src/render-publication-private.ts";
 import { frame } from "./frame-fixture.ts";
@@ -302,6 +303,15 @@ function lateOutput(
       if (failure !== null) throw failure;
     },
   };
+}
+
+function acceptedAttemptAt(
+  attempts: readonly RenderPublicationAttempt[],
+  index: number,
+): RenderPublicationAttempt {
+  const attempt = attempts[index];
+  if (attempt === undefined) throw new Error("missing accepted attempt");
+  return attempt;
 }
 
 function preparationOrThrow(host: InputInteractionHost): RenderPublicationAttempt {
@@ -601,7 +611,7 @@ describe("terminal publication ownership", () => {
           },
         }),
       }),
-    ).rejects.toThrow(/scene revision/u);
+    ).rejects.toThrow("frame 2; artifacts 1");
     expect(retired).toBe(1);
     expect(state.written).toEqual([]);
     expect(state.host.artifacts).toBe(old);
@@ -737,5 +747,60 @@ describe("terminal publication ownership", () => {
     expect(contexts).toEqual([1n, 2n]);
     expect(state.written).toEqual(["2"]);
     await host.close();
+  });
+  it("quarantines only the exact current accepted attempt without waiting on its caller", async () => {
+    const entered = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
+    const accepted: RenderPublicationAttempt[] = [];
+    let host: InputInteractionHost,
+      poisoned = false,
+      aborted = 0;
+    const state = publicationFixture(undefined, () => {
+      poisoned = quarantineAcceptedRenderPublication(host, acceptedAttemptAt(accepted, 1));
+      entered.resolve();
+      return release.promise;
+    });
+    host = state.host;
+    const stop = subscribeAcceptedRenderPublication(host, (attempt) => {
+      accepted.push(attempt);
+    });
+    const options = {
+      ...state.options,
+      render: () => ({
+        frame: frame(),
+        artifacts: artifacts(),
+        onAbort: () => {
+          aborted += 1;
+        },
+      }),
+    };
+    await executeTerminalRender(options);
+    await executeTerminalRender(options);
+    expect(() => quarantineAcceptedRenderPublication({}, acceptedAttemptAt(accepted, 1))).toThrow(
+      /unrecognized/u,
+    );
+    expect(quarantineAcceptedRenderPublication(host, acceptedAttemptAt(accepted, 0))).toBe(false);
+    expect(quarantineAcceptedRenderPublication(host, { ...acceptedAttemptAt(accepted, 1) })).toBe(
+      false,
+    );
+    expect(
+      host.dispatch({
+        type: "control",
+        kind: "c0",
+        command: "diagnostic",
+        recognized: false,
+        routeGeneration: "0",
+      }).ok,
+    ).toBe(true);
+    const response = host.dispatchAsync(mouse("press"));
+    await entered.promise;
+    expect(poisoned).toBe(true);
+    expect(host.capturePointer(1n).ok).toBe(false);
+    expect(quarantineAcceptedRenderPublication(host, acceptedAttemptAt(accepted, 1))).toBe(true);
+    await expect(response).resolves.toMatchObject({ ok: false });
+    release.resolve();
+    await host.close();
+    expect(aborted).toBe(0);
+    stop();
   });
 });
