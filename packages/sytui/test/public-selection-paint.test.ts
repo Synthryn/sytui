@@ -127,6 +127,75 @@ describe("ordinary application selection presentation", () => {
   });
 });
 
+function startupSelectionState<State>(
+  app: SytuiApp<State>,
+  session: FramedFakeNativeSession,
+  controller: TextSelectionController,
+  notifications: number,
+): Readonly<Record<string, unknown>> {
+  const applied = session.lastAppliedCommit(),
+    nativeFrame = applied?.nativeFrame;
+  const frame = controller.frame,
+    artifacts = app.interaction.artifacts;
+  return {
+    app: app.snapshot,
+    lastError:
+      app.lastError === null
+        ? null
+        : app.lastError instanceof Error
+          ? app.lastError.name
+          : typeof app.lastError,
+    commits: session.commits.length,
+    notifications,
+    sameController: app.textSelection === controller,
+    native:
+      applied === null
+        ? null
+        : {
+            transaction: applied.transaction,
+            scene: applied.sceneRevision,
+            root: applied.rootEpoch,
+            columns: applied.columns,
+            rows: applied.rows,
+            frame:
+              nativeFrame === undefined
+                ? null
+                : {
+                    fingerprint: nativeFrame.frameHash.slice(0, 64),
+                    columns: nativeFrame.columns,
+                    rows: nativeFrame.rows,
+                    spans: nativeFrame.spans.length,
+                    cells: nativeFrame.cells?.length,
+                  },
+          },
+    controller:
+      frame === null
+        ? null
+        : {
+            columns: frame.columns,
+            rows: frame.rows,
+            spans: frame.spans.length,
+            cells: frame.cells?.length,
+            revision: controller.snapshot.revision.toString(),
+          },
+    artifacts:
+      artifacts === null
+        ? null
+        : { scene: artifacts.sceneRevision, session: artifacts.sessionGeneration },
+  };
+}
+
+function completeStartupAssertions(results: readonly PromiseSettledResult<unknown>[]): void {
+  const failures = results.flatMap((result) =>
+    result.status === "rejected" ? [result.reason as unknown] : [],
+  );
+  if (failures.length === 1) throw failures[0];
+  if (failures.length > 1)
+    throw new AggregateError(failures, "startup assertions and cleanup failed", {
+      cause: failures[0],
+    });
+}
+
 describe("native-owned initial presentation availability", () => {
   it("does not turn normal startup frame installation into an unavailable paint request", async () => {
     const session = new FramedFakeNativeSession();
@@ -141,43 +210,75 @@ describe("native-owned initial presentation availability", () => {
     const unsubscribe = controller.subscribe(() => {
       installations += 1;
     });
-    try {
-      await app.start();
-      const committed = session.commits.length;
-      expect(committed).toBeGreaterThan(0);
-      expect(installations).toBeGreaterThan(0);
-      expect(session.lastAppliedCommit()?.nativeFrame).toMatchObject({
-        columns: 20,
-        rows: 4,
-        spans: [{ text: "a", selectable: true }],
-      });
-      expect(controller.frame).toMatchObject({
-        columns: 20,
-        rows: 4,
-        spans: [{ text: "a", selectable: true }],
-      });
-      expect(controller.frame?.cells).toHaveLength(80);
-      expect(controller.frame?.cells?.[0]).toMatchObject({
-        kind: "head",
-        spanId: "1",
-        selectable: true,
-      });
+    const asserted = await observeSettlement(
+      (async () => {
+        expect(app.textSelection).toBe(controller);
+        const started = await app.start();
+        const afterStart = startupSelectionState(app, session, controller, installations);
+        const committed = session.commits.length;
+        try {
+          await app.whenIdle();
+        } catch (cause: unknown) {
+          throw new Error(
+            `startup publication join failed: ${JSON.stringify({
+              started,
+              afterStart,
+              afterIdle: startupSelectionState(app, session, controller, installations),
+            })}`,
+            { cause },
+          );
+        }
+        const evidence = JSON.stringify({
+          started,
+          afterStart,
+          afterIdle: startupSelectionState(app, session, controller, installations),
+        });
+        expect(committed, evidence).toBeGreaterThan(0);
+        expect(installations, evidence).toBeGreaterThan(0);
+        expect(session.lastAppliedCommit()?.nativeFrame, evidence).toMatchObject({
+          columns: 20,
+          rows: 4,
+          spans: [{ text: "a", selectable: true }],
+        });
+        expect(controller.frame, evidence).toMatchObject({
+          columns: 20,
+          rows: 4,
+          spans: [{ text: "a", selectable: true }],
+        });
+        expect(controller.frame?.cells, evidence).toHaveLength(80);
+        expect(controller.frame?.cells?.[0], evidence).toMatchObject({
+          kind: "head",
+          spanId: "1",
+          selectable: true,
+        });
 
-      await app.whenIdle();
-      expect(app.lastError).toBeNull();
-      expect(session.commits).toHaveLength(committed);
-      expect(controller.snapshot.selection).toBeNull();
-    } finally {
-      unsubscribe();
-      try {
+        expect(app.lastError, evidence).toBeNull();
+        expect(session.commits, evidence).toHaveLength(committed);
+        expect(controller.snapshot.selection, evidence).toBeNull();
+        await app.whenIdle();
+        const afterSecondIdle = JSON.stringify(
+          startupSelectionState(app, session, controller, installations),
+        );
+        expect(app.lastError, afterSecondIdle).toBeNull();
+        expect(session.commits, afterSecondIdle).toHaveLength(committed);
+        expect(controller.snapshot.selection, afterSecondIdle).toBeNull();
+      })(),
+      NO_DISPOSAL_OBSERVER,
+    );
+    unsubscribe();
+    const closed = await observeSettlement(
+      (async () => {
         await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
         expect(app.lastError).toBeNull();
         expect(session.disposeCalls()).toBe(0);
-      } finally {
-        session.dispose();
-        controller.dispose();
-      }
-    }
+      })(),
+      NO_DISPOSAL_OBSERVER,
+    );
+    const disposed = await Promise.allSettled([
+      Promise.resolve().then(() => session.dispose()),
+      Promise.resolve().then(() => controller.dispose()),
+    ]);
+    completeStartupAssertions([asserted, closed, ...disposed]);
   });
 
   it("keeps startup/no-op decisions separate from an unavailable real range change", async () => {
