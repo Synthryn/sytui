@@ -433,6 +433,7 @@ function enhanceControl(
     child.children,
     child.key,
   );
+  copyElementMetadata(child, next);
   const styled = applyPartStyle(next, part);
   if (!disabled) return retainViewport(copyElementMetadata(child, styled));
   const disabledControl = createElement(

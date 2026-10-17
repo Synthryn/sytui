@@ -1,12 +1,18 @@
 import { describe, expect, it } from "vitest";
 import { renderComponent } from "@sytui/testing";
 import { View } from "@sytui/jsx";
-import { Button, Text } from "../src/index.ts";
+import { Button, FormField, Text } from "../src/index.ts";
 import { applyPartStyle, scopedElement } from "../src/component-utils.ts";
 
 describe("painted text selection intent", () => {
   it.each([
     "button-default",
+    "field-default",
+    "field-explicit-true",
+    "field-explicit-false",
+    "field-disabled-default",
+    "field-disabled-explicit-true",
+    "field-disabled-explicit-false",
     "plain-default",
     "plain-false",
     "generic-default",
@@ -17,9 +23,14 @@ describe("painted text selection intent", () => {
   ] as const)("preserves selection and release activation contracts: %s", async (variant) => {
     let calls = 0;
     const explicit =
-      variant === "explicit-true"
+      variant === "explicit-true" ||
+      variant === "field-explicit-true" ||
+      variant === "field-disabled-explicit-true"
         ? true
-        : variant === "explicit-false" || variant === "plain-false"
+        : variant === "explicit-false" ||
+            variant === "plain-false" ||
+            variant === "field-explicit-false" ||
+            variant === "field-disabled-explicit-false"
           ? false
           : undefined;
     const source = Text({
@@ -30,9 +41,20 @@ describe("painted text selection intent", () => {
       variant === "styled-default"
         ? scopedElement(applyPartStyle(source, { className: "bold" }), 15, "labels", "copy", 0)
         : source;
-    const disabled = variant === "disabled-default";
-    const root =
-      variant === "plain-default" || variant === "plain-false"
+    const disabled =
+      variant === "disabled-default" ||
+      variant === "field-disabled-default" ||
+      variant === "field-disabled-explicit-true" ||
+      variant === "field-disabled-explicit-false";
+    const root = variant.startsWith("field-")
+      ? FormField({
+          id: "field",
+          label: "Field",
+          disabled,
+          bindings: [{ commandId: "activate", title: "Activate" }],
+          children: label,
+        })
+      : variant === "plain-default" || variant === "plain-false"
         ? label
         : variant === "generic-default"
           ? View({ bindings: [{ commandId: "activate", title: "Activate" }], children: label })
