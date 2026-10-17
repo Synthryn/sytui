@@ -233,14 +233,22 @@ export class NativeSelectionPaintTicket {
   }
 
   bind(transaction: string): void {
-    this.assertCurrent();
     if (
       this.#transaction !== null ||
+      this.#attempt === null ||
+      this.#lease === null ||
       this.#reservation === null ||
-      this.context.frame === undefined
+      this.context.frame === undefined ||
+      this.context.frame.length === 0 ||
+      this.#failed !== null ||
+      this.#retirement !== null
     )
       throw new Error("native paint cannot bind another admitted transaction");
+    if (paintTransaction(transaction) <= paintTransaction(this.#baseline.transaction))
+      throw new Error("native paint requires a fresh admitted transaction");
+    // The independent worker may have applied this exact ACK before its JS admission observer.
     this.#transaction = transaction;
+    this.assertCurrent();
     this.#reservation.reservation.bind({
       transaction,
       frame: this.context.frame,
@@ -641,6 +649,16 @@ export function createSelectionInputRelay(): Readonly<{
       request = next;
     },
   };
+}
+
+function paintTransaction(value: string): bigint {
+  if (
+    value.length > 20 ||
+    !/^[1-9][0-9]*$/u.test(value) ||
+    BigInt(value) > 18_446_744_073_709_551_615n
+  )
+    throw new Error("native paint transaction must be a canonical positive uint64");
+  return BigInt(value);
 }
 
 function createSelectionPaintJob(): Readonly<{

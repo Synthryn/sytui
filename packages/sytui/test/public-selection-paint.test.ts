@@ -21,6 +21,7 @@ import {
   createTerminalApp,
   NativeInteractionRouteBridge,
   NativeOrchestrator,
+  type NativeAppliedCommit,
   type NativeTextSelection,
   type NativeCommitContext,
   type NativeCommitEvidence,
@@ -198,6 +199,17 @@ describe("native-owned initial presentation availability", () => {
 const NO_DISPOSAL_OBSERVER = (): void => undefined;
 
 class ZeroOutputPaintSession extends FramedFakeNativeSession {
+  deferApplicationUntilBound = false;
+  #beforeBinding: NativeAppliedCommit | null = null;
+  #applicationHeld = false;
+  override lastAppliedCommit(): NativeAppliedCommit | null {
+    return this.#applicationHeld ? this.#beforeBinding : super.lastAppliedCommit();
+  }
+  releaseApplication(): void {
+    this.deferApplicationUntilBound = false;
+    this.#applicationHeld = false;
+    this.#beforeBinding = null;
+  }
   observeDispose: () => void = NO_DISPOSAL_OBSERVER;
   override dispose(): void {
     this.observeDispose();
@@ -210,7 +222,12 @@ class ZeroOutputPaintSession extends FramedFakeNativeSession {
     bytes: Uint8Array,
     context: NativeCommitContext,
   ): ReturnType<FramedFakeNativeSession["commitWithContext"]> {
+    const before = super.lastAppliedCommit();
     const acknowledgement = super.commitWithContext(bytes, context);
+    if (this.deferApplicationUntilBound) {
+      this.#beforeBinding = before;
+      this.#applicationHeld = true;
+    }
     // Model a worker's zero-byte applied result, not native renderer behavior.
     let record = this.peekOutputWithProvenance();
     while (record !== null) {
@@ -284,8 +301,16 @@ function observeSettlement<Value>(
   );
 }
 
-function includesFailure(value: unknown, expected: Error, seen = new Set<unknown>()): boolean {
-  if (value === expected) return true;
+function includesFailure(
+  value: unknown,
+  expected: Error | string,
+  seen = new Set<unknown>(),
+): boolean {
+  if (
+    value === expected ||
+    (typeof expected === "string" && value instanceof Error && value.message === expected)
+  )
+    return true;
   if (seen.has(value)) return false;
   seen.add(value);
   if (
@@ -304,7 +329,51 @@ function paintLeaseBlocked(interaction: ReturnType<typeof createFacadeInteractio
   return false;
 }
 
-async function paintFailureModel(publication?: "reenter" | "unchanged") {
+interface PaintAdmissionHooks {
+  readonly application?: "eager" | "delayed";
+  readonly omitFrame?: boolean;
+  readonly beforeReservation?: (ticket: NativeSelectionPaintTicket) => void;
+  readonly beforeSubmission?: (ticket: NativeSelectionPaintTicket) => void;
+  readonly beforeAdmission?: (ticket: NativeSelectionPaintTicket) => void;
+  readonly afterAdmission?: (ticket: NativeSelectionPaintTicket) => void;
+}
+
+function fulfilledResult<Value>(result: PromiseSettledResult<Value>): Value {
+  if (result.status === "rejected") throw result.reason;
+  return result.value;
+}
+async function paintDiagnosticStage(
+  stage: Promise<void>,
+  job: Promise<PromiseSettledResult<unknown>>,
+): Promise<void> {
+  await Promise.race([
+    stage,
+    job.then((result) => {
+      fulfilledResult(result);
+      throw new Error("native paint operation finished before the required diagnostic stage");
+    }),
+  ]);
+}
+
+async function rejectedBeforePaintOutput(
+  model: Readonly<{
+    job: Promise<PromiseSettledResult<unknown>>;
+    outputWaiting: Promise<void>;
+  }>,
+): Promise<unknown> {
+  const result = await Promise.race([
+    model.job,
+    model.outputWaiting.then(() => {
+      throw new Error("refused paint unexpectedly reached its output stage");
+    }),
+  ]);
+  return rejectionOf(result);
+}
+
+async function paintFailureModel(
+  publication?: "reenter" | "unchanged",
+  hooks: PaintAdmissionHooks = {},
+) {
   const host = createNativeOutputHost();
   const interaction = createFacadeInteractionHost({}, { columns: 80, rows: 24 });
   const semantic = nativeInteractionArtifacts();
@@ -378,6 +447,12 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
     hostSettled = false;
   let published = 0,
     outputCalls = 0;
+  let admissionFailure: Readonly<{
+    transaction: string | null;
+    pending: boolean;
+    cause: unknown;
+  }> | null = null;
+  let retirementSettled = false;
   const disposalSnapshots: Readonly<{
     ackSettled: boolean;
     jobSettled: boolean;
@@ -466,7 +541,24 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
         component.dispose();
       },
     },
-    onCommitAdmitted: admitted,
+    onCommitAdmitted: (acknowledgement, submission, recoveryFor, kind) => {
+      const active = ticket;
+      if (active === null) throw new Error("paint admission has no active ticket");
+      hooks.beforeAdmission?.(active);
+      try {
+        admitted(acknowledgement, submission, recoveryFor, kind);
+      } catch (cause: unknown) {
+        admissionFailure = {
+          transaction: active.transaction,
+          pending:
+            runtime.pendingCommits.get(acknowledgement.transaction)?.selectionPaint === active,
+          cause,
+        };
+        throw cause;
+      }
+      session.releaseApplication();
+      hooks.afterAdmission?.(active);
+    },
     onCommitAcknowledged: async (acknowledgement, _reason, applied, kind, submission) => {
       trace.push("ack-entered");
       try {
@@ -523,8 +615,10 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
       { cause },
     );
   }
+  const ticketContext = { ...context };
+  if (hooks.omitFrame === true) delete ticketContext.frame;
   ticket = new NativeSelectionPaintTicket(
-    context,
+    ticketContext,
     undefined,
     baseline,
     { app, host: host.host, interaction },
@@ -540,10 +634,12 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
       retirement = runtime.disposeNow().then(
         () => {
           trace.push("native-retired");
+          retirementSettled = true;
           return undefined;
         },
         (error: unknown) => {
           trace.push("native-retired");
+          retirementSettled = true;
           throw error;
         },
       );
@@ -570,13 +666,18 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
           nativeOnly: true as const,
           nativeFrameId: "1",
           reuseArtifacts: true as const,
-          onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
+          onPrepare: () => {
+            host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" });
+            hooks.beforeReservation?.(active);
+          },
           onAbort: () => active.fail(primary),
         },
         prepare: (attempt, lease, signal) => active.prepare(attempt, lease, signal),
         deliver: (transaction) =>
           active.deliver(transaction, () => {
             if (beforeSubmission) throw primary;
+            hooks.beforeSubmission?.(active);
+            session.deferApplicationUntilBound = hooks.application === "delayed";
             armed = true;
             runtime.notifySourceCommit?.("selection-paint");
           }),
@@ -610,6 +711,8 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
     retirementStarted: retirementStarted.promise,
     rejectRetirement: () => retirementHold.reject(cleanup),
     disposalSnapshots,
+    admissionFailure: () => admissionFailure,
+    changeSource: () => source.setState({ version: 1 }),
     state: () => ({
       ackSettled,
       jobSettled,
@@ -617,6 +720,7 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
       published,
       outputCalls,
       sourceVersion: source.getSnapshot().version,
+      retirementSettled,
     }),
     settle: async () => {
       unsubscribe();
@@ -629,13 +733,213 @@ async function paintFailureModel(publication?: "reenter" | "unchanged") {
   };
 }
 
+const INVALID_PAINT_TRANSACTIONS = [
+  "",
+  "0",
+  "00",
+  "01",
+  " 2",
+  "2 ",
+  "+2",
+  "-2",
+  "2.0",
+  "2e0",
+  "1",
+  "18446744073709551616",
+] as const;
+function refuseInvalidPaintTransactions(ticket: NativeSelectionPaintTicket): void {
+  for (const transaction of INVALID_PAINT_TRANSACTIONS) {
+    expect(() => ticket.bind(transaction)).toThrow(
+      /canonical positive uint64|fresh admitted transaction/,
+    );
+    expect(ticket.transaction).toBeNull();
+  }
+}
+function queuedPaint(queue: readonly NativeFacadePendingCommit[]): NativeFacadePendingCommit {
+  const pending = queue[0];
+  if (pending === undefined) throw new Error("paint submission was not queued");
+  return pending;
+}
+function mismatchPaintSubmission(
+  queue: NativeFacadePendingCommit[],
+  kind: "bytes" | "context",
+): void {
+  const pending = queuedPaint(queue);
+  queue[0] =
+    kind === "bytes"
+      ? { ...pending, bytes: new Uint8Array() }
+      : { ...pending, context: { ...pending.context, rootEpoch: "2" } };
+}
+function foreignPaintApplication(
+  session: ZeroOutputPaintSession,
+  queue: readonly NativeFacadePendingCommit[],
+): void {
+  const pending = queuedPaint(queue);
+  session.commitWithContext(pending.bytes, pending.context);
+}
+function applyForeignPaintRoot(session: ZeroOutputPaintSession): void {
+  const before = session.lastAppliedCommit();
+  if (before === null || before.geometry === undefined || before.geometry.witness === undefined)
+    throw new Error("paint baseline has no witnessed geometry");
+  const geometry = before.geometry,
+    witness = before.geometry.witness;
+  session.appliedCommitFactory = (transaction) => ({
+    ...before,
+    transaction,
+    rootEpoch: "2",
+    nativeFrame: modelSelectionFrame(transaction),
+    geometry: { ...geometry, witness: { ...witness, transaction, rootEpoch: "2" } },
+  });
+}
+
 describe("paint failure JS lifecycle model", () => {
+  it("refuses unprepared, unreserved, malformed, stale and duplicate binding without preventing the exact paint", async () => {
+    const model = await paintFailureModel("unchanged", {
+      beforeReservation: (ticket) => expect(() => ticket.bind("2")).toThrow(/cannot bind/),
+      beforeSubmission: refuseInvalidPaintTransactions,
+      afterAdmission: (ticket) => {
+        expect(ticket.transaction).toBe("2");
+        expect(() => ticket.bind("2")).toThrow(/cannot bind/);
+        expect(() => ticket.bind("3")).toThrow(/cannot bind/);
+        expect(ticket.transaction).toBe("2");
+      },
+    });
+    let host: Promise<PromiseSettledResult<unknown>> | null = null;
+    try {
+      expect(() => model.active.bind("2")).toThrow(/cannot bind/);
+      expect(model.active.transaction).toBeNull();
+      expect(model.session.commits).toHaveLength(1);
+      host = model.start(false);
+      fulfilledResult(await model.job);
+      fulfilledResult(await host);
+      expect(model.session.commits).toHaveLength(2);
+      expect(model.runtime.lastNativeCommit?.transaction).toBe("2");
+      expect(model.state()).toMatchObject({ published: 1, outputCalls: 0 });
+      expect(model.runtime.lastError).toBeNull();
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
+  it("retains real admitted T2 when eager foreign T3 fails its application guard", async () => {
+    let beforeAdmission = NO_DISPOSAL_OBSERVER;
+    const model = await paintFailureModel(undefined, { beforeAdmission: () => beforeAdmission() });
+    beforeAdmission = () =>
+      foreignPaintApplication(model.session, model.runtime.pendingCommitQueue);
+    const host = model.start(false);
+    try {
+      const failure = await rejectedBeforePaintOutput(model);
+      expect(
+        includesFailure(failure, "native selection paint lost its exact applied transaction"),
+      ).toBe(true);
+      expect(model.admissionFailure()).toMatchObject({ transaction: "2", pending: true });
+      expect(model.active.transaction).toBe("2");
+      expect(model.session.commits).toHaveLength(3);
+      expect((await host).status).toBe("rejected");
+      expect(model.state()).toMatchObject({ published: 0, outputCalls: 0 });
+      expect(model.host.writes).toEqual([]);
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
+  it("retains admitted T2 when an actual source update invalidates its owner guard", async () => {
+    let beforeAdmission = NO_DISPOSAL_OBSERVER;
+    const model = await paintFailureModel(undefined, { beforeAdmission: () => beforeAdmission() });
+    beforeAdmission = model.changeSource;
+    const host = model.start(false);
+    try {
+      expect(includesFailure(await rejectedBeforePaintOutput(model), model.primary)).toBe(true);
+      expect(model.admissionFailure()).toMatchObject({
+        transaction: "2",
+        pending: true,
+        cause: model.primary,
+      });
+      expect(model.active.transaction).toBe("2");
+      expect((await host).status).toBe("rejected");
+      expect(model.state()).toMatchObject({ sourceVersion: 1, published: 0, outputCalls: 0 });
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
+  it("refuses a missing prepared frame before retaining an unusable ticket transaction", async () => {
+    const model = await paintFailureModel(undefined, { omitFrame: true });
+    const host = model.start(false);
+    try {
+      expect(
+        includesFailure(
+          await rejectedBeforePaintOutput(model),
+          "native paint cannot bind another admitted transaction",
+        ),
+      ).toBe(true);
+      expect(model.admissionFailure()).toMatchObject({ transaction: null, pending: true });
+      expect((await host).status).toBe("rejected");
+      expect(model.state()).toMatchObject({ published: 0, outputCalls: 0 });
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
+  it.each(["bytes", "context"] as const)(
+    "refuses unmatched submitted %s before granting ticket custody",
+    async (mismatch) => {
+      let beforeAdmission = NO_DISPOSAL_OBSERVER;
+      const model = await paintFailureModel(undefined, {
+        beforeAdmission: () => beforeAdmission(),
+      });
+      beforeAdmission = () => mismatchPaintSubmission(model.runtime.pendingCommitQueue, mismatch);
+      const host = model.start(false);
+      try {
+        expect(
+          includesFailure(
+            await rejectedBeforePaintOutput(model),
+            "native admission cannot be linked to its retained commit",
+          ),
+        ).toBe(true);
+        expect(model.admissionFailure()).toMatchObject({ transaction: null, pending: false });
+        expect((await host).status).toBe("rejected");
+        expect(model.state()).toMatchObject({ published: 0, outputCalls: 0 });
+        expect(model.host.writes).toEqual([]);
+      } finally {
+        await model.settle();
+        await host;
+      }
+    },
+  );
+
+  it("refuses foreign applied root geometry at full preflight even when its admitted transaction matches", async () => {
+    const model = await paintFailureModel();
+    applyForeignPaintRoot(model.session);
+    const host = model.start(false);
+    try {
+      expect(
+        includesFailure(
+          await rejectedBeforePaintOutput(model),
+          "native selection paint changed its admitted frame owner or content",
+        ),
+      ).toBe(true);
+      expect(model.active.transaction).toBe("2");
+      expect(model.admissionFailure()).toBeNull();
+      expect((await host).status).toBe("rejected");
+      expect(model.state()).toMatchObject({ published: 0, outputCalls: 0 });
+      expect(model.host.writes).toEqual([]);
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
   it("holds the host lease through failed retirement after a frame subscriber changes source", async () => {
     const model = await paintFailureModel("reenter");
     const host = model.start(false);
     try {
-      await model.retirementStarted;
-      expect((await model.job).status).toBe("fulfilled");
+      await paintDiagnosticStage(model.retirementStarted, host);
+      fulfilledResult(await model.job);
       expect(model.state()).toMatchObject({
         ackSettled: true,
         jobSettled: true,
@@ -648,7 +952,8 @@ describe("paint failure JS lifecycle model", () => {
       );
       expect(model.session.lastAppliedCommit()?.transaction).toBe("2");
       expect(paintLeaseBlocked(model.interaction)).toBe(true);
-      expect(nativeFacadeDisposalStatus(model.owner)).toBe("pending");
+      expect(model.runtime.disposed).toBe(true);
+      expect(model.state().retirementSettled).toBe(false);
       expect(model.session.isDisposed()).toBe(false);
       model.rejectRetirement();
       const rendered = await host;
@@ -673,49 +978,52 @@ describe("paint failure JS lifecycle model", () => {
     }
   });
 
-  it("completes the same frame publication when its subscriber leaves source custody unchanged", async () => {
-    const model = await paintFailureModel("unchanged");
-    const beforeFrame = model.controller.frame;
-    const host = model.start(false);
-    try {
-      expect((await model.job).status).toBe("fulfilled");
-      expect((await host).status).toBe("fulfilled");
-      expect(model.trace).toContain("frame-subscriber");
-      expect(model.trace).not.toContain("native-dispose-entered");
-      expect(model.runtime.lastNativeCommit?.nativeFrame?.frameHash).toBe("2");
-      expect(model.controller.frame).not.toBe(beforeFrame);
-      expect(model.controller.frame).toMatchObject({
-        unicodeProfile: "sytui-unicode-17-narrow-v1",
-        columns: 80,
-        rows: 24,
-        spans: [{ id: "1", row: 0, column: 0, width: 1, text: "a", selectable: true }],
-      });
-      expect(model.controller.frame?.cells?.[0]).toMatchObject({
-        kind: "head",
-        spanId: "1",
-        selectable: true,
-      });
-      expect(model.session.lastAppliedCommit()?.transaction).toBe("2");
-      expect(model.runtime.lastError).toBeNull();
-      expect(model.host.writes).toEqual([]);
-      expect(model.state()).toMatchObject({
-        ackSettled: true,
-        published: 1,
-        outputCalls: 0,
-        sourceVersion: 0,
-      });
-      await model.dispose();
-      expect(nativeFacadeDisposalStatus(model.owner)).toBe("complete");
-      expect(await model.close()).toMatchObject({
-        status: "fulfilled",
-        value: { outcome: "closed", issues: [] },
-      });
-      expect(model.runtime.lastError).toBeNull();
-    } finally {
-      await model.settle();
-      await host;
-    }
-  });
+  it.each(["eager", "delayed"] as const)(
+    "completes %s application when its frame subscriber leaves source custody unchanged",
+    async (application) => {
+      const model = await paintFailureModel("unchanged", { application });
+      const beforeFrame = model.controller.frame;
+      const host = model.start(false);
+      try {
+        fulfilledResult(await model.job);
+        fulfilledResult(await host);
+        expect(model.trace).toContain("frame-subscriber");
+        expect(model.trace).not.toContain("native-dispose-entered");
+        expect(model.runtime.lastNativeCommit?.nativeFrame?.frameHash).toBe("2");
+        expect(model.controller.frame).not.toBe(beforeFrame);
+        expect(model.controller.frame).toMatchObject({
+          unicodeProfile: "sytui-unicode-17-narrow-v1",
+          columns: 80,
+          rows: 24,
+          spans: [{ id: "1", row: 0, column: 0, width: 1, text: "a", selectable: true }],
+        });
+        expect(model.controller.frame?.cells?.[0]).toMatchObject({
+          kind: "head",
+          spanId: "1",
+          selectable: true,
+        });
+        expect(model.session.lastAppliedCommit()?.transaction).toBe("2");
+        expect(model.runtime.lastError).toBeNull();
+        expect(model.host.writes).toEqual([]);
+        expect(model.state()).toMatchObject({
+          ackSettled: true,
+          published: 1,
+          outputCalls: 0,
+          sourceVersion: 0,
+        });
+        await model.dispose();
+        expect(nativeFacadeDisposalStatus(model.owner)).toBe("complete");
+        expect(await model.close()).toMatchObject({
+          status: "fulfilled",
+          value: { outcome: "closed", issues: [] },
+        });
+        expect(model.runtime.lastError).toBeNull();
+      } finally {
+        await model.settle();
+        await host;
+      }
+    },
+  );
 
   it("observes real retirement before settling a producer failure that submitted no paint", async () => {
     const model = await paintFailureModel();
@@ -727,6 +1035,8 @@ describe("paint failure JS lifecycle model", () => {
         { ackSettled: false, jobSettled: false, hostSettled: false },
       ]);
       const [job, rendered] = await Promise.all([model.job, host]);
+      expect(() => model.active.bind("2")).toThrow(/cannot bind/);
+      expect(model.active.transaction).toBeNull();
       expect(job.status).toBe("rejected");
       expect(rendered.status).toBe("rejected");
       expect(includesFailure(rejectionOf(rendered), model.primary)).toBe(true);
@@ -758,7 +1068,7 @@ describe("paint failure JS lifecycle model", () => {
     const model = await paintFailureModel();
     const host = model.start(false);
     try {
-      await model.outputWaiting;
+      await paintDiagnosticStage(model.outputWaiting, model.job);
       expect(model.session.commits).toHaveLength(2);
       expect(model.state()).toMatchObject({
         ackSettled: false,
