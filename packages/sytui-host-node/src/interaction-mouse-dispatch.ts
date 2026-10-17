@@ -13,6 +13,7 @@ import {
   invokeInputSync,
   runInputCallback,
   interactionCallbackSignal,
+  acknowledgeInteractionWorkFailure,
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
@@ -160,6 +161,8 @@ function dispatchHoverFallbackAsync<Receipt>(
   if (queue.failure !== null) {
     const error = queue.failure;
     queue.failure = null;
+    if (options.lifecycle !== undefined)
+      acknowledgeInteractionWorkFailure(interactionCallbackSignal(options.lifecycle), queue);
     retireHoverMotionQueue(options.pointer, queue);
     return failure(error);
   }
@@ -173,12 +176,15 @@ function dispatchHoverFallbackAsync<Receipt>(
     return success(false);
   }
   queue.running = true;
-  const operation = startHoverFallback(options.onMouseAsync, event, options.lifecycle);
+  const operation = startHoverFallback(options.onMouseAsync, event, options.lifecycle, queue);
   if (!operation.ok) {
     queue.running = false;
-    queue.failure = operation.error;
+    const error = queue.failure ?? operation.error;
+    queue.failure = null;
+    if (options.lifecycle !== undefined)
+      acknowledgeInteractionWorkFailure(interactionCallbackSignal(options.lifecycle), queue);
     retireHoverMotionQueue(options.pointer, queue);
-    return failure(operation.error);
+    return failure(error);
   }
   const fallback = operation.value;
   if (fallback.value === HOVER_ABORTED) {
@@ -205,6 +211,7 @@ function startHoverFallback(
   handler: InputAsyncMouseHandler,
   event: InputMouseEvent,
   lifecycle: InputInteractionLifecycle | undefined,
+  queue: HoverMotionQueue,
 ): InteractionResult<HoverFallbackOperation> {
   if (lifecycle !== undefined && interactionCallbackSignal(lifecycle).aborted) {
     return success({ value: HOVER_ABORTED, release: () => undefined });
@@ -213,7 +220,13 @@ function startHoverFallback(
     const result = runInputCallback(
       () => handler(event, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
       lifecycle,
-      "coalesced",
+      {
+        receipt: queue,
+        park: (cause) => {
+          queue.failure ??= handlerError("mouse", cause);
+          queue.pending = null;
+        },
+      },
     );
     return success({ value: result, release: () => undefined });
   } catch (cause: unknown) {
@@ -233,7 +246,12 @@ function settleHoverFallback(
     retireHoverMotionQueue(pointer, queue);
     return;
   }
-  if (!result.ok) queue.failure = result.error;
+  if (!result.ok || queue.failure !== null) {
+    queue.pending = null;
+    queue.running = false;
+    if (queue.failure === null) retireHoverMotionQueue(pointer, queue);
+    return;
+  }
   const pending = queue.pending;
   queue.pending = null;
   if (pending === null) {
@@ -246,11 +264,11 @@ function settleHoverFallback(
     retireHoverMotionQueue(pointer, queue);
     return;
   }
-  const operation = startHoverFallback(pending.handler, pending.event, pending.lifecycle);
+  const operation = startHoverFallback(pending.handler, pending.event, pending.lifecycle, queue);
   if (!operation.ok) {
-    queue.failure = operation.error;
+    queue.failure ??= operation.error;
+    queue.pending = null;
     queue.running = false;
-    retireHoverMotionQueue(pointer, queue);
     return;
   }
   const fallback = operation.value;

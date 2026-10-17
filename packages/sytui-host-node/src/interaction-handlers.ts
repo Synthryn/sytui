@@ -35,7 +35,7 @@ const OPERATION_OWNERS = new AsyncLocalStorage<InteractionOperationOwner>();
 
 interface InteractionActualWork {
   readonly pending: Set<Promise<void>>;
-  readonly failures: Set<unknown>;
+  readonly failures: Map<unknown, unknown>;
   failureReport: Error | null;
 }
 const ACTUAL_WORK = new WeakMap<object, InteractionActualWork>();
@@ -43,7 +43,7 @@ const ACTUAL_WORK = new WeakMap<object, InteractionActualWork>();
 function actualWorkFor(owner: object): InteractionActualWork {
   let work = ACTUAL_WORK.get(owner);
   if (work === undefined) {
-    work = { pending: new Set(), failures: new Set(), failureReport: null };
+    work = { pending: new Set(), failures: new Map(), failureReport: null };
     ACTUAL_WORK.set(owner, work);
   }
   return work;
@@ -59,23 +59,32 @@ export function trackInteractionWork(owner: object, operation: Promise<unknown>)
   void settled.then(() => work.pending.delete(settled));
 }
 
-export function retainInteractionWorkFailure(owner: object, cause: unknown): void {
+export function retainInteractionWorkFailure(
+  owner: object,
+  cause: unknown,
+  receipt: unknown = cause,
+): void {
   const work = actualWorkFor(owner);
-  if (!work.failures.has(cause)) {
-    work.failures.add(cause);
+  if (!work.failures.has(receipt)) {
+    work.failures.set(receipt, cause);
     work.failureReport = null;
   }
+}
+
+export function acknowledgeInteractionWorkFailure(owner: object, receipt: object): void {
+  const work = actualWorkFor(owner);
+  if (work.failures.delete(receipt)) work.failureReport = null;
 }
 
 export async function joinInteractionWork(owner: object): Promise<void> {
   const work = actualWorkFor(owner);
   while (work.pending.size > 0) await Promise.all(work.pending);
   if (work.failures.size > 0) {
-    const [first] = work.failures;
+    const [first] = work.failures.values();
     work.failureReport ??=
       work.failures.size === 1 && first instanceof Error
         ? first
-        : new AggregateError([...work.failures], "asynchronous interaction work failed");
+        : new AggregateError([...work.failures.values()], "asynchronous interaction work failed");
     throw work.failureReport;
   }
 }
@@ -172,36 +181,78 @@ function callbackOwnerClosed(): NativeDispatchAuthorityError {
   );
 }
 
+interface CoalescedCallbackFailure {
+  readonly receipt: object;
+  readonly park: (cause: unknown) => void;
+}
+
+function reportCoalescedFailure(
+  owner: object,
+  coalesced: CoalescedCallbackFailure | undefined,
+  cause: unknown,
+): void {
+  if (coalesced === undefined) return;
+  retainInteractionWorkFailure(owner, cause, coalesced.receipt);
+  coalesced.park(cause);
+}
+
 export function runInputCallback<Value>(
   operation: () => Value | Promise<Value>,
   lifecycle: InputInteractionLifecycle | undefined,
-  failurePolicy: "awaited" | "coalesced" = "awaited",
+  coalesced?: CoalescedCallbackFailure,
 ): Value | Promise<Value> {
-  if (lifecycle === undefined) return operation();
+  if (lifecycle === undefined) {
+    try {
+      const value = operation();
+      if (isAsyncOperation(value))
+        return Promise.resolve(value).catch((cause: unknown) => {
+          coalesced?.park(cause);
+          throw cause;
+        });
+      return value;
+    } catch (cause: unknown) {
+      coalesced?.park(cause);
+      throw cause;
+    }
+  }
   const signal = interactionCallbackSignal(lifecycle);
   let abandoned = false;
   let releaseFailed = false;
   const returned = runOwnedInteractionCallback(signal, () => {
-    const release = lifecycle.beginCallback();
+    let release: () => void;
+    try {
+      release = lifecycle.beginCallback();
+    } catch (cause: unknown) {
+      if (!(cause instanceof NativeDispatchAuthorityError))
+        reportCoalescedFailure(signal, coalesced, cause);
+      throw cause;
+    }
+    let entered = false;
     const finish = (result: { ok: true; value: Value } | { ok: false; cause: unknown }): Value => {
       try {
         release();
       } catch (cleanup: unknown) {
         releaseFailed = true;
         retainInteractionWorkFailure(signal, cleanup);
-        if (!result.ok) retainInteractionWorkFailure(signal, result.cause);
-        throw new AggregateError(
+        if (!result.ok && entered) retainInteractionWorkFailure(signal, result.cause);
+        const cleanupFailure = new AggregateError(
           result.ok ? [cleanup] : [result.cause, cleanup],
           "input callback release failed",
           { cause: cleanup },
         );
+        coalesced?.park(cleanupFailure);
+        throw cleanupFailure;
       }
-      if (!result.ok) throw result.cause;
+      if (!result.ok) {
+        if (entered) reportCoalescedFailure(signal, coalesced, result.cause);
+        throw result.cause;
+      }
       return result.value;
     };
     let result: Value | Promise<Value>;
     try {
       if (signal.aborted) throw callbackOwnerClosed();
+      entered = true;
       result = operation();
       if (isAsyncOperation(result))
         return Promise.resolve(result).then(
@@ -215,8 +266,7 @@ export function runInputCallback<Value>(
   });
   if (!isAsyncOperation(returned)) return returned;
   const actual = Promise.resolve(returned).catch((cause: unknown) => {
-    // An aborted hover queue has no awaiting caller to retain its actual failure.
-    if ((abandoned || (failurePolicy === "coalesced" && signal.aborted)) && !releaseFailed)
+    if (coalesced === undefined && abandoned && !releaseFailed)
       retainInteractionWorkFailure(signal, cause);
     throw cause;
   });

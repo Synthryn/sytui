@@ -416,10 +416,9 @@ export class InputInteractionHost {
       if (!this.#dispatchAbort.signal.aborted) this.#dispatchAbort.abort();
       void this.cancelPendingDispatches();
     };
-    if (inheritedLifecycle !== undefined) {
-      if (inheritedLifecycle.signal.aborted) relayAbort();
-      else inheritedLifecycle.signal.addEventListener("abort", relayAbort, { once: true });
-    }
+    const relayOptions = { once: true, signal: this.#dispatchAbort.signal };
+    if (inheritedLifecycle?.signal.aborted === true) relayAbort();
+    else inheritedLifecycle?.signal.addEventListener("abort", relayAbort, relayOptions);
     this.#pointer = new PointerRouter(options.hitTester, options.dispatcher, {
       isTargetAllowed: (targetId, ownerId) =>
         this.#operations.pointerTargetAllowed(targetId, ownerId),

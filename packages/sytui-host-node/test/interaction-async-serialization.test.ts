@@ -1,3 +1,4 @@
+import { getEventListeners } from "node:events";
 import { attachNativeDispatchGuard } from "../src/interaction-native-dispatch.ts";
 import type { InputInteractionLifecycle } from "../src/interaction-handlers.ts";
 import { describe, expect, it } from "vitest";
@@ -11,6 +12,7 @@ import {
 } from "@sytui/core";
 import {
   InputInteractionHost,
+  getRenderPublicationControl,
   type InputInteractionAsyncTextHandler,
 } from "../src/interaction-host.ts";
 import type {
@@ -348,7 +350,10 @@ describe("SyTUI async interaction serialization", () => {
     const closing = host.close();
     let closed = false;
     void closing.then(() => (closed = true));
-    await expect(pointer).resolves.toMatchObject({ ok: false });
+    await expect(pointer).resolves.toMatchObject({
+      ok: true,
+      value: { route: "pointer", handled: false },
+    });
     expect(closed).toBe(false);
     compositionRelease.resolve(undefined);
     await expect(closing).resolves.toBeUndefined();
@@ -379,6 +384,53 @@ describe("SyTUI async interaction serialization", () => {
 
     await expect(inheritedHost.dispatchAsync(text("update"))).resolves.toMatchObject({ ok: true });
     expect(callbackSignal).toBe(lifecycle.signal);
+  });
+
+  it("releases borrowed abort relays per host without retiring the shared signal", async () => {
+    const controller = new AbortController();
+    const lifecycle: InputInteractionLifecycle = {
+      signal: controller.signal,
+      beginCallback: () => () => undefined,
+    };
+    const callbacks: (AbortSignal | undefined)[] = [];
+    const handler: InputInteractionAsyncTextHandler = (_event, context) => {
+      callbacks.push(context?.signal);
+      return true;
+    };
+    const baseline = getEventListeners(controller.signal, "abort").length;
+    const closed = fixture(handler, lifecycle).host;
+    const quarantined = fixture(handler, lifecycle).host;
+    const live = fixture(handler, lifecycle).host;
+    const event: InputTextEvent = { type: "text", text: "live", routeGeneration: "0" };
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(baseline + 3);
+
+    await closed.close();
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(baseline + 2);
+    expect(controller.signal.aborted).toBe(false);
+    await getRenderPublicationControl(quarantined).quarantine();
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(baseline + 1);
+    expect(controller.signal.aborted).toBe(false);
+    await expect(quarantined.dispatchAsync(event)).resolves.toMatchObject({ ok: false });
+    await expect(live.dispatchAsync(event)).resolves.toMatchObject({
+      ok: true,
+      value: { handled: true },
+    });
+    expect(callbacks).toEqual([controller.signal]);
+
+    controller.abort();
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(baseline);
+    await expect(live.dispatchAsync(event)).resolves.toMatchObject({
+      ok: true,
+      value: { handled: false },
+    });
+    const alreadyAborted = fixture(handler, lifecycle).host;
+    expect(getEventListeners(controller.signal, "abort")).toHaveLength(baseline);
+    await expect(alreadyAborted.dispatchAsync(event)).resolves.toMatchObject({
+      ok: true,
+      value: { handled: false },
+    });
+    expect(callbacks).toEqual([controller.signal]);
+    await Promise.all([quarantined.close(), live.close(), alreadyAborted.close()]);
   });
 
   it("serializes composition and pointer focus across an awaited handler", async () => {

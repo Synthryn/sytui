@@ -1,8 +1,21 @@
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import { InputInteractionHost } from "../src/interaction-host.ts";
-import type { InputInteractionLifecycle } from "../src/interaction-handlers.ts";
+import {
+  InputInteractionHost,
+  getRenderPublicationControl,
+  type InputInteractionHostOptions,
+} from "../src/interaction-host.ts";
+import {
+  type InputInteractionLifecycle,
+  bindInteractionCallbackSignal,
+  joinInteractionWork,
+  runInputCallback,
+  acknowledgeInteractionWorkFailure,
+  getInteractionHandlerCause,
+  handlerError,
+} from "../src/interaction-handlers.ts";
+import type { HoverMotionQueue } from "../src/interaction-mouse-model.ts";
 import type { InputMouseEvent } from "../src/input-parser-types.ts";
 
 function mouse(action: InputMouseEvent["action"], column: number, row: number): InputMouseEvent {
@@ -19,6 +32,7 @@ function mouse(action: InputMouseEvent["action"], column: number, row: number): 
 }
 
 interface HoverHandlers {
+  readonly onTextAsync?: InputInteractionHostOptions["onTextAsync"];
   readonly onMouse?: (event: InputMouseEvent) => boolean | void;
   readonly onMouseAsync?: (
     event: InputMouseEvent,
@@ -105,6 +119,7 @@ function createHost(
     onCommand: (invocation) => {
       onCommand(invocation.commandId);
     },
+    onTextAsync: handlers.onTextAsync,
     onMouse: handlers.onMouse,
     onMouseAsync: handlers.onMouseAsync,
     lifecycle: handlers.lifecycle,
@@ -135,6 +150,59 @@ function reportedFailures(cause: unknown): readonly unknown[] {
   if (!(cause instanceof AggregateError)) return [cause];
   const errors: readonly unknown[] = cause.errors;
   return errors.flatMap(reportedFailures);
+}
+
+function callbackFailure(
+  result: Awaited<ReturnType<InputInteractionHost["dispatchAsync"]>>,
+): unknown {
+  if (result.ok) throw new Error("expected callback failure delivery");
+  return getInteractionHandlerCause(result.error) ?? result.error;
+}
+
+function nextHoverPromise(pending: Promise<void>[]): Promise<void> {
+  const promise = pending.shift();
+  if (promise === undefined) throw new Error("unexpected hover callback admission");
+  return promise;
+}
+
+function discardHoverQueue(host: InputInteractionHost, clearPointer: boolean): void {
+  if (!clearPointer) return;
+  const cancelled = host.cancelPointer();
+  if (!cancelled.ok) throw new Error(cancelled.error.code);
+}
+
+function conditionalReleaseFailure(
+  source: HoverLifecycleFixture,
+  fails: () => boolean,
+  cause: Error,
+): InputInteractionLifecycle {
+  return {
+    signal: source.lifecycle.signal,
+    beginCallback: () => {
+      const release = source.lifecycle.beginCallback();
+      return () => {
+        release();
+        if (fails()) throw cause;
+      };
+    },
+  };
+}
+
+function pendingSynchronousFailure(
+  first: Promise<void>,
+  entered: () => void,
+  cause: Error,
+  calls: number[],
+): NonNullable<HoverHandlers["onMouseAsync"]> {
+  return (event) => {
+    calls.push(event.column);
+    if (event.column === 3) return first;
+    if (event.column === 4) {
+      entered();
+      throw cause;
+    }
+    return false;
+  };
 }
 
 describe("SyTUI pointer hover host bridge", () => {
@@ -378,5 +446,199 @@ describe("SyTUI pointer hover host bridge", () => {
     expect(source.state.active).toBe(0);
     await handled.close();
     await failed.close();
+  });
+  it.each([
+    ["close", false],
+    ["pointer cancellation", true],
+  ] as const)("retains an open-signal hover failure through %s", async (_name, clearPointer) => {
+    const source = hoverLifecycle(),
+      raw = Promise.withResolvers<void>();
+    const cause = new Error("unobserved hover failed"),
+      calls: number[] = [];
+    const host = createHost(() => undefined, {
+      lifecycle: source.lifecycle,
+      onMouseAsync: (event) => {
+        calls.push(event.column);
+        return raw.promise;
+      },
+    });
+    await host.dispatchAsync(mouse("move", 3, 1));
+    await host.dispatchAsync(mouse("move", 4, 1));
+    raw.reject(cause);
+    await expect(joinInteractionWork(getRenderPublicationControl(host).callbackOwner)).rejects.toBe(
+      cause,
+    );
+    expect(source.controller.signal.aborted).toBe(false);
+    expect(calls).toEqual([3]);
+    discardHoverQueue(host, clearPointer);
+    const failures = host.close().then(
+      () => [],
+      (error: unknown) => reportedFailures(error),
+    );
+    await expect(failures).resolves.toContain(cause);
+    expect(source.state.active).toBe(0);
+  });
+
+  it("reports actual failure before a coalesced consumer can observe its delayed response", async () => {
+    const source = hoverLifecycle(),
+      owner = new AbortController();
+    const lifecycle = { ...source.lifecycle };
+    bindInteractionCallbackSignal(lifecycle, owner.signal);
+    const raw = Promise.withResolvers<void>(),
+      observation = Promise.withResolvers<void>();
+    const cause = new Error("raw failure precedes observation");
+    let observed = false;
+    const queue: HoverMotionQueue = {
+      failure: null,
+      pending: null,
+      running: true,
+      aborted: false,
+      currentRelease: undefined,
+      removeAbortListener: undefined,
+    };
+    const response = Promise.resolve(
+      runInputCallback(() => raw.promise, lifecycle, {
+        receipt: queue,
+        park: (error) => {
+          queue.failure ??= handlerError("mouse", error);
+          queue.pending = null;
+        },
+      }),
+    )
+      .then(
+        (value) => observation.promise.then(() => value),
+        (error: unknown) =>
+          observation.promise.then(() => {
+            throw error;
+          }),
+      )
+      .finally(() => (observed = true));
+    const joined = joinInteractionWork(owner.signal);
+    raw.reject(cause);
+    await expect(joined).rejects.toBe(cause);
+    expect([observed, owner.signal.aborted, source.controller.signal.aborted]).toEqual([
+      false,
+      false,
+      false,
+    ]);
+    observation.resolve();
+    await expect(response).rejects.toBe(cause);
+    acknowledgeInteractionWorkFailure(owner.signal, queue);
+    await expect(joinInteractionWork(owner.signal)).resolves.toBeUndefined();
+    expect(source.state.active).toBe(0);
+  });
+
+  it("acknowledges only delivered hover errors and permits a new episode using the same cause", async () => {
+    const source = hoverLifecycle(),
+      first = Promise.withResolvers<void>(),
+      second = Promise.withResolvers<void>();
+    const pending = [first.promise, second.promise],
+      calls: number[] = [];
+    const cause = new Error("reused hover cause");
+    const host = createHost(() => undefined, {
+      lifecycle: source.lifecycle,
+      onMouseAsync: (event) => {
+        calls.push(event.column);
+        return nextHoverPromise(pending);
+      },
+    });
+    const owner = getRenderPublicationControl(host).callbackOwner;
+    await host.dispatchAsync(mouse("move", 3, 1));
+    await host.dispatchAsync(mouse("move", 4, 1));
+    first.reject(cause);
+    await expect(joinInteractionWork(owner)).rejects.toBe(cause);
+    expect(calls).toEqual([3]);
+    expect(callbackFailure(await host.dispatchAsync(mouse("move", 5, 1)))).toBe(cause);
+    await expect(joinInteractionWork(owner)).resolves.toBeUndefined();
+    await host.dispatchAsync(mouse("move", 6, 1));
+    second.reject(cause);
+    await expect(joinInteractionWork(owner)).rejects.toBe(cause);
+    expect(callbackFailure(await host.dispatchAsync(mouse("move", 7, 1)))).toBe(cause);
+    await expect(host.close()).resolves.toBeUndefined();
+    expect(calls).toEqual([3, 6]);
+  });
+
+  it("does not acknowledge a durable cleanup failure when the hover receipt has the same cause", async () => {
+    const source = hoverLifecycle(),
+      raw = Promise.withResolvers<void>();
+    const cause = new Error("shared work and cleanup cause");
+    let releaseFails = false;
+    const host = createHost(() => undefined, {
+      lifecycle: conditionalReleaseFailure(source, () => releaseFails, cause),
+      onMouseAsync: () => raw.promise,
+      onTextAsync: () => true,
+    });
+    const owner = getRenderPublicationControl(host).callbackOwner;
+    await host.dispatchAsync(mouse("move", 3, 1));
+    raw.reject(cause);
+    await expect(joinInteractionWork(owner)).rejects.toBe(cause);
+    releaseFails = true;
+    const cleanup = await host.dispatchAsync({
+      type: "text",
+      text: "cleanup",
+      composition: "start",
+      routeGeneration: "hover",
+    });
+    expect(reportedFailures(callbackFailure(cleanup))).toContain(cause);
+    releaseFails = false;
+    expect(callbackFailure(await host.dispatchAsync(mouse("move", 4, 1)))).toBe(cause);
+    await expect(joinInteractionWork(owner)).rejects.toBe(cause);
+    await expect(
+      host.close().then(
+        () => [],
+        (error: unknown) => reportedFailures(error),
+      ),
+    ).resolves.toContain(cause);
+  });
+
+  it("keeps already delivered hover release cleanup independently reportable", async () => {
+    const source = hoverLifecycle(),
+      raw = Promise.withResolvers<void>();
+    const host = createHost(() => undefined, {
+      lifecycle: failingReleaseLifecycle(source, HOVER_RELEASE_FAILURE),
+      onMouseAsync: () => raw.promise,
+    });
+    const owner = getRenderPublicationControl(host).callbackOwner;
+    await host.dispatchAsync(mouse("move", 3, 1));
+    raw.reject(HOVER_FAILURE);
+    await expect(joinInteractionWork(owner)).rejects.toBeInstanceOf(AggregateError);
+    const observed = reportedFailures(
+      callbackFailure(await host.dispatchAsync(mouse("move", 4, 1))),
+    );
+    expect(observed).toEqual(expect.arrayContaining([HOVER_FAILURE, HOVER_RELEASE_FAILURE]));
+    await expect(
+      host.close().then(
+        () => [],
+        (error: unknown) => reportedFailures(error),
+      ),
+    ).resolves.toEqual(expect.arrayContaining([HOVER_FAILURE, HOVER_RELEASE_FAILURE]));
+  });
+
+  it("delivers a synchronous pending failure instead of retiring its only error receipt", async () => {
+    const source = hoverLifecycle(),
+      first = Promise.withResolvers<void>(),
+      pendingEntered = Promise.withResolvers<void>();
+    const cause = new Error("pending hover failed"),
+      calls: number[] = [];
+    const host = createHost(() => undefined, {
+      lifecycle: source.lifecycle,
+      onMouseAsync: pendingSynchronousFailure(
+        first.promise,
+        () => pendingEntered.resolve(),
+        cause,
+        calls,
+      ),
+    });
+    await host.dispatchAsync(mouse("move", 3, 1));
+    await host.dispatchAsync(mouse("move", 4, 1));
+    first.resolve();
+    await pendingEntered.promise;
+    await expect(joinInteractionWork(getRenderPublicationControl(host).callbackOwner)).rejects.toBe(
+      cause,
+    );
+    expect(callbackFailure(await host.dispatchAsync(mouse("move", 5, 1)))).toBe(cause);
+    await expect(host.dispatchAsync(mouse("move", 6, 1))).resolves.toMatchObject({ ok: true });
+    await expect(host.close()).resolves.toBeUndefined();
+    expect(calls).toEqual([3, 4, 6]);
   });
 });

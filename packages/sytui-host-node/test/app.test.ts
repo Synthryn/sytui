@@ -1190,10 +1190,10 @@ describe("SyTUI terminal app runner", () => {
     await handlerStarted.promise;
     const close = fixtureState.app.close();
 
-    await expect(close).resolves.toMatchObject({ outcome: "closed" });
-    expect(invocations).toHaveLength(1);
-    handlerGate.resolve();
     await expect(step).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+    expect([fixtureState.app.snapshot.state, invocations.length]).toEqual(["closing", 1]);
+    handlerGate.resolve();
+    await expect(close).resolves.toMatchObject({ outcome: "closed" });
     expect(invocations).toHaveLength(1);
   });
 
