@@ -675,13 +675,26 @@ describe("paint failure JS lifecycle model", () => {
 
   it("completes the same frame publication when its subscriber leaves source custody unchanged", async () => {
     const model = await paintFailureModel("unchanged");
+    const beforeFrame = model.controller.frame;
     const host = model.start(false);
     try {
       expect((await model.job).status).toBe("fulfilled");
       expect((await host).status).toBe("fulfilled");
       expect(model.trace).toContain("frame-subscriber");
       expect(model.trace).not.toContain("native-dispose-entered");
-      expect(model.controller.frame?.frameHash).toBe("2");
+      expect(model.runtime.lastNativeCommit?.nativeFrame?.frameHash).toBe("2");
+      expect(model.controller.frame).not.toBe(beforeFrame);
+      expect(model.controller.frame).toMatchObject({
+        unicodeProfile: "sytui-unicode-17-narrow-v1",
+        columns: 80,
+        rows: 24,
+        spans: [{ id: "1", row: 0, column: 0, width: 1, text: "a", selectable: true }],
+      });
+      expect(model.controller.frame?.cells?.[0]).toMatchObject({
+        kind: "head",
+        spanId: "1",
+        selectable: true,
+      });
       expect(model.session.lastAppliedCommit()?.transaction).toBe("2");
       expect(model.runtime.lastError).toBeNull();
       expect(model.host.writes).toEqual([]);
