@@ -440,6 +440,9 @@ function isRendererPublicationBusy(error: {
   readonly received: readonly string[];
 }): boolean {
   return (
+    (error.operation === "interaction.publication" &&
+      error.received.length === 1 &&
+      error.received[0] === "render publication is finalizing") ||
     (error.operation === "interaction.artifacts.replace" &&
       error.received.includes("renderer publication is in progress")) ||
     ((error.operation === "interaction.artifacts.prepare" ||
