@@ -47,3 +47,8 @@ export function resolveViewportElementWithNativeAdmission(
 }
 
 export { retainDefaultTextSelection, copyDefaultTextSelection } from "./text-selection-intent.ts";
+
+export {
+  sameSelectionPresentationFrame,
+  type SelectionPresentationFrame,
+} from "./selection-presentation.ts";

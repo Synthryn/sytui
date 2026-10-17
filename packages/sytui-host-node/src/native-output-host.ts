@@ -9,6 +9,7 @@ import {
   nativeSuppressedWriteReceipt,
   normalizeNativeOutputWatermark,
   type NativeOutputBarrierQueue,
+  type OwnedNativeOutputReservation,
   type NativeOutputWatermarkInput,
 } from "./native-output.ts";
 import type { SessionOutputReceipt, TerminalSession } from "./session.ts";
@@ -52,6 +53,33 @@ export function nativeSuppressedWrite(
   return Promise.resolve(nativeSuppressedWriteReceipt(transaction, session.snapshot));
 }
 
+export function reserveNativePresentation(
+  transaction: TerminalTransaction,
+  rootEpoch: string,
+  session: TerminalSession,
+  correlations: NativeOutputCorrelationRegistry,
+  barriers: NativeOutputBarrierQueue,
+): Readonly<{
+  readonly receipt: NodeHostWriteReceipt;
+  readonly reservation: OwnedNativeOutputReservation;
+}> {
+  if (correlations.peek(transaction.targetFrameId) !== rootEpoch)
+    throw new Error("native presentation correlation is not staged");
+  const reservation = barriers.reserveOwned(transaction.targetFrameId, rootEpoch);
+  try {
+    if (correlations.consume(transaction.targetFrameId) !== rootEpoch)
+      throw new Error("native presentation correlation changed during reservation");
+    return Object.freeze({
+      receipt: nativeSuppressedWriteReceipt(transaction, session.snapshot),
+      reservation,
+    });
+  } catch (cause: unknown) {
+    reservation.cancel(cause);
+    correlations.cancel({ frame: transaction.targetFrameId, rootEpoch });
+    throw cause;
+  }
+}
+
 export async function nativeOutputWrite(
   bytes: Uint8Array,
   watermark: NativeOutputWatermarkInput | undefined,
@@ -59,17 +87,19 @@ export async function nativeOutputWrite(
   sequence: number,
   setSequence: (sequence: number) => void,
   barriers: NativeOutputBarrierQueue,
+  admission?: () => string,
 ): Promise<NodeHostWriteReceipt> {
   const normalizedWatermark =
     watermark === undefined ? undefined : normalizeNativeOutputWatermark(watermark);
   const targetFrameId = `native-${sequence}`;
   let receipt: SessionOutputReceipt;
+  const routeGeneration = admission?.() ?? session.snapshot.routeGeneration;
   try {
     receipt = await session.send({
       transactionId: targetFrameId,
       targetFrameId,
       bytes,
-      routeGeneration: session.snapshot.routeGeneration,
+      routeGeneration,
       completeFrame: true,
     });
   } catch (cause: unknown) {

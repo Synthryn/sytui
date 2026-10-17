@@ -38,6 +38,14 @@ export type NativeOutputWatermarkInput =
       readonly rootEpoch: string;
     }>;
 
+export interface OwnedNativeOutputReservation {
+  readonly completion: Promise<void>;
+  readonly bind: (watermark: NativeOutputWatermarkInput) => void;
+  readonly assert: (watermark: NativeOutputWatermarkInput) => void;
+  readonly complete: (watermark: NativeOutputWatermarkInput) => void;
+  readonly cancel: (cause: unknown) => void;
+}
+
 interface NativeOutputWaiter {
   readonly promise: Promise<void>;
   readonly resolve: () => void;
@@ -61,10 +69,58 @@ export class NativeOutputBarrierQueue {
   #ready = true;
   #rejection: NativeOutputRejection | null = null;
   readonly #barriers: NativeOutputBarrier[] = [];
+  readonly #owned = new Set<OwnedNativeOutputReservation>();
   readonly #completions = new Set<string>();
   readonly #cancelledTransactions = new Map<string, unknown>();
   readonly #acceptedWatermarks = new Set<string>();
   readonly #pendingWatermarks = new Map<string, NativeOutputWatermark>();
+
+  reserveOwned(frame: string, rootEpoch: string): OwnedNativeOutputReservation {
+    assertNonEmptyNativeOutputField(frame, "frame");
+    assertNonEmptyNativeOutputField(rootEpoch, "root epoch");
+    if (this.#rejection !== null) throw this.#rejection.cause;
+    if (this.#owned.size + this.#barriers.length >= MAX_NATIVE_OUTPUT_BARRIERS)
+      throw new Error("native owned output barrier queue is full");
+    const waiter = createNativeOutputWaiter();
+    void waiter.promise.catch(() => undefined);
+    let expected: NativeOutputWatermark | null = null;
+    let active = true;
+    const assert = (input: NativeOutputWatermarkInput): void => {
+      const value = normalizeNativeOutputWatermark(input);
+      if (
+        !active ||
+        expected === null ||
+        nativeOutputWatermarkKey(value) !== nativeOutputWatermarkKey(expected)
+      )
+        throw new Error("native presentation output has no exact live reservation");
+    };
+    const reservation: OwnedNativeOutputReservation = Object.freeze({
+      completion: waiter.promise,
+      bind: (input: NativeOutputWatermarkInput): void => {
+        const value = normalizeNativeOutputWatermark(input);
+        if (!active || expected !== null || value.frame !== frame || value.rootEpoch !== rootEpoch)
+          throw new Error("native presentation reservation cannot bind this transaction");
+        expected = value;
+      },
+      assert,
+      complete: (input: NativeOutputWatermarkInput): void => {
+        if (!active || expected === null) return;
+        const value = normalizeNativeOutputWatermark(input);
+        if (nativeOutputWatermarkKey(value) !== nativeOutputWatermarkKey(expected)) return;
+        active = false;
+        this.#owned.delete(reservation);
+        waiter.resolve();
+      },
+      cancel: (cause: unknown): void => {
+        if (!active) return;
+        active = false;
+        this.#owned.delete(reservation);
+        waiter.reject(cause);
+      },
+    });
+    this.#owned.add(reservation);
+    return reservation;
+  }
 
   /** Register a legacy barrier with an already-known native transaction tuple. */
   register(transactionId: string, targetFrameId?: string, rootEpoch = "*"): void {
@@ -166,6 +222,7 @@ export class NativeOutputBarrierQueue {
   }
 
   complete(watermark: NativeOutputWatermarkInput): void {
+    for (const reservation of this.#owned) reservation.complete(watermark);
     const normalizedWatermark = normalizeNativeOutputWatermark(watermark);
     const watermarkKey = nativeOutputWatermarkKey(normalizedWatermark);
     if (this.#acceptedWatermarks.has(watermarkKey) || this.#pendingWatermarks.has(watermarkKey)) {
@@ -278,6 +335,7 @@ export class NativeOutputBarrierQueue {
 
   rejectAll(cause: unknown): void {
     this.#rejection ??= Object.freeze({ cause });
+    for (const reservation of this.#owned) reservation.cancel(cause);
     this.#pendingWatermarks.clear();
     while (this.#barriers.length > 0) {
       const barrier = this.#barriers.shift();

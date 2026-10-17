@@ -1,3 +1,4 @@
+import { createSelectionInputRelay } from "./selection-paint.ts";
 import {
   createNodeTerminalApp,
   normalizeTerminalResourceProfile,
@@ -232,6 +233,8 @@ export function resolvePublicTerminalPolicy(
   );
 }
 
+const SELECTION_RELAYS = new WeakMap<object, ReturnType<typeof createSelectionInputRelay>>();
+
 export function createSytuiAppInteraction<State>(
   options: Readonly<{
     readonly actions: SytuiAppOptions<State>["actions"];
@@ -257,6 +260,7 @@ export function createSytuiAppInteraction<State>(
   readonly setNativePointerInputAdmission: ReturnType<typeof createPublicInteraction>[3];
   readonly admitHostInputEvents: ReturnType<typeof createPublicInteraction>[4];
 }> {
+  const selectionPaint = createSelectionInputRelay();
   const interactionOptions = createActionInteractionOptions(
     options.existingInteractionOptions,
     options.actions,
@@ -282,10 +286,11 @@ export function createSytuiAppInteraction<State>(
     options.onNativeResize,
     options.invalidate,
     options.textSelection,
-    options.invalidate,
+    selectionPaint.accept,
     undefined,
     options.initiallyAdmitted,
   );
+  SELECTION_RELAYS.set(publicInteraction, selectionPaint);
   return {
     interactionOptions,
     publicInteraction,
@@ -407,6 +412,10 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
       onAcceptedMotionCommit: request.onAcceptedMotionCommit,
     });
+    const selectionPaint = SELECTION_RELAYS.get(request.interaction);
+    if (selectionPaint === undefined)
+      throw new Error("application selection binding is unavailable");
+    selectionPaint.bind(nativeApp.requestSelectionPaint);
     forceNativeFullFrameAfterNextRoot = nativeApp.forceNativeFullFrameAfterNextRoot;
     refreshAfterNativeRead = nativeApp.refreshAfterNativeRead;
     return Object.freeze({ app: nativeApp.app, resize: nativeApp.resize });

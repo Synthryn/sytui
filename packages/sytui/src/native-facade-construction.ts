@@ -66,7 +66,9 @@ export class NativeFacadeRuntime<State> {
   outputContext: ReturnType<typeof nativeOutputContext>;
   readonly inputIngressHost: NativeInputIngressHost | undefined;
   readonly selection: (() => NativeTextSelection | undefined) | undefined;
-  readonly selectionFrame: ((frame: NativeFrameSnapshot | null) => void) | undefined;
+  readonly selectionFrame: NativeFacadeBridgeOptions<State>["selectionFrame"];
+  readonly selectionDragging: NativeFacadeBridgeOptions<State>["selectionDragging"];
+  readonly selectionPaintHost: NativeFacadeBridgeOptions<State>["selectionPaintHost"];
   readonly suppressNativeResize: ((operation: () => Promise<void>) => Promise<void>) | undefined;
   readonly theme: StyleTheme;
   styleEnvironment: StyleEnvironment;
@@ -160,6 +162,8 @@ export class NativeFacadeRuntime<State> {
     this.inputIngressHost = options.inputIngressHost;
     this.selection = options.selection;
     this.selectionFrame = options.selectionFrame;
+    this.selectionDragging = options.selectionDragging;
+    this.selectionPaintHost = options.selectionPaintHost;
     this.suppressNativeResize = options.suppressNativeResize;
     this.theme = options.theme ?? DEFAULT_THEME;
     this.styleEnvironment = { ...options.styleEnvironment };

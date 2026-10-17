@@ -1,3 +1,4 @@
+import { withSelectionPaintEvidence, type NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
   InputInteractionHost,
@@ -466,4 +467,13 @@ function isDiscardableNativePublication(error: {
     (error.operation === "interaction.native.publish" &&
       error.received.includes("bridge is closed"))
   );
+}
+
+export function publishSelectionPaintEvidence(
+  ticket: NativeSelectionPaintTicket,
+  commit: NativeCommitEvidence,
+  published: (commit: NativeCommitEvidence) => void,
+): void {
+  ticket.assertCurrent();
+  withSelectionPaintEvidence(commit, ticket, () => published(commit));
 }

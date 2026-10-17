@@ -1,3 +1,4 @@
+import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
   InputInteractionHost,
@@ -60,6 +61,7 @@ export interface NativeFacadeReconcilerOptions<State> {
 }
 
 export interface NativeFacadeReconciler extends NativeOrchestratorReconciler {
+  readonly requestSelectionPaint: (ticket: NativeSelectionPaintTicket) => void;
   readonly discardNativeOverlayFollowups: (rootEpoch: string | bigint) => void;
   readonly forceNativeFullFrame: () => void;
   readonly queueNativeOverlayFollowup: (pending: NativeFacadePendingCommit) => void;
@@ -84,9 +86,12 @@ export function createNativeFacadeReconciler<State>(
   const overlayFollowups: NativeFacadePendingCommit[] = [];
   let fullFramePending = false;
   let reusableOverlay: NativeOverlayReuse | null = null;
+  let paint: NativeSelectionPaintTicket | undefined;
   return Object.freeze({
-    reconcile: () =>
-      reconcileNativeFacade(
+    reconcile: () => {
+      const ticket = paint;
+      paint = undefined;
+      return reconcileNativeFacade(
         options,
         overlayFollowups,
         () => {
@@ -102,7 +107,20 @@ export function createNativeFacadeReconciler<State>(
         (next) => {
           reusableOverlay = next;
         },
-      ),
+        ticket,
+      );
+    },
+    requestSelectionPaint: (ticket: NativeSelectionPaintTicket) => {
+      ticket.assertCurrent();
+      if (
+        paint !== undefined ||
+        fullFramePending ||
+        overlayFollowups.length !== 0 ||
+        !nativeRootIsCurrent(options)
+      )
+        throw new Error("native selection paint cannot supersede reconciliation work");
+      paint = ticket;
+    },
     dispose: () => {
       overlayFollowups.length = 0;
       fullFramePending = false;
@@ -164,10 +182,11 @@ function reconcileNativeFacade<State>(
   markFullFrame: () => void,
   getReusableOverlay: () => NativeOverlayReuse | null,
   setReusableOverlay: (reuse: NativeOverlayReuse | null) => void,
+  paint?: NativeSelectionPaintTicket,
 ): ReturnType<NativeOrchestratorReconciler["reconcile"]> {
   const followup = takeNativeOverlayFollowup(options, overlayFollowups, markFullFrame);
   if (followup !== undefined) return followup;
-  if (nativeRootIsCurrent(options)) return null;
+  if (skipNativeSelectionReconciliation(options, paint)) return null;
   const preparedRoot = options.preparedRootCommit() ?? options.committedRootCommit();
   const viewport =
     preparedRoot?.viewport ??
@@ -189,6 +208,7 @@ function reconcileNativeFacade<State>(
     setReusableOverlay,
   );
   const result = options.componentReconciler.reconcile(selection.root, new Map());
+  assertSelectionPaintBatch(paint, result);
   const nativeOverlayRequest = nativeOverlayRequestFor(preparedRoot, result.root, viewport);
   const reusedPlan =
     selection.plan === null || nativeOverlayRequest === null ? null : selection.plan;
@@ -218,10 +238,7 @@ function reconcileNativeFacade<State>(
     context,
     selection.fullFrame || hasRemovedNativeNodes(result.batch),
   );
-  const contextWithOverlay =
-    reusedPlan === null
-      ? contextWithBaseline
-      : nativeContextWithOverlay(contextWithBaseline, reusedPlan);
+  const contextWithOverlay = selectionPaintContext(paint, contextWithBaseline, reusedPlan);
   const nativeOverlayFollowup = createNativeOverlayFollowupIfNeeded({
     artifacts,
     componentReconciler: options.componentReconciler,
@@ -234,16 +251,15 @@ function reconcileNativeFacade<State>(
     theme: options.theme,
     viewport,
   });
-  options.pendingCommitQueue.push(
-    nativeFacadePendingCommit(
-      result.encoded,
-      contextWithOverlay,
-      result.motionIntents,
-      artifacts,
-      nativeOverlayFollowup,
-      reusedPlan,
-    ),
+  const pending = nativeFacadePendingCommit(
+    result.encoded,
+    contextWithOverlay,
+    result.motionIntents,
+    artifacts,
+    nativeOverlayFollowup,
+    reusedPlan,
   );
+  options.pendingCommitQueue.push(withSelectionPaintTicket(pending, paint));
   options.setNativeRootEpoch(preparedRoot?.epoch ?? options.rootEpoch());
   options.setNativeViewportEpoch(options.committedViewportEpoch());
   return Object.freeze({
@@ -770,4 +786,38 @@ function createNativeOverlayFollowup(options: {
 
 function containsNativeOverlay(root: UIElement): boolean {
   return root.kind === "overlay" || root.children.some(containsNativeOverlay);
+}
+
+function skipNativeSelectionReconciliation<State>(
+  options: NativeFacadeReconcilerOptions<State>,
+  paint: NativeSelectionPaintTicket | undefined,
+): boolean {
+  if (paint === undefined) return nativeRootIsCurrent(options);
+  paint.assertCurrent();
+  return false;
+}
+function assertSelectionPaintBatch(
+  paint: NativeSelectionPaintTicket | undefined,
+  result: ReturnType<IncrementalComponentReconciler["reconcile"]>,
+): void {
+  if (
+    paint !== undefined &&
+    (result.usedErrorBoundary ||
+      result.motionIntents.length !== 0 ||
+      result.batch.operations.some((operation) => operation.kind !== "commit"))
+  )
+    throw new Error("native selection paint attempted a semantic mutation");
+}
+function selectionPaintContext(
+  paint: NativeSelectionPaintTicket | undefined,
+  context: NativeFacadePendingCommit["context"],
+  plan: NativeOverlayPlan | null,
+): NativeFacadePendingCommit["context"] {
+  return paint?.context ?? (plan === null ? context : nativeContextWithOverlay(context, plan));
+}
+function withSelectionPaintTicket(
+  pending: NativeFacadePendingCommit,
+  paint: NativeSelectionPaintTicket | undefined,
+): NativeFacadePendingCommit {
+  return paint === undefined ? pending : Object.freeze({ ...pending, selectionPaint: paint });
 }

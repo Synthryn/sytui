@@ -3,7 +3,6 @@ import {
   type InputModifier,
   type InputMouseButton,
   type InputParserEvent,
-  type NativeFrameSnapshot,
 } from "@sytui/host-node";
 import type {
   AccessibilitySnapshot,
@@ -54,16 +53,8 @@ import {
   type ComponentTestInputBindingManager,
 } from "./component-renderer-input-attachments.ts";
 import { canonicalInputNodeIdsFor, prepareComponentRender } from "./component-renderer-commit.ts";
-import {
-  NativeComponentRenderer,
-  projectNativeComponentRender,
-} from "./component-renderer-native.ts";
-import {
-  selectionCallbacks,
-  selectionOutput,
-  selectionRequest,
-  updateSelectionFrame,
-} from "./component-renderer-selection.ts";
+import { NativeComponentRenderer } from "./component-renderer-native.ts";
+import { ComponentSelectionPresentation, selectionOutput } from "./component-renderer-selection.ts";
 import {
   checkedActionPolicy,
   checkedViewport,
@@ -87,13 +78,13 @@ export class ComponentTestRenderer<State = unknown> {
   #revision = 0n;
   #viewport: ComponentTestViewport;
   #dirty = false;
+  readonly #selectionPaint = new ComponentSelectionPresentation();
   #scheduled: Promise<void> | null = null;
   #sourceUnsubscribers: (() => void)[] = [];
   #disposed = false;
   #constructing = true;
   readonly #semanticTrace = new ComponentTestSemanticTrace();
   #native: NativeComponentRenderer | null = null;
-  #performanceFrame: NativeFrameSnapshot | null = null;
   readonly #scroll = new MeasuredScrollContext(
     (viewport) => !this.#disposed && this.#viewport === viewport,
   );
@@ -165,7 +156,7 @@ export class ComponentTestRenderer<State = unknown> {
         markDirty: () => this.#markDirty(),
         markDirtyIfDynamic: () => this.#markDirtyIfDynamic(),
         onReceipt: (receipt) => this.#recordReceipt(receipt),
-        ...selectionCallbacks(this.textSelection, () => this.#markDirty()),
+        ...this.#selectionPaint.callbacks(this.textSelection, () => this.#markDirty(true)),
         options: this.#options,
         requireActive: (operation) => this.requireActive(operation),
         routeGeneration: options.routeGeneration ?? DEFAULT_COMPONENT_TEST_ROUTE_GENERATION,
@@ -256,11 +247,12 @@ export class ComponentTestRenderer<State = unknown> {
       );
     }
     try {
-      this.#element = elementFromInput(input, this.#options.props);
+      this.#selectionPaint.clear();
+      const candidate = elementFromInput(input, this.#options.props);
+      return this.#commitRender("render.rerender", candidate);
     } catch (cause: unknown) {
       return this.captureError("render.rerender", "component-test-invalid-input", cause);
     }
-    return this.#commitRender("render.rerender");
   }
 
   async flush(): Promise<ComponentTestResult<ComponentTestOutput>> {
@@ -275,7 +267,7 @@ export class ComponentTestRenderer<State = unknown> {
     while (this.#scheduled !== null) await this.#scheduled;
     const settled = this.requireActive("render.flush");
     if (!settled.ok) return settled;
-    if (this.#dirty) {
+    if (this.#dirty || this.#selectionPaint.pending) {
       const rendered = this.#commitRender("render.flush");
       if (!rendered.ok) return rendered;
     }
@@ -296,7 +288,7 @@ export class ComponentTestRenderer<State = unknown> {
     while (this.#scheduled !== null) await this.#scheduled;
     const settled = this.requireActive("render.idle");
     if (!settled.ok) return settled;
-    if (this.#dirty) {
+    if (this.#dirty || this.#selectionPaint.pending) {
       const rendered = this.#commitRender("render.idle");
       if (!rendered.ok) return rendered;
     }
@@ -306,6 +298,7 @@ export class ComponentTestRenderer<State = unknown> {
   dispose(): ComponentTestResult<null> {
     if (this.#disposed) return success(null);
     this.#disposed = true;
+    this.#selectionPaint.clear();
     this.#status = "disposed";
     this.#dirty = false;
     const causes = this.#disposeSubscriptions();
@@ -388,13 +381,14 @@ export class ComponentTestRenderer<State = unknown> {
     return this.#interaction.dispatchResize(input, rows);
   }
 
-  #markDirty(): void {
+  #markDirty(selectionOnly = false): void {
     if (this.#disposed || this.#status !== "active") return;
-    this.#dirty = true;
+    if (selectionOnly) this.#selectionPaint.pending = true;
+    else this.#dirty = true;
     if (this.#scheduled !== null) return;
     this.#scheduled = Promise.resolve().then(() => {
       this.#scheduled = null;
-      if (this.#disposed || !this.#dirty) return undefined;
+      if (this.#disposed || (!this.#dirty && !this.#selectionPaint.pending)) return undefined;
       const result = this.#commitRender("render.scheduled");
       if (!result.ok) this.#captureFailure(result.error);
       return undefined;
@@ -402,13 +396,26 @@ export class ComponentTestRenderer<State = unknown> {
   }
 
   #markDirtyIfDynamic(): void {
+    if (this.#selectionPaint.preservesFocus(this.#interaction.host, this.#output)) return;
     if (this.#source !== null || this.#inputBindings.length > 0) this.#markDirty();
   }
-  #commitRender(operation: string): ComponentTestResult<ComponentTestOutput> {
+  #commitRender(operation: string, root = this.#element): ComponentTestResult<ComponentTestOutput> {
     const active = this.requireActive(operation);
     if (!active.ok) return active;
     try {
-      const sourceElement = this.#scroll.render(this.#source, this.#element, this.#viewport);
+      if (this.#selectionPaint.pending && !this.#dirty && root === this.#element) {
+        this.#output = this.#selectionPaint.paint(
+          this.#native,
+          this.textSelection,
+          this.#viewport,
+          this.#interaction.host,
+          this.#semanticTrace.snapshot(),
+          this.#scroll,
+        );
+        return success(this.#output);
+      }
+      this.#selectionPaint.clear();
+      const sourceElement = this.#scroll.render(this.#source, root, this.#viewport);
       const requestedFocusedNodeId =
         this.#revision === 0n
           ? this.#options.focusedNodeId
@@ -451,31 +458,13 @@ export class ComponentTestRenderer<State = unknown> {
       const native = this.#native;
       if (native === null) throw new Error("native component renderer is not initialized");
       const artifacts = mergeComponentTestKeymap(prepared.value.artifacts, this.#keymap);
-      const nativeCommit = native.commit({
+      const { nativeCommit, projected } = this.#selectionPaint.commit(
+        native,
+        prepared.value,
         artifacts,
-        element: prepared.value.semantic.element,
-        nativeRoot: prepared.value.semantic.nativeRoot,
-        scene: prepared.value.semantic.scene,
-        syntheticNodeIds: prepared.value.semantic.syntheticNodeIds,
-        targetIdentities: prepared.value.semantic.targetIdentities,
-        unicodeProfile: prepared.value.semantic.unicodeProfile,
-        themeProfileHash: prepared.value.semantic.themeProfileHash,
-        theme: prepared.value.semantic.theme,
-        styleEnvironment: prepared.value.semantic.styleEnvironment,
-        viewport: this.#viewport,
-        collectPerformance: this.#options.performanceObserver !== undefined,
-        ...selectionRequest(this.textSelection),
-      });
-      updateSelectionFrame(this.textSelection, nativeCommit, prepared.value.semantic);
-      this.#performanceFrame = performanceInternal.recordPerformanceCommit(
+        this.#viewport,
         this.#options.performanceObserver,
-        nativeCommit,
-        this.#performanceFrame,
-      );
-      const projected = projectNativeComponentRender(
-        prepared.value.semantic,
-        artifacts,
-        nativeCommit,
+        this.textSelection,
       );
       const published = this.#interaction.host.replaceArtifacts(projected.artifacts);
       if (!published.ok) {
@@ -487,6 +476,8 @@ export class ComponentTestRenderer<State = unknown> {
           return this.captureInteractionError(operation, focused.error.code, focused.error);
         }
       }
+      this.#selectionPaint.accept(this.#interaction.host.artifacts);
+      this.#element = root;
       this.#revision += 1n;
       this.#dirty = false;
       this.#output = outputFor(

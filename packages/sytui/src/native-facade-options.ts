@@ -1,5 +1,7 @@
+import type { NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionHost,
+  NodeTerminalHost,
   NativeAppliedCommit,
   NativeOutputWatermark,
   NativeSessionHandle,
@@ -48,7 +50,16 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly inputIngressHost?: NativeInputIngressHost;
   /** Optional renderer-wide text selection supplied by the owning host. */
   readonly selection?: () => NativeTextSelection | undefined;
-  readonly selectionFrame?: (frame: NativeFrameSnapshot | null) => void;
+  readonly selectionFrame?: (
+    frame: NativeFrameSnapshot | null,
+    paint?: NativeSelectionPaintTicket,
+  ) => void;
+  readonly selectionDragging?: () => boolean;
+  readonly selectionPaintHost?: Readonly<{
+    readonly app: object;
+    readonly host: NodeTerminalHost;
+    readonly interaction: InputInteractionHost;
+  }>;
   readonly suppressNativeResize?: (operation: () => Promise<void>) => Promise<void>;
   /** Maps complete terminal dimensions to the selected renderer region. */
   readonly renderDimensions?: () => { readonly columns: number; readonly rows: number };

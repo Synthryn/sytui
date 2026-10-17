@@ -1,4 +1,10 @@
-import type { NativeOutputProfile, NativeSessionHandle } from "@sytui/host-node";
+import type { SelectionInputDecision } from "./selection-paint.ts";
+import type {
+  NativeOutputProfile,
+  NativeSessionHandle,
+  NativeOutputWatermark,
+  NodeHostWriteReceipt,
+} from "@sytui/host-node";
 import type { StyleEnvironment } from "@sytui/core";
 import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
 import { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
@@ -74,6 +80,21 @@ export class NativeFacadeBridge<State> {
 
   async whenIdle(): Promise<void> {
     return this.#operations.whenIdle();
+  }
+
+  requestSelectionPaint(decision: SelectionInputDecision): void {
+    this.#operations.selectionPaint.request(decision);
+  }
+
+  writeSelectionPaint(
+    bytes: Uint8Array,
+    watermark: NativeOutputWatermark | undefined,
+  ): Promise<NodeHostWriteReceipt> | null {
+    return this.#operations.selectionPaint.output(bytes, watermark);
+  }
+
+  completeSelectionPaint(watermark: NativeOutputWatermark): boolean {
+    return this.#operations.selectionPaint.outputComplete(watermark);
   }
 
   forceNativeFullFrameAfterNextRoot(): void {

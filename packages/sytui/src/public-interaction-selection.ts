@@ -1,3 +1,4 @@
+import type { SelectionInputDecision } from "./selection-paint.ts";
 import type { InputInteractionHostOptions, InputMouseEvent } from "@sytui/host-node";
 import type { TextSelectionController } from "@sytui/controllers";
 
@@ -12,13 +13,14 @@ export function createPublicSelectionPointerBridge(
   controller: TextSelectionController,
   onMouse: InputInteractionHostOptions["onMouse"],
   onMouseAsync: InputInteractionHostOptions["onMouseAsync"],
-  onSelectionChange: () => void,
+  onSelectionChange: (decision: SelectionInputDecision) => void,
 ): PublicSelectionPointerBridge {
   const decisions = new WeakSet<object>();
   const dispatchSelection = (event: InputMouseEvent): boolean => {
     const selected = controller.dispatchPointer(event);
     decisions.add(event);
-    if (selected.changed) onSelectionChange();
+    if (selected.handled)
+      onSelectionChange({ event, handled: selected.handled, changed: selected.changed });
     return selected.handled;
   };
   const dispatchMouse = (event: InputMouseEvent): boolean => {

@@ -1,4 +1,8 @@
-import type { NativeCommitSubmission, NativeOrchestratorOptions } from "@sytui/host-node";
+import type {
+  NativeCommitSubmission,
+  NativeOrchestratorOptions,
+  NativeCommitContext,
+} from "@sytui/host-node";
 
 import type { NativeFacadePendingCommit } from "./native-facade-commit.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
@@ -16,7 +20,11 @@ export function createNativeFacadeCommitAdmissionHandler(
 ): NonNullable<NativeOrchestratorOptions["onCommitAdmitted"]> {
   return (acknowledgement, submission, recoveryFor, kind): void => {
     // Motion frames can carry semantic context but are not facade root commits.
-    if (kind === "motion") return;
+    if (kind === "motion") {
+      if (state.pendingCommitQueue.some((pending) => pending.selectionPaint !== undefined))
+        throw new Error("native selection paint cannot bind a motion transaction");
+      return;
+    }
     if (isNativeUint8Array(submission)) return;
     const registered = registerNativeFacadeCommit(
       acknowledgement.transaction,
@@ -45,6 +53,8 @@ export function registerNativeFacadeCommit(
 ): boolean {
   if (isNativeUint8Array(submission)) return false;
   if (recoveryFor !== undefined) {
+    if (pendingCommits.get(recoveryFor)?.selectionPaint !== undefined)
+      throw new Error("native selection paint cannot bind recovery");
     if (abortedRecoveryTransactions?.delete(recoveryFor) === true) return false;
     const pending = pendingCommits.get(recoveryFor);
     if (pending === undefined) {
@@ -59,6 +69,11 @@ export function registerNativeFacadeCommit(
     pendingCommits.set(transaction, replacement);
     return true;
   }
+  if (
+    pendingCommitQueue.some((pending) => pending.selectionPaint !== undefined) &&
+    (submission === undefined || submission.context === undefined)
+  )
+    throw new Error("native selection paint requires an exact submitted context");
   const pendingIndex = pendingCommitIndex(pendingCommitQueue, submission);
   if (pendingIndex === -1) {
     if (isAbortedRootSubmission(submission, abortedRootEpochs)) return false;
@@ -71,6 +86,7 @@ export function registerNativeFacadeCommit(
   const replacement = replacePendingSubmission(pending, submission);
   pendingCommitQueue.splice(pendingIndex, 1);
   pendingCommits.set(transaction, replacement);
+  replacement.selectionPaint?.bind(transaction);
   return true;
 }
 
@@ -174,4 +190,38 @@ function replacePendingSubmission(
     bytes: new Uint8Array(submission.bytes),
     ...(submission.context === undefined ? {} : { context: submission.context }),
   });
+}
+
+export function sameNativeFacadePublicationContext(
+  first: NativeCommitContext,
+  second: NativeCommitContext,
+): boolean {
+  return (
+    first.sessionGeneration === second.sessionGeneration &&
+    first.sceneRevision === second.sceneRevision &&
+    first.rootEpoch === second.rootEpoch &&
+    first.frame === second.frame &&
+    first.columns === second.columns &&
+    first.rows === second.rows &&
+    sameNativeTargetBindings(first.targetBindings, second.targetBindings)
+  );
+}
+
+function sameNativeTargetBindings(
+  first: NativeCommitContext["targetBindings"],
+  second: NativeCommitContext["targetBindings"],
+): boolean {
+  if (first === undefined || second === undefined) return first === second;
+  return (
+    first.length === second.length &&
+    first.every((binding, index) => {
+      const candidate = second[index];
+      return (
+        candidate !== undefined &&
+        binding.publicNode === candidate.publicNode &&
+        binding.nativeNode === candidate.nativeNode &&
+        binding.generation === candidate.generation
+      );
+    })
+  );
 }

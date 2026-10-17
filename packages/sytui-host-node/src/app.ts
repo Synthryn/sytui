@@ -1,3 +1,10 @@
+import {
+  registerTerminalPresentationRender,
+  shouldRenderTerminalInput,
+  waitForTerminalPresentations,
+  writeTerminalNativeOnly,
+  type TerminalPresentation,
+} from "./render-publication-private.ts";
 import { describeCause } from "./app-support.ts";
 import {
   createDeferredInputRender,
@@ -176,6 +183,12 @@ export class TerminalApp {
     this.#interaction = options.interaction;
     getRenderPublicationControl(this.#interaction);
     registerTerminalAppRenderWait(this, () => this.waitForScheduledRender());
+    registerTerminalPresentationRender(this, async (presentation) => {
+      await getRenderPublicationControl(this.#interaction).joinDispatches();
+      return this.enqueueRender(() =>
+        this.renderFrame("refresh", [], this.#lifecycleGeneration, presentation),
+      );
+    });
     this.#render = options.render;
     this.#resourceProfile = normalizeTerminalResourceProfile(options.resourceProfile);
     this.#beforeInitialRender = options.beforeInitialRender;
@@ -228,6 +241,7 @@ export class TerminalApp {
 
   private async waitForScheduledRender(): Promise<void> {
     const deferred = this.#deferredInputRender;
+    await waitForTerminalPresentations(this);
     await Promise.all([this.#requestRenderOperation, this.#renderTail, deferred?.promise]);
     if (this.#renderFailure !== null) throw this.#renderFailure.cause;
   }
@@ -430,6 +444,7 @@ export class TerminalApp {
       }),
       this.#stepTail,
       this.#renderTail,
+      waitForTerminalPresentations(this),
     ]).then((results) => {
       const [hostResult, beforeResult] = results;
       const failures = [
@@ -566,7 +581,7 @@ export class TerminalApp {
       this.#nativeFrameId = null;
     }
     const deferredInputRender = this.#deferredInputRender;
-    const shouldRender = routed.some((result) => result.handled) || deferredInputRender !== null;
+    const shouldRender = shouldRenderTerminalInput(this, routed, deferredInputRender !== null);
     let output: NodeHostWriteReceipt | null = null;
     if (shouldRender) {
       try {
@@ -663,6 +678,7 @@ export class TerminalApp {
     reason: TerminalAppRenderReason,
     events: readonly InputInteractionReceipt[],
     lifecycleGeneration = this.#lifecycleGeneration,
+    presentation?: TerminalPresentation,
   ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
     const context = (): TerminalAppRenderContext => ({
@@ -706,7 +722,8 @@ export class TerminalApp {
           this.#framesWritten += 1;
         },
         reason,
-        render: this.#render,
+        render: presentation === undefined ? this.#render : () => presentation.output,
+        ...(presentation === undefined ? {} : { presentation }),
         renderCancellation: (cause, renderReason, generation) =>
           this.renderCancellation(cause, renderReason, generation),
         recordCleanupFailure: (cause) => {
@@ -715,7 +732,8 @@ export class TerminalApp {
         resourceProfile: this.#resourceProfile,
         sessionGeneration: this.#sessionGeneration,
         signal: this.#lifecycleAbort.signal,
-        writeNativeOnly: (transaction) => this.writeNativeOnly(transaction),
+        writeNativeOnly: (transaction) =>
+          writeTerminalNativeOnly(this.#host, transaction, execution.createError),
         writeFrame: (transaction) => this.writeFrame(transaction),
       };
       return await executeTerminalRender(execution);
@@ -751,20 +769,6 @@ export class TerminalApp {
         "a terminal host that accepts the encoded transaction",
         describeCause(cause),
         "repair the terminal host transaction boundary before writing again",
-      );
-    }
-  }
-
-  private async writeNativeOnly(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
-    try {
-      return await this.#host.writeNativeOnly(transaction);
-    } catch (cause: unknown) {
-      if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
-      throw new TerminalAppError(
-        "SYTUI_APP_WRITE_FAILURE",
-        "a terminal host that accepts the native output transaction",
-        describeCause(cause),
-        "repair the native terminal output boundary before writing again",
       );
     }
   }

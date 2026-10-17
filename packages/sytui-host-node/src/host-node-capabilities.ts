@@ -19,7 +19,12 @@ import {
   type NativeOutputWatermarkInput,
 } from "./native-output.ts";
 import type { NodeTerminalHostRuntime } from "./host-node-construction.ts";
-import { nativeOutputWrite, nativeSuppressedWrite } from "./native-output-host.ts";
+import {
+  nativeOutputWrite,
+  nativeSuppressedWrite,
+  reserveNativePresentation,
+} from "./native-output-host.ts";
+import type { TerminalPresentationWriter } from "./render-publication-private.ts";
 import type { CapabilityLedgerSnapshot } from "./capability.ts";
 import type { PlatformAdapterAccepted } from "./platform-adapter.ts";
 import type { ProbeBrokerSnapshot } from "./probe.ts";
@@ -32,6 +37,85 @@ export class NodeTerminalHostCapabilities {
 
   constructor(runtime: NodeTerminalHostRuntime) {
     this.#runtime = runtime;
+  }
+
+  presentationWriter(): TerminalPresentationWriter {
+    const runtime = this.#runtime;
+    const enqueue = <T>(run: () => T | Promise<T>): Promise<T> => {
+      const operation = runtime.writeTail.then(run);
+      runtime.writeTail = operation.then(
+        () => undefined,
+        () => undefined,
+      );
+      return operation;
+    };
+    const assert = (guard: () => string): string => {
+      assertActiveHost(runtime.state);
+      if (
+        !runtime.nativeOutputAuthoritative ||
+        !runtime.nativeOutputAuthorityRequested ||
+        !this.nativeOutputAuthorityAttached
+      )
+        throw new Error("native presentation requires already-started host output authority");
+      const route = guard();
+      if (route !== runtime.session.snapshot.routeGeneration)
+        throw new Error("native presentation route changed before output admission");
+      return route;
+    };
+    const writer: TerminalPresentationWriter = {
+      cancelCorrelation: (frame, rootEpoch) => {
+        runtime.nativeOutputCorrelations.cancel({ frame, rootEpoch });
+      },
+      reserve: (transaction, rootEpoch, guard) =>
+        enqueue(() => {
+          assert(guard);
+          assertValidTerminalTransaction(transaction, this.transactionContext(runtime), true);
+          return reserveNativePresentation(
+            transaction,
+            rootEpoch,
+            runtime.session,
+            runtime.nativeOutputCorrelations,
+            runtime.nativeOutputBarriers,
+          );
+        }),
+      write: (bytes, watermark, reservation, guard) => {
+        const ownedBytes = new Uint8Array(bytes);
+        return enqueue(async () => {
+          const admission = (): string => {
+            reservation.assert(watermark);
+            return assert(guard);
+          };
+          try {
+            return await nativeOutputWrite(
+              ownedBytes,
+              watermark,
+              runtime.session,
+              ++runtime.nativeOutputSequence,
+              (sequence) => {
+                runtime.nativeOutputSequence = sequence;
+              },
+              runtime.nativeOutputBarriers,
+              admission,
+            );
+          } catch (cause: unknown) {
+            reservation.cancel(cause);
+            throw cause;
+          }
+        });
+      },
+      settle: (watermark, reservation, guard) =>
+        enqueue(() => {
+          try {
+            reservation.assert(watermark);
+            assert(guard);
+            reservation.complete(watermark);
+          } catch (cause: unknown) {
+            reservation.cancel(cause);
+            throw cause;
+          }
+        }),
+    };
+    return Object.freeze(writer);
   }
 
   attachNativeInputIngress(ingress: NodeTerminalNativeInputIngress): () => void {

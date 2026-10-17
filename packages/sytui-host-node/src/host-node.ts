@@ -1,3 +1,4 @@
+import { registerTerminalPresentationWriter } from "./render-publication-private.ts";
 import type { TerminalTransaction } from "@sytui/spec";
 
 import { NodeTerminalHostCapabilities } from "./host-node-capabilities.ts";
@@ -53,6 +54,7 @@ export class NodeTerminalHost {
     this.#runtime = new NodeTerminalHostRuntime(options);
     this.#capabilities = new NodeTerminalHostCapabilities(this.#runtime);
     this.#lifecycle = new NodeTerminalHostLifecycle(this.#runtime);
+    registerTerminalPresentationWriter(this, this.#capabilities.presentationWriter());
   }
 
   get snapshot(): NodeTerminalHostSnapshot {

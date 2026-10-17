@@ -1,6 +1,8 @@
+import type { SelectionInputDecision } from "./selection-paint.ts";
 import {
   createFacadeInteractionHost,
   type InputInteractionHost,
+  type InputKeyEvent,
   type InputInteractionHostOptions,
   type InputInteractionReceipt,
   type InputParserEvent,
@@ -41,7 +43,7 @@ export function createPublicInteraction(
   onNativeResize: (columns: number, rows: number) => void,
   onLifecycleInvalidate: () => void,
   textSelection?: TextSelectionController,
-  onSelectionChange: () => void = () => undefined,
+  onSelectionChange: (decision: SelectionInputDecision) => void = () => undefined,
   customInteractionOptions: CustomInteractionHandlers | undefined = existingInteractionOptions,
   initiallyAdmitted = true,
 ): readonly [
@@ -83,9 +85,7 @@ export function createPublicInteraction(
                     const customHandled = onKey?.(event);
                     if (customHandled === true) return true;
                     if (!textSelection.active && !textSelection.focused) return false;
-                    const selected = textSelection.dispatchKeyboard(event);
-                    if (selected.changed) onSelectionChange();
-                    return selected.handled;
+                    return dispatchSelectionKeyboard(textSelection, event, onSelectionChange);
                   },
                 }),
             onKeyAsync: async (event) => {
@@ -94,7 +94,8 @@ export function createPublicInteraction(
               if (customHandled === true) return true;
               if (!textSelection.active && !textSelection.focused) return false;
               const selected = textSelection.dispatchKeyboard(event);
-              if (selected.changed) onSelectionChange();
+              if (selected.handled)
+                onSelectionChange({ event, handled: selected.handled, changed: selected.changed });
               return selected.handled;
             },
             ...(asyncOnlyCustomMouse
@@ -248,4 +249,14 @@ function ignoredPointerResult(
     viewport: snapshot.viewport,
   });
   return Object.freeze({ ok: true, value });
+}
+
+function dispatchSelectionKeyboard(
+  controller: TextSelectionController,
+  event: InputKeyEvent,
+  decision: (decision: SelectionInputDecision) => void,
+): boolean {
+  const selected = controller.dispatchKeyboard(event);
+  if (selected.handled) decision({ event, handled: selected.handled, changed: selected.changed });
+  return selected.handled;
 }

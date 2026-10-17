@@ -1,9 +1,9 @@
+import { SelectionPaintCoordinator } from "./selection-paint.ts";
 import {
   getPreparingRenderPublication,
   subscribeAcceptedRenderPublication,
   type RenderPublicationAttempt,
 } from "@sytui/host-node/_private/render-publication";
-import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
 import type {
   NativeInteractionRouteBridge,
   NativeOrchestrator,
@@ -70,6 +70,7 @@ export class NativeFacadeOperations<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
   readonly #capabilities: NativeFacadeCapabilities<State>;
   readonly #owner: object;
+  readonly selectionPaint: SelectionPaintCoordinator<State>;
   #removeAppliedPublication: (() => void) | null = null;
   #removeAcceptedPublication: (() => void) | null = null;
   #publicationJoin: RootPublicationJoin | null = null;
@@ -86,6 +87,11 @@ export class NativeFacadeOperations<State> {
     this.#runtime = runtime;
     this.#capabilities = capabilities;
     this.#owner = owner;
+    this.selectionPaint = new SelectionPaintCoordinator(
+      runtime,
+      () => this.#acceptedPublicationContext,
+      () => this.#capabilities.hasSessionLease(),
+    );
     try {
       this.#removeAppliedPublication = registerNativeFacadeAppliedPublicationObserver(
         runtime.pendingCommits,
@@ -148,18 +154,8 @@ export class NativeFacadeOperations<State> {
     assertNativeFacadeRuntimeHealthy(runtime);
   }
 
-  async whenIdle(): Promise<void> {
-    const runtime = this.#runtime;
-    if (runtime.nativeInputCallbacks.isCurrentRoute()) throw new NativeInputIdleError();
-    assertNativeFacadeRuntimeHealthy(runtime);
-    await runtime.rootCommitTail;
-    const orchestrator = runtime.orchestrator;
-    if (orchestrator !== null) {
-      await this.waitForNativeInputRoutes(orchestrator);
-      await runtime.rootCommitTail;
-      await runtime.output.queueAndSettle();
-    }
-    assertNativeFacadeRuntimeHealthy(runtime);
+  whenIdle(): Promise<void> {
+    return this.selectionPaint.whenIdle(this.waitForNativeInputRoutes.bind(this));
   }
 
   forceNativeFullFrameAfterNextRoot(): void {
@@ -202,6 +198,7 @@ export class NativeFacadeOperations<State> {
       runtime.disposeOperation = runtime.disposeResourcesOperation;
       return runtime.disposeOperation;
     }
+    this.selectionPaint.retire();
     setNativeFacadeDisposalStatus(this.#owner, "pending");
     runtime.started = false;
     runtime.disposeRequested = true;
@@ -707,6 +704,7 @@ export class NativeFacadeOperations<State> {
 
   private receiveAcceptedPublication(attempt: RenderPublicationAttempt): void {
     if (!ownerActive(this.#runtime)) return;
+    if (this.selectionPaint.accepts(attempt)) return;
     this.promotePublication(acceptRootPublication(this.#publicationJoin, attempt));
   }
 
@@ -735,6 +733,7 @@ export class NativeFacadeOperations<State> {
     if (accepted === null || join.committed === null) return;
     this.#acceptedPublicationContext = accepted;
     applyQueuedNativeFacadeRootCommit(join.committed, this.rootQueueOptions());
+    this.selectionPaint.acceptedRoot();
   }
 
   private failAppliedPublication(fact: NativeFacadeAppliedPublication, error: unknown): void {

@@ -1,3 +1,8 @@
+import {
+  markTerminalPresentationAttempt,
+  retireTerminalPresentationLease,
+  type TerminalPresentation,
+} from "./render-publication-private.ts";
 import type { InteractionError } from "@sytui/core";
 import type { TerminalAppErrorCode } from "./app.ts";
 import {
@@ -159,6 +164,7 @@ export function renderOperation(reason: TerminalAppRenderReason): "requestRender
 }
 
 export interface TerminalRenderExecutionOptions {
+  readonly presentation?: TerminalPresentation;
   readonly callbackOwner: object;
   readonly assertLifecycle: () => void;
   readonly cancellation: () => Error;
@@ -254,6 +260,7 @@ async function releaseTerminalRenderLease(
   const control = getRenderPublicationControl(options.interaction);
   const failures: unknown[] = [];
   try {
+    retireTerminalPresentationLease(lease);
     const released = options.interaction.releasePublicationLease(lease);
     if (!released.ok) throw artifactFailure(options, released.error);
   } catch (cause: unknown) {
@@ -304,6 +311,15 @@ async function executeLeasedTerminalRender(
       }
       const transaction = createRenderTransaction(options, candidate.renderOutput, frame);
       const attempt = createRenderPublicationAttempt(options, candidate, preparation, transaction);
+      if (options.presentation !== undefined) {
+        markTerminalPresentationAttempt(
+          attempt,
+          options.interaction,
+          options.lease,
+          options.signal,
+        );
+        options.presentation.prepare(attempt, options.lease, options.signal);
+      }
       return await publishTerminalRender(
         options,
         candidate,
@@ -609,9 +625,11 @@ async function publishTerminalRender(
     if (!current.ok) throw artifactFailure(options, current.error);
   }
   candidate.deliveryStarted = true;
-  const output = await (frame === null
-    ? options.writeNativeOnly(transaction)
-    : options.writeFrame(transaction));
+  const output = await (options.presentation === undefined
+    ? frame === null
+      ? options.writeNativeOnly(transaction)
+      : options.writeFrame(transaction)
+    : options.presentation.deliver(transaction));
   control.setFinalizing(true);
   options.assertLifecycle();
   if (output.session.outcome !== "completed") {

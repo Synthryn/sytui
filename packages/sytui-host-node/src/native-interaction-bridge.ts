@@ -1,5 +1,14 @@
+import {
+  routeError,
+  targetError,
+  failure,
+  success,
+  registerNativePresentationBridge,
+  createNativePresentationPreparer,
+  hasNativeModalGeometry,
+} from "./render-publication-private.ts";
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
-import type { InteractionError, InteractionResult } from "@sytui/core";
+import type { InteractionResult } from "@sytui/core";
 import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
 import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
@@ -49,32 +58,6 @@ export interface NativeInteractionRouteBridgeOptions {
   readonly teardownTimeoutMs?: number;
 }
 
-function routeError(
-  code: InteractionError["code"],
-  operation: string,
-  expected: string,
-  received: string,
-  remedy: string,
-): InteractionError {
-  return Object.freeze({
-    code,
-    operation,
-    expected: Object.freeze([expected]),
-    received: Object.freeze([received]),
-    remedy,
-    severity: "error" as const,
-    redacted: true as const,
-  });
-}
-
-function failure<Value>(error: InteractionError): InteractionResult<Value> {
-  return Object.freeze({ ok: false as const, error });
-}
-
-function success<Value>(value: Value): InteractionResult<Value> {
-  return Object.freeze({ ok: true as const, value });
-}
-
 function validateTeardownTimeout(value: number | undefined): number {
   const timeout = value ?? DEFAULT_NATIVE_ROUTE_JOIN_TIMEOUT_MS;
   if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS) {
@@ -101,22 +84,6 @@ function joinOperations(operations: readonly Promise<unknown>[], message: string
     if (failures.length === 1) throw failures[0];
     throw new AggregateError(failures, message);
   });
-}
-
-function targetError(
-  operation: string,
-  expected: string,
-  received: string,
-): InteractionResult<never> {
-  return failure(
-    routeError(
-      "interaction-target-invalid",
-      operation,
-      expected,
-      received,
-      "publish current native target evidence before routing the event",
-    ),
-  );
 }
 
 function staleError(
@@ -300,6 +267,39 @@ export class NativeInteractionRouteBridge {
       throw new RangeError(`maxEvents must be between 1 and ${MAX_NATIVE_EVENTS}`);
     this.#maxEvents = maxEvents;
     this.#teardownTimeoutMs = validateTeardownTimeout(options.teardownTimeoutMs);
+    registerNativePresentationBridge(
+      this,
+      createNativePresentationPreparer(
+        this.#interaction,
+        this.#sessionGeneration,
+        () => ({
+          index: this.#evidence,
+          transaction: this.#lastCommitTransaction,
+          scene: this.#lastSceneRevision,
+          root: this.#lastRootEpoch,
+          route: this.#routeGeneration,
+          sequence: this.#lastEventSequence,
+          closed: this.#closed,
+          inFlight: this.#inFlightDispatches.size + this.#inFlightDispatchOperations.size,
+        }),
+        (baseline, candidate, transaction) => {
+          if (
+            this.#closed ||
+            this.#evidence !== baseline.index ||
+            this.#lastCommitTransaction !== baseline.transaction ||
+            this.#routeGeneration !== baseline.route ||
+            this.#lastEventSequence !== baseline.sequence ||
+            this.#lastSceneRevision !== baseline.scene ||
+            this.#lastRootEpoch !== baseline.root ||
+            this.#inFlightDispatches.size !== 0 ||
+            this.#inFlightDispatchOperations.size !== 0
+          )
+            throw new Error("native presentation input custody changed before authority commit");
+          this.#evidence = candidate;
+          this.#lastCommitTransaction = transaction;
+        },
+      ),
+    );
   }
 
   get closed(): boolean {
@@ -817,20 +817,6 @@ export class NativeInteractionRouteBridge {
       return this.routeFailure(cause);
     }
   }
-}
-
-function hasNativeModalGeometry(
-  geometry: NativeInteractionEvidence["commit"]["geometry"],
-): boolean {
-  return (
-    geometry?.placements.some(
-      (placement) => placement.modalScope !== undefined && placement.modalScope !== null,
-    ) === true ||
-    geometry?.hitRegions?.some(
-      (region) =>
-        (region.modalScope !== undefined && region.modalScope !== null) || region.backdrop === true,
-    ) === true
-  );
 }
 
 function parseSession(value: string): bigint | null {

@@ -1,3 +1,8 @@
+import { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
+import {
+  processSelectionPaintAcknowledgement,
+  type NativeSelectionPaintTicket,
+} from "./selection-paint.ts";
 import {
   cleanupNativeFacadePublicationContext,
   guardNativeFacadeRootOutput,
@@ -31,9 +36,11 @@ import {
 import {
   publishAcknowledgedNativeCommit,
   publishAcknowledgedNativeMotionCommit,
+  publishSelectionPaintEvidence,
 } from "./native-facade-publication.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 export { isNativeFacadeCommitCurrent, type NativeFacadeCommitAuthority };
+export { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
 export {
   createNativeFacadeCommitAdmissionHandler,
   registerNativeFacadeCommit,
@@ -46,6 +53,7 @@ export {
 } from "./native-facade-publication.ts";
 
 export interface NativeFacadePendingCommit {
+  readonly selectionPaint?: NativeSelectionPaintTicket;
   readonly bytes: Uint8Array;
   readonly context: NativeCommitContext;
   readonly motionIntents?: readonly NativeMotionIntent[];
@@ -151,6 +159,15 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
 }): Promise<void> {
   const { acknowledgement, disposed } = options;
   const pending = options.pendingCommits.get(acknowledgement.transaction);
+  if (pending?.selectionPaint !== undefined) {
+    await processSelectionPaintAcknowledgement(
+      options,
+      pending,
+      pending.selectionPaint,
+      publishSelectionPaintEvidence,
+    );
+    return;
+  }
   const delivery = createAppliedPublicationDelivery(options);
   options = {
     ...options,
@@ -707,25 +724,6 @@ function findPendingMotionScene(
   );
 }
 
-function sameNativeTargetBindings(
-  first: NativeCommitContext["targetBindings"],
-  second: NativeCommitContext["targetBindings"],
-): boolean {
-  if (first === undefined || second === undefined) return first === second;
-  return (
-    first.length === second.length &&
-    first.every((binding, index) => {
-      const candidate = second[index];
-      return (
-        candidate !== undefined &&
-        binding.publicNode === candidate.publicNode &&
-        binding.nativeNode === candidate.nativeNode &&
-        binding.generation === candidate.generation
-      );
-    })
-  );
-}
-
 function clearRecoverableNativeOutputFailure(
   options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
 ): void {
@@ -813,19 +811,4 @@ function createAppliedPublicationDelivery(
         throw new AggregateError(failures, "native applied publication delivery failed");
     },
   };
-}
-
-export function sameNativeFacadePublicationContext(
-  first: NativeCommitContext,
-  second: NativeCommitContext,
-): boolean {
-  return (
-    first.sessionGeneration === second.sessionGeneration &&
-    first.sceneRevision === second.sceneRevision &&
-    first.rootEpoch === second.rootEpoch &&
-    first.frame === second.frame &&
-    first.columns === second.columns &&
-    first.rows === second.rows &&
-    sameNativeTargetBindings(first.targetBindings, second.targetBindings)
-  );
 }

@@ -1,3 +1,4 @@
+import { takeSelectionPaintEvidence } from "./selection-paint.ts";
 import type {
   NativeCommitEvidence,
   NativeOutputProfile,
@@ -95,12 +96,13 @@ export class NativeFacadeCapabilities<State> {
 
   setLastNativeCommit(commit: NativeCommitEvidence | null): void {
     const runtime = this.#runtime;
+    const paint = takeSelectionPaintEvidence(commit);
     runtime.lastNativeCommit = commit;
     runtime.nativeInputCallbacks.notifyNativeCommitPublished(commit);
     if (commit === null) runtime.onAcceptedAppliedCommit?.(null);
     const frame = commit?.nativeFrame ?? null;
     if (frame === runtime.publishedSelectionFrame) return;
     runtime.publishedSelectionFrame = frame;
-    runtime.selectionFrame?.(frame);
+    runtime.selectionFrame?.(frame, paint);
   }
 }

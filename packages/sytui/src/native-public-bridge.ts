@@ -1,3 +1,5 @@
+import type { NativeFacadeBridgeOptions } from "./native-facade-options.ts";
+import type { SelectionInputDecision } from "./selection-paint.ts";
 import {
   createNativeSession,
   isLoadedNativeSession,
@@ -293,14 +295,14 @@ export function createPublicNativeBridge<State>(
     capabilitySnapshot: () =>
       currentNativeCapabilitySnapshot(assembled, nativeVectorGraphicsEvidence.syncRoute),
     modes: assembled.selection.modes satisfies NativeTerminalModes,
-    ...(textSelection === undefined
-      ? {}
-      : {
-          selection: () => textSelection.snapshot.selection ?? undefined,
-          selectionFrame: (frame) => textSelection.setFrame(frame),
-        }),
+    ...publicSelectionOptions(textSelection),
     consumeInterrupts,
     inputIngressHost: assembled.host,
+    selectionPaintHost: {
+      app: assembled.app.app,
+      host: assembled.host,
+      interaction: assembled.interaction,
+    },
     setNativePointerInputAdmission: (admitted, suppressHostParsedPointers = false) =>
       setNativePointerAdmissionForCurrentRoute(
         assembled,
@@ -320,6 +322,7 @@ export function createPublicNativeBridge<State>(
     ...(nativeSession.terminalOwnership === "host"
       ? {
           onOutput: (bytes: Uint8Array, watermark) =>
+            nativeBridge?.writeSelectionPaint(bytes, watermark) ??
             assembled.host.writeNativeOutput(bytes, watermark),
         }
       : {}),
@@ -327,7 +330,10 @@ export function createPublicNativeBridge<State>(
     onNativeRootAborted: assembled.host.cancelNativeOutputCorrelation,
     onNativeOutputReady: () => assembled.host.markNativeOutputReady(),
     onNativeOutputCorrelation: assembled.host.bindNativeOutputCorrelation,
-    onNativeOutputComplete: (watermark) => assembled.host.acknowledgeNativeOutput(watermark),
+    onNativeOutputComplete: (watermark) => {
+      if (nativeBridge?.completeSelectionPaint(watermark) !== true)
+        assembled.host.acknowledgeNativeOutput(watermark);
+    },
     onError: (error) => {
       closed = true;
       nativeVectorGraphicsEvidence.bindSession(null);
@@ -516,6 +522,7 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   readonly app: SytuiApp<State>;
   readonly forceNativeFullFrameAfterNextRoot: () => void;
   readonly refreshAfterNativeRead: () => void;
+  readonly requestSelectionPaint: (decision: SelectionInputDecision) => void;
   readonly resize: (columns: number, rows: number) => void;
 }> {
   const bridge = createPublicNativeBridge(
@@ -537,6 +544,8 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
   const pendingRefreshes = new Map<string, Promise<void>>();
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
+    requestSelectionPaint: (decision: SelectionInputDecision) =>
+      bridge.requestSelectionPaint(decision),
     forceNativeFullFrameAfterNextRoot: (): void => bridge.forceNativeFullFrameAfterNextRoot(),
     refreshAfterNativeRead: (): void => {
       const assembled = options.assembled;
@@ -589,4 +598,18 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
       bridge.resize(columns, rows);
     },
   });
+}
+
+function publicSelectionOptions(
+  controller: TextSelectionController | undefined,
+): Pick<NativeFacadeBridgeOptions<unknown>, "selection" | "selectionFrame" | "selectionDragging"> {
+  if (controller === undefined) return {};
+  return {
+    selection: () => controller.snapshot.selection ?? undefined,
+    selectionDragging: () => controller.snapshot.dragging,
+    selectionFrame: (frame, paint) => {
+      if (paint === undefined) controller.setFrame(frame);
+      else paint.admitFrame(frame, controller);
+    },
+  };
 }
