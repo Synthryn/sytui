@@ -4,6 +4,209 @@ import { createActionRegistry, type UIActionContext } from "@sytui/jsx";
 import { nodeForCommand, projectUi } from "./helpers.ts";
 import { Slider, normalizeSliderValue } from "../src/index.ts";
 
+type SliderRenderer = ReturnType<typeof renderComponent>;
+
+function sliderGlyphPoint(renderer: SliderRenderer, glyph: string) {
+  const native = renderer.output.native;
+  if (!native.acknowledgement.accepted) throw new Error("slider frame was not acknowledged");
+  const spans = native.applied.nativeFrame?.spans.filter((span) => span.text.includes(glyph));
+  const span = spans?.[0];
+  if (span === undefined) throw new Error("slider glyph missing from native frame");
+  return { column: span.column + span.text.indexOf(glyph), row: span.row };
+}
+
+function sliderOwnerIds(renderer: SliderRenderer) {
+  const track = renderer.scene.nodes.find(
+    (node) => "label" in node.props && node.props.label === "Volume track",
+  );
+  const thumb = renderer.scene.nodes.find(
+    (node) => "label" in node.props && node.props.label === "Volume thumb",
+  );
+  if (track === undefined || thumb === undefined) throw new Error("slider owner missing");
+  return { track: track.id, thumb: thumb.id };
+}
+
+type SliderStep = { action: "press" | "move" | "release"; glyph: string };
+
+async function dispatchSliderJourney(
+  renderer: SliderRenderer,
+  callbacks: UIActionContext[],
+  steps: readonly SliderStep[],
+) {
+  const observations = [];
+  for (const step of steps) {
+    const before = callbacks.length;
+    const result = await renderer.dispatchPointer({
+      ...sliderGlyphPoint(renderer, step.glyph),
+      action: step.action,
+      button: "primary",
+    });
+    observations.push({
+      resultOk: result.ok,
+      selection: {
+        hasSelection: renderer.output.textSelection?.hasSelection,
+        selectedText: renderer.output.textSelection?.selectedText,
+      },
+      callbacks: callbacks.slice(before),
+      captured: result.ok && result.value.pointer?.captured === true,
+      activated: result.ok && result.value.pointer?.activated === true,
+    });
+  }
+  return observations;
+}
+
+const unselected = { hasSelection: false, selectedText: "" } as const;
+
+const sliderPointerJourneys = [
+  {
+    name: "fill-drag",
+    root: () => Slider({ id: 3067, label: "Volume", value: 50, columns: 80 }),
+    steps: [
+      { action: "press", glyph: "=" },
+      { action: "move", glyph: "|" },
+      { action: "move", glyph: "-" },
+      { action: "release", glyph: "-" },
+    ],
+    expectedResultsOk: [true, true, true, true],
+    expectedCallbackCounts: [0, 1, 1, 1],
+    expectedCallbacks: [
+      [],
+      [
+        {
+          commandId: "slider.drag",
+          owner: "track",
+          inputRoute: "pointer",
+          gesture: "drag",
+          pointer: { phase: "move" },
+        },
+      ],
+      [
+        {
+          commandId: "slider.drag",
+          owner: "track",
+          inputRoute: "pointer",
+          gesture: "drag",
+          pointer: { phase: "move" },
+        },
+      ],
+      [
+        {
+          commandId: "slider.drag",
+          owner: "track",
+          inputRoute: "pointer",
+          gesture: "drag",
+          pointer: { phase: "release" },
+        },
+      ],
+    ],
+    expectedSelection: [unselected, unselected, unselected, unselected],
+    captured: true,
+    activated: false,
+  },
+  {
+    name: "thumb-drag",
+    root: () => Slider({ id: 3067, label: "Volume", value: 50, columns: 80 }),
+    steps: [
+      { action: "press", glyph: "|" },
+      { action: "move", glyph: "|" },
+      { action: "move", glyph: "-" },
+      { action: "release", glyph: "-" },
+    ],
+    expectedResultsOk: [true, true, true, true],
+    expectedCallbackCounts: [0, 1, 1, 1],
+    expectedCallbacks: [
+      [],
+      [
+        {
+          commandId: "slider.drag",
+          owner: "thumb",
+          inputRoute: "pointer",
+          gesture: "drag",
+          pointer: { phase: "move" },
+        },
+      ],
+      [
+        {
+          commandId: "slider.drag",
+          owner: "thumb",
+          inputRoute: "pointer",
+          gesture: "drag",
+          pointer: { phase: "move" },
+        },
+      ],
+      [
+        {
+          commandId: "slider.drag",
+          owner: "thumb",
+          inputRoute: "pointer",
+          gesture: "drag",
+          pointer: { phase: "release" },
+        },
+      ],
+    ],
+    expectedSelection: [unselected, unselected, unselected, unselected],
+    captured: true,
+    activated: false,
+  },
+  {
+    name: "track-click",
+    root: () => Slider({ id: 3067, label: "Volume", value: 50, columns: 80 }),
+    steps: [
+      { action: "press", glyph: "=" },
+      { action: "release", glyph: "=" },
+    ],
+    expectedResultsOk: [true, true],
+    expectedCallbackCounts: [0, 1],
+    expectedCallbacks: [
+      [],
+      [
+        {
+          commandId: "slider.set",
+          owner: "track",
+          inputRoute: "pointer",
+          gesture: "activate",
+          pointer: { phase: "release" },
+        },
+      ],
+    ],
+    expectedSelection: [unselected, unselected],
+    captured: false,
+    activated: true,
+  },
+  {
+    name: "disabled",
+    root: () => Slider({ id: 3067, label: "Volume", value: 50, columns: 80, disabled: true }),
+    steps: [
+      { action: "press", glyph: "=" },
+      { action: "move", glyph: "|" },
+      { action: "move", glyph: "-" },
+      { action: "release", glyph: "-" },
+    ],
+    expectedResultsOk: [true, true, true, true],
+    expectedCallbackCounts: [0, 0, 0, 0],
+    expectedCallbacks: [[], [], [], []],
+    expectedSelection: [unselected, unselected, unselected, unselected],
+    captured: false,
+    activated: false,
+  },
+  {
+    name: "loading",
+    root: () => Slider({ id: 3067, label: "Volume", value: 50, columns: 80, loading: true }),
+    steps: [
+      { action: "press", glyph: "=" },
+      { action: "move", glyph: "|" },
+      { action: "move", glyph: "-" },
+      { action: "release", glyph: "-" },
+    ],
+    expectedResultsOk: [true, true, true, true],
+    expectedCallbackCounts: [0, 0, 0, 0],
+    expectedCallbacks: [[], [], [], []],
+    expectedSelection: [unselected, unselected, unselected, unselected],
+    captured: false,
+    activated: false,
+  },
+] as const;
+
 describe("@sytui/ui slider", () => {
   it("normalizes values to a bounded deterministic step", () => {
     expect(normalizeSliderValue(-1, 10, 20, 2)).toBe(10);
@@ -178,95 +381,31 @@ describe("@sytui/ui slider", () => {
     });
   });
 
-  it.each(["fill-drag", "thumb-drag", "track-click", "disabled", "loading"] as const)(
-    "routes painted track glyphs without selecting chrome: %s",
+  it.each(sliderPointerJourneys)(
+    "routes painted track glyphs without selecting chrome: $name",
     async (journey) => {
       const callbacks: UIActionContext[] = [];
       const action = (context: UIActionContext): void => {
         callbacks.push(context);
       };
-      const renderer = renderComponent(
-        () =>
-          Slider({
-            id: 3067,
-            label: "Volume",
-            value: 50,
-            columns: 80,
-            disabled: journey === "disabled",
-            loading: journey === "loading",
-          }),
-        {
-          viewport: { columns: 80, rows: 24 },
-          actions: { "slider.set": action, "slider.drag": action },
-        },
-      );
+      const renderer = renderComponent(journey.root, {
+        viewport: { columns: 80, rows: 24 },
+        actions: { "slider.set": action, "slider.drag": action },
+      });
       try {
-        const glyphPoint = (glyph: string): { column: number; row: number } => {
-          const native = renderer.output.native;
-          expect(native.acknowledgement.accepted).toBe(true);
-          const spans = native.applied.nativeFrame?.spans.filter((span) =>
-            span.text.includes(glyph),
-          );
-          const span = spans?.[0];
-          if (span === undefined) throw new Error("slider glyph missing from native frame");
-          return { column: span.column + span.text.indexOf(glyph), row: span.row };
-        };
-        const track = renderer.scene.nodes.find(
-          (node) => "label" in node.props && node.props.label === "Volume track",
+        const ownerIds = sliderOwnerIds(renderer);
+        const observations = await dispatchSliderJourney(renderer, callbacks, journey.steps);
+        expect(observations.map(({ resultOk }) => resultOk)).toEqual(journey.expectedResultsOk);
+        expect(observations.map(({ selection }) => selection)).toEqual(journey.expectedSelection);
+        expect(observations.map(({ callbacks: calls }) => calls.length)).toEqual(
+          journey.expectedCallbackCounts,
         );
-        const thumb = renderer.scene.nodes.find(
-          (node) => "label" in node.props && node.props.label === "Volume thumb",
+        const expectedCallbacks = journey.expectedCallbacks.map((events) =>
+          events.map(({ owner, ...event }) => ({ ...event, nodeId: ownerIds[owner] })),
         );
-        if (track === undefined || thumb === undefined) throw new Error("slider owner missing");
-        const unavailable = journey === "disabled" || journey === "loading";
-        const startGlyph = journey === "thumb-drag" ? "|" : "=";
-        const owner = journey === "thumb-drag" ? thumb.id : track.id;
-        const phases =
-          journey === "track-click"
-            ? (["press", "release"] as const)
-            : (["press", "move", "move", "release"] as const);
-        let captured = false;
-        let activated = false;
-        for (const [index, phase] of phases.entries()) {
-          const glyph =
-            index === 0 || journey === "track-click" ? startGlyph : index === 1 ? "|" : "-";
-          const before = callbacks.length;
-          const result = await renderer.dispatchPointer({
-            ...glyphPoint(glyph),
-            action: phase,
-            button: "primary",
-          });
-          expect(result.ok).toBe(true);
-          if (!result.ok) throw new Error("slider pointer dispatch failed");
-          expect(renderer.output.textSelection).toMatchObject({
-            hasSelection: false,
-            selectedText: "",
-          });
-          const expectedCommand =
-            unavailable || phase === "press"
-              ? null
-              : journey === "track-click"
-                ? "slider.set"
-                : "slider.drag";
-          expect(callbacks.slice(before)).toMatchObject(
-            expectedCommand === null
-              ? []
-              : [
-                  {
-                    commandId: expectedCommand,
-                    nodeId: owner,
-                    inputRoute: "pointer",
-                    gesture: journey === "track-click" ? "activate" : "drag",
-                    pointer: { phase },
-                  },
-                ],
-          );
-          expect(callbacks.length - before).toBe(expectedCommand === null ? 0 : 1);
-          captured ||= result.value.pointer?.captured === true;
-          activated ||= result.value.pointer?.activated === true;
-        }
-        expect(captured).toBe(!unavailable && journey !== "track-click");
-        expect(activated).toBe(!unavailable && journey === "track-click");
+        expect(observations.map(({ callbacks: calls }) => calls)).toMatchObject(expectedCallbacks);
+        expect(observations.some(({ captured }) => captured)).toBe(journey.captured);
+        expect(observations.some(({ activated }) => activated)).toBe(journey.activated);
       } finally {
         expect(renderer.dispose()).toMatchObject({ ok: true });
       }
