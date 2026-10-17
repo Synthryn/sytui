@@ -211,8 +211,12 @@ describe("@sytui/ui slider", () => {
           if (span === undefined) throw new Error("slider glyph missing from native frame");
           return { column: span.column + span.text.indexOf(glyph), row: span.row };
         };
-        const track = renderer.scene.nodes.find((node) => node.props.label === "Volume track");
-        const thumb = renderer.scene.nodes.find((node) => node.props.label === "Volume thumb");
+        const track = renderer.scene.nodes.find(
+          (node) => "label" in node.props && node.props.label === "Volume track",
+        );
+        const thumb = renderer.scene.nodes.find(
+          (node) => "label" in node.props && node.props.label === "Volume thumb",
+        );
         if (track === undefined || thumb === undefined) throw new Error("slider owner missing");
         const unavailable = journey === "disabled" || journey === "loading";
         const startGlyph = journey === "thumb-drag" ? "|" : "=";

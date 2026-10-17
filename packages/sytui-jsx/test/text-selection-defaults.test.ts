@@ -7,7 +7,7 @@ import {
   Overlay,
   createElement,
   createViewportElement,
-  jsx,
+  createElementFallback,
   lowerSemanticTreeWithMetadata,
   type UIElement,
 } from "../src/index.ts";
@@ -91,7 +91,7 @@ describe("materialized text selection defaults", () => {
 
   it("preserves explicit choices, structural keys and raw selectable patches", () => {
     const source = content();
-    const keyed = jsx(() => source, {}, "key");
+    const keyed = createElementFallback(() => source, { key: "key" });
     const explicit = copyDefaultTextSelection(source, Text({ text: "Copy", selectable: true }), {
       selectable: true,
     });
