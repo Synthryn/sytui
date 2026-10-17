@@ -765,8 +765,7 @@ function createAppliedPublicationDelivery(
   const observerCurrent = (): boolean =>
     observer?.active === true && APPLIED_PUBLICATIONS.get(options.pendingCommits) === observer;
   return {
-    accepted: (context, applied) =>
-      observer !== undefined && observerCurrent() && observer.accepted(context, applied),
+    accepted: (context, applied) => observer !== undefined && observer.accepted(context, applied),
     failed: (error) => {
       if (delivered === null || observer === undefined || !observerCurrent()) return;
       try {

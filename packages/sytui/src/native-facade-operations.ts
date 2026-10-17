@@ -354,6 +354,7 @@ export class NativeFacadeOperations<State> {
     runtime.disposeResourcesOperation = operation;
     void operation.then(
       () => {
+        this.#publicationJoin = null;
         const status = nativeFacadeDisposalStatus(this.#owner);
         if (status === "idle" || status === "pending") {
           setNativeFacadeDisposalStatus(this.#owner, "complete");
@@ -752,7 +753,6 @@ export class NativeFacadeOperations<State> {
   }
 
   private retirePublicationObservers(): void {
-    this.#publicationJoin = null;
     const removeApplied = this.#removeAppliedPublication;
     const removeAccepted = this.#removeAcceptedPublication;
     this.#removeAppliedPublication = this.#removeAcceptedPublication = null;
