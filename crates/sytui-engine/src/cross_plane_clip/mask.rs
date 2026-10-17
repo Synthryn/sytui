@@ -436,7 +436,7 @@ mod tests {
     fn packed_application_preserves_inconsistent_mask_length_error() {
         let bounds = rect(-2, -1, 3, 2);
         let mut mask = CrossPlaneClipMask::new(bounds, 1, 1).expect("bounded test mask");
-        mask.pixels.pop();
+        mask.pixels = mask.pixels[..mask.pixels.len() - 1].to_vec().into_boxed_slice();
         let mut surface = patterned_surface(bounds);
 
         let error = mask.apply_to(&mut surface).expect_err("short mask data is rejected");
