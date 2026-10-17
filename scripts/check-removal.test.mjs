@@ -911,7 +911,7 @@ void test("allows only host publication bridge artifacts without exempting their
   }
   for (const [residue, expected] of [
     [`export function ${["solve", "Layout"].join("")}() {}`, /removed symbol/u],
-    [`import "./${["render", "pipeline", "cache"].join("-")}.js";`, /removed module/u],
+    [`import "@sytui/core/${["render", "pipeline", "cache"].join("-")}.js";`, /removed module/u],
   ]) {
     const leaked = new Map(contents);
     leaked.set("package/dist/render-publication-private.js", `${source}\n${residue}\n`);
