@@ -1,4 +1,6 @@
 import {
+  registerNativeRootProjectionBridge,
+  publishNativeRootProjection,
   routeError,
   targetError,
   failure,
@@ -267,6 +269,7 @@ export class NativeInteractionRouteBridge {
       throw new RangeError(`maxEvents must be between 1 and ${MAX_NATIVE_EVENTS}`);
     this.#maxEvents = maxEvents;
     this.#teardownTimeoutMs = validateTeardownTimeout(options.teardownTimeoutMs);
+    registerNativeRootProjectionBridge(this, this.#interaction);
     registerNativePresentationBridge(
       this,
       createNativePresentationPreparer(
@@ -420,7 +423,13 @@ export class NativeInteractionRouteBridge {
         ),
       );
     }
-    const replaced = this.#interaction.replaceArtifacts(projected);
+    const replaced = publishNativeRootProjection(
+      this,
+      this.#interaction,
+      evidence,
+      artifacts,
+      projected,
+    );
     if (!replaced.ok) return replaced;
     this.#evidence = checked.value;
     this.#lastCommitTransaction = transaction;

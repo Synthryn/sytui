@@ -731,9 +731,10 @@ export class NativeFacadeOperations<State> {
       this.#capabilities.nativeCommitAuthority(),
     );
     if (accepted === null || join.committed === null) return;
+    if (this.#acceptedPublicationContext?.fact === accepted.fact) return;
     this.#acceptedPublicationContext = accepted;
-    applyQueuedNativeFacadeRootCommit(join.committed, this.rootQueueOptions());
     this.selectionPaint.acceptedRoot();
+    applyQueuedNativeFacadeRootCommit(join.committed, this.rootQueueOptions());
   }
 
   private failAppliedPublication(fact: NativeFacadeAppliedPublication, error: unknown): void {

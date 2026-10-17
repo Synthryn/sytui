@@ -1,3 +1,4 @@
+import { recordNativeRootProjectionInstallation } from "./render-publication-private.ts";
 import {
   type EventDispatcher,
   type FocusManager,
@@ -208,7 +209,9 @@ export class InputInteractionHostOperations {
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
-    const previousFocus = this.#options.focus.state.focusedNodeId;
+    const previousArtifacts = this.#options.publication.artifacts;
+    const previousFocusState = this.#options.focus.state;
+    const previousFocus = previousFocusState.focusedNodeId;
     const previousHover = this.#hoverOwner();
     const result = replacePointerArtifacts(this.#options.publication, artifacts, (next) =>
       this.cancelPointerBeforePublication(next),
@@ -216,6 +219,14 @@ export class InputInteractionHostOperations {
     if (!result.ok) return result;
     const published = this.#options.publication.artifacts;
     if (published === null) return success(true);
+    recordNativeRootProjectionInstallation(
+      artifacts,
+      previousArtifacts,
+      published,
+      this.#options.focus,
+      previousFocusState,
+      () => this.#options.publication.artifacts,
+    );
     return commitInteractionLifecyclePublication(
       this.#options.elementLifecycle,
       this.#options.focus,

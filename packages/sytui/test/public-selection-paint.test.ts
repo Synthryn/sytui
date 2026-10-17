@@ -37,6 +37,12 @@ import {
   element,
 } from "./native-facade-fixtures.ts";
 
+function applicationSelection<State>(app: SytuiApp<State>): TextSelectionController {
+  const selection = app.textSelection;
+  if (selection === undefined) throw new Error("application selection controller is unavailable");
+  return selection;
+}
+
 async function pointer<State>(
   app: SytuiApp<State>,
   action: "press" | "move" | "release",
@@ -49,6 +55,7 @@ async function pointer<State>(
     column,
     row: 0,
     modifiers: [],
+    delta: 0,
     routeGeneration: app.capabilities.snapshot.routeGeneration,
   });
   expect(result.ok).toBe(true);
@@ -68,27 +75,26 @@ describe("ordinary application selection presentation", () => {
     const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source });
     try {
       await app.start();
+      const selection = applicationSelection(app);
       const before = renders;
       const revision = app.interaction.artifacts?.sceneRevision;
       await pointer(app, "press", 0);
-      expect(app.textSelection.snapshot.dragging).toBe(true);
+      expect(selection.snapshot.dragging).toBe(true);
       await pointer(app, "move", 8);
-      expect(app.textSelection.copy()).toBe("CopyProbe");
-      expect(app.textSelection.snapshot.dragging).toBe(true);
+      expect(selection.copy()).toBe("CopyProbe");
+      expect(selection.snapshot.dragging).toBe(true);
       await pointer(app, "release", 8);
-      expect(app.textSelection.snapshot.dragging).toBe(false);
-      expect(app.textSelection.copy()).toBe("CopyProbe");
+      expect(selection.snapshot.dragging).toBe(false);
+      expect(selection.copy()).toBe("CopyProbe");
       expect(renders).toBe(before);
       expect(app.interaction.artifacts?.sceneRevision).toBe(revision);
       expect(
-        app.textSelection.frame?.spans
+        selection.frame?.spans
           .filter((span) => span.rendererSelected)
           .map((span) => span.text)
           .join(""),
       ).toBe("CopyProbe");
-      expect(app.textSelection.frame?.cells?.filter((cell) => cell.rendererSelected)).toHaveLength(
-        9,
-      );
+      expect(selection.frame?.cells?.filter((cell) => cell.rendererSelected)).toHaveLength(9);
       expect(app.lastError).toBeNull();
     } finally {
       await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
@@ -104,13 +110,14 @@ describe("ordinary application selection presentation", () => {
     const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source });
     try {
       await app.start();
+      const selection = applicationSelection(app);
       await pointer(app, "press", 0);
-      expect(app.textSelection.snapshot.dragging).toBe(true);
+      expect(selection.snapshot.dragging).toBe(true);
       const revision = app.interaction.artifacts?.sceneRevision;
       source.setState({ text: "CopyProbe", version: 1 });
       await app.whenIdle();
       expect(app.interaction.artifacts?.sceneRevision).not.toBe(revision);
-      expect(app.textSelection.snapshot.dragging).toBe(false);
+      expect(selection.snapshot.dragging).toBe(false);
       expect(app.lastError).toBeNull();
     } finally {
       await expect(app.close()).resolves.toMatchObject({ outcome: "closed", issues: [] });
@@ -377,9 +384,9 @@ async function paintFailureModel() {
     resourceProfile: resource(),
     beforeHostClose: () => retirement ?? Promise.resolve(),
     render: () => ({
-      nativeOnly: true,
+      nativeOnly: true as const,
       nativeFrameId: "1",
-      reuseArtifacts: true,
+      reuseArtifacts: true as const,
       onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
     }),
   });
@@ -530,9 +537,9 @@ async function paintFailureModel() {
     observeSettlement(
       requestTerminalPresentationRender(app, {
         output: {
-          nativeOnly: true,
+          nativeOnly: true as const,
           nativeFrameId: "1",
-          reuseArtifacts: true,
+          reuseArtifacts: true as const,
           onPrepare: () => host.host.stageNativeOutputCorrelation({ frame: "1", rootEpoch: "1" }),
           onAbort: () => active.fail(primary),
         },

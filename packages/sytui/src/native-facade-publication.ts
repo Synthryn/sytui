@@ -1,3 +1,7 @@
+import {
+  observeNativeRootProjection,
+  type NativeRootProjectionReceipt,
+} from "@sytui/host-node/_private/render-publication";
 import { withSelectionPaintEvidence, type NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
   InputInteractionArtifactSnapshot,
@@ -116,6 +120,7 @@ export function publishAcknowledgedNativeCommit(options: {
     normalizedGeometry,
     pending.context.targetBindings,
   );
+  retainRootProjection(options.interaction, pending, applied, evidence, options.routeBridge);
   options.onAcceptedAppliedCommit?.(
     Object.freeze({
       ...applied,
@@ -403,9 +408,30 @@ function publishNativeEvidence(
       throw new Error("native interaction artifacts have a non-numeric scene revision");
     }
   }
-  const published = routeBridge.publish(options.evidence);
+  const origin = ROOT_ORIGINS.get(options.evidence);
+  const before = origin?.prepare();
+  const observation =
+    before === undefined ? undefined : observeNativeRootProjection(routeBridge, options.evidence);
+  let published: ReturnType<NativeInteractionRouteBridge["publish"]>;
+  let projected: NativeRootProjectionReceipt | undefined;
+  try {
+    published = routeBridge.publish(options.evidence);
+    if (published.ok) projected = observation?.finish();
+  } finally {
+    observation?.cancel();
+  }
   if (published.ok) {
-    options.onPublished(options.evidence.commit);
+    ROOT_ORIGINS.delete(options.evidence);
+    const receipt =
+      before === undefined || projected === undefined
+        ? undefined
+        : origin?.complete(before, projected);
+    if (receipt !== undefined) ROOT_DELIVERIES.set(options.evidence.commit, receipt);
+    try {
+      options.onPublished(options.evidence.commit);
+    } finally {
+      ROOT_DELIVERIES.delete(options.evidence.commit);
+    }
     return "published";
   }
   if (isRendererPublicationBusy(published.error)) return "busy";
@@ -476,4 +502,58 @@ export function publishSelectionPaintEvidence(
 ): void {
   ticket.assertCurrent();
   withSelectionPaintEvidence(commit, ticket, () => published(commit));
+}
+
+function retainRootProjection(
+  interaction: InputInteractionHost | undefined,
+  pending: NativeFacadePendingCommit,
+  applied: NativeAppliedCommit,
+  evidence: NativeInteractionEvidence,
+  bridge: NativeInteractionRouteBridge,
+): void {
+  const origin =
+    interaction === undefined
+      ? undefined
+      : ROOT_PUBLISHERS.get(interaction)?.capture(pending, applied, evidence, bridge);
+  if (origin !== undefined) ROOT_ORIGINS.set(evidence, origin);
+}
+
+export interface ProjectionOrigin {
+  prepare(): object | undefined;
+  complete(
+    before: object,
+    receipt: NativeRootProjectionReceipt,
+  ): ((success: boolean) => void) | undefined;
+}
+export interface RootPublisher {
+  capture(
+    pending: NativeFacadePendingCommit,
+    applied: NativeAppliedCommit,
+    evidence: NativeInteractionEvidence,
+    bridge: NativeInteractionRouteBridge,
+  ): ProjectionOrigin | undefined;
+  reset(): void;
+}
+const ROOT_PUBLISHERS = new WeakMap<InputInteractionHost, RootPublisher>();
+const ROOT_ORIGINS = new WeakMap<NativeInteractionEvidence, ProjectionOrigin>();
+const ROOT_DELIVERIES = new WeakMap<NativeCommitEvidence, (success: boolean) => void>();
+
+export function takeRootProjectionDelivery(
+  interaction: InputInteractionHost | undefined,
+  commit: NativeCommitEvidence | null,
+): ((success: boolean) => void) | undefined {
+  if (commit === null) {
+    if (interaction !== undefined) ROOT_PUBLISHERS.get(interaction)?.reset();
+    return undefined;
+  }
+  const delivery = ROOT_DELIVERIES.get(commit);
+  ROOT_DELIVERIES.delete(commit);
+  return delivery;
+}
+
+export function registerRootProjectionPublisher(
+  interaction: InputInteractionHost,
+  publisher: RootPublisher,
+): void {
+  ROOT_PUBLISHERS.set(interaction, publisher);
 }

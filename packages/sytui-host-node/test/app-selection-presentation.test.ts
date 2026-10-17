@@ -1,3 +1,15 @@
+import { createAppSource } from "../../sytui/src/index.ts";
+import { NativeFacadeRuntime } from "../../sytui/src/native-facade-construction.ts";
+import { NativeFacadeCapabilities } from "../../sytui/src/native-facade-capabilities.ts";
+import { SelectionPaintCoordinator } from "../../sytui/src/selection-paint.ts";
+import {
+  publishAcknowledgedNativeCommit,
+  publishAcknowledgedNativeMotionCommit,
+  flushPendingNativePublicationsForEpoch,
+} from "../../sytui/src/native-facade-publication.ts";
+import type { RootPublicationContext } from "../../sytui/src/native-facade-root-apply.ts";
+import type { NativeRootCommit } from "../../sytui/src/native-root.ts";
+import { FramedFakeNativeSession, element } from "../../sytui/test/native-facade-fixtures.ts";
 import { FocusManager, type InteractionResult } from "@sytui/core";
 import {
   InputParser,
@@ -9,6 +21,9 @@ import {
   ProbeBroker,
   POSIX_TTY_ADAPTER,
   createFacadeInteractionHost,
+  createTerminalApp,
+  type NativeAppliedCommit,
+  type NativeCommitContext,
   NativeInteractionRouteBridge,
   type NativeInteractionEvidence,
   type InputInteractionHost,
@@ -18,6 +33,9 @@ import {
   type InputParserEvent,
 } from "../src/index.ts";
 import {
+  observeNativeRootProjection,
+  consumeNativeRootProjectionReceipt,
+  type NativeRootProjectionReceipt,
   shouldRenderTerminalInput,
   terminalPresentationWriter,
   recordTerminalSelectionInput,
@@ -313,6 +331,14 @@ function preparePaintLease(host: InputInteractionHost): Readonly<{
   };
 }
 
+function installedProjectionReceipt(
+  receipt: NativeRootProjectionReceipt | undefined,
+): NativeRootProjectionReceipt {
+  if (receipt === undefined)
+    throw new Error("ordinary native projection did not produce an installation receipt");
+  return receipt;
+}
+
 function assertOwner(owner: Readonly<{ active: boolean }>): () => void {
   return () => {
     if (!owner.active) throw new Error("paint owner changed");
@@ -320,6 +346,59 @@ function assertOwner(owner: Readonly<{ active: boolean }>): () => void {
 }
 
 describe("same-owner native authority presentation", () => {
+  it("certifies the installed clone, not its candidate, and consumes only exact one-use authority", async () => {
+    const { host, bridge } = modalBridge();
+    const before = host.artifacts;
+    const next = modalEvidence("2");
+    const observation = observeNativeRootProjection(bridge, next);
+    try {
+      expect(bridge.publish(next).ok).toBe(true);
+      const receipt = installedProjectionReceipt(observation.finish());
+      expect(receipt.before).toBe(before);
+      expect(receipt.candidate).not.toBe(receipt.installed);
+      expect(host.artifacts).toBe(receipt.installed);
+      expect(receipt.installedFocus.modalScopeIds).toEqual(["dialog"]);
+      expect(consumeNativeRootProjectionReceipt(bridge, next, { ...receipt })).toBe(false);
+      expect(consumeNativeRootProjectionReceipt(bridge, next, receipt)).toBe(true);
+      expect(consumeNativeRootProjectionReceipt(bridge, next, receipt)).toBe(false);
+      expect(observation.finish()).toBeUndefined();
+    } finally {
+      observation.cancel();
+      bridge.close();
+      await bridge.whenClosed();
+      await host.close();
+    }
+  });
+
+  it("refuses foreign bridge consumption and nested observations without changing ordinary publication", async () => {
+    const first = modalBridge(),
+      foreign = modalBridge();
+    const next = modalEvidence("2");
+    const observation = observeNativeRootProjection(first.bridge, next);
+    try {
+      const nested = observeNativeRootProjection(first.bridge, next);
+      expect(first.bridge.publish(next).ok).toBe(true);
+      expect(nested.finish()).toBeUndefined();
+      expect(observation.finish()).toBeUndefined();
+      const later = modalEvidence("3");
+      const fresh = observeNativeRootProjection(first.bridge, later);
+      expect(first.bridge.publish(later).ok).toBe(true);
+      const receipt = installedProjectionReceipt(fresh.finish());
+      expect(consumeNativeRootProjectionReceipt(foreign.bridge, later, receipt)).toBe(false);
+      expect(consumeNativeRootProjectionReceipt(first.bridge, later, receipt)).toBe(false);
+    } finally {
+      observation.cancel();
+      first.bridge.close();
+      foreign.bridge.close();
+      await Promise.all([
+        first.bridge.whenClosed(),
+        foreign.bridge.whenClosed(),
+        first.host.close(),
+        foreign.host.close(),
+      ]);
+    }
+  });
+
   it("advances exact native authority under a real modal lease without replacing artifacts", async () => {
     const { host, bridge, focus } = modalBridge();
     const baseline = host.artifacts;
@@ -484,6 +563,12 @@ function queuedHostFixture(): Readonly<{
     probes,
     session,
     clock: { now: () => 0 },
+    teardown: {
+      scheduler: {
+        schedule: () => ({ expired: new Promise<void>(() => undefined), cancel: () => undefined }),
+      },
+      timeoutMs: 100,
+    },
     handle: {
       open: () => ({ outcome: "opened" }),
       read: () => ({ outcome: "eof" }),
@@ -777,6 +862,558 @@ describe("native presentation receipt reentry", () => {
       bridge.close();
       await bridge.whenClosed();
       await host.close();
+    }
+  });
+});
+
+async function projectedSelectionFixture(
+  order: "accepted-first" | "projected-first" | "ack-before-accept",
+  onFrame?: () => void,
+  onLifecycle?: (interaction: InputInteractionHost, focus: FocusManager) => void,
+) {
+  const state = queuedHostFixture();
+  await state.host.open();
+  const focus = new FocusManager();
+  const interaction = createFacadeInteractionHost({ focus }, { columns: 80, rows: 24 });
+  const semantic = artifacts();
+  let lifecycleActive = false;
+  const installed = interaction.replaceArtifacts({
+    ...semantic,
+    lifecycleTargets: [
+      {
+        nodeId: 2n,
+        metadata: {
+          onFocus: () => {
+            if (lifecycleActive) onLifecycle?.(interaction, focus);
+          },
+        },
+      },
+    ],
+    targets: semantic.targets.map((target) =>
+      target.nodeId === 2n ? { ...target, layer: "modal" as const } : target,
+    ),
+    focusScopes: [
+      { id: "root", nodeIds: [1n] },
+      { id: "dialog", nodeIds: [2n], modal: true, parentId: "root", invokerId: 1n },
+    ],
+  });
+  if (!installed.ok || interaction.artifacts === null)
+    throw new Error("semantic model installation failed");
+  const original = interaction.artifacts;
+  const context: NativeCommitContext = {
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    rootEpoch: "1",
+    frame: "1",
+    columns: 80,
+    rows: 24,
+    targetBindings: [],
+  };
+  const session = new FramedFakeNativeSession(true);
+  session.appliedCommitFactory = (transaction) => {
+    const geometry = modalEvidence(transaction).commit.geometry;
+    if (geometry === undefined) throw new Error("full modal geometry is missing");
+    return { ...context, transaction, geometry };
+  };
+  session.commitWithContext(new Uint8Array(), context);
+  const applied = session.lastAppliedCommit();
+  if (applied === null) throw new Error("native model did not apply its ordinary root");
+  const app = createTerminalApp({
+    host: state.host,
+    interaction,
+    resourceProfile: resource(),
+    profile: { kind: "plain" },
+    render: () => ({
+      nativeOnly: true as const,
+      nativeFrameId: "1",
+      reuseArtifacts: true as const,
+    }),
+  });
+  const source = createAppSource({ initialState: { version: 0 }, render: () => element });
+  const runtime = new NativeFacadeRuntime({
+    source,
+    selectionFrame: () => onFrame?.(),
+    interaction,
+    viewport: { columns: 80, rows: 24 },
+    nativeOutputOwnership: "host",
+    nativeOutputAuthority: true,
+    selectionPaintHost: { app, host: state.host, interaction },
+  });
+  const capabilities = new NativeFacadeCapabilities(runtime, {});
+  capabilities.setSessionLease(() => undefined, session);
+  runtime.started = true;
+  const bridge = new NativeInteractionRouteBridge({
+    interaction,
+    sessionGeneration: "1",
+    routeGeneration: "1",
+  });
+  runtime.nativeRouteBridge = bridge;
+  const root: NativeRootCommit = {
+    root: element,
+    nativeRoot: element,
+    epoch: 1n,
+    phase: "committed",
+    artifacts: original,
+    frameId: "1",
+    viewport: { columns: 80, rows: 24 },
+  };
+  runtime.committedRootCommit = root;
+  let accepted: RootPublicationContext | null = null;
+  let waiting: RootPublicationContext | null = null;
+  const coordinator = new SelectionPaintCoordinator(
+    runtime,
+    () => accepted,
+    () => capabilities.hasSessionLease(),
+  );
+  const attempt: RenderPublicationAttempt = {
+    attempt: {},
+    hostWriteTransactionId: "root-1",
+    targetFrameId: "1",
+    sessionGeneration: "1",
+    sceneRevision: "1",
+    sourceArtifacts: original,
+    viewport: root.viewport,
+  };
+  const options = {
+    acknowledgement: { accepted: true, transaction: applied.transaction },
+    applied,
+    currentArtifacts: () => interaction.artifacts,
+    interaction,
+    routeBridge: bridge,
+    pendingCommits: runtime.pendingCommits,
+    pendingPublications: runtime.pendingNativePublications,
+    onPublished: (commit: NativeInteractionEvidence["commit"] | null) =>
+      capabilities.setLastNativeCommit(commit),
+    onAcceptedAppliedCommit: (witness: NativeAppliedCommit) => {
+      waiting = {
+        attempt,
+        root,
+        fact: { context, applied: witness, nativeMutationTransactionId: witness.transaction },
+      };
+      if (order === "accepted-first") {
+        accepted = waiting;
+        coordinator.acceptedRoot();
+      }
+    },
+  };
+  const publish = (): void => {
+    runtime.pendingCommits.set(applied.transaction, {
+      bytes: new Uint8Array(),
+      context,
+      artifacts: original,
+    });
+    publishAcknowledgedNativeCommit(options);
+  };
+  const accept = (): void => {
+    accepted = waiting;
+    coordinator.acceptedRoot();
+  };
+  const covered = (): boolean => {
+    const event: InputParserEvent = {
+      type: "key",
+      key: "ArrowLeft",
+      modifiers: [],
+      routeGeneration: "1",
+    };
+    coordinator.request({ event, handled: true, changed: false });
+    return !shouldRenderTerminalInput(app, [selectedReceipt(event)], false);
+  };
+  return {
+    ...state,
+    runtime,
+    interaction,
+    focus,
+    original,
+    context,
+    applied,
+    bridge,
+    options,
+    publish,
+    accept,
+    covered,
+    updateSource: () => source.setState({ version: 1 }),
+    prepareLifecycle: () => {
+      focus.focus(null);
+      lifecycleActive = true;
+    },
+    flush: () =>
+      flushPendingNativePublicationsForEpoch(
+        bridge,
+        interaction,
+        runtime.pendingNativePublications,
+        options.onPublished,
+        "1",
+      ),
+    close: async () => {
+      coordinator.retire();
+      bridge.close();
+      await interaction.close();
+      capabilities.releaseSessionLease();
+      session.dispose();
+      await state.host.close();
+    },
+  };
+}
+
+function publishedSelectionCommit(runtime: {
+  readonly lastNativeCommit: NativeInteractionEvidence["commit"] | null;
+}): NativeInteractionEvidence["commit"] {
+  if (runtime.lastNativeCommit === null)
+    throw new Error("ordinary native commit was not published");
+  return runtime.lastNativeCommit;
+}
+const noPublicationReentry = (): void => undefined;
+
+type ProjectedSelectionFixture = Awaited<ReturnType<typeof projectedSelectionFixture>>;
+const staleProjectionCustody: readonly (readonly [
+  string,
+  (state: ProjectedSelectionFixture) => void,
+])[] = [
+  ["source", (state) => state.updateSource()],
+  [
+    "style",
+    (state) => {
+      state.runtime.styleEnvironment = { ...state.runtime.styleEnvironment, colorScheme: "dark" };
+    },
+  ],
+  [
+    "native route",
+    (state) => {
+      state.bridge.setRouteGeneration("2");
+    },
+  ],
+  [
+    "native close",
+    (state) => {
+      state.bridge.close();
+    },
+  ],
+  [
+    "root",
+    (state) => {
+      const root = state.runtime.committedRootCommit;
+      if (root === null) throw new Error("committed root is unavailable");
+      state.runtime.committedRootCommit = { ...root, root: { ...root.root } };
+    },
+  ],
+  [
+    "session",
+    (state) => {
+      state.runtime.session = null;
+    },
+  ],
+  [
+    "viewport",
+    (state) => {
+      state.runtime.viewport.columns = 79;
+    },
+  ],
+  [
+    "output owner",
+    (state) => {
+      state.runtime.outputContext = { ...state.runtime.outputContext };
+    },
+  ],
+  [
+    "focus",
+    (state) => {
+      state.focus.focus(1n);
+    },
+  ],
+];
+
+function replaceInstalledProjection(
+  interaction: InputInteractionHost,
+  installed: InputInteractionHost["artifacts"][],
+): void {
+  const current = interaction.artifacts;
+  if (current === null) throw new Error("installed native projection is missing");
+  installed.push(current);
+  const replacement = interaction.replaceArtifacts({ ...current });
+  if (!replacement.ok) throw new Error(replacement.error.remedy);
+}
+
+const changedInstalledFocus: readonly (readonly [string, (focus: FocusManager) => void])[] = [
+  [
+    "focused target",
+    (focus) => {
+      focus.focus(null);
+    },
+  ],
+  [
+    "selection",
+    (focus) => {
+      focus.select(2n, true);
+    },
+  ],
+  [
+    "modal/active scope",
+    (focus) => {
+      focus.popModal();
+    },
+  ],
+  [
+    "escape actions",
+    (focus) => {
+      focus.registerEscape({ id: "reentered", kind: "transient" });
+    },
+  ],
+];
+
+describe("ordinary native projection joins selection ownership", () => {
+  it("binds accepted semantic A1 after an earlier ACK against A0, before native projection B", async () => {
+    const state = await projectedSelectionFixture("ack-before-accept");
+    const lease = preparePaintLease(state.interaction);
+    try {
+      try {
+        state.publish();
+        expect(state.covered()).toBe(false);
+      } finally {
+        lease.release();
+      }
+      expect(state.interaction.replaceArtifacts({ ...state.original }).ok).toBe(true);
+      const acceptedSemantic = state.interaction.artifacts;
+      expect(acceptedSemantic).not.toBe(state.original);
+      state.accept();
+      expect(state.covered()).toBe(false);
+      state.flush();
+      expect(state.interaction.artifacts).not.toBe(acceptedSemantic);
+      expect(state.covered()).toBe(true);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("never rebinds the earlier ACK source custody when semantic A1 is accepted", async () => {
+    const state = await projectedSelectionFixture("ack-before-accept");
+    const lease = preparePaintLease(state.interaction);
+    try {
+      try {
+        state.publish();
+      } finally {
+        lease.release();
+      }
+      expect(state.interaction.replaceArtifacts({ ...state.original }).ok).toBe(true);
+      state.updateSource();
+      state.accept();
+      state.flush();
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("accepts genuine cloned installation and pure same-scope focus ABA by complete final values", async () => {
+    const snapshots: FocusManager["state"][] = [];
+    const state = await projectedSelectionFixture(
+      "accepted-first",
+      undefined,
+      (_interaction, focus) => {
+        snapshots.push(focus.state);
+        focus.focus(null);
+        focus.focus(2n);
+        snapshots.push(focus.state);
+      },
+    );
+    try {
+      state.prepareLifecycle();
+      state.publish();
+      expect(snapshots).toHaveLength(2);
+      expect(snapshots[0]).not.toBe(snapshots[1]);
+      expect(snapshots[0]).toEqual(snapshots[1]);
+      expect(state.focus.state.focusedNodeId).toBe(2n);
+      expect(state.covered()).toBe(true);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it.each(changedInstalledFocus)(
+    "refuses lifecycle changes to installed %s values",
+    async (_name, mutate) => {
+      const state = await projectedSelectionFixture(
+        "accepted-first",
+        undefined,
+        (_interaction, focus) => mutate(focus),
+      );
+      try {
+        state.prepareLifecycle();
+        state.publish();
+        expect(state.interaction.artifacts).not.toBe(state.original);
+        expect(state.covered()).toBe(false);
+      } finally {
+        await state.close();
+      }
+    },
+  );
+
+  it("leaves callback-installed C intact but never adopts it as native installation B", async () => {
+    const installed: InputInteractionHost["artifacts"][] = [];
+    const state = await projectedSelectionFixture("accepted-first", undefined, (interaction) => {
+      replaceInstalledProjection(interaction, installed);
+    });
+    try {
+      state.prepareLifecycle();
+      state.publish();
+      expect(installed).toHaveLength(1);
+      expect(state.interaction.artifacts).not.toBe(installed[0]);
+      expect(state.interaction.artifacts).toEqual(installed[0]);
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("keeps ordinary lifecycle failure observable without minting paint authority", async () => {
+    const state = await projectedSelectionFixture("accepted-first", undefined, () => {
+      throw new Error("installed focus observer failed");
+    });
+    try {
+      state.prepareLifecycle();
+      expect(() => state.publish()).toThrow(/repair the element lifecycle metadata/);
+      expect(state.interaction.artifacts).not.toBe(state.original);
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it.each(staleProjectionCustody)(
+    "rejects changed %s custody before delayed acceptance",
+    async (_name, mutate) => {
+      const state = await projectedSelectionFixture("projected-first");
+      try {
+        state.publish();
+        mutate(state);
+        state.accept();
+        expect(state.covered()).toBe(false);
+      } finally {
+        await state.close();
+      }
+    },
+  );
+
+  it("does not replace an unmatched ordinary receipt with stale motion, recovery or duplicate delivery", async () => {
+    const state = await projectedSelectionFixture("projected-first");
+    try {
+      state.publish();
+      const commit = publishedSelectionCommit(state.runtime);
+      publishAcknowledgedNativeMotionCommit({
+        ...state.options,
+        currentArtifacts: state.interaction.artifacts,
+        context: state.context,
+        artifacts: state.original,
+        semanticCommitPending: false,
+        deferPublicationUntilCommit: false,
+      });
+      const recoveryContext = { ...state.context, recoveryOfTransaction: "0" };
+      state.runtime.pendingCommits.set(state.applied.transaction, {
+        bytes: new Uint8Array(),
+        context: recoveryContext,
+        artifacts: state.original,
+      });
+      publishAcknowledgedNativeCommit({
+        ...state.options,
+        onAcceptedAppliedCommit: noPublicationReentry,
+      });
+      state.options.onPublished(commit);
+      state.accept();
+      expect(state.covered()).toBe(true);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("does not adopt a source update reentered from the publication notification", async () => {
+    let update = noPublicationReentry;
+    const state = await projectedSelectionFixture("projected-first", () => update());
+    update = state.updateSource;
+    try {
+      state.publish();
+      state.accept();
+      expect(state.interaction.artifacts).not.toBe(state.original);
+      expect(state.covered()).toBe(false);
+      state.options.onPublished(publishedSelectionCommit(state.runtime));
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("does not arm after a publication notification throws", async () => {
+    const failure = new Error("selection publication observer failed");
+    const state = await projectedSelectionFixture("projected-first", () => {
+      throw failure;
+    });
+    try {
+      expect(() => state.publish()).toThrow(failure);
+      state.accept();
+      expect(state.interaction.artifacts).not.toBe(state.original);
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("retires the unmatched ordinary receipt on null and ignores generic restoration", async () => {
+    const state = await projectedSelectionFixture("projected-first");
+    try {
+      state.publish();
+      const commit = publishedSelectionCommit(state.runtime);
+      state.options.onPublished(null);
+      state.accept();
+      expect(state.covered()).toBe(false);
+      state.options.onPublished(commit);
+      state.accept();
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("keeps the acceptance lease unavailable until full deferred modal projection succeeds", async () => {
+    const state = await projectedSelectionFixture("accepted-first");
+    const lease = preparePaintLease(state.interaction);
+    try {
+      try {
+        state.publish();
+        expect(state.covered()).toBe(false);
+        expect(state.interaction.artifacts).toBe(state.original);
+        expect(state.runtime.pendingNativePublications).toHaveLength(1);
+      } finally {
+        lease.release();
+      }
+      state.flush();
+      expect(state.interaction.artifacts).not.toBe(state.original);
+      expect(state.interaction.artifacts?.hitRegions[1]?.rect).toEqual({
+        column: 10,
+        row: 1,
+        width: 5,
+        height: 3,
+      });
+      expect(
+        state.interaction.artifacts?.focusScopes.find((scope) => scope.id === "dialog")?.modal,
+      ).toBe(true);
+      expect(state.covered()).toBe(true);
+      state.accept();
+      expect(state.covered()).toBe(true);
+    } finally {
+      await state.close();
+    }
+  });
+
+  it("joins projected-first custody once and never adopts a same-looking replacement", async () => {
+    const state = await projectedSelectionFixture("projected-first");
+    try {
+      state.publish();
+      expect(state.covered()).toBe(false);
+      state.accept();
+      expect(state.covered()).toBe(true);
+      expect(state.interaction.replaceArtifacts({ ...state.original }).ok).toBe(true);
+      state.accept();
+      expect(state.covered()).toBe(false);
+    } finally {
+      await state.close();
     }
   });
 });

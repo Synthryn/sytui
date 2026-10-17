@@ -1,4 +1,4 @@
-import type { InteractionError, InteractionResult } from "@sytui/core";
+import type { FocusManager, InteractionError, InteractionResult } from "@sytui/core";
 import {
   validateNativeEvidence,
   projectNativeEvidence,
@@ -458,4 +458,227 @@ export function targetError(
       "publish current native target evidence before routing the event",
     ),
   );
+}
+
+interface RootProjectionBridge {
+  readonly closed: boolean;
+  readonly routeGeneration: string;
+}
+
+export interface NativeRootProjectionReceipt {
+  readonly before: InputInteractionArtifactSnapshot;
+  readonly candidate: InputInteractionArtifactSnapshot;
+  readonly installed: InputInteractionArtifactSnapshot;
+  readonly focusedNodeId: bigint | null;
+  readonly beforeFocus: FocusManager["state"];
+  readonly installedFocus: FocusManager["state"];
+  readonly current: () => boolean;
+}
+interface RootProjectionObservation {
+  readonly bridge: RootProjectionBridge;
+  readonly route: string;
+  readonly focusedNodeId: bigint | null;
+  readonly terminalFocused: boolean;
+  readonly host: InputInteractionHost;
+  readonly evidence: NativeInteractionEvidence;
+  installation: object | null;
+  receipt: NativeRootProjectionReceipt | null;
+  valid: boolean;
+}
+interface RootProjectionInstallation {
+  readonly observation: RootProjectionObservation;
+  readonly before: InputInteractionArtifactSnapshot;
+  readonly candidate: InputInteractionArtifactSnapshot;
+  receipt: NativeRootProjectionReceipt | null;
+}
+const ROOT_PROJECTION_RECEIPTS = new WeakMap<
+  NativeRootProjectionReceipt,
+  Readonly<{ bridge: RootProjectionBridge; evidence: NativeInteractionEvidence }>
+>();
+
+export function consumeNativeRootProjectionReceipt(
+  bridge: object,
+  evidence: NativeInteractionEvidence,
+  receipt: NativeRootProjectionReceipt,
+): boolean {
+  const authority = ROOT_PROJECTION_RECEIPTS.get(receipt);
+  ROOT_PROJECTION_RECEIPTS.delete(receipt);
+  return authority?.bridge === bridge && authority.evidence === evidence && receipt.current();
+}
+
+const ROOT_PROJECTION_HOSTS = new WeakMap<object, InputInteractionHost>();
+const ROOT_PROJECTION_OBSERVATIONS = new WeakMap<object, RootProjectionObservation>();
+const ROOT_PROJECTION_ACTIVE = new WeakMap<InputInteractionHost, RootProjectionObservation>();
+const ROOT_PROJECTION_INSTALLATIONS = new WeakMap<object, RootProjectionInstallation>();
+const ROOT_PROJECTION_CANDIDATES = new WeakMap<object, RootProjectionInstallation>();
+
+export function registerNativeRootProjectionBridge(
+  bridge: RootProjectionBridge,
+  host: InputInteractionHost,
+): void {
+  if (ROOT_PROJECTION_HOSTS.has(bridge))
+    throw new Error("native root projection bridge already registered");
+  ROOT_PROJECTION_HOSTS.set(bridge, host);
+}
+
+export function observeNativeRootProjection(
+  bridge: RootProjectionBridge,
+  evidence: NativeInteractionEvidence,
+): Readonly<{
+  finish: () => NativeRootProjectionReceipt | undefined;
+  cancel: () => void;
+}> {
+  const host = ROOT_PROJECTION_HOSTS.get(bridge);
+  if (host === undefined) throw new Error("native root projection bridge is unavailable");
+  const active = ROOT_PROJECTION_ACTIVE.get(host);
+  if (active !== undefined) {
+    active.valid = false;
+    return { finish: () => undefined, cancel: () => undefined };
+  }
+  const observation: RootProjectionObservation = {
+    bridge,
+    route: bridge.routeGeneration,
+    focusedNodeId: host.snapshot.focusedNodeId,
+    terminalFocused: host.snapshot.terminalFocused,
+    host,
+    evidence,
+    installation: null,
+    receipt: null,
+    valid: true,
+  };
+  ROOT_PROJECTION_OBSERVATIONS.set(bridge, observation);
+  ROOT_PROJECTION_ACTIVE.set(host, observation);
+  let used = false;
+  const cancel = (): void => {
+    used = true;
+    observation.valid = false;
+    if (ROOT_PROJECTION_OBSERVATIONS.get(bridge) === observation)
+      ROOT_PROJECTION_OBSERVATIONS.delete(bridge);
+    if (ROOT_PROJECTION_ACTIVE.get(host) === observation) ROOT_PROJECTION_ACTIVE.delete(host);
+  };
+  return {
+    cancel,
+    finish: () => {
+      if (used) return undefined;
+      const receipt = observation.valid ? observation.receipt : null;
+      cancel();
+      if (receipt === null || !receipt.current()) return undefined;
+      ROOT_PROJECTION_RECEIPTS.set(receipt, { bridge, evidence });
+      return receipt;
+    },
+  };
+}
+
+function beginNativeRootProjectionInstallation(
+  bridge: object,
+  evidence: NativeInteractionEvidence,
+  before: InputInteractionArtifactSnapshot,
+  candidate: InputInteractionArtifactSnapshot,
+): object | undefined {
+  const observation = ROOT_PROJECTION_OBSERVATIONS.get(bridge);
+  if (observation === undefined) return undefined;
+  if (
+    !observation.valid ||
+    observation.evidence !== evidence ||
+    observation.host.artifacts !== before ||
+    observation.installation !== null ||
+    ROOT_PROJECTION_CANDIDATES.has(candidate)
+  ) {
+    observation.valid = false;
+    return undefined;
+  }
+  const token = {};
+  const installation: RootProjectionInstallation = {
+    observation,
+    before,
+    candidate,
+    receipt: null,
+  };
+  observation.installation = token;
+  ROOT_PROJECTION_INSTALLATIONS.set(token, installation);
+  ROOT_PROJECTION_CANDIDATES.set(candidate, installation);
+  return token;
+}
+
+/** Records the actual committed clone before element lifecycle callbacks can replace it. */
+export function recordNativeRootProjectionInstallation(
+  candidate: object,
+  before: InputInteractionArtifactSnapshot | null,
+  installed: InputInteractionArtifactSnapshot,
+  focus: FocusManager,
+  beforeFocus: FocusManager["state"],
+  currentArtifacts: () => InputInteractionArtifactSnapshot | null,
+): void {
+  const installation = ROOT_PROJECTION_CANDIDATES.get(candidate);
+  if (installation === undefined) return;
+  const observation = installation.observation;
+  ROOT_PROJECTION_CANDIDATES.delete(candidate);
+  if (
+    !observation.valid ||
+    installation.before !== before ||
+    observation.focusedNodeId !== beforeFocus.focusedNodeId ||
+    observation.host.snapshot.terminalFocused !== observation.terminalFocused ||
+    observation.host.artifacts !== installed ||
+    installation.receipt !== null
+  ) {
+    observation.valid = false;
+    return;
+  }
+  const installedFocus = focus.state,
+    installedHost = observation.host.snapshot;
+  installation.receipt = Object.freeze({
+    before: installation.before,
+    candidate: installation.candidate,
+    installed,
+    focusedNodeId: installedFocus.focusedNodeId,
+    beforeFocus,
+    installedFocus,
+    current: () =>
+      !observation.bridge.closed &&
+      observation.bridge.routeGeneration === observation.route &&
+      currentArtifacts() === installed &&
+      observation.host.artifacts === installed &&
+      observation.host.snapshot.terminalFocused === installedHost.terminalFocused &&
+      observation.host.snapshot.viewport?.columns === installedHost.viewport?.columns &&
+      observation.host.snapshot.viewport?.rows === installedHost.viewport?.rows &&
+      isDeepStrictEqual(focus.state, installedFocus),
+  });
+}
+
+function finishNativeRootProjectionInstallation(
+  token: object | undefined,
+  succeeded: boolean,
+): void {
+  if (token === undefined) return;
+  const installation = ROOT_PROJECTION_INSTALLATIONS.get(token);
+  ROOT_PROJECTION_INSTALLATIONS.delete(token);
+  if (installation === undefined) return;
+  ROOT_PROJECTION_CANDIDATES.delete(installation.candidate);
+  const observation = installation.observation,
+    receipt = installation.receipt;
+  if (!succeeded || !observation.valid || receipt === null || !receipt.current()) {
+    observation.valid = false;
+    return;
+  }
+  observation.receipt = receipt;
+}
+
+export function publishNativeRootProjection(
+  bridge: object,
+  host: InputInteractionHost,
+  evidence: NativeInteractionEvidence,
+  before: InputInteractionArtifactSnapshot,
+  candidate: InputInteractionArtifactSnapshot,
+): InteractionResult<boolean> {
+  if (ROOT_PROJECTION_HOSTS.get(bridge) !== host)
+    throw new Error("native root projection host does not match its bridge");
+  const installation = beginNativeRootProjectionInstallation(bridge, evidence, before, candidate);
+  let installed = false;
+  try {
+    const replaced = host.replaceArtifacts(candidate);
+    installed = replaced.ok;
+    return replaced;
+  } finally {
+    finishNativeRootProjectionInstallation(installation, installed);
+  }
 }

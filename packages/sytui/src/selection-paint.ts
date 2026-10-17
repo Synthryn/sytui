@@ -1,4 +1,5 @@
 import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
+import { SelectionPaintCustody, type PaintOwner } from "./native-facade-capabilities.ts";
 import { nativeOutputWatermark } from "./native-facade-output.ts";
 import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts";
 import { isDeepStrictEqual } from "node:util";
@@ -44,21 +45,6 @@ export interface SelectionInputDecision {
 
 type Selection = NativeCommitContext["selection"];
 type Reservation = Awaited<ReturnType<ReturnType<typeof terminalPresentationWriter>["reserve"]>>;
-interface PaintOwner<State> {
-  readonly accepted: RootPublicationContext;
-  readonly session: NonNullable<NativeFacadeRuntime<State>["session"]>;
-  readonly artifacts: NonNullable<NativeFacadeRuntime<State>["interaction"]>["artifacts"];
-  readonly source: State;
-  readonly route: string;
-  readonly routeGeneration: string;
-  readonly routeEpoch: string;
-  readonly modeEpoch: string;
-  readonly viewportEpoch: bigint;
-  readonly focus: bigint | null;
-  readonly terminalFocused: boolean;
-  readonly outputContext: NativeFacadeRuntime<State>["outputContext"];
-  readonly style: NativeFacadeRuntime<State>["styleEnvironment"];
-}
 
 function sameSelection(left: Selection, right: Selection): boolean {
   return isDeepStrictEqual(left, right);
@@ -378,9 +364,7 @@ export class NativeSelectionPaintTicket {
 
 export class SelectionPaintCoordinator<State> {
   readonly #runtime: NativeFacadeRuntime<State>;
-  readonly #accepted: () => RootPublicationContext | null;
-  readonly #leased: () => boolean;
-  #owner: PaintOwner<State> | null = null;
+  readonly #custody: SelectionPaintCustody<State>;
   #dirty: Readonly<{ owner: PaintOwner<State>; selection: Selection }> | null = null;
   #running: Promise<void> | null = null;
   #ticket: NativeSelectionPaintTicket | null = null;
@@ -394,104 +378,26 @@ export class SelectionPaintCoordinator<State> {
     leased: () => boolean,
   ) {
     this.#runtime = runtime;
-    this.#accepted = accepted;
-    this.#leased = leased;
+    this.#custody = new SelectionPaintCustody(runtime, accepted, leased);
     void runtime.failureSignal.catch((cause: unknown) => {
       this.#ticket?.fail(cause);
     });
   }
 
   acceptedRoot(): void {
-    const runtime = this.#runtime,
-      accepted = this.#accepted(),
-      host = runtime.selectionPaintHost;
+    if (!this.#custody.stage()) return;
     this.#dirty = null;
-    this.#lastRequested = runtime.selection?.();
-    if (
-      accepted === null ||
-      host === undefined ||
-      runtime.session === null ||
-      runtime.interaction === undefined
-    ) {
-      this.#owner = null;
-      return;
-    }
-    const snapshot = host.host.snapshot,
-      focus = runtime.interaction.snapshot;
-    this.#owner = {
-      accepted,
-      session: runtime.session,
-      artifacts: runtime.interaction.artifacts,
-      source: runtime.source.getSnapshot(),
-      route: snapshot.capabilities.route,
-      routeGeneration: snapshot.capabilities.routeGeneration,
-      routeEpoch: snapshot.capabilities.epoch,
-      modeEpoch: snapshot.session.mode.epoch,
-      viewportEpoch: runtime.viewportEpoch,
-      focus: focus.focusedNodeId,
-      terminalFocused: focus.terminalFocused,
-      outputContext: runtime.outputContext,
-      style: { ...runtime.styleEnvironment },
-    };
+    this.#lastRequested = this.#runtime.selection?.();
   }
 
   private current(owner: PaintOwner<State>): boolean {
-    const runtime = this.#runtime,
-      host = runtime.selectionPaintHost;
-    if (
-      this.#closed ||
-      host === undefined ||
-      this.#owner !== owner ||
-      this.#accepted() !== owner.accepted ||
-      runtime.disposeRequested ||
-      runtime.disposed ||
-      runtime.disposing ||
-      runtime.failure !== null ||
-      !runtime.started ||
-      runtime.nativeOutputOwnership !== "host" ||
-      runtime.session !== owner.session ||
-      !this.#leased() ||
-      owner.session.headless !== true ||
-      runtime.preparedRootCommit !== null ||
-      runtime.pendingRootCommit !== null ||
-      runtime.interaction?.artifacts !== owner.artifacts ||
-      runtime.source.getSnapshot() !== owner.source ||
-      runtime.outputContext !== owner.outputContext ||
-      !isDeepStrictEqual(runtime.styleEnvironment, owner.style)
-    )
-      return false;
-    const snapshot = host.host.snapshot,
-      focus = runtime.interaction.snapshot;
-    return (
-      snapshot.state === "active" &&
-      snapshot.capabilities.route === owner.route &&
-      snapshot.capabilities.routeGeneration === owner.routeGeneration &&
-      snapshot.capabilities.epoch === owner.routeEpoch &&
-      snapshot.session.mode.epoch === owner.modeEpoch &&
-      snapshot.session.routeGeneration === owner.routeGeneration &&
-      focus.focusedNodeId === owner.focus &&
-      focus.terminalFocused === owner.terminalFocused &&
-      this.currentNativeCustody(owner)
-    );
-  }
-
-  private currentNativeCustody(owner: PaintOwner<State>): boolean {
-    return (
-      this.#runtime.committedRootCommit?.root === owner.accepted.root.root &&
-      this.#runtime.committedRootCommit.nativeRoot === owner.accepted.root.nativeRoot &&
-      this.#runtime.committedRootCommit.epoch === owner.accepted.root.epoch &&
-      this.#runtime.committedRootCommit.artifacts === owner.accepted.root.artifacts &&
-      this.#runtime.viewportEpoch === owner.viewportEpoch &&
-      this.#runtime.committedViewportEpoch === owner.viewportEpoch &&
-      this.#runtime.viewport.columns === owner.accepted.fact.context.columns &&
-      this.#runtime.viewport.rows === owner.accepted.fact.context.rows
-    );
+    return !this.#closed && this.#custody.current(owner);
   }
 
   request(decision: SelectionInputDecision): void {
     const runtime = this.#runtime,
       host = runtime.selectionPaintHost,
-      owner = this.#owner;
+      owner = this.#custody.owner;
     const selection = runtime.selection?.();
     if (!decision.handled || this.#closed || runtime.failure !== null) return;
     if (owner !== null && host !== undefined)
@@ -579,7 +485,7 @@ export class SelectionPaintCoordinator<State> {
   retire(): void {
     this.#closed = true;
     this.#dirty = null;
-    this.#owner = null;
+    this.#custody.retire();
     this.#ticket?.fail(new Error("native selection paint owner retired"));
   }
 
