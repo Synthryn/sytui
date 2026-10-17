@@ -73,8 +73,8 @@ describe("painted text selection intent", () => {
         last: { column: number; row: number };
       } => {
         expect(renderer.native.acknowledgement.accepted).toBe(true);
-        const spans = renderer.native.applied.nativeFrame?.spans.filter(
-          (span) => span.text.length > 0 && [...span.text].every((glyph) => "Copy".includes(glyph)),
+        const spans = renderer.native.applied.nativeFrame?.spans.filter((span) =>
+          /^[Copy]+$/u.test(span.text),
         );
         const first = spans?.[0];
         const last = spans?.at(-1);
