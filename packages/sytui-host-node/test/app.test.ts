@@ -1,37 +1,18 @@
 import { describe, expect, it, vi } from "vitest";
 
 import {
-  CommandRegistry,
   createAccessibilitySnapshot,
-  EventDispatcher,
-  FocusManager,
-  HitTester,
-  type CommandDefinition,
   type CommandInvocation,
+  type CommandDefinition,
 } from "@sytui/core";
-import type { ResourceProfile, RouteEvidence } from "@sytui/spec";
 import {
-  CapabilityLedger,
   createApp,
   createTerminalApp,
-  InputInteractionHost,
+  type InputInteractionHost,
   InputParser,
-  ModeLeaseManager,
-  NodeTerminalHost,
-  POSIX_TTY_ADAPTER,
-  ProbeBroker,
-  SerializedWriter,
-  TerminalSession,
-  type ModeController,
-  type NodeTerminalHandle,
-  type NodeHostTeardownScheduler,
-  type PlatformAdapterAccepted,
-  type PosixTtyRouteConfiguration,
   type TerminalAppFacade,
-  type WriterSink,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
-  type InputKeyEvent,
   type TerminalAppRenderContext,
   type TerminalAppRenderResult,
   type TerminalAppRenderOutput,
@@ -39,75 +20,18 @@ import {
   TerminalAppError,
 } from "../src/index.ts";
 import { frame } from "./frame-fixture.ts";
-
-const HASH = "a".repeat(64);
-const NEVER = new Promise<void>(() => undefined);
+import {
+  fixture,
+  resource,
+  acceptedPlatformRoute,
+  awaitWithTimeout,
+  settlementTailCallbackRepaint,
+  type AppFixture,
+} from "./app-fixture.ts";
 
 function consumeDelay(queue: Promise<void>[]): Promise<void> {
   const next = queue.shift();
   return next === undefined ? Promise.resolve() : next;
-}
-
-type FixtureRead =
-  | Readonly<{ readonly outcome: "input"; readonly input: string }>
-  | Readonly<{ readonly outcome: "resize"; readonly columns: number; readonly rows: number }>
-  | Readonly<{ readonly outcome: "eof" }>;
-
-function route(): RouteEvidence {
-  return {
-    routeId: "app-route",
-    routeGeneration: "1",
-    observedAt: "1",
-    topology: [
-      {
-        kind: "terminal",
-        name: "declared-terminal",
-        version: "0.1",
-        configurationHash: HASH,
-      },
-    ],
-  };
-}
-
-function configuration(routeEvidence: RouteEvidence): PosixTtyRouteConfiguration {
-  return {
-    kind: "posix-tty",
-    adapterVersion: "0.1",
-    configurationRevision: "0.1",
-    route: routeEvidence,
-    profile: {
-      kind: "posix-tty",
-      revision: "0.1",
-      terminfoProfile: "xterm-256color",
-    },
-  };
-}
-
-function acceptedPlatformRoute(): PlatformAdapterAccepted {
-  const result = POSIX_TTY_ADAPTER.validate(configuration(route()));
-  if (result.outcome === "accepted") return result.value;
-  throw new Error(`unexpected route error: ${result.error.code}`);
-}
-
-function resource(): ResourceProfile {
-  return {
-    profileId: "app-test",
-    revision: "0.1",
-    memoryBytes: 1_048_576,
-    stackBytes: 65_536,
-    executionMicros: 100_000,
-    hostCallMicros: 10_000,
-    messageBytes: 1_048_576,
-    sceneNodes: 256,
-    sceneDepth: 32,
-    pendingTasks: 8,
-    eventsPerSecond: 100,
-    outputBytes: 1_048_576,
-    terminalOperations: 4_096,
-    writeBoundaries: 4_096,
-    persistentStateBytes: 0,
-    restartsPerMinute: 3,
-  };
 }
 
 function expectCombinedFailure(
@@ -352,193 +276,6 @@ function failRefreshRender(
   return frame("1", "1   ");
 }
 
-async function awaitWithTimeout<Value>(
-  operation: Promise<Value>,
-  release: () => void,
-): Promise<Value> {
-  const timeout = Symbol("operation-timeout");
-  const timeoutGate = Promise.withResolvers<typeof timeout>();
-  const timer = setTimeout(() => timeoutGate.resolve(timeout), 100);
-  const result = await Promise.race([operation, timeoutGate.promise]);
-  clearTimeout(timer);
-  if (result === timeout) {
-    release();
-    throw new Error("operation did not settle before timeout");
-  }
-  return result;
-}
-
-interface AppFixture {
-  readonly app: ReturnType<typeof createTerminalApp>;
-  readonly closeCalls: number[];
-  readonly frames: string[];
-  readonly focus: FocusManager;
-  readonly host: NodeTerminalHost;
-  readonly interaction: InputInteractionHost;
-  readonly writes: number[];
-}
-
-interface FixtureOptions {
-  readonly beforeHostClose?: () => void | Promise<void>;
-  readonly onCommand?: (invocation: CommandInvocation) => undefined;
-  readonly onCommandAsync?: (invocation: CommandInvocation) => undefined | Promise<void>;
-  readonly onKey?: (event: InputKeyEvent) => boolean | void;
-  readonly onWriteStart?: (writeNumber: number) => void;
-  readonly readDelay?: (readNumber: number) => Promise<void>;
-  readonly reads?: readonly FixtureRead[];
-  readonly trace?: string[];
-  readonly writeDelay?: (writeNumber: number) => Promise<void>;
-}
-
-function fixture(options: FixtureOptions = {}): AppFixture {
-  const terminalRoute = route();
-  const capabilities = new CapabilityLedger({
-    route: terminalRoute.routeId,
-    routeGeneration: terminalRoute.routeGeneration,
-  });
-  const parser = new InputParser({ routeGeneration: terminalRoute.routeGeneration });
-  const reads: FixtureRead[] = [
-    ...(options.reads ?? [
-      {
-        outcome: "input",
-        input: `${String.fromCharCode(0x1b)}[<0;3;2M${String.fromCharCode(0x1b)}[<0;3;2m`,
-      },
-      { outcome: "input", input: "\r" },
-      { outcome: "resize", columns: 80, rows: 24 },
-      { outcome: "eof" },
-    ]),
-  ];
-  const writes: number[] = [];
-  let readCalls = 0;
-  const sink: WriterSink = {
-    write(bytes, offset) {
-      writes.push(...bytes.subarray(offset));
-      return { status: "accepted" as const, acceptedBytes: bytes.byteLength - offset };
-    },
-    close() {
-      return undefined;
-    },
-  };
-  const modeController: ModeController = {
-    read: () => "disabled",
-    set: () => undefined,
-  };
-  const session = new TerminalSession({
-    parser,
-    writer: new SerializedWriter(sink),
-    modes: new ModeLeaseManager(modeController),
-    initialModes: ["raw"],
-    routeGeneration: terminalRoute.routeGeneration,
-    surfaceId: "app-test",
-  });
-  const probes = new ProbeBroker({
-    ledger: capabilities,
-    parserLeases: {
-      acquire(context) {
-        return Object.freeze({ ...context, release: () => undefined });
-      },
-    },
-    querySink: { send: () => undefined },
-  });
-  const closeCalls: number[] = [];
-  const handle: NodeTerminalHandle = {
-    open: () => ({ outcome: "opened" }),
-    read: () => {
-      readCalls += 1;
-      const result = reads.shift() ?? { outcome: "eof" };
-      const delay = options.readDelay?.(readCalls);
-      return delay === undefined ? result : delay.then(() => result);
-    },
-    close: () => {
-      closeCalls.push(1);
-      return { outcome: "closed" };
-    },
-  };
-  const scheduler: NodeHostTeardownScheduler = {
-    schedule: () => ({ expired: NEVER, cancel: () => undefined }),
-  };
-  const host = new NodeTerminalHost({
-    adapter: POSIX_TTY_ADAPTER,
-    capabilities,
-    clock: { now: () => 10 },
-    handle,
-    probes,
-    route: configuration(terminalRoute),
-    session,
-    teardown: { scheduler, timeoutMs: 100 },
-  });
-  const hostWrite = host.write.bind(host);
-  let hostWriteCalls = 0;
-  host.write = (transaction) => {
-    hostWriteCalls += 1;
-    options.onWriteStart?.(hostWriteCalls);
-    const delay = options.writeDelay?.(hostWriteCalls);
-    return delay === undefined ? hostWrite(transaction) : delay.then(() => hostWrite(transaction));
-  };
-  const commands = new CommandRegistry();
-  const dispatcher = new EventDispatcher();
-  const focus = new FocusManager();
-  const hitTester = new HitTester();
-  expect(
-    dispatcher.registerTarget({
-      nodeId: 2n,
-      parentId: null,
-      layer: "content",
-      visible: true,
-      pointerEvents: "auto",
-      focusable: true,
-      disabled: false,
-    }).ok,
-  ).toBe(true);
-  expect(focus.registerScope({ id: "main", nodeIds: [2n] }).ok).toBe(true);
-  expect(
-    commands.register({
-      id: "button.activate",
-      title: "activate button",
-      source: "focused-component",
-      keyboardRoutes: [{ keys: [{ key: "enter" }] }],
-      pointerRoutes: [{ gesture: "activate", button: "primary" }],
-    }).ok,
-  ).toBe(true);
-  expect(
-    hitTester.replace([
-      {
-        targetId: 2n,
-        ownerId: 2n,
-        rect: { column: 2, row: 1, width: 4, height: 2 },
-        layer: "content",
-        paintOrder: 0,
-        visible: true,
-        pointerEvents: "auto",
-      },
-    ]).ok,
-  ).toBe(true);
-  const interaction = new InputInteractionHost({
-    commands,
-    dispatcher,
-    focus,
-    hitTester,
-    onCommand: options.onCommand,
-    onCommandAsync: options.onCommandAsync,
-    onKey: options.onKey,
-  });
-  const frames: string[] = [];
-  const app = createTerminalApp({
-    ...(options.beforeHostClose === undefined ? {} : { beforeHostClose: options.beforeHostClose }),
-    host,
-    interaction,
-    profile: { kind: "terminfo", name: "xterm-256color" },
-    resourceProfile: resource(),
-    render: ({ events, previousFrame, reason }) => {
-      const id = String(frames.length + 1);
-      frames.push(`${reason}:${events.length}:${previousFrame?.frameId ?? "none"}`);
-      options.trace?.push("render");
-      return frame(id, `${id}   `);
-    },
-  });
-  return { app, closeCalls, focus, frames, host, interaction, writes };
-}
-
 function heldRunFixture(
   kind: "command" | "renderer",
   started: () => void,
@@ -563,6 +300,245 @@ function heldRunFixture(
     },
   });
   return { ...state, app };
+}
+
+async function standaloneEdits(failHandler: boolean): Promise<void> {
+  const acknowledged = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  const listeners = new Set<() => void>();
+  const rendered: string[] = [];
+  let value = "init";
+  let edits = 0;
+  let facade: TerminalAppFacade<string, string> | undefined;
+  const state = fixture({
+    onCommandAsync: async () => {
+      edits += 1;
+      value = edits === 1 ? "edit" : "next";
+      for (const listener of listeners) listener();
+      await facade?.invalidate();
+      await expect(facade?.whenIdle()).rejects.toHaveProperty("code", "SYTUI_REENTRANT_QUEUE_WAIT");
+      if (edits === 1) {
+        acknowledged.resolve();
+        await release.promise;
+        if (failHandler) throw new Error("edit callback failed");
+      }
+    },
+  });
+  facade = createApp({
+    host: state.host,
+    interaction: state.interaction,
+    profile: { kind: "plain" },
+    resourceProfile: resource(),
+    source: {
+      getSnapshot: () => value,
+      render: (snapshot) => snapshot,
+      subscribe: (listener) => {
+        listeners.add(listener);
+        return () => listeners.delete(listener);
+      },
+    },
+    renderRoot: (root) => {
+      rendered.push(root);
+      return frame(String(rendered.length), root);
+    },
+  });
+  const pending: Promise<unknown>[] = [];
+  let failed = false;
+  try {
+    await facade.start();
+    expect(state.focus.focus(2n)).toEqual({ ok: true, value: 2n });
+    const dispatch = state.interaction.dispatchAsync({
+      type: "key",
+      key: "enter",
+      modifiers: [],
+      routeGeneration: "1",
+    });
+    pending.push(Promise.allSettled([dispatch]));
+    await acknowledged.promise;
+    let idleSettled = false;
+    const idle = facade.whenIdle().then(() => {
+      idleSettled = true;
+      return undefined;
+    });
+    pending.push(Promise.allSettled([idle]));
+    // Drain already-admitted promise continuations while the callback gate stays held.
+    await Promise.resolve();
+    await Promise.resolve();
+    expect(idleSettled).toBe(false);
+    expect(rendered).toEqual(["init"]);
+    release.resolve();
+    await expect(dispatch).resolves.toMatchObject(
+      failHandler
+        ? { ok: false, error: { code: "interaction-event-failed" } }
+        : { ok: true, value: { handled: true } },
+    );
+    await idle;
+    expect(rendered).toEqual(["init", "edit"]);
+    await expect(
+      state.interaction.dispatchAsync({
+        type: "key",
+        key: "enter",
+        modifiers: [],
+        routeGeneration: "1",
+      }),
+    ).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await facade.whenIdle();
+    expect(rendered).toEqual(["init", "edit", "next"]);
+    expect(facade.snapshot).toMatchObject({ framesWritten: 3, inputEvents: 0 });
+    await facade.close();
+  } catch (cause: unknown) {
+    failed = true;
+    throw cause;
+  } finally {
+    release.resolve();
+    await Promise.all(pending);
+    await facade.close().catch((cause: unknown) => {
+      if (!failed) throw cause;
+    });
+  }
+}
+
+async function standaloneSettlement(
+  outcome: "close" | "render failure" | "success",
+): Promise<void> {
+  const acknowledged = Promise.withResolvers<void>();
+  const release = Promise.withResolvers<void>();
+  let app: ReturnType<typeof createTerminalApp> | undefined;
+  const state = fixture({
+    onCommandAsync: async () => {
+      await app?.requestRender({ settleDuringInput: "acknowledge" });
+      await app?.requestRender({ settleDuringInput: "acknowledge" });
+      acknowledged.resolve();
+      await release.promise;
+    },
+  });
+  let renders = 0;
+  app = createTerminalApp({
+    host: state.host,
+    interaction: state.interaction,
+    profile: { kind: "plain" },
+    resourceProfile: resource(),
+    render: () => {
+      renders += 1;
+      if (renders > 1 && outcome === "render failure") throw new Error("standalone repaint failed");
+      return frame(String(renders), "init");
+    },
+  });
+  const pending: Promise<unknown>[] = [];
+  let failed = false;
+  try {
+    await app.start();
+    expect(state.focus.focus(2n)).toEqual({ ok: true, value: 2n });
+    const dispatch = state.interaction.dispatchAsync({
+      type: "key",
+      key: "enter",
+      modifiers: [],
+      routeGeneration: "1",
+    });
+    pending.push(Promise.allSettled([dispatch]));
+    await acknowledged.promise;
+    const idle = app.whenIdle();
+    pending.push(Promise.allSettled([idle]));
+    const idleResult = idle.catch((cause: unknown) => cause);
+    const expectedFailure =
+      outcome === "close"
+        ? { code: "SYTUI_APP_INVALID_STATE", received: "closing" }
+        : outcome === "render failure"
+          ? { code: "SYTUI_APP_RENDER_FAILURE", received: "standalone repaint failed" }
+          : undefined;
+    const closing = outcome === "close" ? app.close() : null;
+    if (closing !== null) pending.push(Promise.allSettled([closing]));
+    expect(renders).toBe(1);
+    release.resolve();
+    await dispatch;
+    const result = await idleResult;
+    expect(
+      result instanceof TerminalAppError
+        ? { code: result.code, received: result.received }
+        : result,
+    ).toEqual(expectedFailure);
+    await expect(closing ?? app.close()).resolves.toMatchObject({ outcome: "closed" });
+    expect(renders).toBe(outcome === "close" ? 1 : 2);
+    expect(app.snapshot).toMatchObject({
+      state: "closed",
+      framesWritten: outcome === "success" ? 2 : 1,
+    });
+  } catch (cause: unknown) {
+    failed = true;
+    throw cause;
+  } finally {
+    release.resolve();
+    await Promise.all(pending);
+    await app.close().catch((cause: unknown) => {
+      if (!failed) throw cause;
+    });
+  }
+}
+
+async function activeSeriesCallbackRepaint(): Promise<void> {
+  const firstWrite = Promise.withResolvers<void>();
+  const repaintWrite = Promise.withResolvers<void>();
+  const callback = Promise.withResolvers<void>();
+  const releaseCallback = Promise.withResolvers<void>();
+  const writes = Array.from({ length: 3 }, () => Promise.withResolvers<void>());
+  const delays = [Promise.resolve(), firstWrite.promise, repaintWrite.promise];
+  let app: ReturnType<typeof createTerminalApp> | undefined;
+  const state = fixture({
+    onWriteStart: (number) => writes.at(number - 1)?.resolve(),
+    writeDelay: () => consumeDelay(delays),
+    onCommandAsync: async () => {
+      await app?.requestRender({ settleDuringInput: "acknowledge" });
+      callback.resolve();
+      await releaseCallback.promise;
+    },
+  });
+  app = state.app;
+  const pending: Promise<unknown>[] = [];
+  let failed = false;
+  try {
+    await app.start();
+    expect(state.focus.focus(2n)).toEqual({ ok: true, value: 2n });
+    const refresh = app.requestRender();
+    pending.push(Promise.allSettled([refresh]));
+    await writes[1]?.promise;
+    const dispatch = state.interaction.dispatchAsync({
+      type: "key",
+      key: "enter",
+      modifiers: [],
+      routeGeneration: "1",
+    });
+    pending.push(Promise.allSettled([dispatch]));
+    await callback.promise;
+    let idleSettled = false;
+    const idle = app.whenIdle().then(() => {
+      idleSettled = true;
+      return undefined;
+    });
+    pending.push(Promise.allSettled([idle]));
+    firstWrite.resolve();
+    expect(state.frames).toHaveLength(2);
+    expect(idleSettled).toBe(false);
+    releaseCallback.resolve();
+    await writes[2]?.promise;
+    expect(idleSettled).toBe(false);
+    repaintWrite.resolve();
+    await expect(dispatch).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await refresh;
+    await idle;
+    expect(app.snapshot).toMatchObject({ framesWritten: 3, inputEvents: 0 });
+    expect(state.frames).toHaveLength(3);
+  } catch (cause: unknown) {
+    failed = true;
+    throw cause;
+  } finally {
+    firstWrite.resolve();
+    releaseCallback.resolve();
+    repaintWrite.resolve();
+    await Promise.all(pending);
+    await app.close().catch((cause: unknown) => {
+      if (!failed) throw cause;
+    });
+  }
 }
 
 describe("SyTUI terminal app runner", () => {
@@ -935,6 +911,30 @@ describe("SyTUI terminal app runner", () => {
     await idle;
     await expect(run).resolves.toMatchObject({ outcome: "eof", framesWritten: 2 });
   });
+
+  it(
+    "joins a callback repaint admitted during an active refresh series",
+    activeSeriesCallbackRepaint,
+  );
+
+  it("reserves a callback repaint when the previous refresh series settles", async () => {
+    expect(await settlementTailCallbackRepaint()).toMatchObject({
+      rendered: ["init", "base", "edit"],
+      snapshot: { state: "closed", framesWritten: 3, inputEvents: 0 },
+      hostState: "closed",
+      closeCalls: 1,
+    });
+  });
+
+  it.each([false, true])(
+    "repaints standalone callback edits after settlement (handler failure: %s)",
+    standaloneEdits,
+  );
+
+  it.each(["close", "render failure", "success"] as const)(
+    "settles a standalone acknowledged repaint on %s",
+    standaloneSettlement,
+  );
 
   it("makes external idle observe an input-deferred repaint failure", async () => {
     const handlerStarted = Promise.withResolvers<void>();

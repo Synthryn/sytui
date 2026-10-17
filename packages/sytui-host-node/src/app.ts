@@ -155,6 +155,7 @@ export class TerminalApp {
   #inputEvents = 0;
   #requestRenderOperation: Promise<NodeHostWriteReceipt | null> | null = null;
   #requestRenderRerun = false;
+  #requestRenderDispatchWait = false;
   #renderTail: Promise<void> = Promise.resolve();
   #renderFailure: Readonly<{ cause: unknown }> | null = null;
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
@@ -227,9 +228,7 @@ export class TerminalApp {
 
   private async waitForScheduledRender(): Promise<void> {
     const deferred = this.#deferredInputRender;
-    await (deferred === null
-      ? this.#renderTail
-      : Promise.all([deferred.promise, this.#renderTail]));
+    await Promise.all([this.#requestRenderOperation, this.#renderTail, deferred?.promise]);
     if (this.#renderFailure !== null) throw this.#renderFailure.cause;
   }
 
@@ -315,7 +314,7 @@ export class TerminalApp {
       const denied = this.queueWaitFailure("requestRender");
       if (denied !== null) return Promise.reject(denied);
     }
-    if (ownedRender || (this.isInputHandlerContext() && !this.#inputDispatching)) {
+    if (ownedRender) {
       this.#requestRenderRerun = true;
       return Promise.resolve(null);
     }
@@ -327,18 +326,16 @@ export class TerminalApp {
       }
       return deferred;
     }
+    const acknowledge = this.isInputHandlerContext();
+    if (acknowledge) this.#requestRenderDispatchWait = true;
     if (this.#requestRenderOperation !== null) {
       this.#requestRenderRerun = true;
-      return this.#requestRenderOperation;
+      return acknowledge ? Promise.resolve(null) : this.#requestRenderOperation;
     }
     const operation = this.requestRenderSeries();
     let tracked: Promise<NodeHostWriteReceipt | null>;
     tracked = operation.then(
-      (output) => {
-        this.#requestRenderRerun = false;
-        if (this.#requestRenderOperation === tracked) this.#requestRenderOperation = null;
-        return output;
-      },
+      (output) => output,
       async (cause: unknown) => {
         this.#requestRenderRerun = false;
         const wasActive = this.#state === "active";
@@ -359,6 +356,10 @@ export class TerminalApp {
       },
     );
     this.#requestRenderOperation = tracked;
+    if (acknowledge) {
+      void tracked.catch(() => undefined);
+      return Promise.resolve(null);
+    }
     return tracked;
   }
 
@@ -585,6 +586,12 @@ export class TerminalApp {
   }
 
   private async requestRenderOnce(): Promise<NodeHostWriteReceipt | null> {
+    if (this.#requestRenderDispatchWait) {
+      // Input callbacks must release their dispatch before publication takes its lease.
+      await getRenderPublicationControl(this.#interaction).joinDispatches();
+      this.#requestRenderDispatchWait = false;
+      this.#requestRenderRerun = false;
+    }
     if (this.#state !== "active") throw this.lifecycleCancellation("requestRender");
     return this.renderFrame("refresh", []);
   }
@@ -608,6 +615,8 @@ export class TerminalApp {
       this.#requestRenderRerun = false;
       output = await this.enqueueRender(() => this.requestRenderOnce());
     }
+    // Retire before settlement reactions can admit a request into a finished series.
+    this.#requestRenderOperation = null;
     return output;
   }
 
