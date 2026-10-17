@@ -786,8 +786,8 @@ export function assertPackedRemoval(name, files, contents = new Map(), additiona
       /^package\/dist\/render-publication-private\.(?:js|d\.ts)(?:\.map)?$/u.test(path);
     if (
       !allowedStem &&
-      !allowedPublicationBridge &&
       moduleNames.some((moduleName) => {
+        if (moduleName === "render" && allowedPublicationBridge) return false;
         const escaped = moduleName.replace(/[\\^$.*+?()[\]{}|]/gu, "\\$&");
         return new RegExp(`^${escaped}(?:[-.]|$)`, "u").test(fileName);
       })

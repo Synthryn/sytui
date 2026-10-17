@@ -871,6 +871,21 @@ void test("allows only host publication bridge artifacts without exempting their
   assert.doesNotThrow(() =>
     assertPackedRemoval("@sytui/host-node", new Set(contents.keys()), contents),
   );
+  for (const retiredPath of [
+    "packages/sytui-host-node/src/render-publication-private.ts",
+    "packages/sytui-host-node/src/render-publication.ts",
+  ]) {
+    for (const path of contents.keys()) {
+      assert.throws(
+        () =>
+          assertPackedRemoval("@sytui/host-node", new Set([path]), new Map(), [
+            { paths: [retiredPath] },
+          ]),
+        /removed engine module/u,
+        `${retiredPath}: ${path}`,
+      );
+    }
+  }
   for (const name of ["@sytui/core", "@sytui/ui", "sytui", "fixture"]) {
     assert.throws(
       () => assertPackedRemoval(name, new Set(contents.keys()), contents),
