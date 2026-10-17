@@ -10,9 +10,6 @@ import {
   KeyboardRouter,
   PointerRouter,
   type CommandRegistry,
-  type CommandInvocation,
-  type CompositeKeyRouterOptions,
-  type CompositeKeyInspection,
   type EventDispatcher,
   type FocusManager,
   type HitTester,
@@ -21,26 +18,19 @@ import {
   type PointerEventMetadata,
   type PointerOutcome,
 } from "@sytui/core";
-import type {
-  InputFocusEvent,
-  InputKeyEvent,
-  InputMouseEvent,
-  InputParserEvent,
-  InputPasteEvent,
-  InputResizeEvent,
-  InputSignalEvent,
-  InputTextEvent,
-} from "./index.ts";
+import type { InputParserEvent } from "./index.ts";
 import {
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
   type InputInteractionArtifacts,
 } from "./interaction-artifacts.ts";
 import {
-  type InputInteractionCallbackContext,
-  type InputInteractionAsyncHandler,
-  type InputInteractionLifecycle,
+  assertInteractionQueueWait,
+  isInteractionOperationOwner,
+  ReentrantQueueWaitError,
+  type InputInteractionReceipt,
 } from "./interaction-handlers.ts";
+import type * as Handlers from "./interaction-handlers.ts";
 import type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 import { type InputInteractionRegistries } from "./interaction-publication.ts";
 import { InputInteractionPublicationState } from "./interaction-publication-state.ts";
@@ -52,7 +42,10 @@ import {
   type AsyncInteractionDispatchQueue,
 } from "./interaction-dispatch-queue.ts";
 import { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
-import { InputInteractionHostOperations } from "./interaction-host-operations.ts";
+import {
+  InputInteractionHostOperations,
+  publicationAdmissionError,
+} from "./interaction-host-operations.ts";
 import {
   createInteractionHostLifecycleContext,
   type InteractionHostLifecycleContextOptions,
@@ -97,119 +90,167 @@ export type {
   InputInteractionLifecycleTarget,
   InputInteractionParent,
 } from "./interaction-artifacts.ts";
+export type {
+  InputInteractionRoute,
+  InputInteractionViewport,
+  InputInteractionHostSnapshot,
+  InputInteractionReceipt,
+  InputInteractionCommandHandler,
+  InputInteractionAsyncCommandHandler,
+  InputInteractionHostOptions,
+  InputInteractionHandlerResult,
+  InputInteractionKeyHandler,
+  InputInteractionAsyncKeyHandler,
+  InputInteractionTextHandler,
+  InputInteractionAsyncTextHandler,
+  InputInteractionCompositionHandler,
+  InputInteractionAsyncCompositionHandler,
+  InputInteractionSignalHandler,
+  InputInteractionAsyncSignalHandler,
+  InputInteractionMouseHandler,
+  InputInteractionAsyncMouseHandler,
+  InputInteractionPasteHandler,
+  InputInteractionAsyncPasteHandler,
+} from "./interaction-handlers.ts";
 export type { InputInteractionPublicationLease } from "./interaction-lease.ts";
 
-export type InputInteractionRoute =
-  | "focus"
-  | "ignored"
-  | "keyboard"
-  | "paste"
-  | "pointer"
-  | "resize"
-  | "text";
-export interface InputInteractionViewport {
-  readonly columns: number;
-  readonly rows: number;
-}
-export interface InputInteractionHostSnapshot {
-  /** The focus manager's committed target after the latest dispatched input. */
-  readonly focusedNodeId: bigint | null;
-  readonly terminalFocused: boolean;
-  readonly viewport: InputInteractionViewport | null;
-  /** Bounded prefix progress and overlap metadata for keyboard help surfaces. */
-  readonly compositeKey?: CompositeKeyInspection | null;
+export interface RenderPublicationAttempt {
+  readonly attempt: object;
+  readonly hostWriteTransactionId: string;
+  readonly targetFrameId: string;
+  readonly sessionGeneration: string | null;
+  readonly sceneRevision: string | null;
+  readonly viewport: Handlers.InputInteractionViewport | null;
+  readonly sourceArtifacts: InputInteractionArtifactSnapshot | null;
 }
 
-export type InputInteractionHandlerResult = boolean | void;
+type RenderPublicationListener = (attempt: RenderPublicationAttempt) => void;
 
-export type InputInteractionKeyHandler = (event: InputKeyEvent) => InputInteractionHandlerResult;
-
-export type InputInteractionAsyncKeyHandler = InputInteractionAsyncHandler<InputKeyEvent>;
-
-export type InputInteractionTextHandler = (event: InputTextEvent) => InputInteractionHandlerResult;
-
-export type InputInteractionAsyncTextHandler = InputInteractionAsyncHandler<InputTextEvent>;
-
-export type InputInteractionCompositionHandler = (
-  event: InputTextEvent,
-) => InputInteractionHandlerResult;
-
-export type InputInteractionAsyncCompositionHandler = InputInteractionAsyncHandler<InputTextEvent>;
-
-export type InputInteractionSignalHandler = (event: InputSignalEvent) => void;
-export type InputInteractionAsyncSignalHandler = InputInteractionAsyncHandler<
-  InputSignalEvent,
-  void
->;
-
-export type InputInteractionMouseHandler = (
-  event: InputMouseEvent,
-) => InputInteractionHandlerResult;
-
-export type InputInteractionAsyncMouseHandler = InputInteractionAsyncHandler<InputMouseEvent>;
-
-export type InputInteractionPasteHandler = (
-  event: InputPasteEvent,
-) => InputInteractionHandlerResult;
-
-export type InputInteractionAsyncPasteHandler = InputInteractionAsyncHandler<InputPasteEvent>;
-
-export interface InputInteractionHostOptions {
-  readonly commands: CommandRegistry;
-  readonly dispatcher: EventDispatcher;
-  readonly focus: FocusManager;
-  readonly hitTester: HitTester;
-  readonly onCommand?: (invocation: CommandInvocation) => undefined;
-  readonly onCommandAsync?: (
-    invocation: CommandInvocation,
-    context?: InputInteractionCallbackContext,
-  ) => void | Promise<void>;
-  readonly onKey?: InputInteractionKeyHandler;
-  readonly onKeyAsync?: InputInteractionAsyncKeyHandler;
-  /** Fallback mouse handler used when no semantic pointer command matches. */
-  readonly onMouse?: InputInteractionMouseHandler;
-  readonly onMouseAsync?: InputInteractionAsyncMouseHandler;
-  /** Renderer-owned continuation for an active primary-pointer selection. */
-  readonly onPointerContinuation?: InputInteractionMouseHandler;
-  readonly onPaste?: InputInteractionPasteHandler;
-  readonly onPasteAsync?: InputInteractionAsyncPasteHandler;
-  readonly onResize?: (event: InputResizeEvent) => void;
-  readonly onComposition?: InputInteractionCompositionHandler;
-  readonly onCompositionAsync?: InputInteractionAsyncCompositionHandler;
-  readonly onFocus?: (event: InputFocusEvent) => void;
-  readonly onFocusAsync?: (
-    event: InputFocusEvent,
-    context?: InputInteractionCallbackContext,
-  ) => void | Promise<void>;
-  readonly onSignal?: (event: InputSignalEvent) => void;
-  readonly onSignalAsync?: InputInteractionAsyncSignalHandler;
-  readonly onText?: InputInteractionTextHandler;
-  readonly onTextAsync?: InputInteractionAsyncTextHandler;
-  /** Called when retained element metadata reports a state change. */
-  readonly onLifecycleInvalidate?: () => void;
-  /** Optional lifecycle bridge for callback cancellation and teardown joins. */
-  readonly lifecycle?: InputInteractionLifecycle;
-  readonly compositeKeyRouterOptions?: Pick<CompositeKeyRouterOptions, "now" | "timeoutMs">;
+interface RenderPublicationControl {
+  readonly callbackOwner: object;
+  readonly admission: () => InteractionError | null;
+  readonly trackDispatch: (operation: Promise<unknown>) => void;
+  readonly joinDispatches: () => Promise<void>;
+  readonly preparing: () => RenderPublicationAttempt | null;
+  readonly prepare: (attempt: RenderPublicationAttempt, operation: () => void) => void;
+  readonly subscribe: (listener: RenderPublicationListener) => () => void;
+  readonly notifyAccepted: (attempt: RenderPublicationAttempt) => void;
+  readonly setFinalizing: (value: boolean) => void;
+  readonly quarantine: () => Promise<void>;
+  readonly cancelPointer: (
+    preparation: InputInteractionArtifactPreparation,
+  ) => Promise<InteractionResult<boolean>>;
+  readonly check: (preparation: InputInteractionArtifactPreparation) => InteractionResult<boolean>;
+  readonly commit: (preparation: InputInteractionArtifactPreparation) => InteractionResult<boolean>;
 }
 
-export interface InputInteractionReceipt {
-  readonly command: CommandInvocation | null;
-  readonly event: InputParserEvent;
-  readonly handled: boolean;
-  readonly keyboard: KeyboardOutcome | null;
-  readonly pointer: PointerOutcome | null;
-  readonly route: InputInteractionRoute;
-  readonly targetId: bigint | null;
-  readonly terminalFocused: boolean;
-  readonly viewport: InputInteractionViewport | null;
+const RENDER_PUBLICATIONS = new WeakMap<object, RenderPublicationControl>();
+
+export function getRenderPublicationControl(host: object): RenderPublicationControl {
+  const control = RENDER_PUBLICATIONS.get(host);
+  if (control === undefined) throw new Error("unrecognized render publication host");
+  return control;
 }
 
-export type InputInteractionCommandHandler = (invocation: CommandInvocation) => undefined;
+export function getPreparingRenderPublication(host: object): RenderPublicationAttempt | null {
+  return getRenderPublicationControl(host).preparing();
+}
 
-export type InputInteractionAsyncCommandHandler = (
-  invocation: CommandInvocation,
-  context?: InputInteractionCallbackContext,
-) => void | Promise<void>;
+export function subscribeAcceptedRenderPublication(
+  host: object,
+  listener: RenderPublicationListener,
+): () => void {
+  return getRenderPublicationControl(host).subscribe(listener);
+}
+
+function createRenderPublicationControl(
+  host: InputInteractionHost,
+  publication: InputInteractionPublicationState,
+  operations: InputInteractionHostOperations,
+  generation: () => number,
+  dispatchAbort: AbortController,
+): RenderPublicationControl {
+  let finalizing = false;
+  let poisoned = false;
+  let preparing: RenderPublicationAttempt | null = null;
+  let subscriber: RenderPublicationListener | null = null;
+  let cancellation: Promise<void> | null = null;
+  const dispatches = new Set<Promise<unknown>>();
+  const joinDispatches = async (): Promise<void> => {
+    const pending = operations.pendingPointerCancellation;
+    const results = await Promise.allSettled([
+      ...dispatches,
+      ...(pending === null ? [] : [pending]),
+    ]);
+    const failures = results.flatMap((result) =>
+      result.status === "rejected" ? [result.reason as unknown] : [],
+    );
+    if (failures.length > 0)
+      throw new AggregateError(failures, "interaction dispatch cleanup failed");
+  };
+  return {
+    callbackOwner: dispatchAbort.signal,
+    trackDispatch: (operation) => {
+      dispatches.add(operation);
+      const settled = (): boolean => dispatches.delete(operation);
+      void operation.then(settled, settled);
+    },
+    joinDispatches,
+    admission: () =>
+      poisoned
+        ? publicationAdmissionError("the interaction host is quarantined")
+        : finalizing
+          ? publicationAdmissionError("render publication is finalizing")
+          : null,
+    preparing: () => preparing,
+    prepare: (attempt, operation) => {
+      if (preparing !== null) throw new Error("render publication preparation is reentrant");
+      preparing = attempt;
+      try {
+        operation();
+      } finally {
+        preparing = null;
+      }
+    },
+    subscribe: (listener) => {
+      if (subscriber !== null) throw new Error("render publication consumer already registered");
+      subscriber = listener;
+      let registered = true;
+      return () => {
+        if (!registered) return;
+        registered = false;
+        if (subscriber === listener) subscriber = null;
+      };
+    },
+    notifyAccepted: (attempt) => subscriber?.(attempt),
+    setFinalizing: (value) => {
+      finalizing = value;
+    },
+    quarantine: () => {
+      poisoned = true;
+      dispatchAbort.abort();
+      cancellation ??= Promise.allSettled([host.cancelPendingDispatches(), joinDispatches()]).then(
+        (results) => {
+          const failures = results.flatMap((result) =>
+            result.status === "rejected" ? [result.reason as unknown] : [],
+          );
+          if (failures.length > 0)
+            throw new AggregateError(failures, "interaction quarantine cleanup failed");
+          return undefined;
+        },
+      );
+      return cancellation;
+    },
+    cancelPointer: (preparation) => operations.cancelPreparedPointer(preparation, generation()),
+    check: (preparation) => publication.checkArtifactPreparation(preparation),
+    commit: (preparation) =>
+      operations.requiresPointerCancellation(preparation)
+        ? failure(
+            publicationAdmissionError("pointer eligibility changed during the terminal write"),
+          )
+        : operations.commitArtifacts(preparation, false),
+  };
+}
 
 export class InputInteractionHost {
   readonly #commands: CommandRegistry;
@@ -217,25 +258,25 @@ export class InputInteractionHost {
   readonly #focus: FocusManager;
   readonly #hitTester: HitTester;
   readonly #keyboard: KeyboardRouter;
-  readonly #onCommand: InputInteractionCommandHandler | undefined;
-  readonly #onCommandAsync: InputInteractionAsyncCommandHandler | undefined;
-  readonly #onKey: InputInteractionKeyHandler | undefined;
-  readonly #onKeyAsync: InputInteractionAsyncKeyHandler | undefined;
-  readonly #onMouse: InputInteractionMouseHandler | undefined;
-  readonly #onMouseAsync: InputInteractionAsyncMouseHandler | undefined;
-  readonly #onPointerContinuation: InputInteractionMouseHandler | undefined;
-  readonly #onPaste: InputInteractionPasteHandler | undefined;
-  readonly #onPasteAsync: InputInteractionAsyncPasteHandler | undefined;
-  readonly #onResize: ((event: InputResizeEvent) => void) | undefined;
-  readonly #onComposition: InputInteractionCompositionHandler | undefined;
-  readonly #onCompositionAsync: InputInteractionAsyncCompositionHandler | undefined;
-  readonly #onFocus: ((event: InputFocusEvent) => void) | undefined;
-  readonly #onFocusAsync: ((event: InputFocusEvent) => void | Promise<void>) | undefined;
-  readonly #onSignal: ((event: InputSignalEvent) => void) | undefined;
-  readonly #onSignalAsync: ((event: InputSignalEvent) => void | Promise<void>) | undefined;
-  readonly #onText: InputInteractionTextHandler | undefined;
-  readonly #onTextAsync: InputInteractionAsyncTextHandler | undefined;
-  readonly #lifecycle: InputInteractionLifecycle;
+  readonly #onCommand: Handlers.InputInteractionCommandHandler | undefined;
+  readonly #onCommandAsync: Handlers.InputInteractionAsyncCommandHandler | undefined;
+  readonly #onKey: Handlers.InputInteractionKeyHandler | undefined;
+  readonly #onKeyAsync: Handlers.InputInteractionAsyncKeyHandler | undefined;
+  readonly #onMouse: Handlers.InputInteractionMouseHandler | undefined;
+  readonly #onMouseAsync: Handlers.InputInteractionAsyncMouseHandler | undefined;
+  readonly #onPointerContinuation: Handlers.InputInteractionMouseHandler | undefined;
+  readonly #onPaste: Handlers.InputInteractionPasteHandler | undefined;
+  readonly #onPasteAsync: Handlers.InputInteractionAsyncPasteHandler | undefined;
+  readonly #onResize: Handlers.InputInteractionHostOptions["onResize"];
+  readonly #onComposition: Handlers.InputInteractionCompositionHandler | undefined;
+  readonly #onCompositionAsync: Handlers.InputInteractionAsyncCompositionHandler | undefined;
+  readonly #onFocus: Handlers.InputInteractionHostOptions["onFocus"];
+  readonly #onFocusAsync: Handlers.InputInteractionHostOptions["onFocusAsync"];
+  readonly #onSignal: Handlers.InputInteractionHostOptions["onSignal"];
+  readonly #onSignalAsync: Handlers.InputInteractionHostOptions["onSignalAsync"];
+  readonly #onText: Handlers.InputInteractionTextHandler | undefined;
+  readonly #onTextAsync: Handlers.InputInteractionAsyncTextHandler | undefined;
+  readonly #lifecycle: Handlers.InputInteractionLifecycle;
   readonly #elementLifecycle: InputInteractionElementLifecycle;
   readonly #dispatchAbort = new AbortController();
   readonly #dispatchQueue: AsyncInteractionDispatchQueue;
@@ -243,7 +284,7 @@ export class InputInteractionHost {
   readonly #pointer: PointerRouter;
   readonly #publication: InputInteractionPublicationState;
   #terminalFocused = true;
-  #viewport: InputInteractionViewport | null = null;
+  #viewport: Handlers.InputInteractionViewport | null = null;
   #routeGeneration: string | null = null;
   #activePointer: ActivePointerState | null = null;
   #compositionActive = false;
@@ -320,7 +361,7 @@ export class InputInteractionHost {
     return createInteractionHostLifecycleContext(options, dispatchGeneration);
   }
 
-  constructor(options: InputInteractionHostOptions) {
+  constructor(options: Handlers.InputInteractionHostOptions) {
     this.#commands = options.commands;
     this.#dispatcher = options.dispatcher;
     this.#focus = options.focus;
@@ -351,9 +392,9 @@ export class InputInteractionHost {
     this.#elementLifecycle = new InputInteractionElementLifecycle(options.onLifecycleInvalidate);
     this.#dispatchQueue = createAsyncInteractionDispatchQueue(this.#dispatchAbort.signal);
     const inheritedLifecycle = options.lifecycle;
-    this.#lifecycle = inheritedLifecycle ?? {
+    this.#lifecycle = {
       signal: this.#dispatchAbort.signal,
-      beginCallback: () => () => undefined,
+      beginCallback: () => inheritedLifecycle?.beginCallback() ?? (() => undefined),
     };
     const relayAbort = (): void => {
       if (!this.#dispatchAbort.signal.aborted) this.#dispatchAbort.abort();
@@ -401,6 +442,21 @@ export class InputInteractionHost {
       pointer: this.#pointer,
       publication: this.#publication,
     });
+    RENDER_PUBLICATIONS.set(
+      this,
+      createRenderPublicationControl(
+        this,
+        this.#publication,
+        this.#operations,
+        () => this.#dispatchGeneration,
+        this.#dispatchAbort,
+      ),
+    );
+  }
+
+  private admissionFailure(): InteractionResult<never> | null {
+    const error = getRenderPublicationControl(this).admission();
+    return error === null ? null : failure(error);
   }
 
   private routingOptions(scope?: NativeDispatchScope): InteractionHostRoutingOptions {
@@ -536,7 +592,7 @@ export class InputInteractionHost {
     });
   }
 
-  get snapshot(): InputInteractionHostSnapshot {
+  get snapshot(): Handlers.InputInteractionHostSnapshot {
     return Object.freeze({
       focusedNodeId: this.#focus.state.focusedNodeId,
       terminalFocused: this.#terminalFocused,
@@ -551,6 +607,8 @@ export class InputInteractionHost {
   }
 
   acquirePublicationLease(): InteractionResult<InputInteractionPublicationLease> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#publication.acquirePublicationLease();
   }
 
@@ -560,11 +618,21 @@ export class InputInteractionHost {
 
   /** Abort new input admission and settle queued dispatches before teardown. */
   close(): Promise<void> {
+    if (isInteractionOperationOwner(this.#lifecycle.signal))
+      return Promise.reject(new ReentrantQueueWaitError("close"));
     if (this.#closeOperation !== null) return this.#closeOperation;
     this.#dispatchGeneration += 1;
     this.#dispatchAbort.abort();
     const failures = this.#elementLifecycle.dispose();
-    const operation = this.#dispatchQueue.close().then(() => {
+    const operation = Promise.allSettled([
+      this.#dispatchQueue.close(),
+      getRenderPublicationControl(this).joinDispatches(),
+    ]).then((results) => {
+      failures.push(
+        ...results.flatMap((result) =>
+          result.status === "rejected" ? [result.reason as unknown] : [],
+        ),
+      );
       if (failures.length === 1) throw failures[0];
       if (failures.length > 1)
         throw new AggregateError(failures, "element lifecycle cleanup failed");
@@ -590,7 +658,8 @@ export class InputInteractionHost {
     artifacts: InputInteractionArtifactSnapshot,
     lease?: InputInteractionPublicationLease,
   ): InteractionResult<InputInteractionArtifactPreparation> {
-    return this.#publication.prepareArtifacts(artifacts, lease);
+    const denied = this.admissionFailure();
+    return denied ?? this.#publication.prepareArtifacts(artifacts, lease);
   }
 
   /**
@@ -600,10 +669,14 @@ export class InputInteractionHost {
    * unexpectedly rejects after preparation.
    */
   commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#operations.commitArtifacts(preparation);
   }
 
   dispatch(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted) {
       return failure(CLOSED_DISPATCH_ERROR);
     }
@@ -619,11 +692,18 @@ export class InputInteractionHost {
   async dispatchAsync(
     event: InputParserEvent,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
+    assertInteractionQueueWait(this.#lifecycle.signal, "dispatchAsync");
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
+    if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted)
+      return this.ignoredReceipt(event);
     const dispatchGeneration = this.#dispatchGeneration;
     const guard = nativeDispatchGuard(event);
     const prepare = nativeDispatchPreparation(event);
-    return this.#dispatchQueue.enqueue(
+    const operation = this.#dispatchQueue.enqueue(
       () => {
+        const rejected = this.admissionFailure();
+        if (rejected !== null) return Promise.resolve(rejected);
         const scope = createNativeDispatchScope(this.#lifecycle, guard, prepare);
         return dispatchHostEventAsync(
           this.dispatchContext(scope, this.dispatchEffectScope(scope, dispatchGeneration)),
@@ -633,11 +713,15 @@ export class InputInteractionHost {
       },
       () => this.ignoredReceipt(event),
     );
+    getRenderPublicationControl(this).trackDispatch(operation);
+    return operation;
   }
 
   dispatchBatch(
     events: readonly InputParserEvent[],
   ): readonly InteractionResult<InputInteractionReceipt>[] {
+    const denied = this.admissionFailure();
+    if (denied !== null) return Object.freeze(events.map(() => denied));
     if (!this.#dispatchQueue.beginSynchronous(this.#lifecycle.signal.aborted)) {
       const rejected = failure<InputInteractionReceipt>(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
       return Object.freeze(events.map(() => rejected));
@@ -652,13 +736,29 @@ export class InputInteractionHost {
   async dispatchBatchAsync(
     events: readonly InputParserEvent[],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
+    assertInteractionQueueWait(this.#lifecycle.signal, "dispatchBatchAsync");
+    const denied = this.admissionFailure();
+    if (denied !== null) return Object.freeze(events.map(() => denied));
+    if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted)
+      return Object.freeze(events.map((event) => this.ignoredReceipt(event)));
     const dispatchGeneration = this.#dispatchGeneration;
     const queueGeneration = this.#dispatchQueue.generation;
-    return this.#dispatchQueue.enqueue(
-      () =>
-        dispatchHostBatchAsync(this.dispatchContext(), events, queueGeneration, dispatchGeneration),
+    const operation = this.#dispatchQueue.enqueue(
+      () => {
+        const rejected = this.admissionFailure();
+        return rejected !== null
+          ? Promise.resolve(Object.freeze(events.map(() => rejected)))
+          : dispatchHostBatchAsync(
+              this.dispatchContext(),
+              events,
+              queueGeneration,
+              dispatchGeneration,
+            );
+      },
       () => Object.freeze(events.map((event) => this.ignoredReceipt(event))),
     );
+    getRenderPublicationControl(this).trackDispatch(operation);
+    return operation;
   }
 
   private ignoredReceipt(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
@@ -678,25 +778,36 @@ export class InputInteractionHost {
   }
 
   capturePointer(targetId: bigint): InteractionResult<boolean> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#operations.capturePointer(targetId);
   }
 
   releasePointerCapture(): InteractionResult<boolean> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#operations.releasePointerCapture();
   }
 
   /** Apply a host-owned focus transition supplied by native focus evidence. */
   focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#operations.focusNode(nodeId);
   }
 
   cancelPointer(): InteractionResult<PointerOutcome> {
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#operations.cancelPointer();
   }
 
   async cancelPointerAsync(
     dispatchGeneration = this.#dispatchGeneration,
   ): Promise<InteractionResult<PointerOutcome>> {
+    assertInteractionQueueWait(this.#lifecycle.signal, "cancelPointerAsync");
+    const denied = this.admissionFailure();
+    if (denied !== null) return denied;
     return this.#operations.cancelPointerAsync(dispatchGeneration);
   }
 
@@ -714,6 +825,7 @@ export class InputInteractionHost {
   replaceArtifacts(
     artifacts: InputInteractionArtifacts | InputInteractionArtifactSnapshot,
   ): InteractionResult<boolean> {
-    return this.#operations.replaceArtifacts(artifacts);
+    const denied = this.admissionFailure();
+    return denied ?? this.#operations.replaceArtifacts(artifacts);
   }
 }

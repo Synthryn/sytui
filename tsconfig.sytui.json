@@ -45,6 +45,9 @@
       "@sytui/host-node/_private/native-cell-opacity-error": [
         "./packages/sytui-host-node/src/native-cell-opacity-error-private.ts"
       ],
+      "@sytui/host-node/_private/render-publication": [
+        "./packages/sytui-host-node/src/render-publication-private.ts"
+      ],
       "@sytui/host-node/_private/native-input-publication": [
         "./packages/sytui-host-node/src/native-input-publication-private.ts"
       ],

@@ -15,7 +15,7 @@ export function createApplicationRenderRoot(
   inputAttachmentManager: SytuiInputAttachmentManager,
   configuredKeymap: PublicTypes.SytuiCompiledKeymap | null,
   focusedNodeId: () => bigint | null,
-  previousArtifacts: () => InputInteractionArtifactSnapshot | null,
+  _previousArtifacts: () => InputInteractionArtifactSnapshot | null,
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
   measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
 ): SytuiRenderRoot {
@@ -32,12 +32,22 @@ export function createApplicationRenderRoot(
             measuredScrollFor: measuredScrollFor(context.interaction.viewport),
           });
     const renderedOutput = canonicalRenderRoot(attachedRoot, renderContext);
-    const artifacts = retainNativeHitRegions(
-      mergeApplicationKeymap(renderedOutput.artifacts ?? null, configuredKeymap),
-      previousArtifacts(),
-    );
-    const inputBindings = inputAttachmentManager.bindings();
-    validateInputBindings(inputBindings, artifacts);
+    let artifacts: InputInteractionArtifactSnapshot | null;
+    let inputBindings: ReturnType<SytuiInputAttachmentManager["bindings"]>;
+    try {
+      artifacts = mergeApplicationKeymap(renderedOutput.artifacts ?? null, configuredKeymap);
+      inputBindings = inputAttachmentManager.bindings();
+      validateInputBindings(inputBindings, artifacts);
+    } catch (cause: unknown) {
+      try {
+        renderedOutput.onAbort?.();
+      } catch (cleanup: unknown) {
+        throw new AggregateError([cause, cleanup], "render root preparation failed", {
+          cause: cleanup,
+        });
+      }
+      throw cause;
+    }
     return Object.freeze({
       ...renderedOutput,
       ...(artifacts === null ? {} : { artifacts }),
@@ -50,33 +60,6 @@ export function createApplicationRenderRoot(
       },
     });
   };
-}
-
-function retainNativeHitRegions(
-  artifacts: InputInteractionArtifactSnapshot | null,
-  previous: InputInteractionArtifactSnapshot | null,
-): InputInteractionArtifactSnapshot | null {
-  if (artifacts === null || previous === null || artifacts.hitRegions.length > 0) return artifacts;
-  if (previous.hitRegions.length === 0) return artifacts;
-  // A responsive render can introduce controls that are absent from the last
-  // native frame; retaining that frame would make those controls unreachable.
-  if (!sameTargets(artifacts, previous)) return artifacts;
-  const targetIds = new Set(artifacts.targets.map((target) => target.nodeId.toString(10)));
-  const hitRegions = previous.hitRegions.filter(
-    (region) =>
-      targetIds.has(region.targetId.toString(10)) && targetIds.has(region.ownerId.toString(10)),
-  );
-  if (hitRegions.length === 0) return artifacts;
-  return Object.freeze({ ...artifacts, hitRegions: Object.freeze(hitRegions) });
-}
-
-function sameTargets(
-  left: InputInteractionArtifactSnapshot,
-  right: InputInteractionArtifactSnapshot,
-): boolean {
-  if (left.targets.length !== right.targets.length) return false;
-  const rightParents = new Map(right.targets.map((target) => [target.nodeId, target.parentId]));
-  return left.targets.every((target) => rightParents.get(target.nodeId) === target.parentId);
 }
 
 function mergeApplicationKeymap(

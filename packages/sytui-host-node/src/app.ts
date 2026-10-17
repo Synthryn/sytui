@@ -1,7 +1,8 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 import { describeCause } from "./app-support.ts";
 import {
   createDeferredInputRender,
+  registerTerminalAppRenderWait,
+  combineRenderFailures,
   executeTerminalRender,
   renderOperation,
   type DeferredInputRender,
@@ -16,17 +17,21 @@ import type {
   NodeHostWriteReceipt,
   NodeTerminalHost,
 } from "./host-node.ts";
-import type {
-  InputInteractionArtifactSnapshot,
-  InputInteractionArtifactPreparation,
-  InputInteractionHost,
-  InputInteractionHostSnapshot,
-  InputInteractionPublicationLease,
-  InputInteractionReceipt,
+import {
+  getRenderPublicationControl,
+  type InputInteractionArtifactSnapshot,
+  type InputInteractionHost,
+  type InputInteractionHostSnapshot,
+  type InputInteractionReceipt,
 } from "./interaction-host.ts";
 import type { CellFrame, ResourceProfile, TerminalTransaction } from "@sytui/spec";
 import type { InputParserEvent } from "./index.ts";
-import { getInteractionHandlerCause, rejectInteractionOnAbort } from "./interaction-handlers.ts";
+import {
+  ReentrantQueueWaitError,
+  getInteractionHandlerCause,
+  isInteractionOperationOwner,
+  rejectInteractionOnAbort,
+} from "./interaction-handlers.ts";
 import {
   normalizeTerminalResourceProfile,
   type TerminalResourceProfile,
@@ -188,12 +193,12 @@ export class TerminalApp {
   #requestRenderOperation: Promise<NodeHostWriteReceipt | null> | null = null;
   #requestRenderRerun = false;
   #renderTail: Promise<void> = Promise.resolve();
+  #renderFailure: Readonly<{ cause: unknown }> | null = null;
   #runOperation: Promise<TerminalAppRunReceipt> | null = null;
   #startOperation: Promise<TerminalAppSnapshot> | null = null;
   #failure: TerminalAppError | null = null;
   #deferredInputRender: DeferredInputRender | null = null;
-  readonly #inputDispatchContext = new AsyncLocalStorage<symbol>();
-  readonly #inputDispatchToken = Symbol("sytui-terminal-app-input-dispatch");
+  readonly #cleanupFailures: unknown[] = [];
   #inputDispatching = false;
   #lifecycleAbort = new AbortController();
   #lifecycleGeneration = 0;
@@ -205,6 +210,8 @@ export class TerminalApp {
   constructor(options: TerminalAppOptions) {
     this.#host = options.host;
     this.#interaction = options.interaction;
+    getRenderPublicationControl(this.#interaction);
+    registerTerminalAppRenderWait(this, () => this.waitForScheduledRender());
     this.#render = options.render;
     this.#resourceProfile = normalizeTerminalResourceProfile(options.resourceProfile);
     this.#beforeInitialRender = options.beforeInitialRender;
@@ -244,18 +251,29 @@ export class TerminalApp {
   }
 
   isInputHandlerContext(): boolean {
-    return this.#inputDispatchContext.getStore() === this.#inputDispatchToken;
+    return isInteractionOperationOwner(
+      getRenderPublicationControl(this.#interaction).callbackOwner,
+    );
   }
 
   async whenIdle(): Promise<void> {
-    const deferredInputRender = this.#deferredInputRender;
-    return deferredInputRender === null
+    const denied = this.queueWaitFailure("whenIdle");
+    if (denied !== null) return Promise.reject(denied);
+    return this.waitForScheduledRender();
+  }
+
+  private async waitForScheduledRender(): Promise<void> {
+    const deferred = this.#deferredInputRender;
+    await (deferred === null
       ? this.#renderTail
-      : Promise.all([deferredInputRender.promise, this.#renderTail]).then(() => undefined);
+      : Promise.all([deferred.promise, this.#renderTail]));
+    if (this.#renderFailure !== null) throw this.#renderFailure.cause;
   }
 
   start(): Promise<TerminalAppSnapshot> {
     if (this.#state === "active") return Promise.resolve(this.snapshot);
+    const denied = this.queueWaitFailure("start");
+    if (denied !== null) return Promise.reject(denied);
     if (this.#state === "opening" && this.#startOperation !== null) return this.#startOperation;
     if (this.#state !== "new") {
       return Promise.reject(this.invalidState("start", this.#state));
@@ -302,13 +320,19 @@ export class TerminalApp {
       if (this.#state === "opening" && this.#lifecycleGeneration === lifecycleGeneration) {
         this.#state = "failed";
       }
-      await this.closeInternal("automatic");
+      try {
+        await this.closeInternal("automatic");
+      } catch (cleanup: unknown) {
+        throw combineRenderFailures(cause, [cleanup]);
+      }
       if (isOwnedNativeLoaderError(cause) || isOwnedNativeCursorCapabilityError(cause)) throw cause;
       throw toAppError("start terminal app", cause);
     }
   }
 
   step(): Promise<TerminalAppStepReceipt> {
+    const denied = this.queueWaitFailure("step");
+    if (denied !== null) return Promise.reject(denied);
     const operation = this.#stepTail.then(() => this.stepOnce());
     this.#stepTail = operation.then(
       () => undefined,
@@ -322,6 +346,15 @@ export class TerminalApp {
   requestRender(options?: TerminalAppRequestRenderOptions): Promise<NodeHostWriteReceipt | null> {
     if (this.#state !== "active") {
       return Promise.reject(this.invalidState("requestRender", this.#state));
+    }
+    const ownedRender = isInteractionOperationOwner(this);
+    if (options?.settleDuringInput !== "acknowledge") {
+      const denied = this.queueWaitFailure("requestRender");
+      if (denied !== null) return Promise.reject(denied);
+    }
+    if (ownedRender || (this.isInputHandlerContext() && !this.#inputDispatching)) {
+      this.#requestRenderRerun = true;
+      return Promise.resolve(null);
     }
     if (this.#inputDispatching) {
       const deferred = this.deferInputRender();
@@ -353,7 +386,11 @@ export class TerminalApp {
         }
         if (this.#requestRenderOperation === tracked) this.#requestRenderOperation = null;
         if (this.#closeOperation === null && this.#state !== "closed") {
-          await this.closeInternal("automatic");
+          try {
+            await this.closeInternal("automatic");
+          } catch (cleanup: unknown) {
+            throw combineRenderFailures(cause, [cleanup]);
+          }
         }
         throw cause;
       },
@@ -369,6 +406,8 @@ export class TerminalApp {
   }
 
   run(): Promise<TerminalAppRunReceipt> {
+    const denied = this.queueWaitFailure("run");
+    if (denied !== null) return Promise.reject(denied);
     if (this.#runOperation !== null) return this.#runOperation;
     const operation = this.runLoop();
     this.#runOperation = operation;
@@ -376,6 +415,8 @@ export class TerminalApp {
   }
 
   async close(): Promise<NodeHostCloseReport> {
+    const denied = this.queueWaitFailure("close");
+    if (denied !== null) return Promise.reject(denied);
     return this.closeInternal("requested");
   }
 
@@ -407,16 +448,27 @@ export class TerminalApp {
       () => this.#host.close(),
       () => this.#host.close(),
     );
-    const operation = Promise.all([
+    const operation = Promise.allSettled([
       hostClose,
       beforeHostCloseResult,
       interactionClose,
-      this.#stepTail.catch(() => undefined),
-      this.#renderTail.catch(() => undefined),
-    ]).then(([report, beforeFailure]) => {
-      this.#state = report.outcome === "closed" ? "closed" : "failed";
-      if (beforeFailure !== null) throw beforeFailure.cause;
-      return report;
+      this.#stepTail,
+      this.#renderTail,
+    ]).then((results) => {
+      const [hostResult, beforeResult] = results;
+      const failures = [
+        ...this.#cleanupFailures,
+        ...results.flatMap((result) =>
+          result.status === "rejected" ? [result.reason as unknown] : [],
+        ),
+      ];
+      if (beforeResult.status === "fulfilled" && beforeResult.value !== null)
+        failures.push(beforeResult.value.cause);
+      if (hostResult.status === "rejected") this.#state = "failed";
+      else this.#state = hostResult.value.outcome === "closed" ? "closed" : "failed";
+      if (failures.length > 0) throw combineRenderFailures(failures[0], failures.slice(1));
+      if (hostResult.status === "rejected") throw hostResult.reason;
+      return hostResult.value;
     });
     this.#closeOperation = operation;
     return operation;
@@ -450,7 +502,11 @@ export class TerminalApp {
         if (outcome === "unavailable") error = close.issues[0]?.error ?? null;
       }
     } catch (cause: unknown) {
-      close = await this.closeInternal("automatic");
+      try {
+        close = await this.closeInternal("automatic");
+      } catch (cleanup: unknown) {
+        throw combineRenderFailures(cause, [cleanup]);
+      }
       if (this.#failure !== null) throw this.#failure;
       if (
         this.#closeReason === "requested" &&
@@ -485,7 +541,9 @@ export class TerminalApp {
         // The step is still unwinding, so closeInternal joins its tail without
         // blocking this rejection. The host is closed immediately and the
         // close report settles after the failed step releases the tail.
-        void this.closeInternal("automatic", true);
+        void this.closeInternal("automatic", true).catch((cleanup: unknown) => {
+          this.#cleanupFailures.push(cleanup);
+        });
       }
       throw cause;
     }
@@ -519,9 +577,7 @@ export class TerminalApp {
       routed =
         input.nativeRouted === true
           ? (input.routedReceipts ?? [])
-          : await this.#inputDispatchContext.run(this.#inputDispatchToken, () =>
-              this.routeInput(input.events, lifecycleGeneration),
-            );
+          : await this.routeInput(input.events, lifecycleGeneration);
     } catch (cause: unknown) {
       this.#inputDispatching = false;
       this.rejectDeferredInputRender(cause);
@@ -585,7 +641,9 @@ export class TerminalApp {
     const queued = this.#renderTail.then(operation, operation);
     this.#renderTail = queued.then(
       () => undefined,
-      () => undefined,
+      (cause: unknown) => {
+        this.#renderFailure = { cause };
+      },
     );
     return queued;
   }
@@ -623,38 +681,6 @@ export class TerminalApp {
     lifecycleGeneration = this.#lifecycleGeneration,
   ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
-    const lease = this.#interaction.acquirePublicationLease();
-    if (!lease.ok) {
-      throw new TerminalAppError(
-        "SYTUI_APP_ARTIFACT_FAILURE",
-        "an available interaction publication lease",
-        lease.error.received[0] ?? lease.error.code,
-        lease.error.remedy,
-      );
-    }
-    const release = (): void => {
-      const released = this.#interaction.releasePublicationLease(lease.value);
-      if (!released.ok) {
-        this.#state = "failed";
-        throw new TerminalAppError(
-          "SYTUI_APP_ARTIFACT_FAILURE",
-          "the active interaction publication lease to be released",
-          released.error.received[0] ?? released.error.code,
-          released.error.remedy,
-        );
-      }
-    };
-    return this.renderFrameWithLease(reason, events, lease.value, lifecycleGeneration).finally(
-      release,
-    );
-  }
-
-  private async renderFrameWithLease(
-    reason: TerminalAppRenderReason,
-    events: readonly InputInteractionReceipt[],
-    lease: InputInteractionPublicationLease,
-    lifecycleGeneration: number,
-  ): Promise<NodeHostWriteReceipt | null> {
     const context: TerminalAppRenderContext = {
       events,
       height: this.#host.snapshot.session.geometry.renderHeight,
@@ -668,16 +694,21 @@ export class TerminalApp {
     };
     try {
       const execution: TerminalRenderExecutionOptions = {
+        callbackOwner: this,
         assertLifecycle: () => this.assertLifecycle(lifecycleGeneration, renderOperation(reason)),
         cancellation: () =>
           this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration),
-        commitArtifacts: (candidate) => this.commitPreparedArtifacts(candidate),
+        onReplaceCandidate: () => {
+          this.#requestRenderRerun = false;
+        },
+        onCommitArtifacts: (candidate) => {
+          this.#sessionGeneration = candidate.artifacts.sessionGeneration;
+        },
         context,
         createError: (code, expected, received, remedy) =>
           new TerminalAppError(code, expected, received, remedy),
         host: this.#host,
         interaction: this.#interaction,
-        lease,
         lifecycleGeneration,
         nextTransactionId: () => String(++this.#transactionNumber),
         onAcceptFrame: (frame, nativeFrameId) => {
@@ -694,6 +725,9 @@ export class TerminalApp {
         render: this.#render,
         renderCancellation: (cause, renderReason, generation) =>
           this.renderCancellation(cause, renderReason, generation),
+        recordCleanupFailure: (cause) => {
+          this.#cleanupFailures.push(cause);
+        },
         resourceProfile: this.#resourceProfile,
         sessionGeneration: this.#sessionGeneration,
         signal: this.#lifecycleAbort.signal,
@@ -708,29 +742,19 @@ export class TerminalApp {
     }
   }
 
-  private commitPreparedArtifacts(preparation: InputInteractionArtifactPreparation): void {
-    const committed = this.#interaction.commitArtifacts(preparation);
-    if (!committed.ok) {
-      throw new TerminalAppError(
-        "SYTUI_APP_ARTIFACT_FAILURE",
-        "a complete interaction artifact snapshot accepted by the host",
-        committed.error.received[0] ?? committed.error.code,
-        committed.error.remedy,
-      );
-    }
-    this.#sessionGeneration = preparation.artifacts.sessionGeneration;
-  }
-
   private renderCancellation(
     cause: unknown,
     reason: TerminalAppRenderReason,
     lifecycleGeneration: number,
   ): TerminalAppError | null {
+    if (cause instanceof AggregateError || this.#cleanupFailures.includes(cause)) return null;
     if (isLifecycleCancellation(cause)) return cause;
     if (this.#state !== "closing" || lifecycleGeneration === this.#lifecycleGeneration) {
       return null;
     }
-    return this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration);
+    const cancellation = this.lifecycleCancellation(renderOperation(reason), lifecycleGeneration);
+    cancellation.cause = cause;
+    return cancellation;
   }
 
   private async writeFrame(transaction: TerminalTransaction): Promise<NodeHostWriteReceipt> {
@@ -782,6 +806,12 @@ export class TerminalApp {
     deferred.reject(cause);
   }
 
+  private queueWaitFailure(operation: string): Error | null {
+    return isInteractionOperationOwner(this) || this.isInputHandlerContext()
+      ? new ReentrantQueueWaitError(operation)
+      : null;
+  }
+
   private invalidState(operation: string, state: TerminalAppState): TerminalAppError {
     return new TerminalAppError(
       "SYTUI_APP_INVALID_STATE",
@@ -830,12 +860,15 @@ export async function runTerminalApp(options: TerminalAppOptions): Promise<Termi
 
 function toAppError(operation: string, cause: unknown): TerminalAppError {
   if (cause instanceof TerminalAppError) return cause;
-  return new TerminalAppError(
+  const error = new TerminalAppError(
     "SYTUI_APP_INVALID_STATE",
     `a successful ${operation} operation`,
     describeCause(cause),
     "repair the terminal app boundary and run it again",
   );
+  error.cause = cause;
+  APP_ERROR_CAUSES.set(error, cause);
+  return error;
 }
 
 function isRequestedCloseCancellation(cause: unknown): boolean {

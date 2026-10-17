@@ -1,7 +1,98 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { NativeDispatchAuthorityError } from "./interaction-native-dispatch.ts";
-import type { CommandInvocation, InteractionError, InteractionResult } from "@sytui/core";
+import type {
+  InputParserEvent,
+  InputFocusEvent,
+  InputResizeEvent,
+  InputKeyEvent,
+  InputTextEvent,
+  InputMouseEvent,
+  InputPasteEvent,
+  InputSignalEvent,
+} from "./input-parser-types.ts";
+import type {
+  CompositeKeyInspection,
+  KeyboardOutcome,
+  PointerOutcome,
+  CommandRegistry,
+  CompositeKeyRouterOptions,
+  EventDispatcher,
+  FocusManager,
+  HitTester,
+  CommandInvocation,
+  InteractionError,
+  InteractionResult,
+} from "@sytui/core";
 
 const HANDLER_CAUSES = new WeakMap<InteractionError, unknown>();
+
+interface InteractionOperationOwner {
+  readonly owner: object;
+  readonly parent: InteractionOperationOwner | undefined;
+  active: boolean;
+}
+const OPERATION_OWNERS = new AsyncLocalStorage<InteractionOperationOwner>();
+
+export class ReentrantQueueWaitError extends Error {
+  readonly code = "SYTUI_REENTRANT_QUEUE_WAIT";
+  constructor(operation: string) {
+    super(
+      `Cannot ${operation} from a callback that owns the awaited queue; return from the callback before awaiting that work`,
+    );
+    this.name = "ReentrantQueueWaitError";
+  }
+}
+
+export function isInteractionOperationOwner(owner: object): boolean {
+  let context = OPERATION_OWNERS.getStore();
+  while (context !== undefined) {
+    if (context.owner === owner && context.active) return true;
+    context = context.parent;
+  }
+  return false;
+}
+
+export function assertInteractionQueueWait(owner: object, operation: string): void {
+  if (isInteractionOperationOwner(owner)) throw new ReentrantQueueWaitError(operation);
+}
+
+export async function runInteractionOperation<Value>(
+  owner: object,
+  operation: () => Value | Promise<Value>,
+): Promise<Value> {
+  const context = { owner, active: true, parent: OPERATION_OWNERS.getStore() };
+  try {
+    return await OPERATION_OWNERS.run(context, operation);
+  } finally {
+    context.active = false;
+  }
+}
+
+export function runSynchronousInteractionCallback(owner: object, operation: () => void): void {
+  const context = { owner, active: true, parent: OPERATION_OWNERS.getStore() };
+  try {
+    OPERATION_OWNERS.run(context, operation);
+  } finally {
+    context.active = false;
+  }
+}
+
+async function runInputCallback<Value>(
+  operation: () => Value | Promise<Value>,
+  lifecycle: InputInteractionLifecycle | undefined,
+): Promise<Value> {
+  if (lifecycle === undefined) return operation();
+  return runInteractionOperation(lifecycle.signal, () =>
+    rejectInteractionOnAbort(
+      Promise.resolve().then(operation),
+      lifecycle.signal,
+      () =>
+        new NativeDispatchAuthorityError(
+          handlerError("callback", new Error("callback owner closed")),
+        ),
+    ),
+  );
+}
 
 /** Lifecycle context supplied to asynchronous interaction callbacks. */
 export interface InputInteractionCallbackContext {
@@ -116,9 +207,9 @@ export async function invokeInputAsync<Event>(
   if (lifecycle?.signal.aborted) return success(false);
   const release = lifecycle?.beginCallback();
   try {
-    const result = await handler(
-      event,
-      lifecycle === undefined ? undefined : { signal: lifecycle.signal },
+    const result = await runInputCallback(
+      () => handler(event, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
+      lifecycle,
     );
     return success(result !== false);
   } catch (cause: unknown) {
@@ -153,7 +244,10 @@ export async function invokeCommandAsync(
   if (lifecycle?.signal.aborted) return success(null);
   const release = lifecycle?.beginCallback();
   try {
-    await handler(invocation, lifecycle === undefined ? undefined : { signal: lifecycle.signal });
+    await runInputCallback(
+      () => handler(invocation, lifecycle === undefined ? undefined : { signal: lifecycle.signal }),
+      lifecycle,
+    );
     return success(null);
   } catch (cause: unknown) {
     return failure(handlerError("command", cause));
@@ -202,3 +296,115 @@ function success<Value>(value: Value): InteractionResult<Value> {
 function failure<Value>(error: InteractionError): InteractionResult<Value> {
   return Object.freeze({ ok: false as const, error });
 }
+
+export type InputInteractionHandlerResult = boolean | void;
+
+export type InputInteractionKeyHandler = (event: InputKeyEvent) => InputInteractionHandlerResult;
+
+export type InputInteractionAsyncKeyHandler = InputInteractionAsyncHandler<InputKeyEvent>;
+
+export type InputInteractionTextHandler = (event: InputTextEvent) => InputInteractionHandlerResult;
+
+export type InputInteractionAsyncTextHandler = InputInteractionAsyncHandler<InputTextEvent>;
+
+export type InputInteractionCompositionHandler = (
+  event: InputTextEvent,
+) => InputInteractionHandlerResult;
+
+export type InputInteractionAsyncCompositionHandler = InputInteractionAsyncHandler<InputTextEvent>;
+
+export type InputInteractionSignalHandler = (event: InputSignalEvent) => void;
+export type InputInteractionAsyncSignalHandler = InputInteractionAsyncHandler<
+  InputSignalEvent,
+  void
+>;
+
+export type InputInteractionMouseHandler = (
+  event: InputMouseEvent,
+) => InputInteractionHandlerResult;
+
+export type InputInteractionAsyncMouseHandler = InputInteractionAsyncHandler<InputMouseEvent>;
+
+export type InputInteractionPasteHandler = (
+  event: InputPasteEvent,
+) => InputInteractionHandlerResult;
+
+export type InputInteractionAsyncPasteHandler = InputInteractionAsyncHandler<InputPasteEvent>;
+
+export interface InputInteractionHostOptions {
+  readonly commands: CommandRegistry;
+  readonly dispatcher: EventDispatcher;
+  readonly focus: FocusManager;
+  readonly hitTester: HitTester;
+  readonly onCommand?: (invocation: CommandInvocation) => undefined;
+  readonly onCommandAsync?: (
+    invocation: CommandInvocation,
+    context?: InputInteractionCallbackContext,
+  ) => void | Promise<void>;
+  readonly onKey?: InputInteractionKeyHandler;
+  readonly onKeyAsync?: InputInteractionAsyncKeyHandler;
+  /** Fallback mouse handler used when no semantic pointer command matches. */
+  readonly onMouse?: InputInteractionMouseHandler;
+  readonly onMouseAsync?: InputInteractionAsyncMouseHandler;
+  /** Renderer-owned continuation for an active primary-pointer selection. */
+  readonly onPointerContinuation?: InputInteractionMouseHandler;
+  readonly onPaste?: InputInteractionPasteHandler;
+  readonly onPasteAsync?: InputInteractionAsyncPasteHandler;
+  readonly onResize?: (event: InputResizeEvent) => void;
+  readonly onComposition?: InputInteractionCompositionHandler;
+  readonly onCompositionAsync?: InputInteractionAsyncCompositionHandler;
+  readonly onFocus?: (event: InputFocusEvent) => void;
+  readonly onFocusAsync?: (
+    event: InputFocusEvent,
+    context?: InputInteractionCallbackContext,
+  ) => void | Promise<void>;
+  readonly onSignal?: (event: InputSignalEvent) => void;
+  readonly onSignalAsync?: InputInteractionAsyncSignalHandler;
+  readonly onText?: InputInteractionTextHandler;
+  readonly onTextAsync?: InputInteractionAsyncTextHandler;
+  /** Called when retained element metadata reports a state change. */
+  readonly onLifecycleInvalidate?: () => void;
+  /** Optional lifecycle bridge for callback cancellation and teardown joins. */
+  readonly lifecycle?: InputInteractionLifecycle;
+  readonly compositeKeyRouterOptions?: Pick<CompositeKeyRouterOptions, "now" | "timeoutMs">;
+}
+
+export type InputInteractionRoute =
+  | "focus"
+  | "ignored"
+  | "keyboard"
+  | "paste"
+  | "pointer"
+  | "resize"
+  | "text";
+export interface InputInteractionViewport {
+  readonly columns: number;
+  readonly rows: number;
+}
+export interface InputInteractionHostSnapshot {
+  /** The focus manager's committed target after the latest dispatched input. */
+  readonly focusedNodeId: bigint | null;
+  readonly terminalFocused: boolean;
+  readonly viewport: InputInteractionViewport | null;
+  /** Bounded prefix progress and overlap metadata for keyboard help surfaces. */
+  readonly compositeKey?: CompositeKeyInspection | null;
+}
+
+export interface InputInteractionReceipt {
+  readonly command: CommandInvocation | null;
+  readonly event: InputParserEvent;
+  readonly handled: boolean;
+  readonly keyboard: KeyboardOutcome | null;
+  readonly pointer: PointerOutcome | null;
+  readonly route: InputInteractionRoute;
+  readonly targetId: bigint | null;
+  readonly terminalFocused: boolean;
+  readonly viewport: InputInteractionViewport | null;
+}
+
+export type InputInteractionCommandHandler = (invocation: CommandInvocation) => undefined;
+
+export type InputInteractionAsyncCommandHandler = (
+  invocation: CommandInvocation,
+  context?: InputInteractionCallbackContext,
+) => void | Promise<void>;

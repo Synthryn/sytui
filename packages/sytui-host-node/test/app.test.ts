@@ -1098,7 +1098,7 @@ describe("SyTUI terminal app runner", () => {
     expect(app.snapshot).toMatchObject({ state: "closed" });
   });
 
-  it("returns closed when requested close cancels a deferred repaint in run", async () => {
+  it("reports a same-handler repaint wait even when requested close follows", async () => {
     const handlerStarted = Promise.withResolvers<void>();
     let app: ReturnType<typeof createTerminalApp> | undefined;
     const fixtureState = fixture({
@@ -1113,10 +1113,9 @@ describe("SyTUI terminal app runner", () => {
     await handlerStarted.promise;
     const close = app.close();
 
-    await expect(run).resolves.toMatchObject({
-      close: { outcome: "closed", issues: [] },
-      error: null,
-      outcome: "closed",
+    await expect(run).rejects.toMatchObject({
+      code: "SYTUI_APP_INPUT_FAILURE",
+      received: "handler threw an Error",
     });
     await expect(close).resolves.toMatchObject({ outcome: "closed" });
     expect(app.snapshot).toMatchObject({ state: "closed" });

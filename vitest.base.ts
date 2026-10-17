@@ -79,6 +79,12 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^@sytui\/jsx\/jsx-dev-runtime$/u, replacement: packagePaths.jsxDevRuntime },
     { find: /^@sytui\/primitives$/u, replacement: packagePaths.primitives },
     { find: /^@sytui\/ui$/u, replacement: packagePaths.ui },
+    {
+      find: /^@sytui\/host-node\/_private\/render-publication$/u,
+      replacement: fileURLToPath(
+        new URL("./packages/sytui-host-node/src/render-publication-private.ts", import.meta.url),
+      ),
+    },
     { find: /^@sytui\/host-node$/u, replacement: packagePaths.hostNode },
     { find: /^@sytui\/testing$/u, replacement: packagePaths.testing },
     { find: /^@sytui\/extension-sdk$/u, replacement: packagePaths.extensionSdk },

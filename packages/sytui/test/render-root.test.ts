@@ -116,10 +116,37 @@ describe("application render root hit-region retention", () => {
     expect(render(current, previous).artifacts?.hitRegions).toEqual([]);
   });
 
-  it("retains previous hit regions when target ancestry is unchanged", () => {
+  it("does not authorize old geometry from unchanged target ancestry", () => {
     const previous = artifacts(1n, [staleRegion]);
     const current = artifacts(1n, []);
 
-    expect(render(current, previous).artifacts?.hitRegions).toEqual([staleRegion]);
+    expect(render(current, previous).artifacts?.hitRegions).toEqual([]);
+  });
+  it("retires the resolved inner output if binding discovery fails before returning", () => {
+    const failure = new Error("binding discovery failed");
+    const cleanup = new Error("retirement failed");
+    let retired = 0;
+    const renderRoot = createApplicationRenderRoot(
+      () => ({
+        nativeOnly: true,
+        nativeFrameId: "1",
+        onAbort: () => {
+          retired += 1;
+          throw cleanup;
+        },
+      }),
+      {
+        ...inputAttachmentManager,
+        bindings: () => {
+          throw failure;
+        },
+      },
+      null,
+      () => null,
+      () => null,
+      () => undefined,
+    );
+    expect(() => renderRoot(Text({ text: "tree" }), context)).toThrow(AggregateError);
+    expect(retired).toBe(1);
   });
 });

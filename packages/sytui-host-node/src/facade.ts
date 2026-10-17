@@ -1,3 +1,5 @@
+import { waitForScheduledTerminalAppRender } from "./app-render-publication.ts";
+import { assertInteractionQueueWait, isInteractionOperationOwner } from "./interaction-handlers.ts";
 import type { NodeHostCloseReport, NodeHostWriteReceipt } from "./host-node.ts";
 import {
   selectPlatformProfile,
@@ -262,6 +264,7 @@ export class TerminalAppFacade<State, Root> {
 
   /** @internal */
   runBeforeRender(): void {
+    this.#pending = false;
     this.#beforeRender?.();
   }
 
@@ -319,12 +322,17 @@ export class TerminalAppFacade<State, Root> {
   invalidate(): Promise<NodeHostWriteReceipt | null> {
     this.assertOpen();
     const inInputHandler = this.#app.isInputHandlerContext();
+    const inRenderHandler = isInteractionOperationOwner(this.#app);
     if (!(inInputHandler && this.#scheduled !== null)) this.#pending = true;
     const state = this.#app.snapshot.state;
     if (state === "new" || state === "opening") {
       return Promise.resolve(null);
     }
     if (state !== "active") return this.failWithCleanup(this.#app.requestRender());
+    if (inRenderHandler) {
+      void this.#app.requestRender({ settleDuringInput: "acknowledge" });
+      return Promise.resolve(null);
+    }
     const operation = this.scheduleRender();
     if (inInputHandler) {
       void this.failWithCleanup(operation).catch((cause: unknown) => {
@@ -351,6 +359,7 @@ export class TerminalAppFacade<State, Root> {
 
   /** Wait for a source-triggered render already queued by the facade. */
   async whenIdle(): Promise<void> {
+    assertInteractionQueueWait(this.#app, "whenIdle");
     if (this.#app.isInputHandlerContext()) return;
     while (true) {
       await this.#source.whenIdle?.();
@@ -370,6 +379,10 @@ export class TerminalAppFacade<State, Root> {
     if (this.#disposed) return;
     this.#pending = true;
     if (this.#app.snapshot.state !== "active") return;
+    if (isInteractionOperationOwner(this.#app)) {
+      void this.#app.requestRender({ settleDuringInput: "acknowledge" });
+      return;
+    }
     this.scheduleAutomatically();
   }
 
@@ -381,7 +394,7 @@ export class TerminalAppFacade<State, Root> {
     } else {
       this.#pending = false;
       const request = this.#app.requestRender({ settleDuringInput: "acknowledge" });
-      const idle = this.#app.whenIdle();
+      const idle = waitForScheduledTerminalAppRender(this.#app);
       operation = Promise.all([request, idle]).then(([output]) => output);
     }
     const tracked = operation.then(

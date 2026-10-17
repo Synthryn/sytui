@@ -1,14 +1,16 @@
+import type { InputInteractionLifecycle } from "../src/interaction-handlers.ts";
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
 import {
   InputInteractionHost,
   type InputInteractionAsyncTextHandler,
-  type InputInteractionLifecycle,
-  type InputMouseEvent,
-  type InputParserEvent,
-  type InputTextEvent,
-} from "../src/index.ts";
+} from "../src/interaction-host.ts";
+import type {
+  InputMouseEvent,
+  InputParserEvent,
+  InputTextEvent,
+} from "../src/input-parser-types.ts";
 
 interface Deferred<Value> {
   readonly promise: Promise<Value>;
@@ -401,5 +403,22 @@ describe("SyTUI async interaction serialization", () => {
       value: { handled: false },
     });
     expect(phases).toEqual(["start", "cancel"]);
+  });
+  it("rejects a callback's self-queue wait without blocking independent hosts", async () => {
+    const independent = fixture(() => Promise.resolve(true));
+    let host: InputInteractionHost;
+    ({ host } = fixture(async () => {
+      await expect(
+        host.dispatchAsync({ type: "text", text: "nested", routeGeneration: "0" }),
+      ).rejects.toMatchObject({ code: "SYTUI_REENTRANT_QUEUE_WAIT" });
+      return (
+        await independent.host.dispatchAsync({ type: "text", text: "other", routeGeneration: "0" })
+      ).ok;
+    }));
+    await expect(
+      host.dispatchAsync({ type: "text", text: "first", routeGeneration: "0" }),
+    ).resolves.toMatchObject({ ok: true });
+    await host.close();
+    await independent.host.close();
   });
 });

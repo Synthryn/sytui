@@ -15,7 +15,6 @@ import type {
 } from "./interaction-artifacts.ts";
 import type { InputInteractionElementLifecycle } from "./interaction-element-lifecycle.ts";
 import type { InputInteractionReceipt } from "./interaction-host.ts";
-import type { NativeDispatchScope } from "./interaction-native-dispatch.ts";
 import {
   commitInteractionLifecyclePublication,
   finishDirectInteractionLifecycle,
@@ -39,9 +38,11 @@ import {
   cancelPointerBeforePublication,
   commitPointerArtifacts,
   replacePointerArtifacts,
+  pointerPublicationRequiresCancellation,
 } from "./interaction-pointer-publication.ts";
 import type { InputInteractionPublicationState } from "./interaction-publication-state.ts";
 import type { ActivePointerState } from "./interaction-pointer-state.ts";
+import type { NativeDispatchScope } from "./interaction-native-dispatch.ts";
 import type { InputMouseEvent } from "./input-parser-types.ts";
 import { isPointerTargetAllowed } from "./interaction-pointer-authorization.ts";
 import {
@@ -225,12 +226,48 @@ export class InputInteractionHostOperations {
     );
   }
 
-  commitArtifacts(preparation: InputInteractionArtifactPreparation): InteractionResult<boolean> {
+  async cancelPreparedPointer(
+    preparation: InputInteractionArtifactPreparation,
+    generation: number,
+  ): Promise<InteractionResult<boolean>> {
+    const checked = this.#options.publication.checkArtifactPreparation(preparation);
+    if (!checked.ok) return checked;
+    const pending = this.#pendingPointerCancellation;
+    if (pending !== null) {
+      const settled = await pending;
+      if (!settled.ok) return settled;
+      const current = this.#options.publication.checkArtifactPreparation(preparation);
+      return current.ok ? success(true) : current;
+    }
+    if (!this.requiresPointerCancellation(preparation)) return success(false);
+    const cancelled = await this.cancelPointerAsync(generation);
+    if (!cancelled.ok) return cancelled;
+    const current = this.#options.publication.checkArtifactPreparation(preparation);
+    return current.ok ? success(true) : current;
+  }
+
+  requiresPointerCancellation(preparation: InputInteractionArtifactPreparation): boolean {
+    return pointerPublicationRequiresCancellation({
+      activePointer: this.#options.activePointer(),
+      artifacts: preparation.artifacts,
+      dispatcher: this.#options.dispatcher,
+      focus: this.#options.focus,
+      hitTester: this.#options.hitTester,
+      pointer: this.#options.pointer,
+    });
+  }
+
+  commitArtifacts(
+    preparation: InputInteractionArtifactPreparation,
+    cancelPointer = true,
+  ): InteractionResult<boolean> {
     const previousFocus = this.#options.focus.state.focusedNodeId;
     const previousHover = this.#hoverOwner();
-    const result = commitPointerArtifacts(this.#options.publication, preparation, (artifacts) =>
-      this.cancelPointerBeforePublication(artifacts),
-    );
+    const result = cancelPointer
+      ? commitPointerArtifacts(this.#options.publication, preparation, (artifacts) =>
+          this.cancelPointerBeforePublication(artifacts),
+        )
+      : this.#options.publication.commitArtifacts(preparation);
     if (!result.ok) return result;
     return commitInteractionLifecyclePublication(
       this.#options.elementLifecycle,
@@ -353,3 +390,16 @@ function success<Value>(value: Value): InteractionResult<Value> {
 function failure<Value>(error: InteractionError): InteractionResult<Value> {
   return Object.freeze({ ok: false as const, error });
 }
+
+export function publicationAdmissionError(received: string): InteractionError {
+  return Object.freeze({
+    code: "interaction-event-failed",
+    operation: "interaction.publication",
+    expected: Object.freeze(["an open interaction host outside render finalization"]),
+    received: Object.freeze([received]),
+    remedy: "finish the owning render before admitting input; recreate a quarantined host",
+    severity: "error",
+    redacted: true,
+  });
+}
+

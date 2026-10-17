@@ -1,3 +1,16 @@
+import { CapabilityLedger } from "../src/capability.ts";
+import { normalizeTerminalResourceProfile } from "../src/resource-profile.ts";
+import {
+  executeTerminalRender,
+  type TerminalRenderExecutionOptions,
+} from "../src/app-render-publication.ts";
+import {
+  getPreparingRenderPublication,
+  subscribeAcceptedRenderPublication,
+  type RenderPublicationAttempt,
+} from "../src/render-publication-private.ts";
+import { frame } from "./frame-fixture.ts";
+
 import { describe, expect, it } from "vitest";
 
 import {
@@ -10,12 +23,13 @@ import {
   type InteractionTarget,
 } from "@sytui/core";
 import {
+  getRenderPublicationControl,
   InputInteractionHost,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,
   type InputInteractionCommandHandler,
-  type InputMouseEvent,
-} from "../src/index.ts";
+} from "../src/interaction-host.ts";
+import type { InputMouseEvent } from "../src/input-parser-types.ts";
 
 const target = (nodeId: bigint, overrides: Partial<InteractionTarget> = {}): InteractionTarget => ({
   nodeId,
@@ -116,6 +130,136 @@ function preparedArtifact(
 ): InputInteractionArtifactPreparation {
   if (!result.ok) throw new Error(result.error.received[0] ?? result.error.code);
   return result.value;
+}
+
+function heldDragCancellation(
+  entered: () => void,
+  release: Promise<void>,
+  phases: string[],
+): NonNullable<ConstructorParameters<typeof InputInteractionHost>[0]["onCommandAsync"]> {
+  return async (invocation) => {
+    const phase = invocation.pointer?.phase ?? "none";
+    phases.push(phase);
+    if (phase === "cancel") {
+      entered();
+      await release;
+    }
+  };
+}
+
+function publicationFixture(
+  render?: TerminalRenderExecutionOptions["render"],
+  onCommandAsync?: NonNullable<
+    ConstructorParameters<typeof InputInteractionHost>[0]["onCommandAsync"]
+  >,
+) {
+  const host = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+    onCommandAsync,
+  });
+  const written: string[] = [],
+    recorded: string[] = [],
+    cleanup: unknown[] = [];
+  const signal = new AbortController();
+  let transaction = 0;
+  const write: TerminalRenderExecutionOptions["writeFrame"] = (value) => {
+    written.push(value.targetFrameId);
+    return Promise.resolve({
+      probeError: null,
+      probeReadiness: "not-requested",
+      session: {
+        transactionId: value.transactionId,
+        targetFrameId: value.targetFrameId,
+        outcome: "completed",
+        acceptedByteOffset: 0,
+        baselineFrameId: null,
+        recoveryState: "none",
+        state: "active",
+        writer: {
+          transactionId: value.transactionId,
+          outcome: "completed",
+          acceptedByteOffset: 0,
+          writerState: "idle",
+          error: null,
+        },
+      },
+    });
+  };
+  const options: TerminalRenderExecutionOptions = {
+    callbackOwner: {},
+    assertLifecycle: () => {
+      if (signal.signal.aborted) throw new Error("render closed");
+    },
+    cancellation: () => new Error("render closed"),
+    onCommitArtifacts: () => undefined,
+    onReplaceCandidate: () => undefined,
+    context: {
+      events: [],
+      interaction: {
+        focusedNodeId: null,
+        terminalFocused: true,
+        viewport: { columns: 20, rows: 4 },
+      },
+      previousFrame: null,
+      reason: "refresh",
+    },
+    createError: (_code, _expected, received) => new Error(received),
+    interaction: host,
+    lifecycleGeneration: 0,
+    nextTransactionId: () => String(++transaction),
+    onAcceptFrame: (value, nativeFrameId) => {
+      recorded.push(value?.frameId ?? nativeFrameId ?? "missing");
+    },
+    reason: "refresh",
+    render: render ?? (() => ({ artifacts: artifacts(), frame: frame() })),
+    renderCancellation: () => null,
+    recordCleanupFailure: (cause) => {
+      cleanup.push(cause);
+    },
+    resourceProfile: normalizeTerminalResourceProfile({
+      profileId: "publication-test",
+      revision: "0.1",
+      outputBytes: 1024,
+      terminalOperations: 16,
+      writeBoundaries: 16,
+    }),
+    sessionGeneration: "1",
+    signal: signal.signal,
+    writeFrame: write,
+    writeNativeOnly: write,
+    host: {
+      nativeOutputAuthorityAttached: true,
+      snapshot: {
+        acceptedRoute: {
+          route: {
+            routeId: "test",
+            routeGeneration: "1",
+            observedAt: "1",
+            topology: [
+              {
+                kind: "terminal",
+                name: "declared",
+                version: "0.1",
+                configurationHash: "a".repeat(64),
+              },
+            ],
+          },
+        },
+        capabilities: new CapabilityLedger({ route: "test", routeGeneration: "1" }).snapshot,
+        session: { mode: { epoch: "1" } },
+      },
+    },
+  };
+  return { host, options, written, recorded, cleanup, signal };
+}
+
+function preparationOrThrow(host: InputInteractionHost): RenderPublicationAttempt {
+  const attempt = getPreparingRenderPublication(host);
+  if (attempt === null) throw new Error("missing preparing attempt");
+  return attempt;
 }
 
 describe("pointer capture publication invalidation", () => {
@@ -248,5 +392,242 @@ describe("pointer capture publication invalidation", () => {
       error: { operation: "interaction.artifacts.commit" },
     });
     expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel", "press"]);
+  });
+  it.each([
+    [
+      "occlusion",
+      artifacts(
+        [target(1n), target(2n, { layer: "modal" })],
+        [region(1n), region(2n, { layer: "modal", paintOrder: 1 })],
+      ),
+    ],
+    [
+      "modal scope",
+      artifacts(
+        [target(1n), target(2n)],
+        [region(1n)],
+        [
+          { id: "root", nodeIds: [1n] },
+          { id: "dialog", nodeIds: [2n], modal: true, parentId: "root" },
+        ],
+      ),
+    ],
+  ] as const)("cancels an uncaptured active press before %s", (_name, candidate) => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    expect(host.dispatch(mouse("press"))).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(host.replaceArtifacts(candidate)).toEqual({ ok: true, value: true });
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "cancel"]);
+    expect(host.dispatch(mouse("release"))).toMatchObject({ ok: true, value: { command: null } });
+  });
+
+  it("keeps an enabled uncaptured press usable across a matching publication", () => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    expect(host.dispatch(mouse("press"))).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    expect(host.dispatch(mouse("release"))).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(host.dispatch(mouse("press"))).toMatchObject({ ok: true, value: { targetId: 1n } });
+    expect(calls.map((call) => call.pointer?.phase)).not.toContain("cancel");
+  });
+
+  it("awaits the old drag handler before allowing a prepared unmount", async () => {
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const phases: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onCommandAsync: heldDragCancellation(() => entered.resolve(), release.promise, phases),
+    });
+    expect(host.replaceArtifacts(artifacts()).ok).toBe(true);
+    await expect(host.dispatchAsync(mouse("press"))).resolves.toMatchObject({ ok: true });
+    expect(host.capturePointer(1n).ok).toBe(true);
+    const old = host.artifacts;
+    const prepared = preparedArtifact(
+      host.prepareArtifacts(artifacts([], [], [{ id: "root", nodeIds: [] }], [])),
+    );
+    const cancelled = getRenderPublicationControl(host).cancelPointer(prepared);
+    await entered.promise;
+    expect(host.artifacts).toBe(old);
+    expect(phases).toEqual(["press", "cancel"]);
+    release.resolve();
+    await expect(cancelled).resolves.toEqual({ ok: true, value: true });
+    expect(host.artifacts).toBe(old);
+    expect(host.commitArtifacts(prepared)).toEqual({ ok: true, value: true });
+    expect(host.dispatch(mouse("release"))).toMatchObject({ ok: true, value: { targetId: null } });
+  });
+});
+
+describe("terminal publication ownership", () => {
+  it("keeps equal-looking frames distinct and delivers only after required finalization", async () => {
+    const state = publicationFixture();
+    const prepared: RenderPublicationAttempt[] = [],
+      accepted: RenderPublicationAttempt[] = [];
+    const snapshot = artifacts();
+    const stop = subscribeAcceptedRenderPublication(state.host, (attempt) => {
+      accepted.push(attempt);
+    });
+    const options = {
+      ...state.options,
+      render: () => ({
+        frame: frame(),
+        artifacts: snapshot,
+        onPrepare: () => {
+          prepared.push(preparationOrThrow(state.host));
+        },
+        onCommit: () => {
+          expect(accepted).toHaveLength(prepared.length - 1);
+        },
+      }),
+    };
+    expect(() => subscribeAcceptedRenderPublication(state.host, () => undefined)).toThrow(
+      /already registered/u,
+    );
+    expect(() => getPreparingRenderPublication({})).toThrow(/unrecognized/u);
+    await executeTerminalRender(options);
+    await executeTerminalRender(options);
+    expect(getPreparingRenderPublication(state.host)).toBeNull();
+    expect(accepted).toEqual(prepared);
+    expect(accepted[0]?.attempt).not.toBe(accepted[1]?.attempt);
+    expect(accepted.map((attempt) => attempt.hostWriteTransactionId)).toEqual(["1", "2"]);
+    expect(accepted.every((attempt) => attempt.sourceArtifacts === snapshot)).toBe(true);
+    stop();
+    await state.host.close();
+  });
+
+  it("retires a cancellation-invalidated candidate and writes only its current replacement", async () => {
+    const entered = Promise.withResolvers<void>(),
+      release = Promise.withResolvers<void>();
+    const phases: string[] = [],
+      retired: number[] = [];
+    const state = publicationFixture(
+      undefined,
+      heldDragCancellation(() => entered.resolve(), release.promise, phases),
+    );
+    expect(state.host.replaceArtifacts(artifacts()).ok).toBe(true);
+    await state.host.dispatchAsync(mouse("press"));
+    expect(state.host.capturePointer(1n).ok).toBe(true);
+    let renderNumber = 0;
+    const render: TerminalRenderExecutionOptions["render"] = () => {
+      const sequence = ++renderNumber;
+      return {
+        frame: frame(String(sequence)),
+        artifacts: {
+          ...artifacts([], [], [{ id: "root", nodeIds: [] }], []),
+          sceneRevision: String(sequence),
+          accessibility: { ...artifacts().accessibility, revision: String(sequence) },
+        },
+        onAbort: () => {
+          retired.push(sequence);
+        },
+      };
+    };
+    const publication = executeTerminalRender({ ...state.options, render });
+    await entered.promise;
+    expect(state.written).toEqual([]);
+    expect(state.host.artifacts?.targets).toHaveLength(1);
+    release.resolve();
+    await publication;
+    expect(retired).toEqual([1]);
+    expect(state.written).toEqual(["2"]);
+    expect(state.host.artifacts?.targets).toEqual([]);
+    await state.host.close();
+  });
+
+  it("retains old authority when pre-prepare validation retires a resolved candidate", async () => {
+    const state = publicationFixture();
+    let retired = 0;
+    expect(state.host.replaceArtifacts(artifacts()).ok).toBe(true);
+    const old = state.host.artifacts;
+    await expect(
+      executeTerminalRender({
+        ...state.options,
+        render: () => ({
+          frame: frame("2"),
+          artifacts: artifacts(),
+          onAbort: () => {
+            retired += 1;
+          },
+        }),
+      }),
+    ).rejects.toThrow(/scene revision/u);
+    expect(retired).toBe(1);
+    expect(state.written).toEqual([]);
+    expect(state.host.artifacts).toBe(old);
+    expect(state.host.dispatch(mouse("press"))).toMatchObject({
+      ok: true,
+      value: { targetId: 1n },
+    });
+    await state.host.close();
+  });
+
+  it("quarantines unaccepted finalization without disposing a borrowed interaction host", async () => {
+    const state = publicationFixture();
+    let retired = 0;
+    const accepted: RenderPublicationAttempt[] = [];
+    const stop = subscribeAcceptedRenderPublication(state.host, (attempt) => {
+      accepted.push(attempt);
+    });
+    await expect(
+      executeTerminalRender({
+        ...state.options,
+        render: () => ({
+          frame: frame(),
+          artifacts: artifacts(),
+          onAbort: () => {
+            retired += 1;
+          },
+          onCommit: () => {
+            expect(state.host.capturePointer(1n).ok).toBe(false);
+            throw new Error("required finalization failed");
+          },
+        }),
+      }),
+    ).rejects.toThrow(/required finalization/u);
+    expect(retired).toBe(1);
+    expect(accepted).toEqual([]);
+    expect(state.recorded).toEqual(["1"]);
+    expect(state.host.dispatch(mouse("press"))).toMatchObject({ ok: false });
+    const independent = fixture([]);
+    expect(independent.dispatch(mouse("press")).ok).toBe(true);
+    stop();
+    await state.host.close();
+    await independent.close();
+  });
+
+  it("never aborts accepted work when notification and owned lease release fail", async () => {
+    const state = publicationFixture();
+    let retired = 0;
+    const delivery = new Error("consumer failed"),
+      release = new Error("release failed");
+    const accepted: RenderPublicationAttempt[] = [];
+    const stop = subscribeAcceptedRenderPublication(state.host, (attempt) => {
+      accepted.push(attempt);
+      throw delivery;
+    });
+    state.host.releasePublicationLease = () => {
+      throw release;
+    };
+    await expect(
+      executeTerminalRender({
+        ...state.options,
+        render: () => ({
+          frame: frame(),
+          artifacts: artifacts(),
+          onAbort: () => {
+            retired += 1;
+          },
+        }),
+      }),
+    ).rejects.toMatchObject({ errors: [delivery, release] });
+    expect(accepted).toHaveLength(1);
+    expect(retired).toBe(0);
+    expect(state.recorded).toEqual(["1"]);
+    expect(state.host.acquirePublicationLease()).toMatchObject({ ok: false });
+    stop();
+    await state.host.close();
   });
 });

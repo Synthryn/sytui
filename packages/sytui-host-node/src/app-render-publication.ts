@@ -1,3 +1,4 @@
+import type { InteractionError } from "@sytui/core";
 import type {
   TerminalAppNativeOnlyRenderOutput,
   TerminalAppRenderOutput,
@@ -15,14 +16,35 @@ import {
   createNativeFrameTransaction,
   createNativeOutputTransaction,
 } from "./native-frame-transaction.ts";
-import { rejectInteractionOnAbort } from "./interaction-handlers.ts";
-import type {
-  InputInteractionArtifactPreparation,
-  InputInteractionHost,
-  InputInteractionPublicationLease,
+import {
+  rejectInteractionOnAbort,
+  getInteractionHandlerCause,
+  runInteractionOperation,
+  runSynchronousInteractionCallback,
+} from "./interaction-handlers.ts";
+import {
+  getRenderPublicationControl,
+  type RenderPublicationAttempt,
+  type InputInteractionArtifactPreparation,
+  type InputInteractionHost,
+  type InputInteractionPublicationLease,
 } from "./interaction-host.ts";
 import type { NodeHostWriteReceipt, NodeTerminalHost } from "./host-node.ts";
 import type { ResourceProfile, TerminalTransaction, CellFrame } from "@sytui/spec";
+
+const SCHEDULED_RENDER_WAITS = new WeakMap<object, () => Promise<void>>();
+
+export function waitForScheduledTerminalAppRender(app: object): Promise<void> {
+  const wait = SCHEDULED_RENDER_WAITS.get(app);
+  if (wait === undefined) throw new Error("unrecognized terminal app render owner");
+  return wait();
+}
+
+export function registerTerminalAppRenderWait(app: object, wait: () => Promise<void>): void {
+  if (SCHEDULED_RENDER_WAITS.has(app))
+    throw new Error("terminal app render wait already registered");
+  SCHEDULED_RENDER_WAITS.set(app, wait);
+}
 
 export interface DeferredInputRender {
   readonly promise: Promise<NodeHostWriteReceipt | null>;
@@ -44,16 +66,34 @@ export function createDeferredInputRender(): DeferredInputRender {
   return { promise, resolve: resolveInput, reject: rejectInput };
 }
 
-export interface TerminalRenderPublicationOptions {
-  readonly renderOutput: (TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput) | null;
-  readonly preparation: InputInteractionArtifactPreparation | null;
-  readonly assertLifecycle: () => void;
-  readonly write: () => Promise<NodeHostWriteReceipt | null>;
-  readonly commitArtifacts: (preparation: InputInteractionArtifactPreparation) => void;
-  readonly acceptFrame: () => void;
-  readonly preparationFailure: (cause: unknown) => Error;
-  readonly writeFailure: (outcome: string) => Error;
-  readonly commitCallbackFailure: (cause: unknown) => Error;
+interface TerminalRenderCandidate {
+  readonly renderOutput: TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput | null;
+  retired: boolean;
+  deliveryStarted: boolean;
+  fullyAccepted: boolean;
+}
+
+function retireRenderCandidate(
+  candidate: TerminalRenderCandidate,
+  options: TerminalRenderExecutionOptions,
+): void {
+  if (candidate.retired || candidate.fullyAccepted) return;
+  candidate.retired = true;
+  try {
+    runSynchronousInteractionCallback(options.callbackOwner, () =>
+      candidate.renderOutput?.onAbort?.(),
+    );
+  } catch (cause: unknown) {
+    options.recordCleanupFailure(cause);
+    throw cause;
+  }
+}
+
+export function combineRenderFailures(primary: unknown, cleanup: readonly unknown[]): unknown {
+  const failures = [...new Set([primary, ...cleanup])];
+  return failures.length === 1
+    ? primary
+    : new AggregateError(failures, "terminal render cleanup failed", { cause: primary });
 }
 
 export function renderOperation(reason: TerminalAppRenderReason): "requestRender" | "start" {
@@ -61,9 +101,11 @@ export function renderOperation(reason: TerminalAppRenderReason): "requestRender
 }
 
 export interface TerminalRenderExecutionOptions {
+  readonly callbackOwner: object;
   readonly assertLifecycle: () => void;
   readonly cancellation: () => Error;
-  readonly commitArtifacts: (preparation: InputInteractionArtifactPreparation) => void;
+  readonly onReplaceCandidate: () => void;
+  readonly onCommitArtifacts: (preparation: InputInteractionArtifactPreparation) => void;
   readonly context: TerminalAppRenderContext;
   readonly createError: (
     code: TerminalAppErrorCode,
@@ -72,7 +114,6 @@ export interface TerminalRenderExecutionOptions {
     remedy: string,
   ) => Error;
   readonly interaction: InputInteractionHost;
-  readonly lease: InputInteractionPublicationLease;
   readonly lifecycleGeneration: number;
   readonly nextTransactionId: () => string;
   readonly onAcceptFrame: (frame: CellFrame | null, nativeFrameId: string | null) => void;
@@ -85,73 +126,173 @@ export interface TerminalRenderExecutionOptions {
     reason: TerminalAppRenderReason,
     lifecycleGeneration: number,
   ) => Error | null;
+  readonly recordCleanupFailure: (cause: unknown) => void;
   readonly resourceProfile: ResourceProfile;
   readonly signal: AbortSignal;
   readonly sessionGeneration: string | null;
   readonly writeNativeOnly: (transaction: TerminalTransaction) => Promise<NodeHostWriteReceipt>;
   readonly writeFrame: (transaction: TerminalTransaction) => Promise<NodeHostWriteReceipt>;
-  readonly host: NodeTerminalHost;
+  readonly host: {
+    readonly nativeOutputAuthorityAttached: boolean;
+    readonly snapshot: {
+      readonly acceptedRoute: Pick<
+        NonNullable<NodeTerminalHost["snapshot"]["acceptedRoute"]>,
+        "route"
+      > | null;
+      readonly capabilities: Pick<NodeTerminalHost["snapshot"]["capabilities"], "capabilities">;
+      readonly session: { readonly mode: { readonly epoch: string } };
+    };
+  };
+}
+
+interface LeasedTerminalRenderExecutionOptions extends TerminalRenderExecutionOptions {
+  readonly lease: InputInteractionPublicationLease;
 }
 
 /** Execute one render without coupling the app lifecycle to a visual frame. */
 export async function executeTerminalRender(
   options: TerminalRenderExecutionOptions,
 ): Promise<NodeHostWriteReceipt | null> {
-  const rendered = await renderWithCancellation(options);
-  options.assertLifecycle();
-  const renderOutput = renderOutputValue(rendered);
-  const frame = renderFrameValue(rendered);
-  const preparation = prepareRenderArtifacts(options, renderOutput, frame);
-  const transaction = createRenderTransaction(options, renderOutput, frame);
-  options.assertLifecycle();
-  const write = createRenderWriter(options, frame, transaction);
+  const control = getRenderPublicationControl(options.interaction);
+  const lease = options.interaction.acquirePublicationLease();
+  if (!lease.ok) throw artifactFailure(options, lease.error);
+  let output: NodeHostWriteReceipt | null = null;
+  let primary: unknown;
+  let failed = false;
   try {
-    return await publishTerminalRender({
-      acceptFrame: () =>
-        options.onAcceptFrame(
-          frame,
-          frame === null &&
-            renderOutput !== null &&
-            isTerminalAppNativeOnlyRenderOutput(renderOutput)
-            ? renderOutput.nativeFrameId
-            : null,
-        ),
-      assertLifecycle: options.assertLifecycle,
-      commitArtifacts: options.commitArtifacts,
-      commitCallbackFailure: (cause) =>
-        options.createError(
-          "SYTUI_APP_RENDER_FAILURE",
-          "a render commit callback that completes after publication",
-          describeCause(cause),
-          "repair the render commit callback before running the terminal app again",
-        ),
-      preparation,
-      preparationFailure: (cause) =>
-        options.createError(
-          "SYTUI_APP_RENDER_FAILURE",
-          "a render preparation callback that stages before publication",
-          describeCause(cause),
-          "repair the render preparation callback before writing the frame",
-        ),
-      renderOutput,
-      write,
-      writeFailure: (outcome) =>
-        options.createError(
-          "SYTUI_APP_WRITE_FAILURE",
-          "a completed terminal frame write",
-          outcome,
-          "restore terminal output and submit a complete frame",
-        ),
-    });
+    output = await executeLeasedTerminalRender({ ...options, lease: lease.value });
   } catch (cause: unknown) {
-    const cancellation = options.renderCancellation(
-      cause,
-      options.reason,
-      options.lifecycleGeneration,
-    );
-    if (cancellation !== null) throw cancellation;
-    throw cause;
+    primary = cause;
+    failed = true;
   }
+  const cleanup: unknown[] = [];
+  try {
+    const released = options.interaction.releasePublicationLease(lease.value);
+    if (!released.ok) throw artifactFailure(options, released.error);
+  } catch (cause: unknown) {
+    options.recordCleanupFailure(cause);
+    cleanup.push(cause);
+    try {
+      await control.quarantine();
+    } catch (queueCause: unknown) {
+      options.recordCleanupFailure(queueCause);
+      cleanup.push(queueCause);
+    }
+  } finally {
+    control.setFinalizing(false);
+  }
+  if (failed) throw combineRenderFailures(primary, cleanup);
+  if (cleanup.length > 0) throw combineRenderFailures(cleanup[0], cleanup.slice(1));
+  return output;
+}
+
+async function executeLeasedTerminalRender(
+  options: LeasedTerminalRenderExecutionOptions,
+): Promise<NodeHostWriteReceipt | null> {
+  const control = getRenderPublicationControl(options.interaction);
+  for (let replacement = 0; replacement < 2; replacement += 1) {
+    const rendered = await renderWithCancellation(options);
+    const candidate: TerminalRenderCandidate = {
+      renderOutput: renderOutputValue(rendered),
+      retired: false,
+      deliveryStarted: false,
+      fullyAccepted: false,
+    };
+    try {
+      options.assertLifecycle();
+      const frame = renderFrameValue(rendered);
+      const preparation = prepareRenderArtifacts(options, candidate.renderOutput, frame);
+      if (preparation !== null) {
+        const cancelled = await control.cancelPointer(preparation);
+        if (!cancelled.ok) throw artifactFailure(options, cancelled.error);
+        options.assertLifecycle();
+        const current = control.check(preparation);
+        if (!current.ok) throw artifactFailure(options, current.error);
+        if (cancelled.value) {
+          retireRenderCandidate(candidate, options);
+          if (replacement === 0) {
+            options.onReplaceCandidate();
+            continue;
+          }
+          throw options.createError(
+            "SYTUI_APP_RENDER_FAILURE",
+            "one current replacement after pointer cancellation",
+            "repeated render invalidation",
+            "settle pointer cancellation before rendering again",
+          );
+        }
+      }
+      const transaction = createRenderTransaction(options, candidate.renderOutput, frame);
+      const attempt = createRenderPublicationAttempt(options, candidate, preparation, transaction);
+      return await publishTerminalRender(
+        options,
+        candidate,
+        frame,
+        preparation,
+        transaction,
+        attempt,
+      );
+    } catch (cause: unknown) {
+      const failures: unknown[] = [];
+      // Poison synchronously, before retirement callbacks can attempt more input.
+      const cancelled = candidate.deliveryStarted ? control.quarantine() : null;
+      try {
+        retireRenderCandidate(candidate, options);
+      } catch (cleanup: unknown) {
+        failures.push(cleanup);
+      }
+      if (cancelled !== null) {
+        try {
+          await cancelled;
+        } catch (cleanup: unknown) {
+          options.recordCleanupFailure(cleanup);
+          failures.push(cleanup);
+        }
+      }
+      throw combineRenderFailures(cause, failures);
+    }
+  }
+  throw options.cancellation();
+}
+
+function renderFailure(
+  options: TerminalRenderExecutionOptions,
+  cause: unknown,
+  ...details: Parameters<TerminalRenderExecutionOptions["createError"]>
+): Error {
+  const error = options.createError(...details);
+  error.cause = cause;
+  return error;
+}
+
+function artifactFailure(options: TerminalRenderExecutionOptions, error: InteractionError): Error {
+  const failure = options.createError(
+    "SYTUI_APP_ARTIFACT_FAILURE",
+    "a current interaction artifact publication",
+    error.received[0] ?? error.code,
+    error.remedy,
+  );
+  failure.cause = getInteractionHandlerCause(error) ?? error;
+  return failure;
+}
+
+function createRenderPublicationAttempt(
+  options: TerminalRenderExecutionOptions,
+  candidate: TerminalRenderCandidate,
+  preparation: InputInteractionArtifactPreparation | null,
+  transaction: TerminalTransaction,
+): RenderPublicationAttempt {
+  const viewport = options.context.interaction.viewport;
+  return Object.freeze({
+    attempt: Object.freeze({}),
+    hostWriteTransactionId: transaction.transactionId,
+    targetFrameId: transaction.targetFrameId,
+    sessionGeneration: preparation?.artifacts.sessionGeneration ?? null,
+    sceneRevision: preparation?.artifacts.sceneRevision ?? null,
+    viewport:
+      viewport === null ? null : Object.freeze({ columns: viewport.columns, rows: viewport.rows }),
+    sourceArtifacts: candidate.renderOutput?.artifacts ?? null,
+  });
 }
 
 async function renderWithCancellation(
@@ -159,7 +300,7 @@ async function renderWithCancellation(
 ): Promise<TerminalAppRenderResult> {
   try {
     return await rejectInteractionOnAbort(
-      Promise.resolve(options.render(options.context)),
+      runInteractionOperation(options.callbackOwner, () => options.render(options.context)),
       options.signal,
       options.cancellation,
     );
@@ -170,7 +311,9 @@ async function renderWithCancellation(
       options.lifecycleGeneration,
     );
     if (cancellation !== null) throw cancellation;
-    throw options.createError(
+    throw renderFailure(
+      options,
+      cause,
       "SYTUI_APP_RENDER_FAILURE",
       "a renderer that returns a framed or native-only result",
       describeCause(cause),
@@ -193,7 +336,7 @@ function renderFrameValue(rendered: TerminalAppRenderResult): CellFrame | null {
 }
 
 function prepareRenderArtifacts(
-  options: TerminalRenderExecutionOptions,
+  options: LeasedTerminalRenderExecutionOptions,
   renderOutput: TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput | null,
   frame: CellFrame | null,
 ): InputInteractionArtifactPreparation | null {
@@ -263,7 +406,7 @@ function createRenderTransaction(
   options: TerminalRenderExecutionOptions,
   renderOutput: TerminalAppRenderOutput | TerminalAppNativeOnlyRenderOutput | null,
   frame: CellFrame | null,
-): TerminalTransaction | null {
+): TerminalTransaction {
   const host = options.host.snapshot;
   const accepted = host.acceptedRoute;
   if (accepted === null) {
@@ -328,66 +471,73 @@ function createRenderTransaction(
   }
 }
 
-function createRenderWriter(
+/** Required finalization precedes the irreversible private accepted fact. */
+async function publishTerminalRender(
   options: TerminalRenderExecutionOptions,
+  candidate: TerminalRenderCandidate,
   frame: CellFrame | null,
-  transaction: TerminalTransaction | null,
-): () => Promise<NodeHostWriteReceipt | null> {
-  if (frame === null) {
-    return (): Promise<NodeHostWriteReceipt> => {
-      if (transaction === null) throw new Error("native-only render transaction was not created");
-      return options.writeNativeOnly(transaction);
-    };
-  }
-  return (): Promise<NodeHostWriteReceipt> => {
-    if (transaction === null) throw new Error("framed render transaction was not created");
-    return options.writeFrame(transaction);
-  };
-}
-
-/** Stage, write, publish, and finally commit one render in order. */
-export async function publishTerminalRender(
-  options: TerminalRenderPublicationOptions,
-): Promise<NodeHostWriteReceipt | null> {
-  const { renderOutput } = options;
-  let prepared = false;
-  let committed = false;
+  preparation: InputInteractionArtifactPreparation | null,
+  transaction: TerminalTransaction,
+  attempt: RenderPublicationAttempt,
+): Promise<NodeHostWriteReceipt> {
+  const control = getRenderPublicationControl(options.interaction);
   try {
-    if (renderOutput !== null) {
-      try {
-        renderOutput.onPrepare?.();
-      } catch (cause: unknown) {
-        throw options.preparationFailure(cause);
-      }
-      prepared = true;
-    }
-    options.assertLifecycle();
-    const output = await options.write();
-    options.assertLifecycle();
-    if (output !== null && output.session.outcome !== "completed") {
-      throw options.writeFailure(output.session.outcome);
-    }
-    if (options.preparation !== null) options.commitArtifacts(options.preparation);
-    options.acceptFrame();
-    if (renderOutput !== null) {
-      try {
-        renderOutput.onCommit?.();
-        committed = true;
-      } catch (cause: unknown) {
-        throw options.commitCallbackFailure(cause);
-      }
-    }
-    return output;
+    control.prepare(attempt, () =>
+      runSynchronousInteractionCallback(options.callbackOwner, () =>
+        candidate.renderOutput?.onPrepare?.(),
+      ),
+    );
   } catch (cause: unknown) {
-    if (prepared && !committed) {
-      try {
-        renderOutput?.onAbort?.();
-      } catch (abortCause: unknown) {
-        throw new AggregateError([cause, abortCause], "terminal render publication aborted", {
-          cause: abortCause,
-        });
-      }
-    }
-    throw cause;
+    throw renderFailure(
+      options,
+      cause,
+      "SYTUI_APP_RENDER_FAILURE",
+      "a render preparation callback that stages before publication",
+      describeCause(cause),
+      "repair the render preparation callback before writing the frame",
+    );
   }
+  options.assertLifecycle();
+  if (preparation !== null) {
+    const current = control.check(preparation);
+    if (!current.ok) throw artifactFailure(options, current.error);
+  }
+  candidate.deliveryStarted = true;
+  const output = await (frame === null
+    ? options.writeNativeOnly(transaction)
+    : options.writeFrame(transaction));
+  control.setFinalizing(true);
+  options.assertLifecycle();
+  if (output.session.outcome !== "completed") {
+    throw options.createError(
+      "SYTUI_APP_WRITE_FAILURE",
+      "a completed terminal frame write",
+      output.session.outcome,
+      "restore terminal output and submit a complete frame",
+    );
+  }
+  if (preparation !== null) {
+    const committed = control.commit(preparation);
+    if (!committed.ok) throw artifactFailure(options, committed.error);
+    options.onCommitArtifacts(preparation);
+  }
+  options.onAcceptFrame(frame, frame === null ? attempt.targetFrameId : null);
+  try {
+    runSynchronousInteractionCallback(options.callbackOwner, () =>
+      candidate.renderOutput?.onCommit?.(),
+    );
+  } catch (cause: unknown) {
+    throw renderFailure(
+      options,
+      cause,
+      "SYTUI_APP_RENDER_FAILURE",
+      "a render commit callback that completes after publication",
+      describeCause(cause),
+      "repair the render commit callback before running the terminal app again",
+    );
+  }
+  options.assertLifecycle();
+  candidate.fullyAccepted = true;
+  runSynchronousInteractionCallback(options.callbackOwner, () => control.notifyAccepted(attempt));
+  return output;
 }
