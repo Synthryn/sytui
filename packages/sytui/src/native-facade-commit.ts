@@ -1,4 +1,7 @@
-import { cleanupNativeFacadePublicationContext } from "./native-facade-root-abort.ts";
+import {
+  cleanupNativeFacadePublicationContext,
+  guardNativeFacadeRootOutput,
+} from "./native-facade-root-abort.ts";
 import type {
   InputInteractionArtifactSnapshot,
   InputInteractionHost,
@@ -72,7 +75,7 @@ export interface NativeFacadeAppliedPublication {
 interface AppliedPublicationObserver {
   readonly receive: (fact: NativeFacadeAppliedPublication) => void;
   readonly failed: (fact: NativeFacadeAppliedPublication, error: unknown) => void;
-  readonly accepted: (
+  readonly preserveRoot: (
     context: NativeCommitContext | undefined,
     applied: NativeAppliedCommit,
   ) => boolean;
@@ -86,11 +89,11 @@ export function registerNativeFacadeAppliedPublicationObserver(
   pendingCommits: PendingCommits,
   receive: AppliedPublicationObserver["receive"],
   failed: AppliedPublicationObserver["failed"],
-  accepted: AppliedPublicationObserver["accepted"],
+  preserveRoot: AppliedPublicationObserver["preserveRoot"],
 ): () => void {
   if (APPLIED_PUBLICATIONS.has(pendingCommits))
     throw new Error("native applied publication consumer already registered");
-  const observer: AppliedPublicationObserver = { receive, failed, accepted, active: true };
+  const observer: AppliedPublicationObserver = { receive, failed, preserveRoot, active: true };
   APPLIED_PUBLICATIONS.set(pendingCommits, observer);
   return () => {
     observer.active = false;
@@ -100,7 +103,7 @@ export function registerNativeFacadeAppliedPublicationObserver(
 }
 
 interface AppliedPublicationDelivery {
-  readonly accepted: AppliedPublicationObserver["accepted"];
+  readonly preserveRoot: AppliedPublicationObserver["preserveRoot"];
   readonly failed: (error: unknown) => void;
   readonly publish: (pending: NativeFacadePendingCommit, applied: NativeAppliedCommit) => void;
 }
@@ -149,13 +152,19 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   const { acknowledgement } = options;
   const pending = options.pendingCommits.get(acknowledgement.transaction);
   const delivery = createAppliedPublicationDelivery(options);
+  options = {
+    ...options,
+    output: guardNativeFacadeRootOutput(options.output, () =>
+      delivery.preserveRoot(pending?.context, options.applied),
+    ),
+  };
   let completed = false;
   let correlationCancelled = false;
   let correlationFailure: unknown;
   let hasCorrelationFailure = false;
   const cancelCorrelation = (): void => {
     if (correlationCancelled) return;
-    if (delivery.accepted(pending?.context, options.applied)) return;
+    if (delivery.preserveRoot(pending?.context, options.applied)) return;
     const frame = pending?.context.frame ?? options.applied.frame;
     if (frame === undefined || frame.length === 0) return;
     correlationCancelled = true;
@@ -765,7 +774,8 @@ function createAppliedPublicationDelivery(
   const observerCurrent = (): boolean =>
     observer?.active === true && APPLIED_PUBLICATIONS.get(options.pendingCommits) === observer;
   return {
-    accepted: (context, applied) => observer !== undefined && observer.accepted(context, applied),
+    preserveRoot: (context, applied) =>
+      observer !== undefined && observer.preserveRoot(context, applied),
     failed: (error) => {
       if (delivered === null || observer === undefined || !observerCurrent()) return;
       try {

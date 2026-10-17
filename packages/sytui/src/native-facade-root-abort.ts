@@ -1,6 +1,7 @@
 import type { NativeCommitEvidence, NativeCommitContext } from "@sytui/host-node";
 
 import type {
+  handleNativeFacadeCommitAcknowledged,
   NativeFacadePendingCommit,
   NativeFacadePendingPublication,
 } from "./native-facade-commit.ts";
@@ -167,10 +168,10 @@ export function cleanupNativeFacadePublicationContext(
   matches: (first: NativeCommitContext, second: NativeCommitContext) => boolean,
   clearRootState: boolean,
 ): void {
-  if (options.pendingCommits.get(transaction) === pending) {
-    options.pendingCommits.delete(transaction);
+  const current = options.pendingCommits.get(transaction);
+  if (current === pending) options.pendingCommits.delete(transaction);
+  if (current === pending || current === undefined)
     options.nativeRecoveryTransactions.delete(transaction);
-  }
   if (!clearRootState || pending === undefined) return;
   for (const [key, candidate] of options.pendingCommits) {
     if (!matches(candidate.context, pending.context)) continue;
@@ -189,4 +190,20 @@ export function cleanupNativeFacadePublicationContext(
     if (options.pendingPublications[index]?.evidence.commit.transaction === transaction)
       options.pendingPublications.splice(index, 1);
   }
+}
+
+export function guardNativeFacadeRootOutput(
+  output: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0]["output"],
+  preserve: () => boolean,
+): typeof output {
+  return {
+    queue: (watermark, discard) => output.queue(watermark, discard),
+    remember: (watermark) => output.remember(watermark),
+    removeRootEpoch: (epoch) => {
+      if (!preserve()) output.removeRootEpoch(epoch);
+    },
+    settle: (watermark) => {
+      if (watermark !== undefined || !preserve()) output.settle(watermark);
+    },
+  };
 }

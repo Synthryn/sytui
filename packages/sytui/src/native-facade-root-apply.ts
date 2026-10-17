@@ -263,6 +263,7 @@ export function isRootPublicationReady(
   standalone: boolean,
   active: boolean,
 ): boolean {
+  if (!active) return false;
   if (join === null || !samePublicationRoot(root, join.prepared)) return standalone;
   return join.hostAccepted && join.nativeApplied !== null && active;
 }
@@ -274,4 +275,63 @@ export function publicationOwnerActive(owner: {
   readonly failure: unknown;
 }): boolean {
   return !owner.disposeRequested && !owner.disposed && !owner.disposing && owner.failure === null;
+}
+
+export function retireFailedPublicationSubscriptions(
+  cause: unknown,
+  removeAccepted: (() => void) | null,
+  removeApplied: (() => void) | null,
+): never {
+  const failures = [cause];
+  for (const remove of [removeAccepted, removeApplied]) {
+    try {
+      remove?.();
+    } catch (error: unknown) {
+      if (!failures.includes(error)) failures.push(error);
+    }
+  }
+  if (failures.length > 1)
+    throw new AggregateError(failures, "native publication subscription failed", { cause });
+  throw cause;
+}
+
+export function canAbortPublicationRoot(
+  root: NativeRootCommit,
+  join: RootPublicationJoin | null,
+  accepted: RootPublicationContext | null,
+  applied: RootPublicationContext | null,
+  roots: readonly (NativeRootCommit | null)[],
+  bound: boolean,
+): boolean {
+  if (isAcceptedPublicationRoot(root, join, accepted)) return false;
+  const known = [...roots, accepted?.root ?? null, applied?.root ?? null, join?.prepared ?? null];
+  if (
+    known.some(
+      (candidate) =>
+        candidate !== null &&
+        candidate.epoch === root.epoch &&
+        !samePublicationRoot(candidate, root),
+    )
+  )
+    return false;
+  if (bound) return join !== null && samePublicationRoot(join.prepared, root);
+  return known.some((candidate) => candidate !== null && samePublicationRoot(candidate, root));
+}
+
+export function preserveNativePublicationRoot(
+  context: NativeCommitContext | undefined,
+  applied: NativeAppliedCommit,
+  join: RootPublicationJoin | null,
+  accepted: RootPublicationContext | null,
+  nativeApplied: RootPublicationContext | null,
+): boolean {
+  if (isAcceptedPublicationContext(context, join, accepted, applied)) return true;
+  if (context === undefined) return join !== null || accepted !== null || nativeApplied !== null;
+  if (join !== null && !contextMatchesRoot(context, join.prepared)) return true;
+  return [accepted, nativeApplied].some(
+    (candidate) =>
+      candidate !== null &&
+      candidate.fact.context.rootEpoch === context.rootEpoch &&
+      !samePublicationContext(candidate.fact.context, context),
+  );
 }
