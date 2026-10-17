@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { createActionRegistry } from "@sytui/jsx";
+import { renderComponent } from "@sytui/testing";
+import { createActionRegistry, type UIActionContext } from "@sytui/jsx";
 import { nodeForCommand, projectUi } from "./helpers.ts";
 import { Slider, normalizeSliderValue } from "../src/index.ts";
 
@@ -176,4 +177,95 @@ describe("@sytui/ui slider", () => {
       ],
     });
   });
+
+  it.each(["fill-drag", "thumb-drag", "track-click", "disabled", "loading"] as const)(
+    "routes painted track glyphs without selecting chrome: %s",
+    async (journey) => {
+      const callbacks: UIActionContext[] = [];
+      const action = (context: UIActionContext): void => {
+        callbacks.push(context);
+      };
+      const renderer = renderComponent(
+        () =>
+          Slider({
+            id: 3067,
+            label: "Volume",
+            value: 50,
+            columns: 80,
+            disabled: journey === "disabled",
+            loading: journey === "loading",
+          }),
+        {
+          viewport: { columns: 80, rows: 24 },
+          actions: { "slider.set": action, "slider.drag": action },
+        },
+      );
+      try {
+        const glyphPoint = (glyph: string): { column: number; row: number } => {
+          const native = renderer.output.native;
+          expect(native.acknowledgement.accepted).toBe(true);
+          const spans = native.applied.nativeFrame?.spans.filter((span) =>
+            span.text.includes(glyph),
+          );
+          const span = spans?.[0];
+          if (span === undefined) throw new Error("slider glyph missing from native frame");
+          return { column: span.column + span.text.indexOf(glyph), row: span.row };
+        };
+        const track = renderer.scene.nodes.find((node) => node.props.label === "Volume track");
+        const thumb = renderer.scene.nodes.find((node) => node.props.label === "Volume thumb");
+        if (track === undefined || thumb === undefined) throw new Error("slider owner missing");
+        const unavailable = journey === "disabled" || journey === "loading";
+        const startGlyph = journey === "thumb-drag" ? "|" : "=";
+        const owner = journey === "thumb-drag" ? thumb.id : track.id;
+        const phases =
+          journey === "track-click"
+            ? (["press", "release"] as const)
+            : (["press", "move", "move", "release"] as const);
+        let captured = false;
+        let activated = false;
+        for (const [index, phase] of phases.entries()) {
+          const glyph =
+            index === 0 || journey === "track-click" ? startGlyph : index === 1 ? "|" : "-";
+          const before = callbacks.length;
+          const result = await renderer.dispatchPointer({
+            ...glyphPoint(glyph),
+            action: phase,
+            button: "primary",
+          });
+          expect(result.ok).toBe(true);
+          if (!result.ok) throw new Error("slider pointer dispatch failed");
+          expect(renderer.output.textSelection).toMatchObject({
+            hasSelection: false,
+            selectedText: "",
+          });
+          const expectedCommand =
+            unavailable || phase === "press"
+              ? null
+              : journey === "track-click"
+                ? "slider.set"
+                : "slider.drag";
+          expect(callbacks.slice(before)).toMatchObject(
+            expectedCommand === null
+              ? []
+              : [
+                  {
+                    commandId: expectedCommand,
+                    nodeId: owner,
+                    inputRoute: "pointer",
+                    gesture: journey === "track-click" ? "activate" : "drag",
+                    pointer: { phase },
+                  },
+                ],
+          );
+          expect(callbacks.length - before).toBe(expectedCommand === null ? 0 : 1);
+          captured ||= result.value.pointer?.captured === true;
+          activated ||= result.value.pointer?.activated === true;
+        }
+        expect(captured).toBe(!unavailable && journey !== "track-click");
+        expect(activated).toBe(!unavailable && journey === "track-click");
+      } finally {
+        expect(renderer.dispose()).toMatchObject({ ok: true });
+      }
+    },
+  );
 });

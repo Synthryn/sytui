@@ -419,6 +419,8 @@ function sliderFill(options: {
       className: options.partStyles?.fill?.className,
       children: Text({
         text: options.geometry.filled === 0 ? " " : "=".repeat(options.geometry.filled),
+        selectable: false,
+        style: { interaction: { pointerEvents: "none" } },
       }),
       label: "slider fill",
       style,
@@ -456,7 +458,11 @@ function sliderThumb(options: {
     cleanProps({
       id: options.thumbId,
       className: mergeUIClassName(options.noColor ? undefined : "fg-accent", partStyle?.className),
-      children: Text({ text: "|" }),
+      children: Text({
+        text: "|",
+        selectable: false,
+        style: { interaction: { pointerEvents: "none" } },
+      }),
       label: `${options.label} thumb`,
       style,
       semantics: withRole(
@@ -487,7 +493,11 @@ function sliderEmpty(options: {
       children:
         options.geometry.empty === 0
           ? undefined
-          : Text({ text: "-".repeat(options.geometry.empty) }),
+          : Text({
+              text: "-".repeat(options.geometry.empty),
+              selectable: false,
+              style: { interaction: { pointerEvents: "none" } },
+            }),
       style: {
         layout: { width: cells(options.geometry.empty), height: cells(1), overflow: "clip" },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
