@@ -296,7 +296,15 @@ function includesFailure(value: unknown, expected: Error, seen = new Set<unknown
   return value instanceof Error && includesFailure(value.cause, expected, seen);
 }
 
-async function paintFailureModel() {
+function paintLeaseBlocked(interaction: ReturnType<typeof createFacadeInteractionHost>): boolean {
+  const acquired = interaction.acquirePublicationLease();
+  if (!acquired.ok) return true;
+  const released = interaction.releasePublicationLease(acquired.value);
+  if (!released.ok) throw new Error(released.error.remedy);
+  return false;
+}
+
+async function paintFailureModel(publication?: "reenter" | "unchanged") {
   const host = createNativeOutputHost();
   const interaction = createFacadeInteractionHost({}, { columns: 80, rows: 24 });
   const semantic = nativeInteractionArtifacts();
@@ -356,9 +364,12 @@ async function paintFailureModel() {
   const trace: string[] = [];
   const outputWaiting = Promise.withResolvers<void>();
   const retirementWaiting = Promise.withResolvers<void>();
+  const retirementStarted = Promise.withResolvers<void>();
+  const retirementHold = Promise.withResolvers<void>();
+  void retirementHold.promise.catch(() => undefined);
   const primary = new Error("paint operation failed");
   const cleanup = new Error("fake worker retirement failed");
-  session.disposeError = cleanup;
+  session.disposeError = publication === undefined ? cleanup : null;
   let retirement: Promise<void> | null = null;
   let ticket: NativeSelectionPaintTicket | null = null;
   let armed = false;
@@ -391,8 +402,16 @@ async function paintFailureModel() {
     }),
   });
   const owner = {};
+  const source = createAppSource({ initialState: { version: 0 }, render: () => element });
+  const originalSource = source.getSnapshot();
+  const controller = new TextSelectionController();
+  controller.setFrame(baselineApplied.nativeFrame);
   const runtime = new NativeFacadeRuntime({
-    source: sourceFixture({ current: null }),
+    source,
+    selectionFrame: (frame, paint) => {
+      if (paint === undefined) controller.setFrame(frame);
+      else paint.admitFrame(frame, controller);
+    },
     interaction,
     viewport: { columns: 80, rows: 24 },
     nativeOutputAuthority: true,
@@ -403,9 +422,10 @@ async function paintFailureModel() {
       outputCalls += 1;
       throw new Error("zero-output model unexpectedly wrote bytes");
     },
-    onNativeOutputComplete: () => {
+    onNativeOutputComplete: (watermark) => {
       trace.push("ack-output-wait");
       outputWaiting.resolve();
+      if (publication !== undefined) host.host.acknowledgeNativeOutput(watermark);
     },
     onError: (error) => host.host.rejectNativeOutputAuthority(error),
   });
@@ -464,8 +484,9 @@ async function paintFailureModel() {
           currentArtifacts: () => interaction.artifacts,
           deferPublicationUntilCommit: false,
           interaction,
-          onPublished: () => {
+          onPublished: (commit) => {
             published += 1;
+            if (publication !== undefined) capabilities.setLastNativeCommit(commit);
           },
           pendingPublications: runtime.pendingNativePublications,
           routeBridge,
@@ -510,6 +531,7 @@ async function paintFailureModel() {
     () => {
       if (runtime.failure !== null || runtime.disposed)
         throw new Error("model native authority retired");
+      if (source.getSnapshot() !== originalSource) throw primary;
     },
     "1",
     session,
@@ -525,9 +547,17 @@ async function paintFailureModel() {
           throw error;
         },
       );
+      retirementStarted.resolve();
       return retirement;
     },
   );
+  const unsubscribe = controller.subscribe(() => {
+    trace.push("frame-subscriber");
+    if (publication === "reenter") {
+      runtime.rootCommitTail = retirementHold.promise;
+      source.setState({ version: 1 });
+    }
+  });
   const active = ticket;
   const job = observeSettlement(active.completion, () => {
     jobSettled = true;
@@ -566,18 +596,33 @@ async function paintFailureModel() {
     session,
     runtime,
     owner,
+    interaction,
+    controller,
     operations,
     trace,
     job,
     start,
     close,
+    dispose: () => runtime.disposeNow(),
     active,
     outputWaiting: outputWaiting.promise,
     retirementWaiting: retirementWaiting.promise,
+    retirementStarted: retirementStarted.promise,
+    rejectRetirement: () => retirementHold.reject(cleanup),
     disposalSnapshots,
-    state: () => ({ ackSettled, jobSettled, hostSettled, published, outputCalls }),
+    state: () => ({
+      ackSettled,
+      jobSettled,
+      hostSettled,
+      published,
+      outputCalls,
+      sourceVersion: source.getSnapshot().version,
+    }),
     settle: async () => {
-      active.fail(primary);
+      unsubscribe();
+      retirementHold.resolve();
+      if (publication === "unchanged") await runtime.disposeNow();
+      else active.fail(primary);
       await job;
       await close();
     },
@@ -585,6 +630,80 @@ async function paintFailureModel() {
 }
 
 describe("paint failure JS lifecycle model", () => {
+  it("holds the host lease through failed retirement after a frame subscriber changes source", async () => {
+    const model = await paintFailureModel("reenter");
+    const host = model.start(false);
+    try {
+      await model.retirementStarted;
+      expect((await model.job).status).toBe("fulfilled");
+      expect(model.state()).toMatchObject({
+        ackSettled: true,
+        jobSettled: true,
+        hostSettled: false,
+        published: 1,
+        sourceVersion: 1,
+      });
+      expect(model.trace.indexOf("frame-subscriber")).toBeLessThan(
+        model.trace.indexOf("job-settled"),
+      );
+      expect(model.session.lastAppliedCommit()?.transaction).toBe("2");
+      expect(paintLeaseBlocked(model.interaction)).toBe(true);
+      expect(nativeFacadeDisposalStatus(model.owner)).toBe("pending");
+      expect(model.session.isDisposed()).toBe(false);
+      model.rejectRetirement();
+      const rendered = await host;
+      expect(rendered.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(rendered), model.primary)).toBe(true);
+      expect(includesFailure(rejectionOf(rendered), model.cleanup)).toBe(true);
+      expect(model.trace.indexOf("native-retired")).toBeLessThan(
+        model.trace.indexOf("host-settled"),
+      );
+      expect(model.disposalSnapshots).toEqual([
+        { ackSettled: true, jobSettled: true, hostSettled: false },
+      ]);
+      expect(nativeFacadeDisposalStatus(model.owner)).toBe("failed");
+      expect(model.session.isDisposed()).toBe(true);
+      const closing = await model.close();
+      expect(closing.status).toBe("rejected");
+      expect(includesFailure(rejectionOf(closing), model.cleanup)).toBe(true);
+      expect(model.host.writes).toEqual([]);
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
+  it("completes the same frame publication when its subscriber leaves source custody unchanged", async () => {
+    const model = await paintFailureModel("unchanged");
+    const host = model.start(false);
+    try {
+      expect((await model.job).status).toBe("fulfilled");
+      expect((await host).status).toBe("fulfilled");
+      expect(model.trace).toContain("frame-subscriber");
+      expect(model.trace).not.toContain("native-dispose-entered");
+      expect(model.controller.frame?.frameHash).toBe("2");
+      expect(model.session.lastAppliedCommit()?.transaction).toBe("2");
+      expect(model.runtime.lastError).toBeNull();
+      expect(model.host.writes).toEqual([]);
+      expect(model.state()).toMatchObject({
+        ackSettled: true,
+        published: 1,
+        outputCalls: 0,
+        sourceVersion: 0,
+      });
+      await model.dispose();
+      expect(nativeFacadeDisposalStatus(model.owner)).toBe("complete");
+      expect(await model.close()).toMatchObject({
+        status: "fulfilled",
+        value: { outcome: "closed", issues: [] },
+      });
+      expect(model.runtime.lastError).toBeNull();
+    } finally {
+      await model.settle();
+      await host;
+    }
+  });
+
   it("observes real retirement before settling a producer failure that submitted no paint", async () => {
     const model = await paintFailureModel();
     const host = model.start(true);

@@ -104,6 +104,7 @@ export class NativeSelectionPaintTicket {
   #frame: NativeFrameSnapshot | null = null;
   #failed: unknown = null;
   #jobSettled = false;
+  #retirement: Promise<void> | null = null;
   #outputWritten = false;
   #stop: (() => void) | null = null;
 
@@ -164,7 +165,7 @@ export class NativeSelectionPaintTicket {
   }
 
   assertCurrent(): string {
-    if (this.#failed !== null)
+    if (this.#failed !== null || this.#retirement !== null)
       throw new Error("native paint ticket retired", { cause: this.#failed });
     this.#assertOwner();
     if (this.#attempt === null || this.#lease === null)
@@ -207,13 +208,28 @@ export class NativeSelectionPaintTicket {
       this.assertCurrent();
       return this.#reservation.receipt;
     } catch (cause: unknown) {
-      this.fail(cause);
-      await Promise.allSettled([this.#job.promise, this.#reservation?.reservation.completion]);
-      throw cause;
+      return await this.rejectAfterRetirement(cause);
     } finally {
       this.#stop?.();
       this.#stop = null;
     }
+  }
+
+  // Only host waiters join retirement: disposal itself joins the native ACK queue.
+  async rejectAfterRetirement(cause: unknown): Promise<never> {
+    this.fail(cause);
+    const [, , retired] = await Promise.allSettled([
+      this.#job.promise,
+      this.#reservation?.reservation.completion,
+      this.#retirement,
+    ]);
+    if (retired.status === "rejected" && retired.reason !== cause)
+      throw new AggregateError(
+        [cause, retired.reason as unknown],
+        "native selection paint cleanup failed",
+        { cause },
+      );
+    throw cause;
   }
 
   bind(transaction: string): void {
@@ -328,13 +344,13 @@ export class NativeSelectionPaintTicket {
   }
 
   finish(): void {
-    if (this.#failed !== null || this.#jobSettled) return;
+    if (this.#retirement !== null || this.#failed !== null || this.#jobSettled) return;
     this.#jobSettled = true;
     this.#job.resolve();
   }
 
   fail(cause: unknown): void {
-    if (this.#failed !== null) return;
+    if (this.#retirement !== null || this.#failed !== null) return;
     this.#failed = cause;
     this.#reservation?.reservation.cancel(cause);
     if (this.context.frame !== undefined)
@@ -342,8 +358,8 @@ export class NativeSelectionPaintTicket {
         this.context.frame,
         this.context.rootEpoch,
       );
-    const retired = Promise.resolve().then(() => this.#retireNative(cause));
-    void retired.then(
+    this.#retirement = Promise.resolve().then(() => this.#retireNative(cause));
+    void this.#retirement.then(
       () => {
         if (!this.#jobSettled) {
           this.#jobSettled = true;
@@ -562,9 +578,7 @@ export class SelectionPaintCoordinator<State> {
           this.#dirty = { owner: requested.owner, selection: currentSelection };
         }
       } catch (cause: unknown) {
-        ticket.fail(cause);
-        await Promise.allSettled([ticket.completion]);
-        throw cause;
+        return await ticket.rejectAfterRetirement(cause);
       } finally {
         if (ticket.transaction !== null) this.#lastPaintTransaction = BigInt(ticket.transaction);
         this.#ticket = null;
