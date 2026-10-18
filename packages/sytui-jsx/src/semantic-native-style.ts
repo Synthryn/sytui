@@ -61,17 +61,23 @@ export function lowerNativeStyle(
   if (source === null || paint === null) return value;
   const foreground = typeof paint.foreground === "string" ? paint.foreground : null;
   const background = typeof paint.background === "string" ? paint.background : null;
+  const backgroundIntent =
+    background === "inherit" || background === "transparent" ? background : null;
   if (foreground === null && background === null) return value;
   const emphasis = emphasisValues(paint.emphasis);
   const resolvedPaint = resolveThemePaint(
-    { foreground: foreground ?? "default", background: background ?? "default", emphasis },
+    {
+      foreground: foreground ?? "default",
+      background: backgroundIntent === null ? (background ?? "default") : "default",
+      emphasis,
+    },
     presentation.styleEnvironment,
     presentation.theme,
   );
   const nextPaint = Object.freeze({
     ...paint,
     ...(foreground === null ? {} : { foreground: resolvedPaint.foreground }),
-    ...(background === null ? {} : { background: resolvedPaint.background }),
+    ...(background === null ? {} : { background: backgroundIntent ?? resolvedPaint.background }),
   });
   return Object.freeze({ ...source, paint: nextPaint });
 }

@@ -1,10 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import {
-  createElement,
-  lowerSemanticTreeWithMetadata,
-  projectNativeTree,
-} from "../src/index.ts";
+import { createElement, lowerSemanticTreeWithMetadata, projectNativeTree } from "../src/index.ts";
 import type { UIElement } from "../src/types.ts";
 
 const semanticOptions = {
@@ -88,6 +84,8 @@ describe("native background projection", () => {
       paint: { foreground: "not-a-theme-color", background: "transparent" },
     },
   ])("rejects an invalid $name", ({ paint }) => {
-    expect(() => projectNativeTree(createElement("view", { style: { paint } }))).toThrow();
+    expect(() => projectNativeTree(createElement("view", { style: { paint } }))).toThrow(
+      /SYTUI_BOUNDARY_MALFORMED_VALUE/u,
+    );
   });
 });
