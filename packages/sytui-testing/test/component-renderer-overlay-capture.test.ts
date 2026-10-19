@@ -290,6 +290,20 @@ describe("component renderer overlay text capture", () => {
       expectedRowFragment: "YTUI_SENTINEL",
     },
     {
+      name: "transparent background utility",
+      className: "bg-transparent",
+      background: undefined,
+      underlayVisible: true,
+      expectedRowFragment: "YTUI_SENTINEL",
+    },
+    {
+      name: "inline inherited background",
+      className: undefined,
+      background: "inherit",
+      underlayVisible: true,
+      expectedRowFragment: "YTUI_SENTINEL",
+    },
+    {
       name: "default background utility",
       className: "bg-default",
       background: undefined,
@@ -420,13 +434,9 @@ describe("component renderer overlay text capture", () => {
     }
   });
 
-  it.each([
-    { name: "transparent utility", className: "bg-transparent", background: undefined },
-    { name: "inherited utility", className: "bg-inherit", background: undefined },
-    { name: "inline inherited background", className: undefined, background: "inherit" },
-  ])("rejects unsupported $name before publishing a renderer", (control) => {
+  it("rejects unsupported inherited utility before publishing a renderer", () => {
     const caught = captureRendererFailure(() =>
-      testRender(overlayBackgroundScene(control), {
+      testRender(overlayBackgroundScene({ className: "bg-inherit", background: undefined }), {
         viewport: { columns: 20, rows: 2 },
       }),
     );
