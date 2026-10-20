@@ -8,7 +8,6 @@ import {
   renderNative,
   requireRender,
   semanticRole,
-  textOf,
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
@@ -114,7 +113,7 @@ describe("@sytui/ui feedback catalogue", () => {
       semantics: { state: { disabled: true } },
       bindings: [{ commandId: "toast.dismiss", disabled: true }],
     });
-    expect(textOf(toast)).toContain("loading...");
+    getElementByText(toast, "loading...");
   });
 
   it("applies replaceable feedback parts without changing dismissal identity", () => {
