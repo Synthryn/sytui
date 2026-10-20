@@ -136,6 +136,7 @@ export function runDocsChecks({
   environment = process.env,
   spawn = spawnSync,
   zensical = environment.ZENSICAL_BIN ?? environment.SYTUI_ZENSICAL ?? "zensical",
+  skipPackageContract = false,
 } = {}) {
   const configFile = join(root, "zensical.toml");
   const docsDir = configuredPath(root, configFile, "docs_dir", "docs");
@@ -183,7 +184,10 @@ export function runDocsChecks({
     return 1;
   }
 
-  const contract = spawn(process.execPath, ["--test", ...DOCS_TESTS], {
+  const contractTests = skipPackageContract
+    ? DOCS_TESTS.filter((path) => path !== "packages/sytui/test/docs-contract.test.mjs")
+    : DOCS_TESTS;
+  const contract = spawn(process.execPath, ["--test", ...contractTests], {
     cwd: root,
     env,
     shell: false,
@@ -197,5 +201,13 @@ export function runDocsChecks({
 }
 
 if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  process.exitCode = runDocsChecks();
+  const args = process.argv.slice(2);
+  if (args.some((arg) => arg !== "--skip-package-contract")) {
+    process.stderr.write("usage: check-docs.mjs [--skip-package-contract]\n");
+    process.exitCode = 2;
+  } else {
+    process.exitCode = runDocsChecks({
+      skipPackageContract: args[0] === "--skip-package-contract",
+    });
+  }
 }

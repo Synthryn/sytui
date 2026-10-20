@@ -103,3 +103,30 @@ void test("runs the pinned clean strict build and existing docs contract", () =>
     rmSync(root, { recursive: true, force: true });
   }
 });
+
+void test("can omit the package contract already covered by the check job", () => {
+  const { root } = fixture();
+  try {
+    const calls = [];
+    const status = runDocsChecks({
+      root,
+      environment: {},
+      zensical: "zensical",
+      spawn: pinnedDocsSpawn(root, calls),
+      skipPackageContract: true,
+    });
+    assert.equal(status, 0);
+    assert.deepEqual(calls.at(-1), [
+      process.execPath,
+      [
+        "--test",
+        "scripts/check-docs.test.mjs",
+        "scripts/docs-cookbook.test.mjs",
+        "scripts/tailwind-compatibility-docs.test.mjs",
+        "docs/site-contract.test.mjs",
+      ],
+    ]);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

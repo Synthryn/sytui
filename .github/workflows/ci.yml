@@ -242,7 +242,7 @@ jobs:
       - name: Build and validate documentation
         env:
           ZENSICAL_BIN: ${{ runner.temp }}/sytui-docs-venv/bin/zensical
-        run: npm run docs:check
+        run: npm run docs:check -- --skip-package-contract
 
   unicode-contract:
     name: Unicode 17 on Node ${{ matrix.node-version }}
