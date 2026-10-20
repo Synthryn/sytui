@@ -4,7 +4,7 @@ const { createHash: createPrimordialHash } = await import("node:crypto");
 const { Buffer: primordialBuffer } = await import("node:buffer");
 const { lstatSync: primordialLstatSync } = await import("node:fs");
 const { runInNewContext } = await import("node:vm");
-const { serializeCanonicalJson } = await import("@sytui/spec");
+const { serializeCanonicalJson, SYTUI_CORE_REVISION } = await import("@sytui/spec");
 const expectedPrivateRuntimeRoot = process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
 if (
   process.env.NODE_ENV !== "test" ||
@@ -161,7 +161,7 @@ const forgedArtifact = {
   artifactDigest: forgedArtifactDigest,
   semanticHash: "b".repeat(64),
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   platform: process.platform === "win32" ? "windows" : process.platform,
   provenanceDigest: "c".repeat(64),
   publisher: { name: "Packed", source: "https://example.test" },
@@ -191,7 +191,7 @@ const forgedManifest = {
   artifactVersion: "1.0.0",
   artifactDigest: forgedArtifactDigest,
   contractId: "sytui.core",
-  contractRevision: "0.11",
+  contractRevision: SYTUI_CORE_REVISION,
   semanticHash: "b".repeat(64),
   extensionApi: ">=0.4 <0.5",
   contributionId: "packed.surface",
@@ -437,7 +437,7 @@ try {
     artifactDigest: legitimateDigest,
     semanticHash: "d".repeat(64),
     contractId: "sytui.core",
-    contractRevision: "0.11",
+    contractRevision: SYTUI_CORE_REVISION,
     platform: process.platform === "win32" ? "windows" : process.platform,
     provenanceDigest: "e".repeat(64),
     publisher: { name: "Packed legitimate", source: "https://example.test" },
@@ -467,7 +467,7 @@ try {
     artifactVersion: "1.0.0",
     artifactDigest: legitimateDigest,
     contractId: "sytui.core",
-    contractRevision: "0.11",
+    contractRevision: SYTUI_CORE_REVISION,
     semanticHash: "d".repeat(64),
     extensionApi: ">=0.4 <0.5",
     contributionId: "packed.primordial.surface",
