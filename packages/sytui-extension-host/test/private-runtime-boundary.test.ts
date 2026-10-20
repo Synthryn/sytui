@@ -1,5 +1,13 @@
 import { spawn, spawnSync } from "node:child_process";
-import { chmodSync, existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import {
+  chmodSync,
+  existsSync,
+  lstatSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  symlinkSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -1682,6 +1690,93 @@ describe("private runtime cleanup boundary", () => {
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+  it.skipIf(process.platform !== "darwin")(
+    "attests a fresh private macOS temporary root without shared residue",
+    async () => {
+      const home = mkdtempSync(join(tmpdir(), "sytui-production-home-"));
+      const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-production-scavenge-"));
+      const productionTmpRoot = mkdtempSync(join(tmpdir(), "sytui-production-tmp-"));
+      const sharedUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
+      ).href;
+      const privateRuntimeUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
+      ).href;
+      const productionSource = [
+        'import { existsSync, lstatSync } from "node:fs";',
+        'import { dirname } from "node:path";',
+        `const { PRIVATE_RUNTIME_ROOT, isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const beforeRoot = existsSync(PRIVATE_RUNTIME_ROOT);",
+        "let scavengeCalls = 0;",
+        "const noOpScavenge = () => { scavengeCalls += 1; };",
+        "initializePrivateRuntime(noOpScavenge);",
+        "const afterRoot = existsSync(PRIVATE_RUNTIME_ROOT);",
+        "const target = lstatSync(PRIVATE_RUNTIME_ROOT);",
+        "const configuredParent = lstatSync(process.env.TMPDIR ?? '');",
+        "const runtimeParent = lstatSync(dirname(PRIVATE_RUNTIME_ROOT));",
+        "process.stdout.write(JSON.stringify({ root: PRIVATE_RUNTIME_ROOT, attested: isPrivateRuntimeRootAttested(), beforeRoot, afterRoot, parentIdentity: configuredParent.dev === runtimeParent.dev && configuredParent.ino === runtimeParent.ino, notSharedRoot: !/^\\/private\\/tmp\\/sytui-private-runtime-\\d+$/u.test(PRIVATE_RUNTIME_ROOT), targetRoot: target.uid === process.getuid(), targetDirectory: target.isDirectory(), targetMode: (target.mode & 0o7777) === 0o700, scavengeCalls }));",
+      ].join("\n");
+      const isolatedSource = [
+        'import { chmodSync, existsSync, mkdtempSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const orphan = mkdtempSync(join(root, 'sytui-node-worker-2000000000-'));",
+        "writeFileSync(join(orphan, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=orphan\\n');",
+        "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
+        `const { isPrivateRuntimeRootAttested } = await import(${JSON.stringify(sharedUrl)});`,
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        "const attested = isPrivateRuntimeRootAttested();",
+        "const before = existsSync(orphan);",
+        "initializePrivateRuntime();",
+        "process.stdout.write(JSON.stringify({ attested, before, removed: !existsSync(orphan) }));",
+      ].join("\n");
+      try {
+        expect(readdirSync(productionTmpRoot)).toStrictEqual([]);
+        const production = await runProbe(productionSource, {
+          ...process.env,
+          NODE_ENV: "production",
+          TMPDIR: productionTmpRoot,
+          HOME: home,
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: "",
+        });
+        expect(production.status).toBe(0);
+        expect(production.stderr).toBe("");
+        const root = /^\{"root":"([^"]+)"/u.exec(production.stdout)?.[1];
+        expect(root).toMatch(/\/sytui-private-runtime-\d+$/u);
+        expect(production.stdout).toBe(
+          JSON.stringify({
+            root,
+            attested: true,
+            beforeRoot: false,
+            afterRoot: true,
+            parentIdentity: true,
+            notSharedRoot: true,
+            targetRoot: true,
+            targetDirectory: true,
+            targetMode: true,
+            scavengeCalls: 1,
+          }),
+        );
+        const isolated = await runProbe(isolatedSource, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: runtimeRoot,
+          NODE_OPTIONS: "",
+        });
+        expect(isolated.status).toBe(0);
+        expect(isolated.stderr).toBe("");
+        expect(isolated.stdout).toBe(
+          JSON.stringify({ attested: true, before: true, removed: true }),
+        );
+      } finally {
+        rmSync(home, { recursive: true, force: true });
+        rmSync(runtimeRoot, { recursive: true, force: true });
+        rmSync(productionTmpRoot, { recursive: true, force: true });
       }
     },
   );
