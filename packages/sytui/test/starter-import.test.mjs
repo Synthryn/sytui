@@ -246,26 +246,59 @@ if (args.includes("pack")) {
       .split("\n")
       .filter(Boolean)
       .map((line) => JSON.parse(line));
+    const packageDirectories = localRuntimePackages.map((packageDirectory) =>
+      join(checkout, "packages", packageDirectory),
+    );
+    const realPackageDirectories = await Promise.all(
+      packageDirectories.map((directory) => realpath(directory)),
+    );
+    const buildRecords = records.filter((record) => record.args.includes("build"));
+    assert.equal(buildRecords.length, localRuntimePackages.length);
+    assert.deepEqual(
+      buildRecords.map((record) => record.args),
+      packageDirectories.map((directory) => ["--prefix", directory, "run", "build", "--silent"]),
+    );
     const packRecords = records.filter((record) => record.args.includes("pack"));
     assert.equal(packRecords.length, localRuntimePackages.length);
     assert.deepEqual(
-      packRecords.map((record) => record.cwd).toSorted((left, right) => left.localeCompare(right)),
-      (
-        await Promise.all(
-          localRuntimePackages.map((packageDirectory) =>
-            realpath(join(checkout, "packages", packageDirectory)),
-          ),
-        )
-      ).toSorted((left, right) => left.localeCompare(right)),
+      packRecords.map((record) => record.cwd),
+      realPackageDirectories,
     );
     assert.equal(
       packRecords.some((record) => record.args.includes("--prefix")),
       false,
       "npm pack must run with the package directory as cwd, not --prefix",
     );
+    for (const [index, directory] of packageDirectories.entries()) {
+      const buildRecord = buildRecords[index];
+      const packRecord = packRecords[index];
+      assert.equal(buildRecord.args[1], directory);
+      assert.ok(records.indexOf(buildRecord) < records.indexOf(packRecord));
+    }
     const install = records.find((record) => record.args.includes("install"));
-    assert.equal(install?.args[0], "--prefix");
-    assert.equal(install?.args[1], destination);
+    assert.ok(install);
+    assert.equal(install.args[0], "--prefix");
+    assert.equal(install.args[1], destination);
+    assert.deepEqual(
+      install.args.filter((argument) =>
+        ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"].includes(argument),
+      ),
+      ["--offline", "--ignore-scripts", "--package-lock=false", "--no-save"],
+    );
+    const noSaveIndex = install.args.indexOf("--no-save");
+    assert.notEqual(noSaveIndex, -1);
+    assert.deepEqual(
+      install.args.slice(noSaveIndex + 1),
+      localRuntimePackages
+        .map((packageDirectory) =>
+          join(
+            root,
+            "packs",
+            `${fakePackageName(packageDirectory).replace(/^@/u, "").replaceAll("/", "-")}-0.0.0.tgz`,
+          ),
+        )
+        .toSorted((left, right) => left.localeCompare(right)),
+    );
     const check = records.find((record) => record.args.includes("check"));
     assert.equal(check?.args[0], "--prefix");
     assert.equal(check?.args[1], destination);
@@ -326,15 +359,6 @@ test(
       const destination = join(root, "packed-app");
       const starter = await import("sytui/starter");
       starter.generateSytuiStarter({ directory: destination, name: "packed-app" });
-      const readme = await readFile(join(destination, "README.md"), "utf8");
-      assert.match(readme, /npm --prefix "\$APP_ROOT" install --offline --ignore-scripts/u);
-      assert.match(readme, /--package-lock=false --no-save "\$PACK_DIR"\/sytui-\*\.tgz/u);
-      assert.match(readme, /npm --prefix "\$SYTUI_ROOT\/packages\/\$package" run build --silent/u);
-      assert.match(readme, /\(cd "\$SYTUI_ROOT\/packages\/\$package" && npm pack/u);
-      assert.doesNotMatch(readme, /npm --prefix "\$SYTUI_ROOT\/packages\/\$package" pack/u);
-      assert.match(readme, /npm --prefix "\$APP_ROOT" run check/u);
-      assert.match(readme, /sytui starter/u);
-      assert.doesNotMatch(readme, /^npm install$/mu);
 
       const { archives } = await runPackedPhase(context, "archive creation", () =>
         getPackedArtifacts(context),

@@ -35,10 +35,6 @@ const NATIVE_PROVENANCE_SCHEMA = join(
   REPOSITORY_ROOT,
   "packages/sytui-host-node/native-provenance-schema.json",
 );
-const PACKED_NATIVE_EXTRACTION = join(
-  REPOSITORY_ROOT,
-  "packages/sytui/scripts/pack-native-extraction.mjs",
-);
 const SPEC_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/manifest.json");
 const NATIVE_SLICE_MANIFEST = join(REPOSITORY_ROOT, "spec/sytui/native-slice-manifest.json");
 const NPM_COMMAND = process.platform === "win32" ? "npm.cmd" : "npm";
@@ -769,11 +765,13 @@ test("does not rebuild or repack the downloaded closure in runtime jobs", () => 
       /assertPackagedClosure\("dist\/packaged-closure", \{ expectedSourceRevision: process\.env\.SYTUI_SOURCE_REVISION \}\)/u,
       job,
     );
-    assert.doesNotMatch(
-      section,
-      /^\s+run:\s+(?:npm(?:\s+--prefix\s+\S+)?\s+run\s+(?:build\S*|pack:closure)|npm\s+pack\b)/mu,
-      job,
-    );
+    for (const command of workflowRunCommands(section)) {
+      assert.doesNotMatch(
+        command,
+        /\bnpm(?:\s+--prefix\s+\S+)?\s+(?:run\s+(?:build\S*|pack:closure)|pack\b)/u,
+        job,
+      );
+    }
   }
 });
 
@@ -795,26 +793,6 @@ test("executes Windows packed controls and ConPTY for both runtimes", () => {
   assert.match(runtimeJob, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
   assert.match(runtimeJob, /Run packed showcase consumer smoke/u);
   assert.match(runtimeJob, /Run packed agent console consumer smoke/u);
-});
-
-test("binds packed native config and schema checks to archive-local copies", () => {
-  const source = readFileSync(PACKED_NATIVE_EXTRACTION, "utf8");
-  assert.match(
-    source,
-    /extractPackedFile\(tarball, "package\/native-artifacts\.json", configPath, environment\)/u,
-  );
-  assert.match(
-    source,
-    /extractPackedFile\(tarball, "package\/native-provenance-schema\.json", schemaPath, environment\)/u,
-  );
-  assert.match(source, /parseJson\(configPath, "native artifact config"\)/u);
-  assert.match(source, /parseJson\(schemaPath, "native provenance schema"\)/u);
-  assert.match(source, /assertPackagedSchema\(schema\)/u);
-  assert.match(source, /assertPackagedConfig\(config, schema\)/u);
-  assert.doesNotMatch(
-    source,
-    /readFileSync\(join\(REPOSITORY_ROOT, "packages\/sytui-host-node\/native-(?:artifacts|provenance-schema)\.json"/u,
-  );
 });
 
 test("requires host runtime contracts to consume the verified packaged closure", () => {
@@ -1111,6 +1089,31 @@ function workflowSection(workflow, job, nextJob) {
     nextJob === undefined ? workflow.length : workflow.indexOf(`\n  ${nextJob}:\n`, start);
   assert.notEqual(end, -1, `${nextJob} job is missing after ${job}`);
   return workflow.slice(start, end);
+}
+
+function workflowRunCommands(section) {
+  const lines = section.split(/\r?\n/u);
+  const commands = [];
+  for (let index = 0; index < lines.length; index += 1) {
+    const line = lines[index];
+    const match = line.match(/^(\s+)run:\s*(.*?)\s*$/u);
+    if (match === null) continue;
+    const indentation = match[1].length;
+    const value = match[2];
+    if (!/^[>|][+-]?\d?$/u.test(value)) {
+      commands.push(value);
+      continue;
+    }
+    const block = [];
+    while (index + 1 < lines.length) {
+      const next = lines[index + 1];
+      if (next.trim() !== "" && next.match(/^\s*/u)[0].length <= indentation) break;
+      index += 1;
+      block.push(next);
+    }
+    commands.push(block.join("\n"));
+  }
+  return commands;
 }
 
 function workflowMatrixEntries(section) {

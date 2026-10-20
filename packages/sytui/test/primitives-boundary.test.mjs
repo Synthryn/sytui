@@ -22,6 +22,8 @@ async function sourceFiles(directory) {
 
 test("public runtime sources do not import the deferred primitives prototype", async () => {
   const files = (await Promise.all(publicSourceRoots.map((root) => sourceFiles(root)))).flat();
+  assert.equal(files.includes(join(publicSourceRoots[0], "index.ts")), true);
+  assert.equal(files.includes(join(publicSourceRoots[1], "index.ts")), true);
   for (const path of files) {
     const source = await readFile(path, "utf8");
     assert.doesNotMatch(source, /@sytui\/primitives/u, path);

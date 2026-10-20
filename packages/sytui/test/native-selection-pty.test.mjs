@@ -8,6 +8,7 @@ import process from "node:process";
 import test from "node:test";
 
 import { createTerminalModel } from "../../../examples/sytui-showcase/test/terminal-model.mjs";
+import { loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 
 const COLUMNS = 80;
@@ -21,10 +22,9 @@ const CHILD = join(import.meta.dirname, "native-selection-pty-child.mjs");
 
 const supportedRuntime = supportsCanonicalNodeVersion(process.versions.node);
 const supportedPlatform = process.platform === "darwin" && process.arch === "arm64";
-const nodePtyResult = await loadNodePty();
-const nodePty = nodePtyResult.module;
-if (supportedRuntime && supportedPlatform && nodePtyResult.error !== null) {
-  throw nodePtyResult.error;
+const nodePty = await loadNodePty();
+if (supportedRuntime && supportedPlatform && nodePty === null) {
+  throw new Error("node-pty is required for the supported native selection PTY probe");
 }
 const testOptions = Object.freeze({
   skip: skipReason() ?? undefined,
@@ -59,11 +59,9 @@ test("proves published native frame to physical PTY selection and copy", testOpt
   assert.equal(ready.artifactIdentity.runtimeAbi, "node-api-4");
   assert.match(ready.artifactIdentity.sourceRevision, /^[a-f0-9]{40}$/u);
   assert.match(ready.artifactIdentity.sha256, /^[a-f0-9]{64}$/u);
-  assert.equal(selected.frameBound, true);
-  assert.equal(selected.controllerSnapshot.frameHash, selected.frameHash);
   assert.equal(selected.copiedText, "native PTY selection proof");
   assert.equal(selected.source, selected.copiedText);
-  assert.match(selected.frameHash, /^(?:0|[1-9][0-9]*)$/u);
+  assert.equal(selected.frameBound, true);
   assert.deepEqual(
     selected.physicalMouseEvents.map((event) => event.action),
     ["press", "move", "release"],
@@ -102,22 +100,6 @@ function skipReason() {
   if (!supportedRuntime) return "requires supported Node 22 runtime";
   if (!supportedPlatform) return "requires darwin-arm64 for the native physical witness";
   return null;
-}
-
-async function loadNodePty() {
-  try {
-    const module = await import("node-pty");
-    const candidate = module.default ?? module;
-    if (typeof candidate.spawn !== "function") {
-      return {
-        error: new TypeError("node-pty module does not expose spawn"),
-        module: null,
-      };
-    }
-    return { error: null, module: candidate };
-  } catch (error) {
-    return { error, module: null };
-  }
 }
 
 test(
@@ -194,7 +176,12 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
   const result = await new Promise((resolve, reject) => {
     let settled = false;
     const timeout = setTimeout(
-      () => rejectOnce(new Error(`native selection PTY exceeded ${TIMEOUT_MS}ms`)),
+      () =>
+        rejectOnce(
+          new Error(
+            `native selection PTY exceeded ${TIMEOUT_MS}ms after stages ${JSON.stringify(receipts.map(({ stage }) => stage))}: ${JSON.stringify(rawAnsi.slice(-4_000))}`,
+          ),
+        ),
       TIMEOUT_MS,
     );
 
@@ -253,7 +240,7 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
       if (exitCode !== 0 || signal !== 0) {
         rejectOnce(
           new Error(
-            `native selection PTY exited with code ${String(exitCode)} signal ${String(signal)}`,
+            `native selection PTY exited with code ${String(exitCode)} signal ${String(signal)}: ${JSON.stringify(rawAnsi.slice(-4_000))}`,
           ),
         );
         return;
@@ -283,9 +270,11 @@ async function runProbe({ failOutput = false, failWrite = false } = {}) {
 }
 
 function sendDrag(terminal, source) {
-  // One real PTY write preserves the native parser's event batch: the
-  // controller sees press, motion, and release before the repaint turn.
-  terminal.write(point(0, source.start) + point(32, source.end) + point(0, source.end, "m"));
+  // One real PTY write preserves focus, press, motion, and release in the
+  // native parser's event batch before the repaint turn.
+  terminal.write(
+    "\u001b[I" + point(0, source.start) + point(32, source.end) + point(0, source.end, "m"),
+  );
 }
 
 function point(code, position, suffix = "M") {

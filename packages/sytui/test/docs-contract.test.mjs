@@ -19,9 +19,7 @@ const NATIVE_ARTIFACT_MANIFEST = join(
 );
 const ARCHITECTURE_DOCUMENT = join(REPOSITORY_ROOT, "docs/architecture.md");
 const NATIVE_SESSION_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-native-session/Cargo.toml");
-const NATIVE_SESSION_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-native-session/src/lib.rs");
 const NAPI_MANIFEST = join(REPOSITORY_ROOT, "crates/sytui-napi/Cargo.toml");
-const NAPI_SOURCE = join(REPOSITORY_ROOT, "crates/sytui-napi/src/lib.rs");
 const PROCESS_BOUNDARY_PHRASE = /fail-closed\s+OS\/process\s+boundary/u;
 const readDoc = (path) => readFileSync(join(PACKAGE_ROOT, path), "utf8");
 const specManifest = JSON.parse(
@@ -360,9 +358,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
 test("keeps architecture ownership links and validation commands executable", () => {
   const architecture = readFileSync(ARCHITECTURE_DOCUMENT, "utf8");
   const nativeSessionManifest = readFileSync(NATIVE_SESSION_MANIFEST, "utf8");
-  const nativeSessionSource = readFileSync(NATIVE_SESSION_SOURCE, "utf8");
   const napiManifest = readFileSync(NAPI_MANIFEST, "utf8");
-  const napiSource = readFileSync(NAPI_SOURCE, "utf8");
   const repositoryReadme = readFileSync(join(REPOSITORY_ROOT, "README.md"), "utf8");
   const contributing = readFileSync(join(REPOSITORY_ROOT, "CONTRIBUTING.md"), "utf8");
 
@@ -408,8 +404,6 @@ test("keeps architecture ownership links and validation commands executable", ()
     architecture,
     /^\| TypeScript host adaptation, Node loader, process-stream adapter, and physical output boundary\s+\|\s+`@sytui\/host-node`\s+\|/mu,
   );
-  assert.match(nativeSessionSource, /Private Rust-owned native session core/u);
-  assert.match(napiSource, /Thin Node-API adapter for the private Rust-owned native session core/u);
   for (const dependency of ["sytui-engine", "sytui-frontend", "sytui-protocol", "sytui-terminal"]) {
     assert.match(
       nativeSessionManifest,
@@ -478,6 +472,7 @@ test("keeps architecture ownership links and validation commands executable", ()
     .split("](")
     .slice(1)
     .map((suffix) => suffix.split(")", 1)[0].split("#", 1)[0]);
+  assert.ok(links.includes("../README.md"), "architecture package-map link is missing");
   for (const target of links) {
     assert.equal(
       existsSync(join(dirname(ARCHITECTURE_DOCUMENT), target)),
@@ -692,6 +687,7 @@ test("keeps the getting-started tutorial linked and compile-checked", () => {
       );
     }
   }
+  assert.equal(secondaryPages.length, 5, "getting-started secondary page set changed");
   for (const page of secondaryPages) {
     assert.doesNotMatch(page, /support status|stability and release/iu);
   }

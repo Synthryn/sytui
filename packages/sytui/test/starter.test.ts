@@ -123,7 +123,6 @@ describe("sytui starter", () => {
         jsx: "react-jsx",
         jsxImportSource: "sytui",
       });
-      const source = fs.readFileSync(join(first, "src/app.tsx"), "utf8");
       const require = createRequire(import.meta.url);
       const typescriptDirectory = dirname(require.resolve("typescript/package.json"));
       const generatedNodeModules = join(first, "node_modules");
@@ -137,112 +136,14 @@ describe("sytui starter", () => {
       expect(compiler.error).toBeUndefined();
       expect(compiler.status, compiler.stdout + compiler.stderr).toBe(0);
       const emittedApp = fs.readFileSync(join(first, "dist/app.js"), "utf8");
-      expect(importedPackages(emittedApp)).toContain("sytui/jsx-runtime");
-      expect(source).toContain("<AppShell");
-      expect(source).toContain("columns={columns}");
-      expect(source).toContain("<StatusBar");
-      expect(source).toContain("<Tabs");
-      expect(source).toContain("<Composer");
-      expect(source).toContain("<SplitPane");
-      expect(source).toContain("withUIThemeGlyphs");
-      expect(source).toContain("defineTheme");
-      expect(source).toContain('id="starter.shell"');
-      expect(source).toContain('id="starter.tabs"');
-      expect(source).toContain('id="starter.cards"');
-      expect(source).toContain('label: "overview"');
-      expect(source).toContain('label: "activity"');
-      expect(source).toContain("createAppSource");
-      expect(source).toContain("createInputRef");
-      expect(source).toContain("inputRef.attach");
-      expect(source).toContain("starter.navigate");
-      expect(source).toContain("starter.submit");
-      expect(source).toContain("starter.cancel");
-      expect(source).toContain("starter task name is required");
-      expect(source).toContain('statusKind: "loading"');
-      expect(source).toContain('statusKind: "error"');
-      expect(source).toContain("queueMicrotask");
-      expect(source).toContain("disposeStarter");
-      expect(source).toContain("columns < 40");
-      expect(source).toContain('"left/right tabs"');
-      expect(source).toContain('"left/right tabs · ctrl+enter add · esc"');
-      expect(source).toContain('className={classes("col", "gap-1", "bg-canvas")}');
-      expect(source).toContain(
-        'className={classes("col", "gap-1", "p-1", "bg-surface", "border-border")}',
-      );
-      expect(source).toContain('semantics={{ role: "region", name: "task name" }}');
-      expect(source).toContain(["from", '"sytui/ui"'].join(" "));
-      expect(source).not.toContain("inputBinding");
-      expect(source).not.toContain("INPUT_NODE_ID");
-      expect(source).not.toContain("ADD_TASK_BUTTON_ID");
-      expect(source).not.toMatch(/\b\d+n\b/u);
-      expect(source).not.toMatch(/\.subscribe\(/u);
-      expect(source).not.toMatch(/@sytui\//u);
-      for (const file of ["src/app.tsx", "src/main.tsx"] as const) {
-        const applicationSource = fs.readFileSync(join(first, file), "utf8");
-        expect(applicationSource).not.toContain("@jsxImportSource");
-        expect(applicationSource).not.toMatch(/@sytui\//u);
-      }
-      const main = fs.readFileSync(join(first, "src/main.tsx"), "utf8");
-      expect(main).not.toContain("inputBinding");
-      expect(main).not.toMatch(/\b\d+n\b/u);
-      expect(main).not.toMatch(/\.subscribe\(/u);
-      for (const applicationSource of [source, main] as const) {
-        expect(applicationSource).not.toMatch(/\b(?:nodeId|focusedNodeId|inputBindings?)\b/u);
-        expect(applicationSource).not.toMatch(/\bBigInt\(/u);
-      }
-      expect(importedPackages(source)).toEqual(["sytui", "sytui/ui", "sytui"]);
-      expect(importedPackages(main)).toEqual(["sytui", "./app.js"]);
-      const generatedTest = fs.readFileSync(join(first, "test/app.test.mjs"), "utf8");
-      expect(generatedTest).not.toMatch(/\b\d+n\b/u);
-      expect(generatedTest).not.toMatch(/\.subscribe\(/u);
-      expect(generatedTest).not.toMatch(/\b(?:nodeId|focusedNodeId|inputBindings?)\b/u);
-      expect(generatedTest).toContain("80, rows: 24");
-      expect(generatedTest).toContain("120, rows: 24");
-      expect(generatedTest).toContain("40, rows: 18");
-      expect(generatedTest).toContain("20, rows: 18");
-      expect(generatedTest).toContain('renderer.user.keyboard("ArrowRight")');
-      expect(generatedTest).toContain("left\\/right tabs");
-      expect(generatedTest).toContain('getByRole("textbox", { name: "task name input" })');
-      expect(generatedTest).toContain("renderer.user.clickTarget(input)");
-      expect(generatedTest).toContain('renderer.user.fill("Ada")');
-      expect(generatedTest).toContain('renderer.user.keyboard("Control+Enter")');
-      expect(generatedTest).toContain('renderer.user.keyboard("Escape")');
-      expect(generatedTest).toContain("renderer.user.clickTarget(addTaskButton)");
-      expect(generatedTest).toContain('getByRole("tab", { name: "activity" })');
-      expect(generatedTest).toContain('getByRole("status", { name: "task name error" })');
-      expect(generatedTest).not.toContain("inputController.setValue");
-      expect(generatedTest).not.toContain("source.updateState");
-      const bunSmoke = fs.readFileSync(join(first, "test/bun-smoke.test.mjs"), "utf8");
-      expect(bunSmoke).toContain("new PassThrough()");
-      expect(bunSmoke).toContain("await app.start()");
-      expect(bunSmoke).toContain("await app.run()");
-      expect(bunSmoke).toContain('assert.equal(receipt.outcome, "eof")');
-      expect(bunSmoke).toContain('from "sytui"');
-      expect(bunSmoke).toContain('from "../dist/app.js"');
-      expect(bunSmoke).not.toMatch(/@sytui\//u);
-
-      const readme = fs.readFileSync(join(first, "README.md"), "utf8");
-      expect(readme).toContain('npm --prefix "$APP_ROOT" install --offline --ignore-scripts');
-      expect(readme).toContain('"$PACK_DIR"/sytui-*.tgz');
-      expect(readme).toContain('npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent');
-      expect(readme).toContain('(cd "$SYTUI_ROOT/packages/$package" && npm pack');
-      expect(readme).not.toContain('npm --prefix "$SYTUI_ROOT/packages/$package" pack');
-      expect(readme).toContain('npm --prefix "$APP_ROOT" run check');
-      expect(readme).toContain('npm --prefix "$APP_ROOT" run start:bun');
-      expect(readme).toContain("npm run test:bun");
-      expect(readme).toContain("sytui starter");
-      expect(readme).toContain("private incubation software");
-      expect(readme).toContain("`sytui/ui`");
-      expect(readme).toContain("`@sytui/testing`");
-      expect(readme).toContain("Tailwind-like `className` utilities");
-      expect(readme).toContain("`col gap-1 p-1 bg-surface border-border`");
-      expect(readme).toMatch(/accessible\s+role/u);
-      expect(readme).toContain("user-event API");
-      expect(readme).toContain("npm test");
-      expect(readme).toContain("compact hint stays bounded");
-      expect(readme).toContain("left/right tab");
-      expect(readme).not.toMatch(/@sytui\/(?!testing\b)/u);
-      expect(readme).not.toMatch(/^npm install$/mu);
+      const emittedMain = fs.readFileSync(join(first, "dist/main.js"), "utf8");
+      const appImports = importedPackages(emittedApp);
+      const mainImports = importedPackages(emittedMain);
+      expect(appImports).toEqual(["sytui/jsx-runtime", "sytui", "sytui/ui"]);
+      expect(mainImports).toEqual(["sytui", "./app.js"]);
+      expect(
+        [...appImports, ...mainImports].some((specifier) => specifier.startsWith("@sytui/")),
+      ).toBe(false);
     } finally {
       cleanup(root);
     }

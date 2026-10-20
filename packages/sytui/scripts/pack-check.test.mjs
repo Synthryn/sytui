@@ -28,7 +28,7 @@ import {
 } from "./pack-check.mjs";
 import { writeConsumerJsxVerification } from "./pack-jsx-check.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
-import { extractPackedFile } from "./pack-native-extraction.mjs";
+import { assertPackedNativeProvenance, extractPackedFile } from "./pack-native-extraction.mjs";
 import {
   PACKED_EXTENSION_HOST_CONTRACT,
   PACKED_EXTENSION_HOST_PRIMORDIAL_CONTRACT,
@@ -558,6 +558,56 @@ test(
     }
   },
 );
+
+test("reads native provenance configuration from the packed archive", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-provenance-source-"));
+  try {
+    const packageDirectory = join(temporaryDirectory, "package");
+    mkdirSync(join(packageDirectory, "dist", "native"), { recursive: true });
+    writeFileSync(join(packageDirectory, "native-artifacts.json"), "{ invalid json");
+    writeFileSync(join(packageDirectory, "native-provenance-schema.json"), "{}");
+    writeFileSync(join(packageDirectory, "dist", "native", "manifest.json"), "{}");
+    writeFileSync(join(packageDirectory, "dist", "native", "checksums.json"), "{}");
+    writeFileSync(join(packageDirectory, "dist", "native", "provenance.json"), "{}");
+    writeFileSync(join(packageDirectory, "LICENSE"), "fixture license\n");
+    writeFileSync(join(packageDirectory, "THIRD-PARTY-NOTICES"), "fixture notice\n");
+    const tarball = packFixture(temporaryDirectory);
+    assert.throws(
+      () => assertPackedNativeProvenance(tarball, process.env),
+      /native artifact config/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
+
+test("reads native provenance schema from the packed archive", () => {
+  const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-provenance-schema-"));
+  try {
+    const packageDirectory = join(temporaryDirectory, "package");
+    mkdirSync(join(packageDirectory, "dist", "native"), { recursive: true });
+    writeFileSync(
+      join(packageDirectory, "native-artifacts.json"),
+      readFileSync(join(REPOSITORY_ROOT, "packages", "sytui-host-node", "native-artifacts.json")),
+    );
+    writeFileSync(
+      join(packageDirectory, "native-provenance-schema.json"),
+      JSON.stringify({ ...provenanceSchema, schemaVersion: "invalid" }),
+    );
+    writeFileSync(join(packageDirectory, "dist", "native", "manifest.json"), "{}");
+    writeFileSync(join(packageDirectory, "dist", "native", "checksums.json"), "{}");
+    writeFileSync(join(packageDirectory, "dist", "native", "provenance.json"), "{}");
+    writeFileSync(join(packageDirectory, "LICENSE"), "fixture license\n");
+    writeFileSync(join(packageDirectory, "THIRD-PARTY-NOTICES"), "fixture notice\n");
+    const tarball = packFixture(temporaryDirectory);
+    assert.throws(
+      () => assertPackedNativeProvenance(tarball, process.env),
+      /native provenance schema identity is invalid/u,
+    );
+  } finally {
+    rmSync(temporaryDirectory, { recursive: true, force: true });
+  }
+});
 
 test("rejects duplicate packed member headers", { skip: process.platform === "win32" }, () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-pack-check-duplicate-test-"));

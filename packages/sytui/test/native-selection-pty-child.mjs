@@ -15,6 +15,7 @@ const physicalMouseEvents = [];
 let app;
 let runOperation;
 let selectedReceiptSent = false;
+let releaseTransaction;
 let resizedReceiptSent = false;
 let teardownOperation;
 
@@ -175,20 +176,21 @@ function compactMouseEvent(event) {
 }
 
 function observeRead(receipt) {
-  const routedEvents = (receipt.routedReceipts ?? [])
-    .map((routed) => routed.event)
-    .filter((event) => event?.type === "mouse");
   const events = receipt.events ?? [];
-  const mouseEvents =
-    routedEvents.length > 0 ? routedEvents : events.filter((event) => event.type === "mouse");
-  for (const event of mouseEvents) {
+  const hadRelease = physicalMouseEvents.some((event) => event.action === "release");
+  for (const event of events) {
     if (event?.type === "mouse") physicalMouseEvents.push(compactMouseEvent(event));
+  }
+  const hasRelease = physicalMouseEvents.some((event) => event.action === "release");
+  if (!hadRelease && hasRelease) {
+    releaseTransaction = session.lastAppliedCommit?.()?.transaction ?? null;
   }
   const resize = events.find((event) => event.type === "resize");
   if (!resizedReceiptSent && resize !== undefined) {
     resizedReceiptSent = true;
     emit("resized", { columns: resize.columns, rows: resize.rows });
   }
+  emitSelectedIfReady(initialSelection.snapshot);
 }
 
 function selectedReceipt() {
@@ -236,12 +238,14 @@ function teardown() {
   return teardownOperation;
 }
 
-initialSelection.subscribe((snapshot) => {
+function emitSelectedIfReady(snapshot) {
+  const binding = frameBinding();
   if (
     selectedReceiptSent ||
+    releaseTransaction === undefined ||
+    Object.is(binding.appliedTransaction, releaseTransaction) ||
     snapshot.dragging ||
-    !snapshot.hasSelection ||
-    !physicalMouseEvents.some((event) => event.action === "release")
+    !snapshot.hasSelection
   ) {
     return;
   }
@@ -251,7 +255,9 @@ initialSelection.subscribe((snapshot) => {
     emit("error", { message: errorMessage(cause) });
     setTimeout(() => process.exit(1), 10);
   });
-});
+}
+
+initialSelection.subscribe(emitSelectedIfReady);
 
 let startupFailure;
 try {
@@ -263,7 +269,7 @@ try {
   app = createApp({
     advanced: {
       environment: {
-        capabilities: { mouse: true },
+        capabilities: { cursor: true, mouse: true, route: "direct" },
         dimensions: { columns: COLUMNS, rows: ROWS },
         inputIsTTY: true,
         outputIsTTY: true,
