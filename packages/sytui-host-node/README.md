@@ -145,7 +145,11 @@ npm run build:native -- --cargo-jobs 1
 
 The option accepts `1` through `4`; omitting it keeps Cargo's default. The
 selected count is recorded in build provenance. Ambient `CARGO_BUILD_JOBS`
-remains rejected.
+remains rejected. Cargo terminal display settings (`CARGO_TERM_QUIET`,
+`CARGO_TERM_VERBOSE`, `CARGO_TERM_COLOR`, `CARGO_TERM_HYPERLINKS`,
+`CARGO_TERM_UNICODE`, `CARGO_TERM_PROGRESS_WHEN`, `CARGO_TERM_PROGRESS_WIDTH`,
+and `CARGO_TERM_PROGRESS_TERM_INTEGRATION`) are removed from the native
+producer environment because they do not affect artifacts.
 
 ## Node and Bun runtime proof
 

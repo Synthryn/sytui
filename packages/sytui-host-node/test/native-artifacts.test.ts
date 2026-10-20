@@ -393,6 +393,48 @@ process.stdout.write(JSON.stringify({
     );
   });
 
+  it("removes ambient Cargo terminal display configuration from the Cargo environment", () => {
+    const terminalEnvironment = {
+      CARGO_TERM_QUIET: "true",
+      CARGO_TERM_VERBOSE: "true",
+      CARGO_TERM_COLOR: "always",
+      CARGO_TERM_HYPERLINKS: "true",
+      CARGO_TERM_UNICODE: "true",
+      CARGO_TERM_PROGRESS_WHEN: "never",
+      CARGO_TERM_PROGRESS_WIDTH: "80",
+      CARGO_TERM_PROGRESS_TERM_INTEGRATION: "true",
+    };
+    const result = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { buildEnvironment } from ${JSON.stringify(pathToFileURL(BUILD_SCRIPT).href)};
+const terminalEnvironment = ${JSON.stringify(terminalEnvironment)};
+const environment = buildEnvironment(
+  "/tmp/sytui-native-target",
+  { target: "test-target", os: "linux" },
+  {
+    target: "test-target",
+    binDirectory: "/tmp/sytui-toolchain/bin",
+    toolchainDirectory: "/tmp/sytui-toolchain",
+    rustc: "/tmp/sytui-toolchain/bin/rustc",
+  },
+  null,
+  { HOME: "/tmp/sytui-home", ...terminalEnvironment },
+  "/tmp/sytui-repository",
+);
+process.stdout.write(JSON.stringify(
+  Object.keys(environment).filter((name) => name.startsWith("CARGO_TERM_")),
+));`,
+      ],
+      { cwd: PACKAGE_ROOT, encoding: "utf8" },
+    );
+    expect(result.status).toBe(0);
+    expect(result.stderr).toBe("");
+    expect(JSON.parse(result.stdout) as unknown).toEqual([]);
+  });
+
   it("rejects ambient Cargo job configuration", () => {
     const result = spawnSync(process.execPath, [BUILD_SCRIPT], {
       cwd: PACKAGE_ROOT,
