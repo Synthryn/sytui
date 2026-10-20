@@ -824,6 +824,16 @@ test("native provenance rejects a source revision override that differs from Git
 });
 
 test("native input status catches deleted tracked files even when pathspecs are absent", () => {
+  assert.deepEqual(provenanceSchema.paths.requiredNativeBuildInputs, [
+    "Cargo.toml",
+    "Cargo.lock",
+    "rust-toolchain.toml",
+    "release-toolchain.json",
+    "scripts/release-toolchain.mjs",
+    "scripts/windows-producer.mjs",
+    "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
+    "packages/sytui-host-node/scripts/native-producer.mjs",
+  ]);
   for (const relativePath of provenanceSchema.paths.requiredNativeBuildInputs) {
     const fixture = createCommittedSourceFixture("sytui-provenance-deleted-input");
     try {

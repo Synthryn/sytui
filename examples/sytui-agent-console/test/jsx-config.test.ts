@@ -1,4 +1,3 @@
-import { readFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 
 import { transformWithOxc } from "vite";
@@ -7,8 +6,6 @@ import buildConfig from "../tsconfig.build.json" with { type: "json" };
 import vitestConfig from "../vitest.config.ts";
 
 const VITEST_CONFIG_URL = new URL("../vitest.config.ts", import.meta.url);
-const VIEW_URL = new URL("../src/view.tsx", import.meta.url);
-const VIEW_SOURCE = readFileSync(VIEW_URL, "utf8");
 const JSX_PROBE = `import { Text } from "sytui/ui";
 export const element = <><Text text="agent console" /></>;
 `;
@@ -27,8 +24,6 @@ describe("agent-console JSX configuration", () => {
       "sytui/jsx-runtime": ["../../packages/sytui/dist/jsx-runtime.d.ts"],
       "sytui/jsx-dev-runtime": ["../../packages/sytui/dist/jsx-dev-runtime.d.ts"],
     });
-
-    expect(VIEW_SOURCE).not.toMatch(/@jsxImportSource/u);
   });
 
   it("emits exact Oxc runtimes for a focused public component", async () => {

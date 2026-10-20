@@ -192,6 +192,7 @@ describe("facade theme paint output", () => {
 
     expect(frame.cells).toHaveLength(18);
     expect(emptyCells).not.toHaveLength(0);
+    expect(frame.spans.map((span) => span.text).join("")).toBe("card");
     expect(emptyCells.every((cell) => styles.get(cell.styleId)?.background === "blue")).toBe(true);
     expect(frame.spans.every((span) => styles.get(span.styleId)?.background === "blue")).toBe(true);
     const textStyles = frame.spans

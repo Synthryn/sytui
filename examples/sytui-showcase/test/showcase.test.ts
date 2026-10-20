@@ -306,6 +306,7 @@ describe("SyTUI showcase consumer", () => {
       expect(text).toContain("Enter  activate");
       expect(text).toContain("Escape  close");
       expect(text).toContain("advance 68%");
+      expect(frame.spans.map((span) => span.text).join("")).toContain("advance 68%");
       for (const span of frame.spans) {
         expect(span.column + span.width).toBeLessThanOrEqual(20);
         expect(span.row).toBeLessThan(24);
@@ -345,6 +346,7 @@ describe("SyTUI showcase consumer", () => {
         expect(text).toContain("act");
         expect(text).toContain("tok");
         expect(text).toContain("ready | 68%");
+        expect(renderer.frame.spans.map((span) => span.text).join("")).toContain("ready | 68%");
         for (const span of renderer.frame.spans) {
           expect(span.startColumn + span.width).toBeLessThanOrEqual(viewport.columns);
           expect(span.row).toBeLessThan(viewport.rows);

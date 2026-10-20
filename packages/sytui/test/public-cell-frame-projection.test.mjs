@@ -130,9 +130,9 @@ test("ANSI opacity rejection ignores backdrop certainty and NO_COLOR", async () 
     },
   );
   assert.equal(opaque.spans.map((span) => span.text).join(""), "opaque");
-  assert.equal(
-    opaque.styles.every((style) => style.foreground === "default"),
-    true,
+  assert.deepEqual(
+    opaque.styles.map((style) => style.foreground),
+    ["default"],
   );
 });
 

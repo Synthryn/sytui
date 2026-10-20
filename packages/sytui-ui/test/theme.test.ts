@@ -186,6 +186,14 @@ describe("@sytui/ui semantic theme glyphs", () => {
 
   it("keeps every advertised recipe state distinct without color", () => {
     const environment = { ascii: true, noColor: true } as const;
+    expect(UI_THEME_RECIPE_CONTRACTS["ui-button"].states).toEqual([
+      "base",
+      "focus",
+      "hover",
+      "selected",
+      "active",
+      "disabled",
+    ]);
     for (const presetName of UI_THEME_PRESET_NAMES) {
       const theme = UI_THEME_PRESETS[presetName];
       for (const name of UI_THEME_RECIPE_NAMES) {
@@ -196,6 +204,7 @@ describe("@sytui/ui semantic theme glyphs", () => {
         const baseClass = requireCompilation(
           compileStyle({ theme, utilities: UI_THEME_CLASS_NAMES[name], environment }),
         ).ir.paint;
+        // lint-tests-allow vacuous-collection-assertion: Stateless recipes intentionally expose only the base state.
         for (const state of states) {
           const stateInput = UI_THEME_STATE_INPUTS[state];
           const recipePaint = requireInspection(
