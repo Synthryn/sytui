@@ -396,7 +396,7 @@ process.stdout.write(JSON.stringify({
   it("rejects ambient Cargo job configuration", () => {
     const result = spawnSync(process.execPath, [BUILD_SCRIPT], {
       cwd: PACKAGE_ROOT,
-      env: { ...process.env, CARGO_BUILD_JOBS: "1" },
+      env: { CARGO_BUILD_JOBS: "1" },
       encoding: "utf8",
     });
     expect(result.status).toBe(1);
