@@ -12,6 +12,7 @@ import {
   realpath,
   rm,
   stat,
+  symlink,
   writeFile,
 } from "node:fs/promises";
 import { tmpdir } from "node:os";
@@ -419,7 +420,37 @@ async function copyWorkspaceDependencies(exportRoot) {
   if (!metadata.isDirectory() || metadata.isSymbolicLink()) {
     throw new Error("packed external consumer producer node_modules must be a real directory");
   }
-  await cp(source, destination, { recursive: true, verbatimSymlinks: true });
+  await mkdir(destination);
+  for (const entry of await readdir(source, { withFileTypes: true })) {
+    if (
+      entry.name === "@example" ||
+      entry.name === "@sytui" ||
+      entry.name === "sytui" ||
+      entry.name === ".cache" ||
+      entry.name === ".vite" ||
+      entry.name === ".vite-temp"
+    ) {
+      continue;
+    }
+    await cp(await realpath(path.join(source, entry.name)), path.join(destination, entry.name), {
+      recursive: true,
+      verbatimSymlinks: true,
+    });
+  }
+  for (const directory of packageDirectories) {
+    const packageRoot = path.join(exportRoot, directory);
+    const manifest = JSON.parse(await readFile(path.join(packageRoot, "package.json"), "utf8"));
+    if (typeof manifest.name !== "string") {
+      throw new Error(`packed external consumer source is missing ${directory}`);
+    }
+    const linkPath = path.join(destination, ...manifest.name.split("/"));
+    await mkdir(path.dirname(linkPath), { recursive: true });
+    const linkTarget =
+      process.platform === "win32"
+        ? packageRoot
+        : path.relative(path.dirname(linkPath), packageRoot);
+    await symlink(linkTarget, linkPath, process.platform === "win32" ? "junction" : "dir");
+  }
   await assertExportSymlinks(exportRoot, destination, { allowMissing: true });
   return destination;
 }
