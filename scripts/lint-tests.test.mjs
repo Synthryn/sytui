@@ -52,8 +52,13 @@ function writeFixture(directory, path, source) {
   return file;
 }
 
-function runCli(args) {
-  return spawnSync(process.execPath, [SCRIPT, ...args], { encoding: "utf8" });
+function runCli(args, cwd) {
+  return spawnSync(process.execPath, [SCRIPT, ...args], { cwd, encoding: "utf8" });
+}
+
+function initializeGit(directory) {
+  const result = spawnSync("git", ["init", "--quiet"], { cwd: directory, encoding: "utf8" });
+  assert.equal(result.status, 0, result.stderr);
 }
 
 void test("constant-assertion reports Vitest and node:assert comparisons that cannot fail", () => {
@@ -148,9 +153,12 @@ test("wire literals", () => {
   // lint-tests-allow source-spelling-assertion: wire codes are conformance bytes
   assert.match(source, /E_CLOSED = 7/u);
   assert.match(source, /E_OPEN = 8/u); // lint-tests-allow source-spelling-assertion: same wire table
+  assert.ok(true); // lint-tests-allow constant-assertion: this line only
+  assert.ok(true); // flag:constant-assertion
   // lint-tests-allow source-spelling-assertion // flag:invalid-allow-comment
   assert.match(source, /E_LIMIT = 9/u); // flag:source-spelling-assertion
   // lint-tests-allow no-such-rule: reason // flag:invalid-allow-comment
+  // lint-tests-allow Constant-assertion: reason // flag:invalid-allow-comment
   assert.ok(true); // flag:constant-assertion
 });
 `);
@@ -304,6 +312,22 @@ void test("recognizes every JavaScript and TypeScript test runner layout", () =>
   }
 });
 
+void test("runs rule fixtures for TSX, ESM, and spec filenames", () => {
+  const source = `import assert from "node:assert/strict";
+import { test } from "node:test";
+test("constant", () => {
+  assert.ok(true); // flag:constant-assertion
+});
+`;
+  for (const filename of [
+    "/repo/packages/demo/test/demo.test.tsx",
+    "/repo/scripts/demo.test.mjs",
+    "/repo/packages/demo/src/demo.spec.js",
+  ]) {
+    assertFixture(source, filename);
+  }
+});
+
 void test("reports parse errors instead of findings", () => {
   const result = lintTestSource(TEST_FILE, "it('broken', () => { expect(", { root: ROOT });
   assert.deepEqual(result.diagnostics, []);
@@ -341,6 +365,67 @@ test("sample", () => {
       lines[2],
       "lint:tests: 2 advisory finding(s) in 1 of 1 file(s) (constant-assertion 1, no-self-compare 1); advisory only",
     );
+  });
+});
+
+void test("directory selection excludes worktree metadata and nested repositories", () => {
+  withTemporaryDirectory((directory) => {
+    initializeGit(directory);
+    writeFixture(
+      directory,
+      "test/selected.test.mjs",
+      'import assert from "node:assert/strict";\nassert.ok(true);\n',
+    );
+    writeFixture(
+      directory,
+      ".worktrees/x/test/hidden.test.mjs",
+      'import assert from "node:assert/strict";\nassert.ok(true);\n',
+    );
+    const nested = join(directory, "vendor", "nested");
+    mkdirSync(nested, { recursive: true });
+    initializeGit(nested);
+    writeFixture(
+      nested,
+      "test/hidden.test.mjs",
+      'import assert from "node:assert/strict";\nassert.ok(true);\n',
+    );
+
+    const result = runCli([directory]);
+    assert.equal(result.status, 0, result.stderr);
+    assert.doesNotMatch(result.stdout, /\.worktrees|vendor\/nested/u);
+    assert.match(result.stdout, /1 advisory finding\(s\) in 1 of 1 file\(s\)/u);
+  });
+});
+
+void test("CLI truncates default findings and --all prints every finding", () => {
+  withTemporaryDirectory((directory) => {
+    initializeGit(directory);
+    const assertions = Array.from(
+      { length: 25 },
+      (_, index) => `assert.ok(true, "finding ${String(index + 1)}");`,
+    ).join("\n");
+    writeFixture(
+      directory,
+      "test/many.test.mjs",
+      `import assert from "node:assert/strict";\n${assertions}\n`,
+    );
+
+    const truncated = runCli([], directory);
+    assert.equal(truncated.status, 0, truncated.stderr);
+    assert.equal(
+      truncated.stdout.split("\n").filter((line) => line.includes(": constant-assertion:")).length,
+      20,
+    );
+    assert.match(truncated.stdout, /\.\.\. 5 more; pass --all/u);
+    assert.match(truncated.stdout, /lint:tests: top files: test\/many\.test\.mjs 25/u);
+
+    const all = runCli(["--all"], directory);
+    assert.equal(all.status, 0, all.stderr);
+    assert.equal(
+      all.stdout.split("\n").filter((line) => line.includes(": constant-assertion:")).length,
+      25,
+    );
+    assert.doesNotMatch(all.stdout, /\.\.\. \d+ more|lint:tests: top files:/u);
   });
 });
 

@@ -62,7 +62,15 @@ const SCRIPT_EXTENSION = /\.(?:[cm]?[jt]sx?)$/u;
 const DECLARATION_EXTENSION = /\.d\.[cm]?tsx?$/u;
 const TEST_NAME = /\.(?:test|spec)(?:-d)?\.[cm]?[jt]sx?$/u;
 const TEST_DIRECTORY = new Set(["test", "tests", "__tests__"]);
-const SKIPPED_DIRECTORY = new Set([".git", "dist", "fixtures", "__fixtures__", "node_modules"]);
+const SKIPPED_DIRECTORY = new Set([
+  ".git",
+  ".worktrees",
+  "dist",
+  "fixtures",
+  "__fixtures__",
+  "node_modules",
+  "target",
+]);
 
 export function isTestFile(path) {
   const segments = path.split(/[\\/]/u);
@@ -74,37 +82,64 @@ export function isTestFile(path) {
   );
 }
 
-function gitTestFiles(root) {
-  const result = spawnSync(
-    "git",
-    ["ls-files", "-z", "--cached", "--others", "--exclude-standard"],
-    {
-      cwd: root,
-      encoding: "utf8",
-      maxBuffer: 64 * 1024 * 1024,
-    },
-  );
-  if (result.error !== undefined)
-    throw new Error(`cannot list repository files: ${result.error.message}`);
-  if (result.status !== 0) throw new Error(`cannot list repository files: ${result.stderr.trim()}`);
+function runGitList(root, pathspec) {
+  const argumentsList = ["ls-files", "-z", "--cached", "--others", "--exclude-standard"];
+  if (pathspec !== undefined) argumentsList.push("--", pathspec);
+  return spawnSync("git", argumentsList, {
+    cwd: root,
+    encoding: "utf8",
+    maxBuffer: 64 * 1024 * 1024,
+  });
+}
+
+function listedTestFiles(result, root) {
   return result.stdout
     .split("\0")
     .filter((path) => path.length > 0 && isTestFile(path) && existsSync(join(root, path)))
     .map((path) => join(root, path));
 }
 
-function walkTestFiles(directory, files) {
+function gitTestFiles(root) {
+  const result = runGitList(root);
+  if (result.error !== undefined)
+    throw new Error(`cannot list repository files: ${result.error.message}`);
+  if (result.status !== 0) throw new Error(`cannot list repository files: ${result.stderr.trim()}`);
+  return listedTestFiles(result, root);
+}
+
+function walkTestFiles(directory, files, root = directory) {
   const entries = readdirSync(directory, { withFileTypes: true }).toSorted((left, right) =>
     left.name < right.name ? -1 : left.name > right.name ? 1 : 0,
   );
   for (const entry of entries) {
     const path = join(directory, entry.name);
     if (entry.isDirectory()) {
-      if (!SKIPPED_DIRECTORY.has(entry.name)) walkTestFiles(path, files);
+      if (
+        !SKIPPED_DIRECTORY.has(entry.name) &&
+        (path === root || !existsSync(join(path, ".git")))
+      ) {
+        walkTestFiles(path, files, root);
+      }
     } else if (entry.isFile() && isTestFile(path)) {
       files.push(path);
     }
   }
+}
+
+function directoryTestFiles(directory) {
+  const repository = spawnSync("git", ["rev-parse", "--show-toplevel"], {
+    cwd: directory,
+    encoding: "utf8",
+  });
+  if (repository.error === undefined && repository.status === 0) {
+    const root = repository.stdout.trim();
+    const pathspec = relative(root, directory) || ".";
+    const result = runGitList(root, pathspec);
+    if (result.error === undefined && result.status === 0) return listedTestFiles(result, root);
+  }
+  const files = [];
+  walkTestFiles(directory, files);
+  return files;
 }
 
 function selectFiles(root, paths) {
@@ -113,7 +148,7 @@ function selectFiles(root, paths) {
   for (const input of paths) {
     const path = resolve(input);
     if (!existsSync(path)) throw new Error(`target does not exist: ${input}`);
-    if (statSync(path).isDirectory()) walkTestFiles(path, files);
+    if (statSync(path).isDirectory()) files.push(...directoryTestFiles(path));
     else files.push(path);
   }
   return [...new Set(files)];
@@ -264,7 +299,11 @@ const invokedPath =
 if (invokedPath === import.meta.url) {
   try {
     const options = parseArguments(process.argv.slice(2));
-    const result = runLintTests({ paths: options.paths, oxlintConfig: options.oxlintConfig });
+    const result = runLintTests({
+      root: process.cwd(),
+      paths: options.paths,
+      oxlintConfig: options.oxlintConfig,
+    });
     const limit = options.all || options.paths.length > 0 ? null : DEFAULT_LIMIT;
     process.stdout.write(formatReport(result, { limit }));
   } catch (error) {

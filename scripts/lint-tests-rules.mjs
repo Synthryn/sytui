@@ -15,7 +15,7 @@ const RULE_IDS = new Set([
 
 const ASSERTION_HELPER_PATTERN = /^(?:expect|assert)[A-Z0-9_]/u;
 
-const ALLOW_COMMENT = /^\s*lint-tests-allow(?<scope>-file)?\s+(?<rule>[a-z0-9-]+)(?<rest>.*)$/u;
+const ALLOW_COMMENT = /^\s*lint-tests-allow(?<scope>-file)?\s+(?<rule>[^:\s]+)(?<rest>.*)$/u;
 const ALLOW_REASON = /^\s*:\s*\S/u;
 const ASSERT_MODULES = new Set(["node:assert", "node:assert/strict", "assert", "assert/strict"]);
 const TEST_MODULES = new Set(["vitest", "node:test", "@jest/globals"]);
@@ -1081,7 +1081,7 @@ function positionOf(starts, offset) {
   return { line: low + 1, column: offset - starts[low] + 1 };
 }
 
-function readAllowComments(comments, starts) {
+function readAllowComments(source, comments, starts) {
   const fileRules = new Set();
   const lineRules = new Map();
   const invalid = [];
@@ -1100,7 +1100,9 @@ function readAllowComments(comments, starts) {
       continue;
     }
     const endLine = positionOf(starts, comment.end).line;
-    for (const target of [line, endLine + 1]) {
+    const standalone = source.slice(starts[line - 1], comment.start).trim().length === 0;
+    const targets = standalone ? [line, endLine + 1] : [line];
+    for (const target of targets) {
       const rules = lineRules.get(target) ?? new Set();
       rules.add(rule);
       lineRules.set(target, rules);
@@ -1124,7 +1126,7 @@ export function lintTestSource(filename, source, { root = process.cwd() } = {}) 
     };
   }
   const starts = lineStarts(source);
-  const allow = readAllowComments(comments, starts);
+  const allow = readAllowComments(source, comments, starts);
   const diagnostics = allow.invalid.map(({ line, column, rule }) => ({
     rule: "invalid-allow-comment",
     line,
