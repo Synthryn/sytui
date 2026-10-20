@@ -275,19 +275,43 @@ describe("native artifact release matrix", () => {
       "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
       "packages/sytui-host-node/scripts/native-producer.mjs",
     ]);
-    const cargoArguments = spawnSync(
+    const buildContract = spawnSync(
       process.execPath,
       [
         "--input-type=module",
         "--eval",
-        `import { nativeCargoBuildArguments } from ${JSON.stringify(pathToFileURL(NATIVE_PRODUCER_SCRIPT).href)}; process.stdout.write(JSON.stringify(nativeCargoBuildArguments("aarch64-apple-darwin", null)));`,
+        `import { buildEnvironment } from ${JSON.stringify(pathToFileURL(BUILD_SCRIPT).href)};
+import { nativeCargoBuildArguments } from ${JSON.stringify(pathToFileURL(NATIVE_PRODUCER_SCRIPT).href)};
+const environment = buildEnvironment(
+  "/tmp/sytui-native-target",
+  { target: "test-target", os: "linux" },
+  {
+    target: "test-target",
+    binDirectory: "/tmp/sytui-toolchain/bin",
+    toolchainDirectory: "/tmp/sytui-toolchain",
+    rustc: "/tmp/sytui-toolchain/bin/rustc",
+  },
+  null,
+  { HOME: "/tmp/sytui-home" },
+  "/tmp/sytui-repository",
+);
+process.stdout.write(JSON.stringify({
+  args: nativeCargoBuildArguments("aarch64-apple-darwin", null),
+  cargoNetOffline: environment.CARGO_NET_OFFLINE,
+}));`,
       ],
       { cwd: PACKAGE_ROOT, encoding: "utf8" },
     );
-    expect(cargoArguments.status).toBe(0);
-    expect(cargoArguments.stdout).toBe(
-      JSON.stringify([...schema.build.cargoArgs, "aarch64-apple-darwin"]),
-    );
+    expect(buildContract.status).toBe(0);
+    expect(JSON.parse(buildContract.stdout) as unknown).toEqual({
+      args: ["build", "--locked", "--package", "sytui-napi", "--target", "aarch64-apple-darwin"],
+      cargoNetOffline: "false",
+    });
+    const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
+    // lint-tests-allow source-spelling-assertion: release boundary forbids Cargo offline switches before Cargo is spawned.
+    expect(buildScript).not.toContain("--offline");
+    // lint-tests-allow source-spelling-assertion: release boundary forbids source replacement switches before Cargo is spawned.
+    expect(buildScript).not.toContain("vendored-sources");
   });
 
   it("declares every supported ABI cell without an install-time fallback", () => {

@@ -128,6 +128,18 @@ describe("semantic event decoder", () => {
   it("rejects every truncated prefix before materializing an event", () => {
     const bytes = oneLifecycleBatch();
     expect(bytes).toHaveLength(38);
+    expect(decodeSemanticEventBatch(bytes)).toEqual({
+      revision: { major: 0, minor: 1 },
+      events: [
+        {
+          kind: "lifecycle",
+          sequence: 1n,
+          session: 7n,
+          outcome: "open-completed",
+          detail: "ready",
+        },
+      ],
+    });
     for (let end = 0; end < bytes.length; end += 1) {
       expect(() => decodeSemanticEventBatch(bytes.subarray(0, end))).toThrow(
         SemanticEventDecoderError,

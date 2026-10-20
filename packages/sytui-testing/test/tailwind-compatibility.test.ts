@@ -538,6 +538,14 @@ describe("Tailwind compatibility corpus", () => {
         route: { cell: "diagnostic", rich: "diagnostic" },
       });
     }
+    expect(
+      corpus.namespaces
+        .filter(({ namespace }) => namespace === "whitespace-pre")
+        .map(({ id, classification }) => ({ id, classification })),
+    ).toEqual([
+      { id: "namespace:584:0:whitespace-pre", classification: "unsupported" },
+      { id: "namespace:597:0:whitespace-pre", classification: "exact-cell" },
+    ]);
     expect(requireNamespaceToken(corpus, "whitespace-pre", "exact-cell")).toMatchObject({
       token: "whitespace-pre",
       property: "white-space",

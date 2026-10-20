@@ -85,11 +85,11 @@ describe("native component frame links", () => {
     );
     try {
       expect(renderer.frame.links).toEqual([
-        expect.objectContaining({ uri: "https://example.test/shown" }),
+        { id: "13561293053391843380", uri: "https://example.test/shown" },
       ]);
-      expect(new Set(renderer.frame.spans.map(({ linkId }) => linkId))).toEqual(
-        new Set([renderer.frame.links[0]?.id]),
-      );
+      expect([...new Set(renderer.frame.spans.map(({ linkId }) => linkId))]).toEqual([
+        "13561293053391843380",
+      ]);
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }

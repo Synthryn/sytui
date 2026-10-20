@@ -5,7 +5,6 @@ import {
   authorizeGoldenUpdate,
   compareReplayHashes,
   createGoldenArtifact,
-  EVIDENCE_CLASSES,
   formatStructuralDiff,
   loadScenario,
   replayScenario,
@@ -141,9 +140,20 @@ describe("SyTUI deterministic scenario runner", () => {
   });
 
   it("emits all nine evidence classes without opening a terminal", () => {
+    const expectedEvidenceClasses = [
+      "semantic",
+      "cell-frame",
+      "encoder-session",
+      "input-parser-pty",
+      "route-multiplexer",
+      "pixel-physical",
+      "accessibility",
+      "security",
+      "adapter",
+    ] as const;
     const unavailable = requireSuccess(replayScenario(scenarioFixture));
 
-    expect(unavailable.evidence.map((artifact) => artifact.class)).toEqual([...EVIDENCE_CLASSES]);
+    expect(unavailable.evidence.map((artifact) => artifact.class)).toEqual(expectedEvidenceClasses);
     expect(unavailable.evidence.every((artifact) => artifact.status === "unavailable")).toBe(true);
 
     const result = requireSuccess(
@@ -152,7 +162,10 @@ describe("SyTUI deterministic scenario runner", () => {
     expect(
       result.evidence.map(({ class: evidenceClass, status }) => ({ evidenceClass, status })),
     ).toEqual(
-      EVIDENCE_CLASSES.map((evidenceClass) => ({ evidenceClass, status: "emitted" as const })),
+      expectedEvidenceClasses.map((evidenceClass) => ({
+        evidenceClass,
+        status: "emitted" as const,
+      })),
     );
     expect(result.evidence.find((artifact) => artifact.payload === null)).toBeUndefined();
     expect(result.hashes.semanticHash).toMatch(/^[0-9a-f]{64}$/u);
