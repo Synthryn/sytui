@@ -840,6 +840,55 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 
+void test("keeps the local ARM64 GNU producer closure offline", () => {
+  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+  const dockerfile = readFileSync(join(ROOT, "scripts/local-ci-runner.Dockerfile"), "utf8");
+  const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
+  const producer =
+    NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations["aarch64-unknown-linux-gnu"]
+      .producer;
+  assert.equal(producer.archivePaths.length, 46);
+  assert.equal(producer.archivePaths[0], "lib");
+  assert.equal(producer.archivePaths.at(-1), "usr/lib64/libbfd-2.30-128.el8_10.so");
+
+  assert.match(
+    dockerfile,
+    new RegExp(
+      `FROM --platform=linux/arm64 ${producer.image.replaceAll(".", "\\.")} AS sytui-gnu-producer`,
+      "u",
+    ),
+  );
+  assert.match(
+    dockerfile,
+    /ENV SYTUI_GNU_TOOLCHAIN_ROOT=\/opt\/sytui-gnu-toolchain \\\s+SYTUI_GNU_MACHINE=aarch64-redhat-linux/u,
+  );
+  for (const path of producer.archivePaths)
+    assert.equal(dockerfile.includes(`/${path}`), true, path);
+  const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
+  assert.ok(checkJob);
+  const checkJobSteps = checkJob.split(/(?=^ {6}- )/mu);
+  const hostedClosureSteps = checkJobSteps.filter((step) =>
+    step.startsWith("      - name: Provision hosted GNU producer closure\n"),
+  );
+  assert.equal(hostedClosureSteps.length, 1);
+  assert.match(
+    hostedClosureSteps[0],
+    /^      - name: Provision hosted GNU producer closure\r?\n        if: \$\{\{ env\.ACT != 'true' \}\}/mu,
+  );
+  assert.doesNotMatch(
+    checkJobSteps.filter((step) => step !== hostedClosureSteps[0]).join("\n"),
+    /\bdocker\b/iu,
+  );
+  const localClosureStep = checkJobSteps.find((step) =>
+    step.startsWith("      - name: Verify local GNU producer closure\n"),
+  );
+  assert.ok(localClosureStep);
+  assert.doesNotMatch(localClosureStep, /\bdocker\b/iu);
+  assert.match(actrc, /--container-options --user 1000:1000/u);
+  assert.match(actrc, /--container-daemon-socket -/u);
+  assert.match(actrc, /--action-offline-mode/u);
+});
+
 void test("preserves local Act Git source identity without credentials", () => {
   const packageJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
@@ -1173,14 +1222,10 @@ void test("pins CI producer actions, sanitizer, and documentation dependencies",
   assert.match(docsJob, /pip install[^\n]*--require-hashes[^\n]*-r docs\/requirements\.txt/u);
 
   const lock = readFileSync(join(ROOT, "docs/requirements.txt"), "utf8");
-  const directRequirements = readFileSync(join(ROOT, "docs/requirements.in"), "utf8")
-    .split(/\r?\n/u)
-    .map((line) => line.trim())
-    .filter((line) => line !== "" && !line.startsWith("#"));
-  assert.deepEqual(directRequirements, ["zensical==0.0.59"]);
-  for (const requirement of directRequirements) {
-    assert.equal(lock.split(/\r?\n/u).includes(`${requirement} \\`), true, requirement);
-  }
+  assert.equal(
+    readFileSync(join(ROOT, "docs/requirements.in"), "utf8"),
+    "# Direct documentation build dependency.\nzensical==0.0.59\n",
+  );
   assert.match(lock, /uv pip compile --python-version 3\.12 --universal --generate-hashes/u);
   assert.match(
     lock,

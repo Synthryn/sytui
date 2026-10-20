@@ -6,9 +6,13 @@ import {
   cleanupTestOwnedResources,
   createTestOwnedRoot,
 } from "./support/process-boundary-fixtures.ts";
-import { describeChildResult, runConcurrentWorkerProbe } from "./support/process-probe.ts";
+import {
+  COLD_START_TEST_TIMEOUT_MS,
+  describeChildResult,
+  runConcurrentWorkerProbe,
+} from "./support/process-probe.ts";
 
-describe("Darwin private runtime process boundary", () => {
+describe("Darwin private runtime process boundary", { timeout: COLD_START_TEST_TIMEOUT_MS }, () => {
   afterEach(cleanupTestOwnedResources);
 
   it.skipIf(process.platform !== "darwin")(
