@@ -1,4 +1,17 @@
-import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
+import {
+  getElement,
+  getElementById,
+  getElementByRole,
+  isBackdrop,
+  projectUi,
+  queryElements,
+  renderNative,
+  requireRender,
+  sceneNodeByRole,
+  semanticName,
+  semanticRole,
+  textOf,
+} from "./helpers.ts";
 import {
   ComboboxController,
   ContextMenuController,
@@ -19,6 +32,7 @@ import { Combobox, type ComboboxProps } from "../src/combobox.ts";
 import { ContextMenu } from "../src/context-menu.ts";
 import { dispatchControllerAction } from "../src/controllers.ts";
 import { Menu } from "../src/menu.ts";
+import { UI_THEME_CLASS_NAMES } from "../src/theme.ts";
 import type { MenuRenderOptions } from "../src/menu-model.ts";
 import { renderEntries as renderMenuEntries } from "../src/menu-rendering.ts";
 
@@ -125,8 +139,7 @@ describe("navigation catalogue", () => {
 
     const targetWindow = renderMenuEntriesForTest(menuItems, 2, 3, 2);
     expect(targetWindow.map((entry) => entry.props.label)).toEqual(["divider", "group"]);
-    const nestedGroup = childAt(targetWindow[1], 0);
-    const target = childAt(nestedGroup, 0);
+    const target = getElementByRole(targetWindow[1], "menuitem", "Target");
     expect(target.props.label).toBe("Target");
     expect(target.props.style).toMatchObject({ interaction: { focusable: true } });
 
@@ -161,7 +174,9 @@ describe("navigation catalogue", () => {
     expect(menu.children.map((entry) => entry.props.label)).toEqual(
       Array.from({ length: 8 }, (_, index) => `Item ${String(index + 1_016)}`),
     );
-    expect(menu.children[7].props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(getElementByRole(menu, "menuitem", "Item 1023").props.style).toMatchObject({
+      interaction: { focusable: true },
+    });
     expect(kindReads).toBeLessThanOrEqual(largeMenu.length * 20);
   });
 
@@ -187,7 +202,9 @@ describe("navigation catalogue", () => {
 
     expect(menu.children).toHaveLength(2);
     expect(menu.children.map((entry) => entry.props.label)).toEqual(["divider", "Last"]);
-    expect(childAt(menu, 1).props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(getElementByRole(menu, "menuitem", "Last").props.style).toMatchObject({
+      interaction: { focusable: true },
+    });
   });
 
   it("keeps leading and interleaved separators out of controller indexes", () => {
@@ -209,8 +226,12 @@ describe("navigation catalogue", () => {
       ],
     });
 
-    expect(childAt(menu, 1).props.style).toMatchObject({ interaction: { focusable: false } });
-    expect(childAt(menu, 3).props.style).toMatchObject({ interaction: { focusable: true } });
+    expect(getElementByRole(menu, "menuitem", "Alpha").props.style).toMatchObject({
+      interaction: { focusable: false },
+    });
+    expect(getElementByRole(menu, "menuitem", "Bravo").props.style).toMatchObject({
+      interaction: { focusable: true },
+    });
     expect(menu.props.semantics).toMatchObject({
       value: "Bravo",
       relationships: [
@@ -263,9 +284,9 @@ describe("navigation catalogue", () => {
         ],
       },
     });
-    const group = childAt(menu, 0);
-    const groupEntry = childAt(group, 2);
-    const submenu = childAt(group, 3);
+    const group = getElementByRole(menu, "region", "File");
+    const groupEntry = getElementByRole(group, "menuitem", "Recent");
+    const submenu = getElementByRole(group, "menu", "Recent submenu");
     expect(group.props.semantics).toMatchObject({ role: "region" });
     expect(groupEntry.props.semantics).toMatchObject({
       role: "menuitem",
@@ -275,9 +296,14 @@ describe("navigation catalogue", () => {
       kind: "overlay",
       props: { anchorId: "file-menu:menu-item:key-recent" },
     });
-    expect(childAt(menu, 1).props.semantics).toMatchObject({ role: "separator" });
-    expect(childAt(menu, 2).props.semantics).toMatchObject({ state: { checked: true } });
-    expect(childAt(menu, 3).props.semantics).toMatchObject({ state: { checked: false } });
+    expect(getElementByRole(menu, "separator", "divider").props.bindings).toEqual([]);
+    expect(getElementByRole(menu, "menuitem", "Autosave").props.semantics).toMatchObject({
+      state: { checked: true },
+    });
+    expect(getElementByRole(menu, "menuitem", "Mode").props.semantics).toMatchObject({
+      state: { checked: false },
+    });
+    expect(textOf(getElementByRole(menu, "menuitem", "New"))).toContain("Ctrl+N");
   });
 
   it("renders menu items as semantic menuitems with roving keyboard and pointer routes", () => {
@@ -286,7 +312,7 @@ describe("navigation catalogue", () => {
       selectedIndex: 1,
     });
     const menu = Menu({ id: "actions", label: "Actions", items, controller });
-    const active = childAt(menu, 1);
+    const active = getElementByRole(menu, "menuitem", "Rename");
 
     expect(menu.props).toMatchObject({
       semantics: {
@@ -314,12 +340,14 @@ describe("navigation catalogue", () => {
         { commandId: "menu.close", keyboardRoutes: [{ keys: ["Escape"] }] },
       ],
     });
-    expect(childAt(menu, 2).props).toMatchObject({
+    expect(getElementByRole(menu, "menuitem", "Disabled").props).toMatchObject({
       semantics: { role: "menuitem", state: { disabled: true, selected: false } },
       bindings: [{ commandId: "menu.select", disabled: true }],
     });
     const scene = projectUi(menu);
-    expect(scene.nodes.some((node) => node.semantics?.role === "menuitem")).toBe(true);
+    expect(sceneNodeByRole(scene, "menuitem", "Rename").semantics?.state).toMatchObject({
+      selected: true,
+    });
   });
 
   it("routes only one duplicate menu key while preserving exact item commands", () => {
@@ -338,10 +366,10 @@ describe("navigation catalogue", () => {
         },
       ],
     });
-    const group = childAt(menu, 0);
-    const first = childAt(group, 0);
-    const second = childAt(group, 1);
-    const disabled = childAt(group, 2);
+    const group = getElementByRole(menu, "region", "commands");
+    const first = getElementByRole(group, "menuitem", "First");
+    const second = getElementByRole(group, "menuitem", "Second");
+    const disabled = getElementByRole(group, "menuitem", "Disabled");
 
     expect(first.props.style).toMatchObject({
       interaction: { focusable: true, disabled: false },
@@ -380,10 +408,10 @@ describe("navigation catalogue", () => {
       selectedIndex: 1,
     });
     const combobox = Combobox({ id: "command", label: "Command", items, controller });
-    const input = childAt(combobox, 0);
-    const popover = childAt(combobox, 1);
-    const panel = childAt(popover, 0);
-    const menu = childAt(panel, 0);
+    const input = getElementByRole(combobox, "textbox", "Command");
+    const popover = getElementById(combobox, "command:popover");
+    const panel = getElementByRole(combobox, "region", "Command option panel");
+    const menu = getElementById(combobox, "command:menu");
 
     expect(combobox.props).toMatchObject({
       semantics: { role: "combobox", name: "Command", state: { expanded: true } },
@@ -413,15 +441,14 @@ describe("navigation catalogue", () => {
       },
     });
     expect(menu.props).toMatchObject({ semantics: { role: "listbox", value: "Rename" } });
-    expect(menu.children).toHaveLength(1);
-    expect(childAt(menu, 0).props).toMatchObject({
-      semantics: { role: "option", name: "Rename" },
-    });
+    expect(
+      queryElements(menu, (element) => semanticRole(element) === "option").map(semanticName),
+    ).toEqual(["Rename"]);
   });
 
   it("keeps the query semantic value separate from the selected option", () => {
     const combobox = Combobox({ id: "command", items, query: "re", open: true });
-    const input = childAt(combobox, 0);
+    const input = getElementByRole(combobox, "textbox");
 
     expect(combobox.props.semantics).toMatchObject({ value: "re" });
     expect(input.props).toMatchObject({ value: "re", semantics: { value: "re" } });
@@ -442,14 +469,16 @@ describe("navigation catalogue", () => {
       ],
       controller,
     });
-    const menu = childAt(childAt(childAt(refreshed, 1), 0), 0);
-
-    expect(childAt(menu, 0).props).toMatchObject({
-      semantics: { name: "Rename updated", state: { selected: false } },
+    const menu = getElementById(refreshed, "command:menu");
+    expect(
+      queryElements(menu, (element) => semanticRole(element) === "option").map(semanticName),
+    ).toEqual(["Rename updated", "Open updated"]);
+    expect(getElementByRole(menu, "option", "Rename updated").props).toMatchObject({
+      semantics: { state: { selected: false } },
       style: { interaction: { focusable: true } },
     });
-    expect(childAt(menu, 1).props).toMatchObject({
-      semantics: { name: "Open updated", state: { selected: true } },
+    expect(getElementByRole(menu, "option", "Open updated").props).toMatchObject({
+      semantics: { state: { selected: true } },
     });
   });
 
@@ -458,7 +487,7 @@ describe("navigation catalogue", () => {
     const combobox = Combobox(
       withEnhancement({ id: "command", items, open: true }, "queryController", queryController),
     );
-    const input = childAt(combobox, 0);
+    const input = getElementByRole(combobox, "textbox");
 
     expect(input).toMatchObject({
       kind: "input",
@@ -473,7 +502,7 @@ describe("navigation catalogue", () => {
     const completed = Combobox(
       withEnhancement({ id: "command", items, query: "re", open: true }, "autocomplete", "inline"),
     );
-    expect(childAt(completed, 0).props).toMatchObject({
+    expect(getElementByRole(completed, "textbox").props).toMatchObject({
       value: "Rename",
       selectionStart: 2,
       selectionEnd: 6,
@@ -482,7 +511,7 @@ describe("navigation catalogue", () => {
     const constrained = Combobox(
       withEnhancement({ id: "command", items, query: "custom value" }, "freeForm", false),
     );
-    expect(childAt(constrained, 0).props.value).toBe("");
+    expect(getElementByRole(constrained, "textbox").props.value).toBe("");
   });
 
   it("keeps a query controller attached while inline completion overrides its textbox value", () => {
@@ -505,8 +534,8 @@ describe("navigation catalogue", () => {
         queryController,
       ),
     );
-    const input = childAt(combobox, 0);
-    const panel = childAt(childAt(combobox, 1), 0);
+    const input = getElementByRole(combobox, "textbox");
+    const panel = getElementById(combobox, "command:panel");
 
     expect(input.props).toMatchObject({
       value: "Rename",
@@ -540,9 +569,9 @@ describe("navigation catalogue", () => {
       items,
       controller,
     });
-    const trigger = childAt(contextMenu, 0);
-    const popover = childAt(contextMenu, 1);
-    const backdrop = childAt(popover, 1);
+    const trigger = getElementByRole(contextMenu, "button", "File actions");
+    const popover = getElementById(contextMenu, "file:popover");
+    const backdrop = getElement(popover, isBackdrop, "context menu backdrop");
 
     expect(trigger.props).toMatchObject({
       semantics: { role: "button", name: "File actions", state: { expanded: true } },
@@ -579,6 +608,11 @@ describe("navigation catalogue", () => {
       }),
     );
     expect(rendered.cellFrame.cells).toHaveLength(40 * 8);
+    expect(
+      rendered.accessibility.nodes
+        .filter((node) => node.name === "Rename")
+        .map((node) => [node.role, node.bounds?.coordinateSpace]),
+    ).toEqual([["menuitem", "surface-cells"]]);
   });
 
   it("uses the bounded cell-origin fallback when no trigger is rendered", () => {
@@ -588,8 +622,8 @@ describe("navigation catalogue", () => {
       items,
       open: true,
     });
-    const popover = childAt(contextMenu, 0);
-    const panel = childAt(popover, 0);
+    const popover = getElementById(contextMenu, "headless-context:popover");
+    const panel = getElementByRole(contextMenu, "region", "Headless actions panel");
 
     expect(popover.props.anchorId).toBeUndefined();
     expect(panel.props.anchorId).toBeUndefined();
@@ -606,8 +640,7 @@ describe("navigation catalogue", () => {
     });
 
     expect(menu.props).toMatchObject({
-      className:
-        "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted fg-accent",
+      className: `${UI_THEME_CLASS_NAMES["ui-menu"]} fg-accent`,
       semantics: {
         role: "menu",
         name: "Actions",
@@ -618,7 +651,7 @@ describe("navigation catalogue", () => {
       style: { interaction: { disabled: true, focusable: false } },
     });
     expect(menu.children).toHaveLength(1);
-    expect(childAt(menu, 0)).toMatchObject({ props: { text: "loading..." } });
+    expect(textOf(menu)).toBe("loading...");
     expect(menu.props.bindings).toBeUndefined();
   });
 
@@ -632,10 +665,10 @@ describe("navigation catalogue", () => {
       loading: true,
       controller,
     });
-    const trigger = childAt(contextMenu, 0);
-    const popover = childAt(contextMenu, 1);
-    const menu = childAt(childAt(popover, 0), 0);
-    const backdrop = childAt(popover, 1);
+    const trigger = getElementByRole(contextMenu, "button", "File actions");
+    const popover = getElementById(contextMenu, "file:popover");
+    const menu = getElementById(contextMenu, "file:menu");
+    const backdrop = getElement(popover, isBackdrop, "context menu backdrop");
 
     expect(trigger.props).toMatchObject({
       semantics: { state: { disabled: true, expanded: true } },
@@ -671,11 +704,11 @@ describe("navigation catalogue", () => {
       loading: true,
       error: "unable to load commands",
     });
-    const input = childAt(combobox, 0);
-    const popover = childAt(combobox, 1);
-    const menu = childAt(childAt(popover, 0), 0);
-    const backdrop = childAt(popover, 1);
-    const failure = childAt(combobox, 2);
+    const input = getElementByRole(combobox, "textbox", "Command");
+    const popover = getElementById(combobox, "command:popover");
+    const menu = getElementById(combobox, "command:menu");
+    const backdrop = getElement(popover, isBackdrop, "combobox backdrop");
+    const failure = getElementByRole(combobox, "status", "Command error");
 
     expect(combobox.props).toMatchObject({
       semantics: { state: { disabled: true, expanded: true } },
@@ -746,7 +779,7 @@ describe("navigation catalogue", () => {
       items,
       controller,
     });
-    expect(element.children[0]?.props.id).toBe("context:trigger");
+    expect(getElementByRole(element, "button").props.id).toBe("context:trigger");
 
     expect(
       dispatchControllerAction(
