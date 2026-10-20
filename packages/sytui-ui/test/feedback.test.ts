@@ -1,14 +1,20 @@
-import { renderNative, requireRender } from "./helpers.ts";
+import {
+  bindingCommandIds,
+  classTokens,
+  getElementById,
+  getElementByRole,
+  getElementByText,
+  queryElements,
+  renderNative,
+  requireRender,
+  semanticRole,
+  textOf,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { DialogController } from "@sytui/controllers";
 import { View } from "@sytui/jsx";
 import { ConfirmDialog, Alert, Toast } from "../src/index.ts";
-
-function required<Value>(value: Value | undefined, message: string): Value {
-  if (value === undefined) throw new Error(message);
-  return value;
-}
 
 describe("@sytui/ui feedback catalogue", () => {
   it("preserves nonblank feedback whitespace and line breaks", () => {
@@ -50,9 +56,9 @@ describe("@sytui/ui feedback catalogue", () => {
         ],
       },
     });
-    expect(alert.children.at(-1)).toMatchObject({
-      props: { semantics: { role: "button", name: "dismiss sync error" } },
-    });
+    expect(bindingCommandIds(getElementByRole(alert, "button", "dismiss sync error"))).toEqual([
+      "alert.dismiss",
+    ]);
   });
 
   it("keeps the alert role assertive even when a caller supplies a softer live setting", () => {
@@ -71,7 +77,7 @@ describe("@sytui/ui feedback catalogue", () => {
       message: "short message",
       dismissible: true,
     });
-    const dismiss = required(alert.children.at(-1), "missing dismiss action");
+    const dismiss = getElementByRole(alert, "button", "dismiss alert");
 
     expect(alert.props.style).toMatchObject({
       layout: { width: { kind: "percent", basisPoints: 10_000 } },
@@ -104,10 +110,11 @@ describe("@sytui/ui feedback catalogue", () => {
         bindings: [{ commandId: "toast.dismiss", disabled: true }],
       },
     });
-    expect(toast.children.at(-1)).toMatchObject({
-      props: { semantics: { state: { disabled: true } } },
+    expect(getElementByRole(toast, "button", "dismiss toast").props).toMatchObject({
+      semantics: { state: { disabled: true } },
+      bindings: [{ commandId: "toast.dismiss", disabled: true }],
     });
-    expect(toast.children.some((child) => child.props.text === "loading...")).toBe(true);
+    expect(textOf(toast)).toContain("loading...");
   });
 
   it("applies replaceable feedback parts without changing dismissal identity", () => {
@@ -118,7 +125,7 @@ describe("@sytui/ui feedback catalogue", () => {
       title: "done",
       description: "ready",
       partStyles: {
-        root: { className: "bg-surface", style: { layout: { padding: 2 } } },
+        root: { className: "border-danger", style: { layout: { padding: 2 } } },
         title: { className: "bold" },
         message: { className: "fg-accent" },
         description: { className: "fg-muted" },
@@ -126,16 +133,17 @@ describe("@sytui/ui feedback catalogue", () => {
       },
     });
 
-    expect(toast.props.className).toContain("bg-surface");
+    expect(classTokens(toast)).toContain("border-danger");
     expect(toast.props.style).toMatchObject({ layout: { padding: 2 } });
-    expect(toast.children[0]?.props.className).toContain("bold");
-    expect(toast.children[1]?.props.className).toContain("fg-accent");
-    expect(toast.children[2]?.props.className).toContain("fg-muted");
-    expect(toast.children.at(-1)?.props).toMatchObject({
+    expect(classTokens(getElementByText(toast, "done"))).toContain("bold");
+    expect(classTokens(getElementByText(toast, "saved"))).toContain("fg-accent");
+    expect(classTokens(getElementByText(toast, "ready"))).toContain("fg-muted");
+    const dismiss = getElementByRole(toast, "button", "dismiss toast");
+    expect(dismiss.props).toMatchObject({
       id: "saved:dismiss",
       bindings: [{ commandId: "toast.dismiss" }],
     });
-    expect(toast.children.at(-1)?.props.className).toContain("underline");
+    expect(classTokens(dismiss)).toContain("underline");
   });
 
   it("keeps live announcements when reduced motion only changes presentation", () => {
@@ -196,24 +204,15 @@ describe("@sytui/ui feedback catalogue", () => {
         ],
       },
     });
-    const body = required(dialog.children[0], "missing dialog body");
-    const actions = required(body.children.at(-1), "missing dialog actions");
-    const buttons = actions.children;
-    expect(buttons).toHaveLength(2);
-    expect(buttons[0]).toMatchObject({
-      props: {
-        id: "confirm",
-        bindings: [{ commandId: "confirm-dialog.confirm", disabled: false }],
-        semantics: { state: { selected: true, disabled: false } },
-      },
+    expect(getElementById(dialog, "confirm").props).toMatchObject({
+      bindings: [{ commandId: "confirm-dialog.confirm", disabled: false }],
+      semantics: { role: "button", name: "confirm", state: { selected: true, disabled: false } },
     });
-    expect(buttons[1]).toMatchObject({
-      props: {
-        id: "cancel",
-        bindings: [{ commandId: "confirm-dialog.cancel", disabled: false }],
-        semantics: { state: { selected: false, disabled: false } },
-      },
+    expect(getElementById(dialog, "cancel").props).toMatchObject({
+      bindings: [{ commandId: "confirm-dialog.cancel", disabled: false }],
+      semantics: { role: "button", name: "cancel", state: { selected: false, disabled: false } },
     });
+    expect(queryElements(dialog, (element) => semanticRole(element) === "button")).toHaveLength(2);
   });
 
   it("deduplicates an invoker relationship across UI key representations", () => {
@@ -305,10 +304,11 @@ describe("@sytui/ui feedback catalogue", () => {
         semantics: { state: { disabled: true } },
       },
     });
-    const body = required(dialog.children[0], "missing dialog body");
-    const actions = required(body.children.at(-1), "missing dialog actions");
-    const buttons = actions.children;
-    expect(buttons).toHaveLength(2);
+    const buttons = queryElements(dialog, (element) => semanticRole(element) === "button");
+    expect(buttons.map((button) => bindingCommandIds(button))).toEqual([
+      ["confirm-dialog.confirm"],
+      ["confirm-dialog.cancel"],
+    ]);
     for (const button of buttons) {
       expect(button).toMatchObject({ props: { style: { interaction: { disabled: true } } } });
       expect(button.props.bindings).toMatchObject([{ disabled: true }]);

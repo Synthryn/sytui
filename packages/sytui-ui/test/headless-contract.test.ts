@@ -11,6 +11,15 @@ import {
   Tabs,
   Text,
 } from "../src/index.ts";
+import {
+  bindingCommandIds,
+  classTokens,
+  getElement,
+  getElementByRole,
+  getElementByText,
+  isBackdrop,
+  textOf,
+} from "./helpers.ts";
 
 describe("headless component part contracts", () => {
   it("styles button content and preserves native focus semantics", () => {
@@ -24,12 +33,12 @@ describe("headless component part contracts", () => {
       children: Text({ text: "Run" }),
     });
 
-    expect(button.props.className).toContain("bg-danger");
+    expect(classTokens(button)).toContain("bg-danger");
     expect(button.props.style).toMatchObject({
       paint: { foreground: "warning" },
       interaction: { disabled: false, focusable: true },
     });
-    expect(button.children[0]?.props.className).toContain("underline");
+    expect(classTokens(getElementByText(button, "Run"))).toContain("underline");
     expect(button.props.semantics).toMatchObject({ role: "button", state: { disabled: false } });
   });
 
@@ -43,8 +52,7 @@ describe("headless component part contracts", () => {
       },
     });
 
-    expect(input.props.className).toContain("bg-danger");
-    expect(input.props.className).toContain("underline");
+    expect(classTokens(input)).toEqual(expect.arrayContaining(["bg-danger", "underline"]));
     expect(input.props.style).toMatchObject({ paint: { foreground: "accent" } });
     expect(input.props.semantics).toMatchObject({ role: "textbox", value: "draft" });
   });
@@ -59,7 +67,7 @@ describe("headless component part contracts", () => {
       semantics: { description: "project name", role: "region" },
     });
 
-    expect(input.props.className).toContain("fg-danger border-danger");
+    expect(classTokens(input)).toEqual(expect.arrayContaining(["fg-danger", "border-danger"]));
     expect(input.props).toMatchObject({
       readOnly: true,
       style: { interaction: { disabled: false, focusable: true } },
@@ -78,7 +86,7 @@ describe("headless component part contracts", () => {
       partStyles: {
         root: { className: "border-danger" },
         tablist: { className: "bg-surface" },
-        tab: { className: "selected:bg-selection" },
+        tab: { className: "bold" },
         tabpanel: { className: "p-2" },
       },
       items: [
@@ -87,19 +95,19 @@ describe("headless component part contracts", () => {
       ],
     });
 
-    const tabList = tabs.children[0];
-    const panel = tabs.children[1];
-    expect(tabs.props.className).toContain("border-danger");
-    expect(tabs.props.className).toContain("bg-surface");
-    expect(tabList?.props.className).toContain("bg-surface");
-    expect(tabList?.props.className).toContain("border-border");
-    expect(tabList?.children[1]?.props.className).toContain("selected:bg-selection");
-    expect(panel?.props.className).toContain("p-2");
-    expect(panel?.props.className).toContain("bg-surface");
-    expect(tabList?.children[1]?.props.semantics).toMatchObject({
+    const tabList = getElementByRole(tabs, "tablist");
+    const selectedTab = getElementByRole(tabs, "tab", "Logs");
+    const panel = getElementByRole(tabs, "tabpanel", "Logs");
+    expect(classTokens(tabs)).toEqual(expect.arrayContaining(["border-danger", "bg-surface"]));
+    expect(classTokens(tabList)).toEqual(expect.arrayContaining(["bg-surface", "border-border"]));
+    expect(classTokens(selectedTab)).toContain("bold");
+    expect(classTokens(getElementByRole(tabs, "tab", "Overview"))).toContain("bold");
+    expect(classTokens(panel)).toEqual(expect.arrayContaining(["p-2", "bg-surface"]));
+    expect(selectedTab.props.semantics).toMatchObject({
       role: "tab",
       state: { selected: true, disabled: false },
     });
+    expect(textOf(panel)).toBe("log output");
   });
 
   it("styles list items while preserving selection and navigation bindings", () => {
@@ -108,7 +116,7 @@ describe("headless component part contracts", () => {
       selectedId: "readme",
       partStyles: {
         root: { className: "border-danger" },
-        item: { className: "selected:bg-selection" },
+        item: { className: "bold" },
       },
       items: [
         { id: "src", label: "src" },
@@ -116,18 +124,17 @@ describe("headless component part contracts", () => {
       ],
     });
 
-    const selected = list.children[1];
-    expect(list.props.className).toContain("border-danger");
-    expect(list.props.className).toContain("fg-text");
-    expect(selected?.props.className).toContain("bg-surface");
-    expect(selected?.props.className).toContain("selected:bg-selection");
-    expect(selected?.props.semantics).toMatchObject({
+    const selected = getElementByRole(list, "listitem", "README");
+    expect(classTokens(list)).toEqual(expect.arrayContaining(["border-danger", "fg-text"]));
+    expect(classTokens(selected)).toEqual(expect.arrayContaining(["bg-surface", "bold"]));
+    expect(selected.props.semantics).toMatchObject({
       role: "listitem",
       state: { selected: true, disabled: false },
     });
-    expect(selected?.props.bindings).toEqual(
-      expect.arrayContaining([expect.objectContaining({ commandId: "list.select" })]),
-    );
+    expect(bindingCommandIds(selected)).toContain("list.select");
+    expect(getElementByRole(list, "listitem", "src").props.semantics).toMatchObject({
+      state: { selected: false },
+    });
   });
 
   it("styles dialog and popover content plus modal backdrops without changing roles", () => {
@@ -148,12 +155,14 @@ describe("headless component part contracts", () => {
       partStyles,
     });
 
-    for (const surface of [dialog, popover]) {
+    for (const [surface, content] of [
+      [dialog, "dialog"],
+      [popover, "popover"],
+    ] as const) {
       expect(surface.props.className).toBe("border-danger");
       expect(surface.props.semantics).toMatchObject({ role: "dialog" });
-      expect(surface.children[0]?.props.className).toBe("p-2");
-      expect(surface.children[1]?.props.className).toBe("bg-surface");
-      expect(surface.children[1]?.props.stacking).toBe("backdrop");
+      expect(getElementByText(surface, content).props.className).toBe("p-2");
+      expect(getElement(surface, isBackdrop, "modal backdrop").props.className).toBe("bg-surface");
     }
   });
 
@@ -166,18 +175,16 @@ describe("headless component part contracts", () => {
       },
       items: [{ id: "build", label: "build", value: "ready" }],
     });
-    const item = status.children[0];
-
     expect(status.props.className).toBe("border-danger");
-    expect(item?.props.className).toBe("underline");
-    expect(item?.children[0]?.props.className).toBe("fg-accent");
+    expect(getElementByRole(status, "status", "build").props.className).toBe("underline");
+    expect(getElementByText(status, "build: ready").props.className).toBe("fg-accent");
     expect(status.props.semantics).toMatchObject({ role: "status", live: "polite" });
 
     const loading = LoadingState({
       message: "loading",
       partStyles: { message: { className: "underline" } },
     });
-    expect(loading.children[0]?.props.className).toContain("underline");
+    expect(classTokens(getElementByText(loading, "loading"))).toContain("underline");
     expect(loading.props.semantics).toMatchObject({ role: "status", live: "polite" });
   });
 });

@@ -1,17 +1,20 @@
 import { describe, expect, it } from "vitest";
 
 import { DialogController } from "@sytui/controllers";
-import { Dialog, Text, type UIElement } from "../src/index.ts";
-import { projectUi } from "./helpers.ts";
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined) throw new Error(`missing child ${index}`);
-  return child;
-}
+import { Button, createActionRegistry, Dialog, Stack, Text } from "../src/index.ts";
+import {
+  descendants,
+  getElementByRole,
+  getElementByText,
+  isBackdrop,
+  projectUi,
+  queryElements,
+  sceneNodeByRole,
+  textOf,
+} from "./helpers.ts";
 
 describe("@sytui/ui Dialog", () => {
-  it("renders named parts, close routes, and invoker relationships", () => {
+  it("exposes title, description, content, and close parts with caller part styles", () => {
     const dialog = Dialog({
       id: "dialog",
       title: "Delete file",
@@ -27,6 +30,7 @@ describe("@sytui/ui Dialog", () => {
         title: { className: "fg-accent" },
         description: { className: "fg-muted" },
         close: { className: "bg-danger" },
+        backdrop: { className: "dim" },
       },
       children: Text({ text: "Proceed?" }),
     });
@@ -38,26 +42,89 @@ describe("@sytui/ui Dialog", () => {
         className: "bg-surface border-danger",
         semantics: {
           role: "dialog",
+          name: "dialog",
+          description: "This cannot be undone.",
           relationships: ["open"],
         },
-        bindings: [{ commandId: "dialog.close", keyboardRoutes: [{ keys: ["Escape"] }] }],
       },
     });
-    expect(childAt(dialog, 0)).toMatchObject({
-      props: { className: "fg-accent", semantics: { role: "heading", name: "dialog title" } },
-    });
-    expect(childAt(dialog, 1)).toMatchObject({
-      props: { className: "fg-muted", semantics: { role: "region", name: "dialog description" } },
-    });
-    expect(childAt(dialog, 2).props.className).toBe("p-1");
-    expect(childAt(dialog, 3)).toMatchObject({
-      props: {
-        id: "close",
-        bindings: [{ commandId: "dialog.close" }],
-      },
-    });
-    expect(childAt(dialog, 3).props.className).toContain("bg-danger");
-    expect(childAt(dialog, 4)).toMatchObject({ props: { stacking: "backdrop" } });
+    expect(dialog.props.bindings).toEqual([
+      expect.objectContaining({
+        commandId: "dialog.close",
+        keyboardRoutes: [{ keys: ["Escape"] }],
+        pointerRoutes: [],
+      }),
+    ]);
+
+    const title = getElementByRole(dialog, "heading", "dialog title");
+    expect(title.props.className).toBe("fg-accent");
+    expect(textOf(title)).toBe("Delete file");
+    const description = getElementByRole(dialog, "region", "dialog description");
+    expect(description.props.className).toBe("fg-muted");
+    expect(textOf(description)).toBe("This cannot be undone.");
+    const content = getElementByText(dialog, "Proceed?");
+    expect(content.props.className).toBe("p-1");
+
+    const close = getElementByRole(dialog, "button", "Keep file");
+    expect(close.props).toMatchObject({ id: "close", bindings: [{ commandId: "dialog.close" }] });
+    expect(close.props.className).toContain("bg-danger");
+    expect(queryElements(dialog, isBackdrop).map((backdrop) => backdrop.props.className)).toEqual([
+      "dim",
+    ]);
+
+    const readingOrder = descendants(dialog).filter((element) =>
+      [title, description, content, close].includes(element),
+    );
+    expect(readingOrder).toEqual([title, description, content, close]);
+  });
+
+  it("routes Escape and the close part to one command while outside clicks stay inert", async () => {
+    const scene = projectUi(
+      Stack({
+        children: [
+          Button({ id: "open", label: "Open", commandId: "dialog.open" }),
+          Dialog({
+            label: "Delete file",
+            closeLabel: "Keep file",
+            invokerId: "open",
+            closeOnEscape: true,
+            closeOnOutsideClick: false,
+            children: Text({ text: "Proceed?" }),
+          }),
+        ],
+      }),
+    );
+    const opener = sceneNodeByRole(scene, "button", "Open");
+    const dialog = sceneNodeByRole(scene, "dialog", "Delete file");
+    const close = sceneNodeByRole(scene, "button", "Keep file");
+    expect(dialog.semantics?.relationships).toEqual([opener.id]);
+
+    const closed: string[] = [];
+    const registry = createActionRegistry();
+    expect(
+      registry.register("dialog.close", (context) => {
+        closed.push(`${context.nodeId}:${context.inputRoute}`);
+      }),
+    ).toMatchObject({ ok: true });
+
+    await expect(
+      registry.dispatch(scene, dialog.id, { kind: "keyboard", key: "Escape" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "dialog.close" } });
+    await expect(
+      registry.dispatch(scene, dialog.id, {
+        kind: "pointer",
+        gesture: "context",
+        button: "secondary",
+      }),
+    ).resolves.toMatchObject({ ok: false, error: { code: "action-not-found" } });
+    await expect(
+      registry.dispatch(scene, close.id, {
+        kind: "pointer",
+        gesture: "activate",
+        button: "primary",
+      }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "dialog.close" } });
+    expect(closed).toEqual([`${dialog.id}:keyboard`, `${close.id}:pointer`]);
   });
 
   it("keeps a visible close part when root bindings are caller-owned", () => {
@@ -68,12 +135,12 @@ describe("@sytui/ui Dialog", () => {
       children: Text({ text: "content" }),
     });
 
-    expect(dialog.props.bindings).toMatchObject([{ commandId: "dialog.custom" }]);
-    expect(dialog.children[1]).toMatchObject({
-      props: {
-        label: "Close dialog",
-        bindings: [{ commandId: "dialog.close" }],
-      },
+    expect(dialog.props.bindings).toEqual([
+      expect.objectContaining({ commandId: "dialog.custom", keyboardRoutes: [{ keys: ["F2"] }] }),
+    ]);
+    expect(getElementByRole(dialog, "button", "Close dialog").props).toMatchObject({
+      label: "Close dialog",
+      bindings: [{ commandId: "dialog.close" }],
     });
 
     const styled = Dialog({
@@ -81,9 +148,10 @@ describe("@sytui/ui Dialog", () => {
       partStyles: { close: { className: "bg-danger" } },
       children: Text({ text: "content" }),
     });
-    expect(styled.children[1]).toMatchObject({
-      props: { label: "close dialog" },
-    });
+    expect(styled.props.bindings).toEqual([]);
+    expect(getElementByRole(styled, "button", "close dialog").props.className).toContain(
+      "bg-danger",
+    );
   });
 
   it("uses a non-modal layer without a modal backdrop", () => {
@@ -94,19 +162,22 @@ describe("@sytui/ui Dialog", () => {
     });
 
     expect(dialog).toMatchObject({ kind: "overlay", props: { layer: "popover" } });
-    expect(dialog.children).toHaveLength(1);
+    expect(textOf(dialog)).toBe("popover content");
+    expect(queryElements(dialog, isBackdrop)).toEqual([]);
   });
 
-  it("keeps controlled close state inert and preserves cell content", () => {
+  it("follows controller open state and renders an inert empty view once closed", () => {
     const controller = new DialogController({ focusableIds: ["close"] });
     expect(controller.open()).toMatchObject({ ok: true });
     const open = Dialog({
       controller,
       children: Text({ text: "visible" }),
     });
-    expect(projectUi(open).nodes.some((node) => node.props.kind === "overlay")).toBe(true);
-    expect(open.children).toHaveLength(2);
-    expect(open.children.at(-1)).toMatchObject({ kind: "view" });
+    expect(open).toMatchObject({ kind: "overlay", props: { layer: "modal" } });
+    expect(textOf(open)).toBe("visible");
+    expect(queryElements(open, isBackdrop)).toHaveLength(1);
+    expect(sceneNodeByRole(projectUi(open), "dialog", "dialog").props.kind).toBe("overlay");
+
     expect(controller.close()).toMatchObject({ ok: true, value: { open: false } });
     expect(Dialog({ controller, children: Text({ text: "hidden" }) })).toMatchObject({
       kind: "view",

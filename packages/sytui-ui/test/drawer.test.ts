@@ -1,38 +1,17 @@
-import { renderNative } from "./helpers.ts";
+import {
+  getElementByRole,
+  isBackdrop,
+  renderNative,
+  requireRender,
+  sceneNodeByRole,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
-import {
-  Button,
-  Drawer,
-  List,
-  ResponsiveShell,
-  Stack,
-  Text,
-  type UIElement,
-} from "../src/index.ts";
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined) throw new Error(`missing child ${index}`);
-  return child;
-}
-
-function requireRender<Value>(result: { readonly ok: boolean; readonly value?: Value }): Value {
-  if (!result.ok || result.value === undefined) throw new Error("render failed");
-  return result.value;
-}
+import { Button, Drawer, List, ResponsiveShell, Stack, Text } from "../src/index.ts";
 
 function required<Value>(value: Value | undefined): Value {
   if (value === undefined) throw new Error("expected a rendered node");
   return value;
-}
-
-function semanticNode(
-  scene: ReturnType<typeof renderNative>["value"]["scene"],
-  role: string,
-  name: string,
-) {
-  return scene.nodes.find((node) => node.semantics?.name === name && node.semantics.role === role);
 }
 
 describe("@sytui/ui drawer interaction", () => {
@@ -65,10 +44,11 @@ describe("@sytui/ui drawer interaction", () => {
           { sessionGeneration: 1n, revision: 1n, baseRevision: null, viewport: { columns, rows } },
         ),
       );
-      const overlay = required(
-        rendered.scene.nodes.find((node) => node.semantics?.role === "menu"),
-      );
-      const panel = required(rendered.scene.nodes.find((node) => node.id === overlay.children[0]));
+      const overlay = sceneNodeByRole(rendered.scene, "menu", "navigation");
+      const backdrop = sceneNodeByRole(rendered.scene, "region", "close navigation");
+      const [panelId, ...extraPanels] = overlay.children.filter((id) => id !== backdrop.id);
+      expect(extraPanels).toEqual([]);
+      const panel = required(rendered.scene.nodes.find((node) => node.id === panelId));
       const placement = (id: string) =>
         required(rendered.result.layout.placements.find((item) => item.id === id));
       const overlayPlacement = placement(overlay.id);
@@ -80,23 +60,18 @@ describe("@sytui/ui drawer interaction", () => {
         width: panelWidth,
         height: rows,
       });
-      const primaryPlacement = placement(required(panel.children[1]));
+      const primaryPlacement = placement(
+        sceneNodeByRole(rendered.scene, "button", "primary action").id,
+      );
       expect(primaryPlacement.clippedRect).toMatchObject({
         x: panelPlacement.contentRect.x,
         y: panelPlacement.contentRect.y + 1,
         width: panelPlacement.contentRect.width,
         height: 3,
       });
-      expect(
-        rendered.scene.nodes.filter((node) => node.semantics?.role === "heading"),
-      ).toHaveLength(1);
-      expect(
-        rendered.scene.nodes
-          .filter((node) => node.semantics?.role === "button")
-          .filter((node) => node.semantics?.name === "close navigation"),
-      ).toHaveLength(1);
-      expect(rendered.scene.nodes.some((node) => node.semantics?.name === "primary action")).toBe(
-        true,
+      expect(sceneNodeByRole(rendered.scene, "heading").semantics?.name).toBe("navigation title");
+      expect(sceneNodeByRole(rendered.scene, "button", "close navigation").bindings).toEqual(
+        expect.arrayContaining([expect.objectContaining({ commandId: "popover.close" })]),
       );
       expect(rendered.result.frame.spans.some((span) => span.text.includes("UNDERLAY"))).toBe(
         false,
@@ -128,9 +103,11 @@ describe("@sytui/ui drawer interaction", () => {
         },
       },
     });
-    const panel = childAt(drawer, 0);
-    const backdrop = childAt(drawer, 1);
-    expect(panel.props).toMatchObject({ style: { layout: { direction: "column" } } });
+    const backdrop = getElementByRole(drawer, "region", "close navigation");
+    expect(isBackdrop(backdrop)).toBe(true);
+    const [panel, ...extraPanels] = drawer.children.filter((child) => child !== backdrop);
+    expect(extraPanels).toEqual([]);
+    expect(panel?.props).toMatchObject({ style: { layout: { direction: "column" } } });
     expect(backdrop).toMatchObject({
       kind: "view",
       props: {
@@ -175,14 +152,16 @@ describe("@sytui/ui drawer interaction", () => {
       ),
     );
     const modal = required(rendered.interaction.focusScopes.find((scope) => scope.modal === true));
-    expect(modal.nodeIds.length).toBeGreaterThan(0);
+    const drawerItem = sceneNodeByRole(rendered.scene, "listitem", "home");
+    expect(modal.nodeIds).toContain(BigInt(drawerItem.id));
     const backgroundButton = required(
       rendered.scene.nodes.find((node) => node.semantics?.name === "open sidebar"),
     );
     expect(modal.nodeIds).not.toContain(BigInt(backgroundButton.id));
-    const backdropNode = required(semanticNode(rendered.scene, "region", "close sidebar"));
-    expect(backdropNode?.style.interaction.focusable).toBe(false);
-    expect(backdropNode?.bindings).toMatchObject([
+    const backdropNode = sceneNodeByRole(rendered.scene, "region", "close sidebar");
+    expect(backdropNode.style.interaction.focusable).toBe(false);
+    expect(modal.nodeIds).not.toContain(BigInt(backdropNode.id));
+    expect(backdropNode.bindings).toMatchObject([
       {
         commandId: "shell.drawer.close",
         pointerRoutes: [
@@ -205,7 +184,7 @@ describe("@sytui/ui drawer interaction", () => {
       children: Text({ text: "menu" }),
     });
     const rootBindings = drawer.props.bindings;
-    const backdropBindings = childAt(drawer, 1).props.bindings;
+    const backdropBindings = getElementByRole(drawer, "region", "close quick menu").props.bindings;
     expect(rootBindings).toMatchObject([
       {
         commandId: "drawer.dismiss",
@@ -234,8 +213,9 @@ describe("@sytui/ui drawer interaction", () => {
     });
 
     expect(drawer.props).toMatchObject({ layer: "modal", semantics: { role: "menu" } });
-    expect(childAt(drawer, 1).props).toMatchObject({
-      semantics: { role: "region", name: "dismiss files" },
+    const backdrop = getElementByRole(drawer, "region", "dismiss files");
+    expect(backdrop.props).toMatchObject({
+      label: "",
       bindings: [
         {
           commandId: "files.backdrop",
@@ -246,7 +226,6 @@ describe("@sytui/ui drawer interaction", () => {
         },
       ],
     });
-    expect(childAt(drawer, 1).props).toHaveProperty("label", "");
 
     const rendered = requireRender(
       renderNative(drawer, {

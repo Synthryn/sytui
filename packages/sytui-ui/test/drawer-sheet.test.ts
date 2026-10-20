@@ -1,8 +1,16 @@
 import { describe, expect, it } from "vitest";
 
 import { DialogController } from "@sytui/controllers";
-import { Button, Text } from "../src/index.ts";
+import { Button, Text, type UIElement } from "../src/index.ts";
 import { Drawer, Sheet } from "../src/drawer.ts";
+import { getElement, isBackdrop } from "./helpers.ts";
+
+function sheetPanel(sheet: UIElement): UIElement {
+  const panels = sheet.children.filter((child) => !isBackdrop(child));
+  const panel = panels[0];
+  if (panels.length !== 1 || panel === undefined) throw new Error("expected one sheet panel");
+  return panel;
+}
 
 describe("edge overlay surfaces", () => {
   it.each([
@@ -54,10 +62,13 @@ describe("edge overlay surfaces", () => {
         props: { layer: "modal", style: { layout: { direction } } },
       });
 
-      const panel = sheet.children[panelIndex];
-      const backdrop = sheet.children[1 - panelIndex];
-      expect(panel?.props.style).toMatchObject({ layout: panelLayout });
-      expect(backdrop?.props.style).toMatchObject({ layout: backdropLayout });
+      const panel = sheetPanel(sheet);
+      // Child order is the edge contract: leading edges place the panel before the backdrop.
+      expect(sheet.children.indexOf(panel)).toBe(panelIndex);
+      expect(panel.props.style).toMatchObject({ layout: panelLayout });
+      expect(getElement(sheet, isBackdrop, "sheet backdrop").props.style).toMatchObject({
+        layout: backdropLayout,
+      });
     },
   );
 
@@ -70,7 +81,7 @@ describe("edge overlay surfaces", () => {
       open: true,
       children: Text({ text: "wide" }),
     });
-    expect(oversized.children[1]?.props.style).toMatchObject({
+    expect(sheetPanel(oversized).props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 20 } },
     });
 
@@ -81,7 +92,7 @@ describe("edge overlay surfaces", () => {
       open: true,
       children: Text({ text: "fallback" }),
     });
-    expect(invalid.children[0]?.props.style).toMatchObject({
+    expect(sheetPanel(invalid).props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 0 } },
     });
   });
@@ -111,12 +122,10 @@ describe("edge overlay surfaces", () => {
         semantics: { role: "menu", relationships: ["open-drawer"] },
       },
     });
-    expect(drawer.children[0]).toMatchObject({ props: { className: "p-1" } });
-    expect(drawer.children[1]).toMatchObject({
-      props: {
-        className: "dim",
-        style: { interaction: { focusable: false, pointerEvents: "auto" } },
-      },
+    expect(sheetPanel(drawer).props.className).toBe("p-1");
+    expect(getElement(drawer, isBackdrop, "drawer backdrop").props).toMatchObject({
+      className: "dim",
+      style: { interaction: { focusable: false, pointerEvents: "auto" } },
     });
 
     expect(controller.close()).toMatchObject({ ok: true, value: { open: false } });

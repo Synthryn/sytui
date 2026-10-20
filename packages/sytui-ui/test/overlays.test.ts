@@ -1,6 +1,14 @@
 import { lowerSemanticTree, Overlay, View } from "@sytui/jsx";
 
-import { nodeForCommand, projectUi, renderNative, requireRender } from "./helpers.ts";
+import {
+  getElementById,
+  getElementByRole,
+  nodeForCommand,
+  projectUi,
+  renderNative,
+  requireRender,
+  sceneNodeByRole,
+} from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -71,34 +79,41 @@ describe("@sytui/ui overlays and editing", () => {
   });
 
   it("keeps Escape on the overlay action for focused public inputs", () => {
-    for (const overlay of [
-      Dialog({
-        id: "dialog",
-        columns: 80,
-        open: true,
-        dismissible: true,
-        children: Input({ id: "dialog-query", label: "query" }),
-      }),
-      Popover({
-        id: "popover",
-        columns: 80,
-        open: true,
-        dismissible: true,
-        children: Input({ id: "popover-query", label: "query" }),
-      }),
-    ]) {
+    for (const [overlay, closeCommandId] of [
+      [
+        Dialog({
+          id: "dialog",
+          columns: 80,
+          open: true,
+          dismissible: true,
+          children: Input({ id: "dialog-query", label: "query" }),
+        }),
+        "dialog.close",
+      ],
+      [
+        Popover({
+          id: "popover",
+          columns: 80,
+          open: true,
+          dismissible: true,
+          children: Input({ id: "popover-query", label: "query" }),
+        }),
+        "popover.close",
+      ],
+    ] as const) {
       const scene = projectUi(overlay);
-      const root = scene.nodes.find((node) => node.props.kind === "overlay");
-      const input = scene.nodes.find((node) => node.props.kind === "input");
-      expect(root?.bindings).toEqual(
+      const root = sceneNodeByRole(scene, "dialog");
+      const input = sceneNodeByRole(scene, "textbox", "query");
+      expect(root.bindings).toEqual(
         expect.arrayContaining([
-          expect.objectContaining({ keyboardRoutes: [{ keys: ["Escape"] }] }),
+          expect.objectContaining({
+            commandId: closeCommandId,
+            keyboardRoutes: [{ keys: ["Escape"] }],
+          }),
         ]),
       );
-      expect(input?.bindings).not.toEqual(
-        expect.arrayContaining([
-          expect.objectContaining({ keyboardRoutes: [{ keys: ["Escape"] }] }),
-        ]),
+      expect(input.bindings.flatMap((binding) => binding.keyboardRoutes)).not.toContainEqual(
+        expect.objectContaining({ keys: ["Escape"] }),
       );
     }
   });
@@ -152,8 +167,9 @@ describe("@sytui/ui overlays and editing", () => {
         ],
       },
     });
-    const popoverSurface = popover.children[0];
-    expect(popoverSurface?.props.anchorId).toBe("command-button");
+    expect(getElementByRole(popover, "region", "commands surface").props.anchorId).toBe(
+      "command-button",
+    );
     expect(closed).toMatchObject({ kind: "view", children: [], props: {} });
     expect(editor).toMatchObject({
       kind: "input",
@@ -264,6 +280,7 @@ describe("@sytui/ui overlays and editing", () => {
 
   it("keeps a nested surface's explicit anchor when the popover supplies a default", () => {
     const nested = Overlay({
+      id: "nested-surface",
       anchorId: "nested-anchor",
       children: Text({ text: "MENU" }),
       layer: "popover",
@@ -274,8 +291,7 @@ describe("@sytui/ui overlays and editing", () => {
       open: true,
     });
 
-    const surface = popover.children[0];
-    expect(surface?.props.anchorId).toBe("nested-anchor");
+    expect(getElementById(popover, "nested-surface").props.anchorId).toBe("nested-anchor");
   });
 
   it("propagates an explicit anchor through nested overlay descendants", () => {
@@ -298,11 +314,8 @@ describe("@sytui/ui overlays and editing", () => {
       open: true,
     });
 
-    const outer = popover.children[0];
-    const wrapper = outer?.children[0];
-    const inner = wrapper?.children[0];
-    expect(outer?.props.anchorId).toBe("nested-anchor");
-    expect(inner?.props.anchorId).toBe("nested-anchor");
+    expect(getElementById(popover, "nested-surface").props.anchorId).toBe("nested-anchor");
+    expect(getElementById(popover, "inner-surface").props.anchorId).toBe("nested-anchor");
 
     const root = Stack({
       children: [
@@ -334,16 +347,14 @@ describe("@sytui/ui overlays and editing", () => {
   });
 
   it("propagates a default anchor through a neutral wrapper", () => {
-    const nested = Overlay({ children: Text({ text: "MENU" }), layer: "popover" });
+    const nested = Overlay({ id: "surface", children: Text({ text: "MENU" }), layer: "popover" });
     const popover = Popover({
       anchorId: "outer-anchor",
       children: View({ children: nested }),
       open: true,
     });
 
-    const wrapper = popover.children[0];
-    const surface = wrapper?.children[0];
-    expect(surface?.props.anchorId).toBe("outer-anchor");
+    expect(getElementById(popover, "surface").props.anchorId).toBe("outer-anchor");
   });
 
   it("positions a wrapped nested surface from the propagated anchor", () => {
