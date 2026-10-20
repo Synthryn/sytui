@@ -34,9 +34,12 @@ const CLEANUP_SCRIPT = fileURLToPath(
 const TEST_ROOT_OPEN_FLAGS =
   constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | (constants.O_NOFOLLOW ?? 0);
 const testOwnedRoots = new Map<string, TestOwnedRootIdentity>();
+export function createCanonicalTemporaryDirectory(prefix: string): string {
+  return realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+}
 
 export function createTestOwnedRoot(prefix: string): string {
-  const root = realpathSync(mkdtempSync(join(tmpdir(), prefix)));
+  const root = createCanonicalTemporaryDirectory(prefix);
   const stats = lstatSync(root);
   testOwnedRoots.set(root, { device: stats.dev, inode: stats.ino });
   return root;
