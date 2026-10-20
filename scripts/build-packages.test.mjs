@@ -22,7 +22,8 @@ function write(root, path, contents) {
 
 function fixture({ widgetScripts = { build: "node widget-build.mjs" } } = {}) {
   const root = mkdtempSync(join(tmpdir(), "sytui-build-preflight-"));
-  for (const [directory, manifest] of [
+  /** @type {Array<[string, Record<string, unknown>]>} */
+  const packageFixtures = [
     ["sytui-core", { name: "@sytui/core", scripts: { build: "node core-build.mjs" } }],
     [
       "sytui-host-node",
@@ -43,7 +44,8 @@ function fixture({ widgetScripts = { build: "node widget-build.mjs" } } = {}) {
         dependencies: { "@sytui/host-node": "0.0.0" },
       },
     ],
-  ]) {
+  ];
+  for (const [directory, manifest] of packageFixtures) {
     write(root, `packages/${directory}/package.json`, `${JSON.stringify(manifest)}\n`);
     const output = directory === "sytui-host-node" ? "index.js" : "stale.js";
     write(root, `packages/${directory}/dist/${output}`, `${directory} output\n`);
@@ -211,7 +213,7 @@ export function registerBuildPackageTests() {
         () =>
           buildPackages({
             root,
-            admit: async () => true,
+            admit: () => /** @type {never} */ (Promise.resolve(true)),
             execute() {
               executions += 1;
             },
