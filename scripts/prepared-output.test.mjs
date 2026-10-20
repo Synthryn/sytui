@@ -10,6 +10,7 @@ import {
   readFileSync,
   realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { fileURLToPath } from "node:url";
@@ -37,6 +38,10 @@ function write(root, path, contents) {
   const target = join(root, path);
   mkdirSync(join(target, ".."), { recursive: true });
   writeFileSync(target, contents);
+}
+
+function copyFixtureDependency(source, destination) {
+  cpSync(realpathSync(source), destination, { recursive: true });
 }
 
 function fixture() {
@@ -96,12 +101,9 @@ function fixture() {
     write(root, path, contents);
   }
   for (const name of ["typescript", COMPILER_PACKAGE]) {
-    cpSync(
+    copyFixtureDependency(
       dirname(repositoryRequire.resolve(`${name}/package.json`)),
       join(root, "node_modules", name),
-      {
-        recursive: true,
-      },
     );
   }
   write(root, "node_modules/typescript/lib/tsc.js", "compiler\n");
@@ -113,6 +115,27 @@ function fixture() {
   assert.equal(ignoredSource.status, 0, ignoredSource.stderr?.toString());
   return root;
 }
+
+void test("fixture dependency copies do not retain source symlinks", () => {
+  const root = mkdtempSync(join(tmpdir(), "sytui-prepared-symlink-"));
+  const shared = join(root, "shared-typescript");
+  const linked = join(root, "linked-typescript");
+  const copied = join(root, "fixture", "node_modules", "typescript");
+  try {
+    write(shared, "lib/tsc.js", "shared compiler\n");
+    symlinkSync(shared, linked, process.platform === "win32" ? "junction" : "dir");
+    mkdirSync(join(copied, ".."), { recursive: true });
+
+    copyFixtureDependency(linked, copied);
+    write(copied, "lib/tsc.js", "fixture compiler\n");
+
+    assert.equal(readFileSync(join(shared, "lib", "tsc.js"), "utf8"), "shared compiler\n");
+    assert.equal(readFileSync(join(copied, "lib", "tsc.js"), "utf8"), "fixture compiler\n");
+    assert.equal(lstatSync(copied).isSymbolicLink(), false);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
 
 void test(
   "prepared capture and recording use offline style Cargo and fail closed",
