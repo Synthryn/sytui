@@ -198,6 +198,7 @@ describe("@sytui/react", () => {
       />,
     );
     expect(root.source.element).toMatchObject({ kind: "fragment", props: {} });
+    expect(root.source.element.children).toHaveLength(1);
     expect(root.source.element.children.filter((child) => child.kind === "view")).toHaveLength(1);
     expect(
       root.source.element.children.find(
