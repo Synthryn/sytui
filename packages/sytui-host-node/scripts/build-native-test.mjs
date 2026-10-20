@@ -40,7 +40,10 @@ const cargoArgs = [
 ];
 const built = spawnSync("cargo", cargoArgs, {
   cwd: REPOSITORY_ROOT,
-  env: process.env,
+  env:
+    process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
+      ? { ...process.env, CARGO_BUILD_JOBS: "1" }
+      : process.env,
   stdio: "inherit",
 });
 if (built.error !== undefined) fail(built.error.message);

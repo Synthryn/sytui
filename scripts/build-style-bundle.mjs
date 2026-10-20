@@ -159,6 +159,10 @@ function runCargo(root, argumentsList, label) {
   const cargoArguments = offline === "1" ? ["--offline", ...argumentsList] : argumentsList;
   const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", cargoArguments, {
     cwd: root,
+    env:
+      process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
+        ? { ...process.env, CARGO_BUILD_JOBS: "1" }
+        : process.env,
     shell: false,
     stdio: "inherit",
     windowsHide: true,
