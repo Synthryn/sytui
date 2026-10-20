@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import { isTestFile } from "./lint-tests.mjs";
@@ -371,9 +371,15 @@ test("sample", () => {
 void test("directory selection excludes worktree metadata and nested repositories", () => {
   withTemporaryDirectory((directory) => {
     initializeGit(directory);
+    writeFixture(directory, ".gitignore", "test/ignored.test.mjs\n");
     writeFixture(
       directory,
       "test/selected.test.mjs",
+      'import assert from "node:assert/strict";\nassert.ok(true);\n',
+    );
+    writeFixture(
+      directory,
+      "test/ignored.test.mjs",
       'import assert from "node:assert/strict";\nassert.ok(true);\n',
     );
     writeFixture(
@@ -390,10 +396,16 @@ void test("directory selection excludes worktree metadata and nested repositorie
       'import assert from "node:assert/strict";\nassert.ok(true);\n',
     );
 
-    const result = runCli([directory]);
-    assert.equal(result.status, 0, result.stderr);
-    assert.doesNotMatch(result.stdout, /\.worktrees|vendor\/nested/u);
-    assert.match(result.stdout, /1 advisory finding\(s\) in 1 of 1 file\(s\)/u);
+    const linkedDirectory = join(dirname(directory), `${basename(directory)}-link`);
+    symlinkSync(directory, linkedDirectory, "dir");
+    try {
+      const result = runCli([linkedDirectory]);
+      assert.equal(result.status, 0, result.stderr);
+      assert.doesNotMatch(result.stdout, /\.worktrees|vendor\/nested|ignored\.test/u);
+      assert.match(result.stdout, /1 advisory finding\(s\) in 1 of 1 file\(s\)/u);
+    } finally {
+      rmSync(linkedDirectory, { force: true });
+    }
   });
 });
 

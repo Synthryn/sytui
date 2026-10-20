@@ -47,7 +47,7 @@
 // paths.
 
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, realpathSync, statSync } from "node:fs";
 import { createRequire } from "node:module";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -132,8 +132,8 @@ function directoryTestFiles(directory) {
     encoding: "utf8",
   });
   if (repository.error === undefined && repository.status === 0) {
-    const root = repository.stdout.trim();
-    const pathspec = relative(root, directory) || ".";
+    const root = realpathSync(repository.stdout.trim());
+    const pathspec = relative(root, realpathSync(directory)) || ".";
     const result = runGitList(root, pathspec);
     if (result.error === undefined && result.status === 0) return listedTestFiles(result, root);
   }
