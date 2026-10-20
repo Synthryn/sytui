@@ -214,6 +214,7 @@ describe("ToastQueueController", () => {
       dismissed: 1,
     });
     expect(controller.listenerFailure).toBeNull();
+    expect(clock.entries.map((entry) => entry.delayMs)).toEqual([10, 20]);
     for (const entry of clock.entries) {
       expect(entry.cancelCalls).toBe(1);
     }

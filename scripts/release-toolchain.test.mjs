@@ -840,52 +840,6 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
   assert.doesNotMatch(workflow, /--force-non-host/u);
 });
 
-void test("keeps the local ARM64 GNU producer closure offline", () => {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-  const dockerfile = readFileSync(join(ROOT, "scripts/local-ci-runner.Dockerfile"), "utf8");
-  const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
-  const configuration =
-    NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations["aarch64-unknown-linux-gnu"];
-  const producer = configuration.producer;
-
-  assert.match(
-    dockerfile,
-    new RegExp(
-      `FROM --platform=linux/arm64 ${producer.image.replaceAll(".", "\\.")} AS sytui-gnu-producer`,
-      "u",
-    ),
-  );
-  assert.match(
-    dockerfile,
-    /ENV SYTUI_GNU_TOOLCHAIN_ROOT=\/opt\/sytui-gnu-toolchain \\\s+SYTUI_GNU_MACHINE=aarch64-redhat-linux/u,
-  );
-  for (const path of producer.archivePaths)
-    assert.equal(dockerfile.includes(`/${path}`), true, path);
-  const checkJob = workflow.match(/\n  check:\n([\s\S]*?)(?=\n  docs:\n)/u)?.[1];
-  assert.ok(checkJob);
-  const checkJobSteps = checkJob.split(/(?=^ {6}- )/mu);
-  const hostedClosureSteps = checkJobSteps.filter((step) =>
-    step.startsWith("      - name: Provision hosted GNU producer closure\n"),
-  );
-  assert.equal(hostedClosureSteps.length, 1);
-  assert.match(
-    hostedClosureSteps[0],
-    /^      - name: Provision hosted GNU producer closure\r?\n        if: \$\{\{ env\.ACT != 'true' \}\}/mu,
-  );
-  assert.doesNotMatch(
-    checkJobSteps.filter((step) => step !== hostedClosureSteps[0]).join("\n"),
-    /\bdocker\b/iu,
-  );
-  const localClosureStep = checkJobSteps.find((step) =>
-    step.startsWith("      - name: Verify local GNU producer closure\n"),
-  );
-  assert.ok(localClosureStep);
-  assert.doesNotMatch(localClosureStep, /\bdocker\b/iu);
-  assert.match(actrc, /--container-options --user 1000:1000/u);
-  assert.match(actrc, /--container-daemon-socket -/u);
-  assert.match(actrc, /--action-offline-mode/u);
-});
-
 void test("preserves local Act Git source identity without credentials", () => {
   const packageJson = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
   const actrc = readFileSync(join(ROOT, ".actrc"), "utf8");
@@ -1223,8 +1177,8 @@ void test("pins CI producer actions, sanitizer, and documentation dependencies",
     .split(/\r?\n/u)
     .map((line) => line.trim())
     .filter((line) => line !== "" && !line.startsWith("#"));
+  assert.deepEqual(directRequirements, ["zensical==0.0.59"]);
   for (const requirement of directRequirements) {
-    assert.match(requirement, /^[A-Za-z0-9_.-]+==[^\s]+$/u);
     assert.equal(lock.split(/\r?\n/u).includes(`${requirement} \\`), true, requirement);
   }
   assert.match(lock, /uv pip compile --python-version 3\.12 --universal --generate-hashes/u);

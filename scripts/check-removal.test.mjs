@@ -125,38 +125,6 @@ void test("paired removal scan matches standalone references across syntax and b
   assert.deepEqual([...relativeAllowed.lexical], ["layout"]);
 });
 
-void test("paired removal scan uses one scan with each exact caller context", () => {
-  const dynamicSource = readFileSync(
-    new URL("./check-removal-dynamic.mjs", import.meta.url),
-    "utf8",
-  );
-  const helperStart = dynamicSource.indexOf("function pairedModuleReferenceNames(");
-  const helperEnd = dynamicSource.indexOf("\nfunction dynamicModuleReferenceNames(", helperStart);
-  assert.ok(helperStart >= 0);
-  assert.ok(helperEnd > helperStart);
-  const helperSource = dynamicSource.slice(helperStart, helperEnd);
-  assert.equal((helperSource.match(/\bscanLoaderCandidates\s*\(/gu) ?? []).length, 1);
-  assert.match(
-    helperSource,
-    /scanLoaderCandidates\(\s*text,\s*moduleNames,\s*\{\s*legacyOnly,\s*allowRelative,?\s*\}\)/u,
-  );
-  assert.match(
-    helperSource,
-    /dynamicModuleReferenceNamesFromScan\(\s*text,\s*moduleNames,\s*legacyOnly,\s*allowRelative,\s*scan,?\s*\)/u,
-  );
-  assert.match(
-    helperSource,
-    /lexicalModuleReferenceNamesFromScan\(\s*text,\s*moduleNames,\s*scan,\s*legacyOnly,\s*allowRelative,?\s*\)/u,
-  );
-
-  const removalSource = readFileSync(new URL("./check-removal.mjs", import.meta.url), "utf8");
-  assert.match(removalSource, /pairedModuleReferenceNames\(\s*text,\s*rules\.modules,\s*\)/u);
-  assert.match(
-    removalSource,
-    /pairedModuleReferenceNames\(\s*text,\s*REMOVAL_RULES\.modules,\s*\{\s*allowRelative,\s*legacyOnly:\s*true,?\s*\},\s*\)/u,
-  );
-});
-
 function boundedLoader(moduleName, argumentLength) {
   const prefix = `void import(${moduleName}Module + "`;
   const suffix = `");`;

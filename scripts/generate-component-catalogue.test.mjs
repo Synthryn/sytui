@@ -23,6 +23,20 @@ void test("write reproduces partitioned layout and removes stale generated files
 
     main(scratch, "--write");
     const generated = renderProjections(ARTIFACT);
+    assert.deepEqual(Object.keys(generated), [
+      "packages/sytui-spec/src/generated/component-catalogue.ts",
+      "crates/sytui-protocol/src/component_catalogue.rs",
+      "crates/sytui-protocol/src/component_catalogue/model.rs",
+      "crates/sytui-protocol/src/component_catalogue/validation.rs",
+      "crates/sytui-protocol/src/component_catalogue/wire.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization/a_c.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization/d_g.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization/h_p.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization/p_r.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization/s_s.rs",
+      "crates/sytui-protocol/src/component_catalogue/canonicalization/t_w.rs",
+    ]);
     for (const [path, content] of Object.entries(generated)) {
       assert.equal(readFileSync(join(scratch, path), "utf8"), content, path);
     }

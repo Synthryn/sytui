@@ -162,6 +162,17 @@ void test("generation preserves slash-containing utility tokens", () => {
 });
 
 void test("the inventory excludes implementation values from utility namespaces", () => {
+  assert.equal(manifest.utilityNamespaces.length, 597);
+  assert.deepEqual(manifest.utilityNamespaces[0], {
+    namespace: "-bg-conic",
+    kind: "functional",
+    source: "tailwindcss.utilities",
+  });
+  assert.deepEqual(manifest.utilityNamespaces.at(-1), {
+    namespace: "zoom",
+    kind: "functional",
+    source: "tailwindcss.utilities",
+  });
   assert.ok(manifest.utilityNamespaces.every(({ namespace }) => !namespace.includes("var(")));
 });
 

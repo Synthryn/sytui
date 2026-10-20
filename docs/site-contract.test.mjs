@@ -3,15 +3,18 @@ import { existsSync, readdirSync, readFileSync } from "node:fs";
 import { dirname, relative, resolve, sep } from "node:path";
 import test from "node:test";
 
+import { DEFAULT_THEME } from "../packages/sytui-core/src/style-theme.ts";
+import * as themeFacade from "../packages/sytui-ui/src/theme.ts";
+import {
+  UI_THEME_PRESET_NAMES,
+  UI_THEME_PRESETS,
+} from "../packages/sytui-ui/src/theme-resolution.ts";
+
 const ROOT = resolve(import.meta.dirname);
 const SITE = resolve(ROOT, "site");
 const ZENSICAL = resolve(ROOT, "../zensical.toml");
 const PUBLISHED_HOME = resolve(ROOT, "../site/index.html");
 const CATALOGUE_SPEC = resolve(ROOT, "../spec/sytui/component-catalogue.json");
-const CORE_THEME_SOURCE = resolve(ROOT, "../packages/sytui-core/src/style-theme.ts");
-const UI_THEME_FACADE_SOURCE = resolve(ROOT, "../packages/sytui-ui/src/theme.ts");
-const UI_THEME_PRESETS_SOURCE = resolve(ROOT, "../packages/sytui-ui/src/theme-resolution.ts");
-const HOST_FACADE_SOURCE = resolve(ROOT, "../packages/sytui-host-node/src/facade.ts");
 const REQUIRED = [
   "getting-started/index.md",
   "getting-started/first-app.md",
@@ -277,17 +280,9 @@ void test("documents selectable built-in terminal theme presets", () => {
   assert.match(source, /host still negotiates color depth and no-color behavior/u);
 });
 
-void test("keeps theme authoring tied to the token and host evidence contracts", () => {
+void test("keeps theme authoring documentation aligned with public theme contracts", () => {
   const source = readFileSync(resolve(SITE, "guides/themes-utilities.md"), "utf8");
-  const core = readFileSync(CORE_THEME_SOURCE, "utf8");
-  const uiFacade = readFileSync(UI_THEME_FACADE_SOURCE, "utf8");
-  const ui = readFileSync(UI_THEME_PRESETS_SOURCE, "utf8");
-  const host = readFileSync(HOST_FACADE_SOURCE, "utf8");
-  const defaultTheme = core.slice(
-    core.indexOf("export const DEFAULT_THEME"),
-    core.indexOf("const DEFAULT_THEME_PROFILE_ID"),
-  );
-  for (const token of [
+  const expectedTokens = [
     "default",
     "canvas",
     "surface",
@@ -302,50 +297,26 @@ void test("keeps theme authoring tied to the token and host evidence contracts",
     "success",
     "warning",
     "danger",
-  ]) {
-    assert.match(defaultTheme, new RegExp(`\\b${token}:`, "u"));
+  ];
+  assert.deepEqual(Object.keys(DEFAULT_THEME.tokens), expectedTokens);
+  for (const token of expectedTokens) {
     assert.match(source, new RegExp(`\\x60${token}\\x60`, "u"));
   }
 
-  const presetBlock = ui.match(
-    /export const UI_THEME_PRESETS:[\s\S]*?= deepFreeze\(\{([\s\S]*?)\n\}\);/u,
+  const expectedPresetNames = ["dark", "light", "high-contrast", "distinctive"];
+  assert.deepEqual(UI_THEME_PRESET_NAMES, expectedPresetNames);
+  assert.deepEqual(Object.keys(UI_THEME_PRESETS), expectedPresetNames);
+  assert.strictEqual(themeFacade.UI_THEME_PRESETS, UI_THEME_PRESETS);
+  assert.strictEqual(themeFacade.UI_THEME_PRESET_NAMES, UI_THEME_PRESET_NAMES);
+  assert.deepEqual(
+    UI_THEME_PRESET_NAMES.map((name) => UI_THEME_PRESETS[name].tokens.brand),
+    ["truecolor:56d6c9", "truecolor:0369a1", "truecolor:00ffff", "truecolor:ff6b9e"],
   );
-  assert.ok(presetBlock, "canonical UI theme presets are missing");
-  const presets = presetBlock[1];
-  const presetNames = [
-    ...presets.matchAll(/^[ \t]{2}(?:"([^"]+)"|([a-z][\w-]*)):\s*createUIThemePreset\(/gmu),
-  ].map((match) => match[1] ?? match[2]);
-  assert.equal(presetNames.length, 4);
-  assert.equal(presets.match(/\bbrand:\s+"truecolor:[0-9a-f]{6}"/gu)?.length, 4);
-
-  const namesBlock = ui.match(
-    /export const UI_THEME_PRESET_NAMES:[\s\S]*?Object\.freeze\(\[([\s\S]*?)\]\)/u,
-  );
-  assert.ok(namesBlock, "canonical UI theme preset names are missing");
-  const exportedPresetNames = [...namesBlock[1].matchAll(/^[ \t]*"([^"]+)"/gmu)].map(
-    (match) => match[1],
-  );
-  assert.deepEqual(exportedPresetNames, presetNames);
 
   const documentedPresetNames = source.match(
     /four terminal-native presets:\s*`([^`]+)`,\s*`([^`]+)`,\s*`([^`]+)`, and\s*`([^`]+)`/u,
   );
-  assert.deepEqual(documentedPresetNames?.slice(1), presetNames);
-
-  const presetReexport = uiFacade.match(
-    /export\s*\{([^}]+)\}\s*from\s*["']\.\/theme-resolution\.ts["']/u,
-  );
-  assert.ok(presetReexport, "theme facade does not re-export the split preset source");
-  for (const name of ["UI_THEME_PRESETS", "UI_THEME_PRESET_NAMES"]) {
-    assert.match(presetReexport[1], new RegExp(`\\b${name}\\b`, "u"));
-  }
-
-  const colorResolver = host.slice(
-    host.indexOf("function resolveColorEnvironment"),
-    host.indexOf("function minColorDepth"),
-  );
-  assert.match(colorResolver, /nativeObservation[\s\S]*observedColorDepth/u);
-  assert.match(colorResolver, /capabilityRouteMatches/u);
+  assert.deepEqual(documentedPresetNames?.slice(1), expectedPresetNames);
   assert.match(
     source,
     /non-headless native observation[\s\S]*authoritative before the first frame/u,

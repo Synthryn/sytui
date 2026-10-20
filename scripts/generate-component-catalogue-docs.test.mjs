@@ -35,7 +35,114 @@ const manifest = JSON.parse(
   readFileSync(resolve(ROOT, "spec/sytui/component-catalogue.json"), "utf8"),
 );
 
+const EXPECTED_COMPONENT_NAMES = [
+  "Accordion",
+  "AgentStream",
+  "Alert",
+  "AppShell",
+  "ApprovalQueue",
+  "AsciiHeading",
+  "Avatar",
+  "Badge",
+  "Box",
+  "Breadcrumb",
+  "Button",
+  "CenteredStage",
+  "Chart",
+  "Checkbox",
+  "CodeBlock",
+  "Column",
+  "Combobox",
+  "CommandPalette",
+  "CompactActions",
+  "Composer",
+  "ConfirmDialog",
+  "ContextMenu",
+  "DataGrid",
+  "DataGridColumnHeader",
+  "Dialog",
+  "Diff",
+  "Divider",
+  "DocumentEditor",
+  "Drawer",
+  "Editor",
+  "EmptyState",
+  "FailureState",
+  "Focusable",
+  "Form",
+  "FormField",
+  "Gauge",
+  "Grid",
+  "Image",
+  "Input",
+  "Inspector",
+  "KeyHint",
+  "KeyboardLegend",
+  "Keymap",
+  "List",
+  "LoadingState",
+  "LogViewer",
+  "Markdown",
+  "Media",
+  "Menu",
+  "Meter",
+  "Navbar",
+  "Overlay",
+  "Pagination",
+  "Panel",
+  "Popover",
+  "ProcessView",
+  "Progress",
+  "PromptCompletion",
+  "PromptHistory",
+  "PromptTools",
+  "QRCode",
+  "QuestionQueue",
+  "Radio",
+  "RadioGroup",
+  "ResizableRegion",
+  "ResponsiveShell",
+  "RichText",
+  "RichTextBlocks",
+  "Row",
+  "ScrollArea",
+  "ScrollBar",
+  "ScrollBarCorner",
+  "SecretInput",
+  "SegmentedControl",
+  "Select",
+  "Sheet",
+  "Sidebar",
+  "Slider",
+  "Spacer",
+  "Sparkline",
+  "Spinner",
+  "SplitPane",
+  "Stack",
+  "StatusBar",
+  "StatusState",
+  "StructuredToolParts",
+  "Switch",
+  "Table",
+  "Tabs",
+  "TerminalSurface",
+  "Text",
+  "ThemePicker",
+  "ThemePreview",
+  "Toast",
+  "ToastStack",
+  "Tooltip",
+  "Transcript",
+  "Tree",
+  "VirtualizedList",
+  "WhichKey",
+];
+
 void test("generates exactly one page for every canonical component", () => {
+  assert.deepEqual(
+    manifest.components.map((component) => component.name),
+    EXPECTED_COMPONENT_NAMES,
+  );
   const files = buildFiles(manifest);
   const expected = new Set([
     "index.md",
@@ -50,6 +157,10 @@ void test("generates exactly one page for every canonical component", () => {
 
 void test("links every component and publishes its metadata and examples", () => {
   const files = buildFiles(manifest);
+  assert.deepEqual(
+    manifest.components.map((component) => component.name),
+    EXPECTED_COMPONENT_NAMES,
+  );
   const indexPage = files.get("index.md");
   assert.ok(indexPage !== undefined);
   for (const component of manifest.components) {
@@ -83,12 +194,21 @@ void test("links every component and publishes its metadata and examples", () =>
 
 void test("references complete public props and every prop used by examples", () => {
   const files = buildFiles(manifest);
+  assert.deepEqual(
+    manifest.components.map((component) => component.name),
+    EXPECTED_COMPONENT_NAMES,
+  );
   for (const component of manifest.components) {
     const page = files.get(`${slugFor(component.name)}.md`);
     assert.ok(page, component.name);
     const propsSection = page.split("## Props\n")[1]?.split("\n## States")[0];
     assert.ok(propsSection, component.name);
     const propRows = propsSection.split("\n").filter((line) => /^\| `[^`]+`\s+\|/u.test(line));
+    assert.deepEqual(
+      propRows.map((row) => row.split("|")[1]?.trim().slice(1, -1)),
+      component.props,
+      `${component.name} documented props`,
+    );
     const references = new Set(propRows.map((row) => row.split("|")[1]?.trim().slice(1, -1)));
     for (const row of propRows) {
       const cells = row
@@ -103,8 +223,10 @@ void test("references complete public props and every prop used by examples", ()
 
     assert.match(page, /\[shared UI props\]\(index\.md#shared-ui-props\)/u, component.name);
 
+    // lint-tests-allow vacuous-collection-assertion: components without dedicated props are valid and the prop-row identity assertion above covers that empty case.
     for (const prop of component.props)
       assert.ok(references.has(prop), `${component.name}.${prop}`);
+    // lint-tests-allow vacuous-collection-assertion: components without examples are valid; source-block cardinality and identities are checked in the preceding catalogue test.
     for (const example of component.examples) {
       for (const prop of Object.keys(example.props)) {
         assert.ok(references.has(prop), `${component.name}.${example.id}.${prop}`);
@@ -309,6 +431,10 @@ function interfacePropNames(path, interfaceName) {
 
 void test("checked-in component pages are the deterministic projection", () => {
   const files = buildFiles(manifest);
+  assert.deepEqual(
+    [...files.keys()],
+    ["index.md", ...EXPECTED_COMPONENT_NAMES.map((name) => `${slugFor(name)}.md`)],
+  );
   for (const [name, expected] of files) {
     assert.equal(readFileSync(join(COMPONENTS_DIR, name), "utf8"), expected, name);
   }
