@@ -182,6 +182,11 @@ async function assertPublicProgramImports(installedProgram) {
       .join("; ")}`,
   );
   const specifiers = parsed.module.staticImports.map(({ moduleRequest }) => moduleRequest.value);
+  for (const declaration of parsed.module.staticExports) {
+    for (const entry of declaration.entries) {
+      if (entry.moduleRequest !== null) specifiers.push(entry.moduleRequest.value);
+    }
+  }
   assert.ok(specifiers.length > 0, "installed PTY program has no static imports");
   const publicSpecifiers = new Set(["sytui", "sytui/ui"]);
   for (const specifier of specifiers) {
