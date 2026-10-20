@@ -7,6 +7,7 @@ import { availableParallelism } from "node:os";
 import { dirname, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { findBrokenLinks } from "./check-docs.mjs";
+import { configuredWorkerBudget } from "./vitest-worker-budget.mjs";
 
 const SCRIPT_ROOT = dirname(new URL(import.meta.url).pathname);
 const REPOSITORY_ROOT = resolve(SCRIPT_ROOT, "..");
@@ -75,8 +76,8 @@ const EXECUTION_TSCONFIG = JSON.stringify({
     jsxImportSource: "sytui",
   },
 });
-// Each recipe runs in its own Node process; bound them like the default Vitest worker budget.
-const RECIPE_CONCURRENCY = Math.min(4, availableParallelism());
+// Each recipe runs in its own Node process; bound them by the Vitest worker budget and host capacity.
+const RECIPE_CONCURRENCY = Math.min(configuredWorkerBudget(), availableParallelism());
 
 function readGuide(file) {
   return readFileSync(resolve(GUIDE_ROOT, file), "utf8");
@@ -1068,12 +1069,12 @@ for (const columns of [120, 20]) {
 }
 `;
 
-describe("hygiene: cookbook documentation", () => {
-  test("hygiene: local markdown links resolve inside docs/site", () => {
+void describe("hygiene: cookbook documentation", () => {
+  void test("hygiene: local markdown links resolve inside docs/site", () => {
     assert.deepEqual(findBrokenLinks({ root: REPOSITORY_ROOT, docsDir: SITE_ROOT }), []);
   });
 
-  test("hygiene: the animation guide imports only public application roots", () => {
+  void test("hygiene: the animation guide imports only public application roots", () => {
     assert.doesNotMatch(
       readGuide("animation-and-motion.md"),
       /from\s+["']@sytui\/(?:host-node|jsx|ui)["']/u,
@@ -1081,14 +1082,17 @@ describe("hygiene: cookbook documentation", () => {
   });
 });
 
-describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
-  test("compiles every cookbook TypeScript recipe against public packages", compileCookbookRecipes);
+void describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
+  void test(
+    "compiles every cookbook TypeScript recipe against public packages",
+    compileCookbookRecipes,
+  );
 
   const testingRecipes = snippets(readGuide("testing.md"));
   assert.ok(testingRecipes.length > 0, "testing.md has no executable recipe");
   for (const recipe of testingRecipes) {
     const number = recipe.index + 1;
-    test(`executes testing guide recipe ${number}`, () =>
+    void test(`executes testing guide recipe ${number}`, () =>
       executeRecipe({
         name: `testing-recipe-${number}`,
         recipe,
@@ -1096,7 +1100,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       }));
   }
 
-  test("executes the pull request review recipe with safe cancel and trimmed posting", () =>
+  void test("executes the pull request review recipe with safe cancel and trimmed posting", () =>
     executeRecipe({
       name: "pull-request-review",
       recipe: findRecipe("common-workflows.md", "pull request review", declares("ReviewScreen")),
@@ -1104,7 +1108,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "pull request review recipe",
     }));
 
-  test("executes the public Media handoff with no-graphics and disposal paths", () =>
+  void test("executes the public Media handoff with no-graphics and disposal paths", () =>
     executeRecipe({
       name: "media-handoff",
       recipe: findRecipe("opentui-migration.md", "Media handoff", declares("createBuildPreview")),
@@ -1112,7 +1116,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "Media handoff consumer contract",
     }));
 
-  test("renders keyboard-pointer responsive recipe at 20 columns", () =>
+  void test("renders keyboard-pointer responsive recipe at 20 columns", () =>
     executeRecipe({
       name: "keyboard-pointer-responsive",
       recipe: findRecipe("keyboard-pointer-responsive.md", "layout", declares("BuildScreen")),
@@ -1120,7 +1124,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "keyboard-pointer responsive recipe",
     }));
 
-  test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
+  void test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
     executeRecipe({
       name: "responsive-appshell",
       recipe: findRecipe("responsive-layout.md", "AppShell drawer", declares("source")),
@@ -1128,7 +1132,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "AppShell drawer recipe",
     }));
 
-  test("renders the website chat recipe at supported terminal widths", () =>
+  void test("renders the website chat recipe at supported terminal widths", () =>
     executeRecipe({
       name: "website-chat",
       recipe: findRecipe("website-chat.md", "chat layout", declares("chatSource")),
@@ -1136,7 +1140,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "website chat render recipe",
     }));
 
-  test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
+  void test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
     executeRecipe({
       name: "composer-lifecycle",
       recipe: findRecipe(
@@ -1148,7 +1152,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "Composer lifecycle recipe",
     }));
 
-  test("runs the agent integration recipe at 120 and 20 columns", () =>
+  void test("runs the agent integration recipe at 120 and 20 columns", () =>
     executeRecipe({
       name: "agent-integration",
       recipe: findRecipe("agent-integration.md", "integration", declares("createAgentWorkspace")),
@@ -1156,14 +1160,14 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "agent integration recipe",
     }));
 
-  test("executes the web composition pointer recipe", () =>
+  void test("executes the web composition pointer recipe", () =>
     executeRecipe({
       name: "web-composition-pointer",
       recipe: findRecipe("web-interactive-composition.md", "pointer", declares("routes")),
       label: "web composition pointer recipe",
     }));
 
-  test("renders web composition Drawer focus at wide and narrow widths", () =>
+  void test("renders web composition Drawer focus at wide and narrow widths", () =>
     executeRecipe({
       name: "web-composition-drawer",
       recipe: findRecipe(
@@ -1175,7 +1179,7 @@ describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
       label: "web composition Drawer recipe",
     }));
 
-  test("keeps anchored editor Popover bounds and underlay stable at 120 and 20 columns", () =>
+  void test("keeps anchored editor Popover bounds and underlay stable at 120 and 20 columns", () =>
     executeRecipe({
       name: "anchored-editor-popover",
       recipe: findRecipe(

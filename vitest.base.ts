@@ -1,24 +1,13 @@
 import { fileURLToPath } from "node:url";
 import type { OxcOptions } from "vite";
 import { defineConfig } from "vitest/config";
+import { configuredWorkerBudget } from "./scripts/vitest-worker-budget.mjs";
 
-export const SYTUI_VITEST_MAX_WORKERS_ENV = "SYTUI_VITEST_MAX_WORKERS";
-export const SYTUI_VITEST_MAX_WORKERS = 8;
-export const SYTUI_VITEST_DEFAULT_WORKERS = 4;
-
-function configuredWorkerBudget(): number {
-  const raw = process.env[SYTUI_VITEST_MAX_WORKERS_ENV];
-  if (raw === undefined) return SYTUI_VITEST_DEFAULT_WORKERS;
-  if (!/^[1-9]\d*$/u.test(raw)) {
-    throw new Error(`vitest: ${SYTUI_VITEST_MAX_WORKERS_ENV} must be a positive integer`);
-  }
-  const requested = Number(raw);
-  if (!Number.isSafeInteger(requested)) {
-    throw new Error(`vitest: ${SYTUI_VITEST_MAX_WORKERS_ENV} is too large`);
-  }
-  return Math.min(requested, SYTUI_VITEST_MAX_WORKERS);
-}
-
+export {
+  SYTUI_VITEST_DEFAULT_WORKERS,
+  SYTUI_VITEST_MAX_WORKERS,
+  SYTUI_VITEST_MAX_WORKERS_ENV,
+} from "./scripts/vitest-worker-budget.mjs";
 export function sytuiVitestTestDefaults(include = ["test/**/*.test.ts", "test/**/*.test.tsx"]): {
   include: string[];
   maxWorkers: number;
