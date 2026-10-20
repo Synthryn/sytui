@@ -158,23 +158,22 @@ describe("mountCustomSurface", () => {
       .filter((node) => node.bindings.some((binding) => binding.commandId === "surface.open"))
       .map((node) => node.bindings[0]?.actionId);
 
+    expect(keyedIds).toHaveLength(2);
     expect(keyedIds).toEqual(repeatedIds);
-    expect(keyedIds[0]).not.toBe(keyedIds[1]);
-    expect(
-      first.scene.nodes
-        .flatMap((node) => node.bindings)
-        .every((binding) => {
-          return !("actionKey" in binding);
-        }),
-    ).toBe(true);
+    expect(new Set(keyedIds)).toHaveProperty("size", 2);
+    const projectedBindings = first.scene.nodes.flatMap((node) => node.bindings);
+    expect(projectedBindings).toHaveLength(2);
+    expect(projectedBindings.every((binding) => !("actionKey" in binding))).toBe(true);
 
     const mounted = mount("retained");
     const resolved = resolveViewportElement(mounted, { viewport: { columns: 20, rows: 4 } });
     expect(resolved.props.bindings).toMatchObject([{ actionKey: "open" }]);
     const projected = requiredProjection(mounted);
-    expect(projected.scene.nodes.flatMap((node) => node.bindings)[0]).not.toHaveProperty(
-      "actionKey",
-    );
+    const retainedBinding = projected.scene.nodes
+      .flatMap((node) => node.bindings)
+      .find((binding) => binding.commandId === "surface.open");
+    expect(retainedBinding).toBeDefined();
+    expect(retainedBinding).not.toHaveProperty("actionKey");
 
     const explicitBinding: UIActionBinding = { actionId: "42", commandId: "surface.explicit" };
     Reflect.set(explicitBinding, "actionKey", { invalid: true });
@@ -317,28 +316,35 @@ describe("mountCustomSurface", () => {
       ["·", " ", "x"],
       ["·", " ", "x"],
     ]);
-    expect(resolved.children[0]?.children[0]?.props.style).toMatchObject({
+    const resolvedEntries = resolved.children.flatMap((row) => row.children);
+    expect(
+      resolvedEntries.find((child) => child.props.text === "e\u0301")?.props.style,
+    ).toMatchObject({
       layout: { width: { kind: "cells", value: 1 } },
     });
-    expect(resolved.children[1]?.children[0]?.props).toMatchObject({
+    expect(resolvedEntries.find((child) => child.props.text === "👩‍💻")?.props).toMatchObject({
       semantics: { role: "button" },
       style: { layout: { width: { kind: "cells", value: 2 } } },
     });
-    expect(resolved.children[2]?.children[0]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 2 } },
-    });
-    expect(resolved.children[3]?.children[0]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 2 } },
-    });
-    expect(profiles).toEqual(["sytui-unicode-17-cjk-wide-v1", "sytui-unicode-17-narrow-v1"]);
-    expect(defaultResolved.children[2]?.children.map((child) => child.props.text)).toEqual([
-      "·",
-      "  ",
-      "x",
+    expect(
+      resolvedEntries.filter((child) => child.props.text === "·").map((child) => child.props),
+    ).toMatchObject([
+      { style: { layout: { width: { kind: "cells", value: 2 } } } },
+      { style: { layout: { width: { kind: "cells", value: 2 } } } },
     ]);
-    expect(defaultResolved.children[2]?.children[0]?.props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 1 } },
-    });
+    expect(profiles).toEqual(["sytui-unicode-17-cjk-wide-v1", "sytui-unicode-17-narrow-v1"]);
+    expect(
+      defaultResolved.children.map((row) => row.children.map((child) => child.props.text)),
+    ).toContainEqual(["·", "  ", "x"]);
+    expect(
+      defaultResolved.children
+        .flatMap((row) => row.children)
+        .filter((child) => child.props.text === "·")
+        .map((child) => child.props),
+    ).toMatchObject([
+      { style: { layout: { width: { kind: "cells", value: 1 } } } },
+      { style: { layout: { width: { kind: "cells", value: 1 } } } },
+    ]);
   });
 
   it("rerenders the same mounted node for resize and keeps a useful fallback", () => {

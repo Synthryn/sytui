@@ -65,6 +65,15 @@ const IMMUTABLE_0_4_MANIFEST_DIGEST =
   "87741508fa9f2e3ed4c759bafc1366e3afe6e5235ba8f262ef3c1f33c38f8781";
 const MUTATED_0_2_MANIFEST_BYTES_SHA256 =
   "b2ce2cce587418e222947d7dcc6f6521716f98d3b0f025b79980c50cad2f9516";
+const HISTORICAL_0_1_CONTRACT_IDS = [
+  "sytui.core",
+  "events",
+  "CellFrame",
+  "TerminalTransaction",
+  "accessibility",
+  "scenarios",
+  "traces",
+] as const;
 
 interface UnknownObject {
   readonly [key: string]: unknown;
@@ -716,6 +725,9 @@ describe("SyTUI contract manifest", () => {
     const historicalSchemas = loadIdentityRecords(
       revisionVectors.historicalSchemaArtifactUrl,
       "schema",
+    );
+    expect(historicalSchemas.map((record) => record.contractId)).toEqual(
+      HISTORICAL_0_1_CONTRACT_IDS,
     );
     expect(historicalSchemas.every((record) => record.revision === "0.1")).toBe(true);
     for (const record of historicalSchemas) {

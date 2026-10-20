@@ -390,6 +390,9 @@ describe("native slice manifest", () => {
     const mutationBytes = manifestVector(manifest, "mutation-commit");
     const eventBytes = manifestVector(manifest, "event-resize");
 
+    expect(mutationBytes).toHaveLength(19);
+    expect(eventBytes).toHaveLength(23);
+
     for (const [name, bytes, expected] of [
       ["mutation future minor", withU16(mutationBytes, 6, 6), /invalid-revision/u],
       ["mutation major", withU16(mutationBytes, 4, 1), /invalid-revision/u],

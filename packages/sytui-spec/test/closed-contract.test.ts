@@ -517,6 +517,12 @@ describe("SyTUI closed JSON Schema contract", () => {
       "current schema hashes are malformed",
     );
     expect(manifest.manifestDigest).toBe(schemaReport.manifestDigest);
+    expect(schemaReport.documents.map((record) => record.contractId).toSorted()).toEqual(
+      Object.keys(expectedEntrypoints).toSorted(),
+    );
+    expect(Object.keys(schemaHashes).toSorted()).toEqual(
+      Object.keys(expectedEntrypoints).toSorted(),
+    );
     for (const record of schemaReport.documents) {
       expect(schemaHashes[record.contractId]).toBe(record.canonicalSha256);
     }

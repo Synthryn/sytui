@@ -84,6 +84,7 @@ describe("SyTUI responsive primitives", () => {
       expect(
         surface.primitives.every((primitive) => primitive.rect.x + primitive.rect.width <= columns),
       ).toBe(true);
+      expect(surface.lines[0]).toContain("projects");
       expect(surface.lines.every((line) => line.length <= columns)).toBe(true);
 
       const expected = EXPECTED_VARIANTS[columns];

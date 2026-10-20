@@ -198,8 +198,12 @@ describe("@sytui/react", () => {
       />,
     );
     expect(root.source.element).toMatchObject({ kind: "fragment", props: {} });
-    expect(root.source.element.children).toHaveLength(1);
-    expect(root.source.element.children[0]).toMatchObject({
+    expect(root.source.element.children.filter((child) => child.kind === "view")).toHaveLength(1);
+    expect(
+      root.source.element.children.find(
+        (child) => child.kind === "view" && child.props.id === hostProps.id,
+      ),
+    ).toMatchObject({
       kind: "view",
       props: { id: 5n, semantics: hostProps.semantics },
     });
