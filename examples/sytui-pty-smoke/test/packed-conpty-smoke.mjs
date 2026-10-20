@@ -185,8 +185,6 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
     let phase = "first-frame";
     let settled = false;
     let disposed = false;
-    let inputTimer;
-    let exitTimer;
     const disposeTerminal = () => {
       if (disposed) return;
       disposed = true;
@@ -196,8 +194,6 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      if (inputTimer !== undefined) clearTimeout(inputTimer);
-      if (exitTimer !== undefined) clearTimeout(exitTimer);
       disposeTerminal();
       if (error === null) resolvePromise(value);
       else reject(error);
@@ -217,20 +213,14 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
         terminal.resize(40, 8);
       } else if (phase === "resized" && visible.includes("viewport 40x8")) {
         phase = "input";
-        inputTimer = setTimeout(() => {
-          inputTimer = undefined;
-          if (!settled && phase === "input") terminal.write("\r");
-        }, 50);
+        terminal.write("\r");
       } else if (phase === "input" && visible.includes("keyboard enter")) {
         phase = "exit";
-        exitTimer = setTimeout(() => {
-          exitTimer = undefined;
-          if (!settled && phase === "exit") terminal.write("q");
-        }, 50);
+        terminal.write("q");
       }
     });
     terminal.onExit(({ exitCode, signal }) => {
-      setTimeout(() => {
+      setImmediate(() => {
         if (!isSuccessfulConptyExit(exitCode, signal)) {
           settle(
             new Error(
@@ -246,7 +236,7 @@ async function runConpty(installedProgram, temporaryDirectory, conptyBuild) {
           return;
         }
         settle(null, output);
-      }, 25);
+      });
     });
   });
 }

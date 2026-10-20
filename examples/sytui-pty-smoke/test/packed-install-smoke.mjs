@@ -6,6 +6,7 @@ import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import { fileURLToPath } from "node:url";
 import { packagedClosureArchives } from "../../../scripts/packaged-closure.mjs";
+import { parseSync } from "oxc-parser";
 import { cleanupNodePty, loadNodePty as loadIsolatedNodePty } from "./node-pty-test-helper.mjs";
 import { createTerminalModel } from "../../sytui-showcase/test/terminal-model.mjs";
 import {
@@ -123,6 +124,7 @@ async function main() {
       temporaryDirectory,
       "node_modules/@example/sytui-pty-smoke/dist/program.js",
     );
+    await assertPublicProgramImports(installedProgram);
     if (ptyPrimitive !== null) {
       await assertPackedPtyConsumer(
         temporaryDirectory,
@@ -131,14 +133,6 @@ async function main() {
         runtime.name,
       );
     }
-
-    const program = await readFile(
-      join(temporaryDirectory, "node_modules/@example/sytui-pty-smoke/dist/program.js"),
-      "utf8",
-    );
-    assert.match(program, /from "sytui"/u);
-    assert.match(program, /from "sytui[/]ui"/u);
-    assert.doesNotMatch(program, /from "@sytui[/]/u);
 
     const probe = `
       import { createApp, createAppSource } from "sytui";
@@ -171,6 +165,30 @@ async function main() {
     );
   } else {
     process.stdout.write("sytui: PTY packed public consumer passed\n");
+  }
+}
+
+async function assertPublicProgramImports(installedProgram) {
+  const source = await readFile(installedProgram, "utf8");
+  const parsed = parseSync(installedProgram, source, {
+    lang: "js",
+    sourceType: "module",
+  });
+  assert.deepEqual(
+    parsed.errors,
+    [],
+    `installed PTY program is not valid JavaScript: ${parsed.errors
+      .map(({ message }) => message)
+      .join("; ")}`,
+  );
+  const specifiers = parsed.module.staticImports.map(({ moduleRequest }) => moduleRequest.value);
+  assert.ok(specifiers.length > 0, "installed PTY program has no static imports");
+  const publicSpecifiers = new Set(["sytui", "sytui/ui"]);
+  for (const specifier of specifiers) {
+    assert.ok(
+      publicSpecifiers.has(specifier),
+      `installed PTY program imports non-public package ${specifier}`,
+    );
   }
 }
 
@@ -248,8 +266,6 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
     let output = "";
     let phase = "first-frame";
     let settled = false;
-    let inputTimer;
-    let exitTimer;
     let screenCursor = 0;
     const screen = createTerminalModel(80, 24);
     const timeout = setTimeout(() => {
@@ -264,8 +280,6 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
       if (settled) return;
       settled = true;
       clearTimeout(timeout);
-      if (inputTimer !== undefined) clearTimeout(inputTimer);
-      if (exitTimer !== undefined) clearTimeout(exitTimer);
       if (error !== null) reject(error);
       else resolvePromise(value);
     };
@@ -284,25 +298,19 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
           screen.resize(40, 8);
         } else if (phase === "resized" && visible.includes("viewport 40x8")) {
           phase = "input";
-          inputTimer = setTimeout(() => {
-            inputTimer = undefined;
-            if (!settled && phase === "input") terminal.write("\r");
-          }, 25);
+          terminal.write("\r");
         } else if (
           phase === "input" &&
           visible.includes("keyboard enter") &&
           visible.includes("input keyboard")
         ) {
           phase = "exit";
-          exitTimer = setTimeout(() => {
-            exitTimer = undefined;
-            if (!settled && phase === "exit") terminal.write("q");
-          }, 25);
+          terminal.write("q");
         }
       }
     });
     terminal.onExit(({ exitCode, signal }) => {
-      setTimeout(() => {
+      setImmediate(() => {
         if (exitCode !== 0 || signal !== 0) {
           settle(
             new Error(
@@ -320,7 +328,7 @@ function runPackedNodePty(temporaryDirectory, installedProgram, runtimeCommand) 
           return;
         }
         settle(null, output);
-      }, 10);
+      });
     });
   });
 }

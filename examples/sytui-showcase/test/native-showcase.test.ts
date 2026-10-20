@@ -146,7 +146,15 @@ describe("SyTUI showcase native facade", () => {
           expect.objectContaining({ name: "failure preview", role: "status" }),
         ]),
       );
-      expect(showcase.app.interaction.artifacts?.hitRegions.length).toBeGreaterThan(0);
+      const paletteNode = accessibility?.nodes.find((node) => node.name === "open command palette");
+      expect(paletteNode).toMatchObject({ role: "button" });
+      expect(
+        showcase.app.interaction.artifacts?.hitRegions.some(
+          (region) =>
+            region.ownerId.toString() === paletteNode?.id ||
+            region.targetId.toString() === paletteNode?.id,
+        ),
+      ).toBe(true);
 
       await invokeAction(showcase, "showcase.editor.ime.start");
       await invokeAction(showcase, "showcase.editor.ime.update");

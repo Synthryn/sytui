@@ -60,6 +60,7 @@ if (!ptyAvailable) {
         assert.notEqual(capture.styleEnvironment.colorDepth, "monochrome");
         assert.ok(capture.rawAnsi.includes("\u001b[?1049h"));
         assert.ok(capture.rawAnsi.includes("\u001b[?1049l"));
+        assert.equal(capture.screen.length, testCase.rows);
         assert.ok(capture.screen.every((row) => row.length === testCase.columns));
       }
     },

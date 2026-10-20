@@ -21,7 +21,7 @@
   },
   "scripts": {
     "build": "tsc -p tsconfig.build.json",
-    "test": "vitest run --config vitest.config.ts && node --test test/packed-pipeline-adversarial.test.mjs",
+    "test": "npm run build && vitest run --config vitest.config.ts && node --test test/pty-workflow.test.mjs && node --test test/packed-pipeline-adversarial.test.mjs test/packed-consumer-contract.test.mjs",
     "smoke:node": "node --test test/pty-workflow.test.mjs",
     "smoke:bun": "bun test test/pty-workflow.test.mjs",
     "lint": "oxlint --type-aware --tsconfig tsconfig.build.json --deny-warnings --report-unused-disable-directives src test",
@@ -32,7 +32,7 @@
     "pack:install": "node test/packed-install-smoke.mjs",
     "pack:install:node": "node test/packed-install-smoke.mjs node",
     "pack:install:bun": "bun test/packed-install-smoke.mjs bun",
-    "check": "npm run build && npm run test && npm run lint && npm run format:check && npm run pack"
+    "check": "npm run test && npm run lint && npm run format:check && npm run pack"
   },
   "dependencies": {
     "sytui": "0.0.0"

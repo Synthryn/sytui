@@ -27,7 +27,6 @@ import {
 
 const EXAMPLE_ROOT = fileURLToPath(new URL("..", import.meta.url));
 const DEMO = join(EXAMPLE_ROOT, "dist", "program.js");
-const PROGRAM_SOURCE = join(EXAMPLE_ROOT, "src", "program.ts");
 const BUILD_CONFIG = join(EXAMPLE_ROOT, "tsconfig.build.json");
 const LINT_CONFIG = join(EXAMPLE_ROOT, "tsconfig.oxlint.json");
 const PACKAGE_MANIFEST = join(EXAMPLE_ROOT, "package.json");
@@ -41,8 +40,6 @@ const POSIX_PLATFORMS = new Set(["aix", "darwin", "freebsd", "linux", "openbsd",
 const DRAG_PYTHON_CAPABILITY_CHECK = POSIX_PLATFORMS.has(process.platform)
   ? spawnSync(DRAG_PYTHON, [DRAG_PTY_SCRIPT, "--check-cleanup-support"], { encoding: "utf8" })
   : null;
-const PACKED_SMOKE = join(EXAMPLE_ROOT, "test", "packed-install-smoke.mjs");
-const PACKED_CONPTY_SMOKE = join(EXAMPLE_ROOT, "test", "packed-conpty-smoke.mjs");
 const ANSI_CSI = new RegExp(`${String.fromCodePoint(0x1b)}\\[[0-?]*[ -/]*[@-~]`, "gu");
 const ALT_SCREEN_SETUP = "\u001b[?1049h";
 const ALT_SCREEN_TEARDOWN = "\u001b[?1049l";
@@ -240,7 +237,7 @@ const dragPtySkipReason = physicalPtyGuardSkipReason ?? cleanupPtySkipReason;
 const FIRST_FRAME_VIEWPORT = Object.freeze({ columns: 120, rows: 40 });
 const RESIZED_VIEWPORT = Object.freeze({ columns: 20, rows: 30 });
 
-void test("keeps the PTY consumer on the supported facade boundary", () => {
+void test("declares the supported facade metadata and compiler paths", () => {
   const manifest = JSON.parse(readFileSync(PACKAGE_MANIFEST, "utf8"));
   const sytuiManifest = JSON.parse(readFileSync(SYTUI_MANIFEST, "utf8"));
   assert.deepEqual(sytuiManifest.publicImports, ["sytui", "sytui/ui"]);
@@ -258,51 +255,12 @@ void test("keeps the PTY consumer on the supported facade boundary", () => {
   );
   assert.equal(manifest.scripts["test:bun"], "npm run build && bun test test/pty-smoke.test.mjs");
 
-  const packedSmoke = readFileSync(PACKED_SMOKE, "utf8");
-  assert.match(packedSmoke, /installedProgram/u);
-  assert.match(packedSmoke, /nodePty\.spawn/u);
-  assert.match(packedSmoke, /runPackedPty/u);
-  assert.match(packedSmoke, /readRuntime/u);
-  assert.match(packedSmoke, /runtime\.command/u);
-  assert.match(packedSmoke, /requestedRuntime === "bun"/u);
-  assert.doesNotMatch(packedSmoke, /runWithEof\(process\.execPath/u);
-  assert.match(packedSmoke, /SYTUI_PACKED_RAW_RESTORED/u);
-  assert.match(packedSmoke, /requires a real POSIX PTY primitive/u);
-  assert.match(packedSmoke, /viewport 40x8/u);
-  assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_MISSING/u);
-  assert.match(packedSmoke, /SYTUI_NATIVE_ARTIFACT_INTEGRITY_FAILED/u);
-  assert.match(packedSmoke, /SYTUI_NATIVE_API_UNSUPPORTED/u);
-  assert.match(packedSmoke, /SYTUI_NATIVE_PLATFORM_UNSUPPORTED/u);
-  assert.match(packedSmoke, /createApp, createAppSource, runApp/u);
-  assert.doesNotMatch(packedSmoke, /createNativeSession/u);
-
-  const conptySmoke = readFileSync(PACKED_CONPTY_SMOKE, "utf8");
-  assert.match(conptySmoke, /nodePty\.spawn/u);
-  assert.match(conptySmoke, /useConpty: true/u);
-  assert.match(conptySmoke, /ComSpec/u);
-  assert.match(conptySmoke, /isSuccessfulConptyExit/u);
-  assert.match(conptySmoke, /viewport 80x24/u);
-  assert.match(conptySmoke, /viewport 40x8/u);
-  assert.match(conptySmoke, /GetConsoleMode/u);
-  assert.match(conptySmoke, /SYTUI_CONPTY_MODE:/u);
-  assert.match(conptySmoke, /SYTUI_CONPTY_CLEANUP:observed/u);
-
-  const source = readFileSync(PROGRAM_SOURCE, "utf8");
-  assert.match(source, /from "sytui"/u);
-  assert.match(source, /from "sytui[/]ui"/u);
-  assert.doesNotMatch(source, /@sytui[/]/u);
-  assert.match(source, /createApp\(appOptions\)/u);
-
   for (const configPath of [BUILD_CONFIG, LINT_CONFIG]) {
     const config = JSON.parse(readFileSync(configPath, "utf8"));
     assert.equal(config.compilerOptions.paths["sytui/ui"][0], "../../packages/sytui/dist/ui.d.ts");
     assert.equal(config.compilerOptions.paths.sytui[0], "../../packages/sytui/dist/index.d.ts");
     assert.doesNotMatch(JSON.stringify(config.compilerOptions.paths), /@sytui[/]/u);
   }
-
-  const compiled = readFileSync(DEMO, "utf8");
-  assert.match(compiled, /from "sytui[/]ui"/u);
-  assert.doesNotMatch(compiled, /from "@sytui[/]/u);
 });
 
 void test(

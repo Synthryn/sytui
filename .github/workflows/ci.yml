@@ -997,75 +997,39 @@ jobs:
           - cell: darwin-arm64
             runner: macos-14
             runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
           - cell: darwin-arm64
             runner: macos-14
             runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
           - cell: darwin-x64
             runner: macos-15-intel
             runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
           - cell: darwin-x64
             runner: macos-15-intel
             runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
           - cell: linux-arm64-gnu
             runner: ubuntu-24.04-arm
             runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
           - cell: linux-arm64-gnu
             runner: ubuntu-24.04-arm
             runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
           - cell: linux-x64-gnu
             runner: ubuntu-24.04
             runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
           - cell: linux-x64-gnu
             runner: ubuntu-24.04
             runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
           - cell: win32-arm64
             runner: windows-11-arm
             runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
           - cell: win32-arm64
             runner: windows-11-arm
             runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
           - cell: win32-x64
             runner: windows-2025
             runtime: node
-            showcase-smoke: smoke
-            console-smoke: smoke:node
-            pty-smoke: test:node
           - cell: win32-x64
             runner: windows-2025
             runtime: bun
-            showcase-smoke: smoke:bun
-            console-smoke: smoke:bun
-            pty-smoke: test:bun
     steps:
       - name: Check out source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
