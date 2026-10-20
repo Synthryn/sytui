@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { bindingCommandIds, descendants, projectUi, textOf } from "./helpers.ts";
+import { bindingCommandIds, descendants, getElementByRole, projectUi, textOf } from "./helpers.ts";
 import {
   AgentStreamController,
   ApprovalQueueController,
@@ -45,8 +45,22 @@ describe("agent workflow catalogue", () => {
       ],
     });
     const view = ApprovalQueue({ id: "approvals", controller });
-    expect(textOf(view)).toContain("run tests");
-    expect(textOf(view)).toContain("write file");
+    expect(getElementByRole(view, "listitem", "run tests")).toBeDefined();
+    expect(getElementByRole(view, "listitem", "write file")).toBeDefined();
+    expect(
+      projectUi(view)
+        .nodes.flatMap((node) => node.bindings)
+        .filter((binding) => binding.commandId.startsWith("approval."))
+        .map((binding) => binding.title)
+        .toSorted(),
+    ).toEqual([
+      "approve run tests",
+      "approve write file",
+      "defer run tests",
+      "defer write file",
+      "reject run tests",
+      "reject write file",
+    ]);
     expect(view.props.semantics).toMatchObject({ value: "2 pending approvals" });
   });
 

@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest";
 
-import { getElementByRole, projectUi, renderNative } from "./helpers.ts";
+import {
+  getElementByRole,
+  projectUi,
+  queryElements,
+  renderNative,
+  semanticRole,
+} from "./helpers.ts";
 import {
   DataGridColumnHeader,
   createDataGridColumnModel,
@@ -309,9 +315,8 @@ describe("DataGrid column state", () => {
     expect(narrow.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 } },
     });
-    expect(getElementByRole(narrow, "columnheader", "Name").props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 1 } },
-    });
+    expect(narrow.children).toHaveLength(1);
+    expect(queryElements(narrow, (element) => semanticRole(element) === "separator")).toEqual([]);
     const rendered = renderNative(narrow, {
       sessionGeneration: 1n,
       revision: 1n,

@@ -340,6 +340,7 @@ describe("@sytui/ui composer", () => {
     });
     expect(actions?.props.className).toBe("bg-surface fg-text border-border");
     expect(status?.props.className).toBe("bg-surface fg-text italic");
+    expect(tools.props.className).toBe("bg-surface fg-text bg-raised");
     expect(getElementByRole(tools, "listitem").props.className).toBe(
       "bg-surface fg-text underline",
     );
