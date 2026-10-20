@@ -212,6 +212,13 @@ try {
   assert.equal(renderer.screen.queryByRole("region", { name: "review thread" }), null);
   assert.notEqual(renderer.screen.queryByRole("list", { name: "src/parser.ts diff" }), null);
 
+  const renderedReview = renderer.screen.captureText();
+  assert.match(
+    renderedReview,
+    /Review note\n[^\S\n]*Keep parsing failures visible before accepting the value\./u,
+  );
+  assert.doesNotMatch(renderedReview, /Review note\\nKeep parsing failures/u);
+
   const draftInput = renderer.screen.getByRole("textbox", { name: "Reply draft" });
   assert.equal((await renderer.user.clickTarget(draftInput)).ok, true);
   assert.equal((await renderer.user.fill("  Ship it  ")).ok, true);

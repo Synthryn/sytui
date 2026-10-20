@@ -281,7 +281,7 @@ function ReviewScreen(state: ReviewState, columns: number): UIElement {
               />
               <Markdown
                 label="review summary"
-                source="## Review note\nKeep parsing failures visible before accepting the value."
+                source={"## Review note\nKeep parsing failures visible before accepting the value."}
               />
               {state.selectedFile === "src/review.ts" && (
                 <Button commandId="review.thread.open" label="open review thread">
