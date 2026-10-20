@@ -28,14 +28,15 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
   "test:release":
-    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/tailwind-compat.test.mjs scripts/tailwind-compatibility-contract.test.mjs scripts/tailwind-property-order.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-ci-environment.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/prepared-output.test.mjs scripts/packaged-closure.test.mjs scripts/clean.test.mjs scripts/local-package-bundle.test.mjs scripts/checkout-bootstrap.test.mjs scripts/check-rust.test.mjs",
+    "node --test scripts/plan-validator.test.mjs scripts/plan-validator-census.test.mjs scripts/release-check.test.mjs scripts/release-check-plan.test.mjs scripts/release-contract.test.mjs scripts/tailwind-compat.test.mjs scripts/tailwind-compatibility-contract.test.mjs scripts/tailwind-property-order.test.mjs scripts/release-native-aggregate.test.mjs scripts/release-ci-environment.test.mjs scripts/release-toolchain.test.mjs scripts/check-removal.test.mjs scripts/build-style-bundle.test.mjs scripts/prepared-output.test.mjs scripts/packaged-closure.test.mjs scripts/clean.test.mjs scripts/local-package-bundle.test.mjs scripts/checkout-bootstrap.test.mjs scripts/check-rust.test.mjs scripts/lint-tests.test.mjs",
   lint: "oxlint --type-aware --deny-warnings .",
+  "lint:tests": "node scripts/lint-tests.mjs",
   "format:check": "oxfmt --check .",
   pack: "npm run pack:check --workspaces --if-present",
   "check:rust": "node scripts/check-rust.mjs",
   "check:removal": "node scripts/check-removal.mjs",
   check:
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   "@sytui/controllers": Object.freeze({

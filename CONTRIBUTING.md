@@ -29,6 +29,15 @@ routes rather than duplicating the manifest:
   `npm run format:check`, `npm run check:dependencies`,
   `npm run check:removal`, and `npm run check:retained-host-removal`.
   `npm run format` writes files; use `format:check` to validate only.
+- `npm run lint:tests` is the advisory test-quality lint, also run by
+  `npm run check`. It reports constant or self-comparison assertions,
+  assertions over implementation source text, and per-item loop or `every`
+  assertions that pass on an empty collection. Findings never change the exit
+  status; unparsable targets and lint configuration failures do. Pass paths
+  (`npm run lint:tests -- packages/sytui-ui/test`) or `--all` to list every
+  finding. Allow a reviewed finding with
+  `// lint-tests-allow <rule>: <reason>`; rules, exemptions, and known
+  false-positive limits are documented in `scripts/lint-tests.mjs`.
 - `npm run test` runs root and workspace tests; `npm run pack` runs package
   checks. Use the workspace commands below for focused package validation.
 - `npm run docs:check` checks generated references and documentation links.
