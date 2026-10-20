@@ -806,7 +806,7 @@ fn resolved_paint_order_wins_over_leaf_z_index_in_surface_materialization() {
 }
 
 #[test]
-fn lowering_is_deterministic_for_same_admitted_inputs() {
+fn lowering_retains_independent_stacking_and_operation_contracts() {
     let list = PaintIR::from_nodes(vec![
         PaintNode::rect(rect(), PaintColor::rgb(1, 2, 3))
             .with_stacking(StackingMetadata::new(2, 8, false)),
@@ -816,5 +816,26 @@ fn lowering_is_deterministic_for_same_admitted_inputs() {
             .with_stacking(StackingMetadata::new(2, 1, false)),
     ])
     .expect("paint list");
-    assert_eq!(lower_paint(&list), lower_paint(&list));
+    let lowered = lower_paint(&list).expect("paint lowers");
+
+    assert_eq!(
+        lowered.ordered_nodes().map(CellLoweredNode::source_order).collect::<Vec<_>>(),
+        vec![1, 2, 0]
+    );
+    assert_eq!(
+        lowered.nodes().iter().map(CellLoweredNode::operation).collect::<Vec<_>>(),
+        vec![
+            &CellLoweredOperation::Solid {
+                color: PaintColor::rgb(1, 2, 3),
+                opacity: CellOpacityFallback::Opaque,
+                radius: None,
+            },
+            &CellLoweredOperation::Omitted { reason: CellOmissionReason::Image },
+            &CellLoweredOperation::Solid {
+                color: PaintColor::rgb(4, 5, 6),
+                opacity: CellOpacityFallback::Opaque,
+                radius: None,
+            },
+        ]
+    );
 }

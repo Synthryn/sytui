@@ -111,8 +111,10 @@ fn crop_debug_and_equality_ignore_neighboring_and_trailing_bytes() {
     let left = left.crop_at(1, 0, 1, 1).expect("crop");
     let right = right.crop_at(1, 0, 1, 1).expect("crop");
     assert_eq!(left, right);
-    assert_eq!(format!("{left:?}"), format!("{right:?}"));
-    assert!(!format!("{left:?}").contains('9'));
+    assert_eq!(
+        format!("{left:?}"),
+        "RgbaSurfaceView { width: 1, height: 1, stride: 16, rows: [[1, 2, 3, 4]] }"
+    );
 }
 
 #[test]

@@ -299,7 +299,12 @@ fn asyncio_wake_from_another_thread_uses_the_owner_loop() {
         let worker_bytes = PyBytes::new(py, &bytes).unbind();
         let worker = thread::spawn(move || {
             Python::attach(|py| {
-                ready.bind(py).call_method0("wait").expect("worker wait");
+                let ready_in_time = ready
+                    .bind(py)
+                    .call_method1("wait", (2.0,))
+                    .and_then(|result| result.extract::<bool>())
+                    .expect("worker ready wait");
+                assert!(ready_in_time, "owner loop did not release the producer within 2 seconds");
                 let worker_registry = CallbackRegistry::from_state(worker_state);
                 worker_registry
                     .enqueue_object(worker_bytes.bind(py).as_any())
@@ -310,11 +315,11 @@ fn asyncio_wake_from_another_thread_uses_the_owner_loop() {
         *worker_slot.lock().expect("worker slot") = Some(worker);
         locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
         py.run(
-                c"import asyncio\nasync def main():\n    registry.enable_asyncio()\n    ready.set()\n    while not done.is_set():\n        await asyncio.sleep(0)\n    await asyncio.sleep(0)\nasyncio.run(main())",
-                Some(&locals),
-                None,
-            )
-            .expect("cross-thread dispatch");
+            c"import asyncio\nasync def wait_for_producer():\n    while not done.is_set():\n        await asyncio.sleep(0)\nasync def main():\n    registry.enable_asyncio()\n    ready.set()\n    try:\n        await asyncio.wait_for(wait_for_producer(), timeout=2.0)\n    except asyncio.TimeoutError as error:\n        raise AssertionError('callback producer did not finish within 2 seconds') from error\n    await asyncio.sleep(0)\nasyncio.run(main())",
+            Some(&locals),
+            None,
+        )
+        .expect("cross-thread dispatch");
         let calls = py
             .eval(c"calls", Some(&locals), None)
             .expect("calls value")
@@ -352,7 +357,12 @@ fn asyncio_close_from_a_producer_thread_marshals_wake_cancellation() {
         let worker_registry = registry_object.clone_ref(py);
         let worker = thread::spawn(move || {
             Python::attach(|py| {
-                ready.bind(py).call_method0("wait").expect("worker wait");
+                let ready_in_time = ready
+                    .bind(py)
+                    .call_method1("wait", (2.0,))
+                    .and_then(|result| result.extract::<bool>())
+                    .expect("worker ready wait");
+                assert!(ready_in_time, "owner loop did not release the producer within 2 seconds");
                 worker_registry.bind(py).call_method0("close").expect("worker close");
                 done.bind(py).call_method0("set").expect("worker done");
             });
@@ -360,17 +370,20 @@ fn asyncio_close_from_a_producer_thread_marshals_wake_cancellation() {
         *worker_slot.lock().expect("worker slot") = Some(worker);
         locals.set_item("events", PyBytes::new(py, &bytes)).expect("events");
         py.run(
-                c"import asyncio\nasync def main():\n    registry.enable_asyncio()\n    registry.enqueue(events)\n    ready.set()\n    while not done.is_set():\n        await asyncio.sleep(0)\n    await asyncio.sleep(0)\nasyncio.run(main())",
-                Some(&locals),
-                None,
-            )
-            .expect("producer close");
+            c"import asyncio\nasync def wait_for_producer():\n    while not done.is_set():\n        await asyncio.sleep(0)\nasync def main():\n    registry.enable_asyncio()\n    registry.enqueue(events)\n    ready.set()\n    try:\n        await asyncio.wait_for(wait_for_producer(), timeout=2.0)\n    except asyncio.TimeoutError as error:\n        raise AssertionError('callback close producer did not finish within 2 seconds') from error\n    await asyncio.sleep(0)\nasyncio.run(main())",
+            Some(&locals),
+            None,
+        )
+        .expect("producer close");
         let calls = py
             .eval(c"calls", Some(&locals), None)
             .expect("calls value")
             .extract::<Vec<bool>>()
             .expect("calls");
-        assert!(calls.into_iter().all(|called_after_close| !called_after_close));
+        assert!(
+            matches!(calls.as_slice(), [] | [false]),
+            "callback ran after producer-side close: {calls:?}"
+        );
         assert!(registry.closed().expect("closed"));
     });
     worker_slot.lock().expect("worker slot").take().expect("worker").join().expect("worker join");
