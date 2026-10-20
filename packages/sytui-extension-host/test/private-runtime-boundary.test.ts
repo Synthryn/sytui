@@ -1,5 +1,6 @@
 import { spawn, spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { describe, expect, it } from "vitest";
@@ -1163,7 +1164,7 @@ describe("private runtime cleanup boundary", () => {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
-          TMPDIR: runtimeRoot,
+          TMPDIR: tmpdir(),
         });
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
