@@ -1,4 +1,5 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -129,4 +130,16 @@ void test("can omit the package contract already covered by the check job", () =
   } finally {
     rmSync(root, { recursive: true, force: true });
   }
+});
+
+void test("rejects unknown CLI arguments with usage text", () => {
+  const result = spawnSync(
+    process.execPath,
+    [join(import.meta.dirname, "check-docs.mjs"), "--bogus"],
+    {
+      encoding: "utf8",
+    },
+  );
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /usage: check-docs\.mjs \[--skip-package-contract\]/u);
 });

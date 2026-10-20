@@ -11,6 +11,7 @@ import {
   importingTests,
   runBounded,
   selectTests,
+  setupFileOwners,
   sourceFiles,
 } from "./affected-tests.mjs";
 
@@ -43,18 +44,44 @@ function preparedOutputCommand(root, kind) {
 }
 
 function selectChangedHelpers(root, paths) {
-  const directories = [...new Set(paths.filter(testHelperPath).map(owner))];
-  const result = importingTests(root, paths, sourceFiles(root, directories));
-  if (!result.files.length)
-    return {
-      ...result,
-      broaderQualificationRequired: true,
-      reasons: [
-        ...result.reasons,
-        "No tests import the changed helper; behavior qualification is unavailable.",
-      ],
-    };
-  return result;
+  const files = sourceFiles(root, ["packages", "examples", "test"]);
+  const configs = files.filter((path) => path.endsWith("/vitest.config.ts"));
+  const result = importingTests(root, paths, files);
+  const setupOwners = setupFileOwners(root, result.reachableFiles, configs);
+  const selected = new Set(result.files);
+  const affectedOwners = new Set([
+    ...paths.map(owner),
+    ...result.reachableFiles.map(owner),
+    ...setupOwners,
+  ]);
+  for (const setupOwner of setupOwners)
+    for (const file of files) if (owner(file) === setupOwner && testPath(file)) selected.add(file);
+  const unrepresented = files.filter(
+    (path) =>
+      (path.startsWith("test/") || affectedOwners.has(owner(path))) &&
+      /\.(?:test|spec)\.(?:mjs|cjs|js)$/u.test(path),
+  );
+  const reasons = [...result.reasons];
+  if (setupOwners.length)
+    reasons.push(
+      `Vitest setupFiles changes require package-wide coordinator qualification: ${setupOwners.join(", ")}`,
+    );
+  if (unrepresented.length)
+    reasons.push(
+      `Affected Node/JavaScript tests outside proven Vitest selection require coordinator qualification: ${unrepresented.join(", ")}`,
+    );
+  if (!selected.size)
+    reasons.push("No tests import the changed helper; behavior qualification is unavailable.");
+  return {
+    ...result,
+    files: [...selected].toSorted(compareStrings),
+    broaderQualificationRequired:
+      result.broaderQualificationRequired ||
+      setupOwners.length > 0 ||
+      unrepresented.length > 0 ||
+      selected.size === 0,
+    reasons,
+  };
 }
 
 function groupSelectedTests(paths) {

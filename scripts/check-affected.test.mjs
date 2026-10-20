@@ -53,6 +53,171 @@ void test("configuration and unknown paths keep the broad fallback", () => {
   }
 });
 
+void test("cross-package helper importers are selected", () => {
+  const root = fixture();
+  try {
+    const directory = join(root, "packages/consumer/test");
+    mkdirSync(directory, { recursive: true });
+    writeFileSync(join(root, "packages/consumer/package.json"), '{"name":"@example/consumer"}\n');
+    writeFileSync(join(root, "packages/consumer/vitest.config.ts"), "export default {};\n");
+    writeFileSync(
+      join(directory, "cross-package.test.ts"),
+      'import { value } from "../../example/test/helpers.ts"; void value;\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, false);
+    assert.ok(plan.selectedTests.includes("packages/consumer/test/cross-package.test.ts"));
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("unresolvable relative helper imports require broad qualification", () => {
+  const root = fixture();
+  try {
+    writeFileSync(
+      join(root, "packages/example/test/direct.test.ts"),
+      'import { value } from "./helpers.js"; import "./missing.js"; void value;\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.match(plan.reasons.join("\n"), /unresolved relative import/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Node test helper importers remain unrepresented and broad", () => {
+  const root = fixture();
+  try {
+    writeFileSync(
+      join(root, "packages/example/test/helper-node.test.mjs"),
+      'import "./helpers.ts";\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.match(plan.reasons.join("\n"), /helper-node\.test\.mjs/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("Vitest setup helpers require broad package-wide qualification", () => {
+  const root = fixture();
+  try {
+    writeFileSync(
+      join(root, "packages/example/vitest.config.ts"),
+      'export default { test: { setupFiles: ["./test/helpers.ts"] } };\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.deepEqual(plan.selectedTests, [
+      "packages/example/test/direct.test.ts",
+      "packages/example/test/transitive.test.ts",
+      "packages/example/test/unrelated.test.ts",
+    ]);
+    assert.match(plan.reasons.join("\n"), /setupFiles/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("helpers imported by Vitest setup files require package-wide qualification", () => {
+  const root = fixture();
+  try {
+    writeFileSync(
+      join(root, "packages/example/test/setup.ts"),
+      'import { value } from "./helpers.ts"; void value;\n',
+    );
+    writeFileSync(
+      join(root, "packages/example/vitest.config.ts"),
+      'export default { test: { setupFiles: ["./test/setup.ts"] } };\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.deepEqual(plan.selectedTests, [
+      "packages/example/test/direct.test.ts",
+      "packages/example/test/transitive.test.ts",
+      "packages/example/test/unrelated.test.ts",
+    ]);
+    assert.match(plan.reasons.join("\n"), /setupFiles/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("computed imports in helper importers require broad qualification", () => {
+  const root = fixture();
+  try {
+    writeFileSync(
+      join(root, "packages/example/test/direct.test.ts"),
+      'import { value } from "./helpers.ts"; const name = "other"; void import(`./${name}.ts`); void value;\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.match(plan.reasons.join("\n"), /computed local import/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("helpers without importers require broad qualification", () => {
+  const root = fixture();
+  try {
+    writeFileSync(join(root, "packages/example/test/orphan.ts"), "export const orphan = 1;\n");
+    const plan = affectedPlan(root, ["packages/example/test/orphan.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.match(plan.reasons.join("\n"), /No tests import the changed helper/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("a Vitest receipt missing a selected file remains a failure", () => {
+  const root = fixture();
+  try {
+    const selectedFiles = [
+      join(root, "packages/example/test/direct.test.ts"),
+      join(root, "packages/example/test/transitive.test.ts"),
+    ];
+    const receipt = {
+      success: true,
+      numTotalTests: 1,
+      numPendingTests: 0,
+      numTodoTests: 0,
+      numFailedTests: 0,
+      testResults: [
+        {
+          name: selectedFiles[0],
+          assertionResults: [{ status: "passed" }],
+        },
+      ],
+    };
+    const plan = {
+      root,
+      preparationDurationMs: 0,
+      paths: ["packages/example/test/helpers.ts"],
+      broaderQualificationRequired: false,
+      commands: [
+        {
+          command: process.execPath,
+          args: [
+            "--input-type=module",
+            "--eval",
+            `console.log(${JSON.stringify(JSON.stringify(receipt))})`,
+          ],
+          cwd: root,
+          kind: "vitest-test",
+          selectedFiles,
+        },
+      ],
+    };
+    assert.throws(() => executePlan(plan), /unexpected executed file/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
 void test("an empty selected Node test receipt remains a failure", () => {
   const root = fixture();
   try {

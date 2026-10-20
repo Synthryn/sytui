@@ -11,7 +11,7 @@ import {
   closeSync,
   statSync,
 } from "node:fs";
-import { dirname, isAbsolute, relative, resolve, join } from "node:path";
+import { dirname, extname, isAbsolute, relative, resolve, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -86,11 +86,60 @@ export function documentationPath(path) {
 
 function localModuleCandidates(importer, specifier) {
   const base = resolve(dirname(importer), specifier);
+  const extensions = [".ts", ".tsx", ".js", ".mjs", ".cjs"];
+  const emittedExtension = [".js", ".mjs", ".cjs"].includes(extname(base));
+  const extensionless = emittedExtension ? base.slice(0, -extname(base).length) : base;
   return [
     base,
-    ...[".ts", ".tsx", ".js", ".mjs", ".cjs"].map((extension) => base + extension),
-    ...[".ts", ".tsx", ".js", ".mjs", ".cjs"].map((extension) => join(base, "index" + extension)),
+    ...extensions.map((extension) => extensionless + extension),
+    ...extensions.map((extension) => join(base, "index" + extension)),
   ];
+}
+
+export function setupFileOwners(root, changed, configs) {
+  root = realpathSync(root);
+  const changedFiles = new Set(changed.map((path) => safePath(root, path)));
+  const owners = new Set();
+  for (const config of configs) {
+    const safeConfig = safePath(root, config);
+    const result = parseSync(safeConfig, readFileSync(resolve(root, safeConfig), "utf8"));
+    if (result.errors.length > 0) throw new Error(`setup file parsing failed: ${safeConfig}`);
+    const setupRequests = [];
+    const collectLiterals = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (node.type === "Literal" && typeof node.value === "string") setupRequests.push(node.value);
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) for (const child of value) collectLiterals(child);
+        else if (value && typeof value === "object") collectLiterals(value);
+      }
+    };
+    const visit = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (
+        node.type === "Property" &&
+        ((node.key?.type === "Identifier" && node.key.name === "setupFiles") ||
+          (node.key?.type === "Literal" && node.key.value === "setupFiles"))
+      )
+        collectLiterals(node.value);
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) for (const child of value) visit(child);
+        else if (value && typeof value === "object") visit(value);
+      }
+    };
+    visit(result.program);
+    if (
+      setupRequests.some(
+        (specifier) =>
+          specifier.startsWith(".") &&
+          localModuleCandidates(resolve(root, safeConfig), specifier)
+            .filter((path) => existsSync(path))
+            .map((path) => safePath(root, path))
+            .some((path) => changedFiles.has(path)),
+      )
+    )
+      owners.add(dirname(safeConfig));
+  }
+  return [...owners].toSorted(compareStrings);
 }
 
 export function importingTests(root, changed, scanFiles) {
@@ -100,7 +149,7 @@ export function importingTests(root, changed, scanFiles) {
   );
   const fileSet = new Set(files);
   const importers = new Map(files.map((path) => [path, new Set()]));
-  const reasons = [];
+  const issues = new Map(files.map((path) => [path, []]));
   for (const importer of files) {
     const source = readFileSync(resolve(root, importer), "utf8");
     const result = parseSync(importer, source);
@@ -112,7 +161,9 @@ export function importingTests(root, changed, scanFiles) {
         if (typeof specifier === "string") return [specifier];
       } catch {
         if (/^["'`](?:\.{1,2}\/|\/)/u.test(requestSource))
-          reasons.push(`computed local import prevents complete helper selection: ${importer}`);
+          issues
+            .get(importer)
+            .push(`computed local import prevents complete helper selection: ${importer}`);
         return [];
       }
       return [];
@@ -131,6 +182,7 @@ export function importingTests(root, changed, scanFiles) {
         .map((path) => safePath(root, path))
         .find((path) => fileSet.has(path));
       if (target) importers.get(target).add(importer);
+      else issues.get(importer).push(`unresolved relative import in helper graph: ${importer}`);
     }
   }
   const affected = new Set(changed.map((path) => safePath(root, path)));
@@ -142,10 +194,12 @@ export function importingTests(root, changed, scanFiles) {
       queue.push(importer);
     }
   }
+  const reasons = [...affected].flatMap((path) => issues.get(path) ?? []).toSorted(compareStrings);
   return {
     files: [...affected]
       .filter((path) => /(?:^|\/)test\/.*\.test\.tsx?$/u.test(path))
       .toSorted(compareStrings),
+    reachableFiles: [...affected].toSorted(compareStrings),
     broaderQualificationRequired: reasons.length > 0,
     reasons: [...new Set(reasons)].toSorted(compareStrings),
   };
