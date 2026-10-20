@@ -146,16 +146,31 @@ void test("helpers imported by Vitest setup files require package-wide qualifica
   }
 });
 
-void test("computed imports in helper importers require broad qualification", () => {
+void test("computed imports in scanned package files require broad qualification", () => {
   const root = fixture();
   try {
     writeFileSync(
-      join(root, "packages/example/test/direct.test.ts"),
-      'import { value } from "./helpers.ts"; const name = "other"; void import(`./${name}.ts`); void value;\n',
+      join(root, "packages/example/test/dynamic.test.ts"),
+      'const name = "helpers"; void import(`./${name}.ts`);\n',
     );
     const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
     assert.equal(plan.broaderQualificationRequired, true);
-    assert.match(plan.reasons.join("\n"), /computed local import/u);
+    assert.match(plan.reasons.join("\n"), /computed import/u);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});
+
+void test("variable dynamic imports require broad qualification", () => {
+  const root = fixture();
+  try {
+    writeFileSync(
+      join(root, "packages/example/test/dynamic.test.ts"),
+      'const p = "./helpers.ts"; void import(p);\n',
+    );
+    const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
+    assert.equal(plan.broaderQualificationRequired, true);
+    assert.match(plan.reasons.join("\n"), /computed import/u);
   } finally {
     rmSync(root, { recursive: true, force: true });
   }

@@ -150,24 +150,25 @@ export function importingTests(root, changed, scanFiles) {
   const fileSet = new Set(files);
   const importers = new Map(files.map((path) => [path, new Set()]));
   const issues = new Map(files.map((path) => [path, []]));
+  const computedImportIssues = [];
   for (const importer of files) {
     const source = readFileSync(resolve(root, importer), "utf8");
     const result = parseSync(importer, source);
     if (result.errors.length > 0) throw new Error(`static import parsing failed: ${importer}`);
-    const dynamicRequests = result.module.dynamicImports.flatMap((entry) => {
-      const requestSource = source.slice(entry.moduleRequest.start, entry.moduleRequest.end);
-      try {
-        const specifier = JSON.parse(requestSource);
-        if (typeof specifier === "string") return [specifier];
-      } catch {
-        if (/^["'`](?:\.{1,2}\/|\/)/u.test(requestSource))
-          issues
-            .get(importer)
-            .push(`computed local import prevents complete helper selection: ${importer}`);
-        return [];
+    const dynamicRequests = [];
+    const visit = (node) => {
+      if (!node || typeof node !== "object") return;
+      if (node.type === "ImportExpression") {
+        if (node.source?.type === "Literal" && typeof node.source.value === "string")
+          dynamicRequests.push(node.source.value);
+        else computedImportIssues.push(`computed import: ${importer}`);
       }
-      return [];
-    });
+      for (const value of Object.values(node)) {
+        if (Array.isArray(value)) for (const child of value) visit(child);
+        else if (value && typeof value === "object") visit(value);
+      }
+    };
+    visit(result.program);
     const requests = [
       ...result.module.staticImports.map((entry) => entry.moduleRequest.value),
       ...result.module.staticExports.flatMap((entry) =>
@@ -194,7 +195,10 @@ export function importingTests(root, changed, scanFiles) {
       queue.push(importer);
     }
   }
-  const reasons = [...affected].flatMap((path) => issues.get(path) ?? []).toSorted(compareStrings);
+  const reasons = [
+    ...computedImportIssues,
+    ...[...affected].flatMap((path) => issues.get(path) ?? []),
+  ].toSorted(compareStrings);
   return {
     files: [...affected]
       .filter((path) => /(?:^|\/)test\/.*\.test\.tsx?$/u.test(path))
