@@ -50,6 +50,7 @@ test("catalogue entrypoint registers every deferred example before use", async (
   const catalogue = await import("@sytui/ui/catalogue");
   assert.ok(catalogue.CATALOGUE.length >= 79);
   for (const entry of catalogue.CATALOGUE) {
+    assert.ok(entry.examples.length > 0, `missing examples: ${entry.name}`);
     for (const example of entry.examples) {
       assert.equal(typeof example.render().kind, "string", `example did not render: ${entry.name}`);
     }

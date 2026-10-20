@@ -355,7 +355,10 @@ describe("@sytui/ui composite focus contracts", () => {
       BigInt(activeList.id),
       BigInt(activeTable.id),
     ]);
-    expect(roots.every((node) => node.bindings.length === 0)).toBe(true);
+    expect(roots.map((node) => node.semantics?.role)).toEqual(
+      expect.arrayContaining(["list", "grid"]),
+    );
+    expect(roots.map((node) => node.bindings)).toEqual([[], []]);
     expect(activeList.bindings).toEqual(
       expect.arrayContaining([expect.objectContaining({ commandId: "surface.refresh" })]),
     );

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { descendants, textOf } from "./helpers.ts";
+import { bindingCommandIds, descendants, projectUi, textOf } from "./helpers.ts";
 import {
   AgentStreamController,
   ApprovalQueueController,
@@ -45,9 +45,9 @@ describe("agent workflow catalogue", () => {
       ],
     });
     const view = ApprovalQueue({ id: "approvals", controller });
-    expect(view.children).toHaveLength(2);
+    expect(textOf(view)).toContain("run tests");
+    expect(textOf(view)).toContain("write file");
     expect(view.props.semantics).toMatchObject({ value: "2 pending approvals" });
-    expect(view.children[0]?.children).toHaveLength(4);
   });
 
   it("keeps Tab available for focus traversal instead of deferring an approval", () => {
@@ -55,11 +55,17 @@ describe("agent workflow catalogue", () => {
       id: "approvals",
       requests: [{ id: "shell-1", title: "run tests", risk: "medium" }],
     });
-    const serialized = JSON.stringify(view);
-    expect(serialized).toContain('"d"');
-    expect(serialized).not.toContain('"Tab"');
-    expect(serialized).toContain('"r"');
-    expect(serialized).not.toContain('"Escape"');
+    const bindings = projectUi(view).nodes.flatMap((node) => node.bindings);
+    expect(bindings.map((binding) => binding.commandId)).toEqual(
+      expect.arrayContaining(["approval.defer", "approval.reject"]),
+    );
+    const keys = bindings.flatMap((binding) =>
+      binding.keyboardRoutes.flatMap((route) => route.keys),
+    );
+    expect(keys).toContain("d");
+    expect(keys).toContain("r");
+    expect(keys).not.toContain("Tab");
+    expect(keys).not.toContain("Escape");
   });
 
   it("makes hidden pending approvals explicit", () => {
@@ -124,13 +130,27 @@ describe("agent workflow catalogue", () => {
     });
 
     const buttons = descendants(narrow).filter((candidate) => semanticRole(candidate) === "button");
-    expect(buttons).toHaveLength(4);
-    for (const button of buttons) {
-      const bindings = JSON.stringify(button.props.bindings);
-      expect(bindings).toContain('"keyboardRoutes"');
-      expect(bindings).toContain('"pointerRoutes"');
-      expect(bindings).toContain('"gesture":"activate"');
-      expect(bindings).toContain('"button":"primary"');
+    expect(buttons.flatMap(bindingCommandIds).toSorted()).toEqual([
+      "tool-part.cancel",
+      "tool-part.expand",
+      "tool-part.expand",
+      "tool-part.retry",
+    ]);
+    const actionBindings = projectUi(narrow)
+      .nodes.flatMap((node) => node.bindings)
+      .filter((binding) => binding.commandId.startsWith("tool-part."));
+    expect(actionBindings.map((binding) => binding.commandId).toSorted()).toEqual(
+      buttons.flatMap(bindingCommandIds).toSorted(),
+    );
+    const keysFor = (commandId: string) =>
+      actionBindings
+        .filter((binding) => binding.commandId === commandId)
+        .map((binding) => binding.keyboardRoutes.flatMap((route) => route.keys));
+    expect(keysFor("tool-part.cancel")).toEqual([["Escape"]]);
+    expect(keysFor("tool-part.retry")).toEqual([["r"]]);
+    expect(keysFor("tool-part.expand")).toEqual([["Enter"], ["Enter"]]);
+    for (const binding of actionBindings) {
+      expect(binding.pointerRoutes).toEqual([{ gesture: "activate", button: "primary" }]);
     }
   });
 

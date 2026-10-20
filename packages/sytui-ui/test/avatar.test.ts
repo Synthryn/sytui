@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 
 import { Avatar, MAX_AVATAR_SIZE } from "../src/avatar.ts";
 import { createMediaCapabilityHandoff } from "../src/media.ts";
-import { childAt, projectUi } from "./helpers.ts";
+import { getElementById, getElementByText, projectUi } from "./helpers.ts";
 
 const SOURCE = Object.freeze({ mimeType: "image/png" as const, data: "iVBORw0KGgo=" });
 
@@ -24,8 +24,8 @@ describe("avatar surfaces", () => {
       },
     });
     expect(avatar.props.className).toContain("row");
-    expect(childAt(avatar, 0)).toMatchObject({ kind: "text", props: { text: "JD" } });
-    expect(childAt(avatar, 1)).toMatchObject({ kind: "text", props: { text: "+" } });
+    expect(getElementByText(avatar, "JD")).toMatchObject({ kind: "text", props: { text: "JD" } });
+    expect(getElementByText(avatar, "+")).toMatchObject({ kind: "text", props: { text: "+" } });
     expect(avatar.props.semantics).toMatchObject({
       role: "region",
       name: "Jane Doe",
@@ -60,15 +60,15 @@ describe("avatar surfaces", () => {
     });
 
     expect(avatar.props.className).toContain("row");
-    expect(childAt(avatar, 0)).toMatchObject({
+    expect(getElementById(avatar, "avatar/image")).toMatchObject({
       kind: "custom-surface",
       props: { className: "border-border", id: "avatar/image" },
     });
-    expect(childAt(avatar, 1)).toMatchObject({
+    expect(getElementByText(avatar, "×")).toMatchObject({
       kind: "text",
       props: { className: "bold", text: "×" },
     });
-    expect(childAt(avatar, 2)).toMatchObject({
+    expect(getElementByText(avatar, "3")).toMatchObject({
       kind: "text",
       props: { className: "fg-danger", text: "3" },
     });
@@ -93,7 +93,7 @@ describe("avatar surfaces", () => {
         height: { kind: "cells", value: 1 },
       },
     });
-    expect(childAt(avatar, 0)).toMatchObject({ kind: "text", props: { text: "A" } });
+    expect(getElementByText(avatar, "A")).toMatchObject({ kind: "text", props: { text: "A" } });
   });
 
   it("replaces failed images with the caller icon without a layout shift", () => {
@@ -104,7 +104,7 @@ describe("avatar surfaces", () => {
       size: 2,
     });
 
-    expect(childAt(avatar, 0)).toMatchObject({ kind: "text", props: { text: "?" } });
+    expect(getElementByText(avatar, "?")).toMatchObject({ kind: "text", props: { text: "?" } });
     expect(avatar.props.style).toMatchObject({
       layout: {
         width: { kind: "cells", value: 2 },
@@ -139,7 +139,10 @@ describe("avatar surfaces", () => {
     });
 
     expect(avatar.props.semantics).toMatchObject({ name: "J[31mane" });
-    expect(childAt(avatar, 0)).toMatchObject({ kind: "text", props: { text: "J[" } });
+    expect(getElementByText(avatar, "J[")).toMatchObject({
+      kind: "text",
+      props: { text: "J[" },
+    });
   });
 });
 

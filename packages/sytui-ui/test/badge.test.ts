@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Badge } from "../src/index.ts";
-import { projectUi, textOf } from "./helpers.ts";
+import { getElementByText, projectUi, textOf } from "./helpers.ts";
 
 describe("Badge", () => {
   it("keeps status labels and bounded counts readable", () => {
@@ -122,9 +122,9 @@ describe("Badge", () => {
     expect(badge.props.className).toContain("bg-surface");
     expect(badge.props.className).not.toContain("fg-danger");
     expect(badge.props).toMatchObject({ style: { paint: { background: "canvas" } } });
-    expect(badge.children[0]?.props.className).toBe("fg-accent");
-    expect(badge.children[1]?.props.className).toBe("bold");
-    expect(badge.children[2]?.props.className).toBe("underline");
+    expect(getElementByText(badge, "[x] ").props.className).toBe("fg-accent");
+    expect(getElementByText(badge, "attention").props.className).toBe("bold");
+    expect(getElementByText(badge, " (2)").props.className).toBe("underline");
   });
 
   it("reserves a one-cell row for tiny and forced-cell layouts", () => {

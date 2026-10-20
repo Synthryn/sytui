@@ -115,7 +115,7 @@ describe("@sytui/ui Keymap", () => {
     expect(
       rows.find((node) => node.semantics?.name === "Shadow help")?.semantics?.description,
     ).toContain("claimed by app.help");
-    expect(rows.every((node) => node.bindings.length === 0)).toBe(true);
+    expect(rows.map((node) => node.bindings)).toEqual([[], [], []]);
   });
 
   it("keeps the help region and its grouped rows in a dedicated list hierarchy", () => {
@@ -124,7 +124,7 @@ describe("@sytui/ui Keymap", () => {
 
     expect(keymap.props.semantics).toMatchObject({ role: "region", name: "keymap help" });
     expect(list?.props.semantics).toMatchObject({ role: "list", name: "keymap help shortcuts" });
-    expect(list?.children.every((child) => semanticRole(child) === "region")).toBe(true);
+    expect(list?.children.map(semanticRole)).toEqual(["region", "region"]);
     expect(
       projectUi(keymap).nodes.filter((node) => node.semantics?.role === "listitem"),
     ).toHaveLength(3);
@@ -217,7 +217,7 @@ describe("@sytui/ui Keymap", () => {
 
     expect(row?.semantics?.description?.length).toBeLessThanOrEqual(MAX_KEYMAP_TEXT_LENGTH);
     expect(filterKeymapItems([hostile], "conflict")).toHaveLength(1);
-    expect(keymap.children.every((child) => semanticRole(child) !== "listitem")).toBe(true);
+    expect(keymap.children.find((child) => semanticRole(child) === "listitem")).toBeUndefined();
   });
 
   it("exposes semantic empty and truncation statuses", () => {

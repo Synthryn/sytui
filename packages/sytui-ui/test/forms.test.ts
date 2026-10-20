@@ -320,6 +320,7 @@ describe("@sytui/ui forms", () => {
     expect(rendered.cellFrame.columns).toBe(columns);
     expect(rendered.cellFrame.rows).toBe(16);
     expect(rendered.cellFrame.cells).toHaveLength(columns * 16);
+    expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
     for (const placement of rendered.result.layout.placements) {
       const rect = clippedRect(placement);
       expect(rect.x).toBeGreaterThanOrEqual(0);

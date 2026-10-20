@@ -269,6 +269,7 @@ describe("@sytui/ui radio group", () => {
 
     expect(rendered.cellFrame.columns).toBe(columns);
     expect(rendered.cellFrame.cells).toHaveLength(columns * 8);
+    expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
     for (const placement of rendered.result.layout.placements) {
       const rect = clippedPlacementRect(placement);
       expect(rect.x).toBeGreaterThanOrEqual(0);

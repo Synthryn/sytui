@@ -170,6 +170,7 @@ describe("@sytui/ui responsive table", () => {
       40,
     );
     expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
+    expect(rendered.scene.nodes.some((node) => node.semantics?.name === "row row")).toBe(true);
     expect(rendered.scene.nodes.every((node) => node.id.length <= 128)).toBe(true);
   });
 

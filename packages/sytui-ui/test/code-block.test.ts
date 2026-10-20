@@ -141,6 +141,7 @@ describe("SyTUI CodeBlock surface", () => {
       expect(rendered.cellFrame).toMatchObject({ columns, rows: 8 });
       expect(rendered.cellFrame.cells).toHaveLength(columns * 8);
       expect(textOf(surface)).toContain(CODE_TRUNCATION_MARKER);
+      expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
       for (const placement of rendered.result.layout.placements) {
         expectBoundedPlacement(placement, columns);
       }
@@ -189,6 +190,7 @@ describe("SyTUI CodeBlock surface", () => {
     });
     const line = surface.children[0];
 
+    expect(line?.children.length).toBeGreaterThan(1);
     expect(line?.children.every(hasBoundedText)).toBe(true);
     expect(textOf(surface)).toContain(source);
     expect(textOf(surface)).toContain(CODE_TRUNCATION_MARKER);
@@ -231,6 +233,7 @@ describe("SyTUI CodeBlock surface", () => {
 
   it("can preserve the no-colour text path", () => {
     const surface = CodeBlock({ code: "const value = 1", noColor: true });
+    expect(surface.children[0]?.children.length).toBeGreaterThan(0);
     expect(
       surface.children[0]?.children.every((child) => child.props.className === undefined),
     ).toBe(true);

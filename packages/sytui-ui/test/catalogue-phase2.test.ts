@@ -157,6 +157,7 @@ describe("SyTUI phase-two catalogue primitives", () => {
     expect(rendered.cellFrame.columns).toBe(columns);
     expect(rendered.cellFrame.rows).toBe(ROWS);
     expect(rendered.cellFrame.cells).toHaveLength(columns * ROWS);
+    expect(rendered.result.layout.placements.length).toBeGreaterThan(0);
     for (const placement of rendered.result.layout.placements) {
       const rect = clippedRect(placement.clippedRect);
       expect(rect.x).toBeGreaterThanOrEqual(0);

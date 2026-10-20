@@ -783,8 +783,8 @@ describe("@sytui/ui responsive shell", () => {
       const nodeIds = new Set(rendered.scene.nodes.map((node) => node.id));
       const relationships = required(application.semantics?.relationships, "missing relationships");
 
-      expect(rendered.scene.nodes.every((node) => node.id.length <= 128)).toBe(true);
-      expect(relationships.every((relationship) => nodeIds.has(relationship))).toBe(true);
+      expect(rendered.scene.nodes.find((node) => node.id.length > 128)).toBeUndefined();
+      expect(relationships.find((relationship) => !nodeIds.has(relationship))).toBeUndefined();
       expect(relationships.length).toBe(expectedShellRelationshipCount(columns));
     },
   );

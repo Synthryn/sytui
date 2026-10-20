@@ -6,6 +6,7 @@ import { createComponentTestRenderer } from "@sytui/testing";
 import { Button, Text } from "../src/index.ts";
 import {
   dispatchPair,
+  getElementByText,
   nodeForCommand,
   projectUi,
   renderNative,
@@ -347,7 +348,7 @@ describe("@sytui/ui Button", () => {
       paint: { foreground: "yellow" },
       interaction: { disabled: false, focusable: true },
     });
-    expect(button.children[0]?.props.className).toContain("underline");
+    expect(getElementByText(button, "Run").props.className).toContain("underline");
 
     const baseline = renderButton(button, 20, 3);
     const focusedNode = nodeForCommand(baseline.scene, "button.activate");

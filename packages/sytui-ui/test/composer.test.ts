@@ -1,4 +1,8 @@
 import {
+  bindingCommandIds,
+  getElement,
+  getElementByRole,
+  getElementByText,
   nodeForCommand,
   projectUi,
   renderNative,
@@ -141,7 +145,7 @@ describe("@sytui/ui composer", () => {
     });
 
     const editor = editorNodeForComposer(scene);
-    expect(composer.children[0]?.props).toMatchObject({
+    expect(getElementByRole(composer, "textbox").props).toMatchObject({
       bindings: [
         { commandId: "message.send", pointerRoutes: [] },
         { commandId: "message.cancel", pointerRoutes: [] },
@@ -179,10 +183,11 @@ describe("@sytui/ui composer", () => {
         description: "loading; 3 tools",
       },
     });
-    expect(composer.children[1]?.props).toMatchObject({
+    const actions = getElementByRole(composer, "region", "assistant actions");
+    expect(actions.props).toMatchObject({
       semantics: { name: "assistant actions", value: "loading" },
     });
-    const editor = composer.children[0];
+    const editor = getElementByRole(composer, "textbox");
     expect(editor.props).toMatchObject({
       semantics: { role: "textbox", state: { disabled: false } },
       style: { interaction: { disabled: false, focusable: true } },
@@ -191,11 +196,20 @@ describe("@sytui/ui composer", () => {
         { commandId: "composer.cancel", disabled: false },
       ],
     });
-    const actions = composer.children[1];
-    expect(actions?.children[0]?.props).toMatchObject({
-      bindings: [{ commandId: "composer.submit", disabled: true }],
-    });
-    expect(actions?.children[1]?.props).toMatchObject({
+    expect(
+      getElement(
+        actions,
+        (candidate) => bindingCommandIds(candidate).includes("composer.submit"),
+        "submit action",
+      ).props.bindings,
+    ).toMatchObject([{ commandId: "composer.submit", disabled: true }]);
+    expect(
+      getElement(
+        actions,
+        (candidate) => bindingCommandIds(candidate).includes("composer.cancel"),
+        "cancel action",
+      ).props,
+    ).toMatchObject({
       bindings: [
         {
           commandId: "composer.cancel",
@@ -205,10 +219,10 @@ describe("@sytui/ui composer", () => {
         },
       ],
     });
-    expect(composer.children[2]?.props).toMatchObject({
+    expect(getElementByRole(composer, "status", "assistant status").props).toMatchObject({
       semantics: { role: "status", live: "polite" },
     });
-    expect(composer.children[3]?.props).toMatchObject({
+    expect(getElementByRole(composer, "list").props).toMatchObject({
       semantics: { role: "list", value: "3 tools" },
     });
     expect(textOf(composer)).toContain("[~] search running: looking");
@@ -259,7 +273,7 @@ describe("@sytui/ui composer", () => {
 
   it("reports errors as an assertive status and supports successful messages", () => {
     const error = Composer({ label: "assistant", error: "request failed" });
-    expect(error.children[2]?.props).toMatchObject({
+    expect(getElementByRole(error, "status", "assistant error").props).toMatchObject({
       semantics: {
         role: "status",
         name: "assistant error",
@@ -273,10 +287,11 @@ describe("@sytui/ui composer", () => {
       status: "success" satisfies ComposerStatus,
       statusMessage: "sent",
     });
-    expect(success.children[2]?.props).toMatchObject({
+    const status = getElementByRole(success, "status", "assistant status");
+    expect(status.props).toMatchObject({
       semantics: { role: "status", name: "assistant status", value: "sent", live: "polite" },
     });
-    expect(success.children[2]?.children[0]?.props).toMatchObject({ text: "sent" });
+    expect(getElementByText(status, "sent").props).toMatchObject({ text: "sent" });
   });
 
   it("applies root visual styles to owned surfaces without touching caller content", () => {
@@ -305,8 +320,16 @@ describe("@sytui/ui composer", () => {
         attachments: { className: "p-1" },
       },
     });
-
-    const [attachmentSurface, editor, actions, status, tools, content] = composer.children;
+    const attachmentSurface = getElement(
+      composer,
+      (candidate) => candidate.children.includes(attachment),
+      "attachment surface",
+    );
+    const editor = getElementByRole(composer, "textbox");
+    const actions = getElementByRole(composer, "region", "composer actions");
+    const status = getElementByRole(composer, "status");
+    const tools = getElementByRole(composer, "list");
+    const content = getElementByText(composer, "nested");
     expect(composer.props).toMatchObject({
       className: "bg-surface fg-text",
       style: { layout: { direction: "column", gap: 2 }, paint: { background: "panel" } },
@@ -317,10 +340,11 @@ describe("@sytui/ui composer", () => {
     });
     expect(actions?.props.className).toBe("bg-surface fg-text border-border");
     expect(status?.props.className).toBe("bg-surface fg-text italic");
-    expect(tools?.props.className).toBe("bg-surface fg-text bg-raised");
-    expect(tools?.children[0]?.props.className).toBe("bg-surface fg-text underline");
+    expect(getElementByRole(tools, "listitem").props.className).toBe(
+      "bg-surface fg-text underline",
+    );
     expect(attachmentSurface?.props.className).toBe("bg-surface fg-text p-1");
-    expect(attachmentSurface?.children[0]).toBe(attachment);
+    expect(getElementByText(attachmentSurface, "report.pdf")).toBe(attachment);
     expect(content).toBe(nested);
     expect(attachment.props).toMatchObject({
       className: "underline",
@@ -328,7 +352,7 @@ describe("@sytui/ui composer", () => {
     });
 
     const compact = Composer({ columns: 20, className: "col gap-1 p-1 bg-surface" });
-    expect(compact.children[0]?.props.className).toBe("bg-surface");
+    expect(getElementByRole(compact, "textbox").props.className).toBe("bg-surface");
   });
 
   it("keeps root part propagation property-safe", () => {
@@ -344,7 +368,7 @@ describe("@sytui/ui composer", () => {
         conditions: ["narrow"],
       },
     });
-    const editor = composer.children[0];
+    const editor = getElementByRole(composer, "textbox");
     expect(editor?.props.className).toBe("text-accent bg-surface");
     expect(editor?.props.style).toMatchObject({
       glyphProfile: "ascii",

@@ -1,5 +1,6 @@
 import {
   dispatchPair,
+  getElementByText,
   nodeForCommand,
   projectUi,
   renderNative,
@@ -93,7 +94,9 @@ describe("@sytui/ui checkbox", () => {
         bindings: [{ commandId: "settings.toggle", disabled: true }],
       },
     });
-    expect(checkbox.children[0]?.props).toMatchObject({ text: "[~] Settings loading" });
+    expect(getElementByText(checkbox, "[~] Settings loading").props).toMatchObject({
+      text: "[~] Settings loading",
+    });
     expect(JSON.stringify(checkbox)).not.toContain("\u001b[");
 
     const registry = createActionRegistry();
@@ -141,11 +144,13 @@ describe("@sytui/ui checkbox", () => {
       semantics: { state: { checked: false, disabled: false } },
     });
     expect(defaultChecked.props).toMatchObject({ semantics: { state: { checked: true } } });
-    expect(checked.children[0]?.props).toMatchObject({ text: "[x] checked" });
+    expect(getElementByText(checked, "[x] checked").props).toMatchObject({ text: "[x] checked" });
     expect(indeterminate.props).toMatchObject({
       semantics: { state: { checked: null, disabled: false }, description: "indeterminate" },
     });
-    expect(indeterminate.children[0]?.props).toMatchObject({ text: "[-] mixed" });
+    expect(getElementByText(indeterminate, "[-] mixed").props).toMatchObject({
+      text: "[-] mixed",
+    });
   });
 
   it("keeps a non-colour marker and applies root/content part styles", () => {
@@ -162,7 +167,7 @@ describe("@sytui/ui checkbox", () => {
     expect(checkbox.props.className).toContain("bg-surface");
     expect(checkbox.props.className).not.toContain("fg-text");
     expect(checkbox.props.style).toMatchObject({ layout: { direction: "row", gap: 2 } });
-    expect(checkbox.children[0]?.props).toMatchObject({
+    expect(getElementByText(checkbox, "[ ] save").props).toMatchObject({
       text: "[ ] save",
       className: "bold",
     });

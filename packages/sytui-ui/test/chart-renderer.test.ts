@@ -214,6 +214,7 @@ describe("chart renderer", () => {
     expect(padChartText("界", 3, profile)).toBe("界 ");
     expect(truncateChartText("e\u0301界😀", 1, profile)).toBe("e\u0301");
     expect(padChartText("e\u0301", 2, profile)).toBe("e\u0301 ");
+    expect(frame.rows).toHaveLength(2);
     for (const row of frame.rows) {
       expect(
         graphemeMetrics(row).widths.reduce((sum, width) => sum + width, 0),

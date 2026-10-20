@@ -87,6 +87,7 @@ describe("@sytui/ui CompactActions", () => {
     const rendered = renderAt(surface, columns, rows);
     expect(rendered.cellFrame.columns).toBe(columns);
     expect(rendered.cellFrame.rows).toBe(rows);
+    expect(rendered.cellFrame.spans.length).toBeGreaterThan(0);
     for (const span of rendered.cellFrame.spans) {
       expect(span.startColumn + span.width).toBeLessThanOrEqual(columns);
       expect(span.row).toBeLessThan(rows);

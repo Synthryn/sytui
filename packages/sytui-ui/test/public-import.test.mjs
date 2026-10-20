@@ -229,6 +229,7 @@ test("compiled ui entrypoint exposes a complete executable component catalogue",
       entry.contract.dataAttributes.includes("data-state"),
       `missing state attribute: ${entry.name}`,
     );
+    assert.ok(entry.examples.length > 0, `missing examples: ${entry.name}`);
     for (const example of entry.examples) {
       assert.equal(typeof example.render().kind, "string", `example did not render: ${entry.name}`);
     }

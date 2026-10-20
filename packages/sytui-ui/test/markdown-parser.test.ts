@@ -49,6 +49,7 @@ describe("bounded Markdown parser and projector", () => {
     ).toMatchObject({ semantics: { value: "custom status" } });
 
     const rendered = renderAt(empty, 20);
+    expect(rendered.result.frame.spans.length).toBeGreaterThan(0);
     expect(rendered.result.frame.spans.every((span) => span.text.length <= 20)).toBe(true);
   });
 
@@ -110,6 +111,7 @@ describe("bounded Markdown parser and projector", () => {
       expect.arrayContaining(["list", "listitem", "grid", "row", "cell"]),
     );
     expect(rendered.scene.nodes.some((node) => node.semantics?.role === "grid")).toBe(true);
+    expect(rendered.result.frame.spans.length).toBeGreaterThan(0);
     expect(rendered.result.frame.spans.every((span) => span.text.length <= 20)).toBe(true);
   });
 

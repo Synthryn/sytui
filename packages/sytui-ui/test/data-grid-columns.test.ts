@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 
-import { projectUi, renderNative } from "./helpers.ts";
+import { getElementByRole, projectUi, renderNative } from "./helpers.ts";
 import {
   DataGridColumnHeader,
   createDataGridColumnModel,
@@ -279,7 +279,7 @@ describe("DataGrid column state", () => {
       resizeStep: 2,
       compact: false,
     });
-    const handle = wide.children[1];
+    const handle = getElementByRole(wide, "separator", "Name column resize handle");
     expect(wide.props).toMatchObject({
       style: { layout: { width: { kind: "cells", value: 8 } } },
       semantics: { role: "columnheader", name: "Name" },
@@ -309,7 +309,9 @@ describe("DataGrid column state", () => {
     expect(narrow.props.style).toMatchObject({
       layout: { width: { kind: "cells", value: 1 } },
     });
-    expect(narrow.children).toHaveLength(1);
+    expect(getElementByRole(narrow, "columnheader", "Name").props.style).toMatchObject({
+      layout: { width: { kind: "cells", value: 1 } },
+    });
     const rendered = renderNative(narrow, {
       sessionGeneration: 1n,
       revision: 1n,

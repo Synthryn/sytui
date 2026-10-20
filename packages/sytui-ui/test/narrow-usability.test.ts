@@ -230,6 +230,7 @@ function requiredActionNode(
 describe("@sytui/ui narrow visible and semantic journey", () => {
   it.each(JOURNEY)("keeps the $name journey understandable at 20 columns", (step) => {
     const rendered = renderJourney(step.name);
+    expect(step.semantics.length).toBeGreaterThan(0);
     expect(rendered.cellFrame).toMatchObject(VIEWPORT);
     expectVisibleText(rendered, step.visible);
 

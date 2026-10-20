@@ -24,7 +24,7 @@ import {
 } from "../src/index.ts";
 import type { UIPointerActionMetadata, UIActionContext, UIElement } from "@sytui/jsx";
 import { structuredToolPartActionId } from "@sytui/controllers";
-import { childAt, nodeForCommand, projectUi, scrollDelta } from "./helpers.ts";
+import { childAt, getElementByText, nodeForCommand, projectUi, scrollDelta } from "./helpers.ts";
 
 function tableRowAt(element: UIElement, index: number): UIElement {
   return childAt(childAt(element, 1), index * 2 + 1);
@@ -335,8 +335,8 @@ describe("@sytui/ui headless controllers", () => {
 
     const list = List({ items: [], emptyLabel: "nothing here" });
     const table = Table({ columns: [], rows: [], emptyLabel: "no records" });
-    expect(list.children[0]?.props).toMatchObject({ text: "nothing here" });
-    expect(table.children[1]?.children[0]?.props).toMatchObject({ text: "no records" });
+    expect(getElementByText(list, "nothing here").props).toMatchObject({ text: "nothing here" });
+    expect(getElementByText(table, "no records").props).toMatchObject({ text: "no records" });
     expect(Dialog({ open: false, children: Text({ text: "hidden" }) })).toMatchObject({
       kind: "view",
       children: [],
