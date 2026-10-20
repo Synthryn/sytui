@@ -110,11 +110,14 @@ const EXPECTED_STYLE_OUTCOMES_BY_FIXTURE: Readonly<Record<string, string>> = Obj
   "prose-table": "UPPPPPPPPPPPPPPPPPPPPPP",
   "responsive-card-profile": "PPPPPPOPPPPPPPPPPPP",
 });
+const EXPECTED_FIXTURE_IDS = Object.freeze(
+  Object.keys(EXPECTED_STYLE_OUTCOMES_BY_FIXTURE).toSorted(),
+);
 
 describe("Tailwind migration fixture corpus", () => {
   it("preserves class and inline-style values byte-for-byte across tag adaptation", () => {
     expect(fixtureManifest.revision).toBe("0.2");
-    expect(fixtureManifest.fixtures).toHaveLength(6);
+    expect(fixtureManifest.fixtures.map(({ id }) => id).toSorted()).toEqual(EXPECTED_FIXTURE_IDS);
 
     for (const fixture of fixtureManifest.fixtures) {
       const originalStyles = extractStyles(readFixture(fixture.original.file));
@@ -136,6 +139,7 @@ describe("Tailwind migration fixture corpus", () => {
 
   it("anchors every source snapshot to immutable provenance digests", () => {
     const seenFiles = new Set<string>();
+    expect(fixtureManifest.fixtures.map(({ id }) => id).toSorted()).toEqual(EXPECTED_FIXTURE_IDS);
     for (const fixture of fixtureManifest.fixtures) {
       for (const source of [fixture.original, fixture.migrated]) {
         expect(sha256(readFixture(source.file))).toBe(source.sha256);
@@ -200,7 +204,8 @@ describe("Tailwind migration fixture corpus", () => {
       const scannedClassValues = new Set(classCandidates.map((candidate) => candidate.source));
       expect(scan.candidates).toBe(EXPECTED_SCANNER_CANDIDATES);
       expect(scan.candidateRecords).toHaveLength(EXPECTED_SCANNER_CANDIDATES);
-      expect(expectedClassValues.every((value) => scannedClassValues.has(value))).toBe(true);
+      expect(expectedClassValues).toHaveLength(121);
+      expect(expectedClassValues.filter((value) => !scannedClassValues.has(value))).toEqual([]);
 
       const cellResults = classCandidates.map((candidate) =>
         compileStyle({
@@ -231,6 +236,7 @@ describe("Tailwind migration fixture corpus", () => {
   );
 
   it("keeps browser source tags separate from SyTUI component tags", () => {
+    expect(fixtureManifest.fixtures.map(({ id }) => id).toSorted()).toEqual(EXPECTED_FIXTURE_IDS);
     for (const fixture of fixtureManifest.fixtures) {
       const original = readFixture(fixture.original.file);
       const migrated = readFixture(fixture.migrated.file);

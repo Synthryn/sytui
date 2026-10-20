@@ -121,6 +121,20 @@ function requireNamespace(corpus: TailwindCompatibilityCorpus, namespace: string
   return probe;
 }
 
+function requireNamespaceToken(
+  corpus: TailwindCompatibilityCorpus,
+  token: string,
+  classification: string,
+) {
+  const probe = corpus.namespaces.find(
+    (candidate) => candidate.token === token && candidate.classification === classification,
+  );
+  if (probe === undefined) {
+    throw new Error(`missing ${classification} namespace compatibility probe: ${token}`);
+  }
+  return probe;
+}
+
 function freezeRecursively(value: unknown): void {
   if (Array.isArray(value)) {
     const items: readonly unknown[] = value;
@@ -159,8 +173,7 @@ describe("Tailwind compatibility corpus", () => {
     expect(corpus.entries).toHaveLength(counts.entryTokens);
     expect(corpus.namespaces).toHaveLength(counts.namespaces);
     expect(corpus.variants).toHaveLength(counts.variants);
-    expect(corpus.variants[100]).toMatchObject({
-      id: "variant:100:0:not",
+    expect(requiredVariant(corpus, "not")).toMatchObject({
       token: "not-focus:bg-red-500",
       inventoryToken: "not:",
     });
@@ -525,8 +538,7 @@ describe("Tailwind compatibility corpus", () => {
         route: { cell: "diagnostic", rich: "diagnostic" },
       });
     }
-    expect(corpus.namespaces[597]).toMatchObject({
-      id: "namespace:597:0:whitespace-pre",
+    expect(requireNamespaceToken(corpus, "whitespace-pre", "exact-cell")).toMatchObject({
       token: "whitespace-pre",
       property: "white-space",
       classification: "exact-cell",

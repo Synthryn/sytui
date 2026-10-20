@@ -30,6 +30,7 @@ describe("SyTUI evidence localization", () => {
     expect(result.total).toBe(30);
     expect(result.passed).toBeGreaterThanOrEqual(28);
     expect(result.counts).toEqual({ semantic: 10, "native-applied": 20 });
+    expect(result.observations.map(({ id }) => id)).toEqual(localizationCases.map(({ id }) => id));
     expect(result.observations.every((observation) => observation.pass)).toBe(true);
     expect(result.supported).toBe(30);
     expect(result.unsupported).toBe(0);

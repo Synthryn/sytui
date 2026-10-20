@@ -354,6 +354,8 @@ describe("region-safe output UTF-8", () => {
       },
     ]);
 
+    expect(cases).toHaveLength(12);
+
     for (const { bytes, expected } of cases) {
       for (let splitAt = 0; splitAt <= bytes.byteLength; splitAt += 1) {
         expect(decoder.decode(transformAtSplit(bytes, splitAt))).toBe(expected);

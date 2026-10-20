@@ -1077,6 +1077,7 @@ describe("SyTUI bounded input parser", () => {
       const chunks = collectRemainderChunks(first.remainder, first.remainderContinuation).filter(
         (chunk) => chunk.byteLength > 0,
       );
+      // lint-tests-allow vacuous-collection-assertion: final byte offsets prove the non-empty input was fully replayed
       for (const chunk of chunks) {
         expect(chunk).toEqual(encoded.slice(offset, offset + chunk.byteLength));
         offset += chunk.byteLength;
@@ -1110,6 +1111,7 @@ describe("SyTUI bounded input parser", () => {
     const tail = collectRemainderChunks(first.remainder, first.remainderContinuation);
     let offset = first.acceptedByteOffset;
     let atMs = 1;
+    // lint-tests-allow vacuous-collection-assertion: final byte offsets prove the non-empty input was fully replayed
     for (const chunk of tail) {
       expect(chunk.byteLength).toBeLessThanOrEqual(3);
       expect(chunk.buffer.byteLength).toBe(chunk.byteLength);

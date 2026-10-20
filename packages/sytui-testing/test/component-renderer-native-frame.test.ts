@@ -87,9 +87,9 @@ describe("native component frame links", () => {
       expect(renderer.frame.links).toEqual([
         expect.objectContaining({ uri: "https://example.test/shown" }),
       ]);
-      expect(
-        renderer.frame.spans.every((span) => span.linkId === renderer.frame.links[0]?.id),
-      ).toBe(true);
+      expect(new Set(renderer.frame.spans.map(({ linkId }) => linkId))).toEqual(
+        new Set([renderer.frame.links[0]?.id]),
+      );
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }

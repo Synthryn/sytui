@@ -149,8 +149,12 @@ describe("SyTUI deterministic scenario runner", () => {
     const result = requireSuccess(
       replayScenario(scenarioFixture, { target: createEvidenceTarget() }),
     );
-    expect(result.evidence.every((artifact) => artifact.status === "emitted")).toBe(true);
-    expect(result.evidence.every((artifact) => artifact.payload !== null)).toBe(true);
+    expect(
+      result.evidence.map(({ class: evidenceClass, status }) => ({ evidenceClass, status })),
+    ).toEqual(
+      EVIDENCE_CLASSES.map((evidenceClass) => ({ evidenceClass, status: "emitted" as const })),
+    );
+    expect(result.evidence.find((artifact) => artifact.payload === null)).toBeUndefined();
     expect(result.hashes.semanticHash).toMatch(/^[0-9a-f]{64}$/u);
     expect(result.hashes.cellFrameHash).toMatch(/^[0-9a-f]{64}$/u);
     expect(result.hashes.transactionHash).toMatch(/^[0-9a-f]{64}$/u);

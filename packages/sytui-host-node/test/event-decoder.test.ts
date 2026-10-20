@@ -127,6 +127,7 @@ describe("semantic event decoder", () => {
 
   it("rejects every truncated prefix before materializing an event", () => {
     const bytes = oneLifecycleBatch();
+    expect(bytes).toHaveLength(38);
     for (let end = 0; end < bytes.length; end += 1) {
       expect(() => decodeSemanticEventBatch(bytes.subarray(0, end))).toThrow(
         SemanticEventDecoderError,

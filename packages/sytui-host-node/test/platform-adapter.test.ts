@@ -961,6 +961,16 @@ describe("SyTUI platform adapters", () => {
       return { ...valid, teardown: transparentProxy(valid.teardown, counter) };
     });
 
+    expect(cases.map(({ label }) => label)).toEqual([
+      "top level",
+      "route",
+      "profile",
+      "topology",
+      "route hop",
+      "build",
+      "teardown",
+    ]);
+
     for (const testCase of cases) {
       expect(testCase.adapter.validate(testCase.configuration), testCase.label).toMatchObject({
         outcome: "refused",

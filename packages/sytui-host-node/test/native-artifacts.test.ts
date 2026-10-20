@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 
 import { describe, expect, it } from "vitest";
 
@@ -9,6 +9,7 @@ const PACKAGE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
 const PROVENANCE_SCHEMA_PATH = join(PACKAGE_ROOT, "native-provenance-schema.json");
 const BUILD_SCRIPT = join(PACKAGE_ROOT, "scripts", "build-native.mjs");
+const NATIVE_PRODUCER_SCRIPT = join(PACKAGE_ROOT, "scripts", "native-producer.mjs");
 
 interface NativeArtifactCell {
   readonly id: string;
@@ -274,9 +275,19 @@ describe("native artifact release matrix", () => {
       "packages/sytui-host-node/scripts/gnu-producer-linker.sh",
       "packages/sytui-host-node/scripts/native-producer.mjs",
     ]);
-    const buildScript = readFileSync(BUILD_SCRIPT, "utf8");
-    expect(buildScript).not.toContain("--offline");
-    expect(buildScript).not.toContain("vendored-sources");
+    const cargoArguments = spawnSync(
+      process.execPath,
+      [
+        "--input-type=module",
+        "--eval",
+        `import { nativeCargoBuildArguments } from ${JSON.stringify(pathToFileURL(NATIVE_PRODUCER_SCRIPT).href)}; process.stdout.write(JSON.stringify(nativeCargoBuildArguments("aarch64-apple-darwin", null)));`,
+      ],
+      { cwd: PACKAGE_ROOT, encoding: "utf8" },
+    );
+    expect(cargoArguments.status).toBe(0);
+    expect(cargoArguments.stdout).toBe(
+      JSON.stringify([...schema.build.cargoArgs, "aarch64-apple-darwin"]),
+    );
   });
 
   it("declares every supported ABI cell without an install-time fallback", () => {
