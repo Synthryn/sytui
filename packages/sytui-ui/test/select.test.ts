@@ -1,5 +1,19 @@
-import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
+import {
+  getElement,
+  getElementById,
+  getElementByRole,
+  isBackdrop,
+  projectUi,
+  queryElements,
+  renderNative,
+  requireRender,
+  sceneNodeByRole,
+  semanticName,
+  semanticRole,
+  textOf,
+} from "./helpers.ts";
 import { ListController, SelectionController } from "@sytui/controllers";
+import { createActionRegistry } from "@sytui/jsx";
 import { describe, expect, it, vi } from "vitest";
 
 import { Select } from "../src/select.ts";
@@ -37,7 +51,7 @@ function controllerItems(): readonly {
 describe("@sytui/ui select", () => {
   it("projects a closed trigger as a controlled button with a placeholder", () => {
     const select = Select({ id: "view", label: "View", items });
-    const trigger = childAt(select, 0);
+    const trigger = getElementByRole(select, "button", "View");
 
     expect(select.props).toMatchObject({
       semantics: { role: "region", name: "View", value: "select an option" },
@@ -63,8 +77,10 @@ describe("@sytui/ui select", () => {
         },
       ],
     });
-    expect(childAt(trigger, 0).props).toMatchObject({ text: "select an option" });
-    expect(childAt(select, 1).props).toMatchObject({ style: { interaction: { disabled: true } } });
+    expect(textOf(trigger)).toBe("select an option");
+    expect(getElementById(select, "view:popover").props).toMatchObject({
+      style: { interaction: { disabled: true } },
+    });
   });
 
   it("reuses List and a matching controller for the open option surface", () => {
@@ -73,12 +89,12 @@ describe("@sytui/ui select", () => {
       selectedIndex: 1,
     });
     const select = Select({ id: "view", label: "View", items, open: true, controller });
-    const trigger = childAt(select, 0);
-    const popover = childAt(select, 1);
-    const panel = childAt(popover, 0);
-    const list = childAt(panel, 0);
-    const active = childAt(list, 1);
-    const backdrop = childAt(popover, 1);
+    const trigger = getElementByRole(select, "button", "View");
+    const popover = getElementById(select, "view:popover");
+    const panel = getElementByRole(select, "region", "View option panel");
+    const list = getElementByRole(select, "list", "View options");
+    const active = getElementByRole(list, "listitem", "Logs");
+    const backdrop = getElement(popover, isBackdrop, "select backdrop");
 
     expect(trigger.props).toMatchObject({
       semantics: { state: { expanded: true }, value: "Logs" },
@@ -143,17 +159,23 @@ describe("@sytui/ui select", () => {
     });
   });
 
-  it("keeps controller selection dispatchable through the public action boundary", () => {
+  it("keeps controller selection dispatchable through the public action boundary", async () => {
     const controller = new ListController({
       items: controllerItems(),
       selectedIndex: 1,
     });
     const scene = projectUi(Select({ items, open: true, controller }));
-    const logs = scene.nodes.find((node) => node.semantics?.name === "Logs");
-    expect(logs).toBeDefined();
-    const binding = logs?.bindings.find((candidate) => candidate.commandId === "select.select");
-    expect(binding?.actionId).toBeDefined();
-    expect(logs?.bindings).toEqual([
+    const logs = sceneNodeByRole(scene, "listitem", "Logs");
+    const registry = createActionRegistry();
+    expect(registry.register("select.select", () => undefined)).toMatchObject({ ok: true });
+    expect(registry.register("selection.next", () => undefined)).toMatchObject({ ok: true });
+    await expect(
+      registry.dispatch(scene, logs.id, { kind: "keyboard", key: "Enter" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "select.select", nodeId: logs.id } });
+    await expect(
+      registry.dispatch(scene, logs.id, { kind: "keyboard", key: "ArrowDown" }),
+    ).resolves.toMatchObject({ ok: true, value: { commandId: "selection.next", nodeId: logs.id } });
+    expect(logs.bindings).toEqual([
       expect.objectContaining({ commandId: "select.select" }),
       expect.objectContaining({ commandId: "selection.previous" }),
       expect.objectContaining({ commandId: "selection.next" }),
@@ -178,17 +200,15 @@ describe("@sytui/ui select", () => {
       error: "unable to load modes",
     });
 
-    expect(childAt(disabled, 0).props).toMatchObject({
+    expect(getElementByRole(disabled, "button", "Mode").props).toMatchObject({
       semantics: { state: { disabled: true, expanded: false } },
       bindings: [{ disabled: true }],
     });
-    expect(childAt(empty, 1)).toMatchObject({
-      kind: "overlay",
-      props: { semantics: { role: "menu" } },
-    });
-    const emptyList = childAt(childAt(childAt(empty, 1), 0), 0);
+    expect(getElementByRole(empty, "menu", "Mode options")).toMatchObject({ kind: "overlay" });
+    const emptyList = getElementByRole(empty, "list", "Mode options");
     expect(emptyList.props).toMatchObject({ semantics: { role: "list", value: "no modes" } });
-    expect(childAt(error, 2).props).toMatchObject({
+    expect(textOf(emptyList)).toBe("no modes");
+    expect(getElementByRole(error, "status", "Mode error").props).toMatchObject({
       semantics: {
         role: "status",
         name: "Mode error",
@@ -228,21 +248,26 @@ describe("@sytui/ui select", () => {
       controller,
       partStyles: { group: { className: "bold" } },
     });
-    const popover = childAt(select, 1);
-    const options = childAt(childAt(popover, 0), 0);
-    const clear = childAt(select, 2);
+    const popover = getElementById(select, "multi:popover");
+    const options = getElementById(select, "multi:options");
+    const clear = getElementByRole(select, "button", "clear Modes");
 
     expect(select.props).toMatchObject({ semantics: { value: "Alpha, Beta" } });
     expect(popover.props).toMatchObject({ semantics: { role: "listbox" } });
     expect(options.props).toMatchObject({ semantics: { role: "listbox" } });
-    expect(options.children[0]?.props).toMatchObject({ className: "bold" });
+    expect(getElementByRole(options, "region", "Modes").props).toMatchObject({ className: "bold" });
     expect(clear.props).toMatchObject({
       semantics: { role: "button", name: "clear Modes" },
       bindings: [{ commandId: "select.clear", pointerRoutes: [{ gesture: "activate" }] }],
     });
-    expect(options.children[0]?.children[1]?.props).toMatchObject({
-      semantics: { state: { selected: true, checked: true } },
-    });
+    for (const name of ["Alpha", "Beta"]) {
+      expect(getElementByRole(options, "option", name).props).toMatchObject({
+        semantics: { state: { selected: true, checked: true } },
+      });
+    }
+    const customCell = textOf(getElementByRole(options, "option", "Alpha"));
+    expect(customCell).toMatch(/A$/u);
+    expect(customCell).not.toContain("Alpha");
   });
 
   it("keeps large option surfaces bounded around the selected row", () => {
@@ -253,8 +278,10 @@ describe("@sytui/ui select", () => {
       maxVisibleItems: 3,
       open: true,
     });
-    const list = childAt(childAt(childAt(select, 1), 0), 0);
-    expect(list.children).toHaveLength(3);
+    const list = getElementById(select, "large:options");
+    expect(
+      queryElements(list, (element) => semanticRole(element) === "listitem").map(semanticName),
+    ).toEqual(["Mode 49", "Mode 50", "Mode 51"]);
   });
 
   it("keeps rich grouped multi-select windows bounded around the active option", () => {
