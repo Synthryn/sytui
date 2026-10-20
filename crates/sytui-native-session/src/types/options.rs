@@ -78,7 +78,9 @@ pub struct NativeCommitContext {
     /// Generation-scoped node-local interaction evidence selected by the
     /// owning host. Missing fields remain unknown and fail closed.
     pub style_states: Option<Vec<NativeStyleStateEvidence>>,
-    /// Optional renderer-wide selection in composed cell coordinates.
+    /// Optional renderer-wide selection in composed cell coordinates. Points
+    /// outside the commit viewport are clamped to its last row or column,
+    /// matching `TextSelectionController` normalization.
     pub selection: Option<NativeTextSelection>,
     /// Host-committed reduced-motion preference for style predicates.
     pub reduced_motion: Option<bool>,

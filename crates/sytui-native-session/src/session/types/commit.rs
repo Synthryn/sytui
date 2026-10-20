@@ -324,22 +324,12 @@ pub(crate) fn parse_text_selection(
     columns: u16,
     rows: u16,
 ) -> BindingResult<ScreenSelection> {
-    let point = |point: crate::NativeTextSelectionPoint, label: &str| {
-        if point.column >= u32::from(columns) || point.row >= u32::from(rows) {
-            return Err(BindingError::invalid_input(format!(
-                "{label} is outside the commit viewport"
-            )));
-        }
-        let row = usize::try_from(point.row)
-            .map_err(|_| BindingError::invalid_input(format!("{label} row is out of range")))?;
-        let column = usize::try_from(point.column)
-            .map_err(|_| BindingError::invalid_input(format!("{label} column is out of range")))?;
-        Ok(ScreenPoint::new(row, column))
+    let point = |point: crate::NativeTextSelectionPoint| {
+        let row = point.row.min(u32::from(rows).saturating_sub(1)) as usize;
+        let column = point.column.min(u32::from(columns).saturating_sub(1)) as usize;
+        ScreenPoint::new(row, column)
     };
-    Ok(ScreenSelection::new(
-        point(value.anchor, "text selection anchor")?,
-        point(value.extent, "text selection extent")?,
-    ))
+    Ok(ScreenSelection::new(point(value.anchor), point(value.extent)))
 }
 
 pub(crate) fn parse_unicode_profile(value: &str) -> BindingResult<UnicodeProfile> {
@@ -574,4 +564,26 @@ pub(crate) fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> Bi
         return Err(BindingError::invalid_input(format!("{label} must be non-zero")));
     }
     Ok(parsed)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::NativeTextSelectionPoint;
+
+    #[test]
+    fn stale_selection_is_clamped_and_ordered_in_shrunken_commit_viewport() {
+        let selection = parse_text_selection(
+            NativeTextSelection {
+                anchor: NativeTextSelectionPoint { column: 5, row: 50 },
+                extent: NativeTextSelectionPoint { column: 3, row: 60 },
+            },
+            20,
+            40,
+        )
+        .expect("selection");
+
+        assert_eq!(selection.start(), ScreenPoint::new(39, 3));
+        assert_eq!(selection.end(), ScreenPoint::new(39, 5));
+    }
 }

@@ -191,16 +191,9 @@ const selected = (renderer, name) =>
 
 const renderer = createComponentTestRenderer(source, {
   actions,
-  viewport: { columns: 20, rows: 40 },
+  viewport: { columns: 80, rows: 40 },
 });
 try {
-  await activate(renderer, "button", "open review thread", "review.thread.open");
-  assert.equal(renderer.screen.queryByRole("list", { name: "changed files" }), null);
-  assert.notEqual(renderer.screen.queryByRole("region", { name: "review thread" }), null);
-  await activate(renderer, "button", "back to review", "review.thread.close");
-  assert.notEqual(renderer.screen.queryByRole("list", { name: "changed files" }), null);
-
-  assert.equal((await renderer.user.resize(80, 40)).ok, true);
   await activate(renderer, "button", "open review thread", "review.thread.open");
   await activate(renderer, "listitem", "src/parser.ts", "review.file.parser");
   assert.deepEqual(source.getSnapshot(), {
@@ -232,6 +225,17 @@ try {
   assert.equal(confirmation(renderer), null);
   assert.equal(source.getSnapshot().postedComment, undefined);
   assert.equal(draft.snapshot.value, "  Ship it  ");
+
+  assert.equal((await renderer.user.resize(20, 40)).ok, true);
+  await activate(renderer, "listitem", "src/review.ts", "review.file.review");
+  await activate(renderer, "button", "open review thread", "review.thread.open");
+  assert.equal(renderer.screen.queryByRole("list", { name: "changed files" }), null);
+  assert.notEqual(renderer.screen.queryByRole("region", { name: "review thread" }), null);
+  await activate(renderer, "button", "back to review", "review.thread.close");
+  assert.notEqual(renderer.screen.queryByRole("list", { name: "changed files" }), null);
+
+  assert.equal((await renderer.user.resize(80, 40)).ok, true);
+  await activate(renderer, "listitem", "src/parser.ts", "review.file.parser");
 
   await activate(renderer, "button", "post comment", "review.post.open");
   await activate(renderer, "button", "Post", "review.post.confirm");

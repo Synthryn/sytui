@@ -118,6 +118,44 @@ describe("public selection and copy journeys", () => {
     },
   );
 
+  it("keeps copy consistent when a selected viewport shrinks in both dimensions", async () => {
+    const surface = (): UIElement =>
+      TerminalSurface({ frame: shrinkingTerminalFrame(), columns: 80, rows: 40 });
+    const renderer = renderComponent(surface, {
+      textSelection: new TextSelectionController(),
+      viewport: { columns: 80, rows: 40 },
+      actionPolicy: "allow-unmanaged",
+    });
+    try {
+      renderer.textSelection.setSelection({
+        anchor: { column: 50, row: 5 },
+        extent: { column: 60, row: 6 },
+      });
+      expect(renderer.rerender(surface())).toMatchObject({ ok: true });
+      expect(renderer.textSelection.copy().length).toBeGreaterThan(1);
+
+      await expect(renderer.user.resize({ columns: 20, rows: 4 })).resolves.toMatchObject({
+        ok: true,
+      });
+
+      expect(renderer.frame).toMatchObject({ columns: 20, rows: 4 });
+      expect(renderer.textSelection.snapshot.selection).toEqual({
+        anchor: { column: 19, row: 3 },
+        extent: { column: 19, row: 3 },
+      });
+      expect(renderer.textSelection.snapshot.selectedText).toBe("x");
+      expect(renderer.textSelection.copy()).toBe("x");
+      expect(
+        requiredNativeFrame(renderer.native.applied.nativeFrame)
+          .spans.filter((span) => span.rendererSelected)
+          .map((span) => span.text)
+          .join(""),
+      ).toBe("x");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
   it("denies SecretInput plaintext to renderer selection and copy", async () => {
     const renderer = renderComponent(
       () => SecretInput({ id: "secret", label: "secret", value: SECRET, columns: 80 }),
@@ -367,6 +405,46 @@ function terminalFrame(): TerminalSurfaceFrame {
     rows: 1,
     sceneRevision: "1",
     spans: sourceSpans,
+    spec: { contractId: "CellFrame", revision: "0.3" },
+    styles: [{ attributes: [], background: "default", foreground: "default", id: "0" }],
+    themeProfileHash: "0".repeat(64),
+    unicodeProfileHash: "0".repeat(64),
+  };
+}
+
+function shrinkingTerminalFrame(): TerminalSurfaceFrame {
+  const columns = 80;
+  const rows = 40;
+  const text = "x".repeat(columns);
+  const spans = Array.from({ length: rows }, (_, row) => ({
+    id: String(row + 10),
+    linkId: null,
+    row,
+    semanticOwner: "2",
+    sourceEnd: null,
+    sourceStart: null,
+    startColumn: 0,
+    styleId: "0",
+    text,
+    width: columns,
+    hitOwner: null,
+  }));
+  return {
+    cells: spans.flatMap((span) =>
+      Array.from({ length: columns }, (_, offset) =>
+        offset === 0
+          ? { kind: "head" as const, spanId: span.id }
+          : { kind: "continuation" as const, spanId: span.id, headOffset: offset },
+      ),
+    ),
+    columns,
+    cursor: null,
+    frameHash: "0".repeat(64),
+    frameId: "1",
+    links: [],
+    rows,
+    sceneRevision: "1",
+    spans,
     spec: { contractId: "CellFrame", revision: "0.3" },
     styles: [{ attributes: [], background: "default", foreground: "default", id: "0" }],
     themeProfileHash: "0".repeat(64),
