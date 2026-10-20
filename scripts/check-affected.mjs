@@ -8,6 +8,7 @@ import {
   statusPaths,
   diffPaths,
   documentationPath,
+  importingTests,
   runBounded,
   selectTests,
   sourceFiles,
@@ -17,6 +18,10 @@ const testPath = (path) => /^(?:packages\/[^/]+\/test|test)\/.*\.test\.tsx?$/u.t
 const scriptTestPath = (path) => /^scripts\/[^/]+\.test\.mjs$/u.test(path);
 const sourcePath = (path) =>
   /^packages\/[^/]+\/src\/.*\.tsx?$/u.test(path) &&
+  !/(?:^|\/)(?:fixtures?|assets?)(?:\/|$)/u.test(path);
+const testHelperPath = (path) =>
+  /^packages\/[^/]+\/test\/.*\.(?:ts|tsx|js|mjs|cjs)$/u.test(path) &&
+  !/\.(?:test|spec)\.[^.]+$/u.test(path) &&
   !/(?:^|\/)(?:fixtures?|assets?)(?:\/|$)/u.test(path);
 const owner = (path) => path.split("/").slice(0, 2).join("/");
 const compareStrings = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
@@ -37,6 +42,32 @@ function preparedOutputCommand(root, kind) {
   );
 }
 
+function selectChangedHelpers(root, paths) {
+  const directories = [...new Set(paths.filter(testHelperPath).map(owner))];
+  const result = importingTests(root, paths, sourceFiles(root, directories));
+  if (!result.files.length)
+    return {
+      ...result,
+      broaderQualificationRequired: true,
+      reasons: [
+        ...result.reasons,
+        "No tests import the changed helper; behavior qualification is unavailable.",
+      ],
+    };
+  return result;
+}
+
+function groupSelectedTests(paths) {
+  const groups = new Map();
+  for (const path of paths) {
+    const directory = path.startsWith("test/") ? "." : path.split("/").slice(0, 2).join("/");
+    const files = groups.get(directory);
+    if (files) files.push(path);
+    else groups.set(directory, [path]);
+  }
+  return [...groups].toSorted(([left], [right]) => compareStrings(left, right));
+}
+
 export function affectedPlan(root, changed) {
   const preparationStarted = Date.now();
   root = realpathSync(root);
@@ -49,7 +80,11 @@ export function affectedPlan(root, changed) {
   const unsupported = paths.filter(
     (path) =>
       /(?:^|\/)(?:fixtures?|assets?)(?:\/|$)/u.test(path) ||
-      (!documentationPath(path) && !testPath(path) && !scriptTestPath(path) && !sourcePath(path)),
+      (!documentationPath(path) &&
+        !testPath(path) &&
+        !testHelperPath(path) &&
+        !scriptTestPath(path) &&
+        !sourcePath(path)),
   );
   const missing = paths.filter((path) => !existing.includes(path));
   let broad = unsupported.length > 0 || missing.length > 0;
@@ -58,6 +93,17 @@ export function affectedPlan(root, changed) {
       `Coordinator qualification required for unknown/shared/configuration/native/asset or deleted paths: ${[...new Set([...unsupported, ...missing])].join(", ")}`,
     );
   let selected = existing.filter(testPath);
+  if (paths.some(testHelperPath) && !broad) {
+    try {
+      const result = selectChangedHelpers(root, paths);
+      selected = result.files;
+      broad = result.broaderQualificationRequired;
+      reasons.push(...result.reasons);
+    } catch (error) {
+      broad = true;
+      reasons.push(`Static helper import selection unavailable: ${error.message}`);
+    }
+  }
   if (paths.some(sourcePath) && !broad) {
     try {
       const files = sourceFiles(root, ["packages", "examples", "test"]);
@@ -191,13 +237,13 @@ export function affectedPlan(root, changed) {
     );
   if (selected.length || existing.some(scriptTestPath))
     commands.push(preparedOutputCommand(root, "prepared-output-check"));
-  for (const path of selected) {
-    const directory = path.startsWith("test/") ? "." : path.split("/").slice(0, 2).join("/");
+  for (const [directory, files] of groupSelectedTests(selected)) {
     if (!existsSync(join(root, directory, "vitest.config.ts"))) {
       broad = true;
       reasons.push(`Missing selected-test configuration: ${directory}`);
       continue;
     }
+    const selectedFiles = files.map((path) => join(root, path));
     commands.push(
       createCommand(
         [
@@ -207,7 +253,7 @@ export function affectedPlan(root, changed) {
           "vitest.config.ts",
           "--configLoader",
           "native",
-          join(root, path),
+          ...selectedFiles,
           "--maxWorkers=1",
           "--fileParallelism=false",
           "--reporter=json",
@@ -215,7 +261,7 @@ export function affectedPlan(root, changed) {
         "vitest-test",
         {
           cwd: join(root, directory),
-          selectedFile: join(root, path),
+          selectedFiles,
           env: { SYTUI_VITEST_SUITE: "all", SYTUI_TEST_PROFILE: "all" },
         },
       ),
@@ -256,15 +302,20 @@ export function executePlan(plan) {
     });
     if (command.kind === "vitest-test") {
       const receipt = JSON.parse(output);
+      const executedFiles = receipt.testResults
+        .map((result) => resolve(result.name))
+        .toSorted(compareStrings);
       if (
         !receipt.success ||
         receipt.numTotalTests < 1 ||
         receipt.numPendingTests !== 0 ||
         receipt.numTodoTests !== 0 ||
         receipt.numFailedTests !== 0 ||
-        receipt.testResults.length !== 1 ||
-        resolve(receipt.testResults[0].name) !== command.selectedFile ||
-        receipt.testResults[0].assertionResults.some((item) => item.status !== "passed")
+        JSON.stringify(executedFiles) !==
+          JSON.stringify(command.selectedFiles.toSorted(compareStrings)) ||
+        receipt.testResults.some((result) =>
+          result.assertionResults.some((item) => item.status !== "passed"),
+        )
       )
         throw new Error(
           "selected Vitest receipt is empty, skipped, failed or contains an unexpected executed file",

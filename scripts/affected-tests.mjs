@@ -15,6 +15,7 @@ import { dirname, isAbsolute, relative, resolve, join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { tmpdir } from "node:os";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { parseSync } from "oxc-parser";
 
 const compareStrings = (left, right) => (left < right ? -1 : left > right ? 1 : 0);
 
@@ -81,6 +82,73 @@ export function documentationPath(path) {
       /^docs\/.*\.(?:md|txt)$/u.test(path)) &&
     !/(?:^|\/)(?:fixtures?|assets?)(?:\/|$)/u.test(path)
   );
+}
+
+function localModuleCandidates(importer, specifier) {
+  const base = resolve(dirname(importer), specifier);
+  return [
+    base,
+    ...[".ts", ".tsx", ".js", ".mjs", ".cjs"].map((extension) => base + extension),
+    ...[".ts", ".tsx", ".js", ".mjs", ".cjs"].map((extension) => join(base, "index" + extension)),
+  ];
+}
+
+export function importingTests(root, changed, scanFiles) {
+  root = realpathSync(root);
+  const files = [...new Set(scanFiles.map((path) => safePath(root, path)))].toSorted(
+    compareStrings,
+  );
+  const fileSet = new Set(files);
+  const importers = new Map(files.map((path) => [path, new Set()]));
+  const reasons = [];
+  for (const importer of files) {
+    const source = readFileSync(resolve(root, importer), "utf8");
+    const result = parseSync(importer, source);
+    if (result.errors.length > 0) throw new Error(`static import parsing failed: ${importer}`);
+    const dynamicRequests = result.module.dynamicImports.flatMap((entry) => {
+      const requestSource = source.slice(entry.moduleRequest.start, entry.moduleRequest.end);
+      try {
+        const specifier = JSON.parse(requestSource);
+        if (typeof specifier === "string") return [specifier];
+      } catch {
+        if (/^["'`](?:\.{1,2}\/|\/)/u.test(requestSource))
+          reasons.push(`computed local import prevents complete helper selection: ${importer}`);
+        return [];
+      }
+      return [];
+    });
+    const requests = [
+      ...result.module.staticImports.map((entry) => entry.moduleRequest.value),
+      ...result.module.staticExports.flatMap((entry) =>
+        entry.entries.flatMap((item) => (item.moduleRequest ? [item.moduleRequest.value] : [])),
+      ),
+      ...dynamicRequests,
+    ];
+    for (const specifier of requests) {
+      if (!specifier.startsWith(".")) continue;
+      const target = localModuleCandidates(resolve(root, importer), specifier)
+        .filter((path) => existsSync(path))
+        .map((path) => safePath(root, path))
+        .find((path) => fileSet.has(path));
+      if (target) importers.get(target).add(importer);
+    }
+  }
+  const affected = new Set(changed.map((path) => safePath(root, path)));
+  const queue = [...affected];
+  for (let index = 0; index < queue.length; index++) {
+    for (const importer of importers.get(queue[index]) ?? []) {
+      if (affected.has(importer)) continue;
+      affected.add(importer);
+      queue.push(importer);
+    }
+  }
+  return {
+    files: [...affected]
+      .filter((path) => /(?:^|\/)test\/.*\.test\.tsx?$/u.test(path))
+      .toSorted(compareStrings),
+    broaderQualificationRequired: reasons.length > 0,
+    reasons: [...new Set(reasons)].toSorted(compareStrings),
+  };
 }
 
 export async function relatedTests(request) {
