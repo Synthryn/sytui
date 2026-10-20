@@ -26,7 +26,7 @@ function fixture() {
   return root;
 }
 
-test("helper changes select direct and transitive test importers", () => {
+void test("helper changes select direct and transitive test importers", () => {
   const root = fixture();
   try {
     const plan = affectedPlan(root, ["packages/example/test/helpers.ts"]);
@@ -41,7 +41,7 @@ test("helper changes select direct and transitive test importers", () => {
   }
 });
 
-test("configuration and unknown paths keep the broad fallback", () => {
+void test("configuration and unknown paths keep the broad fallback", () => {
   const root = fixture();
   try {
     writeFileSync(join(root, "vitest.base.ts"), "export default {};\n");
@@ -53,7 +53,7 @@ test("configuration and unknown paths keep the broad fallback", () => {
   }
 });
 
-test("an empty selected Node test receipt remains a failure", () => {
+void test("an empty selected Node test receipt remains a failure", () => {
   const root = fixture();
   try {
     const plan = {
