@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it } from "vitest";
+import { textOf } from "./helpers.ts";
 
 import {
   CustomPaint,
@@ -6,7 +7,6 @@ import {
   createCustomPaintReference,
   createElement,
   releaseCustomPaintReference,
-  type UIElement,
 } from "@sytui/jsx";
 import type { CustomPaintNode } from "@sytui/core";
 import {
@@ -16,11 +16,6 @@ import {
   renderSparkline,
   sparklineSummary,
 } from "../src/catalogue/sparkline.ts";
-
-function textContent(element: UIElement): string {
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  return `${ownText}${element.children.map(textContent).join("")}`;
-}
 
 describe("Sparkline", () => {
   afterEach(() => clearCustomPaintReferences());
@@ -58,7 +53,7 @@ describe("Sparkline", () => {
       showSummary: true,
       width: 40,
     });
-    expect(textContent(rich)).toContain("min 1, max 3, latest 3");
+    expect(textOf(rich)).toContain("min 1, max 3, latest 3");
     expect(rich.props).toMatchObject({
       semantics: {
         role: "chart",
@@ -82,7 +77,7 @@ describe("Sparkline", () => {
       emptyLabel: "waiting for telemetry",
       series: [null],
     });
-    expect(textContent(sparkline)).toBe("waiting for telemetry");
+    expect(textOf(sparkline)).toBe("waiting for telemetry");
     expect(sparkline.props).toMatchObject({
       semantics: { value: "waiting for telemetry", description: "waiting for telemetry" },
     });

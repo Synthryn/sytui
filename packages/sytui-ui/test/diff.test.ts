@@ -1,4 +1,4 @@
-import { renderNative, semanticRole, type NativeRendered } from "./helpers.ts";
+import { renderNative, semanticRole, textOf, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { type UIElement } from "@sytui/jsx";
@@ -23,11 +23,6 @@ function renderAt(element: UIElement, columns: number): NativeRendered {
     viewport: { columns, rows: ROWS },
   });
   return rendered.value;
-}
-
-function textOf(element: UIElement): string {
-  const value = element.props.text;
-  return (typeof value === "string" ? value : "") + element.children.map(textOf).join("");
 }
 
 function required(element: UIElement | undefined): UIElement {

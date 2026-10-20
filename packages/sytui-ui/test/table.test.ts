@@ -1,4 +1,4 @@
-import { projectUi, renderNative } from "./helpers.ts";
+import { childAt, projectUi, renderNative } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -48,12 +48,6 @@ function renderAt(element: UIElement, columns: number, rows = 12) {
     viewport: { columns, rows },
   });
   return rendered.value;
-}
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined) throw new Error(`missing table child ${index}`);
-  return child;
 }
 
 function tableBodyAt(element: UIElement): UIElement {

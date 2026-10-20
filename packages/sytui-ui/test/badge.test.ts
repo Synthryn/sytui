@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Badge } from "../src/index.ts";
-import type { UIElement } from "@sytui/jsx";
-import { projectUi } from "./helpers.ts";
+import { projectUi, textOf } from "./helpers.ts";
 
 describe("Badge", () => {
   it("keeps status labels and bounded counts readable", () => {
@@ -13,7 +12,7 @@ describe("Badge", () => {
       maxCount: 9,
     });
 
-    expect(textContent(badge)).toBe("[+] queued jobs (9+)");
+    expect(textOf(badge)).toBe("[+] queued jobs (9+)");
     expect(badge.props).toMatchObject({
       semantics: { role: "status", name: "queued jobs", value: "9+" },
       style: { layout: { direction: "row", height: { kind: "cells", value: 1 } } },
@@ -24,9 +23,9 @@ describe("Badge", () => {
     const text = Badge({ label: "ready", variant: "text", count: 4 });
     const count = Badge({ label: "ready", variant: "count", count: 4 });
 
-    expect(textContent(text)).toBe("ready");
+    expect(textOf(text)).toBe("ready");
     expect(text.props).toMatchObject({ semantics: { role: "status", value: "ready" } });
-    expect(textContent(count)).toBe("ready (4)");
+    expect(textOf(count)).toBe("ready (4)");
     expect(count.props).toMatchObject({ semantics: { role: "status", value: "4" } });
   });
 
@@ -119,7 +118,7 @@ describe("Badge", () => {
       count: 2,
     });
 
-    expect(textContent(badge)).toBe("[x] attention (2)");
+    expect(textOf(badge)).toBe("[x] attention (2)");
     expect(badge.props.className).toContain("bg-surface");
     expect(badge.props.className).not.toContain("fg-danger");
     expect(badge.props).toMatchObject({ style: { paint: { background: "canvas" } } });
@@ -141,8 +140,3 @@ describe("Badge", () => {
     });
   });
 });
-
-function textContent(element: UIElement): string {
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  return `${ownText}${element.children.map(textContent).join("")}`;
-}

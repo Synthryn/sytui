@@ -1,19 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { childAt, nodeForCommand, projectUi, propArrayItem } from "./helpers.ts";
+import { childAt, getElementById, nodeForCommand, projectUi, propArrayItem } from "./helpers.ts";
 import { ResizableRegion, Text, createActionRegistry } from "../src/index.ts";
-import type { UIElement } from "@sytui/jsx";
-
-function byId(element: UIElement, id: string): UIElement {
-  const queue = [...element.children];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (current === undefined) continue;
-    if (current.props.id === id) return current;
-    queue.push(...current.children);
-  }
-  throw new Error(`missing ${id}`);
-}
 
 function pointerButtonFor(
   scene: ReturnType<typeof projectUi>,
@@ -188,8 +176,8 @@ describe("@sytui/ui resizable region", () => {
       },
       children: "content",
     });
-    const content = byId(region, "inspector:content");
-    const handle = byId(region, "inspector:handle");
+    const content = getElementById(region, "inspector:content");
+    const handle = getElementById(region, "inspector:handle");
 
     expect(region.props.className).toContain("border-border bg-surface");
     expect(region.props).toMatchObject({
@@ -260,7 +248,7 @@ describe("@sytui/ui resizable region", () => {
       });
       const frame = childAt(region, row);
       const handleRow = childAt(frame, column);
-      const handle = byId(region, `corner-${corner}:handle`);
+      const handle = getElementById(region, `corner-${corner}:handle`);
 
       expect(handleRow).toBe(handle);
       expect(handle.props).toMatchObject({
@@ -293,7 +281,7 @@ describe("@sytui/ui resizable region", () => {
       height: 4,
       children: "content",
     });
-    const handle = byId(region, "both:handle");
+    const handle = getElementById(region, "both:handle");
     const scene = projectUi(region);
     const registry = createActionRegistry();
     const commands = [
@@ -338,8 +326,8 @@ describe("@sytui/ui resizable region", () => {
       maxHeight: 2,
       children: "content",
     });
-    const content = byId(region, "bounded-corner:content");
-    const handle = byId(region, "bounded-corner:handle");
+    const content = getElementById(region, "bounded-corner:content");
+    const handle = getElementById(region, "bounded-corner:handle");
 
     expect(content.props.style).toMatchObject({
       layout: {

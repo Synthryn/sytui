@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
+import { textOf } from "./helpers.ts";
 
 import {
   DocumentEditorController,
   DocumentEditorInputController,
   MAX_DOCUMENT_WINDOW_LENGTH,
 } from "@sytui/controllers";
-import type { UIElement } from "@sytui/jsx";
 import { DocumentEditor, DocumentEditorView } from "../src/index.ts";
 
 describe("@sytui/ui document editor view", () => {
@@ -205,9 +205,3 @@ describe("@sytui/ui document editor view", () => {
     expect(textOf(view)).toContain("request fewer lines or provide shorter source lines");
   });
 });
-
-function textOf(element: UIElement): string {
-  const own = element.props.text;
-  const text = typeof own === "string" ? own : "";
-  return text + element.children.map((child) => textOf(child)).join("");
-}

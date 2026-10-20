@@ -1,4 +1,4 @@
-import { childAt, renderNative, semanticRole, semanticValue } from "./helpers.ts";
+import { childAt, renderNative, semanticRole, semanticValue, textOf } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { MAX_TRANSCRIPT_ENTRY_CONTENT_LENGTH, TranscriptController } from "@sytui/controllers";
@@ -25,12 +25,6 @@ import {
   Transcript,
   TRANSCRIPT_TRUNCATION_MARKER,
 } from "../src/transcript.ts";
-
-function textOf(element: UIElement): string {
-  const own = element.props.text;
-  const value = typeof own === "string" ? own : "";
-  return value + element.children.map(textOf).join("");
-}
 
 function findBySemanticRole(element: UIElement, role: string): UIElement | undefined {
   if (semanticRole(element) === role) return element;

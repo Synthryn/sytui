@@ -3,6 +3,7 @@ import {
   projectUi,
   renderNative,
   requireRender,
+  textOf,
   type NativeRendered,
 } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
@@ -24,11 +25,6 @@ function renderAt(element: UIElement, columns: number): NativeRendered {
       viewport: { columns, rows: ROWS },
     }),
   );
-}
-
-function textOf(element: UIElement): string {
-  const text = typeof element.props.text === "string" ? element.props.text : "";
-  return text + element.children.map(textOf).join("");
 }
 
 function requireText(value: unknown): string {

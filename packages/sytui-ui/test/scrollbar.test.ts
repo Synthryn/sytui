@@ -9,18 +9,7 @@ import {
   createScrollBarModel,
   createScrollBarPointerState,
 } from "../src/index.ts";
-import { childAt, projectUi, semanticName } from "./helpers.ts";
-
-function byId(element: UIElement, id: string): UIElement {
-  const queue = [...element.children];
-  while (queue.length > 0) {
-    const current = queue.shift();
-    if (current === undefined) continue;
-    if (current.props.id === id) return current;
-    queue.push(...current.children);
-  }
-  throw new Error(`missing ${id}`);
-}
+import { childAt, getElementById, projectUi, semanticName } from "./helpers.ts";
 
 function byName(element: UIElement, name: string): UIElement {
   const queue = [...element.children];
@@ -126,8 +115,8 @@ describe("ScrollBar presentation", () => {
         thumb: { className: "bg-accent", style: { paint: { foreground: "warning" } } },
       },
     });
-    const track = byId(bar, "results-scrollbar:track");
-    const thumb = byId(bar, "results-scrollbar:thumb");
+    const track = getElementById(bar, "results-scrollbar:track");
+    const thumb = getElementById(bar, "results-scrollbar:thumb");
 
     expect(bar.props.style).toMatchObject({
       layout: {

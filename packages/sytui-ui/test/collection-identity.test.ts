@@ -1,4 +1,4 @@
-import { renderNative, type NativeRendered } from "./helpers.ts";
+import { childAt, renderNative, type NativeRendered } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import { Breadcrumb, DataGrid, List, Stack, Table, Tree } from "../src/index.ts";
@@ -10,12 +10,6 @@ function childIds(element: UIElement, offset: number): readonly string[] {
     if (typeof id !== "string") throw new Error("expected a stable collection child id");
     return id;
   });
-}
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined) throw new Error(`missing child ${String(index)}`);
-  return child;
 }
 
 function tableRowIds(element: UIElement): readonly string[] {

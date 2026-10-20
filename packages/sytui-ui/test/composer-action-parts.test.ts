@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, createStyleCompiler, type StyleTheme } from "@sytui/core";
 import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import { Composer, type ComposerPartStyles } from "../src/index.ts";
-import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
+import { childAt, renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 
 const POLICY_ALIAS_THEME: StyleTheme = {
   ...DEFAULT_THEME,
@@ -17,14 +17,6 @@ const actionPartStyles: ComposerPartStyles = {
   submit: { className: "bg-red fg-white action-blocker [min-width:100c]" },
   cancel: { style: { paint: { foreground: "#ffff00", background: "#0000ff" } } },
 };
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined || typeof child !== "object" || !("kind" in child)) {
-    throw new Error(`missing element child ${index}`);
-  }
-  return child;
-}
 
 function actionButton(composer: UIElement, index: number): UIElement {
   return childAt(childAt(composer, 1), index);

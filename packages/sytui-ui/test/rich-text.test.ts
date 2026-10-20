@@ -1,4 +1,4 @@
-import { renderNative } from "./helpers.ts";
+import { renderNative, textOf } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,11 +14,6 @@ import {
   findRichTextMatches,
   MAX_RICH_TEXT_SEMANTIC_VALUE,
 } from "../src/rich-text.ts";
-
-function textOf(element: UIElement): string {
-  const own = element.props.text;
-  return (typeof own === "string" ? own : "") + element.children.map(textOf).join("");
-}
 
 function renderAt(element: UIElement) {
   const result = renderNative(element, {

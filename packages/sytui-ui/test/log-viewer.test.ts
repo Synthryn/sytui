@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
-import type { UIElement } from "@sytui/jsx";
+import { textOf } from "./helpers.ts";
 
 import { LogViewer, LogViewerController, MAX_LOG_VIEWER_ENTRIES } from "../src/log-viewer.ts";
-
-function textOf(element: UIElement): string {
-  const text = element.props.text;
-  return (typeof text === "string" ? text : "") + element.children.map(textOf).join("");
-}
 
 describe("LogViewer", () => {
   it("retains a bounded append stream and replaces records by stable ID", () => {

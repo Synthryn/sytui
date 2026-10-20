@@ -8,7 +8,6 @@ import {
   COMPONENT_CATALOGUE_METADATA_HASH,
   COMPONENT_CATALOGUE_METADATA_REVISION,
 } from "@sytui/spec";
-import type { UIElement } from "@sytui/jsx";
 
 import {
   buildCatalogue,
@@ -26,7 +25,7 @@ import {
 } from "../src/index.ts";
 import { DRAWER_PROPS } from "../src/catalogue/public-props.ts";
 import { Markdown } from "../src/markdown.ts";
-import { renderNative } from "./helpers.ts";
+import { renderNative, textOf } from "./helpers.ts";
 
 function catalogueProps(name: string): readonly string[] {
   const entry = getCatalogueComponent(name);
@@ -37,12 +36,7 @@ function catalogueProps(name: string): readonly string[] {
 function exampleText(name: string): string {
   const example = getCatalogueComponent(name)?.examples[0];
   if (example === undefined) throw new Error(`missing catalogue example: ${name}`);
-  return textContent(example.render());
-}
-
-function textContent(element: UIElement): string {
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  return `${ownText}${element.children.map(textContent).join("")}`;
+  return textOf(example.render());
 }
 
 const HISTORICAL_CATALOGUE = JSON.parse(

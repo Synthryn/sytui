@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { descendants, textOf } from "./helpers.ts";
 import {
   AgentStreamController,
   ApprovalQueueController,
@@ -15,19 +16,9 @@ import { StructuredToolParts } from "../src/structured-tool-parts.ts";
 
 const REPRESENTATIVE_STREAM_ENTRIES = 1_024;
 
-function textOf(element: UIElement): string {
-  const own = element.props.text;
-  const text = typeof own === "string" ? own : "";
-  return text + element.children.map(textOf).join("");
-}
-
 function required<Value>(value: Value | undefined, message: string): Value {
   if (value === undefined) throw new Error(message);
   return value;
-}
-
-function descendants(element: UIElement): readonly UIElement[] {
-  return [element, ...element.children.flatMap((child) => descendants(child))];
 }
 
 function semanticRole(element: UIElement): string | undefined {

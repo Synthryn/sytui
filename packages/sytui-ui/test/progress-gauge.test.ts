@@ -1,13 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { textOf } from "./helpers.ts";
 
 import { Gauge } from "../src/gauge.ts";
 import { Progress, normalizeValueRange } from "../src/progress.ts";
-import type { UIElement, UIPropValue } from "@sytui/jsx";
-
-function textContent(element: UIElement): string {
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  return `${ownText}${element.children.map(textContent).join("")}`;
-}
+import type { UIPropValue } from "@sytui/jsx";
 
 function isSingleCellText(value: UIPropValue): value is string {
   return typeof value === "string" && value.length === 1;
@@ -70,10 +66,10 @@ describe("Progress and Gauge primitives", () => {
 
     expect(progressMidpoint.props.semantics).toMatchObject({ value: "50%" });
     expect(progressUpper.props.semantics).toMatchObject({ value: "100%" });
-    expect(textContent(progressMidpoint)).toBe("####.... 50%");
-    expect(textContent(progressUpper)).toBe("######## 100%");
-    expect(textContent(gaugeMidpoint)).toBe("####....");
-    expect(textContent(gaugeUpper)).toBe("########");
+    expect(textOf(progressMidpoint)).toBe("####.... 50%");
+    expect(textOf(progressUpper)).toBe("######## 100%");
+    expect(textOf(gaugeMidpoint)).toBe("####....");
+    expect(textOf(gaugeUpper)).toBe("########");
   });
 
   it("keeps indeterminate output understandable without motion", () => {
@@ -86,8 +82,8 @@ describe("Progress and Gauge primitives", () => {
       width: 6,
     });
 
-    expect(textContent(animated)).toContain("..>...");
-    expect(textContent(staticFrame)).toContain("?.....");
+    expect(textOf(animated)).toContain("..>...");
+    expect(textOf(staticFrame)).toContain("?.....");
     expect(staticFrame.props).toMatchObject({
       semantics: { value: "indeterminate", live: "off" },
     });
@@ -107,8 +103,8 @@ describe("Progress and Gauge primitives", () => {
       label: "memory",
     });
 
-    expect(textContent(gauge)).toMatch(/#+/u);
-    expect(textContent(gauge)).toContain("[danger]");
+    expect(textOf(gauge)).toMatch(/#+/u);
+    expect(textOf(gauge)).toContain("[danger]");
     expect(JSON.stringify(gauge.props.className)).not.toContain("fg-danger");
     expect(gauge.props).toMatchObject({
       semantics: {
@@ -122,7 +118,7 @@ describe("Progress and Gauge primitives", () => {
 
   it("fills a scalar gauge from the range origin", () => {
     const gauge = Gauge({ value: 50, min: 0, max: 100, width: 10, columns: 80 });
-    expect(textContent(gauge)).toBe("#####..... 50");
+    expect(textOf(gauge)).toBe("#####..... 50");
   });
 
   it("omits wide suffixes and markers from compact cell tracks", () => {
@@ -136,8 +132,8 @@ describe("Progress and Gauge primitives", () => {
     });
     const progress = Progress({ value: 50, width: 20, columns: 20 });
 
-    expect(textContent(gauge)).toHaveLength(20);
-    expect(textContent(progress)).toHaveLength(20);
+    expect(textOf(gauge)).toHaveLength(20);
+    expect(textOf(progress)).toHaveLength(20);
   });
 
   it("uses vertical cell dimensions and remains bounded at tiny widths", () => {

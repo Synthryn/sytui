@@ -14,7 +14,7 @@ import {
 } from "../src/process-view.ts";
 import { normalizeOutput } from "../src/process-view-validation.ts";
 import { LogViewer, LogViewerController } from "../src/log-viewer.ts";
-import { renderNative, semanticRole } from "./helpers.ts";
+import { childAt, renderNative, semanticRole, textOf } from "./helpers.ts";
 
 function snapshot(
   state: ProcessSessionSnapshot["state"],
@@ -44,17 +44,6 @@ function snapshot(
     listenerFailure: null,
     ...overrides,
   };
-}
-
-function textOf(element: UIElement): string {
-  const text = element.props.text;
-  return (typeof text === "string" ? text : "") + element.children.map(textOf).join("");
-}
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined) throw new Error(`missing child ${String(index)}`);
-  return child;
 }
 
 function buttonForCommand(element: UIElement, commandId: string): UIElement {

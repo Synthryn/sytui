@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { textOf } from "./helpers.ts";
 import { resolveViewportElement, type UIElement } from "@sytui/jsx";
 import {
   MAX_RICH_TEXT_BLOCKS,
@@ -8,11 +9,6 @@ import {
   createRichTextBlocksModel,
 } from "../src/rich-text-blocks.ts";
 import { MAX_RICH_TEXT_RUNS } from "../src/rich-text.ts";
-
-function textOf(element: UIElement): string {
-  const text = element.props.text;
-  return (typeof text === "string" ? text : "") + element.children.map(textOf).join("");
-}
 
 function findByText(element: UIElement, text: string): UIElement | undefined {
   if (element.props.text === text) return element;

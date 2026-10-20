@@ -41,6 +41,100 @@ function isPropArray(value: UIPropValue | undefined): value is readonly UIPropVa
   return Array.isArray(value);
 }
 
+/** Concatenate descriptor `text` props in document order. */
+export function textOf(element: UIElement): string {
+  const own = element.props.text;
+  return (typeof own === "string" ? own : "") + element.children.map(textOf).join("");
+}
+
+/** Split a className into utility tokens so `bold` does not match `active:bold`. */
+export function classTokens(element: UIElement): readonly string[] {
+  const className = element.props.className;
+  return typeof className === "string" ? className.split(" ").filter(Boolean) : [];
+}
+
+/** Return the element and every descendant in document order. */
+export function descendants(element: UIElement): readonly UIElement[] {
+  return [element, ...element.children.flatMap((child) => descendants(child))];
+}
+
+export function queryElements(
+  root: UIElement,
+  predicate: (candidate: UIElement) => boolean,
+): readonly UIElement[] {
+  return descendants(root).filter(predicate);
+}
+
+/** Find exactly one matching descriptor so ambiguous queries fail instead of picking a position. */
+export function getElement(
+  root: UIElement,
+  predicate: (candidate: UIElement) => boolean,
+  description: string,
+): UIElement {
+  const matches = queryElements(root, predicate);
+  const match = matches[0];
+  if (matches.length !== 1 || match === undefined) {
+    throw new Error(`expected one ${description}, found ${String(matches.length)}`);
+  }
+  return match;
+}
+
+export function getElementByRole(root: UIElement, role: string, name?: string): UIElement {
+  return getElement(
+    root,
+    (candidate) =>
+      semanticRole(candidate) === role && (name === undefined || semanticName(candidate) === name),
+    name === undefined ? `${role} element` : `${role} element named ${JSON.stringify(name)}`,
+  );
+}
+
+export function getElementById(root: UIElement, id: string): UIElement {
+  return getElement(
+    root,
+    (candidate) => candidate.props.id === id,
+    `element with id ${JSON.stringify(id)}`,
+  );
+}
+
+export function getElementByText(root: UIElement, text: string): UIElement {
+  return getElement(
+    root,
+    (candidate) => candidate.props.text === text,
+    `text element ${JSON.stringify(text)}`,
+  );
+}
+
+export function isBackdrop(element: UIElement): boolean {
+  return element.props.stacking === "backdrop";
+}
+
+export function bindingCommandIds(element: UIElement): readonly string[] {
+  const bindings = element.props.bindings;
+  if (!isPropArray(bindings)) return [];
+  return bindings.flatMap((binding) => {
+    const commandId = isPropRecord(binding) ? binding.commandId : undefined;
+    return typeof commandId === "string" ? [commandId] : [];
+  });
+}
+
+export function sceneNodeByRole(
+  scene: SceneSnapshot,
+  role: string,
+  name?: string,
+): SceneSnapshot["nodes"][number] {
+  const matches = scene.nodes.filter(
+    (candidate) =>
+      candidate.semantics?.role === role &&
+      (name === undefined || candidate.semantics.name === name),
+  );
+  const match = matches[0];
+  if (matches.length !== 1 || match === undefined) {
+    const label = name === undefined ? role : `${role} ${JSON.stringify(name)}`;
+    throw new Error(`expected one ${label} scene node, found ${String(matches.length)}`);
+  }
+  return match;
+}
+
 export function semanticRole(element: UIElement): string | null {
   const semantics = propRecord(element.props.semantics);
   const role = semantics?.role;

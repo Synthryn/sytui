@@ -1,12 +1,7 @@
 import { describe, expect, it } from "vitest";
+import { textOf } from "./helpers.ts";
 
-import { createExtensionScope, MAX_EXTENSION_SLOTS, Text, type UIElement } from "../src/index.ts";
-
-function textOf(element: UIElement): string {
-  const ownText = element.props.text;
-  const text = typeof ownText === "string" ? ownText : "";
-  return text + element.children.map(textOf).join("");
-}
+import { createExtensionScope, MAX_EXTENSION_SLOTS, Text } from "../src/index.ts";
 
 describe("app-local extension slots", () => {
   it("keeps typed custom cells local and supplies bounded clipping context", () => {

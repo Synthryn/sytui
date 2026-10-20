@@ -1,5 +1,5 @@
 import { captureFrameText } from "@sytui/testing";
-import { renderNative, type NativeRendered } from "./helpers.ts";
+import { renderNative, textOf, type NativeRendered } from "./helpers.ts";
 import { type UIElement } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
 
@@ -19,11 +19,6 @@ function invalidHighlighter(
   tokens: readonly { readonly kind: "plain"; readonly text: string }[],
 ): CodeHighlighter {
   return () => tokens;
-}
-
-function textOf(element: UIElement): string {
-  const own = element.props.text;
-  return (typeof own === "string" ? own : "") + element.children.map(textOf).join("");
 }
 
 function hasBoundedText(element: UIElement): boolean {

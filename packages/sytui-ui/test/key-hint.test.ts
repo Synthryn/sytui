@@ -1,9 +1,8 @@
 import { describe, expect, it } from "vitest";
 
-import type { UIElement } from "@sytui/jsx";
 import { formatKeyHintForPlatform, KeyHint, type KeyHintRoute } from "../src/key-hint.ts";
 import type { KeymapKeyHint } from "../src/keymap.ts";
-import { projectUi } from "./helpers.ts";
+import { projectUi, textOf } from "./helpers.ts";
 
 const route: KeyHintRoute = {
   display: "Ctrl+K P",
@@ -18,11 +17,6 @@ const mixedHints: readonly KeymapKeyHint[] = [
   { display: "Ctrl+S", protocol: "enhanced", multiStroke: false, available: true },
   { display: "Ctrl+P", protocol: "enhanced", multiStroke: false, available: false },
 ];
-
-function textContent(element: UIElement): string {
-  const ownText = typeof element.props.text === "string" ? element.props.text : "";
-  return `${ownText}${element.children.map(textContent).join("")}`;
-}
 
 describe("@sytui/ui KeyHint", () => {
   it("renders canonical single, modified, chord, and alternative routes passively", () => {
@@ -40,7 +34,7 @@ describe("@sytui/ui KeyHint", () => {
       ],
     });
 
-    expect(textContent(hint)).toBe("Ctrl+S / Ctrl+K P");
+    expect(textOf(hint)).toBe("Ctrl+S / Ctrl+K P");
     expect(hint.props).toMatchObject({
       id: "save-hint",
       semantics: {
@@ -81,7 +75,7 @@ describe("@sytui/ui KeyHint", () => {
       available: false,
       route,
     });
-    expect(textContent(hint)).toBe("unavailable");
+    expect(textOf(hint)).toBe("unavailable");
     expect(hint.props).toMatchObject({
       semantics: {
         value: "unavailable",
@@ -103,7 +97,7 @@ describe("@sytui/ui KeyHint", () => {
     });
 
     for (const hint of [missing, empty]) {
-      expect(textContent(hint)).toBe("unavailable");
+      expect(textOf(hint)).toBe("unavailable");
       expect(hint.props).toMatchObject({
         style: { interaction: { disabled: true, focusable: false } },
         semantics: { state: { disabled: true } },
@@ -121,7 +115,7 @@ describe("@sytui/ui KeyHint", () => {
       },
     });
 
-    expect(textContent(hint)).toBe("Ctrl+S");
+    expect(textOf(hint)).toBe("Ctrl+S");
     expect(hint.props).toMatchObject({
       semantics: { value: "Ctrl+S", state: { disabled: false } },
       style: { interaction: { disabled: false, focusable: false } },
@@ -139,7 +133,7 @@ describe("@sytui/ui KeyHint", () => {
       hints: mixedHints.map((entry) => ({ ...entry, available: false })),
     });
 
-    expect(textContent(hint)).toBe("unavailable");
+    expect(textOf(hint)).toBe("unavailable");
     expect(hint.props).toMatchObject({
       semantics: { value: "unavailable", state: { disabled: true } },
       style: { interaction: { disabled: true, focusable: false } },
@@ -156,7 +150,7 @@ describe("@sytui/ui KeyHint", () => {
       ],
     });
 
-    expect(textContent(hint)).toBe("Ctrl+S …");
+    expect(textOf(hint)).toBe("Ctrl+S …");
     expect(hint.props.semantics).toMatchObject({
       value: "Ctrl+S …",
       state: { disabled: false },
@@ -180,7 +174,7 @@ describe("@sytui/ui KeyHint", () => {
       layout: { width: { kind: "cells", value: 1 }, height: { kind: "cells", value: 1 } },
       paint: { background: "canvas" },
     });
-    expect(textContent(hint)).toBe("Ctrl+K P …");
+    expect(textOf(hint)).toBe("Ctrl+K P …");
     expect(hint.props.semantics).toMatchObject({ value: "Ctrl+K P …" });
     expect(hint.children[0]?.props.className).toBe("bold");
     expect(hint.children.every((child) => child.props.style === undefined)).toBe(true);
@@ -193,7 +187,7 @@ describe("@sytui/ui KeyHint", () => {
   it("supports wrapped composition while retaining the caller's child", () => {
     const hint = KeyHint({ columns: 20, route, wrap: true, children: "save" });
     expect(hint.props.style).toMatchObject({ layout: { direction: "column", overflow: "clip" } });
-    expect(textContent(hint)).toContain("save");
+    expect(textOf(hint)).toContain("save");
     expect(projectUi(hint).nodes.some((node) => node.semantics?.name === "keyboard shortcut")).toBe(
       true,
     );

@@ -1,4 +1,4 @@
-import { projectUi, renderNative, requireRender } from "./helpers.ts";
+import { childAt, projectUi, renderNative, requireRender } from "./helpers.ts";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -56,12 +56,6 @@ function grid(overrides: EagerDataGridOverrides = {}): UIElement {
     ],
     ...overrides,
   });
-}
-
-function childAt(element: UIElement, index: number): UIElement {
-  const child = element.children[index];
-  if (child === undefined) throw new Error(`missing grid child ${index}`);
-  return child;
 }
 
 function resizeHandle(scene: ReturnType<typeof projectUi>) {

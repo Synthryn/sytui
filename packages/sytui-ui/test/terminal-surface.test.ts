@@ -11,6 +11,7 @@ import {
   type UIElement,
 } from "@sytui/jsx";
 import { describe, expect, it } from "vitest";
+import { textOf } from "./helpers.ts";
 
 import {
   MAX_TERMINAL_SURFACE_POINTER_CAPTURES,
@@ -197,11 +198,6 @@ function failFirstCleanup(attempts: { value: number }): void {
 function requireError(value: unknown): Error {
   if (!(value instanceof Error)) throw new Error("expected an Error");
   return value;
-}
-
-function textOf(element: UIElement): string {
-  const own = typeof element.props.text === "string" ? element.props.text : "";
-  return own + element.children.map(textOf).join("");
 }
 
 function requireRoot(element: UIElement) {

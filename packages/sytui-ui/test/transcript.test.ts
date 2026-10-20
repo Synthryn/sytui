@@ -4,12 +4,7 @@ import type { UIElement } from "@sytui/jsx";
 import { Transcript, type TranscriptRecord, type TranscriptSelection } from "../src/transcript.ts";
 import { MAX_TRANSCRIPT_ENTRIES } from "@sytui/controllers";
 import { MAX_RICH_TEXT_LENGTH, MAX_RICH_TEXT_RUNS, type RichTextRun } from "../src/rich-text.ts";
-import { semanticRole } from "./helpers.ts";
-
-function textOf(element: UIElement): string {
-  const own = element.props.text;
-  return (typeof own === "string" ? own : "") + element.children.map(textOf).join("");
-}
+import { semanticRole, textOf } from "./helpers.ts";
 
 function rows(surface: UIElement): readonly UIElement[] {
   return surface.children.filter((child) => semanticRole(child) === "listitem");

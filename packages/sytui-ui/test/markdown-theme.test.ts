@@ -1,17 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { type UIElement } from "@sytui/jsx";
-import { renderNative } from "./helpers.ts";
+import { descendants, renderNative, textOf } from "./helpers.ts";
 import { Markdown, renderMarkdownRowWindow } from "../src/markdown.ts";
-
-function descendants(element: UIElement): UIElement[] {
-  return [element, ...element.children.flatMap(descendants)];
-}
-
-function textOf(element: UIElement): string {
-  const text = typeof element.props.text === "string" ? element.props.text : "";
-  return text + element.children.map(textOf).join("");
-}
 
 function renderAt(element: UIElement, columns = 80, rows = 24) {
   return renderNative(element, {
