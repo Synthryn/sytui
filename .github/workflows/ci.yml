@@ -382,7 +382,7 @@ jobs:
           PYTHONDONTWRITEBYTECODE=1 "$RUNNER_TEMP/sytui-conformance-venv/bin/python" -m unittest discover -s crates/sytui-pyo3/tests -v
           echo "$RUNNER_TEMP/sytui-conformance-venv/bin" >> "$GITHUB_PATH"
       - name: Check conformance exit policy
-        run: node --test scripts/cross-language-exit-status.test.mjs scripts/cross-language-python-preflight.test.mjs
+        run: node --test scripts/cross-language-exit-status.test.mjs scripts/cross-language-python-preflight.test.mjs scripts/cross-language-node.test.mjs
       - name: Run hermetic conformance corpus
         run: node scripts/cross-language-conformance.mjs --strict
       - name: Reject a real divergent adapter
