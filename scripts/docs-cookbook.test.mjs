@@ -1,9 +1,12 @@
 import assert from "node:assert/strict";
+import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { dirname, relative, resolve, sep } from "node:path";
-import { spawnSync } from "node:child_process";
-import test from "node:test";
+import { availableParallelism } from "node:os";
+import { dirname, resolve } from "node:path";
+import { describe, test } from "node:test";
+import { findBrokenLinks } from "./check-docs.mjs";
 
 const SCRIPT_ROOT = dirname(new URL(import.meta.url).pathname);
 const REPOSITORY_ROOT = resolve(SCRIPT_ROOT, "..");
@@ -13,6 +16,7 @@ const require = createRequire(import.meta.url);
 const TYPESCRIPT_CLI = resolve(require.resolve("typescript"), "..", "..", "bin", "tsc");
 const TSX_CLI = resolve(dirname(require.resolve("tsx/package.json")), "dist/cli.mjs");
 const GUIDE_FILES = [
+  "index.md",
   "animation-and-motion.md",
   "common-workflows.md",
   "opentui-migration.md",
@@ -30,23 +34,52 @@ const GUIDE_FILES = [
   "tailwind-showcase.md",
   "testing.md",
 ];
-const MARKDOWN_FILES = ["index.md", ...GUIDE_FILES];
 const COMPILE_DOCUMENTS = [
-  ...MARKDOWN_FILES.map((file) => ({ file: `guides/${file}`, path: resolve(GUIDE_ROOT, file) })),
+  ...GUIDE_FILES.map((file) => ({ file: `guides/${file}`, path: resolve(GUIDE_ROOT, file) })),
   {
     file: "getting-started/styling.md",
     path: resolve(SITE_ROOT, "getting-started/styling.md"),
   },
 ];
-const APPROVED_REPOSITORY_LINKS = new Set(["../../../packages/sytui/STABILITY.md"]);
+const COMPILER_FLAGS = [
+  "--ignoreConfig",
+  "--noEmit",
+  "--strict",
+  "--target",
+  "ES2022",
+  "--module",
+  "ESNext",
+  "--moduleResolution",
+  "Bundler",
+  "--moduleDetection",
+  "force",
+  "--jsx",
+  "react-jsx",
+  "--jsxImportSource",
+  "sytui",
+  "--types",
+  "node",
+  "--skipLibCheck",
+  "--allowImportingTsExtensions",
+  "--exactOptionalPropertyTypes",
+  "--noUncheckedIndexedAccess",
+  "--verbatimModuleSyntax",
+  "--isolatedModules",
+];
+const EXECUTION_TSCONFIG = JSON.stringify({
+  compilerOptions: {
+    target: "ES2022",
+    module: "NodeNext",
+    moduleResolution: "NodeNext",
+    jsx: "react-jsx",
+    jsxImportSource: "sytui",
+  },
+});
+// Each recipe runs in its own Node process; bound them like the default Vitest worker budget.
+const RECIPE_CONCURRENCY = Math.min(4, availableParallelism());
 
-function isExternalLink(target) {
-  return /^(?:[a-z][a-z\d+.-]*:|\/\/)/iu.test(target);
-}
-
-function isWithin(root, path) {
-  const pathFromRoot = relative(root, path);
-  return pathFromRoot === "" || (!pathFromRoot.startsWith("..") && !pathFromRoot.startsWith(sep));
+function readGuide(file) {
+  return readFileSync(resolve(GUIDE_ROOT, file), "utf8");
 }
 
 function snippets(document) {
@@ -55,140 +88,156 @@ function snippets(document) {
   );
 }
 
-function withScratchDirectory(prefix, callback) {
-  const cacheDirectory = resolve(REPOSITORY_ROOT, ".cache");
-  mkdirSync(cacheDirectory, { recursive: true });
-  const scratch = mkdtempSync(resolve(cacheDirectory, `${prefix}-`));
-  try {
-    return callback(scratch);
-  } finally {
-    rmSync(scratch, { recursive: true, force: true });
-  }
+function declares(name) {
+  const declaration = new RegExp(
+    `^(?:export\\s+)?(?:async\\s+)?(?:function|const|let|class)\\s+${name}\\b`,
+    "mu",
+  );
+  return (source) => declaration.test(source);
+}
+
+function findRecipe(file, description, matches) {
+  const recipes = snippets(readGuide(file)).filter(({ source }) => matches(source));
+  assert.equal(recipes.length, 1, `${file} must contain exactly one ${description} recipe`);
+  return recipes[0];
 }
 
 function recipeExtension(language) {
   return language === "tsx" ? "tsx" : "ts";
 }
 
-function compileCookbookRecipes(scratch) {
-  for (const { file, path } of COMPILE_DOCUMENTS) {
-    const document = readFileSync(path, "utf8");
-    const guideSnippets = snippets(document);
-    assert.ok(guideSnippets.length > 0, `${file} has no TypeScript recipe`);
-    guideSnippets.forEach(({ language, source, index }) => {
-      const fixture = resolve(
-        scratch,
-        `${file.replaceAll("/", "-")}-${index}.${recipeExtension(language)}`,
-      );
-      writeFileSync(fixture, source, "utf8");
-      const result = spawnSync(
-        process.execPath,
-        [
-          TYPESCRIPT_CLI,
-          "--ignoreConfig",
-          "--noEmit",
-          "--strict",
-          "--target",
-          "ES2022",
-          "--module",
-          "ESNext",
-          "--moduleResolution",
-          "Bundler",
-          "--jsx",
-          "react-jsx",
-          "--jsxImportSource",
-          "sytui",
-          "--types",
-          "node",
-          "--skipLibCheck",
-          "--allowImportingTsExtensions",
-          "--exactOptionalPropertyTypes",
-          "--noUncheckedIndexedAccess",
-          "--verbatimModuleSyntax",
-          "--isolatedModules",
-          fixture,
-        ],
-        { cwd: REPOSITORY_ROOT, encoding: "utf8" },
-      );
-      assert.equal(
-        result.status,
-        0,
-        `${file} recipe ${index + 1} failed:\n${result.stdout}${result.stderr}`,
-      );
+async function withScratchDirectory(prefix, callback) {
+  const cacheDirectory = resolve(REPOSITORY_ROOT, ".cache");
+  await mkdir(cacheDirectory, { recursive: true });
+  const scratch = await mkdtemp(resolve(cacheDirectory, `${prefix}-`));
+  try {
+    return await callback(scratch);
+  } finally {
+    await rm(scratch, { recursive: true, force: true });
+  }
+}
+
+function runNode(args) {
+  return new Promise((resolveRun, rejectRun) => {
+    const child = spawn(process.execPath, args, {
+      cwd: REPOSITORY_ROOT,
+      stdio: ["ignore", "pipe", "pipe"],
     });
-  }
-}
-
-function assertCookbookLink(guideFile, target) {
-  const path = (target ?? "").trim().split(/[?#]/u, 1)[0];
-  if (path.length === 0 || isExternalLink(path)) return;
-  const targetPath = resolve(dirname(resolve(GUIDE_ROOT, guideFile)), path);
-  assert.ok(
-    APPROVED_REPOSITORY_LINKS.has(path) || isWithin(SITE_ROOT, targetPath),
-    `${guideFile} links outside docs/site: ${target}`,
-  );
-  assert.ok(
-    APPROVED_REPOSITORY_LINKS.has(path) || existsSync(targetPath),
-    `${guideFile} links to missing ${target}`,
-  );
-}
-
-function assertCookbookLinks() {
-  for (const guideFile of MARKDOWN_FILES) {
-    const document = readFileSync(resolve(GUIDE_ROOT, guideFile), "utf8");
-    for (const [, target] of document.matchAll(/\[[^\]]+\]\(([^)]+)\)/gu)) {
-      assertCookbookLink(guideFile, target);
-    }
-    if (guideFile === "common-workflows.md") {
-      const recipe = snippets(document).find(({ source }) => source.includes("ReviewScreen"));
-      assert.match(
-        recipe?.source ?? "",
-        /(?=[\s\S]*"review\.file\.parser":[\s\S]*?selectedFile: "src\/parser\.ts"[\s\S]*?threadOpen: false)defaultAction="cancel"[\s\S]*"review\.post\.open"[\s\S]*confirmationOpen: true[\s\S]*"review\.post\.cancel"[\s\S]*confirmationOpen: false[\s\S]*"review\.post\.confirm"[\s\S]*draft\.snapshot\.value\.trim\(\)[\s\S]*postedComment: comment/u,
-      );
-    }
-  }
-}
-
-function executeFeaturedTestingRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "testing.md"), "utf8");
-  const recipe = snippets(document)[0];
-  assert.ok(recipe !== undefined, "testing.md has no executable recipe");
-  const fixture = resolve(scratch, "testing-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeFileSync(fixture, recipe.source, "utf8");
-  writeCookbookTsconfig(tsconfig);
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
+    let output = "";
+    const collect = (chunk) => {
+      output += chunk;
+    };
+    child.stdout.setEncoding("utf8").on("data", collect);
+    child.stderr.setEncoding("utf8").on("data", collect);
+    child.once("error", rejectRun);
+    child.once("close", (status, signal) => resolveRun({ status, signal, output }));
   });
-  assert.equal(
-    result.status,
-    0,
-    `testing recipe execution failed:\n${result.stdout}${result.stderr}`,
-  );
 }
 
-void test("compiles every cookbook TypeScript recipe against public packages", () =>
-  withScratchDirectory("sytui-cookbook", compileCookbookRecipes));
+function compileCookbookRecipes() {
+  return withScratchDirectory("sytui-cookbook", async (scratch) => {
+    const fixtures = [];
+    for (const { file, path } of COMPILE_DOCUMENTS) {
+      const guideSnippets = snippets(readFileSync(path, "utf8"));
+      assert.ok(guideSnippets.length > 0, `${file} has no TypeScript recipe`);
+      for (const { language, source, index } of guideSnippets) {
+        const fixture = resolve(
+          scratch,
+          `${file.replaceAll("/", "-")}-recipe-${index + 1}.${recipeExtension(language)}`,
+        );
+        await writeFile(fixture, source, "utf8");
+        fixtures.push(fixture);
+      }
+    }
+    const result = await runNode([TYPESCRIPT_CLI, ...COMPILER_FLAGS, ...fixtures]);
+    assert.equal(result.status, 0, `cookbook recipes failed to compile:\n${result.output}`);
+  });
+}
 
-void test("keeps the animation recipe on public application roots", () => {
-  const document = readFileSync(resolve(GUIDE_ROOT, "animation-and-motion.md"), "utf8");
-  assert.doesNotMatch(document, /from\s+["']@sytui\/(?:host-node|jsx|ui)["']/u);
+function executeRecipe({ name, recipe, check, label }) {
+  return withScratchDirectory(`sytui-cookbook-${name}`, async (scratch) => {
+    const fixture = resolve(scratch, `${name}.${recipeExtension(recipe.language)}`);
+    const tsconfig = resolve(scratch, "tsconfig.json");
+    await writeFile(tsconfig, EXECUTION_TSCONFIG, "utf8");
+    await writeFile(
+      fixture,
+      check === undefined ? recipe.source : `${recipe.source}\n${check}`,
+      "utf8",
+    );
+    const result = await runNode([TSX_CLI, "--tsconfig", tsconfig, fixture]);
+    assert.equal(result.status, 0, `${label} failed:\n${result.output}`);
+  });
+}
+
+const REVIEW_CHECK = String.raw`
+import assert from "node:assert/strict";
+import { createComponentTestRenderer } from "@sytui/testing";
+
+async function activate(renderer, role, name, commandId) {
+  const targets = renderer.output.interaction.commandTargets;
+  const result = await renderer.user.clickTarget(renderer.screen.getByRole(role, { name }));
+  assert.equal(result.ok, true);
+  if (!result.ok) throw new Error("pointer route failed for " + commandId);
+  const command = result.value.command;
+  assert.ok(command !== null, "pointer route did not produce " + commandId);
+  const target = targets.find((candidate) => candidate.commandId === command.commandId);
+  assert.equal(target?.semanticCommandId, commandId);
+}
+const confirmation = (renderer) =>
+  renderer.screen.queryByRole("dialog", { name: "post review comment" });
+const selected = (renderer, name) =>
+  renderer.screen.getByRole("button", { name }).node?.state.selected;
+
+const renderer = createComponentTestRenderer(source, {
+  actions,
+  viewport: { columns: 20, rows: 40 },
 });
+try {
+  await activate(renderer, "button", "open review thread", "review.thread.open");
+  assert.equal(renderer.screen.queryByRole("list", { name: "changed files" }), null);
+  assert.notEqual(renderer.screen.queryByRole("region", { name: "review thread" }), null);
+  await activate(renderer, "button", "back to review", "review.thread.close");
+  assert.notEqual(renderer.screen.queryByRole("list", { name: "changed files" }), null);
 
-void test("keeps cookbook links and review drafts safe", assertCookbookLinks);
+  assert.equal((await renderer.user.resize(80, 40)).ok, true);
+  await activate(renderer, "button", "open review thread", "review.thread.open");
+  await activate(renderer, "listitem", "src/parser.ts", "review.file.parser");
+  assert.deepEqual(source.getSnapshot(), {
+    selectedFile: "src/parser.ts",
+    threadOpen: false,
+    confirmationOpen: false,
+    postedComment: undefined,
+  });
+  assert.equal(renderer.screen.queryByRole("region", { name: "review thread" }), null);
+  assert.notEqual(renderer.screen.queryByRole("list", { name: "src/parser.ts diff" }), null);
 
-void test("executes the featured testing recipe", () =>
-  withScratchDirectory("sytui-cookbook-run", executeFeaturedTestingRecipe));
+  const draftInput = renderer.screen.getByRole("textbox", { name: "Reply draft" });
+  assert.equal((await renderer.user.clickTarget(draftInput)).ok, true);
+  assert.equal((await renderer.user.fill("  Ship it  ")).ok, true);
+  await activate(renderer, "button", "post comment", "review.post.open");
+  assert.notEqual(confirmation(renderer), null);
+  assert.equal(source.getSnapshot().postedComment, undefined);
+  assert.equal(selected(renderer, "Keep editing"), true);
+  assert.equal(selected(renderer, "Post"), false);
 
-function executeMediaHandoffRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "opentui-migration.md"), "utf8");
-  const recipe = snippets(document).find(({ source }) => source.includes("createBuildPreview"));
-  assert.ok(recipe !== undefined, "opentui-migration.md has no Media handoff recipe");
-  const fixture = resolve(scratch, "media-handoff-recipe.ts");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeCookbookTsconfig(tsconfig);
-  const contract = String.raw`
+  await activate(renderer, "button", "Keep editing", "review.post.cancel");
+  assert.equal(confirmation(renderer), null);
+  assert.equal(source.getSnapshot().postedComment, undefined);
+  assert.equal(draft.snapshot.value, "  Ship it  ");
+
+  await activate(renderer, "button", "post comment", "review.post.open");
+  await activate(renderer, "button", "Post", "review.post.confirm");
+  assert.equal(confirmation(renderer), null);
+  assert.equal(source.getSnapshot().postedComment, "Ship it");
+  assert.match(renderer.screen.captureText(), /Posted: Ship it/u);
+} finally {
+  assert.equal(renderer.dispose().ok, true);
+  source.dispose();
+  draft.dispose();
+}
+`;
+
+const MEDIA_HANDOFF_CHECK = String.raw`
 import assert from "node:assert/strict";
 
 const pngBase64 = "iVBORw0KGgo=";
@@ -240,41 +289,8 @@ const disposed = createBuildPreview(supportedRoute, pngBase64);
 disposed.dispose();
 assert.deepEqual(releases, ["media/cookbook", "media/cookbook", "media/cookbook"]);
 `;
-  writeFileSync(fixture, `${recipe.source}\n${contract}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `Media handoff consumer contract failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("executes the public Media handoff with no-graphics and disposal paths", () =>
-  withScratchDirectory("sytui-media-handoff-run", executeMediaHandoffRecipe));
-
-function executeKeyboardPointerResponsiveRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "keyboard-pointer-responsive.md"), "utf8");
-  const recipe = snippets(document)[0];
-  assert.ok(recipe !== undefined, "keyboard-pointer-responsive.md has no layout recipe");
-  const fixture = resolve(scratch, "keyboard-pointer-responsive-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeFileSync(
-    tsconfig,
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        jsx: "react-jsx",
-        jsxImportSource: "sytui",
-      },
-    }),
-    "utf8",
-  );
-  const renderCheck = String.raw`
+const KEYBOARD_POINTER_RESPONSIVE_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createStyleStateSnapshot } from "@sytui/core";
 import { createComponentTestRenderer } from "@sytui/testing";
@@ -388,44 +404,8 @@ try {
   source.dispose();
 }
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `keyboard-pointer responsive recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("renders keyboard-pointer responsive recipe at 20 columns", () =>
-  withScratchDirectory(
-    "sytui-keyboard-pointer-responsive-run",
-    executeKeyboardPointerResponsiveRecipe,
-  ));
-
-function executeResponsiveAppShellRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "responsive-layout.md"), "utf8");
-  const recipe = snippets(document)[0];
-  assert.ok(recipe !== undefined, "responsive-layout.md has no AppShell recipe");
-  const fixture = resolve(scratch, "responsive-appshell-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeFileSync(
-    tsconfig,
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        jsx: "react-jsx",
-        jsxImportSource: "sytui",
-      },
-    }),
-    "utf8",
-  );
-  const renderCheck = String.raw`
+const APPSHELL_DRAWER_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
@@ -501,41 +481,8 @@ try {
 }
 source.dispose();
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `AppShell drawer recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
-  withScratchDirectory("sytui-appshell-recipe", executeResponsiveAppShellRecipe));
-
-function executeWebsiteChatRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");
-  const recipe = snippets(document)[0];
-  assert.ok(recipe !== undefined, "website-chat.md has no layout recipe");
-  const fixture = resolve(scratch, "website-chat-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeFileSync(
-    tsconfig,
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        jsx: "react-jsx",
-        jsxImportSource: "sytui",
-      },
-    }),
-    "utf8",
-  );
-  const renderCheck = String.raw`
+const WEBSITE_CHAT_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
@@ -624,41 +571,8 @@ for (const columns of [120, 80, 40, 20]) {
   }
 }
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `website chat render recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("renders the website chat recipe at supported terminal widths", () =>
-  withScratchDirectory("sytui-website-chat-run", executeWebsiteChatRecipe));
-
-function executeComposerLifecycleRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "website-chat.md"), "utf8");
-  const recipe = snippets(document)[1];
-  assert.ok(recipe !== undefined, "website-chat.md has no Composer lifecycle recipe");
-  const fixture = resolve(scratch, "composer-lifecycle-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeFileSync(
-    tsconfig,
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        jsx: "react-jsx",
-        jsxImportSource: "sytui",
-      },
-    }),
-    "utf8",
-  );
-  const renderCheck = String.raw`
+const COMPOSER_LIFECYCLE_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
@@ -756,29 +670,8 @@ try {
 pending.dispose();
 assert.equal(pending.controller.disposed, true);
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `Composer lifecycle recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
-  withScratchDirectory("sytui-composer-lifecycle-run", executeComposerLifecycleRecipe));
-
-function executeAgentIntegrationRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "agent-integration.md"), "utf8");
-  const recipe = snippets(document)[0];
-  assert.ok(recipe !== undefined, "agent-integration.md has no integration recipe");
-  const fixture = resolve(scratch, "agent-integration-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeCookbookTsconfig(tsconfig);
-  const renderCheck = String.raw`
+const AGENT_INTEGRATION_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
@@ -986,21 +879,6 @@ try {
   assert.equal(renderer.dispose().ok, true);
   workspace.dispose();
 }
-`;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}\n${rejectedPromptCheck()}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `agent integration recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
-
-function rejectedPromptCheck() {
-  return String.raw`
 const rejected = createAgentWorkspace(() => Promise.reject(new Error("transport unavailable")));
 const rejectedRenderer = createComponentTestRenderer(rejected.source, {
   actionRegistry: rejected.actionRegistry,
@@ -1019,57 +897,8 @@ try {
   rejected.dispose();
 }
 `;
-}
 
-void test("runs the agent integration recipe at 120 and 20 columns", () =>
-  withScratchDirectory("sytui-agent-integration-run", executeAgentIntegrationRecipe));
-
-function writeCookbookTsconfig(path) {
-  writeFileSync(
-    path,
-    JSON.stringify({
-      compilerOptions: {
-        target: "ES2022",
-        module: "NodeNext",
-        moduleResolution: "NodeNext",
-        jsx: "react-jsx",
-        jsxImportSource: "sytui",
-      },
-    }),
-    "utf8",
-  );
-}
-
-function executeWebCompositionPointerRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "web-interactive-composition.md"), "utf8");
-  const recipe = snippets(document)[3];
-  assert.ok(recipe !== undefined, "web-interactive-composition.md has no pointer recipe");
-  const fixture = resolve(scratch, "web-composition-pointer-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeCookbookTsconfig(tsconfig);
-  writeFileSync(fixture, recipe.source, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `web composition pointer recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
-
-void test("executes the web composition pointer recipe", () =>
-  withScratchDirectory("sytui-web-composition-pointer-run", executeWebCompositionPointerRecipe));
-
-function executeResponsiveDrawerRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "web-interactive-composition.md"), "utf8");
-  const recipe = snippets(document)[4];
-  assert.ok(recipe !== undefined, "web-interactive-composition.md has no Drawer recipe");
-  const fixture = resolve(scratch, "web-composition-drawer-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeCookbookTsconfig(tsconfig);
-  const renderCheck = String.raw`
+const WEB_COMPOSITION_DRAWER_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { createComponentTestRenderer } from "@sytui/testing";
 
@@ -1097,29 +926,8 @@ for (const columns of [120, 20]) {
   }
 }
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `web composition Drawer recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("renders web composition Drawer focus at wide and narrow widths", () =>
-  withScratchDirectory("sytui-web-composition-drawer-run", executeResponsiveDrawerRecipe));
-
-function executeAnchoredEditorPopoverRecipe(scratch) {
-  const document = readFileSync(resolve(GUIDE_ROOT, "navigation-overlays.md"), "utf8");
-  const recipe = snippets(document)[2];
-  assert.ok(recipe !== undefined, "navigation-overlays.md has no anchored Popover recipe");
-  const fixture = resolve(scratch, "navigation-overlays-popover-recipe.tsx");
-  const tsconfig = resolve(scratch, "tsconfig.json");
-  writeCookbookTsconfig(tsconfig);
-  const renderCheck = String.raw`
+const ANCHORED_EDITOR_POPOVER_CHECK = String.raw`
 import assert from "node:assert/strict";
 import { DialogController } from "@sytui/controllers";
 import { createComponentTestRenderer } from "@sytui/testing";
@@ -1259,17 +1067,123 @@ for (const columns of [120, 20]) {
   }
 }
 `;
-  writeFileSync(fixture, `${recipe.source}\n${renderCheck}`, "utf8");
-  const result = spawnSync(process.execPath, [TSX_CLI, "--tsconfig", tsconfig, fixture], {
-    cwd: REPOSITORY_ROOT,
-    encoding: "utf8",
-  });
-  assert.equal(
-    result.status,
-    0,
-    `anchored editor Popover recipe failed:\n${result.stdout}${result.stderr}`,
-  );
-}
 
-void test("keeps anchored editor Popover bounds and underlay stable at 120 and 20 columns", () =>
-  withScratchDirectory("sytui-anchored-editor-popover-run", executeAnchoredEditorPopoverRecipe));
+describe("hygiene: cookbook documentation", () => {
+  test("hygiene: local markdown links resolve inside docs/site", () => {
+    assert.deepEqual(findBrokenLinks({ root: REPOSITORY_ROOT, docsDir: SITE_ROOT }), []);
+  });
+
+  test("hygiene: the animation guide imports only public application roots", () => {
+    assert.doesNotMatch(
+      readGuide("animation-and-motion.md"),
+      /from\s+["']@sytui\/(?:host-node|jsx|ui)["']/u,
+    );
+  });
+});
+
+describe("cookbook recipes", { concurrency: RECIPE_CONCURRENCY }, () => {
+  test("compiles every cookbook TypeScript recipe against public packages", compileCookbookRecipes);
+
+  const testingRecipes = snippets(readGuide("testing.md"));
+  assert.ok(testingRecipes.length > 0, "testing.md has no executable recipe");
+  for (const recipe of testingRecipes) {
+    const number = recipe.index + 1;
+    test(`executes testing guide recipe ${number}`, () =>
+      executeRecipe({
+        name: `testing-recipe-${number}`,
+        recipe,
+        label: `testing.md recipe ${number}`,
+      }));
+  }
+
+  test("executes the pull request review recipe with safe cancel and trimmed posting", () =>
+    executeRecipe({
+      name: "pull-request-review",
+      recipe: findRecipe("common-workflows.md", "pull request review", declares("ReviewScreen")),
+      check: REVIEW_CHECK,
+      label: "pull request review recipe",
+    }));
+
+  test("executes the public Media handoff with no-graphics and disposal paths", () =>
+    executeRecipe({
+      name: "media-handoff",
+      recipe: findRecipe("opentui-migration.md", "Media handoff", declares("createBuildPreview")),
+      check: MEDIA_HANDOFF_CHECK,
+      label: "Media handoff consumer contract",
+    }));
+
+  test("renders keyboard-pointer responsive recipe at 20 columns", () =>
+    executeRecipe({
+      name: "keyboard-pointer-responsive",
+      recipe: findRecipe("keyboard-pointer-responsive.md", "layout", declares("BuildScreen")),
+      check: KEYBOARD_POINTER_RESPONSIVE_CHECK,
+      label: "keyboard-pointer responsive recipe",
+    }));
+
+  test("executes the controlled AppShell drawer recipe at 20, 80, and 120 columns", () =>
+    executeRecipe({
+      name: "responsive-appshell",
+      recipe: findRecipe("responsive-layout.md", "AppShell drawer", declares("source")),
+      check: APPSHELL_DRAWER_CHECK,
+      label: "AppShell drawer recipe",
+    }));
+
+  test("renders the website chat recipe at supported terminal widths", () =>
+    executeRecipe({
+      name: "website-chat",
+      recipe: findRecipe("website-chat.md", "chat layout", declares("chatSource")),
+      check: WEBSITE_CHAT_CHECK,
+      label: "website chat render recipe",
+    }));
+
+  test("executes the Composer lifecycle recipe with keyboard and pointer routes", () =>
+    executeRecipe({
+      name: "composer-lifecycle",
+      recipe: findRecipe(
+        "website-chat.md",
+        "Composer lifecycle",
+        declares("createComposerExample"),
+      ),
+      check: COMPOSER_LIFECYCLE_CHECK,
+      label: "Composer lifecycle recipe",
+    }));
+
+  test("runs the agent integration recipe at 120 and 20 columns", () =>
+    executeRecipe({
+      name: "agent-integration",
+      recipe: findRecipe("agent-integration.md", "integration", declares("createAgentWorkspace")),
+      check: AGENT_INTEGRATION_CHECK,
+      label: "agent integration recipe",
+    }));
+
+  test("executes the web composition pointer recipe", () =>
+    executeRecipe({
+      name: "web-composition-pointer",
+      recipe: findRecipe("web-interactive-composition.md", "pointer", declares("routes")),
+      label: "web composition pointer recipe",
+    }));
+
+  test("renders web composition Drawer focus at wide and narrow widths", () =>
+    executeRecipe({
+      name: "web-composition-drawer",
+      recipe: findRecipe(
+        "web-interactive-composition.md",
+        "Drawer",
+        declares("ResponsiveNavigation"),
+      ),
+      check: WEB_COMPOSITION_DRAWER_CHECK,
+      label: "web composition Drawer recipe",
+    }));
+
+  test("keeps anchored editor Popover bounds and underlay stable at 120 and 20 columns", () =>
+    executeRecipe({
+      name: "anchored-editor-popover",
+      recipe: findRecipe(
+        "navigation-overlays.md",
+        "anchored Popover",
+        declares("AnchoredEditorPopover"),
+      ),
+      check: ANCHORED_EDITOR_POPOVER_CHECK,
+      label: "anchored editor Popover recipe",
+    }));
+});
