@@ -25,3 +25,17 @@ export function booleanValue(value: UIPropValue | undefined): boolean | null {
 export function nonNegativeInteger(value: UIPropValue | undefined): number | null {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0 ? value : null;
 }
+
+export function layerValue(
+  value: UIPropValue | undefined,
+): "chrome" | "modal" | "popover" | "system" {
+  return value === "chrome" || value === "modal" || value === "system" ? value : "popover";
+}
+
+export const triState = (value: UIPropValue | undefined): boolean | null =>
+  typeof value === "boolean" ? value : null;
+export const liveValue = (
+  value: UIPropValue | undefined,
+  fallback: "assertive" | "off" | "polite" = "off",
+): "assertive" | "off" | "polite" =>
+  value === "assertive" || value === "polite" || value === "off" ? value : fallback;

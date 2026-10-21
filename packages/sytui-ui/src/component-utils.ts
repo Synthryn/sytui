@@ -227,7 +227,7 @@ export function scopedElement(
   index: number,
 ): UIElement {
   const id = scopedNodeId(ownerId, collection, itemId, index);
-  return copyDefaultTextSelection(
+  return copyElementMetadata(
     element,
     createElement(
       element.kind,

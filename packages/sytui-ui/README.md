@@ -27,6 +27,15 @@ compatibility entrypoint. Package implementation paths are not supported; use
 only the root or these documented subpaths. See the [packaging guide](docs/packaging.md)
 for packed-consumer checks.
 
+Text inside a declared primary action defaults to decorative chrome; ordinary
+content remains selectable. Set `selectable: true` or `false` on `Text` to
+override that default, including nested labels and custom parts. Slider glyphs
+do not intercept pointer input or start renderer selection; its value label
+remains ordinary copyable content.
+
+Slider tracks support both activation and dragging: a stationary click invokes
+the track command on release, while motion invokes the drag command.
+
 The component catalogue adds controlled `AppShell`, `StatusBar`,
 `CommandPalette`, `Breadcrumb`, `Tree`, `Chart`, and read-only `Inspector`
 surfaces.

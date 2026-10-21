@@ -63,6 +63,9 @@ import {
   booleanValue,
   nonNegativeInteger,
   recordValue,
+  layerValue,
+  triState,
+  liveValue,
   stringValue,
 } from "./semantic-values.ts";
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
@@ -456,12 +459,12 @@ function walkResolvedElement(
     element,
   );
   const disabled = resolvedStyle[3].disabled || resolvedStyle[0].interaction.disabled;
-  const bindings = resolveElementActions(element, draft.node.bindings, disabled);
+  const resolvedBindings = resolveElementActions(element, draft.node.bindings, disabled);
   draft.node = Object.freeze({
     ...draft.node,
     children: Object.freeze(children),
     style: sceneStyleFor(resolvedStyle[0]),
-    bindings: bindings ?? draft.node.bindings,
+    bindings: resolvedBindings ?? draft.node.bindings,
   });
   if (resolvedStyle[2].length === 0) state.styleLayoutApproximations.delete(id);
   else state.styleLayoutApproximations.set(id, resolvedStyle[2]);
@@ -475,7 +478,7 @@ function walkResolvedElement(
     resolvedStyle[1],
     motionClassNameFor(element, resolvedStyle[3], state.utilityAliases),
     resolvedStyle[4],
-    bindings,
+    resolvedBindings,
   );
   return id;
 }
@@ -848,16 +851,5 @@ function boundedString(value: UIPropValue, label: string): string {
   return text;
 }
 
-function layerValue(value: UIPropValue | undefined): "chrome" | "modal" | "popover" | "system" {
-  return value === "chrome" || value === "modal" || value === "system" ? value : "popover";
-}
-
 const semanticRole = (value: string | null): SemanticInput["role"] | null =>
   value === null ? null : (SEMANTIC_ROLE_VALUES.find((candidate) => candidate === value) ?? null);
-const triState = (value: UIPropValue | undefined): boolean | null =>
-  typeof value === "boolean" ? value : null;
-const liveValue = (
-  value: UIPropValue | undefined,
-  fallback: "assertive" | "off" | "polite" = "off",
-): "assertive" | "off" | "polite" =>
-  value === "assertive" || value === "polite" || value === "off" ? value : fallback;
