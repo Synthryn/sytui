@@ -76,6 +76,8 @@ function collection<Props extends object>(
     const retained = new Map<string, string>();
     const source: Readonly<Record<string, unknown>> = rest;
     const onSelect = source.onSelect as CollectionSelectionHandler | undefined;
+    const palette =
+      name === "CommandPalette" ? (props as ReactCatalogueProps<CommandPaletteProps>) : undefined;
     const capture = (value: unknown, path: SlotPath, identity: string): unknown => {
       if (Array.isArray(value)) {
         return value.map((entry: unknown, index) =>
@@ -138,7 +140,14 @@ function collection<Props extends object>(
       onSelect === undefined
         ? onAction
         : async (context) => {
-            const id = actions.get(context.commandId);
+            const id =
+              actions.get(context.commandId) ??
+              (palette !== undefined &&
+              (palette.inspection !== undefined
+                ? palette.inspection.legend.some((entry) => entry.commandId === context.commandId)
+                : palette.commandRegistry?.get(context.commandId) !== undefined)
+                ? context.commandId
+                : undefined);
             if (id !== undefined) await onSelect(id, context);
             await onAction?.(context);
           };
@@ -171,14 +180,14 @@ export const SegmentedControl = collection<SegmentedControlProps>("SegmentedCont
 export const CommandPalette = collection<CommandPaletteProps>(
   "CommandPalette",
   [],
-  ["commandRegistry", "commandContext", "dialogController", "queryController"],
+  ["inspection", "commandRegistry", "commandContext", "dialogController", "queryController"],
 );
 export const Keymap = bind<Native.KeymapProps>(
   "Keymap",
   [],
-  ["commandRegistry", "commandContext", "queryController"],
+  ["inspection", "commandRegistry", "commandContext", "queryController"],
 );
-export const WhichKey = bind<Native.WhichKeyProps>("WhichKey");
+export const WhichKey = bind<Native.WhichKeyProps>("WhichKey", [], ["inspection"]);
 export const Pagination = bind<Native.PaginationProps>("Pagination");
 export const DataGridColumnHeader = bind<Native.DataGridColumnHeaderProps>(
   "DataGridColumnHeader",

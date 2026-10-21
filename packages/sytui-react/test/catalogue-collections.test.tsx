@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import { createElement, lowerSemanticTreeWithMetadata, type UIElement } from "@sytui/jsx";
 import * as Native from "@sytui/ui";
 import * as UI from "@sytui/react";
+import { CommandRegistry } from "../../sytui-core/src/index.ts";
 
 const items = [
   { id: "a", label: "Alpha" },
@@ -20,7 +21,7 @@ function project(element: UIElement, columns = 80, focusedNodeId: string | null 
     sessionGeneration: 1n,
     viewport: { columns, rows: 24 },
   });
-  if (!result.ok) throw new Error(result.error.code);
+  if (!result.ok) throw new Error(JSON.stringify(result.error));
   return result.value.scene;
 }
 function normalized(element: UIElement, columns: number): unknown {
@@ -236,6 +237,112 @@ describe("React collections", () => {
         ).resolves.toMatchObject({ ok: true });
         expect(select).toHaveBeenCalledTimes(3);
         expect(select.mock.calls[2]?.[0]).toBe("a");
+      } finally {
+        root.unmount();
+      }
+    },
+  );
+
+  it.each(["registry", "inspection"] as const)(
+    "dispatches %s palette commands once with their original identity",
+    async (source) => {
+      const registry = new CommandRegistry();
+      expect(
+        registry.register({
+          id: "project.build",
+          title: "Build project",
+          source: "application",
+          keyboardRoutes: [{ keys: [{ key: "b" }] }],
+        }),
+      ).toMatchObject({ ok: true });
+      const select = vi.fn<UI.CollectionSelectionHandler>();
+      const action = vi.fn<UI.UIActionHandler>();
+      const root = UI.createRoot();
+      try {
+        for (const columns of [undefined, 20, 120]) {
+          root.render(
+            <StrictMode>
+              <UI.CommandPalette
+                id={81n}
+                open
+                columns={columns}
+                {...(source === "registry"
+                  ? { commandRegistry: registry }
+                  : { inspection: registry.inspect() })}
+                items={[{ id: "local", label: "Local action" }]}
+                onSelect={select}
+                onAction={action}
+              />
+            </StrictMode>,
+          );
+          const scene = project(root.source.element, columns ?? 80);
+          const target = scene.nodes.find(
+            (node) => node.semantics?.name === "Build project" && node.bindings.length > 0,
+          );
+          if (target === undefined) throw new Error("missing registry command");
+          for (const input of [
+            { kind: "keyboard", key: "Enter" },
+            { kind: "pointer", gesture: "activate", button: "primary" },
+          ] as const) {
+            select.mockClear();
+            action.mockClear();
+            await expect(
+              root.actionRegistry.dispatch(scene, target.id, input),
+            ).resolves.toMatchObject({ ok: true });
+            expect(select).toHaveBeenCalledExactlyOnceWith(
+              "project.build",
+              expect.objectContaining({
+                commandId: "project.build",
+                nodeId: target.id,
+                inputRoute: input.kind,
+              }),
+            );
+            expect(action).toHaveBeenCalledExactlyOnceWith(
+              expect.objectContaining({
+                commandId: "project.build",
+                nodeId: target.id,
+                inputRoute: input.kind,
+              }),
+            );
+          }
+        }
+      } finally {
+        root.unmount();
+      }
+    },
+  );
+
+  it.each(["Keymap", "WhichKey"] as const)(
+    "preserves native %s output from a populated registry inspection",
+    (name) => {
+      const registry = new CommandRegistry();
+      expect(
+        registry.register({
+          id: "project.build",
+          title: "Build project",
+          source: "application",
+          keyboardRoutes: [{ keys: [{ key: "b" }] }],
+        }),
+      ).toMatchObject({ ok: true });
+      const snapshot = registry.inspect();
+      const root = UI.createRoot();
+      try {
+        root.render(
+          name === "Keymap" ? (
+            <UI.Keymap inspection={snapshot} />
+          ) : (
+            <UI.WhichKey inspection={snapshot} />
+          ),
+        );
+        const native =
+          name === "Keymap"
+            ? Native.Keymap({ inspection: snapshot })
+            : Native.WhichKey({ inspection: snapshot });
+        for (const columns of [20, 120]) {
+          expect(normalized(root.source.element, columns)).toEqual(
+            normalized(createElement("fragment", {}, native), columns),
+          );
+        }
       } finally {
         root.unmount();
       }

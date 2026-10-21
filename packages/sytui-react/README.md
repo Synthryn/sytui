@@ -195,9 +195,11 @@ native focus addressing.
 
 Item collections expose `onSelect(id, context)`, with a native `UIKey` and
 `UIActionContext`, for item activation through either keyboard or pointer.
-`onAction` remains available for other semantic commands. Controllers, query
-controllers and command registries retain identity through the explicit native
-reference transport; they are not serialized into scene props.
+`CommandPalette` also reports registry/inspection-derived selections using the
+original command ID. `onAction` receives each activation as well as other semantic
+commands. Controllers, query controllers and command registries retain identity
+through the explicit native reference transport; they are not serialized into
+scene props.
 
 `DataGrid` and `VirtualizedList` remain pending. Their native render callbacks
 discover materialized row/cell contexts during committed factory evaluation.
@@ -207,7 +209,7 @@ DataGrid text-versus-rich-cell projection must see the committed callback result
 and virtualized lists must retain the native model's streaming anchors. The
 current bindings do not substitute a narrowed eager-only implementation.
 
-The remaining implementation families and source files are:
+The catalogue families and their native source files are:
 
 | Family                                                      | Native sources under `packages/sytui-ui/src/`                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |

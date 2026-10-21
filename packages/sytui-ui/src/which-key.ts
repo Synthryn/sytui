@@ -241,9 +241,7 @@ function shortcutRow(
       ),
       bindings: [
         action,
-        ...(active && !disabled
-          ? selectionNavigationBindings(parentLabel, false, route.commandId)
-          : []),
+        ...(active && !disabled ? selectionNavigationBindings(parentLabel, false) : []),
       ],
     }),
     ownerId,
