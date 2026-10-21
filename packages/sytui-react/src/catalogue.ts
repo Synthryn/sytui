@@ -2,6 +2,7 @@ import * as React from "react";
 import type { Key, ReactElement, ReactNode } from "react";
 import * as Native from "@sytui/ui";
 import type { UIActionHandler, UICommonProps, UIElement } from "@sytui/jsx";
+import { catalogueText } from "./catalogue-text.ts";
 
 /** Native declarations remain the only source of component prop shapes. */
 export type ReactCatalogueProps<Props extends object> = Omit<Props, "children"> & {
@@ -11,11 +12,11 @@ export type ReactCatalogueProps<Props extends object> = Omit<Props, "children"> 
 };
 
 export type ReactCatalogueComponent<Props extends object> = <
-  Input extends ReactCatalogueProps<Props>,
->(
-  props: Input & {
+  Input extends ReactCatalogueProps<Props> & {
     readonly [Name in Exclude<keyof Input, keyof ReactCatalogueProps<Props>>]: never;
   },
+>(
+  props: Input,
 ) => ReactElement;
 
 /** Erase only the registry transport type; public bindings retain native props. */
@@ -26,7 +27,7 @@ export function nativeBinding<Props extends object>(
 }
 export const catalogueBindings = {
   Box: Native.Box,
-  Breadcrumb: Native.Breadcrumb,
+  Breadcrumb: nativeBinding<Native.BreadcrumbProps>(Native.Breadcrumb),
   Button: Native.Button,
   Column: Native.Column,
   EmptyState: Native.EmptyState,
@@ -39,9 +40,9 @@ export const catalogueBindings = {
   Spacer: ({ children: _children, ...props }: UICommonProps): UIElement => Native.Spacer(props),
   Spinner: Native.Spinner,
   Stack: Native.Stack,
-  StatusState: Native.StatusState,
-  Text: Native.Text,
-  ThemePreview: Native.ThemePreview,
+  StatusState: nativeBinding<Native.StatusStateProps>(Native.StatusState),
+  Text: catalogueText,
+  ThemePreview: nativeBinding<Native.ThemePreviewProps>(Native.ThemePreview),
 } satisfies Readonly<Record<string, (props: UICommonProps) => UIElement>>;
 
 export type CatalogueBindingName = keyof typeof catalogueBindings;

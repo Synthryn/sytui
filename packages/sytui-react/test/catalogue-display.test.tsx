@@ -1,3 +1,4 @@
+import type { SceneSnapshot } from "@sytui/spec";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { createElement, lowerSemanticTreeWithMetadata, type UIElement } from "@sytui/jsx";
@@ -19,6 +20,11 @@ const cases: readonly [string, ReactElement, UIElement][] = [
     "Text children",
     <ReactUI.Text tone="accent">Ready</ReactUI.Text>,
     Native.Text({ tone: "accent", children: "Ready" }),
+  ],
+  [
+    "Text interpolations",
+    <ReactUI.Text>{["Count ", 0, null, false, 2n]}</ReactUI.Text>,
+    Native.Text({ children: "Count 02" }),
   ],
   [
     "Breadcrumb",
@@ -67,10 +73,10 @@ const cases: readonly [string, ReactElement, UIElement][] = [
   ],
 ];
 
-function lower(element: UIElement): unknown {
+function lower(element: UIElement, focusedNodeId: bigint | null = null): SceneSnapshot {
   const result = lowerSemanticTreeWithMetadata(element, {
     baseRevision: null,
-    focusedNodeId: null,
+    focusedNodeId,
     revision: 1n,
     sessionGeneration: 1n,
     viewport: { columns: 80, rows: 24 },
@@ -87,6 +93,20 @@ function content(element: UIElement): unknown {
   };
 }
 
+function expectNoCallbacks(element: UIElement): void {
+  expect(element.props).not.toHaveProperty("onAction");
+  element.children.forEach(expectNoCallbacks);
+}
+
+function withReactKeys(native: UIElement, actual: UIElement): UIElement {
+  const children = native.children.map((child, index) => {
+    const actualChild = actual.children[index];
+    if (actualChild === undefined) throw new Error("missing native child");
+    return withReactKeys(child, actualChild);
+  });
+  return createElement(native.kind, native.props, children, actual.key);
+}
+
 describe("React stateless display bindings", () => {
   it.each(cases)("preserves %s native content and scene", (_name, react, native) => {
     const root = ReactUI.createRoot();
@@ -96,8 +116,60 @@ describe("React stateless display bindings", () => {
       if (actual === undefined) throw new Error("missing catalogue root");
       expect(content(actual)).toEqual(content(native));
       // Retained React keys are host identity, not a difference in native content.
-      const keyedNative = createElement(native.kind, native.props, native.children, actual.key);
+      const keyedNative = withReactKeys(native, actual);
       expect(lower(root.source.element)).toEqual(lower(createElement("fragment", {}, keyedNative)));
+    } finally {
+      root.unmount();
+    }
+  });
+
+  it("rejects non-text children instead of dropping native content", () => {
+    const root = ReactUI.createRoot();
+    try {
+      expect(() =>
+        root.render(
+          <ReactUI.Text>
+            <ReactUI.Box />
+          </ReactUI.Text>,
+        ),
+      ).toThrow(ReactUI.ReactAdapterError);
+    } finally {
+      root.unmount();
+    }
+  });
+
+  it("routes generated breadcrumb actions once without leaking callbacks into native props", async () => {
+    const root = ReactUI.createRoot();
+    const calls: string[] = [];
+    const render = (label: string): void =>
+      root.render(
+        <ReactUI.Breadcrumb
+          id={1n}
+          items={items}
+          onAction={(context) => {
+            calls.push(`${label}:${context.commandId}:${context.inputRoute}`);
+          }}
+        />,
+      );
+    try {
+      render("before");
+      const actionNode = lower(root.source.element).nodes.find((node) => node.bindings.length > 0);
+      if (actionNode === undefined) throw new Error("missing breadcrumb action identity");
+      const id = actionNode.id;
+      const scene = lower(root.source.element, BigInt(id));
+      render("after");
+      await expect(
+        root.actionRegistry.dispatch(scene, id, { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: true });
+      await expect(
+        root.actionRegistry.dispatch(lower(root.source.element, BigInt(id)), id, {
+          kind: "pointer",
+          gesture: "activate",
+          button: "primary",
+        }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(calls).toEqual(["after:home:keyboard", "after:home:pointer"]);
+      expectNoCallbacks(root.source.element);
     } finally {
       root.unmount();
     }

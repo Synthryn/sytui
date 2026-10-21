@@ -25,6 +25,20 @@ export const displayTypes = (
   </>
 );
 
+const validText = { text: "Ready", selectable: false, tone: "muted" as const };
+export const validTextSpread = <Text {...validText} />;
+export const semanticCallback = (
+  <Breadcrumb
+    items={[]}
+    onAction={(context) => {
+      const commandId: string = context.commandId;
+      void commandId;
+    }}
+  />
+);
+// @ts-expect-error Callbacks receive semantic contexts, not browser events.
+export const invalidCallback = <Breadcrumb items={[]} onAction={(_context: string) => undefined} />;
+
 const extra = { missing: 1 };
 // @ts-expect-error Unknown literal props remain rejected.
 export const breadcrumbLiteral = <Breadcrumb items={[]} missing={1} />;
