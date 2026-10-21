@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { execFile, spawn, spawnSync } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
@@ -16,6 +16,7 @@ import {
   ptyResizeCommand,
 } from "./pty-resize-sync.mjs";
 
+import { assertConfirmDialogPty } from "../../../packages/sytui/test/confirm-dialog-pty-probe.mjs";
 const execFileAsync = promisify(execFile);
 const exampleDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
 const repositoryDirectory = resolve(exampleDirectory, "../..");
@@ -132,6 +133,14 @@ async function main() {
         runtime.command,
         runtime.name,
       );
+    }
+    if (ptyPrimitive === "node-pty") {
+      const dialogChild = join(temporaryDirectory, "confirm-dialog-pty-child.mjs");
+      await copyFile(
+        join(repositoryDirectory, "packages/sytui/test/confirm-dialog-pty-child.mjs"),
+        dialogChild,
+      );
+      await assertConfirmDialogPty(nodePty, dialogChild, runtime.command);
     }
 
     const probe = `

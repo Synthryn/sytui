@@ -38,6 +38,15 @@ npm --prefix examples/sytui-pty-smoke run pack:install:node
 npm --prefix examples/sytui-pty-smoke run pack:install:bun
 ```
 
+With `node-pty`, the packed check also replaces an application root with a public
+`ConfirmDialog`, sends raw Escape, verifies cancellation, then sends Quit.
+It checks termios readback, mouse/paste/alternate-screen teardown, and input
+listener cleanup. The same regression runs in the facade's focused PTY suite:
+
+```sh
+npm --workspace=sytui run test:native-selection:pty
+```
+
 Windows runners use the equivalent ConPTY check:
 
 ```sh

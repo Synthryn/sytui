@@ -638,7 +638,10 @@ function normalizeNativeOverlayHitRegions(
       generation:
         ownerPlacement?.generation ??
         (binding.semanticOwner === null ? binding.generation : binding.ownerGeneration),
-      nativeNode: binding.nativeOwner ?? binding.nativeNode,
+      nativeNode:
+        binding.semanticOwner === null
+          ? binding.nativeNode
+          : (binding.nativeOwner ?? binding.nativeNode),
     });
     return [
       Object.freeze({
