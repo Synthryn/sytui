@@ -5,7 +5,7 @@
 This tutorial uses native sytui JSX. Set your app's `tsconfig.json` to use the
 automatic JSX runtime with `sytui` as its import source. React is also supported:
 use `jsxImportSource: "@sytui/react"` and the
-[React SDK setup](../../../packages/sytui-react/README.md) instead.
+[React SDK setup](https://git.jarodschupp.com/Synthryn/sytui/src/branch/dev/packages/sytui-react/README.md) instead.
 
 ```json
 {

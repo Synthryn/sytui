@@ -30,6 +30,7 @@ const hostManifest = JSON.parse(readFileSync(HOST_MANIFEST, "utf8"));
 const nativeArtifactManifest = JSON.parse(readFileSync(NATIVE_ARTIFACT_MANIFEST, "utf8"));
 const resolvesGettingStartedTarget = (siteRoot, target, crossTicketTargets) =>
   [
+    /^https?:\/\//u.test(target),
     existsSync(join(siteRoot, target)),
     existsSync(join(REPOSITORY_ROOT, "docs/site", target)),
     crossTicketTargets.has(target),
@@ -664,6 +665,16 @@ test("compiles the public opacity routes and typed override", () => {
     0,
     [result.stdout, result.stderr].filter((output) => output.length > 0).join("\n"),
   );
+});
+test("distinguishes external tutorial links from missing local targets", () => {
+  const siteRoot = join(REPOSITORY_ROOT, "docs/site/getting-started");
+  const crossTicketTargets = new Set();
+  assert.equal(
+    resolvesGettingStartedTarget(siteRoot, "https://example.com/guide.md", crossTicketTargets),
+    true,
+  );
+  assert.equal(resolvesGettingStartedTarget(siteRoot, "first-app.md", crossTicketTargets), true);
+  assert.equal(resolvesGettingStartedTarget(siteRoot, "missing.md", crossTicketTargets), false);
 });
 
 test("keeps the getting-started tutorial linked and compile-checked", () => {
