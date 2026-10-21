@@ -575,6 +575,7 @@ function dataGridRows(options: DataGridRowsOptions): readonly UIElement[] {
     const rowCells = visibleColumns.map((column, columnIndex) =>
       renderDataGridRowCell({
         row,
+        rowKey,
         column: column.column,
         columnIndex,
         sourceIndex: column.sourceIndex,

@@ -128,7 +128,11 @@ export const DataGrid: ReactCatalogueComponent<DataGridProps> = (props) =>
       (value, context) =>
         capture(
           render(value, context),
-          JSON.stringify([typeof context.row.id, String(context.row.id), context.column.id]),
+          JSON.stringify([
+            context.rowKey === undefined ? "index" : "key",
+            String(context.rowKey ?? context.rowIndex),
+            context.column.id,
+          ]),
         );
     return Native.DataGrid({
       ...rest,
@@ -152,7 +156,9 @@ export const DataGrid: ReactCatalogueComponent<DataGridProps> = (props) =>
 
 export function VirtualizedList<
   Item,
-  Input extends ReactCatalogueProps<VirtualizedListProps<Item>>,
+  Input extends ReactCatalogueProps<VirtualizedListProps<Item>> = ReactCatalogueProps<
+    VirtualizedListProps<Item>
+  >,
 >(
   props: ReactCatalogueProps<VirtualizedListProps<Item>> &
     Input & {
@@ -166,7 +172,8 @@ export function VirtualizedList<
     const { children, onAction: _onAction, key: _key, renderItem, ...rest } = props;
     return Native.VirtualizedList<Item>({
       ...rest,
-      renderItem: (item, context) => capture(renderItem(item, context), `row/${context.row.key}`),
+      renderItem: (item, context) =>
+        capture(renderItem(item, context), `row/${JSON.stringify(context.row.key)}`),
       ...(children === undefined ? {} : { children: capture(children, "children") }),
     });
   });

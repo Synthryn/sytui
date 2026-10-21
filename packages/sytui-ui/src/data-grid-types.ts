@@ -37,6 +37,8 @@ export type DataGridCellMap = Readonly<Record<string, DataGridCell>>;
 
 export interface DataGridCellContext {
   readonly row: DataGridRow;
+  /** Native resolved key; duplicates use rowIndex instead. */
+  readonly rowKey: UIKey | undefined;
   readonly column: DataGridColumn;
   readonly rowIndex: number;
   readonly columnIndex: number;

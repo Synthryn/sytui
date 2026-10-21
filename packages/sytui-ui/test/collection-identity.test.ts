@@ -117,6 +117,41 @@ function renderedGridCellIdentities(
 }
 
 describe("@sytui/ui collection identity", () => {
+  it.each([
+    {
+      activeId: "same",
+      expected: [
+        ["First", "same", 0],
+        ["Second", undefined, 1],
+      ],
+    },
+    {
+      activeId: "unique",
+      expected: [
+        ["Second", "same", 0],
+        ["Third", "unique", 1],
+      ],
+    },
+  ])("exposes native resolved cell keys around active row $activeId", ({ activeId, expected }) => {
+    const identities: unknown[] = [];
+    DataGrid({
+      columns: [{ id: "value", label: "Value" }],
+      rows: [
+        { id: "same", cells: ["First"] },
+        { id: "same", cells: ["Second"] },
+        { id: "unique", cells: ["Third"] },
+      ],
+      activeId,
+      maxMaterializedRows: 2,
+      viewportColumns: 80,
+      renderCell: (value, context) => {
+        identities.push([value, context.rowKey, context.rowIndex]);
+        return "cell";
+      },
+    });
+    expect(identities).toEqual(expected);
+  });
+
   it("admits separate breadcrumb instances that reuse item IDs", () => {
     const items = [
       { id: "shared", label: "shared" },

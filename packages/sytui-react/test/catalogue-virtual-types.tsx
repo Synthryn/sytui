@@ -11,6 +11,15 @@ const columns = [{ id: "name", label: "Name" }];
 const rows = [{ id: "a", cells: ["Alpha"] }];
 export const validVirtualCollections = (
   <>
+    <UI.VirtualizedList<{ name: string }>
+      source={source}
+      viewport={viewport}
+      renderItem={(item, context) => {
+        const name: string = item.name;
+        const selected: boolean = context.selected;
+        return <text>{`${name}:${selected}`}</text>;
+      }}
+    />
     <UI.VirtualizedList
       source={source}
       viewport={viewport}
@@ -64,3 +73,14 @@ declare const lazy: Native.DataGridSource;
 <UI.DataGrid columns={[{ id: "name", label: "Name", width: "invalid" }]} rows={rows} />;
 // @ts-expect-error Direct generic calls reject extra named props.
 UI.VirtualizedList({ source, viewport, renderItem: (item) => item.name, ...extra });
+<UI.VirtualizedList<{ name: string }>
+  source={source}
+  viewport={viewport}
+  renderItem={(item) => {
+    // @ts-expect-error Explicit item types retain their properties.
+    void item.missing;
+    return item.name;
+  }}
+  // @ts-expect-error Explicit item types still reject direct unknown props.
+  stray
+/>;

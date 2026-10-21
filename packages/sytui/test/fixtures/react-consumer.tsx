@@ -1,5 +1,5 @@
 import { useState, type ReactElement } from "react";
-import { Box, Button, createRoot } from "@sytui/react";
+import { Box, Button, DataGrid, VirtualizedList, createRoot } from "@sytui/react";
 import { captureFrameText, testRender } from "@sytui/testing";
 
 function Counter(): ReactElement {
@@ -27,7 +27,7 @@ const root = createRoot();
 let calls = 0;
 root.render(<Counter />);
 const renderer = testRender(root.source, {
-  viewport: { columns: 40, rows: 8 },
+  viewport: { columns: 40, rows: 16 },
   focusedNodeId: 3n,
   actionRegistry: root.actionRegistry,
 });
@@ -42,6 +42,29 @@ try {
   await renderer.flush();
   if (!captureFrameText(renderer.output.frame).includes("1")) {
     throw new Error("React state update did not reach the native frame");
+  }
+  root.render(
+    <Box>
+      <VirtualizedList<{ name: string }>
+        source={{
+          count: 1,
+          getKey: (index) => String(index),
+          getItem: () => ({ name: "Packed virtual row" }),
+        }}
+        viewport={{ columns: 40, rows: 1 }}
+        renderItem={(item) => <text>{item.name}</text>}
+      />
+      <DataGrid
+        columns={[{ id: "name", label: "Name" }]}
+        rows={[{ id: "packed", cells: ["Packed grid cell"] }]}
+        renderCell={(value) => <text>{typeof value === "string" ? value : ""}</text>}
+      />
+    </Box>,
+  );
+  await renderer.flush();
+  const collections = captureFrameText(renderer.output.frame);
+  if (!collections.includes("Packed virtual row") || !collections.includes("Packed grid cell")) {
+    throw new Error("installed React collections did not reach the native frame");
   }
 } finally {
   renderer.dispose();

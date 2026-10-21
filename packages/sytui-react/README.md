@@ -114,6 +114,10 @@ Unknown named props are rejected, including named properties in variable
 spreads. As in TypeScript JSX generally, a spread containing only an open
 index signature has no statically known extra keys; use a typed props object
 instead. Direct function calls reject open index signatures.
+With an explicit item argument such as `<VirtualizedList<Item> ... />`, TypeScript
+does not infer the additional exact-props parameter. Direct unknown props are
+still rejected; validate spread objects with
+`satisfies ReactCatalogueProps<VirtualizedListProps<Item>>` before spreading them.
 
 React reconciles the children first; committed lowering invokes the original
 native factory with semantic children. Native styles, named part overrides,
@@ -123,8 +127,8 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining two-name slicing inventory:
-`DataGrid` and `VirtualizedList`.
+`catalogue-pending.json` is empty: `DataGrid` and `VirtualizedList` are bound.
+The inventory remains the lockstep mechanism for future catalogue additions.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -211,6 +215,8 @@ text-versus-rich classification unchanged. Stable row/column keys retain hook
 state and native anchors across append commits. Keep sources and controllers
 caller-owned, and re-render when their data changes. `onAction` observes native
 row commands; nested React cell actions retain their own single dispatch.
+Grid cell contexts expose the native resolved `rowKey`; duplicate IDs use the
+positional `rowIndex` fallback, keeping their content and callbacks independent.
 
 The catalogue families and their native source files are:
 

@@ -60,6 +60,134 @@ const makeSource = (requests: Omit<Native.DataGridQuery, "signal">[]): Native.Da
   });
 
 describe("committed virtual collections", () => {
+  it("keeps separator-containing row keys distinct from array child paths", async () => {
+    const root = UI.createRoot();
+    const first = vi.fn<UI.UIActionHandler>();
+    const second = vi.fn<UI.UIActionHandler>();
+    const options = {
+      source: {
+        count: 2,
+        getKey: (index: number) => (index === 0 ? "a" : "a/0"),
+        getItem: (index: number) => (index === 0 ? "First" : "Second"),
+      },
+      viewport: { rows: 2, columns: 80 },
+      overscan: 0,
+    };
+    const render = (callbacks: boolean) =>
+      root.render(
+        <UI.VirtualizedList
+          {...options}
+          renderItem={(item) =>
+            item === "First" ? (
+              [
+                <UI.Button
+                  key="first"
+                  id={701n}
+                  label={item}
+                  onAction={callbacks ? first : undefined}
+                />,
+              ]
+            ) : (
+              <UI.Button id={702n} label={item} onAction={callbacks ? second : undefined} />
+            )
+          }
+        />,
+      );
+    try {
+      render(false);
+      const native = Native.VirtualizedList({
+        ...options,
+        renderItem: (item) =>
+          item === "First"
+            ? [Native.Button({ id: 701n, label: item })]
+            : Native.Button({ id: 702n, label: item }),
+      });
+      const actual = root.source.element.children[0];
+      if (actual === undefined) throw new Error("missing virtual list");
+      expect(normalized(actual)).toEqual(normalized(native));
+      render(true);
+      const projected = scene(root.source.element);
+      for (const id of ["701", "702"]) {
+        await expect(
+          root.actionRegistry.dispatch(projected, id, { kind: "keyboard", key: "Enter" }),
+        ).resolves.toMatchObject({ ok: true });
+      }
+      expect(first).toHaveBeenCalledTimes(1);
+      expect(second).toHaveBeenCalledTimes(1);
+    } finally {
+      root.unmount();
+    }
+  });
+
+  it.each([
+    { rich: false, actionIds: [], calls: 0 },
+    { rich: true, actionIds: ["711", "712"], calls: 1 },
+  ])(
+    "matches native duplicate row fallback with distinct cells and actions (rich=$rich)",
+    async ({ rich, actionIds, calls }) => {
+      const root = UI.createRoot();
+      const first = vi.fn<UI.UIActionHandler>();
+      const second = vi.fn<UI.UIActionHandler>();
+      const props = {
+        id: "duplicates",
+        columns,
+        rows: [
+          { id: "same", cells: ["First"] },
+          { id: "same", cells: ["Second"] },
+        ],
+        viewportColumns: 80,
+      };
+      const render = (callbacks: boolean) =>
+        root.render(
+          <UI.DataGrid
+            {...props}
+            renderCell={(value, context) =>
+              rich ? (
+                <UI.Button
+                  id={context.rowIndex === 0 ? 711n : 712n}
+                  label={typeof value === "string" ? value : ""}
+                  onAction={callbacks ? (context.rowIndex === 0 ? first : second) : undefined}
+                />
+              ) : typeof value === "string" ? (
+                value
+              ) : (
+                ""
+              )
+            }
+          />,
+        );
+      try {
+        render(false);
+        const native = Native.DataGrid({
+          ...props,
+          renderCell: (value, context) =>
+            rich
+              ? Native.Button({
+                  id: context.rowIndex === 0 ? 711n : 712n,
+                  label: typeof value === "string" ? value : "",
+                })
+              : typeof value === "string"
+                ? value
+                : "",
+        });
+        const actual = root.source.element.children[0];
+        if (actual === undefined) throw new Error("missing grid");
+        expect(normalized(actual)).toEqual(normalized(native));
+        render(true);
+        const projected = scene(root.source.element);
+        for (const id of actionIds) {
+          await expect(
+            root.actionRegistry.dispatch(projected, id, { kind: "keyboard", key: "Enter" }),
+          ).resolves.toMatchObject({ ok: true });
+        }
+        expect(first).toHaveBeenCalledTimes(calls);
+        expect(second).toHaveBeenCalledTimes(calls);
+      } finally {
+        root.unmount();
+      }
+    },
+  );
+
   it("matches native windowing, selection reveal, primitive and rich cells at narrow and wide widths", () => {
     const root = UI.createRoot();
     try {

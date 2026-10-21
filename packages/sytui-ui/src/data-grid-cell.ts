@@ -23,6 +23,7 @@ import type {
 
 export interface DataGridCellRenderOptions {
   readonly row: DataGridRow;
+  readonly rowKey: UIKey | undefined;
   readonly column: DataGridColumn;
   readonly columnIndex: number;
   /** Position in the original column declaration, before state reordering. */
@@ -62,6 +63,7 @@ type DataGridCellProjection = RenderedDataGridText | RenderedDataGridContent;
 export function renderDataGridRowCell(options: DataGridCellRenderOptions): UIElement {
   const {
     row,
+    rowKey,
     column,
     columnIndex,
     sourceIndex,
@@ -82,6 +84,7 @@ export function renderDataGridRowCell(options: DataGridCellRenderOptions): UIEle
   const style = cellLayoutForColumn(column, columnCount, compact, resolvedWidth);
   const context: DataGridCellContext = {
     row,
+    rowKey,
     column,
     rowIndex,
     columnIndex,
