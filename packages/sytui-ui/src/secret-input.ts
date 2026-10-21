@@ -2,6 +2,7 @@ import { boundedGraphemePrefix, type TextInputController } from "@sytui/controll
 import type { UnicodeProfileId } from "@sytui/core";
 import {
   Input as NativeInput,
+  retainInputController,
   View as NativeView,
   type UIActionBinding,
   type UICommonProps,
@@ -87,6 +88,7 @@ export const SecretInput: CatalogueComponent<SecretInputProps> = (
 
 interface SecretInputModel {
   readonly children: UICommonProps["children"];
+  readonly controller: TextInputController | undefined;
   readonly sourceClassName: UICommonProps["className"];
   readonly id: UIKey | undefined;
   readonly label: string;
@@ -175,6 +177,7 @@ function normalizeSecretInputProps(props: SecretInputProps): SecretInputModel {
   });
   return {
     children,
+    controller,
     sourceClassName,
     id,
     label,
@@ -247,7 +250,7 @@ function renderInput(model: SecretInputModel): UIElement {
     model.style?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-input"] : undefined,
     model.disabled ? "dim fg-muted" : undefined,
   );
-  return NativeInput(
+  const element = NativeInput(
     cleanProps({
       ...model.rest,
       id: model.id,
@@ -276,6 +279,9 @@ function renderInput(model: SecretInputModel): UIElement {
       bindings: model.inputBindings,
     }),
   );
+  return model.controller === undefined
+    ? element
+    : retainInputController(element, model.controller);
 }
 
 interface InputBindingOptions {

@@ -1,7 +1,13 @@
+import {
+  copyElementMetadata,
+  hasViewportElementFactory,
+} from "@sytui/jsx/_internal/semantic-projection";
 import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
 import {
   createElement,
-  copyInputControllerMetadata,
+  createViewportElement,
+  resolveViewportElement,
+  inputControllerMetadataFor,
   Text as NativeText,
   View as NativeView,
   type UIChild,
@@ -374,10 +380,32 @@ function enhanceControl(
   description: string | undefined,
   part: FormFieldPartStyles["control"],
 ): UIElement {
+  const retainViewport = (element: UIElement): UIElement =>
+    hasViewportElementFactory(child)
+      ? createViewportElement(
+          (context) =>
+            enhanceControl(
+              resolveViewportElement(child, context),
+              ownerId,
+              index,
+              targets,
+              disabled,
+              description,
+              part,
+            ),
+          undefined,
+          child.key,
+          element,
+        )
+      : element;
   const sourceSemantics = semanticsOf(child);
-  const id = idOf(child) ?? suffixedId(ownerId, `control-${String(index)}`);
+  const id =
+    idOf(child) ??
+    (inputControllerMetadataFor(child) === undefined
+      ? suffixedId(ownerId, `control-${String(index)}`)
+      : undefined);
   if (sourceSemantics === undefined && id === undefined)
-    return copyInputControllerMetadata(child, applyPartStyle(child, part));
+    return retainViewport(copyElementMetadata(child, applyPartStyle(child, part)));
   const semantics =
     sourceSemantics ??
     ({ role: "region", name: `control ${String(index + 1)}` } satisfies UISemantics);
@@ -406,7 +434,7 @@ function enhanceControl(
     child.key,
   );
   const styled = applyPartStyle(next, part);
-  if (!disabled) return copyInputControllerMetadata(child, styled);
+  if (!disabled) return retainViewport(copyElementMetadata(child, styled));
   const disabledControl = createElement(
     styled.kind,
     cleanProps({
@@ -417,7 +445,7 @@ function enhanceControl(
     styled.children,
     styled.key,
   );
-  return copyInputControllerMetadata(child, disabledControl);
+  return retainViewport(copyElementMetadata(child, disabledControl));
 }
 
 function messageIds(

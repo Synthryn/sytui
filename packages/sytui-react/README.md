@@ -104,11 +104,11 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Seventeen stateless
-components are React bindings exported from this package: `Box`, `Breadcrumb`,
-`Button`, `Column`, `EmptyState`, `FailureState`, `Focusable`, `LoadingState`,
-`Panel`, `Row`, `Sidebar`, `Spacer`, `Spinner`, `Stack`, `StatusState`, `Text`,
-and `ThemePreview`.
+The current catalogue contains 100 declarations. Twenty-eight components are React
+bindings, including the original nine view-root components, the eight stateless
+display/feedback bindings below, and the controlled family: `Checkbox`, `Composer`,
+`DocumentEditor`, `Editor`, `Form`, `FormField`, `Input`, `Radio`, `SecretInput`,
+`Slider`, and `Switch`.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -124,7 +124,7 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 83-name slicing inventory.
+`catalogue-pending.json` is the exact remaining 72-name slicing inventory.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -177,6 +177,12 @@ Empty React children are omitted so native default content is preserved.
 The lowercase intrinsics, native catalogue, examples and documentation keep
 their existing contracts.
 
+`Form.submit` and `Composer.attachments` accept React children, reconciled through
+the internal `CATALOGUE_SLOT` transport before calling the native factory.
+Controller-backed inputs retain their native discovery metadata; `FormField`
+leaves automatic input IDs to the facade and reapplies its associations after
+viewport resolution. Explicit input IDs keep the native explicit-binding contract.
+
 Callbacks never enter immutable native props. Abandoned/suspended work registers
 nothing. Enabled callbacks keep their generation across commits with unchanged
 eligibility inputs and invoke the latest committed closure, even while the native
@@ -201,5 +207,5 @@ Applications should author React trees and pass the supplied bridge unchanged;
 do not implement, subclass or extend an AppSource for React. AppSource retirement
 and the remaining catalogue migration are separate changes. Unmigrated
 `@sytui/ui` functions return semantic elements, not React components; do not
-render them as React components. Import the bindings listed above from
-`@sytui/react`; use supported intrinsics for other React-authored surfaces.
+render them as React components. Import migrated bindings from `@sytui/react`;
+use supported intrinsics for other React-authored surfaces.

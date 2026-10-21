@@ -1,18 +1,23 @@
 import { assertReactCompatibility } from "./compatibility.ts";
-import { CATALOGUE_HOST, catalogueBindings, type CatalogueBindingName } from "./catalogue.ts";
 import {
-  copyElementMetadata,
-  hasViewportElementFactory,
-} from "@sytui/jsx/_internal/semantic-projection";
+  CATALOGUE_SLOT,
+  CATALOGUE_HOST,
+  catalogueBindings,
+  type CatalogueBindingName,
+} from "./catalogue.ts";
+import { lowerCatalogueElement } from "./catalogue-lowering.ts";
+import {
+  nativeProps,
+  replaceProps,
+  retainActions,
+  type ReactActionResolver,
+  type ReactActionState,
+} from "./host-actions.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
 import {
-  retainElementActionResolver,
-  semanticStyleState,
   createElement,
-  createViewportElement,
-  resolveViewportElement,
   type UIActionHandler,
   type UIElement,
   type UIElementKind,
@@ -23,25 +28,17 @@ import {
   MAX_CHILDREN,
   MAX_DEPTH,
   MAX_PROPS,
-  MAX_STRING_LENGTH,
   ReactHostError,
   clonePropValue,
   equalPropValue,
-  isPropArray,
-  isPropObject,
   readEntries,
   validateText,
 } from "./host-props.ts";
+export type { ReactActionResolver } from "./host-actions.ts";
 assertReactCompatibility();
 
 export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
 type ReactHostProps = Readonly<Record<string, unknown>>;
-
-export type ReactActionResolver = (
-  owner: object,
-  handler: UIActionHandler,
-  disabled?: boolean,
-) => string;
 
 export interface ReactPrimitiveHandle {
   readonly kind: ReactPrimitiveType | "text";
@@ -71,7 +68,8 @@ interface ReactHostElement {
   actionOwners: Map<string, object>;
   readonly children: ReactHostNode[];
   catalogue: CatalogueHostState | undefined;
-  readonly nativeNodes: Map<string, ReactHostElement>;
+  readonly nativeNodes: Map<string, ReactActionState>;
+  slot: string | undefined;
   parent: ReactHostParent | null;
   hidden: boolean;
 }
@@ -187,6 +185,12 @@ const hostConfig: HostConfig = {
   HostTransitionContext: hostTransitionContext,
 
   createInstance(type, props, container) {
+    if (type === CATALOGUE_SLOT) {
+      const element = createHostElement("view", {}, `react-${container.nextKey++}`);
+      if (typeof props.slotName !== "string") throw new ReactHostError("invalid catalogue slot");
+      element.slot = props.slotName;
+      return element;
+    }
     if (type === CATALOGUE_HOST) {
       const element = createHostElement("view", {}, `react-${container.nextKey++}`);
       replaceCatalogueProps(element, props);
@@ -255,6 +259,11 @@ const hostConfig: HostConfig = {
     instance.text = next;
   },
   commitUpdate(instance, type, _previous, next) {
+    if (type === CATALOGUE_SLOT) {
+      if (typeof next.slotName !== "string") throw new ReactHostError("invalid catalogue slot");
+      instance.slot = next.slotName;
+      return;
+    }
     if (type === CATALOGUE_HOST && instance.catalogue !== undefined) {
       replaceCatalogueProps(instance, next);
       return;
@@ -477,6 +486,7 @@ function createHostElement(
     onAction: undefined,
     actionOwners: new Map(),
     catalogue: undefined,
+    slot: undefined,
     nativeNodes: new Map(),
     children: [],
     parent: null,
@@ -533,53 +543,6 @@ function retireDescendantActions(element: ReactHostElement): void {
   for (const child of element.children) {
     if (child.kind === "element") retireDescendantActions(child);
   }
-}
-
-function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
-  const entries = readEntries(props, "properties");
-  if (entries.length > MAX_PROPS + 3) {
-    throw new ReactHostError("property count exceeds the adapter limit");
-  }
-  const nextProps = new Map<string, UIPropValue>();
-  let onAction: UIActionHandler | undefined;
-  for (const [key, value] of entries) {
-    if (key === "children" || key === "key" || key === "ref" || value === undefined) continue;
-    if (key === "onAction") {
-      if (typeof value !== "function") throw new ReactHostError("onAction must be a function");
-      onAction = (context) => Reflect.apply(value, undefined, [context]) as void | Promise<void>;
-      continue;
-    }
-    if (key.startsWith("on")) {
-      throw new ReactHostError(
-        `callback property ${key} is unsupported; use onAction with semantic bindings instead`,
-      );
-    }
-    if (key.length > MAX_STRING_LENGTH)
-      throw new ReactHostError("property name exceeds the adapter limit");
-    nextProps.set(key, clonePropValue(value, 0));
-  }
-  if (nextProps.size > MAX_PROPS) {
-    throw new ReactHostError("property count exceeds the adapter limit");
-  }
-  if (onAction !== undefined && (!Array.isArray(props.bindings) || props.bindings.length === 0)) {
-    throw new ReactHostError("onAction requires at least one semantic binding");
-  }
-  // Compare captured values, not React's freshly allocated inline style objects.
-  if (
-    !equalPropValue(element.props.get("style"), nextProps.get("style")) ||
-    !equalPropValue(element.props.get("className"), nextProps.get("className")) ||
-    !equalPropValue(element.props.get("responsive"), nextProps.get("responsive")) ||
-    !equalPropValue(element.props.get("bindings"), nextProps.get("bindings")) ||
-    !equalPropValue(
-      semanticStyleState(element.props.get("semantics")),
-      semanticStyleState(nextProps.get("semantics")),
-    )
-  ) {
-    element.actionOwners.clear();
-  }
-  element.onAction = onAction;
-  element.props.clear();
-  for (const [key, value] of nextProps) element.props.set(key, value);
 }
 
 function appendNode(parent: ReactHostParent, child: ReactHostNode): void {
@@ -746,139 +709,33 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
     );
   }
   const children = node.children
+    .filter((child) => child.kind !== "element" || child.slot === undefined)
     .filter((child) => !child.hidden)
     .map((child) => hostNodeToElement(child, resolveAction));
   const catalogue = node.catalogue;
   if (catalogue !== undefined) {
-    const native = catalogueBindings[catalogue.name]({
+    const slots: Record<string, readonly UIElement[]> = {};
+    for (const child of node.children) {
+      if (child.kind === "element" && child.slot !== undefined && !child.hidden) {
+        slots[child.slot] = child.children
+          .filter((value) => !value.hidden)
+          .map((value) => hostNodeToElement(value, resolveAction));
+      }
+    }
+    const factory: (props: { readonly children?: readonly UIElement[] }) => UIElement =
+      catalogueBindings[catalogue.name];
+    const props = {
       ...catalogue.props,
+      ...slots,
       ...(catalogue.controller === undefined ? {} : { controller: catalogue.controller }),
       ...(children.length === 0 ? {} : { children }),
-    });
-    const boundaries = new Set(children);
+    };
+    const native = factory(props);
+    const boundaries = new Set([...children, ...Object.values(slots).flat()]);
     return lowerCatalogueElement(native, node, resolveAction, boundaries, "", node.key);
   }
   const props = nativeProps(node, resolveAction);
   return retainActions(createElement(node.type, props, children, node.key), node, resolveAction);
-}
-
-/** Lower native output without losing controller, viewport, lifecycle or paint metadata. */
-function lowerCatalogueElement(
-  native: UIElement,
-  host: ReactHostElement,
-  resolveAction: ReactActionResolver,
-  boundaries: ReadonlySet<UIElement>,
-  path: string,
-  key = native.key,
-): UIElement {
-  if (boundaries.has(native)) return native;
-  let state = host.nativeNodes.get(path);
-  if (state === undefined) {
-    state = createHostElement("view", {}, host.key);
-    host.nativeNodes.set(path, state);
-  }
-  replaceProps(state, {
-    ...native.props,
-    onAction:
-      isPropArray(native.props.bindings) && native.props.bindings.length > 0
-        ? host.catalogue?.onAction
-        : undefined,
-  });
-  const children = native.children.map((child, index) =>
-    lowerCatalogueElement(
-      child,
-      host,
-      resolveAction,
-      boundaries,
-      `${path}/${child.key ?? index}`,
-    ),
-  );
-  const element = retainActions(
-    copyElementMetadata(
-      native,
-      createElement(native.kind, nativeProps(state, resolveAction), children, key),
-    ),
-    state,
-    resolveAction,
-  );
-  if (!hasViewportElementFactory(native)) return element;
-  // A viewport result is a fresh native tree, not just a clone of its fallback.
-  return createViewportElement(
-    (context) => {
-      const resolved = resolveViewportElement(native, context);
-      if (resolved === native) return element;
-      return lowerCatalogueElement(
-        resolved,
-        host,
-        (owner, handler, disabled) => resolveAction(owner, handler, disabled ?? false),
-        boundaries,
-        path,
-        key,
-      );
-    },
-    undefined,
-    key,
-    element,
-  );
-}
-
-function nativeProps(
-  node: ReactHostElement,
-  resolveAction: ReactActionResolver,
-): Readonly<Record<string, UIPropValue>> {
-  const props = Object.fromEntries(node.props);
-  const callback = node.onAction;
-  const bindings = props.bindings;
-  if (callback === undefined || !isPropArray(bindings)) {
-    node.actionOwners = new Map();
-    return props;
-  }
-  const owners = new Map<string, object>();
-  props.bindings = bindings.map((binding, index): UIPropValue => {
-    if (!isPropObject(binding) || typeof binding.commandId !== "string") {
-      throw new ReactHostError("onAction requires semantic command bindings");
-    }
-    const commandId = binding.commandId;
-    const key = `${index}:${commandId}`;
-    const owner = node.actionOwners.get(key) ?? {};
-    owners.set(key, owner);
-    const active = binding.disabled !== true;
-    return {
-      ...binding,
-      disabled: !active,
-      commandId: active
-        ? resolveAction(owner, (context) => callback({ ...context, commandId }))
-        : commandId,
-    };
-  });
-  node.actionOwners = owners;
-  return props;
-}
-
-function retainActions(
-  element: UIElement,
-  node: ReactHostElement,
-  resolveAction: ReactActionResolver,
-): UIElement {
-  const callback = node.onAction;
-  const bindings = node.props.get("bindings");
-  const owners = node.actionOwners;
-  if (callback === undefined || !isPropArray(bindings)) return element;
-  return retainElementActionResolver(element, (index, disabled) => {
-    const original = bindings[index];
-    if (!isPropObject(original) || typeof original.commandId !== "string") {
-      throw new ReactHostError("onAction requires semantic command bindings");
-    }
-    const commandId = original.commandId;
-    const owner = owners.get(`${index}:${commandId}`);
-    if (owner === undefined) return commandId;
-    const resolved = resolveAction(
-      owner,
-      (context) => callback({ ...context, commandId }),
-      disabled,
-    );
-    return disabled ? commandId : resolved;
-  });
 }
 
 function publicHandle(instance: ReactHostElement | ReactHostText): ReactPrimitiveHandle {

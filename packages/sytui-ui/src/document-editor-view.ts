@@ -1,5 +1,6 @@
 import {
   Input as NativeInput,
+  retainInputController,
   View as NativeView,
   type UICommonProps,
   type UIElement,
@@ -181,7 +182,7 @@ export const DocumentEditor: CatalogueComponent<DocumentEditorViewProps> = (
       disabled,
       interactionController !== undefined,
     );
-  return NativeInput(
+  const element = NativeInput(
     cleanProps({
       ...rest,
       className: visualClassName,
@@ -216,6 +217,9 @@ export const DocumentEditor: CatalogueComponent<DocumentEditorViewProps> = (
       bindings: disabled ? disableBindings(visualBindings) : visualBindings,
     }),
   );
+  return interactionController === undefined
+    ? element
+    : retainInputController(element, interactionController, true);
 };
 
 /** Alias for callers that name the surface after its view role. */
