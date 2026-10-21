@@ -1,40 +1,29 @@
 import { useState, type ReactElement } from "react";
-import { createRoot } from "@sytui/react";
+import { Box, Button, createRoot } from "@sytui/react";
 import { captureFrameText, testRender } from "@sytui/testing";
-
-let increment = (): void => {
-  throw new Error("counter is not mounted");
-};
 
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
-  increment = (): void => {
-    setCount((current) => current + 1);
-  };
   return (
-    <view id={1n}>
+    <Box id={1n}>
       <text id={2n} text="Installed React SDK" />
-      <view
+      <Button
         id={3n}
-        style={{ interaction: { focusable: true } }}
-        semantics={{ role: "button", name: "increment" }}
-        bindings={[{ commandId: "counter.increment", keyboardRoutes: [{ keys: ["Enter"] }] }]}
+        label="increment"
+        commandId="counter.increment"
+        onAction={() => {
+          setCount((current) => current + 1);
+          calls += 1;
+        }}
       >
         <text id={4n} text={String(count)} />
-      </view>
+      </Button>
       <input id={5n} value="ready" />
-    </view>
+    </Box>
   );
 }
 
-const root = createRoot({
-  actions: {
-    "counter.increment": () => {
-      increment();
-      calls += 1;
-    },
-  },
-});
+const root = createRoot();
 let calls = 0;
 root.render(<Counter />);
 const renderer = testRender(root.source, {

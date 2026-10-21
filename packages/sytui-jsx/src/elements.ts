@@ -45,6 +45,18 @@ const componentIdentities = new WeakMap<UIElement, UIComponentIdentity>();
 export function componentIdentityFor(element: UIElement): UIComponentIdentity | null {
   return componentIdentities.get(element) ?? null;
 }
+/** Preserve native side-table contracts when a binding restyles an element. */
+export function copyElementMetadata(source: UIElement, target: UIElement): UIElement {
+  const component = componentIdentities.get(source);
+  if (component !== undefined) componentIdentities.set(target, component);
+  const viewport = viewportFactories.get(source);
+  if (viewport !== undefined) viewportFactories.set(target, viewport);
+  copyElementActionResolver(source, target);
+  copyInputControllerMetadata(source, target);
+  copyOverlayInvokerMetadata(source, target);
+  copyElementLifecycleMetadata(source, target);
+  return copyElementUnmountMetadata(source, target);
+}
 
 /** Builds a tree only after the renderer has supplied its live viewport. */
 export type ViewportElementFactory = (context: RenderContext) => UIElement;

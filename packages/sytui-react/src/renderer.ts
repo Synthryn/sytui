@@ -1,4 +1,5 @@
 import { assertReactCompatibility } from "./compatibility.ts";
+import { CATALOGUE_HOST, catalogueBindings, type CatalogueBindingName } from "./catalogue.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
@@ -12,12 +13,20 @@ import {
   type UIPropValue,
 } from "@sytui/jsx";
 
+import {
+  MAX_CHILDREN,
+  MAX_DEPTH,
+  MAX_PROPS,
+  MAX_STRING_LENGTH,
+  ReactHostError,
+  clonePropValue,
+  equalPropValue,
+  isPropArray,
+  isPropObject,
+  readEntries,
+  validateText,
+} from "./host-props.ts";
 assertReactCompatibility();
-
-const MAX_CHILDREN = 65_536;
-const MAX_DEPTH = 32;
-const MAX_PROPS = 256;
-const MAX_STRING_LENGTH = 1_048_576;
 
 export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
 type ReactHostProps = Readonly<Record<string, unknown>>;
@@ -40,6 +49,12 @@ interface ReactHostRoot {
   nextKey: bigint;
 }
 
+interface CatalogueHostState {
+  readonly name: CatalogueBindingName;
+  readonly props: Readonly<Record<string, UIPropValue>>;
+  readonly onAction: UIActionHandler | undefined;
+}
+
 interface ReactHostElement {
   readonly kind: "element";
   readonly type: ReactPrimitiveType;
@@ -48,6 +63,7 @@ interface ReactHostElement {
   onAction: UIActionHandler | undefined;
   actionOwners: Map<string, object>;
   readonly children: ReactHostNode[];
+  catalogue: CatalogueHostState | undefined;
   parent: ReactHostParent | null;
   hidden: boolean;
 }
@@ -163,6 +179,11 @@ const hostConfig: HostConfig = {
   HostTransitionContext: hostTransitionContext,
 
   createInstance(type, props, container) {
+    if (type === CATALOGUE_HOST) {
+      const element = createHostElement("view", {}, `react-${container.nextKey++}`);
+      replaceCatalogueProps(element, props);
+      return element;
+    }
     if (!isPrimitiveType(type)) throw new ReactHostError(`unsupported React host element ${type}`);
     return createHostElement(type, props, `react-${container.nextKey++}`);
   },
@@ -226,6 +247,10 @@ const hostConfig: HostConfig = {
     instance.text = next;
   },
   commitUpdate(instance, type, _previous, next) {
+    if (type === CATALOGUE_HOST && instance.catalogue !== undefined) {
+      replaceCatalogueProps(instance, next);
+      return;
+    }
     if (instance.type !== type) throw new ReactHostError("host element type changed in place");
     replaceProps(instance, next);
   },
@@ -421,13 +446,6 @@ export function createReactHostRoot(
   });
 }
 
-class ReactHostError extends Error {
-  constructor(message: string) {
-    super(message);
-    this.name = "ReactHostError";
-  }
-}
-
 function flushReconciler(): void {
   reconciler.flushSyncWork();
   reconciler.flushPassiveEffects();
@@ -450,12 +468,56 @@ function createHostElement(
     props: new Map<string, UIPropValue>(),
     onAction: undefined,
     actionOwners: new Map(),
+    catalogue: undefined,
     children: [],
     parent: null,
     hidden: false,
   };
   replaceProps(element, props);
   return element;
+}
+function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps): void {
+  const name = props.componentName;
+  if (typeof name !== "string" || !isCatalogueBindingName(name)) {
+    throw new ReactHostError("unsupported React catalogue component");
+  }
+  const source = props.componentProps;
+  if (typeof source !== "object" || source === null || Array.isArray(source)) {
+    throw new ReactHostError("catalogue properties must be an object");
+  }
+  const entries = readEntries(source, "catalogue properties");
+  if (entries.length > MAX_PROPS)
+    throw new ReactHostError("catalogue property count exceeds limit");
+  const captured = Object.fromEntries(
+    entries
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, clonePropValue(value, 0)]),
+  );
+  const callback = props.onAction;
+  if (callback !== undefined && typeof callback !== "function") {
+    throw new ReactHostError("onAction must be a function");
+  }
+  if (!equalPropValue(element.catalogue?.props.partStyles, captured.partStyles)) {
+    retireDescendantActions(element);
+  }
+  element.catalogue = {
+    name,
+    props: captured,
+    onAction:
+      callback === undefined
+        ? undefined
+        : (context) => Reflect.apply(callback, undefined, [context]) as void | Promise<void>,
+  };
+}
+
+function isCatalogueBindingName(name: string): name is CatalogueBindingName {
+  return Object.hasOwn(catalogueBindings, name);
+}
+function retireDescendantActions(element: ReactHostElement): void {
+  element.actionOwners.clear();
+  for (const child of element.children) {
+    if (child.kind === "element") retireDescendantActions(child);
+  }
 }
 
 function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
@@ -503,72 +565,6 @@ function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
   element.onAction = onAction;
   element.props.clear();
   for (const [key, value] of nextProps) element.props.set(key, value);
-}
-
-function equalPropValue(left: UIPropValue | undefined, right: UIPropValue | undefined): boolean {
-  if (left === right) return true;
-  if (isPropArray(left) && isPropArray(right)) {
-    return (
-      left.length === right.length &&
-      left.every((value, index) => equalPropValue(value, right[index]))
-    );
-  }
-  if (!isPropObject(left) || !isPropObject(right)) return false;
-  const keys = Object.keys(left);
-  return (
-    keys.length === Object.keys(right).length &&
-    keys.every((key) => Object.hasOwn(right, key) && equalPropValue(left[key], right[key]))
-  );
-}
-
-function clonePropValue(value: unknown, depth: number): UIPropValue {
-  if (value === null || typeof value === "boolean" || typeof value === "bigint") return value;
-  if (typeof value === "string") {
-    validateText(value);
-    return value;
-  }
-  if (typeof value === "number") {
-    if (!Number.isFinite(value)) throw new ReactHostError("numeric properties must be finite");
-    return value;
-  }
-  if (depth >= MAX_DEPTH || typeof value !== "object") {
-    throw new ReactHostError("property is not a bounded terminal value");
-  }
-  if (Array.isArray(value)) {
-    if (value.length > MAX_CHILDREN) throw new ReactHostError("array property exceeds the limit");
-    return Object.freeze(value.map((item) => clonePropValue(item, depth + 1)));
-  }
-  let prototype: object | null;
-  try {
-    prototype = Reflect.getPrototypeOf(value);
-  } catch {
-    throw new ReactHostError("property prototype could not be inspected");
-  }
-  if (prototype !== Object.prototype && prototype !== null) {
-    throw new ReactHostError("property objects must use a plain prototype");
-  }
-  const entries = readEntries(value, "object properties");
-  if (entries.length > MAX_PROPS) throw new ReactHostError("object property exceeds the limit");
-  const result: Record<string, UIPropValue> = Object.create(null) as Record<string, UIPropValue>;
-  for (const [key, item] of entries) {
-    if (key.length > MAX_STRING_LENGTH) {
-      throw new ReactHostError("nested property name exceeds the limit");
-    }
-    result[key] = clonePropValue(item, depth + 1);
-  }
-  return Object.freeze(result);
-}
-
-function readEntries(value: object, label: string): [string, unknown][] {
-  try {
-    return Object.entries(value);
-  } catch {
-    throw new ReactHostError(`${label} could not be read`);
-  }
-}
-
-function validateText(value: string): void {
-  if (value.length > MAX_STRING_LENGTH) throw new ReactHostError("text exceeds the adapter limit");
 }
 
 function appendNode(parent: ReactHostParent, child: ReactHostNode): void {
@@ -737,6 +733,20 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
   const children = node.children
     .filter((child) => !child.hidden)
     .map((child) => hostNodeToElement(child, resolveAction));
+  const catalogue = node.catalogue;
+  if (catalogue !== undefined) {
+    const native = catalogueBindings[catalogue.name]({ ...catalogue.props, children });
+    if (native.kind !== "view") {
+      throw new ReactHostError("catalogue binding requires a native view root");
+    }
+    replaceProps(node, { ...native.props, onAction: catalogue.onAction });
+    const props = nativeProps(node, resolveAction);
+    return retainActions(
+      createElement("view", props, native.children, node.key),
+      node,
+      resolveAction,
+    );
+  }
   const props = nativeProps(node, resolveAction);
   return retainActions(createElement(node.type, props, children, node.key), node, resolveAction);
 }
@@ -798,16 +808,6 @@ function retainActions(
     );
     return disabled ? commandId : resolved;
   });
-}
-
-function isPropObject(
-  value: UIPropValue | undefined,
-): value is Readonly<Record<string, UIPropValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function isPropArray(value: UIPropValue | undefined): value is readonly UIPropValue[] {
-  return Array.isArray(value);
 }
 
 function publicHandle(instance: ReactHostElement | ReactHostText): ReactPrimitiveHandle {

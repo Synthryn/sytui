@@ -17,4 +17,17 @@ export type { ReactPrimitiveHandle, ReactPrimitiveType } from "./renderer.ts";
 export type { JSX } from "./jsx-runtime.ts";
 export type { ReactIntrinsicProps } from "./jsx-runtime.ts";
 export type { UIActionContext, UIActionHandler } from "@sytui/jsx";
+export {
+  Box,
+  Button,
+  Column,
+  Focusable,
+  Panel,
+  Row,
+  Sidebar,
+  Spacer,
+  Stack,
+  type ReactCatalogueComponent,
+  type ReactCatalogueProps,
+} from "./catalogue.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;

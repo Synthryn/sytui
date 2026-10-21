@@ -37,15 +37,16 @@ types, including React fragments, StrictMode and Suspense.
 
 ```tsx
 import { useState, type ReactElement } from "react";
-import { createRoot } from "@sytui/react";
+import { Button, createRoot } from "@sytui/react";
 import { runApp } from "sytui";
 
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
   return (
-    <view
+    <Button
       id={1n}
-      semantics={{ role: "button", name: "Increment" }}
+      label="Increment"
+      commandId="counter.increment"
       style={{
         interaction: { focusable: true },
         layout: {
@@ -53,13 +54,6 @@ function Counter(): ReactElement {
           width: { kind: "cells", value: 16 },
         },
       }}
-      bindings={[
-        {
-          commandId: "counter.increment",
-          keyboardRoutes: [{ keys: ["Enter"] }],
-          pointerRoutes: [{ gesture: "activate", button: "primary" }],
-        },
-      ]}
       onAction={(context) => {
         // context is UIActionContext, not a browser event.
         if (context.commandId === "counter.increment") {
@@ -68,7 +62,7 @@ function Counter(): ReactElement {
       }}
     >
       <text>{String(count)}</text>
-    </view>
+    </Button>
   );
 }
 
@@ -108,6 +102,48 @@ registrations change as the React tree changes. `createApp` accepts the same
   stable command handlers without `onAction`. Exact leases prevent an old
   owner from unregistering a newer owner's handler.
 
+## Catalogue migration slice
+
+The current catalogue contains 100 declarations. Nine stateless view-root
+components are React bindings exported from this package: `Box`, `Button`,
+`Column`, `Focusable`, `Panel`, `Row`, `Sidebar`, `Spacer`, and `Stack`.
+Their props derive from the existing native exported props, with React
+children and keys and a typed `onAction`. `Spacer` remains childless.
+Unknown named props are rejected, including named properties in variable
+spreads. As in TypeScript JSX generally, a spread containing only an open
+index signature has no statically known extra keys; use a typed props object
+instead. Direct function calls reject open index signatures.
+
+React reconciles the children first; committed lowering invokes the original
+native factory with semantic children. Native styles, named part overrides,
+semantics and keyboard/pointer bindings are not reimplemented. The existing
+facade owns callback registration and retirement. Content-part restyling
+preserves native side-table metadata and retires affected callback generations.
+Keys preserve child host identity across reorder; explicit `id` values still
+address native focus.
+
+`catalogue-pending.json` is the exact remaining 91-name slicing inventory.
+`npm run catalogue:check` requires every canonical declaration to have a public
+React binding or an explicit pending entry, rejects overlap/stale entries, and
+fails when a newly added declaration is not accounted for. Pending is not
+equivalent to migrated.
+
+The remaining implementation families and source files are:
+
+| Family                                                      | Native sources under `packages/sytui-ui/src/`                                                                                                                                                                                                                                                                                                                                 |
+| ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Controlled inputs and editors                               | `controls.ts`, `secret-input.ts`, `forms.ts`, `composer.ts`, `document-editor-view.ts`                                                                                                                                                                                                                                                                                        |
+| Collections and navigation                                  | `list.ts`, `select.ts`, `combobox.ts`, `menu.ts`, `context-menu.ts`, `tabs.ts`, `table.ts`, `data-grid.ts`, `data-grid-column-header.ts`, `virtualized-list.ts`, `catalogue/tree.ts`, `breadcrumb.ts`, `keymap.ts`, `key-hint.ts`, `legend.ts`, `which-key.ts`, `segmented-control.ts`, `radio-group.ts`                                                                      |
+| Dialogs, overlays and scroll                                | `dialog.ts`, `drawer.ts`, `overlays.ts`, `tooltip.ts`, `toast-stack.ts`, `scroll-area.ts`, `scrollbar.ts`, `split-pane.ts`, `resizable-region.ts`, `layout-primitives.ts`                                                                                                                                                                                                     |
+| Responsive shells and forms                                 | `responsive-shell.ts`, `centered-stage.ts`, `layout.ts`, `forms.ts`, `grid.ts`                                                                                                                                                                                                                                                                                                |
+| Content, custom surfaces and paint                          | `catalogue/chart.ts`, `catalogue/sparkline.ts`, `catalogue/inspector.ts`, `terminal-surface.ts`, `media.ts`, `diff.ts`, `rich-text.ts`, `rich-text-blocks.ts`, `markdown.ts`, `code-block.ts`, `log-viewer.ts`, `transcript.ts`, `qr-code.ts`, `ascii-heading.ts`                                                                                                             |
+| Feedback, agent surfaces and remaining display declarations | `catalogue-phase2.ts`, `catalogue-phase2/`, `catalogue/status.ts`, `catalogue/palette.ts`, `states.ts`, `feedback.ts`, `badge.ts`, `gauge.ts`, `avatar.ts`, `checkbox.ts`, `slider.ts`, `progress.ts`, `theme-picker.ts`, `process-view.ts`, `structured-tool-parts.ts`, `agent-stream.ts`, `approval-queue.ts`, `question-queue.ts`, `prompt-tools.ts`, `compact-actions.ts` |
+
+Controller, viewport-factory, overlay and custom-paint bindings require a
+metadata-preserving lowering path before joining this registry. The existing
+lowercase intrinsics retain their contracts; the unmigrated native catalogue,
+native examples and generated native documentation remain unchanged.
+
 Callbacks never enter immutable native props. Abandoned/suspended work registers
 nothing. Enabled callbacks keep their generation across commits with unchanged
 eligibility inputs and invoke the latest committed closure, even while the native
@@ -130,6 +166,7 @@ connecting this React facade to the existing native host. They are marked
 `@deprecated` to bound that transition, not to recommend a custom source API.
 Applications should author React trees and pass the supplied bridge unchanged;
 do not implement, subclass or extend an AppSource for React. AppSource retirement
-and catalogue-wide component migration are separate changes. Existing
-`@sytui/ui` functions return semantic elements, not React components; use the
-intrinsics above rather than rendering those functions as React components.
+and the remaining catalogue migration are separate changes. Unmigrated
+`@sytui/ui` functions return semantic elements, not React components; do not
+render them as React components. Import the nine bindings above from
+`@sytui/react`; use supported intrinsics for other React-authored surfaces.
