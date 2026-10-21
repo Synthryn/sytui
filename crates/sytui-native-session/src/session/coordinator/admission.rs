@@ -175,6 +175,13 @@ impl NativeSession {
                 .map_err(|_| {
                     BindingError::invalid_state("native input route generation is invalid")
                 })?;
+            parser
+                .set_standalone_escape_timeout_ms(
+                    state.input_parser.limits().standalone_escape_timeout_ms,
+                )
+                .map_err(|_| {
+                    BindingError::internal("native input timeout configuration is invalid")
+                })?;
             parser.set_mouse_encoding(state.input_parser.mouse_encoding());
             let next_native_route_generation =
                 state.next_native_route_generation.checked_add(1).ok_or_else(|| {

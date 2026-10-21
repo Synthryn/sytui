@@ -80,6 +80,7 @@ const INPUT_LIMIT_KEYS = [
   "maxTextBytes",
   "maxUtf8Bytes",
   "sequenceTimeoutMs",
+  "standaloneEscapeTimeoutMs",
 ] as const satisfies readonly (keyof InputParserLimits)[];
 
 export function normalizeLimits(

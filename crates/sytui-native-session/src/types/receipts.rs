@@ -165,6 +165,7 @@ pub struct NativeInputFeedAck {
 pub struct NativeInputDeadline {
     pub pending: bool,
     pub generation: String,
+    pub timeout_ms: u32,
 }
 
 #[cfg_attr(feature = "napi", napi(object))]

@@ -308,14 +308,16 @@ pub(crate) fn initialize_physical_input_parser(
     let Some(generation) = terminal.physical_probe_generation() else {
         return Ok(());
     };
-    let parser = InputParser::with_generation(generation.session(), generation.route()).map_err(
-        |error| {
+    let mut parser = InputParser::with_generation(generation.session(), generation.route())
+        .map_err(|error| {
             BindingError::invalid_state(format!("native physical input generation failed: {error}"))
-        },
-    )?;
+        })?;
     let mut guard = state
         .lock()
         .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+    parser
+        .set_standalone_escape_timeout_ms(guard.input_parser.limits().standalone_escape_timeout_ms)
+        .map_err(|_| BindingError::internal("native input timeout configuration is invalid"))?;
     guard.input_parser = parser;
     Ok(())
 }

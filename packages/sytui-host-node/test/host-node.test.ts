@@ -652,7 +652,10 @@ describe("SyTUI Node host", () => {
     const scheduled: number[] = [];
     const handleRead = oneInputThen(followup.promise);
     const harness = createHarness({
-      sequenceTimeoutMs: 10,
+      parser: new InputParser({
+        limits: { standaloneEscapeTimeoutMs: 10 },
+        routeGeneration: route().routeGeneration,
+      }),
       handleRead: () => {
         readCalls += 1;
         return handleRead();

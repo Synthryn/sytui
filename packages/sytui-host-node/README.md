@@ -41,6 +41,18 @@ text. Native frame admission is the frame-to-transaction boundary: plain output
 is control-free, ANSI is conservative, and named terminfo profiles are resolved
 by the owning native session.
 
+Standalone Escape has its own ambiguity window: `standaloneEscapeTimeoutMs`
+defaults to 50ms. This keeps cancellation responsive while allowing sequence
+bytes or an Alt-key suffix arriving within the window to join the ESC prefix.
+Increase it for transports that split prefixes with longer delays; bytes arriving
+after the window are separate input. Configure native sessions with
+`createNativeSession({ standaloneEscapeTimeoutMs: 100 })` (positive uint32).
+Rust callers use `InputParserLimits.standalone_escape_timeout_ms`; native-free
+`InputParser` callers use `limits.standaloneEscapeTimeoutMs`. The independent
+`sequenceTimeoutMs` / `sequence_timeout_ms` still defaults to 5000ms for
+incomplete multi-byte records, including bracketed paste. Native deadline
+metadata carries Rust's selected `timeoutMs`; the host only schedules it.
+
 OSC 8 is an opt-in presentation feature, not a general URI transport. The
 encoder emits hyperlinks only for control-free `http:`, `https:`, and `mailto:`
 URIs. Other link metadata, including `file:`, `javascript:`, and `data:`

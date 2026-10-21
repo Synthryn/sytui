@@ -100,8 +100,8 @@ impl InputParser {
     }
     pub(super) fn check_timeout(&mut self, timestamp: u64, events: &mut Vec<TerminalInputEvent>) {
         self.expire_paste_recovery(timestamp);
-        let Some(started) = self.sequence_started_at else { return };
-        if timestamp.saturating_sub(started) < self.limits.sequence_timeout_ms {
+        let Some(deadline) = self.pending_deadline_at_ms() else { return };
+        if timestamp < deadline {
             return;
         }
         if self.state == InputParserState::Escape && self.sequence_bytes == 1 {

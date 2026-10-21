@@ -16,6 +16,9 @@ pub const DEFAULT_MAX_EVENTS_PER_FEED: usize = 512;
 /// Default maximum lifetime of an incomplete terminal sequence.
 pub const DEFAULT_SEQUENCE_TIMEOUT_MS: u64 = 5_000;
 
+/// Default ambiguity window for a standalone Escape key (50 milliseconds).
+pub const DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS: u64 = 50;
+
 /// One bounded terminal key after escape-sequence interpretation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Key {
@@ -217,6 +220,8 @@ pub struct InputParserLimits {
     pub max_paste_bytes: usize,
     pub max_text_bytes: usize,
     pub sequence_timeout_ms: u64,
+    /// Ambiguity window for a lone ESC; independent of incomplete sequences.
+    pub standalone_escape_timeout_ms: u64,
 }
 
 impl Default for InputParserLimits {
@@ -232,6 +237,7 @@ impl Default for InputParserLimits {
             max_paste_bytes: 1_048_576,
             max_text_bytes: 65_536,
             sequence_timeout_ms: DEFAULT_SEQUENCE_TIMEOUT_MS,
+            standalone_escape_timeout_ms: DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS,
         }
     }
 }
@@ -248,6 +254,7 @@ impl InputParserLimits {
             || self.max_paste_bytes == 0
             || self.max_text_bytes == 0
             || self.sequence_timeout_ms == 0
+            || self.standalone_escape_timeout_ms == 0
             || self.max_events_per_feed > MAX_EVENTS_PER_FEED
             || self.max_input_bytes > 4_194_304
             || self.max_sequence_bytes > 4_194_304

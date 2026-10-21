@@ -21,6 +21,8 @@ export interface NativeLoaderOptions extends NativeSelectionOptions {
   readonly artifactPath?: string | URL;
   /** Use a mode-free boundary when another host owns process stdio. */
   readonly headless?: boolean;
+  /** Lone ESC ambiguity window in milliseconds; positive uint32, default 50. */
+  readonly standaloneEscapeTimeoutMs?: number;
 }
 
 export interface NativeCommitAcknowledgement {
@@ -257,6 +259,8 @@ export interface NativeInputFeedAcknowledgement {
 export interface NativeInputDeadlineMetadata {
   readonly pending: boolean;
   readonly generation: string;
+  /** Rust-selected ambiguity window or incomplete-sequence timeout. */
+  readonly timeoutMs: number;
 }
 
 export interface NativeInputDrain {

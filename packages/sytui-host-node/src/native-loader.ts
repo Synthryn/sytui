@@ -3,7 +3,7 @@ import { isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { asNativeBinding } from "./native-binding.ts";
 import { NativeLoaderError } from "./native-loader-error.ts";
-import type { NativeBinding, NativeSessionOptions } from "./native-session-types.ts";
+import type { NativeBinding } from "./native-session-types.ts";
 import type { NativeLoaderOptions, NativeSessionHandle } from "./native-public-types.ts";
 import {
   selectAttestedProvenanceCell as selectProvenanceCell,
@@ -830,7 +830,5 @@ export function loadNativeBinding(options: NativeLoaderOptions = {}): NativeBind
 }
 
 export function createNativeSession(options: NativeLoaderOptions = {}): NativeSessionHandle {
-  const sessionOptions: NativeSessionOptions | undefined =
-    options.headless === undefined ? undefined : { headless: options.headless };
-  return loadNativeBinding(options).create(sessionOptions);
+  return loadNativeBinding(options).create(options);
 }

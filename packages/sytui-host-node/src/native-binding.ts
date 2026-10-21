@@ -538,6 +538,13 @@ export function asNativeBinding(
     ),
     create(this: unknown, options?: NativeSessionOptions): NativeSessionHandle {
       receiverGuard(this);
+      const timeoutMs = options?.standaloneEscapeTimeoutMs;
+      if (
+        timeoutMs !== undefined &&
+        (!Number.isSafeInteger(timeoutMs) || timeoutMs <= 0 || timeoutMs > 0xffff_ffff)
+      ) {
+        throw new RangeError("standaloneEscapeTimeoutMs must be a positive uint32");
+      }
       return nativeSessionHandle(
         create.call(null, options),
         artifactPath,

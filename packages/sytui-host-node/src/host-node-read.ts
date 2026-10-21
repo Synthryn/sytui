@@ -53,7 +53,6 @@ type ReadRace =
     }>;
 
 type PendingInput = InputRemainder | InputParserRemainderContinuation;
-const DEFAULT_INPUT_TIMEOUT_MS = 5_000;
 
 interface PendingHandleRead {
   readonly operation: Promise<ObservedOperation<NodeTerminalHandleReadResult>>;
@@ -486,12 +485,7 @@ export class NodeHostReader {
             nativeInputIngress.feedInput(prepared.input, arrivalRanges),
           );
           if (!canContinue()) return this.inactiveInputReceipt();
-          refreshNativeInputDeadline(
-            this.#nativeDeadline,
-            nativeInputIngress,
-            timestamp,
-            this.#session.limits?.sequenceTimeoutMs ?? DEFAULT_INPUT_TIMEOUT_MS,
-          );
+          refreshNativeInputDeadline(this.#nativeDeadline, nativeInputIngress, timestamp);
           if (!canContinue()) return this.inactiveInputReceipt();
           const merged = mergeNativeInputResults(timeoutResult, nativeResult);
           return merged === null ? eventsReceipt([]) : nativeEventsReceipt(merged);
@@ -694,12 +688,7 @@ export class NodeHostReader {
     const result = await this.trackNativeInputAdmission(() => ingress.advanceInput?.(generation));
     if (!this.canContinueNativeInput(ingress, epoch, token)) return undefined;
     clearNativeInputDeadline(this.#nativeDeadline);
-    refreshNativeInputDeadline(
-      this.#nativeDeadline,
-      ingress,
-      timestamp,
-      this.#session.limits?.sequenceTimeoutMs ?? DEFAULT_INPUT_TIMEOUT_MS,
-    );
+    refreshNativeInputDeadline(this.#nativeDeadline, ingress, timestamp);
     if (result === undefined) return undefined;
     return result;
   }

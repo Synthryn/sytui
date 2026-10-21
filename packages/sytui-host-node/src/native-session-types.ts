@@ -15,6 +15,7 @@ export type NativeSessionOwnership = "app" | "caller";
 
 export interface NativeSessionOptions {
   readonly headless?: boolean;
+  readonly standaloneEscapeTimeoutMs?: number;
 }
 
 export interface NativeSealedExecutable {

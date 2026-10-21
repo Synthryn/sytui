@@ -161,7 +161,13 @@ export abstract class InputParserBase {
 
   get pendingDeadlineAtMs(): number | null {
     if (!this.hasPendingSequence() || this.sequenceStartedAt === undefined) return null;
-    return this.sequenceStartedAt + this.parserLimits.sequenceTimeoutMs;
+    return this.sequenceStartedAt + this.pendingTimeoutMs;
+  }
+
+  private get pendingTimeoutMs(): number {
+    return this.state === "escape" && this.sequenceBytes === 1
+      ? this.parserLimits.standaloneEscapeTimeoutMs
+      : this.parserLimits.sequenceTimeoutMs;
   }
 
   feed(input: Uint8Array | string, options: InputParserFeedOptions = {}): InputParserFeedResult {
@@ -626,9 +632,8 @@ export abstract class InputParserBase {
 
   protected checkTimeout(timestamp: number): void {
     this.expirePasteRecovery(timestamp);
-    const startedAt = this.sequenceStartedAt;
-    if (startedAt === undefined || timestamp - startedAt < this.parserLimits.sequenceTimeoutMs)
-      return;
+    const deadline = this.pendingDeadlineAtMs;
+    if (deadline === null || timestamp < deadline) return;
     if (this.state === "escape" && this.sequenceBytes === 1) {
       this.abortPending();
       this.pushEvent({

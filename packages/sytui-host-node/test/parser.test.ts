@@ -269,7 +269,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("normalizes Ctrl+N and its split or coalesced Alt prefix", () => {
-    const split = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const split = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
 
     expect(split.feed(Uint8Array.of(0x0e), { atMs: 1 })).toEqual([
       { type: "key", key: "n", modifiers: ["ctrl"], routeGeneration: "0" },
@@ -588,7 +590,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("times out an incomplete X10 report without leaking its tail", () => {
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(parser.feed(Uint8Array.from([0x1b, 0x5b, 0x4d, 0x20]), { atMs: 1 })).toEqual([]);
     expect(errorCodes(parser.advance(12))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(parser.feed("ready", { atMs: 13 })).toEqual([
@@ -675,7 +679,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("clears interrupted paste on timeout and route changes", () => {
-    const timedOut = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const timedOut = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(timedOut.feed(`${escape}[200~partial`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(timedOut.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(timedOut.snapshot).toMatchObject({ state: "ground", pasteBytes: 0 });
@@ -723,7 +729,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("expires a bounded interrupted-paste quarantine when no terminator arrives", () => {
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(parser.feed(`${escape}[200~old`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(parser.advance(11))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(parser.advance(22)).toEqual([]);
@@ -779,7 +787,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("times out incomplete sequences and rejects malformed UTF-8", () => {
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
 
     expect(parser.feed(Uint8Array.from([escape.charCodeAt(0), 0x5b]), { atMs: 1 })).toEqual([]);
     expect(errorCodes(parser.advance(12))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
@@ -799,7 +809,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("quarantines delayed SGR and X10 mouse continuations after a CSI timeout", () => {
-    const sgr = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const sgr = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(sgr.feed(`${escape}[<`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(sgr.advance(12))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(sgr.feed("64;10;4M", { atMs: 13 })).toEqual([]);
@@ -807,7 +819,9 @@ describe("SyTUI bounded input parser", () => {
       { type: "text", text: "ready", routeGeneration: "0" },
     ]);
 
-    const x10 = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const x10 = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(x10.feed(`${escape}[`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(x10.advance(12))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(x10.feed(`M${String.fromCharCode(0x20, 0x20, 0x20)}`, { atMs: 13 })).toEqual([]);
@@ -818,7 +832,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("preserves ordinary text after a timed-out bare CSI", () => {
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
 
     expect(parser.feed(`${escape}[`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(parser.advance(12))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
@@ -828,7 +844,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("clears timed-out continuation recovery on invalid input, reset, and route changes", () => {
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(parser.feed(`${escape}[`, { atMs: 1 })).toEqual([]);
     expect(errorCodes(parser.advance(12))).toEqual(["SYTUI_INPUT_SEQUENCE_TIMEOUT"]);
     expect(errorCodes(parser.feed(Uint8Array.of(0xff), { atMs: 13 }))).toEqual([
@@ -854,7 +872,9 @@ describe("SyTUI bounded input parser", () => {
   });
 
   it("turns a lone Escape into a cancel key instead of a timeout error", () => {
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
 
     expect(parser.feed(escape, { atMs: 1 })).toEqual([]);
     expect(parser.advance(12)).toEqual([
@@ -863,6 +883,43 @@ describe("SyTUI bounded input parser", () => {
     expect(parser.feed(Uint8Array.of(0x0e), { atMs: 13 })).toEqual([
       { type: "key", key: "n", modifiers: ["ctrl"], routeGeneration: "0" },
     ]);
+  });
+
+  it("resolves standalone Escape independently without shortening split sequences or paste", () => {
+    const parser = new InputParser();
+    expect(parser.feed(escape, { atMs: 100 })).toEqual([]);
+    expect(parser.pendingDeadlineAtMs).toBe(150);
+    expect(parser.advance(149)).toEqual([]);
+    expect(parser.advance(150)).toEqual([
+      { type: "key", key: "escape", modifiers: [], routeGeneration: "0" },
+    ]);
+    expect(parser.feed(escape, { atMs: 200 })).toEqual([]);
+    expect(parser.feed("[A", { atMs: 249 })).toEqual([
+      { type: "key", key: "up", modifiers: [], routeGeneration: "0" },
+    ]);
+    expect(parser.feed(escape, { atMs: 300 })).toEqual([]);
+    expect(parser.feed("[", { atMs: 349 })).toEqual([]);
+    expect(parser.pendingDeadlineAtMs).toBe(5_349);
+    expect(parser.advance(400)).toEqual([]);
+    expect(parser.feed("A", { atMs: 401 })).toEqual([
+      { type: "key", key: "up", modifiers: [], routeGeneration: "0" },
+    ]);
+    expect(parser.feed(escape, { atMs: 500 })).toEqual([]);
+    expect(parser.feed("x", { atMs: 549 })).toEqual([
+      { type: "key", key: "x", modifiers: ["alt"], routeGeneration: "0" },
+    ]);
+    expect(parser.feed(`${escape}[200~hello${escape}`, { atMs: 600 })).toEqual([]);
+    expect(parser.advance(700)).toEqual([]);
+    expect(parser.feed("[201~", { atMs: 701 })).toEqual([
+      { type: "paste", text: "hello", routeGeneration: "0" },
+    ]);
+    const configured = new InputParser({ limits: { standaloneEscapeTimeoutMs: 125 } });
+    expect(configured.feed(escape, { atMs: 1 })).toEqual([]);
+    expect(configured.advance(125)).toEqual([]);
+    expect(configured.advance(126)).toMatchObject([{ type: "key", key: "escape" }]);
+    expect(() => new InputParser({ limits: { standaloneEscapeTimeoutMs: 0 } })).toThrow(
+      "standaloneEscapeTimeoutMs must be a positive safe integer",
+    );
   });
 
   it("keeps text before controls and malformed bytes in input order", () => {

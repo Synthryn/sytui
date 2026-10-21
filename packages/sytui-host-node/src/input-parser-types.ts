@@ -57,6 +57,8 @@ export interface InputParserLimits {
   readonly maxTextBytes: number;
   readonly maxUtf8Bytes: number;
   readonly sequenceTimeoutMs: number;
+  /** Lone ESC ambiguity window; independent of sequenceTimeoutMs. Default: 50ms. */
+  readonly standaloneEscapeTimeoutMs: number;
 }
 
 export const DEFAULT_INPUT_PARSER_LIMITS: Readonly<InputParserLimits> = Object.freeze({
@@ -71,6 +73,7 @@ export const DEFAULT_INPUT_PARSER_LIMITS: Readonly<InputParserLimits> = Object.f
   maxTextBytes: 65_536,
   maxUtf8Bytes: 4,
   sequenceTimeoutMs: 5_000,
+  standaloneEscapeTimeoutMs: 50,
 });
 
 export interface InputParserOptions {

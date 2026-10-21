@@ -239,6 +239,22 @@ impl InputParser {
         self.limits
     }
 
+    /// Set the standalone Escape ambiguity window without changing sequence limits.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KeyParseError::InvalidConfiguration`] for a zero timeout.
+    pub fn set_standalone_escape_timeout_ms(
+        &mut self,
+        timeout_ms: u64,
+    ) -> Result<(), KeyParseError> {
+        if timeout_ms == 0 {
+            return Err(KeyParseError::InvalidConfiguration);
+        }
+        self.limits.standalone_escape_timeout_ms = timeout_ms;
+        Ok(())
+    }
+
     /// Return the encoding and coordinate unit assigned to parsed mouse
     /// reports.
     #[must_use]
@@ -295,8 +311,17 @@ impl InputParser {
     /// Return the timeout deadline for the current split record, if any.
     #[must_use]
     pub fn pending_deadline_at_ms(&self) -> Option<u64> {
-        self.sequence_started_at
-            .map(|started| started.saturating_add(self.limits.sequence_timeout_ms))
+        self.sequence_started_at.map(|started| started.saturating_add(self.pending_timeout_ms()))
+    }
+
+    /// Return the ambiguity window or incomplete-sequence lifetime for the current state.
+    #[must_use]
+    pub fn pending_timeout_ms(&self) -> u64 {
+        if self.state == InputParserState::Escape && self.sequence_bytes == 1 {
+            self.limits.standalone_escape_timeout_ms
+        } else {
+            self.limits.sequence_timeout_ms
+        }
     }
 
     /// Return the parser timestamp after the last admitted operation.

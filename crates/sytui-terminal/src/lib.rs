@@ -223,10 +223,10 @@ pub use iterm2_media::{
 };
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
-    DEFAULT_SEQUENCE_TIMEOUT_MS, InputControlKind, InputErrorClass, InputErrorCode, InputEvent,
-    InputFeedResult, InputParser, InputParserError, InputParserLimits, InputParserState,
-    InputReplyKind, InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES,
-    TerminalInputEvent, parse_key,
+    DEFAULT_SEQUENCE_TIMEOUT_MS, DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS, InputControlKind,
+    InputErrorClass, InputErrorCode, InputEvent, InputFeedResult, InputParser, InputParserError,
+    InputParserLimits, InputParserState, InputReplyKind, InputStringKind, Key, KeyEvent,
+    KeyParseError, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent, parse_key,
 };
 pub use kitty_animation::{
     KittyAnimationBridge, KittyAnimationComposition, KittyAnimationError, KittyAnimationErrorKind,

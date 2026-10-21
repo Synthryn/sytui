@@ -3,6 +3,7 @@ import type { NativeInputDeadline, NodeTerminalNativeInputIngress } from "./host
 export interface NativeInputDeadlineState {
   generation: string | null;
   atMs: number | null;
+  startedAtMs?: number;
 }
 
 export interface InputDeadlineTimer {
@@ -13,6 +14,7 @@ export interface InputDeadlineTimer {
 export function clearNativeInputDeadline(state: NativeInputDeadlineState): void {
   state.generation = null;
   state.atMs = null;
+  delete state.startedAtMs;
 }
 
 export function nativeInputDeadlineExpired(
@@ -38,7 +40,6 @@ export function refreshNativeInputDeadline(
   state: NativeInputDeadlineState,
   ingress: NodeTerminalNativeInputIngress,
   timestamp: number,
-  timeoutMs: number,
 ): void {
   if (ingress.pendingDeadline === undefined) return;
   const deadline: NativeInputDeadline = ingress.pendingDeadline();
@@ -46,7 +47,7 @@ export function refreshNativeInputDeadline(
     clearNativeInputDeadline(state);
     return;
   }
-  const wasPending = state.generation !== null && state.atMs !== null;
+  state.startedAtMs ??= timestamp;
   state.generation = deadline.generation;
-  if (!wasPending) state.atMs = timestamp + timeoutMs;
+  state.atMs = state.startedAtMs + deadline.timeoutMs;
 }

@@ -3,6 +3,22 @@ use super::worker::*;
 use super::*;
 
 impl NativeSession {
+    /// Configure the standalone Escape window before the native session starts.
+    ///
+    /// # Errors
+    ///
+    /// Rejects a zero timeout or a poisoned session lock.
+    pub fn set_standalone_escape_timeout_handle(&self, timeout_ms: u32) -> BindingResult<()> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        state
+            .input_parser
+            .set_standalone_escape_timeout_ms(u64::from(timeout_ms))
+            .map_err(|_| BindingError::invalid_input("standalone Escape timeout must be positive"))
+    }
+
     /// Admit bounded terminal bytes and turn complete records into protocol
     /// events. Parsing is performed against cloned parser/assembler state so a
     /// rejected queue admission does not consume an event sequence.
@@ -151,6 +167,8 @@ impl NativeSession {
         Ok(InputDeadlineMetadata {
             pending: state.input_parser.pending_deadline_at_ms().is_some(),
             generation: state.input_deadline_generation,
+            timeout_ms: u32::try_from(state.input_parser.pending_timeout_ms())
+                .map_err(|_| BindingError::internal("native input timeout exceeds uint32"))?,
         })
     }
 
@@ -932,5 +950,32 @@ pub(crate) fn error_class_name(class: InputErrorClass) -> String {
         InputErrorClass::InvalidInput => String::from("invalid-input"),
         InputErrorClass::ResourceLimit => String::from("resource-limit"),
         InputErrorClass::StaleGeneration => String::from("stale-generation"),
+    }
+}
+
+#[cfg(test)]
+mod timeout_tests {
+    use super::*;
+
+    #[test]
+    fn native_deadline_reports_rust_selected_escape_and_sequence_windows() {
+        let session = NativeSession::new_headless_handle();
+        assert!(session.set_standalone_escape_timeout_handle(0).is_err());
+        session.set_standalone_escape_timeout_handle(125).expect("configure timeout");
+        {
+            let mut state = session.state.lock().expect("state");
+            assert!(state.input_parser.feed(b"\x1b", 100).events.is_empty());
+        }
+        let escape = session.pending_input_deadline_handle().expect("escape deadline");
+        assert!(escape.pending);
+        assert_eq!(escape.timeout_ms, 125);
+        {
+            let mut state = session.state.lock().expect("state");
+            assert!(state.input_parser.feed(b"[", 200).events.is_empty());
+        }
+        let sequence = session.pending_input_deadline_handle().expect("sequence deadline");
+        assert!(sequence.pending);
+        assert_eq!(sequence.timeout_ms, 5_000);
+        session.dispose_handle().expect("dispose");
     }
 }

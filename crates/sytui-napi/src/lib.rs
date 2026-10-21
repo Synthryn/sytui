@@ -181,7 +181,11 @@ fn native_output_chunk(chunk: core::NativeOutputChunkData) -> NativeOutputChunk 
 }
 
 fn native_input_deadline(metadata: core::InputDeadlineMetadata) -> NativeInputDeadline {
-    NativeInputDeadline { pending: metadata.pending, generation: metadata.generation.to_string() }
+    NativeInputDeadline {
+        pending: metadata.pending,
+        generation: metadata.generation.to_string(),
+        timeout_ms: metadata.timeout_ms,
+    }
 }
 
 fn native_pixel_surface_admission(
@@ -195,13 +199,21 @@ fn native_pixel_surface_admission(
 }
 
 /// Creates an opaque native session handle without exposing native state.
+///
+/// # Errors
+///
+/// Rejects a zero standalone Escape timeout or an unavailable session lock.
 #[napi]
-pub fn create(options: Option<NativeSessionOptions>) -> NativeSession {
-    if options.is_some_and(|options| options.headless == Some(true)) {
-        NativeSession { inner: CoreNativeSession::new_headless_handle() }
+pub fn create(options: Option<NativeSessionOptions>) -> napi::Result<NativeSession> {
+    let inner = if options.as_ref().is_some_and(|options| options.headless == Some(true)) {
+        CoreNativeSession::new_headless_handle()
     } else {
-        NativeSession { inner: CoreNativeSession::new_handle() }
+        CoreNativeSession::new_handle()
+    };
+    if let Some(timeout_ms) = options.and_then(|options| options.standalone_escape_timeout_ms) {
+        inner.set_standalone_escape_timeout_handle(timeout_ms)?;
     }
+    Ok(NativeSession { inner })
 }
 
 /// Validates one embedded style bundle through the canonical Rust decoder and

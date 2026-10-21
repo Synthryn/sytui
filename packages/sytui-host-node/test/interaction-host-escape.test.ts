@@ -141,7 +141,9 @@ describe("SyTUI input interaction host Escape routing", () => {
       },
     });
 
-    const parser = new InputParser({ limits: { sequenceTimeoutMs: 10 } });
+    const parser = new InputParser({
+      limits: { sequenceTimeoutMs: 10, standaloneEscapeTimeoutMs: 10 },
+    });
     expect(parser.feed(escape, { atMs: 1 })).toEqual([]);
     expect(host.dispatch(firstEvent(parser.advance(11)))).toMatchObject({
       ok: true,

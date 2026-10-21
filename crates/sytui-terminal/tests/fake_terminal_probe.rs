@@ -79,6 +79,7 @@ fn replies_are_delayed_reordered_and_duplicated_by_logical_time() {
 fn timeout_and_malformed_bytes_are_parser_events_without_sleeping() {
     let parser = InputParser::with_limits(InputParserLimits {
         sequence_timeout_ms: 10,
+        standalone_escape_timeout_ms: 10,
         ..InputParserLimits::default()
     })
     .expect("parser limits");

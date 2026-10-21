@@ -106,6 +106,7 @@ export interface NodeTerminalNativeInputIngress {
 export interface NativeInputDeadline {
   readonly generation: string;
   readonly pending: boolean;
+  readonly timeoutMs: number;
 }
 
 /** Events already routed by the native bridge for one physical read. */

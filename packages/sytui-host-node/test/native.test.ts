@@ -106,7 +106,8 @@ class InheritedCapabilitySpoof {
 const pendingInputDeadlineCapability = (): {
   readonly pending: false;
   readonly generation: string;
-} => ({ pending: false, generation: "1" });
+  readonly timeoutMs: number;
+} => ({ pending: false, generation: "1", timeoutMs: 50 });
 const advanceInputCapability = (): number => 0;
 const eofCapability = (): number => 0;
 const signalCapability = (): number => 0;
@@ -900,6 +901,34 @@ describe("host native loader", () => {
     expect(constructed.isDisposed()).toBe(true);
     expect(() => session.dispose()).not.toThrow();
   });
+
+  it.each([
+    { options: { headless: true }, timeoutMs: 50 },
+    { options: { headless: true, standaloneEscapeTimeoutMs: 125 }, timeoutMs: 125 },
+  ])("transports the Rust Escape window $timeoutMs", ({ options, timeoutMs }) => {
+    const session = createNativeSession(options);
+    try {
+      const deadline = requireTestCallable(
+        nativeSessionOptionalInputCapabilities(session).pendingInputDeadline,
+        "native deadline",
+      );
+      expect(session.feedInput(Uint8Array.of(0x1b))).toBe(0);
+      expect(deadline.call(session)).toMatchObject({ pending: true, timeoutMs });
+      expect(session.feedInput(Uint8Array.of(0x5b))).toBe(0);
+      expect(deadline.call(session)).toMatchObject({ pending: true, timeoutMs: 5_000 });
+    } finally {
+      session.dispose();
+    }
+  });
+
+  it.each([0, -1, 0.5, Number.NaN, 0x1_0000_0000])(
+    "rejects invalid standalone Escape timeout %s",
+    (timeoutMs) => {
+      expect(() => createNativeSession({ standaloneEscapeTimeoutMs: timeoutMs })).toThrow(
+        "standaloneEscapeTimeoutMs must be a positive uint32",
+      );
+    },
+  );
 
   it("snapshots only own callable native input capabilities", () => {
     const inherited = new InheritedCapabilitySpoof();

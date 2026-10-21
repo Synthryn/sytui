@@ -83,11 +83,17 @@ function nativeInputDeadline(
     !isRecord(value) ||
     typeof value.pending !== "boolean" ||
     typeof value.generation !== "string" ||
-    value.generation.length === 0
+    value.generation.length === 0 ||
+    !isSafeCount(value.timeoutMs) ||
+    value.timeoutMs === 0
   ) {
     throw invalidArtifact("the artifact returned an invalid input deadline", artifactPath);
   }
-  return Object.freeze({ pending: value.pending, generation: value.generation });
+  return Object.freeze({
+    pending: value.pending,
+    generation: value.generation,
+    timeoutMs: value.timeoutMs,
+  });
 }
 
 function nativeBytes(

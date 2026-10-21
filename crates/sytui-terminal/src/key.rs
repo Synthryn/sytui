@@ -18,9 +18,10 @@ use crate::{
 
 pub use model::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
-    DEFAULT_SEQUENCE_TIMEOUT_MS, InputControlKind, InputErrorClass, InputErrorCode, InputEvent,
-    InputFeedResult, InputParserError, InputParserLimits, InputParserState, InputReplyKind,
-    InputStringKind, Key, KeyEvent, KeyParseError, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
+    DEFAULT_SEQUENCE_TIMEOUT_MS, DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS, InputControlKind,
+    InputErrorClass, InputErrorCode, InputEvent, InputFeedResult, InputParserError,
+    InputParserLimits, InputParserState, InputReplyKind, InputStringKind, Key, KeyEvent,
+    KeyParseError, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent,
 };
 pub use parsing::InputParser;
 pub use validation::parse_key;
@@ -241,6 +242,7 @@ mod tests {
 
         let mut parser = InputParser::with_limits(InputParserLimits {
             sequence_timeout_ms: 10,
+            standalone_escape_timeout_ms: 10,
             ..InputParserLimits::default()
         })
         .expect("limits");
@@ -260,6 +262,7 @@ mod tests {
     fn parser_timeout_escape_keeps_its_sequence_start_offset() {
         let mut parser = InputParser::with_limits(InputParserLimits {
             sequence_timeout_ms: 10,
+            standalone_escape_timeout_ms: 10,
             ..InputParserLimits::default()
         })
         .expect("limits");
@@ -275,6 +278,70 @@ mod tests {
             [TerminalInputEvent { event: InputEvent::Key(KeyEvent { key: Key::Escape, .. }), .. }]
         ));
         assert_eq!(offsets, [Some(1)]);
+    }
+
+    #[test]
+    fn standalone_escape_uses_its_own_configurable_deadline() {
+        let mut parser = InputParser::new();
+        assert!(parser.feed(b"\x1b", 100).events.is_empty());
+        assert_eq!(parser.pending_deadline_at_ms(), Some(150));
+        assert!(parser.advance(149).is_empty());
+        assert_eq!(parser.advance(150)[0].event, InputEvent::Key(KeyEvent::plain(Key::Escape)));
+        assert_eq!(parser.pending_deadline_at_ms(), None);
+        assert!(parser.advance(5_100).is_empty());
+
+        let mut parser = InputParser::with_limits(InputParserLimits {
+            standalone_escape_timeout_ms: 125,
+            ..InputParserLimits::default()
+        })
+        .expect("limits");
+        assert!(parser.feed(b"\x1b", 1).events.is_empty());
+        assert!(parser.advance(125).is_empty());
+        assert_eq!(parser.advance(126)[0].event, InputEvent::Key(KeyEvent::plain(Key::Escape)));
+        assert!(parser.set_standalone_escape_timeout_ms(0).is_err());
+        assert!(
+            InputParser::with_limits(InputParserLimits {
+                standalone_escape_timeout_ms: 0,
+                ..InputParserLimits::default()
+            })
+            .is_err()
+        );
+    }
+
+    #[test]
+    fn escape_continuations_keep_sequence_alt_and_paste_contracts() {
+        let mut parser = InputParser::new();
+        assert!(parser.feed(b"\x1b", 100).events.is_empty());
+        assert_eq!(
+            parser.feed(b"[A", 149).events[0].event,
+            InputEvent::Key(KeyEvent::plain(Key::Up))
+        );
+
+        assert!(parser.feed(b"\x1b", 200).events.is_empty());
+        assert!(parser.feed(b"[", 249).events.is_empty());
+        assert_eq!(parser.pending_deadline_at_ms(), Some(5_249));
+        assert!(parser.advance(300).is_empty());
+        assert_eq!(
+            parser.feed(b"A", 301).events[0].event,
+            InputEvent::Key(KeyEvent::plain(Key::Up))
+        );
+
+        assert!(parser.feed(b"\x1b", 400).events.is_empty());
+        let alt = parser.feed(b"x", 449);
+        assert!(matches!(&alt.events[0].event, InputEvent::Key(event)
+            if event.key == Key::Character('x') && event.modifiers.bits() == Modifiers::ALT));
+
+        assert!(parser.feed(b"\x1b", 500).events.is_empty());
+        assert!(parser.feed(b"[200~hello\x1b", 549).events.is_empty());
+        assert!(parser.advance(600).is_empty());
+        assert_eq!(
+            parser.feed(b"[201~", 601).events[0].event,
+            InputEvent::Paste(String::from("hello"))
+        );
+
+        assert!(parser.feed(b"\x1b[", 700).events.is_empty());
+        assert!(parser.advance(5_699).is_empty());
+        assert!(matches!(parser.advance(5_700)[0].event, InputEvent::Error(_)));
     }
 
     #[test]
@@ -628,6 +695,7 @@ mod tests {
     fn parser_is_split_stable_and_reports_timeout_and_eof() {
         let mut parser = InputParser::with_limits(InputParserLimits {
             sequence_timeout_ms: 10,
+            standalone_escape_timeout_ms: 10,
             ..InputParserLimits::default()
         })
         .expect("limits");
@@ -768,6 +836,7 @@ mod tests {
     fn interrupted_paste_clears_on_timeout_and_route_change() {
         let mut timed_out = InputParser::with_limits(InputParserLimits {
             sequence_timeout_ms: 10,
+            standalone_escape_timeout_ms: 10,
             ..InputParserLimits::default()
         })
         .expect("limits");
@@ -871,6 +940,7 @@ mod tests {
 
         let mut expiring = InputParser::with_limits(InputParserLimits {
             sequence_timeout_ms: 10,
+            standalone_escape_timeout_ms: 10,
             ..InputParserLimits::default()
         })
         .expect("limits");

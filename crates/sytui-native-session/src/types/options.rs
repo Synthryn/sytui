@@ -9,6 +9,8 @@ use super::{NativeCapabilitySnapshot, NativeStyleStateEvidence};
 pub struct NativeSessionOptions {
     /// Use a mode-free injected boundary when another host owns process stdio.
     pub headless: Option<bool>,
+    /// Standalone Escape ambiguity window in milliseconds (default 50, positive).
+    pub standalone_escape_timeout_ms: Option<u32>,
 }
 
 /// Bounded output profile selected by the owning host for one native frame.
