@@ -104,9 +104,9 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Fifty-two components are React
-bindings: the original thirty-three layout, display and controlled bindings,
-plus nineteen media, paint and agent surfaces.
+The current catalogue contains 100 declarations. Sixty-eight components are React
+bindings: thirty-three layout, display and controlled bindings, nineteen media,
+paint and agent surfaces, and sixteen live viewport display components.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -122,7 +122,7 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 48-name slicing inventory.
+`catalogue-pending.json` is the exact remaining 32-name slicing inventory.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -135,15 +135,13 @@ equivalent to migrated.
 declarations and lower through the original factories. Native default content,
 text selection, lifecycle semantics and named part styles remain unchanged.
 
-The following display/content candidates remain pending rather than accepting
-only a narrowed subset of their native props:
-
-| Reason                  | Declarations                                                                                                                                                                                 |
-| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Live viewport factories | `Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`, `KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Progress`, `QRCode`, `RichText`, `RichTextBlocks`, `StatusBar` |
-
-These declarations still need family-specific coverage through the metadata-preserving
-lowering path; supplying explicit dimensions is not a complete migration.
+`Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`,
+`KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Progress`, `QRCode`,
+`RichText`, `RichTextBlocks`, and `StatusBar` preserve native live viewport
+resolution, including narrow terminal wrapping and responsive columns. `Badge.icon`
+and `StatusBar.left`, `center`, and `right` accept reconciled React nodes.
+`CodeBlock.highlighter` and `Markdown.highlighter` retain native provider identity;
+semantic action callbacks use `onAction`, never native props.
 
 ### Layout and shell bindings
 

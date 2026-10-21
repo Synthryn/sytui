@@ -49,6 +49,36 @@ describe("restyled element metadata", () => {
     expect(factory).toHaveBeenCalledWith({ viewport: { columns: 80, rows: 24 } });
   });
 
+  it("prefers freshly resolved viewport actions over the fallback across key replacement", () => {
+    const fallbackResolver = vi.fn<typeof resolveCommand>(() => "fallback");
+    const liveResolver = vi.fn<typeof resolveCommand>(() => "live");
+    const fallback = retainElementActionResolver(
+      createElement("view", { bindings: [{ commandId: "authored" }] }, undefined, "retained"),
+      fallbackResolver,
+    );
+    const source = createViewportElement(
+      () =>
+        retainElementActionResolver(
+          createElement("view", { bindings: [{ commandId: "authored" }] }, undefined, "native"),
+          liveResolver,
+        ),
+      undefined,
+      "retained",
+      fallback,
+    );
+    const result = projectionValue(
+      lowerSemanticTreeWithMetadata(source, {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 24 },
+      }),
+    );
+    expect(result.scene.nodes[0]?.bindings[0]?.commandId).toBe("live");
+    expect(liveResolver).toHaveBeenCalledWith(0, false);
+    expect(fallbackResolver).not.toHaveBeenCalled();
+  });
+
   it("preserves post-style semantic action admission", () => {
     const resolver = vi.fn<typeof resolveCommand>(resolveCommand);
     const source = retainElementActionResolver(

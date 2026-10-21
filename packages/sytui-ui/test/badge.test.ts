@@ -29,6 +29,16 @@ describe("Badge", () => {
     expect(count.props).toMatchObject({ semantics: { role: "status", value: "4" } });
   });
 
+  it("does not reference an absent remove button when an explicit id is supplied", () => {
+    const badge = Badge({ id: "build", label: "Ready", actionCommandId: "build.inspect" });
+    const scene = projectUi(badge);
+    const node = scene.nodes.find((candidate) => candidate.semantics?.name === "Ready");
+    expect(node?.semantics?.relationships).toEqual([]);
+    expect(scene.nodes.some((candidate) => candidate.semantics?.name === "remove Ready")).toBe(
+      false,
+    );
+  });
+
   it("makes optional action and removal routes focusable and bounded", () => {
     const badge = Badge({
       id: "job-state",

@@ -147,7 +147,7 @@ function resolveViewportResult(source: UIElement, result: UIElement): UIElement 
   const resolved = withKey(result, source.key);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
-  copyElementActionResolver(source, resolved);
+  copyElementActionResolver(result, resolved, source);
   copyInputControllerMetadata(source, resolved);
   // Viewport factories resolve controller-backed overlay invokers afresh; absence is meaningful.
   copyElementLifecycleMetadata(source, resolved);

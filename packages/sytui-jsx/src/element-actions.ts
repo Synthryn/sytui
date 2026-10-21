@@ -31,7 +31,12 @@ export function resolveElementActions(
   );
 }
 
-export function copyElementActionResolver(source: UIElement, target: UIElement): void {
-  const resolver = resolvers.get(source);
+export function copyElementActionResolver(
+  source: UIElement,
+  target: UIElement,
+  fallback?: UIElement,
+): void {
+  const resolver =
+    resolvers.get(source) ?? (fallback === undefined ? undefined : resolvers.get(fallback));
   if (resolver !== undefined) resolvers.set(target, resolver);
 }

@@ -5,15 +5,19 @@ import type { UIActionHandler, UICommonProps, UIElement } from "@sytui/jsx";
 import { catalogueText } from "./catalogue-text.ts";
 
 /** Native declarations remain the only source of component prop shapes. */
-export type ReactCatalogueProps<Props extends object> = Omit<Props, "children"> & {
-  readonly children?: "children" extends keyof Props ? ReactNode : never;
-  readonly key?: Key;
-  readonly onAction?: UIActionHandler;
-};
+export type ReactCatalogueProps<Props extends object> = Props extends unknown
+  ? Omit<Props, "children"> & {
+      readonly children?: "children" extends keyof Props ? ReactNode : never;
+      readonly key?: Key;
+      readonly onAction?: UIActionHandler;
+    }
+  : never;
+
+type PropKeys<Props> = Props extends unknown ? keyof Props : never;
 
 export type ReactCatalogueComponent<Props extends object> = <
   Input extends ReactCatalogueProps<Props> & {
-    readonly [Name in Exclude<keyof Input, keyof ReactCatalogueProps<Props>>]: never;
+    readonly [Name in Exclude<keyof Input, PropKeys<ReactCatalogueProps<Props>>>]: never;
   },
 >(
   props: Input,
@@ -27,6 +31,22 @@ export function nativeBinding<Props extends object>(
 }
 
 export const catalogueBindings = {
+  Alert: nativeBinding<Native.AlertProps>(Native.Alert),
+  AsciiHeading: nativeBinding<Native.AsciiHeadingProps>(Native.AsciiHeading),
+  Badge: nativeBinding<Native.BadgeProps>(Native.Badge),
+  CodeBlock: nativeBinding<Native.CodeBlockProps>(Native.CodeBlock),
+  Diff: nativeBinding<Native.DiffProps>(Native.Diff),
+  Divider: nativeBinding<Native.DividerProps>(Native.Divider),
+  Gauge: nativeBinding<Native.GaugeProps>(Native.Gauge),
+  KeyHint: nativeBinding<Native.KeyHintProps>(Native.KeyHint),
+  KeyboardLegend: nativeBinding<Native.KeyboardLegendProps>(Native.KeyboardLegend),
+  Markdown: nativeBinding<Native.MarkdownProps>(Native.Markdown),
+  Meter: nativeBinding<Native.MeterProps>(Native.Meter),
+  Progress: nativeBinding<Native.ProgressProps>(Native.Progress),
+  QRCode: nativeBinding<Native.QRCodeProps>(Native.QRCode),
+  RichText: nativeBinding<Native.RichTextProps>(Native.RichText),
+  RichTextBlocks: nativeBinding<Native.RichTextBlocksProps>(Native.RichTextBlocks),
+  StatusBar: nativeBinding<Native.StatusBarProps>(Native.StatusBar),
   AppShell: Native.AppShell,
   Box: Native.Box,
   Breadcrumb: nativeBinding<Native.BreadcrumbProps>(Native.Breadcrumb),

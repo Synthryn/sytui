@@ -82,4 +82,24 @@ export {
   Transcript,
   type AvatarProps,
 } from "./catalogue-surfaces.ts";
+export {
+  Alert,
+  AsciiHeading,
+  Badge,
+  CodeBlock,
+  Diff,
+  Divider,
+  Gauge,
+  KeyHint,
+  KeyboardLegend,
+  Markdown,
+  Meter,
+  Progress,
+  QRCode,
+  RichText,
+  RichTextBlocks,
+  StatusBar,
+  type BadgeProps,
+  type StatusBarProps,
+} from "./catalogue-viewport.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;

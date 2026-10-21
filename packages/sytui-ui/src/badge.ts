@@ -248,7 +248,7 @@ function badgeInteraction(options: {
   return {
     focusable: (options.focusable || options.focused || action) && !unavailable,
     removable,
-    removeId: suffixedId(options.id, "remove"),
+    removeId: removable ? suffixedId(options.id, "remove") : undefined,
     rootRole: action ? "button" : "status",
     unavailable,
   };
