@@ -81,6 +81,7 @@ it.each(["baseline", "motion", "recipe", "alias"] as const)(
     });
     try {
       await app.start();
+      await app.whenIdle();
       const pointer = {
         button: "primary" as const,
         column: 0,

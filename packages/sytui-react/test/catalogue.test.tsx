@@ -92,10 +92,20 @@ describe("React catalogue bindings", () => {
       );
     try {
       render(["a", "b"]);
-      const before = first(root.source.element).children;
+      const beforeIds = new Map(
+        project(root)
+          .nodes.filter((node) => node.semantics?.name === "a" || node.semantics?.name === "b")
+          .map((node) => [node.semantics?.name, node.id]),
+      );
       render(["b", "a"]);
       const after = first(root.source.element).children;
-      expect(after.map((child) => child.key)).toEqual([before[1]?.key, before[0]?.key]);
+      const afterIds = new Map(
+        project(root)
+          .nodes.filter((node) => node.semantics?.name === "a" || node.semantics?.name === "b")
+          .map((node) => [node.semantics?.name, node.id]),
+      );
+      expect(beforeIds.size).toBe(2);
+      expect(afterIds).toEqual(beforeIds);
       expect(
         after.every(
           (child) =>

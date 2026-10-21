@@ -36,7 +36,7 @@ export function applyPartStyle(element: UIElement, part: UIPartStyle | undefined
     element.children,
     element.key,
   );
-  return copyElementMetadata(element, styled);
+  return copyElementMetadata(element, styled, (resolved) => applyPartStyle(resolved, part));
 }
 
 /** Apply one part override to all existing element children without wrapping them. */

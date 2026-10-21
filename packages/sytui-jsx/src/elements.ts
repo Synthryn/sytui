@@ -46,11 +46,22 @@ export function componentIdentityFor(element: UIElement): UIComponentIdentity | 
   return componentIdentities.get(element) ?? null;
 }
 /** Preserve native side-table contracts when a binding restyles an element. */
-export function copyElementMetadata(source: UIElement, target: UIElement): UIElement {
+export function copyElementMetadata(
+  source: UIElement,
+  target: UIElement,
+  transform?: (resolved: UIElement) => UIElement,
+): UIElement {
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(target, component);
   const viewport = viewportFactories.get(source);
-  if (viewport !== undefined) viewportFactories.set(target, viewport);
+  if (viewport !== undefined) {
+    viewportFactories.set(
+      target,
+      transform === undefined
+        ? viewport
+        : (context) => transform(resolveViewportElement(source, context)),
+    );
+  }
   copyElementActionResolver(source, target);
   copyInputControllerMetadata(source, target);
   copyOverlayInvokerMetadata(source, target);

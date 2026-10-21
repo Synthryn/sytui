@@ -217,10 +217,15 @@ export const DocumentEditor: CatalogueComponent<DocumentEditorViewProps> = (
       bindings: disabled ? disableBindings(visualBindings) : visualBindings,
     }),
   );
-  return interactionController === undefined
-    ? element
-    : retainInputController(element, interactionController, true);
+  return retainDocumentInput(element, interactionController);
 };
+
+function retainDocumentInput(
+  element: UIElement,
+  controller: DocumentEditorInputController | undefined,
+): UIElement {
+  return controller === undefined ? element : retainInputController(element, controller, true);
+}
 
 /** Alias for callers that name the surface after its view role. */
 export const DocumentEditorView = DocumentEditor;

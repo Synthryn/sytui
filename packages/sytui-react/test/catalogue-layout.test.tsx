@@ -4,6 +4,7 @@ import { createElement, lowerSemanticTreeWithMetadata, type UIElement } from "@s
 import * as Native from "@sytui/ui";
 import {
   AppShell,
+  Box,
   Button,
   CenteredStage,
   Grid,
@@ -95,6 +96,36 @@ describe("React layout catalogue", () => {
       } finally {
         root.unmount();
       }
+    }
+  });
+
+  it("preserves content-part styling and disabled admission across live Navbar resolution", () => {
+    const root = createRoot();
+    try {
+      root.render(
+        <Box
+          partStyles={{
+            content: { className: "fg-muted", style: { interaction: { disabled: true } } },
+          }}
+        >
+          <Navbar id={91n}>Navigation</Navbar>
+        </Box>,
+      );
+      for (const columns of [20, 80]) {
+        const result = lowerSemanticTreeWithMetadata(root.source.element, {
+          baseRevision: null,
+          focusedNodeId: null,
+          revision: 1n,
+          sessionGeneration: 1n,
+          viewport: { columns, rows: 24 },
+        });
+        if (!result.ok) throw new Error(result.error.code);
+        const navbar = result.value.scene.nodes.find((node) => node.id === "91");
+        expect(navbar?.style.interaction.disabled).toBe(true);
+        expect(navbar?.style.paint.foreground).toBeDefined();
+      }
+    } finally {
+      root.unmount();
     }
   });
 
