@@ -207,6 +207,11 @@ export class UIActionRegistry {
     this.#maxLeases = maxLeases;
   }
 
+  /** Resolve once at host dispatch admission; ownership stays with the registration lease. */
+  getHandler(commandId: string): UIActionHandler | undefined {
+    return this.#handlers.get(commandId);
+  }
+
   register(commandId: string, handler: UIActionHandler): UIActionResult<null> {
     if (!isValidActionRegistration(commandId, handler)) {
       return invalidActionRegistration(commandId, handler);

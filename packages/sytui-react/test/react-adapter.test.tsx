@@ -1,13 +1,28 @@
 import { execFileSync } from "node:child_process";
-import { createElement, startTransition, useEffect, useState, type ReactElement } from "react";
-import { describe, expect, it } from "vitest";
+import {
+  createElement,
+  startTransition,
+  StrictMode,
+  Suspense,
+  use,
+  useEffect,
+  useState,
+  type ReactElement,
+} from "react";
+import { describe, expect, it, vi } from "vitest";
 import {
   createActionRegistry,
   lowerSemanticTreeWithMetadata,
   semanticArtifactsForScene,
   type UIElement,
 } from "@sytui/jsx";
-import { ReactAdapterError, createRoot } from "@sytui/react";
+import {
+  ReactAdapterError,
+  createRoot,
+  useSyncExternalStore,
+  type UIActionContext,
+} from "@sytui/react";
+import { TextInputController } from "../../sytui-controllers/src/text-input.ts";
 
 function textContent(element: UIElement): string {
   if (element.kind === "text")
@@ -101,6 +116,35 @@ function ItemText({ label }: { readonly label: string }) {
   return <text>{initialLabel}</text>;
 }
 
+interface TestStore {
+  readonly listeners: Set<() => void>;
+  readonly getSnapshot: () => string;
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly set: (next: string) => void;
+}
+
+function store(initial: string): TestStore {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    listeners,
+    getSnapshot: (): string => value,
+    subscribe: (listener: () => void): (() => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    set: (next: string): void => {
+      value = next;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+function Reader({ source }: { readonly source: TestStore }): ReactElement {
+  const value = useSyncExternalStore(source.subscribe, source.getSnapshot);
+  return <text>{value}</text>;
+}
 describe("@sytui/react", () => {
   it("reconciles hooks through the canonical host and routes keyboard and pointer input", async () => {
     let setCount: ((value: (current: number) => number) => void) | undefined;
@@ -403,5 +447,263 @@ describe("@sytui/react", () => {
     expect(root.snapshot.error).toBeInstanceOf(ReactAdapterError);
     expect(root.snapshot.error?.message).toMatch(/Error/u);
     root.unmount();
+  });
+  it("registers callbacks only for committed trees, not suspended or abandoned work", async () => {
+    const registry = createActionRegistry({ maxLeases: 1 });
+    const register = vi.spyOn(registry, "registerLease");
+    const root = createRoot({ actionRegistry: registry });
+    const { promise: pending } = Promise.withResolvers<never>();
+    function Pending(): never {
+      return use(pending);
+    }
+    root.render(
+      <Suspense fallback={<text>waiting</text>}>
+        <view bindings={[{ commandId: "abandoned" }]} onAction={() => undefined} />
+        <Pending />
+      </Suspense>,
+    );
+    expect(textContent(root.source.element)).toBe("waiting");
+    expect(register).not.toHaveBeenCalled();
+    startTransition(() => root.render(<text>replacement</text>));
+    await new Promise<void>((resolve) => setImmediate(resolve));
+    root.flush();
+    expect(textContent(root.source.element)).toBe("replacement");
+    expect(register).not.toHaveBeenCalled();
+    root.unmount();
+  });
+
+  it("keeps StrictMode effects, subscriptions, listeners and callback leases balanced", async () => {
+    const registry = createActionRegistry({ maxLeases: 1 });
+    const active = new Set<() => void>();
+    const subscribe = (listener: () => void): (() => void) => {
+      active.add(listener);
+      return () => {
+        active.delete(listener);
+      };
+    };
+    let mounted = 0;
+    let cleaned = 0;
+    const calls: string[] = [];
+    function App(): ReactElement {
+      useSyncExternalStore(subscribe, () => "ready");
+      useEffect(() => {
+        mounted += 1;
+        return () => {
+          cleaned += 1;
+        };
+      }, []);
+      return (
+        <view
+          id={1n}
+          bindings={[{ commandId: "strict", keyboardRoutes: [{ keys: ["Enter"] }] }]}
+          onAction={() => {
+            calls.push("action");
+          }}
+        />
+      );
+    }
+    for (let cycle = 0; cycle < 3; cycle += 1) {
+      const root = createRoot({ actionRegistry: registry, maxListeners: 1 });
+      let notifications = 0;
+      const unsubscribe = root.subscribe(() => {
+        notifications += 1;
+      });
+      root.render(
+        <StrictMode>
+          <App />
+        </StrictMode>,
+      );
+      expect(active.size).toBe(1);
+      expect(mounted - cleaned).toBe(1);
+      await registry.dispatch(project(root).scene, "1", { kind: "keyboard", key: "Enter" });
+      expect(calls).toHaveLength(cycle + 1);
+      unsubscribe();
+      unsubscribe();
+      const count = notifications;
+      root.unmount();
+      root.unmount();
+      expect(notifications).toBe(count);
+      expect(active.size).toBe(0);
+      expect(mounted).toBe(cleaned);
+    }
+    expect(mounted).toBeGreaterThan(3);
+    const free = registry.registerLease("free", () => undefined);
+    expect(free.ok).toBe(true);
+    if (free.ok) free.value.release();
+  });
+
+  it.each(["binding", "semantics", "style"] as const)(
+    "retires stale callback generations across %s disable and re-enable",
+    async (mode) => {
+      const root = createRoot({ actionRegistry: createActionRegistry({ maxLeases: 1 }) });
+      const calls: UIActionContext[] = [];
+      const render = (disabled: boolean): void =>
+        root.render(
+          <view
+            id={1n}
+            semantics={{ role: "button", state: { disabled: mode === "semantics" && disabled } }}
+            style={{ interaction: { disabled: mode === "style" && disabled } }}
+            bindings={[
+              {
+                commandId: "toggle",
+                disabled: mode === "binding" && disabled,
+                keyboardRoutes: [{ keys: ["Enter"] }],
+                pointerRoutes: [{ gesture: "activate", button: "primary" }],
+              },
+            ]}
+            onAction={(context) => {
+              calls.push(context);
+            }}
+          />,
+        );
+      render(false);
+      const stale = project(root).scene;
+      const staleCommand = stale.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId;
+      if (staleCommand === undefined) throw new Error("missing committed callback binding");
+      const staleHandler = root.actionRegistry.getHandler(staleCommand);
+      if (staleHandler === undefined) throw new Error("missing callback handler");
+      render(true);
+      expect(root.actionRegistry.getHandler(staleCommand)).toBeUndefined();
+      render(false);
+      const current = project(root).scene;
+      expect(current.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId).not.toBe(
+        staleCommand,
+      );
+      await expect(
+        root.actionRegistry.dispatch(stale, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: false, error: { code: "action-handler-missing" } });
+      await expect(
+        staleHandler({
+          nodeId: "1",
+          actionId: "1",
+          commandId: staleCommand,
+          inputRoute: "programmatic",
+        }),
+      ).rejects.toMatchObject({ code: "react-adapter-disposed" });
+      expect(calls).toEqual([]);
+      await root.actionRegistry.dispatch(current, "1", { kind: "keyboard", key: "Enter" });
+      await root.actionRegistry.dispatch(current, "1", {
+        kind: "pointer",
+        gesture: "activate",
+        button: "primary",
+      });
+      expect(calls.map((context) => [context.commandId, context.inputRoute])).toEqual([
+        ["toggle", "keyboard"],
+        ["toggle", "pointer"],
+      ]);
+      expect(root.source.element.children[0]?.props).not.toHaveProperty("onAction");
+      root.unmount();
+    },
+  );
+
+  it("does not let an old root release a newer root's shared action lease", async () => {
+    const registry = createActionRegistry();
+    const calls: string[] = [];
+    const first = createRoot({
+      actionRegistry: registry,
+      actions: {
+        shared: () => {
+          calls.push("old");
+        },
+      },
+    });
+    const second = createRoot({
+      actionRegistry: registry,
+      actions: {
+        shared: () => {
+          calls.push("new");
+        },
+      },
+    });
+    second.render(<view id={1n} bindings={[{ commandId: "shared" }]} />);
+    first.unmount();
+    await registry.dispatch(project(second).scene, "1", {
+      kind: "programmatic",
+      commandId: "shared",
+    });
+    expect(calls).toEqual(["new"]);
+    second.unmount();
+    expect(registry.getHandler("shared")).toBeUndefined();
+  });
+
+  it("preserves focused native identity and controller ownership through keyed reorder", async () => {
+    const root = createRoot();
+    const controllers = new Map<string, TextInputController>();
+    const releases: string[] = [];
+    function Field({ name }: { readonly name: string }): ReactElement {
+      const [controller] = useState(() => new TextInputController({ value: name }));
+      useEffect(() => {
+        controllers.set(name, controller);
+        return () => {
+          controllers.delete(name);
+          releases.push(name);
+          controller.dispose();
+        };
+      }, [controller, name]);
+      return (
+        <input
+          semantics={{ role: "textbox", name }}
+          style={{ interaction: { focusable: true } }}
+          value={controller.snapshot.value}
+          bindings={[{ commandId: "edit", keyboardRoutes: [{ keys: ["Enter"] }] }]}
+          onAction={() => {
+            controller.setValue(`${name}!`);
+          }}
+        />
+      );
+    }
+    root.render(
+      <view>
+        {["a", "b"].map((name) => (
+          <Field key={name} name={name} />
+        ))}
+      </view>,
+    );
+    const before = project(root).scene;
+    const focused = before.nodes.find((node) => node.semantics?.name === "a");
+    if (focused === undefined) throw new Error("missing focused field");
+    const original = controllers.get("a");
+    root.render(
+      <view>
+        {["b", "a"].map((name) => (
+          <Field key={name} name={name} />
+        ))}
+      </view>,
+    );
+    const lowered = lowerSemanticTreeWithMetadata(root.source.element, {
+      baseRevision: null,
+      focusedNodeId: BigInt(focused.id),
+      revision: root.snapshot.revision,
+      sessionGeneration: 1n,
+      viewport: { columns: 20, rows: 4 },
+    });
+    if (!lowered.ok) throw new Error(lowered.error.code);
+    const after = lowered.value.scene;
+    expect(after.nodes.find((node) => node.semantics?.name === "a")?.id).toBe(focused.id);
+    expect(controllers.get("a")).toBe(original);
+    expect(releases).toEqual([]);
+    await root.actionRegistry.dispatch(after, focused.id, { kind: "keyboard", key: "Enter" });
+    expect(original?.snapshot.value).toBe("a!");
+    expect(controllers.get("b")?.snapshot.value).toBe("b");
+    root.unmount();
+    expect(controllers.size).toBe(0);
+    expect(releases.toSorted()).toEqual(["a", "b"]);
+  });
+
+  it("updates external stores and unsubscribes on store replacement and unmount", () => {
+    const first = store("first");
+    const second = store("second");
+    const root = createRoot();
+    root.render(<Reader source={first} />);
+    expect(first.listeners.size).toBe(1);
+    first.set("updated");
+    root.flush();
+    expect(textContent(root.source.element)).toBe("updated");
+    root.render(<Reader source={second} />);
+    expect(first.listeners.size).toBe(0);
+    expect(second.listeners.size).toBe(1);
+    expect(textContent(root.source.element)).toBe("second");
+    root.unmount();
+    expect(second.listeners.size).toBe(0);
   });
 });

@@ -1,7 +1,13 @@
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
-import { createElement, type UIElement, type UIElementKind, type UIPropValue } from "@sytui/jsx";
+import {
+  createElement,
+  type UIActionHandler,
+  type UIElement,
+  type UIElementKind,
+  type UIPropValue,
+} from "@sytui/jsx";
 
 const MAX_CHILDREN = 65_536;
 const MAX_DEPTH = 32;
@@ -10,6 +16,8 @@ const MAX_STRING_LENGTH = 1_048_576;
 
 export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
 type ReactHostProps = Readonly<Record<string, unknown>>;
+
+export type ReactActionResolver = (owner: object, handler: UIActionHandler) => string;
 
 export interface ReactPrimitiveHandle {
   readonly kind: ReactPrimitiveType | "text";
@@ -20,12 +28,16 @@ interface ReactHostRoot {
   readonly kind: "root";
   readonly children: ReactHostNode[];
   readonly onCommit: () => void;
+  nextKey: bigint;
 }
 
 interface ReactHostElement {
   readonly kind: "element";
   readonly type: ReactPrimitiveType;
+  readonly key: string;
   readonly props: Map<string, UIPropValue>;
+  onAction: UIActionHandler | undefined;
+  readonly actionOwners: Map<string, object>;
   readonly children: ReactHostNode[];
   parent: ReactHostParent | null;
   hidden: boolean;
@@ -46,7 +58,7 @@ export interface ReactHostRootController {
   flush(): void;
   flushSync(action: () => void): void;
   unmount(): void;
-  toElement(): UIElement;
+  toElement(resolveAction: ReactActionResolver): UIElement;
 }
 
 interface ReactOpaqueRoot {
@@ -141,9 +153,9 @@ const hostConfig: HostConfig = {
   NotPendingTransition: null,
   HostTransitionContext: hostTransitionContext,
 
-  createInstance(type, props) {
+  createInstance(type, props, container) {
     if (!isPrimitiveType(type)) throw new ReactHostError(`unsupported React host element ${type}`);
-    return createHostElement(type, props);
+    return createHostElement(type, props, `react-${container.nextKey++}`);
   },
   createTextInstance(text) {
     validateText(text);
@@ -362,7 +374,7 @@ export function createReactHostRoot(
   onCommit: () => void,
   onError: (error: unknown) => void,
 ): ReactHostRootController {
-  const container: ReactHostRoot = { kind: "root", children: [], onCommit };
+  const container: ReactHostRoot = { kind: "root", children: [], onCommit, nextKey: 0n };
   const rootCandidate: unknown = reconciler.createContainer(
     container,
     ConcurrentRoot,
@@ -394,8 +406,8 @@ export function createReactHostRoot(
       reconciler.updateContainerSync(null, root, null);
       flushReconciler();
     },
-    toElement(): UIElement {
-      return rootToElement(container);
+    toElement(resolveAction: ReactActionResolver): UIElement {
+      return rootToElement(container, resolveAction);
     },
   });
 }
@@ -417,11 +429,18 @@ function invokeCallback(value: unknown): void {
   if (typeof value === "function") Reflect.apply(value, undefined, []);
 }
 
-function createHostElement(type: ReactPrimitiveType, props: ReactHostProps): ReactHostElement {
+function createHostElement(
+  type: ReactPrimitiveType,
+  props: ReactHostProps,
+  key: string,
+): ReactHostElement {
   const element: ReactHostElement = {
     kind: "element",
     type,
+    key,
     props: new Map<string, UIPropValue>(),
+    onAction: undefined,
+    actionOwners: new Map(),
     children: [],
     parent: null,
     hidden: false,
@@ -436,11 +455,17 @@ function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
     throw new ReactHostError("property count exceeds the adapter limit");
   }
   const nextProps = new Map<string, UIPropValue>();
+  let onAction: UIActionHandler | undefined;
   for (const [key, value] of entries) {
     if (key === "children" || key === "key" || key === "ref" || value === undefined) continue;
+    if (key === "onAction") {
+      if (typeof value !== "function") throw new ReactHostError("onAction must be a function");
+      onAction = (context) => Reflect.apply(value, undefined, [context]) as void | Promise<void>;
+      continue;
+    }
     if (key.startsWith("on")) {
       throw new ReactHostError(
-        `callback property ${key} is unsupported; declare a stable action binding instead`,
+        `callback property ${key} is unsupported; use onAction with semantic bindings instead`,
       );
     }
     if (key.length > MAX_STRING_LENGTH)
@@ -450,6 +475,10 @@ function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
   if (nextProps.size > MAX_PROPS) {
     throw new ReactHostError("property count exceeds the adapter limit");
   }
+  if (onAction !== undefined && (!Array.isArray(props.bindings) || props.bindings.length === 0)) {
+    throw new ReactHostError("onAction requires at least one semantic binding");
+  }
+  element.onAction = onAction;
   element.props.clear();
   for (const [key, value] of nextProps) element.props.set(key, value);
 }
@@ -565,11 +594,11 @@ function detach(node: ReactHostNode): void {
   if (node.kind === "element") clearChildren(node);
 }
 
-function rootToElement(root: ReactHostRoot): UIElement {
+function rootToElement(root: ReactHostRoot, resolveAction: ReactActionResolver): UIElement {
   validateTree(root);
   const children = root.children
     .filter((child) => !child.hidden)
-    .map((child) => hostNodeToElement(child));
+    .map((child) => hostNodeToElement(child, resolveAction));
   return createElement("fragment", {}, children);
 }
 
@@ -650,7 +679,7 @@ function validateTree(root: ReactHostRoot): void {
   }
 }
 
-function hostNodeToElement(node: ReactHostNode): UIElement {
+function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolver): UIElement {
   if (node.kind === "text") return createElement("text", { text: node.text });
   if (node.hidden) return createElement("fragment", {});
   if (node.type === "text") {
@@ -660,14 +689,65 @@ function hostNodeToElement(node: ReactHostNode): UIElement {
       if (child.kind !== "text") throw new ReactHostError("text elements cannot contain elements");
       text += child.text;
     }
-    const props = Object.fromEntries(node.props) as Readonly<Record<string, UIPropValue>>;
-    return createElement("text", props, text.length === 0 ? undefined : text);
+    const props = nativeProps(node, resolveAction);
+    return createElement("text", props, text.length === 0 ? undefined : text, node.key);
   }
   const children = node.children
     .filter((child) => !child.hidden)
-    .map((child) => hostNodeToElement(child));
-  const props = Object.fromEntries(node.props) as Readonly<Record<string, UIPropValue>>;
-  return createElement(node.type, props, children);
+    .map((child) => hostNodeToElement(child, resolveAction));
+  const props = nativeProps(node, resolveAction);
+  return createElement(node.type, props, children, node.key);
+}
+
+function nativeProps(
+  node: ReactHostElement,
+  resolveAction: ReactActionResolver,
+): Readonly<Record<string, UIPropValue>> {
+  const props = Object.fromEntries(node.props);
+  const callback = node.onAction;
+  const bindings = props.bindings;
+  if (callback === undefined || !isPropArray(bindings)) {
+    node.actionOwners.clear();
+    return props;
+  }
+  const semantics = props.semantics;
+  const state = isPropObject(semantics) ? semantics.state : undefined;
+  const style = props.style;
+  const interaction = isPropObject(style) ? style.interaction : undefined;
+  const disabled =
+    (isPropObject(state) && state.disabled === true) ||
+    (isPropObject(interaction) && interaction.disabled === true);
+  const owners = new Map<string, object>();
+  props.bindings = bindings.map((binding, index): UIPropValue => {
+    if (!isPropObject(binding) || typeof binding.commandId !== "string") {
+      throw new ReactHostError("onAction requires semantic command bindings");
+    }
+    const commandId = binding.commandId;
+    const key = `${index}:${commandId}`;
+    const owner = node.actionOwners.get(key) ?? {};
+    owners.set(key, owner);
+    const active = !disabled && binding.disabled !== true;
+    return {
+      ...binding,
+      disabled: !active,
+      commandId: active
+        ? resolveAction(owner, (context) => callback({ ...context, commandId }))
+        : commandId,
+    };
+  });
+  node.actionOwners.clear();
+  for (const [key, owner] of owners) node.actionOwners.set(key, owner);
+  return props;
+}
+
+function isPropObject(
+  value: UIPropValue | undefined,
+): value is Readonly<Record<string, UIPropValue>> {
+  return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+function isPropArray(value: UIPropValue | undefined): value is readonly UIPropValue[] {
+  return Array.isArray(value);
 }
 
 function publicHandle(instance: ReactHostElement | ReactHostText): ReactPrimitiveHandle {

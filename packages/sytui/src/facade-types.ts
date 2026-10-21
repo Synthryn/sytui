@@ -1,6 +1,7 @@
 import type * as PublicTypes from "./public-types.ts";
 import type { SceneSnapshot } from "@sytui/spec";
 import type { NativeSessionHandle } from "@sytui/host-node";
+import type { UIActionRegistry } from "@sytui/jsx";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection } from "./capabilities.ts";
 import type { TextSelectionController } from "@sytui/controllers";
@@ -509,8 +510,8 @@ export interface SytuiAppOptions<State> {
   readonly advanced?: SytuiAdvancedAppOptions;
   /** Callback-only interaction customization; registry construction stays internal. */
   readonly interactionOptions?: SytuiInteractionOptions;
-  /** Semantic command handlers shared by keyboard and pointer routes. */
-  readonly actions?: SytuiActionHandlers;
+  /** Semantic command handlers or a commit-owned registry shared by keyboard and pointer routes. */
+  readonly actions?: SytuiActionHandlers | UIActionRegistry;
   /** Missing action handlers fail by default; opt in to unmanaged commands. */
   readonly actionPolicy?: SytuiActionPolicy;
   /** Optional controller bridge for the focused public `<Input>`. */

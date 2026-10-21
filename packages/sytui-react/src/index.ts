@@ -10,3 +10,6 @@ export type {
 } from "./root.ts";
 export type { ReactPrimitiveHandle, ReactPrimitiveType } from "./renderer.ts";
 export type { JSX } from "./jsx-runtime.ts";
+export type { ReactIntrinsicProps } from "./jsx-runtime.ts";
+export type { UIActionContext, UIActionHandler } from "@sytui/jsx";
+export { useSyncExternalStore } from "react";

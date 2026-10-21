@@ -1,3 +1,4 @@
+import { UIActionRegistry } from "@sytui/jsx";
 import type {
   SytuiCommandInvocation,
   SytuiInputKeyEvent,
@@ -177,7 +178,7 @@ export interface SytuiInputBinding {
 
 export function createActionInteractionOptions(
   existing: SytuiInputInteractionOptions | undefined,
-  actions: SytuiActionHandlers | undefined,
+  actions: SytuiActionHandlers | UIActionRegistry | undefined,
   actionPolicy: SytuiActionPolicy | undefined,
   inputBindings: SytuiInputBindingsSource,
   getArtifacts: () => SytuiInputInteractionArtifactSnapshot | null,
@@ -212,7 +213,9 @@ export function createActionInteractionOptions(
       const handler =
         actions === undefined
           ? undefined
-          : (actions[context.commandId] ?? actions[invocation.commandId]);
+          : actions instanceof UIActionRegistry
+            ? (actions.getHandler(context.commandId) ?? actions.getHandler(invocation.commandId))
+            : (actions[context.commandId] ?? actions[invocation.commandId]);
       const pointer = (invocation as SytuiCommandInvocationWithPointer).pointer;
       const binding =
         pointer !== undefined

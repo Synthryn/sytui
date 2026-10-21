@@ -17,6 +17,7 @@ const EMPTY_ROOT = createElement("fragment", {});
 const MAX_LISTENERS = 1_024;
 const MAX_ERROR_NAME_LENGTH = 128;
 const COMMAND_PATTERN = /^[A-Za-z0-9@][A-Za-z0-9@._:+/-]{0,127}$/u;
+let nextCallbackGeneration = 0n;
 
 export type ReactRootStatus = "active" | "disposed" | "failed";
 
@@ -35,6 +36,7 @@ export interface ReactRootOptions {
   readonly maxListeners?: number;
 }
 
+/** @deprecated Migration bridge to the native host; do not implement custom React app sources. */
 export interface ReactAppSource extends AppSource<null> {
   readonly element: UIElement;
 }
@@ -61,6 +63,7 @@ export class ReactAdapterError extends Error {
 
 export interface ReactRoot {
   readonly actionRegistry: UIActionRegistry;
+  /** @deprecated Migration bridge consumed by the native host, not an application extension API. */
   readonly source: ReactAppSource;
   readonly snapshot: ReactRootSnapshot;
   render(element: ReactNode): void;
@@ -92,6 +95,7 @@ class SytuiReactRoot implements ReactRoot {
   readonly #actionRegistry: UIActionRegistry;
   readonly #source: ReactAppSource;
   readonly #ownedActions = new Map<string, OwnedAction>();
+  readonly #callbackCommands = new Map<object, string>();
   #status: ReactRootStatus = "active";
   #revision = 0n;
   #element: UIElement = EMPTY_ROOT;
@@ -196,7 +200,9 @@ class SytuiReactRoot implements ReactRoot {
     const wrapper: UIActionHandler = async (context) => {
       if (this.#status !== "active") throw this.disposedError("action");
       const current = owned;
-      if (current === undefined) throw this.disposedError("action");
+      if (current === undefined || this.#ownedActions.get(commandId) !== current) {
+        throw this.disposedError("action");
+      }
       let pending: Promise<void> = Promise.resolve();
       this.#host.flushSync(() => {
         pending = Promise.resolve(current.handler(context));
@@ -274,7 +280,28 @@ class SytuiReactRoot implements ReactRoot {
   #commit(): void {
     if (this.#status !== "active") return;
     try {
-      this.#element = this.#host.toElement();
+      const callbacks = new Map<
+        object,
+        { readonly commandId: string; readonly handler: UIActionHandler }
+      >();
+      const element = this.#host.toElement((owner, handler) => {
+        const commandId =
+          this.#callbackCommands.get(owner) ?? `@sytui/react/${nextCallbackGeneration++}`;
+        callbacks.set(owner, { commandId, handler });
+        return commandId;
+      });
+      for (const [owner, commandId] of this.#callbackCommands) {
+        if (callbacks.has(owner)) continue;
+        this.#ownedActions.get(commandId)?.lease?.release();
+        this.#ownedActions.delete(commandId);
+        this.#callbackCommands.delete(owner);
+      }
+      for (const [owner, { commandId, handler }] of callbacks) {
+        const registered = this.registerAction(commandId, handler);
+        if (!registered.ok) throw actionRegistrationError(registered.error);
+        this.#callbackCommands.set(owner, commandId);
+      }
+      this.#element = element;
       this.#revision += 1n;
       const snapshot = this.snapshot;
       for (const entry of this.#listeners.slice()) {
@@ -349,6 +376,7 @@ class SytuiReactRoot implements ReactRoot {
   #releaseOwnedActions(): void {
     for (const owned of this.#ownedActions.values()) owned.lease?.release();
     this.#ownedActions.clear();
+    this.#callbackCommands.clear();
   }
 
   private assertActive(operation: string): void {

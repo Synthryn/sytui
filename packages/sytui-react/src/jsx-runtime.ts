@@ -1,5 +1,5 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
-import type { Key, ReactElement, ReactNode } from "react";
+import type { JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
 import type {
   CustomPaintProps,
   CustomSurfaceProps,
@@ -9,16 +9,20 @@ import type {
   ScrollAreaProps,
   TextProps,
   ViewProps,
+  UIActionHandler,
 } from "@sytui/jsx";
 
 export { Fragment, jsx, jsxs };
 
-type ReactIntrinsicProps<Props> = Omit<Props, "children"> & {
+export type ReactIntrinsicProps<Props> = Omit<Props, "children"> & {
+  /** Handle the semantic routes declared in bindings, after this tree commits. */
+  readonly onAction?: UIActionHandler;
   readonly children?: ReactNode;
   readonly key?: Key;
 };
 
 export namespace JSX {
+  export type ElementType = ReactJSX.ElementType;
   export type Element = ReactElement;
   export interface ElementChildrenAttribute {
     readonly children: ReactNode;
