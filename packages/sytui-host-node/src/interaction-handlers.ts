@@ -115,6 +115,19 @@ export function assertInteractionQueueWait(owner: object, operation: string): vo
   if (isInteractionOperationOwner(owner)) throw new ReentrantQueueWaitError(operation);
 }
 
+export function createInteractionFinalization(): {
+  readonly promise: Promise<void>;
+  readonly resolve: () => void;
+} {
+  let resolveFinalization: (() => void) | undefined;
+  const promise = new Promise<void>((resolve) => {
+    resolveFinalization = resolve;
+  });
+  if (resolveFinalization === undefined)
+    throw new Error("render finalization barrier was not initialized");
+  return { promise, resolve: resolveFinalization };
+}
+
 export function requestInteractionClose<Value>(
   owner: object | null,
   close: () => Promise<Value>,

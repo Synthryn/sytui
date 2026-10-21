@@ -26,6 +26,7 @@ import {
 } from "./interaction-artifacts.ts";
 import {
   assertInteractionQueueWait,
+  createInteractionFinalization,
   joinInteractionWork,
   bindInteractionCallbackSignal,
   trackInteractionWork,
@@ -176,7 +177,7 @@ function createRenderPublicationControl(
   dispatchAbort: AbortController,
   joinCallbacks: () => Promise<void>,
 ): RenderPublicationControl {
-  let finalization: PromiseWithResolvers<void> | null = null;
+  let finalization: { readonly promise: Promise<void>; readonly resolve: () => void } | null = null;
   let poisoned = false;
   let preparing: RenderPublicationAttempt | null = null;
   let accepted: RenderPublicationAttempt | null = null;
@@ -247,8 +248,9 @@ function createRenderPublicationControl(
       subscriber?.(attempt);
     },
     setFinalizing: (value) => {
-      if (value) finalization ??= Promise.withResolvers<void>();
-      else {
+      if (value) {
+        finalization ??= createInteractionFinalization();
+      } else {
         finalization?.resolve();
         finalization = null;
       }
