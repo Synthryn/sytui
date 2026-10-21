@@ -570,12 +570,12 @@ describe("@sytui/react", () => {
         sessionGeneration: 1n,
         viewport: { columns: 20, rows: 4 },
       });
-      expect(
-        project(root).scene.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId,
-      ).toBe(command);
       await expect(
         registry.dispatch(published, "1", { kind: "keyboard", key: "Enter" }),
       ).resolves.toMatchObject({ ok: true });
+      expect(
+        project(root).scene.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId,
+      ).toBe(command);
       expect(calls).toEqual([2, 2]);
       expect(register).toHaveBeenCalledTimes(1);
     } finally {
@@ -588,6 +588,8 @@ describe("@sytui/react", () => {
     "semantics",
     "semantics-no-style",
     "semantics-motion",
+    "checked",
+    "selected",
     "style",
     "utility",
     "className",
@@ -602,14 +604,20 @@ describe("@sytui/react", () => {
             id={1n}
             semantics={{
               role: "button",
-              state: { disabled: mode.startsWith("semantics") && disabled },
+              state: {
+                disabled: mode.startsWith("semantics") && disabled,
+                checked: mode === "checked" && disabled,
+                selected: mode === "selected" && disabled,
+              },
             }}
             className={
               mode === "semantics-motion"
                 ? "transition-opacity duration-200"
-                : mode === "className" && disabled
-                  ? "disabled"
-                  : undefined
+                : mode === "checked" || mode === "selected"
+                  ? `${mode}:disabled`
+                  : mode === "className" && disabled
+                    ? "disabled"
+                    : undefined
             }
             style={
               mode === "semantics-no-style" || mode === "semantics-motion"
@@ -654,6 +662,9 @@ describe("@sytui/react", () => {
       ).rejects.toMatchObject({ code: "react-adapter-disposed" });
       expect(calls).toEqual([]);
       const disabledScene = project(root).scene;
+      expect(disabledScene.nodes.find((node) => node.id === "1")?.style.interaction.disabled).toBe(
+        mode !== "binding",
+      );
       expect(root.actionRegistry.getHandler(staleCommand)).toBeUndefined();
       await expect(
         root.actionRegistry.dispatch(disabledScene, "1", { kind: "keyboard", key: "Enter" }),

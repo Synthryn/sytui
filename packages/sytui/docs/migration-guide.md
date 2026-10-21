@@ -127,16 +127,24 @@ npm --prefix packages/sytui-host-node run runtime:smoke:bun
 The last command requires Bun `1.3.14`. A PTY check is additional terminal
 evidence; it does not replace deterministic tests or packed imports.
 
-## Framework adapter removal and first-party mappings
+## React SDK and removed framework adapters
 
-The earlier React, Vue, and Solid adapter packages were experiments, not
-supported application contracts. The private `@sytui/react` package remains in
-the workspace and lockfile for internal staging only; it is not public or
-supported. The Vue and Solid packages have been removed from the package graph,
-lockfile, examples, and CI. There is no supported compatibility shim to install.
-Remove adapter-specific JSX transforms, renderer roots, and peer dependencies.
-Keep the application's state and domain services, and move only the view and
-interaction boundary.
+`@sytui/react` is the supported React 19 SDK. Keep React components, hooks,
+renderer roots, and the React peer dependency when migrating a React application.
+Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui/react"` in
+`tsconfig.json`. Install `react@19.3.0`; the SDK pins
+`react-reconciler@0.34.0` and rejects incompatible React/reconciler pairs.
+Use `createRoot` from `@sytui/react` and the native `sytui` host as shown in the
+[React SDK guide](../../sytui-react/README.md). Its `AppSource` bridge is
+compatibility-only, not an application extension API. React owns authoring and
+component state; Rust still owns layout, input, focus, scrolling, and rendering.
+
+The experimental Vue and Solid packages have been removed from the package
+graph, lockfile, examples, and CI. There is no supported Vue/Solid compatibility
+shim to install. Remove their adapter-specific JSX transforms, renderer roots,
+and peer dependencies. Keep the application's state and domain services, and
+move only the view and interaction boundary. The framework-neutral mappings
+below apply when replacing those adapters or choosing the non-React SDK.
 
 | Former pattern                       | First-party TSX mapping                                                                      |
 | ------------------------------------ | -------------------------------------------------------------------------------------------- |

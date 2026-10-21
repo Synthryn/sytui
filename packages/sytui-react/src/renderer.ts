@@ -4,6 +4,7 @@ import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
 import {
   retainElementActionResolver,
+  semanticStyleState,
   createElement,
   type UIActionHandler,
   type UIElement,
@@ -493,8 +494,8 @@ function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
     !equalPropValue(element.props.get("responsive"), nextProps.get("responsive")) ||
     !equalPropValue(element.props.get("bindings"), nextProps.get("bindings")) ||
     !equalPropValue(
-      disabledSemantics(element.props.get("semantics")),
-      disabledSemantics(nextProps.get("semantics")),
+      semanticStyleState(element.props.get("semantics")),
+      semanticStyleState(nextProps.get("semantics")),
     )
   ) {
     element.actionOwners.clear();
@@ -502,11 +503,6 @@ function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
   element.onAction = onAction;
   element.props.clear();
   for (const [key, value] of nextProps) element.props.set(key, value);
-}
-
-function disabledSemantics(value: UIPropValue | undefined): UIPropValue | undefined {
-  if (!isPropObject(value) || !isPropObject(value.state)) return undefined;
-  return value.state.disabled;
 }
 
 function equalPropValue(left: UIPropValue | undefined, right: UIPropValue | undefined): boolean {

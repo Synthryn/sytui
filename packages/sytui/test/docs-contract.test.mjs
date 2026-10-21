@@ -137,7 +137,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
     "## The target boundary",
     "## Runtime and package support",
     "## Unsupported runtime and artifact cells",
-    "## Framework adapter removal and first-party mappings",
+    "## React SDK and removed framework adapters",
     "## Before and after: application state and actions",
     "## Before and after: commands and focus",
     "## Before and after: bounded content and data",
@@ -147,7 +147,13 @@ test("keeps public documentation aligned with the facade contracts", () => {
   ]) {
     assert.equal(migration.includes(heading), true, `missing migration heading: ${heading}`);
   }
-  assert.match(migration, /React, Vue, and Solid adapter packages were experiments/u);
+  assert.match(migration, /`@sytui\/react` is the supported React 19 SDK/u);
+  assert.match(migration, /`jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui\/react"`/u);
+  assert.match(migration, /`react@19\.3\.0`/u);
+  assert.match(migration, /`react-reconciler@0\.34\.0`/u);
+  assert.match(migration, /`AppSource` bridge is\s+compatibility-only/u);
+  assert.match(migration, /Vue and Solid packages have been removed/u);
+  assert.doesNotMatch(migration, /internal staging only|not public or\s+supported/u);
   assert.match(migration, /\| `sytui`\s+\|/u);
   assert.match(migration, /\| `sytui\/ui`\s+\|/u);
   assert.match(migration, /dispatchControllerAction\(controller, context\)/u);

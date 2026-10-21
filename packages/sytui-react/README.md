@@ -112,7 +112,8 @@ Callbacks never enter immutable native props. Abandoned/suspended work registers
 nothing. Enabled callbacks keep their generation across commits with unchanged
 eligibility inputs and invoke the latest committed closure, even while the native
 host still displays an earlier text update. Changes to style, classes, responsive
-inputs, bindings or semantic disabled state retire the generation immediately;
+inputs, bindings or any semantic style state (including checked and selected)
+retire the generation immediately;
 native lowering must admit its replacement using the host's configured theme
 and style environment, after partitioning motion utilities. Disabled callbacks
 remain retired, including semantic disabled state without style declarations.

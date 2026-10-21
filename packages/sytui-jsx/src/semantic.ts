@@ -719,12 +719,16 @@ function semanticStateValue(
   return required ? false : null;
 }
 
+/** Raw semantic state consumed by canonical style lowering and eligibility invalidation. */
+export function semanticStyleState(value: UIPropValue | undefined): UIPropValue | undefined {
+  return recordValue(value)?.state;
+}
+
 function semanticStateBoolean(
   element: UIElement,
   key: "checked" | "disabled" | "selected",
 ): boolean | undefined {
-  const source = recordValue(element.props.semantics);
-  const state = recordValue(source?.state);
+  const state = recordValue(semanticStyleState(element.props.semantics));
   return booleanValue(state?.[key]) ?? undefined;
 }
 
