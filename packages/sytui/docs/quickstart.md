@@ -169,10 +169,11 @@ the same two public entry points.
 
 ## Smallest app
 
-The public facade and UI catalogue are enough for a minimal application. The
-consumer project's `tsconfig.json` sets `jsx: "react-jsx"` and
-`jsxImportSource: "sytui"`; TypeScript then selects the facade runtime. Application
-code does not import internal `@sytui/*` packages.
+For native JSX, the public facade and UI catalogue are enough for a minimal
+application. Set `jsx: "react-jsx"` and `jsxImportSource: "sytui"` in the consumer's
+`tsconfig.json`; TypeScript selects the facade runtime without internal imports.
+React authoring instead uses `jsxImportSource: "@sytui/react"` with the same
+native host; follow the [React SDK guide](../../sytui-react/README.md).
 
 ```tsx
 import { runApp, staticSource } from "sytui";

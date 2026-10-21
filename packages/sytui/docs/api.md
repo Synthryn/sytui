@@ -24,9 +24,12 @@ the facade. There is no JavaScript renderer fallback.
 | `@sytui/controllers`    | Headless controllers for adapter and advanced integration code          |
 | `@sytui/testing`        | Deterministic component and interaction tests (development only)        |
 
-Set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in the consumer
-project's `tsconfig.json`; TypeScript then selects the facade runtime without
-per-file JSX comments.
+For native JSX, set `jsx` to `"react-jsx"` and `jsxImportSource` to `"sytui"` in
+the consumer project's `tsconfig.json`; TypeScript selects the facade runtime
+without per-file JSX comments. React authoring instead uses
+`jsxImportSource: "@sytui/react"`; follow the
+[React SDK guide](../../sytui-react/README.md) for its public components and roots.
+Both supported paths use the native `sytui` host. The examples below use native JSX.
 
 Application code should import lifecycle, source, action-handler, and theme
 contracts from `sytui`, and components, action bindings, and catalogue

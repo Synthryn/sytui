@@ -12,7 +12,8 @@ is consumed from local packed archives rather than a registry. Start with the
 
 ## The target boundary
 
-Application runtime code uses the `sytui` and `sytui/ui` entrypoints. Advanced
+Native JSX application code uses the `sytui` and `sytui/ui` entrypoints; React
+application code uses `@sytui/react` with the same native `sytui` host. Advanced
 headless integrations may use `@sytui/controllers`; development and test code
 may use `@sytui/testing`:
 
@@ -20,6 +21,7 @@ may use `@sytui/testing`:
 | -------------------- | ----------------------------------------------------------------- |
 | `sytui`              | `createApp`, `runApp`, sources, actions, themes, and public types |
 | `sytui/ui`           | TSX components and catalogue controllers                          |
+| `@sytui/react`       | React 19 components, hooks, and renderer roots                    |
 | `@sytui/controllers` | Headless controllers for advanced integrations                    |
 | `@sytui/testing`     | Deterministic tests only; never a runtime dependency              |
 
@@ -28,9 +30,16 @@ from application runtime code. Those packages remain implementation owners
 behind the public facade. Do not construct a terminal writer, parser, raw-mode
 lease, or second renderer in the application.
 
-The only supported authoring model is first-party TypeScript TSX. It does not
-need a browser, DOM, CSS runtime, or external component framework. Configure
-the consumer project's `tsconfig.json` once:
+Two authoring paths are supported: native sytui JSX and React via `@sytui/react`.
+Neither path needs a browser, DOM, or CSS runtime. Native JSX does not require
+an external component framework. Choose the matching project configuration:
+
+| Authoring path                            | `jsx`         | `jsxImportSource` |
+| ----------------------------------------- | ------------- | ----------------- |
+| Native sytui JSX (`sytui` and `sytui/ui`) | `"react-jsx"` | `"sytui"`         |
+| React via `@sytui/react`                  | `"react-jsx"` | `"@sytui/react"`  |
+
+For native JSX, configure the consumer project's `tsconfig.json` once:
 
 ```json
 {
@@ -45,6 +54,9 @@ the consumer project's `tsconfig.json` once:
 ```
 
 These project settings apply to every TSX file; no source comment is needed.
+For React, use the React row's import source instead and follow the
+[React SDK setup](#react-sdk-and-removed-framework-adapters) below. The remaining
+examples use native JSX unless stated otherwise.
 
 ## Embedding a legacy ANSI pane
 
@@ -590,8 +602,8 @@ replace semantic or packed-consumer coverage.
 
 ## Migration checklist
 
-- [ ] Remove external adapter packages, renderer roots, transforms, and peer dependencies.
-- [ ] Set `jsxImportSource` to `sytui` and import runtime code from `sytui` or `sytui/ui`.
+- [ ] Remove Vue/Solid adapters, renderer roots, transforms, and peer dependencies; retain React's equivalents when using `@sytui/react`.
+- [ ] Choose native JSX (`jsxImportSource: "sytui"`) or React (`jsxImportSource: "@sytui/react"`) and use that path's public entrypoints with the native `sytui` host.
 - [ ] Keep application state, services, subscriptions, and resources caller-owned.
 - [ ] Replace terminal-loop switches with one command registry and one failure policy.
 - [ ] Replace hand-maintained focus indexes with catalogue controllers.

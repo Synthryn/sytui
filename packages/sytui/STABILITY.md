@@ -59,9 +59,11 @@ extension artifacts and policy.
   supports Bun `>=1.3 <2` through the same native artifact. Rust, Go, Wasm,
   native acceleration, and a native accessibility library are not requirements
   for the core path.
-- **Authoring:** TSX uses `jsxImportSource: "sytui"`; the facade resolves the
-  native runtime through `sytui/jsx-runtime`. It does not require React,
-  Preact, a DOM, or a browser.
+- **Authoring:** native JSX uses `jsxImportSource: "sytui"` through
+  `sytui/jsx-runtime` without React or framework peers. React via `@sytui/react`
+  is also supported, with `jsxImportSource: "@sytui/react"` and the
+  [React SDK's peers](../sytui-react/README.md). Both use the same native host;
+  neither requires a DOM or browser.
 - **Terminal ownership:** one application owns one terminal lifecycle. Do not
   nest two raw-mode or alternate-screen owners.
 

@@ -8,7 +8,7 @@ The facade package includes the standard `sytui/ui` component library. Apps
 can replace those components with another library while continuing to use the
 same public facade and JSX runtime.
 
-Set the consumer project's JSX compiler options once in its `tsconfig.json`:
+For native JSX, set the compiler options once in the consumer's `tsconfig.json`:
 
 ```json
 {
@@ -18,6 +18,10 @@ Set the consumer project's JSX compiler options once in its `tsconfig.json`:
   }
 }
 ```
+
+For React authoring, use `jsxImportSource: "@sytui/react"` instead and follow
+the [React SDK guide](../sytui-react/README.md). Both supported paths use the
+same native host; the examples below use native JSX.
 
 ```tsx
 import { runApp, staticSource } from "sytui";

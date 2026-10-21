@@ -148,6 +148,16 @@ test("keeps public documentation aligned with the facade contracts", () => {
     assert.equal(migration.includes(heading), true, `missing migration heading: ${heading}`);
   }
   assert.match(migration, /`@sytui\/react` is the supported React 19 SDK/u);
+  assert.doesNotMatch(migration, /only\s+supported\s+authoring\s+model/iu);
+  assert.match(migration, /\| Native sytui JSX[^\n]*\|\s+`"react-jsx"`\s+\|\s+`"sytui"`\s+\|/u);
+  assert.match(
+    migration,
+    /\| React via `@sytui\/react`[^\n]*\|\s+`"react-jsx"`\s+\|\s+`"@sytui\/react"`\s+\|/u,
+  );
+  assert.match(
+    migration,
+    /Choose native JSX \(`jsxImportSource: "sytui"`\) or React \(`jsxImportSource: "@sytui\/react"`\)/u,
+  );
   assert.match(migration, /`jsx` to `"react-jsx"` and `jsxImportSource` to `"@sytui\/react"`/u);
   assert.match(migration, /`react@19\.3\.0`/u);
   assert.match(migration, /`react-reconciler@0\.34\.0`/u);
