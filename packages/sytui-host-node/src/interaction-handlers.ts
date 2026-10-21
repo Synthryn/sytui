@@ -78,6 +78,8 @@ export function acknowledgeInteractionWorkFailure(owner: object, receipt: object
 
 export async function joinInteractionWork(owner: object): Promise<void> {
   const work = actualWorkFor(owner);
+  // A reentrant close can arrive before the current callback returns its promise.
+  await Promise.resolve();
   while (work.pending.size > 0) await Promise.all(work.pending);
   if (work.failures.size > 0) {
     const [first] = work.failures.values();
@@ -111,6 +113,40 @@ export function isInteractionOperationOwner(owner: object): boolean {
 
 export function assertInteractionQueueWait(owner: object, operation: string): void {
   if (isInteractionOperationOwner(owner)) throw new ReentrantQueueWaitError(operation);
+}
+
+export function requestInteractionClose<Value>(
+  owner: object | null,
+  close: () => Promise<Value>,
+): Promise<Value> {
+  const operation = OPERATION_OWNERS.exit(close);
+  if (owner === null || !isInteractionOperationOwner(owner)) return operation;
+  return new InteractionClosePromise(operation, owner);
+}
+
+// Observe waits, not requests: a Quit callback may request its own teardown.
+class InteractionClosePromise<Value> extends Promise<Value> {
+  readonly #owner: object;
+
+  constructor(operation: Promise<Value>, owner: object) {
+    super((resolve, reject) => {
+      void operation.then(resolve, reject);
+    });
+    this.#owner = owner;
+  }
+
+  static get [Symbol.species](): PromiseConstructor {
+    return Promise;
+  }
+
+  override then<Fulfilled = Value, Rejected = never>(
+    fulfilled?: ((value: Value) => Fulfilled | PromiseLike<Fulfilled>) | null,
+    rejected?: ((reason: unknown) => Rejected | PromiseLike<Rejected>) | null,
+  ): Promise<Fulfilled | Rejected> {
+    return isInteractionOperationOwner(this.#owner)
+      ? Promise.reject<Value>(new ReentrantQueueWaitError("close")).then(fulfilled, rejected)
+      : super.then(fulfilled, rejected);
+  }
 }
 
 const CALLBACK_SIGNALS = new WeakMap<InputInteractionLifecycle, AbortSignal>();
@@ -286,6 +322,8 @@ export interface InputInteractionCallbackContext {
 export interface InputInteractionLifecycle {
   readonly signal: AbortSignal;
   readonly beginCallback: () => () => void;
+  /** Join callbacks according to the embedding lifecycle's cancellation contract. */
+  readonly joinCallbacks?: () => Promise<void>;
 }
 
 export type InputInteractionAsyncHandler<Event, Result = boolean | void> = (

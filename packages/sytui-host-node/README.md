@@ -29,8 +29,14 @@ an older applied witness cannot be superseded before it drains.
 Frame-only renders that explicitly reuse accepted artifacts do not stage another
 native layout; they retain the existing interaction geometry.
 Reentrant callbacks may request another render without waiting on their own
-publication. Close joins actual callback and renderer settlement, including work
-whose caller has already observed cancellation.
+publication. A fire-and-forget interaction close is accepted inside its callback;
+awaiting that callback's own close rejects with `SYTUI_REENTRANT_QUEUE_WAIT`.
+Close joins actual callback and renderer settlement, including work whose caller
+has already observed cancellation. Embedding lifecycles may supply their bounded
+callback cancellation join; native teardown still reports unsettled callbacks as
+uncertain. Asynchronous input waits for render finalization; synchronous input
+remains fail-closed during that publication.
+The close promise distinguishes observing teardown from requesting it.
 
 ## Native hit geometry
 

@@ -63,7 +63,7 @@ export interface ComponentTestInteractionCallbacks {
   readonly setViewport: (viewport: ComponentTestViewport) => void;
   readonly isConstructing: () => boolean;
   readonly requireActive: (operation: string) => ComponentTestResult<null>;
-  readonly markDirty: () => void;
+  readonly markDirty: (lifecycleOnly?: boolean) => void;
   readonly markDirtyIfDynamic: () => void;
   readonly onReceipt: (receipt: InputInteractionReceipt) => void;
   readonly onSelectionKey: (event: InputKeyEvent) => { readonly handled: boolean };
@@ -110,7 +110,7 @@ export class ComponentTestInteraction {
         onPasteAsync: (event) => this.#dispatchPaste(event),
         onResize: (event) => this.#handleResize(event),
         onTextAsync: (event) => this.#dispatchText(event),
-        onLifecycleInvalidate: () => this.#callbacks.markDirty(),
+        onLifecycleInvalidate: () => this.#callbacks.markDirty(true),
         ...(callbacks.keymapTimeoutMs === undefined
           ? {}
           : {
@@ -389,7 +389,7 @@ export class ComponentTestInteraction {
     if (resizeError !== null) return failure(resizeError);
     this.#callbacks.onReceipt(result.value);
     this.syncInputFocus();
-    if (focusedBefore !== this.#host.snapshot.focusedNodeId) this.#callbacks.markDirty();
+    if (focusedBefore !== this.#host.snapshot.focusedNodeId) this.#callbacks.markDirty(true);
     const flushed = await this.#callbacks.flush();
     if (!flushed.ok) return flushed;
     return success(result.value);

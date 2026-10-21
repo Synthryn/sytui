@@ -32,6 +32,8 @@ content remains selectable. Set `selectable: true` or `false` on `Text` to
 override that default, including nested labels and custom parts. Slider glyphs
 do not intercept pointer input or start renderer selection; its value label
 remains ordinary copyable content.
+Table and DataGrid data cells explicitly retain native text selection even when
+their row also exposes a primary-pointer action.
 
 Slider tracks support both activation and dragging: a stationary click invokes
 the track command on release, while motion invokes the drag command.

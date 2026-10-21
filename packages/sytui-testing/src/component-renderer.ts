@@ -78,6 +78,7 @@ export class ComponentTestRenderer<State = unknown> {
   #revision = 0n;
   #viewport: ComponentTestViewport;
   #dirty = false;
+  #lifecycleOnlyDirty = false;
   readonly #selectionPaint = new ComponentSelectionPresentation();
   #scheduled: Promise<void> | null = null;
   #sourceUnsubscribers: (() => void)[] = [];
@@ -153,7 +154,7 @@ export class ComponentTestRenderer<State = unknown> {
         getScene: () => this.scene,
         isConstructing: () => this.#constructing,
         keymapTimeoutMs: this.#keymapTimeoutMs,
-        markDirty: () => this.#markDirty(),
+        markDirty: (lifecycleOnly) => this.#markDirty(false, lifecycleOnly),
         markDirtyIfDynamic: () => this.#markDirtyIfDynamic(),
         onReceipt: (receipt) => this.#recordReceipt(receipt),
         ...this.#selectionPaint.callbacks(this.textSelection, () => this.#markDirty(true)),
@@ -247,6 +248,7 @@ export class ComponentTestRenderer<State = unknown> {
       );
     }
     try {
+      this.#lifecycleOnlyDirty = false;
       this.#selectionPaint.clear();
       const candidate = elementFromInput(input, this.#options.props);
       return this.#commitRender("render.rerender", candidate);
@@ -381,10 +383,13 @@ export class ComponentTestRenderer<State = unknown> {
     return this.#interaction.dispatchResize(input, rows);
   }
 
-  #markDirty(selectionOnly = false): void {
+  #markDirty(selectionOnly = false, lifecycleOnly = false): void {
     if (this.#disposed || this.#status !== "active") return;
     if (selectionOnly) this.#selectionPaint.pending = true;
-    else this.#dirty = true;
+    else {
+      this.#lifecycleOnlyDirty = lifecycleOnly && (!this.#dirty || this.#lifecycleOnlyDirty);
+      this.#dirty = true;
+    }
     if (this.#scheduled !== null) return;
     this.#scheduled = Promise.resolve().then(() => {
       this.#scheduled = null;
@@ -397,6 +402,7 @@ export class ComponentTestRenderer<State = unknown> {
 
   #markDirtyIfDynamic(): void {
     if (this.#selectionPaint.preservesFocus(this.#interaction.host, this.#output)) return;
+    if (this.#dirty) return;
     if (this.#source !== null || this.#inputBindings.length > 0) this.#markDirty();
   }
   #commitRender(operation: string, root = this.#element): ComponentTestResult<ComponentTestOutput> {
@@ -414,7 +420,7 @@ export class ComponentTestRenderer<State = unknown> {
         );
         return success(this.#output);
       }
-      this.#selectionPaint.clear();
+      const previousFrame = this.#selectionPaint.clear();
       const sourceElement = this.#scroll.render(this.#source, root, this.#viewport);
       const requestedFocusedNodeId =
         this.#revision === 0n
@@ -465,6 +471,7 @@ export class ComponentTestRenderer<State = unknown> {
         this.#viewport,
         this.#options.performanceObserver,
         this.textSelection,
+        this.#lifecycleOnlyDirty ? previousFrame : undefined,
       );
       const published = this.#interaction.host.replaceArtifacts(projected.artifacts);
       if (!published.ok) {

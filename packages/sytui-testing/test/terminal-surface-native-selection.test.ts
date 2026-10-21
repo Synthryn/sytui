@@ -33,12 +33,14 @@ describe("TerminalSurface renderer-owned admission", () => {
         column: first.column,
         row: first.row,
       });
+      expect(renderer.textSelection.snapshot.dragging, "after press").toBe(true);
       await renderer.user.pointer({
         action: "move",
         button: "primary",
         column: last.column + last.width - 1,
         row: last.row,
       });
+      expect(renderer.textSelection.snapshot.dragging, "after move").toBe(true);
       await renderer.user.pointer({
         action: "release",
         button: "primary",

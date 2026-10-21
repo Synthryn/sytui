@@ -38,6 +38,7 @@ import {
   ReentrantQueueWaitError,
   getInteractionHandlerCause,
   isInteractionOperationOwner,
+  requestInteractionClose,
   rejectInteractionOnAbort,
   joinInteractionWork,
 } from "./interaction-handlers.ts";
@@ -392,10 +393,8 @@ export class TerminalApp {
     return operation;
   }
 
-  async close(): Promise<NodeHostCloseReport> {
-    const denied = this.queueWaitFailure("close");
-    if (denied !== null) return Promise.reject(denied);
-    return this.closeInternal("requested");
+  close(): Promise<NodeHostCloseReport> {
+    return requestInteractionClose(null, () => this.closeInternal("requested"));
   }
 
   private closeInternal(
@@ -417,11 +416,7 @@ export class TerminalApp {
     // complete. Without these joins, a source-triggered repaint or queued
     // input dispatch can outlive the terminal handle and commit after callers
     // have already observed a closed app.
-    const actualWork = Promise.allSettled([
-      joinInteractionWork(this),
-      joinInteractionWork(getRenderPublicationControl(this.#interaction).callbackOwner),
-      interactionClose,
-    ]);
+    const actualWork = Promise.allSettled([joinInteractionWork(this), interactionClose]);
     const beforeHostClose = actualWork.then(() => this.#beforeHostClose?.());
     const beforeHostCloseResult = beforeHostClose.then(
       () => null,

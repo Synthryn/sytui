@@ -135,6 +135,7 @@ export function renderDataGridRowCell(options: DataGridCellRenderOptions): UIEle
     return Text({
       ...(id === undefined ? {} : { id }),
       text: rendered.text,
+      selectable: true,
       label: rendered.label,
       ...(rendered.className === undefined ? {} : { className: rendered.className }),
       ...(rendered.tone === undefined ? {} : { tone: rendered.tone }),
@@ -283,6 +284,7 @@ function responsiveSelectionCell(
         selectionMarker(),
         Text({
           text,
+          selectable: true,
           label,
           style: mergeLayout(undefined, {
             ...style,

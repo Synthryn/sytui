@@ -10,8 +10,13 @@ import {
   hasNativeModalGeometry,
 } from "./render-publication-private.ts";
 import { attachNativeDispatchGuard } from "./interaction-native-dispatch.ts";
+import { joinInteractionWork } from "./interaction-handlers.ts";
 import type { InteractionResult } from "@sytui/core";
-import type { InputInteractionHost, InputInteractionReceipt } from "./interaction-host.ts";
+import {
+  getRenderPublicationControl,
+  type InputInteractionHost,
+  type InputInteractionReceipt,
+} from "./interaction-host.ts";
 import type { NativeInputRecord } from "./native.ts";
 import type { SemanticEvent, SemanticEventBatch, SemanticEventTarget } from "./event-decoder.ts";
 import {
@@ -456,23 +461,21 @@ export class NativeInteractionRouteBridge {
     } catch (cause: unknown) {
       cancelOperation = Promise.reject(cause);
     }
-    const pendingDispatches = [...this.#inFlightDispatches];
-    const pendingOperations = [...this.#inFlightDispatchOperations];
-    const operation = joinOperations(
-      [cancelOperation, ...pendingDispatches],
-      "native interaction route teardown failed",
-    );
     const settledOperation = joinOperations(
-      [cancelOperation, ...pendingOperations],
+      [
+        cancelOperation,
+        ...this.#inFlightDispatchOperations,
+        joinInteractionWork(getRenderPublicationControl(this.#interaction).callbackOwner),
+      ],
       "native interaction route callback failed after teardown",
     );
-    this.#closeOperation = operation;
+    this.#closeOperation = this.#awaitTeardownPolicy(settledOperation);
     this.#settledOperation = settledOperation;
     // NativeFacadeBridge initiates route closure synchronously and awaits the
     // native scheduler separately. Keep rejections observed for both paths;
     // callers can use whenClosed for the bounded teardown report and
     // whenSettled to join callbacks before releasing interaction resources.
-    void operation.catch(() => undefined);
+    void this.#closeOperation.catch(() => undefined);
     void settledOperation.catch(() => undefined);
   }
 
@@ -646,9 +649,7 @@ export class NativeInteractionRouteBridge {
     return tracked;
   }
 
-  async #awaitTeardownPolicy<Value>(
-    operation: Promise<readonly InteractionResult<Value>[]>,
-  ): Promise<readonly InteractionResult<Value>[]> {
+  async #awaitTeardownPolicy<Value>(operation: Promise<Value>): Promise<Value> {
     return new Promise((resolve, reject) => {
       let settled = false;
       let timer: ReturnType<typeof setTimeout> | undefined;

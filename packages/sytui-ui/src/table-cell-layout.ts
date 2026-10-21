@@ -249,6 +249,7 @@ function TextElement(options: {
   return Text({
     ...(options.id === undefined ? {} : { id: options.id }),
     text: options.text,
+    selectable: true,
     label: options.label,
     style: mergeLayout(undefined, { ...options.style, height: cells(1) }),
     ...(options.bindings.length === 0 ? {} : { bindings: options.bindings }),
@@ -309,13 +310,13 @@ function isTableRichCell(value: TableCell): value is TableRichCell {
 }
 
 export function tableCellChild(value: TableCell, fallback: string): UIChild {
-  if (!isRichTableCell(value)) return fallback;
+  if (!isRichTableCell(value)) return Text({ text: fallback, selectable: true });
   if (isTableRichCell(value)) {
     const content = value.content;
     if (content !== undefined) return content;
     const explicit = value.text ?? value.value;
     const text = explicit === undefined || explicit === null ? fallback : String(explicit);
-    return text;
+    return Text({ text, selectable: true });
   }
   return value;
 }
@@ -364,7 +365,12 @@ function tableSelectionCell(
               style: { layout: { direction: "row", width: cells(contentWidth), overflow: "clip" } },
             }),
           )
-        : Text({ text, label, style: { layout: { width: cells(contentWidth) } } });
+        : Text({
+            text,
+            label,
+            selectable: true,
+            style: { layout: { width: cells(contentWidth) } },
+          });
   const alignedContent =
     align === "left" ? selectedContent : alignedTableChild(selectedContent, align);
   return NativeView(
@@ -403,6 +409,7 @@ export function responsiveSelectionCell(
         selectionMarker(),
         Text({
           text,
+          selectable: true,
           label,
           style: mergeLayout(undefined, {
             ...style,

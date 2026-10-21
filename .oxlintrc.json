@@ -59,6 +59,10 @@
   },
   "overrides": [
     {
+      "files": ["**/src/interaction-handlers.ts"],
+      "rules": { "unicorn/no-thenable": "off" }
+    },
+    {
       "files": ["scripts/**"],
       "rules": { "no-console": "off" }
     },

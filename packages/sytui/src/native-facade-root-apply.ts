@@ -260,11 +260,10 @@ export function admitRootPublicationFailure(
 export function isRootPublicationReady(
   root: NativeRootCommit,
   join: RootPublicationJoin | null,
-  standalone: boolean,
   active: boolean,
 ): boolean {
   if (!active) return false;
-  if (join === null || !samePublicationRoot(root, join.prepared)) return standalone;
+  if (join === null || !samePublicationRoot(root, join.prepared)) return true;
   return join.hostAccepted && join.nativeApplied !== null && active;
 }
 
@@ -314,7 +313,7 @@ export function canAbortPublicationRoot(
     )
   )
     return false;
-  if (bound) return join !== null && samePublicationRoot(join.prepared, root);
+  if (bound && join !== null) return samePublicationRoot(join.prepared, root);
   return known.some((candidate) => candidate !== null && samePublicationRoot(candidate, root));
 }
 

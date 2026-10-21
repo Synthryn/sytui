@@ -28,7 +28,7 @@ export function selectionCell(
   return NativeView(
     cleanProps({
       ...(id === undefined ? {} : { id }),
-      children: [selectionMarker(), Text({ text, label })],
+      children: [selectionMarker(), Text({ text, label, selectable: true })],
       style: mergeLayout(undefined, { ...style, direction: "row" }),
       semantics: withRole(withRelationships(undefined, relationships), "cell", label),
     }),

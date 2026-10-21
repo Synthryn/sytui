@@ -30,8 +30,7 @@ import {
   bindInteractionCallbackSignal,
   trackInteractionWork,
   retainInteractionWorkFailure,
-  isInteractionOperationOwner,
-  ReentrantQueueWaitError,
+  requestInteractionClose,
   type InputInteractionReceipt,
 } from "./interaction-handlers.ts";
 import type * as Handlers from "./interaction-handlers.ts";
@@ -133,6 +132,7 @@ type RenderPublicationListener = (attempt: RenderPublicationAttempt) => void;
 interface RenderPublicationControl {
   readonly callbackOwner: object;
   readonly admission: () => InteractionError | null;
+  readonly finalization: () => Promise<void> | null;
   readonly trackWork: (operation: Promise<unknown>) => void;
   readonly joinDispatches: () => Promise<void>;
   readonly preparing: () => RenderPublicationAttempt | null;
@@ -174,8 +174,9 @@ function createRenderPublicationControl(
   operations: InputInteractionHostOperations,
   generation: () => number,
   dispatchAbort: AbortController,
+  joinCallbacks: () => Promise<void>,
 ): RenderPublicationControl {
-  let finalizing = false;
+  let finalization: PromiseWithResolvers<void> | null = null;
   let poisoned = false;
   let preparing: RenderPublicationAttempt | null = null;
   let accepted: RenderPublicationAttempt | null = null;
@@ -197,7 +198,7 @@ function createRenderPublicationControl(
     const pending = operations.pendingPointerCancellation;
     const results = await Promise.allSettled([
       ...dispatches,
-      joinInteractionWork(dispatchAbort.signal),
+      joinCallbacks(),
       ...(pending === null ? [] : [pending]),
     ]);
     const failures = results.flatMap((result) =>
@@ -214,10 +215,11 @@ function createRenderPublicationControl(
       void operation.then(settled, settled);
     },
     joinDispatches,
+    finalization: () => finalization?.promise ?? null,
     admission: () =>
       poisoned
         ? publicationAdmissionError("the interaction host is quarantined")
-        : finalizing
+        : finalization !== null
           ? publicationAdmissionError("render publication is finalizing")
           : null,
     preparing: () => preparing,
@@ -245,7 +247,11 @@ function createRenderPublicationControl(
       subscriber?.(attempt);
     },
     setFinalizing: (value) => {
-      finalizing = value;
+      if (value) finalization ??= Promise.withResolvers<void>();
+      else {
+        finalization?.resolve();
+        finalization = null;
+      }
     },
     quarantine: () => {
       poison();
@@ -465,6 +471,10 @@ export class InputInteractionHost {
         this.#operations,
         () => this.#dispatchGeneration,
         this.#dispatchAbort,
+        () =>
+          this.#dispatchAbort.signal.aborted && inheritedLifecycle?.joinCallbacks !== undefined
+            ? inheritedLifecycle.joinCallbacks()
+            : joinInteractionWork(this.#dispatchAbort.signal),
       ),
     );
   }
@@ -634,8 +644,10 @@ export class InputInteractionHost {
 
   /** Abort new input admission and settle queued dispatches before teardown. */
   close(): Promise<void> {
-    if (isInteractionOperationOwner(this.#dispatchAbort.signal))
-      return Promise.reject(new ReentrantQueueWaitError("close"));
+    return requestInteractionClose(this.#dispatchAbort.signal, () => this.closeInternal());
+  }
+
+  private closeInternal(): Promise<void> {
     if (this.#closeOperation !== null) return this.#closeOperation;
     this.#dispatchGeneration += 1;
     this.#dispatchAbort.abort();
@@ -707,6 +719,8 @@ export class InputInteractionHost {
     event: InputParserEvent,
   ): Promise<InteractionResult<InputInteractionReceipt>> {
     assertInteractionQueueWait(this.#dispatchAbort.signal, "dispatchAsync");
+    const finalization = getRenderPublicationControl(this).finalization();
+    if (finalization !== null) await finalization;
     const denied = this.admissionFailure(false);
     if (denied !== null) return denied;
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted)
@@ -715,7 +729,9 @@ export class InputInteractionHost {
     const guard = nativeDispatchGuard(event);
     const prepare = nativeDispatchPreparation(event);
     const operation = this.#dispatchQueue.enqueue(
-      () => {
+      async () => {
+        const queuedFinalization = getRenderPublicationControl(this).finalization();
+        if (queuedFinalization !== null) await queuedFinalization;
         const rejected = this.admissionFailure();
         if (rejected !== null) return Promise.resolve(rejected);
         const scope = createNativeDispatchScope(this.#lifecycle, guard, prepare);
@@ -751,6 +767,8 @@ export class InputInteractionHost {
     events: readonly InputParserEvent[],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
     assertInteractionQueueWait(this.#dispatchAbort.signal, "dispatchBatchAsync");
+    const finalization = getRenderPublicationControl(this).finalization();
+    if (finalization !== null) await finalization;
     const denied = this.admissionFailure(false);
     if (denied !== null) return Object.freeze(events.map(() => denied));
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted)
@@ -758,7 +776,9 @@ export class InputInteractionHost {
     const dispatchGeneration = this.#dispatchGeneration;
     const queueGeneration = this.#dispatchQueue.generation;
     const operation = this.#dispatchQueue.enqueue(
-      () => {
+      async () => {
+        const queuedFinalization = getRenderPublicationControl(this).finalization();
+        if (queuedFinalization !== null) await queuedFinalization;
         const rejected = this.admissionFailure();
         return rejected !== null
           ? Promise.resolve(Object.freeze(events.map(() => rejected)))

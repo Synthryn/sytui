@@ -134,11 +134,13 @@ export class ComponentSelectionPresentation {
     );
   }
 
-  clear(): void {
+  clear(): NativeFrameSnapshot | undefined {
+    const frame = this.#accepted?.commit.applied.nativeFrame;
     this.pending = false;
     this.#handled = false;
     this.#prepared = null;
     this.#accepted = null;
+    return frame;
   }
 
   commit(
@@ -148,6 +150,7 @@ export class ComponentSelectionPresentation {
     viewport: ComponentTestViewport,
     observer: ComponentTestRendererOptions["performanceObserver"],
     controller: TextSelectionController,
+    lifecycleBaseline?: NativeFrameSnapshot,
   ): Readonly<{
     nativeCommit: NativeComponentCommit;
     projected: ReturnType<typeof projectNativeComponentRender>;
@@ -168,7 +171,17 @@ export class ComponentSelectionPresentation {
       collectPerformance: observer !== undefined,
     };
     const nativeCommit = native.commit({ ...request, ...selectionRequest(controller) });
-    updateSelectionFrame(controller, nativeCommit, semantic);
+    const frame = nativeCommit.applied.nativeFrame;
+    updateSelectionFrame(
+      controller,
+      nativeCommit,
+      semantic,
+      lifecycleBaseline !== undefined &&
+        frame !== undefined &&
+        sameSelectionPresentationFrame(lifecycleBaseline, frame)
+        ? lifecycleBaseline
+        : undefined,
+    );
     this.#performanceObserver = observer;
     this.#performanceFrame = performanceInternal.recordPerformanceCommit(
       observer,

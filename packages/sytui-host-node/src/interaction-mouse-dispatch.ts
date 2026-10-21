@@ -17,13 +17,7 @@ import {
   type InputInteractionLifecycle,
 } from "./interaction-handlers.ts";
 import { ASYNC_INTERACTION_ABORTED } from "./interaction-lifecycle.ts";
-import {
-  createCommandContext,
-  dispatchPointerCommand,
-  hasPointerCommandRoute,
-  failure,
-  success,
-} from "./interaction-dispatch-support.ts";
+import { dispatchPointerCommand, failure, success } from "./interaction-dispatch-support.ts";
 import {
   HOVER_ABORTED,
   hoverMotionQueues,
@@ -410,20 +404,7 @@ function pointerCommandGesture<Receipt>(
   const hasDragRoute = hasPointerRoute("drag");
   const hasReleaseRoute =
     releaseGesture === "activate" || releaseGesture === "context"
-      ? button !== null &&
-        hasPointerCommandRoute(
-          options.commands,
-          options.dispatcher,
-          options.focus,
-          releaseGesture,
-          button,
-          targetId,
-          ownerId,
-          createCommandContext(options.focus, "pointer"),
-          (target, owner) =>
-            (event.action !== "press" || owner === targetId) &&
-            options.pointerTargetAllowed(target, owner),
-        )
+      ? hasPointerRoute(releaseGesture)
       : false;
 
   // A target may expose both click and drag routes. Keep drag-only press

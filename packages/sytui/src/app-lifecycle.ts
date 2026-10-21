@@ -150,6 +150,7 @@ export function createSytuiInteractionLifecycle(
         if (activeCallbacks === 0) releaseJoin?.();
       };
     },
+    joinCallbacks: () => lifecycle.close(),
     close: (): Promise<void> => {
       if (closeOperation !== null) return closeOperation;
       closing = true;

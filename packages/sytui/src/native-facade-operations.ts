@@ -599,12 +599,7 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     return {
       publicationReady: (root) =>
-        isRootPublicationReady(
-          root,
-          this.#publicationJoin,
-          runtime.interaction === undefined || runtime.rootCommitSource === undefined,
-          ownerActive(this.#runtime),
-        ),
+        isRootPublicationReady(root, this.#publicationJoin, ownerActive(this.#runtime)),
       abort: (nextCommit) => this.abortRootCommit(nextCommit),
       abortedRootEpochs: runtime.abortedRootEpochs,
       appliedRootEpoch: () => runtime.appliedRootEpoch,

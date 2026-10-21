@@ -580,6 +580,26 @@ describe("SyTUI async interaction serialization", () => {
     expect(calls).toEqual(["old", "new"]);
     await host.close();
   });
+  it("queues asynchronous input behind publication finalization without admitting synchronous input", async () => {
+    const calls: string[] = [];
+    const { host } = fixture((event) => {
+      calls.push(event.text);
+      return true;
+    });
+    const publication = getRenderPublicationControl(host);
+    publication.setFinalizing(true);
+    const event: InputTextEvent = { type: "text", text: "single", routeGeneration: "0" };
+    const single = host.dispatchAsync(event);
+    const batch = host.dispatchBatchAsync([{ ...event, text: "batch" }]);
+    expect(host.dispatch(event)).toMatchObject({ ok: false });
+    expect(calls).toEqual([]);
+    publication.setFinalizing(false);
+    await expect(single).resolves.toMatchObject({ ok: true, value: { handled: true } });
+    await expect(batch).resolves.toMatchObject([{ ok: true, value: { handled: true } }]);
+    expect(calls).toEqual(["single", "batch"]);
+    await host.close();
+  });
+
   it("keeps native-wrapper ownership host-private when two hosts share one public lifecycle", async () => {
     const source = new AbortController(),
       entered = deferred<void>(),
