@@ -23,7 +23,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   test: "npm run test:release && node --test scripts/dense-community-fixture.test.mjs && npm run test --workspaces --if-present",
   "test:prepared": "node scripts/run-prepared-package-tests.mjs --root",
   "catalogue:check":
-    "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && npm run catalogue:test",
+    "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && node scripts/check-react-catalogue.mjs && npm run catalogue:test",
   "python:style-schema:check": "node scripts/generate-python-style-schema.mjs --check",
   "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
