@@ -81,6 +81,11 @@ from any modality and hover never implies focus. In a no-color environment,
 terminal default. The corresponding condition name is supplied through
 `style.conditions`.
 
+Slider thumb drags emit a press callback even when the ancestor track exposes
+an activation command. The track retains its combined activate/drag policy:
+press does not invoke either command, movement starts drag, and an uncaptured
+release activates the track.
+
 `style.utilities` remains available for typed style objects. If both forms are
 present, `className` utilities are applied first and `style.utilities` second.
 Unknown utilities fail at the JSX boundary rather than being silently treated

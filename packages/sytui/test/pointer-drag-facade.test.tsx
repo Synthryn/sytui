@@ -108,9 +108,37 @@ function commandRegion(
   semanticCommandId: string,
 ): SytuiInteractionArtifacts["hitRegions"][number] {
   const target = required(
-    artifacts.commandTargets?.find((entry) => entry.semanticCommandId === semanticCommandId),
+    artifacts.commandTargets?.find(
+      (entry) =>
+        entry.semanticCommandId === semanticCommandId &&
+        (semanticCommandId !== "slider.drag" ||
+          !artifacts.bindings.some(
+            (binding) =>
+              binding.targetId === entry.nodeId &&
+              binding.pointerRoutes?.some((route) => route.gesture === "activate"),
+          )),
+    ),
   );
-  return required(artifacts.hitRegions.find((region) => region.ownerId === target.nodeId));
+  return required(
+    artifacts.hitRegions.find((region) =>
+      semanticCommandId === "slider.drag"
+        ? region.targetId === target.nodeId && region.pointerEvents === "auto" && !region.disabled
+        : region.ownerId === target.nodeId,
+    ),
+  );
+}
+
+function commandIdForRegion(
+  artifacts: SytuiInteractionArtifacts,
+  semanticCommandId: string,
+  region: SytuiInteractionArtifacts["hitRegions"][number],
+): string {
+  const nodeId = semanticCommandId === "slider.drag" ? region.targetId : region.ownerId;
+  return required(
+    artifacts.commandTargets?.find(
+      (entry) => entry.semanticCommandId === semanticCommandId && entry.nodeId === nodeId,
+    ),
+  ).commandId;
 }
 
 function mouseEvent(
@@ -182,14 +210,15 @@ describe("public pointer drag facade", () => {
         await app.start();
         const before = required(app.interaction.artifacts);
         const track = commandRegion(before, command);
+        const routedCommand = commandIdForRegion(before, command, track);
         const column = track.rect.column;
         const row = track.rect.row;
         await expect(
           app.interaction.dispatchAsync(mouseEvent("press", column, row)),
-        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
+        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: routedCommand } } });
         await expect(
           app.interaction.dispatchAsync(mouseEvent("move", column, row + 6)),
-        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
+        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: routedCommand } } });
         await app.invalidate();
         await app.whenIdle();
         expect(required(app.interaction.artifacts).hitRegions).toEqual(before.hitRegions);
@@ -199,7 +228,7 @@ describe("public pointer drag facade", () => {
         ]);
         await expect(
           app.interaction.dispatchAsync(mouseEvent("release", column, row + 6)),
-        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
+        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: routedCommand } } });
         expect(calls).toMatchObject([
           { pointer: { phase: "press" } },
           { pointer: { phase: "move" } },
