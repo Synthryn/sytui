@@ -104,9 +104,11 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Nine stateless view-root
-components are React bindings exported from this package: `Box`, `Button`,
-`Column`, `Focusable`, `Panel`, `Row`, `Sidebar`, `Spacer`, and `Stack`.
+The current catalogue contains 100 declarations. Seventeen stateless
+components are React bindings exported from this package: `Box`, `Breadcrumb`,
+`Button`, `Column`, `EmptyState`, `FailureState`, `Focusable`, `LoadingState`,
+`Panel`, `Row`, `Sidebar`, `Spacer`, `Spinner`, `Stack`, `StatusState`, `Text`,
+and `ThemePreview`.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -122,11 +124,32 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 91-name slicing inventory.
+`catalogue-pending.json` is the exact remaining 83-name slicing inventory.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
 equivalent to migrated.
+
+### Stateless display and feedback
+
+`Breadcrumb`, `EmptyState`, `FailureState`, `LoadingState`, `Spinner`,
+`StatusState`, `Text`, and `ThemePreview` also derive their props from native
+declarations and lower through the original factories. Native default content,
+text selection, lifecycle semantics and named part styles remain unchanged.
+
+The following display/content candidates remain pending rather than accepting
+only a narrowed subset of their native props:
+
+| Reason                                       | Declarations                                                                                                                                                                                           |
+| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Live viewport factories                      | `Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`, `KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Navbar`, `Progress`, `QRCode`, `RichText`, `RichTextBlocks`, `StatusBar` |
+| Image/custom-surface metadata                | `Avatar`                                                                                                                                                                                               |
+| Controllers, viewport and overlay lifecycle  | `CompactActions`                                                                                                                                                                                       |
+| Controller materialization and live viewport | `StructuredToolParts`                                                                                                                                                                                  |
+| Custom-paint metadata and live viewport      | `Sparkline`                                                                                                                                                                                            |
+
+These declarations need metadata-preserving lowering beyond the stateless
+factory path; supplying explicit dimensions is not a complete migration.
 
 The remaining implementation families and source files are:
 
@@ -168,5 +191,5 @@ Applications should author React trees and pass the supplied bridge unchanged;
 do not implement, subclass or extend an AppSource for React. AppSource retirement
 and the remaining catalogue migration are separate changes. Unmigrated
 `@sytui/ui` functions return semantic elements, not React components; do not
-render them as React components. Import the nine bindings above from
+render them as React components. Import the bindings listed above from
 `@sytui/react`; use supported intrinsics for other React-authored surfaces.

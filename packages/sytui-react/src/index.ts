@@ -19,14 +19,22 @@ export type { ReactIntrinsicProps } from "./jsx-runtime.ts";
 export type { UIActionContext, UIActionHandler } from "@sytui/jsx";
 export {
   Box,
+  Breadcrumb,
   Button,
   Column,
+  EmptyState,
+  FailureState,
   Focusable,
+  LoadingState,
   Panel,
   Row,
   Sidebar,
   Spacer,
+  Spinner,
   Stack,
+  StatusState,
+  Text,
+  ThemePreview,
   type ReactCatalogueComponent,
   type ReactCatalogueProps,
 } from "./catalogue.ts";

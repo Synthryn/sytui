@@ -21,14 +21,22 @@ export type ReactCatalogueComponent<Props extends object> = <
 // Only native view factories without controller or viewport metadata belong here.
 export const catalogueBindings = {
   Box: Native.Box,
+  Breadcrumb: Native.Breadcrumb,
   Button: Native.Button,
   Column: Native.Column,
+  EmptyState: Native.EmptyState,
+  FailureState: Native.FailureState,
   Focusable: Native.Focusable,
+  LoadingState: Native.LoadingState,
   Panel: Native.Panel,
   Row: Native.Row,
   Sidebar: Native.Sidebar,
   Spacer: ({ children: _children, ...props }: UICommonProps): UIElement => Native.Spacer(props),
+  Spinner: Native.Spinner,
   Stack: Native.Stack,
+  StatusState: Native.StatusState,
+  Text: Native.Text,
+  ThemePreview: Native.ThemePreview,
 } satisfies Readonly<Record<string, (props: UICommonProps) => UIElement>>;
 
 export type CatalogueBindingName = keyof typeof catalogueBindings;
@@ -46,11 +54,19 @@ function bind<Props extends object>(name: CatalogueBindingName): ReactCatalogueC
 }
 
 export const Box = bind<Native.BoxProps>("Box");
+export const Breadcrumb = bind<Native.BreadcrumbProps>("Breadcrumb");
 export const Button = bind<Native.ButtonProps>("Button");
 export const Column = bind<Native.ColumnProps>("Column");
+export const EmptyState = bind<Native.EmptyStateProps>("EmptyState");
+export const FailureState = bind<Native.FailureStateProps>("FailureState");
 export const Focusable = bind<Native.FocusableProps>("Focusable");
+export const LoadingState = bind<Native.LoadingStateProps>("LoadingState");
 export const Panel = bind<Native.PanelProps>("Panel");
 export const Row = bind<Native.RowProps>("Row");
 export const Sidebar = bind<Native.SidebarProps>("Sidebar");
 export const Spacer = bind<Native.SpacerProps>("Spacer");
+export const Spinner = bind<Native.SpinnerProps>("Spinner");
 export const Stack = bind<Native.StackProps>("Stack");
+export const StatusState = bind<Native.StatusStateProps>("StatusState");
+export const Text = bind<Native.TextProps>("Text");
+export const ThemePreview = bind<Native.ThemePreviewProps>("ThemePreview");
