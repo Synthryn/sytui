@@ -145,6 +145,60 @@ it("preserves native nested-modal focus restoration and Escape precedence over t
   }
 });
 
+it("dismisses a root-only React ConfirmDialog with Escape through its native modal owner", async () => {
+  vi.stubEnv("TERM", "xterm-256color");
+  vi.stubEnv("COLORTERM", "");
+  vi.stubEnv("NO_COLOR", "");
+  const input = Object.assign(new EventEmitter(), {
+    isTTY: false,
+    pause: (): void => undefined,
+    resume: (): void => undefined,
+  });
+  const output = Object.assign(new EventEmitter(), {
+    isTTY: false,
+    columns: 80,
+    rows: 24,
+    write: (_bytes: Uint8Array): boolean => true,
+  });
+  const calls: string[] = [];
+  function Application(): ReactElement {
+    const [open, setOpen] = useState(true);
+    return (
+      <ConfirmDialog
+        id={20n}
+        open={open}
+        label="Root confirmation"
+        cancelCommandId="root.cancel"
+        onAction={(context) => {
+          calls.push(context.commandId);
+          setOpen(false);
+        }}
+      />
+    );
+  }
+  const root = createRoot();
+  root.render(<Application />);
+  const app = createApp({
+    source: root.source,
+    actions: root.actionRegistry,
+    advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+  });
+  try {
+    await app.start();
+    await app.whenIdle();
+    expect(app.interaction.snapshot.focusedNodeId).toBe(20n);
+    await expect(app.interaction.dispatchAsync(key("escape"))).resolves.toMatchObject({
+      ok: true,
+    });
+    await app.whenIdle();
+    expect(calls).toEqual(["root.cancel"]);
+    expect(app.interaction.snapshot.focusedNodeId).toBeNull();
+  } finally {
+    await app.close();
+    root.unmount();
+  }
+});
+
 it.each(["split", "region"] as const)(
   "keeps %s drag capture native-owned through a keyed React rerender",
   async (kind) => {
