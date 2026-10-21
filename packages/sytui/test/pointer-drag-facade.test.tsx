@@ -133,7 +133,7 @@ function mouseEvent(
 
 describe("public pointer drag facade", () => {
   it.each([
-    ["slider.drag", () => <Slider id="slider" columns={20} width={4} />],
+    ["slider.drag", () => <Slider id="slider" columns={20} width={4} value={100} />],
     [
       "pane.resize",
       () => (
@@ -162,7 +162,18 @@ describe("public pointer drag facade", () => {
         },
         source: {
           getSnapshot: () => null,
-          render,
+          render: () => (
+            <view
+              style={{
+                layout: {
+                  height: { kind: "cells", value: 20 },
+                  width: { kind: "cells", value: 20 },
+                },
+              }}
+            >
+              {render()}
+            </view>
+          ),
           subscribe: () => () => undefined,
           dispose: () => undefined,
         },
@@ -175,13 +186,17 @@ describe("public pointer drag facade", () => {
         const row = track.rect.row;
         await expect(
           app.interaction.dispatchAsync(mouseEvent("press", column, row)),
-        ).resolves.toMatchObject({ ok: true });
+        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
         await expect(
           app.interaction.dispatchAsync(mouseEvent("move", column, row + 6)),
         ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
         await app.invalidate();
         await app.whenIdle();
         expect(required(app.interaction.artifacts).hitRegions).toEqual(before.hitRegions);
+        expect(calls).toMatchObject([
+          { pointer: { phase: "press" } },
+          { pointer: { phase: "move" } },
+        ]);
         await expect(
           app.interaction.dispatchAsync(mouseEvent("release", column, row + 6)),
         ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });

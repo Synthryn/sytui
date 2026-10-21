@@ -86,10 +86,14 @@ export function pointerPublicationRequiresCancellation(
   if (!candidate.replace(artifacts.hitRegions).ok) return false;
   if (!candidate.isCaptureEligible(active.targetId)) return true;
   const hit = candidate.hitTest(active.column, active.row);
+  if (!hit.ok || hit.value === null) return false;
+  if (hit.value.targetId === active.targetId && hit.value.ownerId === active.ownerId) return false;
+  const previous = options.hitTester.hitTest(active.column, active.row);
   return (
-    hit.ok &&
-    hit.value !== null &&
-    (hit.value.targetId !== active.targetId || hit.value.ownerId !== active.ownerId)
+    !previous.ok ||
+    previous.value === null ||
+    hit.value.targetId !== previous.value.targetId ||
+    hit.value.ownerId !== previous.value.ownerId
   );
 }
 

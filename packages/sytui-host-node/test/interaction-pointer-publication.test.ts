@@ -321,6 +321,39 @@ function preparationOrThrow(host: InputInteractionHost): RenderPublicationAttemp
 }
 
 describe("pointer capture publication invalidation", () => {
+  it("keeps capture over unchanged background but cancels for a new occluder", () => {
+    const calls: Parameters<InputInteractionCommandHandler>[0][] = [];
+    const host = fixture(calls);
+    const background = region(2n, {
+      rect: { column: 0, row: 0, width: 20, height: 4 },
+      paintOrder: 0,
+    });
+    const current = artifacts(
+      [target(1n), target(2n)],
+      [background, region(1n, { paintOrder: 1 })],
+    );
+    expect(host.replaceArtifacts(current).ok).toBe(true);
+    startCapturedDrag(host);
+    expect(host.dispatch({ ...mouse("move"), column: 10 }).ok).toBe(true);
+    expect(host.replaceArtifacts(current)).toEqual({ ok: true, value: true });
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "move"]);
+    expect(
+      host.replaceArtifacts({
+        ...current,
+        targets: [...current.targets, target(3n)],
+        parents: [...current.parents, { childId: 3n, parentId: null }],
+        hitRegions: [
+          ...current.hitRegions,
+          region(3n, {
+            rect: { column: 9, row: 0, width: 2, height: 2 },
+            paintOrder: 2,
+          }),
+        ],
+      }).ok,
+    ).toBe(true);
+    expect(calls.map((call) => call.pointer?.phase)).toEqual(["press", "move", "cancel"]);
+  });
+
   it("publishes a disabled captured target with an async handler", async () => {
     const phases: Parameters<InputInteractionCommandHandler>[0]["pointer"][] = [];
     const host = new InputInteractionHost({
