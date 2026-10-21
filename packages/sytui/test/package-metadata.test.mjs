@@ -732,7 +732,7 @@ test("runs Node and Bun against the same aggregate closure on every non-musl cel
       cell,
     ]),
   );
-  assert.match(runtimeJob, /needs: native-artifact-aggregate/u);
+  assert.match(runtimeJob, /^    needs: \[tier, native-artifact-aggregate\]$/mu);
   assert.match(runtimeJob, /name: sytui-aggregate-native/u);
   assert.match(runtimeJob, /name: sytui-packaged-closure/u);
   assert.match(runtimeJob, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u);
@@ -756,7 +756,7 @@ test("does not rebuild or repack the downloaded closure in runtime jobs", () => 
     ["musl-runtime", undefined],
   ]) {
     const section = workflowSection(workflow, job, nextJob);
-    assert.match(section, /needs: native-artifact-aggregate/u, job);
+    assert.match(section, /^    needs: \[tier, native-artifact-aggregate\]$/mu, job);
     assert.match(section, /name: sytui-aggregate-native/u, job);
     assert.match(section, /name: sytui-packaged-closure/u, job);
     assert.match(section, /SYTUI_SOURCE_REVISION: \$\{\{ github\.sha \}\}/u, job);
