@@ -60,4 +60,26 @@ export {
   type GridProps,
   type ResponsiveShellProps,
 } from "./catalogue-layout.ts";
+export {
+  AgentStream,
+  ApprovalQueue,
+  Avatar,
+  Chart,
+  CompactActions,
+  Image,
+  Inspector,
+  LogViewer,
+  Media,
+  ProcessView,
+  PromptCompletion,
+  PromptHistory,
+  PromptTools,
+  QuestionQueue,
+  Sparkline,
+  StructuredToolParts,
+  TerminalSurface,
+  ThemePicker,
+  Transcript,
+  type AvatarProps,
+} from "./catalogue-surfaces.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;

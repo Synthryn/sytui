@@ -94,6 +94,14 @@ export function customPaintValueFor(element: UIElement): SliceCustomPaintNodeVal
   return entry.value;
 }
 
+/** Preserve accepted paint provenance when a semantic renderer clones a node. */
+export function copyCustomPaintMetadata(source: UIElement, target: UIElement): void {
+  if (source.kind !== "custom-paint" || target.kind !== "custom-paint") return;
+  customPaintValueFor(source);
+  const retained = nodeValues.get(source);
+  if (retained !== undefined) nodeValues.set(target, retained);
+}
+
 /** Return a retained node for a structurally matching serializable reference. */
 export function customPaintValueForReference(reference: object): SliceCustomPaintNodeValue | null {
   const key = referenceKey(reference);

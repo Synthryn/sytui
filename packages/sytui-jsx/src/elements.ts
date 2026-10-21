@@ -4,6 +4,7 @@ import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./elem
 import { copyInputControllerMetadata } from "./input-controller.ts";
 import { copyOverlayInvokerMetadata } from "./overlay-invoker-metadata.ts";
 import {
+  copyCustomPaintMetadata,
   customPaintReferenceForValue,
   customPaintValueForReference,
   snapshotCustomPaintNode,
@@ -66,6 +67,7 @@ export function copyElementMetadata(
   copyInputControllerMetadata(source, target);
   copyOverlayInvokerMetadata(source, target);
   copyElementLifecycleMetadata(source, target);
+  copyCustomPaintMetadata(source, target);
   return copyElementUnmountMetadata(source, target);
 }
 

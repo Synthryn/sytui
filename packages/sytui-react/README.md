@@ -104,9 +104,9 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Thirty-three components are React
-bindings: the original nine view-root components, eleven controlled inputs and
-editors, eight display/feedback components, and five layout/shell components.
+The current catalogue contains 100 declarations. Fifty-two components are React
+bindings: the original thirty-three layout, display and controlled bindings,
+plus nineteen media, paint and agent surfaces.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -122,7 +122,7 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 67-name slicing inventory.
+`catalogue-pending.json` is the exact remaining 48-name slicing inventory.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -138,13 +138,9 @@ text selection, lifecycle semantics and named part styles remain unchanged.
 The following display/content candidates remain pending rather than accepting
 only a narrowed subset of their native props:
 
-| Reason                                       | Declarations                                                                                                                                                                                 |
-| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Live viewport factories                      | `Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`, `KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Progress`, `QRCode`, `RichText`, `RichTextBlocks`, `StatusBar` |
-| Image/custom-surface metadata                | `Avatar`                                                                                                                                                                                     |
-| Controllers, viewport and overlay lifecycle  | `CompactActions`                                                                                                                                                                             |
-| Controller materialization and live viewport | `StructuredToolParts`                                                                                                                                                                        |
-| Custom-paint metadata and live viewport      | `Sparkline`                                                                                                                                                                                  |
+| Reason                  | Declarations                                                                                                                                                                                 |
+| ----------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live viewport factories | `Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`, `KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Progress`, `QRCode`, `RichText`, `RichTextBlocks`, `StatusBar` |
 
 These declarations still need family-specific coverage through the metadata-preserving
 lowering path; supplying explicit dimensions is not a complete migration.
@@ -214,6 +210,23 @@ the internal `CATALOGUE_SLOT` transport before calling the native factory.
 Controller-backed inputs retain their native discovery metadata; `FormField`
 leaves automatic input IDs to the facade and reapplies its associations after
 viewport resolution. Explicit input IDs keep the native explicit-binding contract.
+
+### Media, paint and agent surfaces
+
+`Avatar`, `Image`, `Media`, `Chart`, `Sparkline`, `TerminalSurface`, `Inspector`,
+`LogViewer`, `Transcript`, `ProcessView`, `AgentStream`, `StructuredToolParts`,
+`ApprovalQueue`, `QuestionQueue`, `PromptCompletion`, `PromptHistory`,
+`PromptTools`, `CompactActions`, and `ThemePicker` use native factories.
+`Avatar.icon` and `Avatar.badge` accept reconciled React nodes. Native paint
+elements, media leases, cell surfaces, selection/controllers and native render
+functions travel by identity through explicitly declared reference props.
+They are consumed only by the native factory, never serialized as callbacks.
+The internal `bind(name, slots, referenceProps)` seam declares these references;
+intrinsic prop validation is unchanged. Lowering preserves native prop identities
+and side tables. Streaming controllers remain caller-owned: subscribe to their
+snapshots and commit updates without replacing the controller. Native measured
+scroll discovery, anchors and terminal child-process unmount hooks remain intact;
+React does not create or take ownership of a child PTY.
 
 Callbacks never enter immutable native props. Abandoned/suspended work registers
 nothing. Enabled callbacks keep their generation across commits with unchanged

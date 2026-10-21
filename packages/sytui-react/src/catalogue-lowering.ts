@@ -1,5 +1,4 @@
 import {
-  createElement,
   createViewportElement,
   resolveViewportElement,
   type UIActionHandler,
@@ -55,7 +54,12 @@ export function lowerCatalogueElement(
   const element = retainActions(
     copyElementMetadata(
       native,
-      createElement(native.kind, nativeProps(state, resolveAction), children, key),
+      Object.freeze({
+        ...native,
+        props: Object.freeze(nativeProps(state, resolveAction)),
+        children: Object.freeze(children),
+        key,
+      }),
     ),
     state,
     resolveAction,
