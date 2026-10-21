@@ -9,6 +9,33 @@ const ROOT = resolve(import.meta.dirname, "..");
 
 for (const workflow of [".github/workflows/ci.yml", ".forgejo/workflows/ci.yml"]) {
   const source = readFileSync(join(ROOT, workflow), "utf8");
+  void test(`${workflow}: concurrency separates retargeted pull requests`, () => {
+    const group = source.match(/^  group: (.+)$/mu)?.[1];
+    assert.ok(group);
+    const identity = (workflowName, ref, base) =>
+      group
+        .replaceAll("${{ github.workflow }}", workflowName)
+        .replaceAll("${{ github.ref }}", ref)
+        .replaceAll("${{ github.base_ref }}", base);
+    const prRef = "refs/pull/7/merge";
+    const dev = identity("CI", prRef, "dev");
+    for (const base of ["staging", "master"]) {
+      assert.notEqual(
+        identity("CI", prRef, base),
+        dev,
+        "a dev run must not cancel qualification admitted before retargeting",
+      );
+    }
+    assert.equal(
+      identity("CI", prRef, "dev"),
+      dev,
+      "obsolete runs for the same dev target still share a group",
+    );
+    assert.notEqual(identity("CI", "refs/heads/dev", ""), identity("CI", "refs/heads/staging", ""));
+    assert.notEqual(identity("Other", prRef, "dev"), dev);
+    assert.doesNotMatch(dev, /\$\{\{/u);
+  });
+
   const tierJob = source.match(/^  tier:\n([\s\S]*?)(?=^  dev-feedback:)/mu)?.[1];
   assert.ok(tierJob, `${workflow} must select a tier before feedback`);
   const shell = tierJob

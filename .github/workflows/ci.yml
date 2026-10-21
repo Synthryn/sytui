@@ -33,7 +33,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: ci-${{ github.workflow }}-${{ github.ref }}
+  group: ci-${{ github.workflow }}-${{ github.ref }}-${{ github.base_ref }}
   cancel-in-progress: ${{ (github.event_name == 'pull_request' && github.base_ref == 'dev') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev') }}
 
 jobs:
