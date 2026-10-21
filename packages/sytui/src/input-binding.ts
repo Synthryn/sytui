@@ -1,4 +1,5 @@
 import { UIActionRegistry } from "@sytui/jsx";
+import type { SytuiAppOptions } from "./facade-types.ts";
 import type {
   SytuiCommandInvocation,
   SytuiInputKeyEvent,
@@ -178,7 +179,7 @@ export interface SytuiInputBinding {
 
 export function createActionInteractionOptions(
   existing: SytuiInputInteractionOptions | undefined,
-  actions: SytuiActionHandlers | UIActionRegistry | undefined,
+  actions: SytuiAppOptions<unknown>["actions"],
   actionPolicy: SytuiActionPolicy | undefined,
   inputBindings: SytuiInputBindingsSource,
   getArtifacts: () => SytuiInputInteractionArtifactSnapshot | null,
