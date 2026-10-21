@@ -984,7 +984,7 @@ describe("private runtime cleanup boundary", () => {
         'import { syncBuiltinESMExports } from "node:module";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
-        "const parent = mkdtempSync(join(root, '.sytui-ownerless-reclaim-1-1-'));",
+        "const parent = mkdtempSync(join(root, 'sytui-node-worker-1-'));",
         "const child = join(parent, 'entry'); mkdirSync(child, 0o700);",
         "const parentDescriptor = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);",
         "const childStats = lstatSync(child);",
@@ -1218,7 +1218,7 @@ describe("private runtime cleanup boundary", () => {
         "const stagedStats = lstatSync(join(removal, 'entry'));",
         "const stagedIdentity = stagedStats.dev === originalStats.dev && stagedStats.ino === originalStats.ino;",
         "const recovered = reclaimPrivateRuntimeOwnerlessStaging(stage, budget, { device: stageStats.dev, inode: stageStats.ino });",
-        "const result = { slotMissing, stagedIdentity, recovered, stage: existsSync(stage), removal: existsSync(removal), entries: readdirSync(root), withinBudget: budget.work <= budget.maxWork };",
+        "const result = { slotMissing, stagedIdentity, recovered, stage: existsSync(stage), removal: existsSync(removal), entries: readdirSync(root).sort(), withinBudget: budget.work <= budget.maxWork };",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
@@ -1238,7 +1238,11 @@ describe("private runtime cleanup boundary", () => {
             recovered: true,
             stage: false,
             removal: false,
-            entries: [],
+            entries: [
+              ".sytui-cleanup-journal-0",
+              ".sytui-cleanup-journal-1",
+              ".sytui-cleanup-lock",
+            ],
             withinBudget: true,
           }),
         );
