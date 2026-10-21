@@ -1605,7 +1605,6 @@ describe("private runtime cleanup boundary", () => {
   );
 
   it.skipIf(process.platform !== "linux")(
-
     "fails closed when the final stage component changes during removal",
     async () => {
       const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-final-race-");
