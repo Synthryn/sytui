@@ -38,7 +38,6 @@
     "test": "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts"
   },
   "dependencies": {
-    "@sytui/core": "0.0.0",
     "@sytui/jsx": "0.0.0",
     "react-reconciler": "0.34.0"
   },

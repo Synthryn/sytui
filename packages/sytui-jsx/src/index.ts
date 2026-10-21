@@ -11,6 +11,7 @@ export type {
   MountedSnapshot,
 } from "./types.ts";
 export { actionIdForKey } from "./action-key.ts";
+export { retainElementActionResolver } from "./element-actions.ts";
 
 export {
   CustomSurface,

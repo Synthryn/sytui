@@ -28,6 +28,7 @@ import {
 
 import type { InputSelection } from "./input-selection.ts";
 
+import { resolveElementActions } from "./element-actions.ts";
 import { resolveViewportElement } from "./elements.ts";
 import { customPaintSemanticSource } from "./custom-paint.ts";
 import { primitiveKind } from "./semantic-primitive-kind.ts";
@@ -447,10 +448,13 @@ function walkResolvedElement(
     focusWithin,
     element,
   );
+  const disabled = resolvedStyle[0].interaction.disabled;
+  const bindings = resolveElementActions(element, draft.node.bindings, disabled);
   draft.node = Object.freeze({
     ...draft.node,
     children: Object.freeze(children),
     style: sceneStyleFor(resolvedStyle[0]),
+    bindings: bindings ?? draft.node.bindings,
   });
   if (resolvedStyle[2].length === 0) state.styleLayoutApproximations.delete(id);
   else state.styleLayoutApproximations.set(id, resolvedStyle[2]);
@@ -464,6 +468,7 @@ function walkResolvedElement(
     resolvedStyle[1],
     motionClassNameFor(element, resolvedStyle[3], state.utilityAliases),
     resolvedStyle[4],
+    bindings,
   );
   return id;
 }

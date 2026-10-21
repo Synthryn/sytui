@@ -7,7 +7,7 @@ import {
   type StyleRichPaintIR,
   type StyleTheme,
 } from "@sytui/core";
-import type { PrimitiveProps } from "@sytui/spec";
+import type { ActionBinding, PrimitiveProps } from "@sytui/spec";
 
 import { childIdentityFor } from "./child-identity.ts";
 import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
@@ -247,6 +247,7 @@ export function nativeElementForDraft(
   richPaint?: StyleRichPaintIR,
   motionClassName?: string,
   backgroundIntent?: "default" | "inherit" | "transparent",
+  bindings?: readonly ActionBinding[],
 ): UIElement {
   const children = element.children.map((child, index) => {
     const childIdentity = childIdentityFor(hostIdentity, child, index);
@@ -296,6 +297,12 @@ export function nativeElementForDraft(
       // surrounding flow width before explicit placement is admitted.
       resolvedProps.overlay = true;
       break;
+  }
+  if (bindings !== undefined) {
+    resolvedProps.bindings = (arrayValue(element.props.bindings) ?? []).map((value, index) => ({
+      ...recordValue(value),
+      commandId: bindings[index]?.commandId,
+    }));
   }
   resolvedProps.style = styleForNative(style, richPaint, backgroundIntent);
   if (motionClassName !== undefined) resolvedProps.className = motionClassName;

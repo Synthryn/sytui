@@ -1,10 +1,9 @@
-import { createStyleCompiler } from "@sytui/core";
 import { assertReactCompatibility } from "./compatibility.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
 import {
-  compileUIStyleCompilation,
+  retainElementActionResolver,
   createElement,
   type UIActionHandler,
   type UIElement,
@@ -15,7 +14,6 @@ import {
 assertReactCompatibility();
 
 const MAX_CHILDREN = 65_536;
-const styleCompiler = createStyleCompiler();
 const MAX_DEPTH = 32;
 const MAX_PROPS = 256;
 const MAX_STRING_LENGTH = 1_048_576;
@@ -23,7 +21,11 @@ const MAX_STRING_LENGTH = 1_048_576;
 export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
 type ReactHostProps = Readonly<Record<string, unknown>>;
 
-export type ReactActionResolver = (owner: object, handler: UIActionHandler) => string;
+export type ReactActionResolver = (
+  owner: object,
+  handler: UIActionHandler,
+  disabled?: boolean,
+) => string;
 
 export interface ReactPrimitiveHandle {
   readonly kind: ReactPrimitiveType | "text";
@@ -43,7 +45,7 @@ interface ReactHostElement {
   readonly key: string;
   readonly props: Map<string, UIPropValue>;
   onAction: UIActionHandler | undefined;
-  readonly actionOwners: Map<string, object>;
+  actionOwners: Map<string, object>;
   readonly children: ReactHostNode[];
   parent: ReactHostParent | null;
   hidden: boolean;
@@ -696,13 +698,17 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
       text += child.text;
     }
     const props = nativeProps(node, resolveAction);
-    return createElement("text", props, text.length === 0 ? undefined : text, node.key);
+    return retainActions(
+      createElement("text", props, text.length === 0 ? undefined : text, node.key),
+      node,
+      resolveAction,
+    );
   }
   const children = node.children
     .filter((child) => !child.hidden)
     .map((child) => hostNodeToElement(child, resolveAction));
   const props = nativeProps(node, resolveAction);
-  return createElement(node.type, props, children, node.key);
+  return retainActions(createElement(node.type, props, children, node.key), node, resolveAction);
 }
 
 function nativeProps(
@@ -713,15 +719,9 @@ function nativeProps(
   const callback = node.onAction;
   const bindings = props.bindings;
   if (callback === undefined || !isPropArray(bindings)) {
-    node.actionOwners.clear();
+    node.actionOwners = new Map();
     return props;
   }
-  const semantics = props.semantics;
-  const state = isPropObject(semantics) ? semantics.state : undefined;
-  const disabled =
-    (isPropObject(state) && state.disabled === true) ||
-    compileUIStyleCompilation(props.style, styleCompiler, undefined, undefined, props.className)
-      ?.style.interaction.disabled === true;
   const owners = new Map<string, object>();
   props.bindings = bindings.map((binding, index): UIPropValue => {
     if (!isPropObject(binding) || typeof binding.commandId !== "string") {
@@ -731,7 +731,7 @@ function nativeProps(
     const key = `${index}:${commandId}`;
     const owner = node.actionOwners.get(key) ?? {};
     owners.set(key, owner);
-    const active = !disabled && binding.disabled !== true;
+    const active = binding.disabled !== true;
     return {
       ...binding,
       disabled: !active,
@@ -740,9 +740,34 @@ function nativeProps(
         : commandId,
     };
   });
-  node.actionOwners.clear();
-  for (const [key, owner] of owners) node.actionOwners.set(key, owner);
+  node.actionOwners = owners;
   return props;
+}
+
+function retainActions(
+  element: UIElement,
+  node: ReactHostElement,
+  resolveAction: ReactActionResolver,
+): UIElement {
+  const callback = node.onAction;
+  const bindings = node.props.get("bindings");
+  const owners = node.actionOwners;
+  if (callback === undefined || !isPropArray(bindings)) return element;
+  return retainElementActionResolver(element, (index, disabled) => {
+    const original = bindings[index];
+    if (!isPropObject(original) || typeof original.commandId !== "string") {
+      throw new ReactHostError("onAction requires semantic command bindings");
+    }
+    const commandId = original.commandId;
+    const owner = owners.get(`${index}:${commandId}`);
+    if (owner === undefined) return commandId;
+    const resolved = resolveAction(
+      owner,
+      (context) => callback({ ...context, commandId }),
+      disabled,
+    );
+    return disabled ? commandId : resolved;
+  });
 }
 
 function isPropObject(

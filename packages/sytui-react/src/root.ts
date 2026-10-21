@@ -280,11 +280,31 @@ class SytuiReactRoot implements ReactRoot {
   #commit(): void {
     if (this.#status !== "active") return;
     try {
+      const revision = this.#revision + 1n;
       const callbacks = new Map<
         object,
         { readonly commandId: string; readonly handler: UIActionHandler }
       >();
-      const element = this.#host.toElement((owner, handler) => {
+      const element = this.#host.toElement((owner, handler, disabled) => {
+        if (disabled !== undefined) {
+          if (this.#status !== "active" || this.#revision !== revision) {
+            return callbacks.get(owner)?.commandId ?? "retired";
+          }
+          const existing = this.#callbackCommands.get(owner);
+          if (disabled) {
+            if (existing !== undefined) {
+              this.#ownedActions.get(existing)?.lease?.release();
+              this.#ownedActions.delete(existing);
+              this.#callbackCommands.delete(owner);
+            }
+            return "retired";
+          }
+          const commandId = existing ?? `@sytui/react/${nextCallbackGeneration++}`;
+          const registered = this.registerAction(commandId, handler);
+          if (!registered.ok) throw actionRegistrationError(registered.error);
+          this.#callbackCommands.set(owner, commandId);
+          return commandId;
+        }
         const commandId =
           this.#callbackCommands.get(owner) ?? `@sytui/react/${nextCallbackGeneration++}`;
         callbacks.set(owner, { commandId, handler });

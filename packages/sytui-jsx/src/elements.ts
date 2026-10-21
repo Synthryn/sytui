@@ -1,4 +1,5 @@
 import { UIInputError, MAX_CHILDREN, MAX_PROP_DEPTH, MAX_PROPS } from "./shared.ts";
+import { copyElementActionResolver } from "./element-actions.ts";
 import { copyElementLifecycleMetadata, copyElementUnmountMetadata } from "./element-lifecycle.ts";
 import { copyInputControllerMetadata } from "./input-controller.ts";
 import { copyOverlayInvokerMetadata } from "./overlay-invoker-metadata.ts";
@@ -107,6 +108,7 @@ function resolveViewportTreeAt(
     const projected = Object.freeze({ ...resolved, children: Object.freeze(children) });
     const component = componentIdentities.get(resolved);
     if (component !== undefined) componentIdentities.set(projected, component);
+    copyElementActionResolver(resolved, projected);
     copyInputControllerMetadata(resolved, projected);
     copyOverlayInvokerMetadata(resolved, projected);
     copyElementLifecycleMetadata(resolved, projected);
@@ -120,6 +122,7 @@ function resolveViewportResult(source: UIElement, result: UIElement): UIElement 
   const resolved = withKey(result, source.key);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
+  copyElementActionResolver(source, resolved);
   copyInputControllerMetadata(source, resolved);
   // Viewport factories resolve controller-backed overlay invokers afresh; absence is meaningful.
   copyElementLifecycleMetadata(source, resolved);

@@ -110,13 +110,14 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 Callbacks never enter immutable native props and register only after a tree
 commits. Abandoned/suspended work registers nothing. Each enabled lifetime has
-an internal command generation; disabling a binding or its semantic/style
-interaction state (including the `disabled` utility in `className` or
-`style.utilities`), removing it, hiding it or unmounting it releases that
-lifetime. Old scenes and captured handlers cannot invoke a later generation.
-The callback still receives the authored `commandId`; native scene command IDs
-for callbacks are private generation tokens. Updating a callback on a retained,
-enabled node replaces its closure without remounting its controller.
+an internal command generation. Native lowering resolves disabled state using
+the host's configured theme and style environment, after partitioning motion
+utilities, and retires disabled callback generations. Removing, hiding or
+unmounting a binding also releases its lifetime. Old scenes and captured
+handlers cannot invoke a later generation. The callback still receives the
+authored `commandId`; native scene command IDs for callbacks are private
+generation tokens. Updating a callback on a retained, enabled node replaces its
+closure without remounting its controller.
 
 ## Transitional boundary
 

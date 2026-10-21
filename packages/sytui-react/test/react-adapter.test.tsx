@@ -22,6 +22,7 @@ import {
   useSyncExternalStore,
   type UIActionContext,
 } from "@sytui/react";
+import { DEFAULT_THEME } from "../../sytui-core/src/index.ts";
 import { TextInputController } from "../../sytui-controllers/src/text-input.ts";
 
 function textContent(element: UIElement): string {
@@ -570,6 +571,7 @@ describe("@sytui/react", () => {
       const staleHandler = root.actionRegistry.getHandler(staleCommand);
       if (staleHandler === undefined) throw new Error("missing callback handler");
       render(true);
+      project(root);
       expect(root.actionRegistry.getHandler(staleCommand)).toBeUndefined();
       render(false);
       const current = project(root).scene;
@@ -602,6 +604,74 @@ describe("@sytui/react", () => {
       root.unmount();
     },
   );
+
+  it("retires and renews callback generations when native theme resolution changes without a React commit", async () => {
+    const root = createRoot({ actionRegistry: createActionRegistry({ maxLeases: 1 }) });
+    const calls: string[] = [];
+    root.render(
+      <view
+        id={1n}
+        className="callback-motion"
+        style={{ recipe: "callback-button" }}
+        bindings={[{ commandId: "themed" }]}
+        onAction={(context) => {
+          calls.push(context.commandId);
+        }}
+      />,
+    );
+    const lower = (disabled: boolean) => {
+      const projected = lowerSemanticTreeWithMetadata(root.source.element, {
+        baseRevision: null,
+        revision: root.snapshot.revision,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 4 },
+        theme: {
+          ...DEFAULT_THEME,
+          id: "react-disabled-theme",
+          utilityAliases: {
+            ...DEFAULT_THEME.utilityAliases,
+            "callback-motion": "transition-opacity duration-200",
+          },
+          recipes: {
+            ...DEFAULT_THEME.recipes,
+            "callback-button": { base: { interaction: { disabled } } },
+          },
+        },
+      });
+      if (!projected.ok) throw new Error(projected.error.code);
+      return projected.value;
+    };
+    try {
+      const before = lower(false);
+      const command = before.scene.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId;
+      if (command === undefined) throw new Error("missing enabled callback");
+      const handler = root.actionRegistry.getHandler(command);
+      if (handler === undefined) throw new Error("missing callback handler");
+      const disabled = lower(true);
+      expect(disabled.scene.nodes.find((node) => node.id === "1")?.style.interaction.disabled).toBe(
+        true,
+      );
+      expect(root.actionRegistry.getHandler(command)).toBeUndefined();
+      const after = lower(false);
+      const nextCommand = after.scene.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId;
+      expect(nextCommand).not.toBe(command);
+      expect(after.nativeRoot.children[0]?.props.bindings).toMatchObject([
+        { commandId: nextCommand },
+      ]);
+      await expect(
+        root.actionRegistry.dispatch(before.scene, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: false, error: { code: "action-handler-missing" } });
+      await expect(
+        handler({ nodeId: "1", actionId: "1", commandId: command, inputRoute: "programmatic" }),
+      ).rejects.toMatchObject({ code: "react-adapter-disposed" });
+      await expect(
+        root.actionRegistry.dispatch(after.scene, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(calls).toEqual(["themed"]);
+    } finally {
+      root.unmount();
+    }
+  });
 
   it("does not let an old root release a newer root's shared action lease", async () => {
     const registry = createActionRegistry();
