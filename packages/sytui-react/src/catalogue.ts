@@ -25,11 +25,14 @@ export function nativeBinding<Props extends object>(
 ): (props: UICommonProps & Partial<Props>) => UIElement {
   return (props) => factory(props as Props);
 }
+
 export const catalogueBindings = {
+  AppShell: Native.AppShell,
   Box: Native.Box,
   Breadcrumb: nativeBinding<Native.BreadcrumbProps>(Native.Breadcrumb),
   Button: Native.Button,
   Checkbox: nativeBinding<Native.CheckboxProps>(Native.Checkbox),
+  CenteredStage: Native.CenteredStage,
   Column: Native.Column,
   Composer: nativeBinding<Native.ComposerProps>(Native.Composer),
   DocumentEditor: nativeBinding<Native.DocumentEditorViewProps>(Native.DocumentEditor),
@@ -41,10 +44,13 @@ export const catalogueBindings = {
   FormField: nativeBinding<Native.FormFieldProps>(Native.FormField),
   Input: nativeBinding<Native.InputProps>(Native.Input),
   LoadingState: Native.LoadingState,
+  Grid: Native.Grid,
+  Navbar: Native.Navbar,
   Panel: Native.Panel,
   Radio: nativeBinding<Native.RadioProps>(Native.Radio),
   Row: Native.Row,
   SecretInput: nativeBinding<Native.SecretInputProps>(Native.SecretInput),
+  ResponsiveShell: nativeBinding<Native.ResponsiveShellProps>(Native.ResponsiveShell),
   Sidebar: Native.Sidebar,
   Slider: nativeBinding<Native.SliderProps>(Native.Slider),
   Spacer: ({ children: _children, ...props }: UICommonProps): UIElement => Native.Spacer(props),
@@ -60,26 +66,34 @@ export type CatalogueBindingName = keyof typeof catalogueBindings;
 export const CATALOGUE_HOST = "sytui-catalogue";
 export const CATALOGUE_SLOT = "sytui-catalogue-slot";
 
-function bind<Props extends object>(
-  name: CatalogueBindingName,
+export function bind<Props extends object>(
+  componentName: CatalogueBindingName,
   slots: readonly (keyof ReactCatalogueProps<Props> & string)[] = [],
 ): ReactCatalogueComponent<Props> {
   return (props: ReactCatalogueProps<Props>): ReactElement => {
-    const { children, onAction, ...componentProps } = props;
-    Reflect.deleteProperty(componentProps, "key");
-    const controller = "controller" in componentProps ? componentProps.controller : undefined;
-    for (const slot of slots) Reflect.deleteProperty(componentProps, slot);
+    const { children, onAction, key: _key, ...rest } = props;
+    const componentProps = Object.fromEntries(
+      Object.entries(rest).filter(
+        ([key]) => !slots.includes(key as keyof ReactCatalogueProps<Props> & string),
+      ),
+    );
+    const controller =
+      "controller" in rest
+        ? rest.controller
+        : "drawerController" in rest
+          ? rest.drawerController
+          : undefined;
     return React.createElement(
       CATALOGUE_HOST,
-      { componentName: name, componentProps, controller, onAction },
+      { componentName: componentName, componentProps, controller, onAction },
       children,
       ...slots
-        .filter((slot) => props[slot] !== undefined)
-        .map((slot) =>
+        .filter((name) => props[name] !== undefined)
+        .map((name) =>
           React.createElement(
             CATALOGUE_SLOT,
-            { key: slot, slotName: slot },
-            props[slot] as ReactNode,
+            { key: name, slotName: name },
+            props[name] as ReactNode,
           ),
         ),
     );

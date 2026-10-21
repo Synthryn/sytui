@@ -49,4 +49,15 @@ export {
   type ReactCatalogueComponent,
   type ReactCatalogueProps,
 } from "./catalogue.ts";
+export {
+  AppShell,
+  CenteredStage,
+  Grid,
+  Navbar,
+  ResponsiveShell,
+  type AppShellProps,
+  type GridItem,
+  type GridProps,
+  type ResponsiveShellProps,
+} from "./catalogue-layout.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;

@@ -104,11 +104,9 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Twenty-eight components are React
-bindings, including the original nine view-root components, the eight stateless
-display/feedback bindings below, and the controlled family: `Checkbox`, `Composer`,
-`DocumentEditor`, `Editor`, `Form`, `FormField`, `Input`, `Radio`, `SecretInput`,
-`Slider`, and `Switch`.
+The current catalogue contains 100 declarations. Thirty-three components are React
+bindings: the original nine view-root components, eleven controlled inputs and
+editors, eight display/feedback components, and five layout/shell components.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -124,7 +122,7 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 72-name slicing inventory.
+`catalogue-pending.json` is the exact remaining 67-name slicing inventory.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -140,25 +138,55 @@ text selection, lifecycle semantics and named part styles remain unchanged.
 The following display/content candidates remain pending rather than accepting
 only a narrowed subset of their native props:
 
-| Reason                                       | Declarations                                                                                                                                                                                           |
-| -------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Live viewport factories                      | `Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`, `KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Navbar`, `Progress`, `QRCode`, `RichText`, `RichTextBlocks`, `StatusBar` |
-| Image/custom-surface metadata                | `Avatar`                                                                                                                                                                                               |
-| Controllers, viewport and overlay lifecycle  | `CompactActions`                                                                                                                                                                                       |
-| Controller materialization and live viewport | `StructuredToolParts`                                                                                                                                                                                  |
-| Custom-paint metadata and live viewport      | `Sparkline`                                                                                                                                                                                            |
+| Reason                                       | Declarations                                                                                                                                                                                 |
+| -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Live viewport factories                      | `Alert`, `AsciiHeading`, `Badge`, `CodeBlock`, `Diff`, `Divider`, `Gauge`, `KeyHint`, `KeyboardLegend`, `Markdown`, `Meter`, `Progress`, `QRCode`, `RichText`, `RichTextBlocks`, `StatusBar` |
+| Image/custom-surface metadata                | `Avatar`                                                                                                                                                                                     |
+| Controllers, viewport and overlay lifecycle  | `CompactActions`                                                                                                                                                                             |
+| Controller materialization and live viewport | `StructuredToolParts`                                                                                                                                                                        |
+| Custom-paint metadata and live viewport      | `Sparkline`                                                                                                                                                                                  |
 
-These declarations need metadata-preserving lowering beyond the stateless
-factory path; supplying explicit dimensions is not a complete migration.
+These declarations still need family-specific coverage through the metadata-preserving
+lowering path; supplying explicit dimensions is not a complete migration.
+
+### Layout and shell bindings
+
+`AppShell`, `CenteredStage`, `Grid`, `Navbar`, and `ResponsiveShell` are also
+available as strict React components. Their native factories still own viewport
+resolution, track placement, breakpoints and narrow-terminal policy. `AppShell`
+accepts React nodes in its typed `navbar`, `sidebar`, `commandBar`,
+`softCommandBar`, `legend`, and `statusBar` regions. `ResponsiveShell.sidebar`
+and all four native Grid item content spellings (`children`, `child`, `content`,
+`element`) likewise accept React nodes. Keys retain child component identity
+inside regions and Grid descriptors; give Grid descriptors stable native `id`
+values when reordering them.
+
+```tsx
+import { AppShell, CenteredStage, Grid, Navbar } from "@sytui/react";
+
+<AppShell navbar={<Navbar>Commands</Navbar>} sidebar={<text>Navigation</text>}>
+  <CenteredStage maxWidth={72}>
+    <Grid
+      columns={[20, { kind: "fraction", weight: 1 }]}
+      items={[{ id: "details", column: 2, content: <text>Details</text> }]}
+    />
+  </CenteredStage>
+</AppShell>;
+```
+
+`Sheet` and the remaining `Overlay` declaration are overlay-backed, not
+stateless layout bindings, and remain in the overlay migration inventory.
+`SplitPane`, `ResizableRegion`, and `ScrollArea` retain their dedicated
+controller/viewport migration paths. The other layout declarations (`Box`,
+`Column`, `Row`, `Spacer`, `Stack`, `Panel`, `Sidebar`, `Focusable`) were already
+bound in the initial slice.
 
 The remaining implementation families and source files are:
 
 | Family                                                      | Native sources under `packages/sytui-ui/src/`                                                                                                                                                                                                                                                                                                                                 |
 | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| Controlled inputs and editors                               | `controls.ts`, `secret-input.ts`, `forms.ts`, `composer.ts`, `document-editor-view.ts`                                                                                                                                                                                                                                                                                        |
 | Collections and navigation                                  | `list.ts`, `select.ts`, `combobox.ts`, `menu.ts`, `context-menu.ts`, `tabs.ts`, `table.ts`, `data-grid.ts`, `data-grid-column-header.ts`, `virtualized-list.ts`, `catalogue/tree.ts`, `breadcrumb.ts`, `keymap.ts`, `key-hint.ts`, `legend.ts`, `which-key.ts`, `segmented-control.ts`, `radio-group.ts`                                                                      |
 | Dialogs, overlays and scroll                                | `dialog.ts`, `drawer.ts`, `overlays.ts`, `tooltip.ts`, `toast-stack.ts`, `scroll-area.ts`, `scrollbar.ts`, `split-pane.ts`, `resizable-region.ts`, `layout-primitives.ts`                                                                                                                                                                                                     |
-| Responsive shells and forms                                 | `responsive-shell.ts`, `centered-stage.ts`, `layout.ts`, `forms.ts`, `grid.ts`                                                                                                                                                                                                                                                                                                |
 | Content, custom surfaces and paint                          | `catalogue/chart.ts`, `catalogue/sparkline.ts`, `catalogue/inspector.ts`, `terminal-surface.ts`, `media.ts`, `diff.ts`, `rich-text.ts`, `rich-text-blocks.ts`, `markdown.ts`, `code-block.ts`, `log-viewer.ts`, `transcript.ts`, `qr-code.ts`, `ascii-heading.ts`                                                                                                             |
 | Feedback, agent surfaces and remaining display declarations | `catalogue-phase2.ts`, `catalogue-phase2/`, `catalogue/status.ts`, `catalogue/palette.ts`, `states.ts`, `feedback.ts`, `badge.ts`, `gauge.ts`, `avatar.ts`, `checkbox.ts`, `slider.ts`, `progress.ts`, `theme-picker.ts`, `process-view.ts`, `structured-tool-parts.ts`, `agent-stream.ts`, `approval-queue.ts`, `question-queue.ts`, `prompt-tools.ts`, `compact-actions.ts` |
 
@@ -174,6 +202,10 @@ native descendant keys remain intact. React-authored child boundaries keep their
 own action resolvers. A catalogue `onAction` covers bindings generated anywhere
 in its native subtree, including submit buttons; callbacks never enter props.
 Empty React children are omitted so native default content is preserved.
+`copyElementMetadata(source, target, transform?)` composes a styling transform
+with live viewport resolution, so content-part classes and disabled interaction
+survive responsive factory replacement. Named slots and Grid item content are
+included in the lowering boundary set, not relowered as parent-owned callbacks.
 The lowercase intrinsics, native catalogue, examples and documentation keep
 their existing contracts.
 

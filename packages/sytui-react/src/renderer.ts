@@ -1,3 +1,5 @@
+import type { HostConfig } from "./reconciler-types.ts";
+import { validateTree } from "./host-tree.ts";
 import { assertReactCompatibility } from "./compatibility.ts";
 import {
   CATALOGUE_SLOT,
@@ -6,23 +8,11 @@ import {
   type CatalogueBindingName,
 } from "./catalogue.ts";
 import { lowerCatalogueElement } from "./catalogue-lowering.ts";
-import {
-  nativeProps,
-  replaceProps,
-  retainActions,
-  type ReactActionResolver,
-  type ReactActionState,
-} from "./host-actions.ts";
+import { nativeProps, replaceProps, retainActions } from "./host-actions.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
-import {
-  createElement,
-  type UIActionHandler,
-  type UIElement,
-  type UIElementKind,
-  type UIPropValue,
-} from "@sytui/jsx";
+import { createElement, type UIElement, type UIPropValue } from "@sytui/jsx";
 
 import {
   MAX_CHILDREN,
@@ -32,123 +22,31 @@ import {
   clonePropValue,
   equalPropValue,
   readEntries,
+  isPropArray,
+  isPropObject,
   validateText,
 } from "./host-props.ts";
-export type { ReactActionResolver } from "./host-actions.ts";
-assertReactCompatibility();
-
-export type ReactPrimitiveType = Exclude<UIElementKind, "fragment">;
-type ReactHostProps = Readonly<Record<string, unknown>>;
-
-export interface ReactPrimitiveHandle {
-  readonly kind: ReactPrimitiveType | "text";
-  readonly id: string | null;
-}
-
-interface ReactHostRoot {
-  readonly kind: "root";
-  readonly children: ReactHostNode[];
-  readonly onCommit: () => void;
-  nextKey: bigint;
-}
-
-interface CatalogueHostState {
-  readonly name: CatalogueBindingName;
-  readonly props: Readonly<Record<string, UIPropValue>>;
-  readonly controller: object | undefined;
-  readonly onAction: UIActionHandler | undefined;
-}
-
-interface ReactHostElement {
-  readonly kind: "element";
-  readonly type: ReactPrimitiveType;
-  readonly key: string;
-  readonly props: Map<string, UIPropValue>;
-  onAction: UIActionHandler | undefined;
-  actionOwners: Map<string, object>;
-  readonly children: ReactHostNode[];
-  catalogue: CatalogueHostState | undefined;
-  readonly nativeNodes: Map<string, ReactActionState>;
-  slot: string | undefined;
-  parent: ReactHostParent | null;
-  hidden: boolean;
-}
-
-interface ReactHostText {
-  readonly kind: "text";
-  text: string;
-  parent: ReactHostParent | null;
-  hidden: boolean;
-}
-
-type ReactHostNode = ReactHostElement | ReactHostText;
-type ReactHostParent = ReactHostElement | ReactHostRoot;
-
-export interface ReactHostRootController {
-  render(element: ReactNode): void;
-  flush(): void;
-  flushSync(action: () => void): void;
-  unmount(): void;
-  toElement(resolveAction: ReactActionResolver): UIElement;
-}
-
-interface ReactOpaqueRoot {
-  readonly current: unknown;
-}
-
-type HostConfig = ReactReconciler.HostConfig<
-  string,
+import type {
+  ReactPrimitiveType,
   ReactHostProps,
+  ReactActionResolver,
+  ReactPrimitiveHandle,
   ReactHostRoot,
   ReactHostElement,
   ReactHostText,
-  never,
-  never,
-  never,
-  ReactPrimitiveHandle,
+  ReactHostNode,
+  ReactHostParent,
+  ReactHostRootController,
+  ReactOpaqueRoot,
   ReactHostContext,
-  never,
-  ReturnType<typeof setTimeout>,
-  null,
-  null
-> & {
-  readonly rendererPackageName: string;
-  readonly rendererVersion: string;
-  readonly maySuspendCommitInSyncRender: (type: string, props: ReactHostProps) => boolean;
-  readonly maySuspendCommitOnUpdate: (
-    type: string,
-    oldProps: ReactHostProps,
-    newProps: ReactHostProps,
-  ) => boolean;
-  readonly suspendOnActiveViewTransition: (state: unknown, rootContainer: ReactHostRoot) => void;
-  readonly getSuspendedCommitReason: (state: unknown, rootContainer: ReactHostRoot) => null;
-  readonly bindToConsole: (
-    method: "error" | "warn",
-    args: readonly unknown[],
-    environmentName: string,
-  ) => () => void;
-  readonly applyViewTransitionName: (...args: readonly unknown[]) => void;
-  readonly restoreViewTransitionName: (...args: readonly unknown[]) => void;
-  readonly cancelViewTransitionName: (...args: readonly unknown[]) => void;
-  readonly cancelRootViewTransitionName: (...args: readonly unknown[]) => void;
-  readonly restoreRootViewTransitionName: (...args: readonly unknown[]) => void;
-  readonly measureInstance: (...args: readonly unknown[]) => null;
-  readonly measureClonedInstance: (...args: readonly unknown[]) => null;
-  readonly wasInstanceInViewport: (...args: readonly unknown[]) => false;
-  readonly hasInstanceChanged: (...args: readonly unknown[]) => false;
-  readonly hasInstanceAffectedParent: (...args: readonly unknown[]) => false;
-  readonly startViewTransition: (...args: readonly unknown[]) => null;
-  readonly stopViewTransition: (...args: readonly unknown[]) => void;
-  readonly addViewTransitionFinishedListener: (...args: readonly unknown[]) => void;
-  readonly createViewTransitionInstance: (...args: readonly unknown[]) => {
-    readonly name: string;
-    readonly paired: false;
-  };
-};
-
-interface ReactHostContext {
-  readonly renderer: "sytui";
-}
+} from "./host-types.ts";
+export type {
+  ReactPrimitiveType,
+  ReactActionResolver,
+  ReactPrimitiveHandle,
+  ReactHostRootController,
+} from "./host-types.ts";
+assertReactCompatibility();
 
 const HOST_CONTEXT: ReactHostContext = Object.freeze({ renderer: "sytui" });
 const SUPPORTED_TYPES = new Set<string>([
@@ -187,8 +85,7 @@ const hostConfig: HostConfig = {
   createInstance(type, props, container) {
     if (type === CATALOGUE_SLOT) {
       const element = createHostElement("view", {}, `react-${container.nextKey++}`);
-      if (typeof props.slotName !== "string") throw new ReactHostError("invalid catalogue slot");
-      element.slot = props.slotName;
+      replaceSlotProps(element, props);
       return element;
     }
     if (type === CATALOGUE_HOST) {
@@ -260,8 +157,7 @@ const hostConfig: HostConfig = {
   },
   commitUpdate(instance, type, _previous, next) {
     if (type === CATALOGUE_SLOT) {
-      if (typeof next.slotName !== "string") throw new ReactHostError("invalid catalogue slot");
-      instance.slot = next.slotName;
+      replaceSlotProps(instance, next);
       return;
     }
     if (type === CATALOGUE_HOST && instance.catalogue !== undefined) {
@@ -483,10 +379,11 @@ function createHostElement(
     type,
     key,
     props: new Map<string, UIPropValue>(),
+    slot: undefined,
     onAction: undefined,
     actionOwners: new Map(),
     catalogue: undefined,
-    slot: undefined,
+
     nativeNodes: new Map(),
     children: [],
     parent: null,
@@ -495,6 +392,18 @@ function createHostElement(
   replaceProps(element, props);
   return element;
 }
+function replaceSlotProps(element: ReactHostElement, props: ReactHostProps): void {
+  if (typeof props.slotName !== "string") throw new ReactHostError("invalid catalogue slot");
+  if (
+    props.itemIndex !== undefined &&
+    (typeof props.itemIndex !== "number" ||
+      !Number.isSafeInteger(props.itemIndex) ||
+      props.itemIndex < 0)
+  )
+    throw new ReactHostError("invalid catalogue item slot");
+  element.slot = { name: props.slotName, itemIndex: props.itemIndex };
+}
+
 function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps): void {
   const name = props.componentName;
   if (typeof name !== "string" || !isCatalogueBindingName(name)) {
@@ -509,7 +418,9 @@ function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps)
     throw new ReactHostError("catalogue property count exceeds limit");
   const captured = Object.fromEntries(
     entries
-      .filter(([key, value]) => key !== "controller" && value !== undefined)
+      .filter(
+        ([key, value]) => key !== "drawerController" && key !== "controller" && value !== undefined,
+      )
       .map(([key, value]) => [key, clonePropValue(value, 0)]),
   );
   const callback = props.onAction;
@@ -614,83 +525,6 @@ function rootToElement(root: ReactHostRoot, resolveAction: ReactActionResolver):
   return createElement("fragment", {}, children);
 }
 
-interface TreeValidationFrame {
-  readonly node: ReactHostNode;
-  readonly parent: ReactHostParent;
-  readonly exit: boolean;
-}
-
-/** Validate detached subtrees after React's bottom-up construction. */
-function validateTree(root: ReactHostRoot): void {
-  if (root.children.length > MAX_CHILDREN) {
-    throw new ReactHostError("child count exceeds the adapter limit");
-  }
-  const heights = new Map<ReactHostNode, number>();
-  const seen = new Set<ReactHostNode>();
-  const active = new Set<ReactHostNode>();
-  const stack: TreeValidationFrame[] = [];
-  for (let index = root.children.length - 1; index >= 0; index -= 1) {
-    const node = root.children[index];
-    if (node === undefined) continue;
-    stack.push({ node, parent: root, exit: false });
-  }
-
-  while (stack.length > 0) {
-    const frame = stack.pop();
-    if (frame === undefined) continue;
-    const { node, parent, exit } = frame;
-    if (exit) {
-      active.delete(node);
-      let height = node.kind === "element" ? 1 : 0;
-      if (node.kind === "element") {
-        for (const child of node.children) {
-          const childHeight = heights.get(child);
-          if (childHeight === undefined) throw new ReactHostError("tree validation is incomplete");
-          height = Math.max(height, childHeight + 1);
-        }
-      }
-      heights.set(node, height);
-      continue;
-    }
-    if (node.parent !== parent) throw new ReactHostError("tree parent links are inconsistent");
-    if (active.has(node)) throw new ReactHostError("tree contains a cycle");
-    if (seen.has(node)) throw new ReactHostError("tree contains a duplicate node");
-    seen.add(node);
-    active.add(node);
-    stack.push({ node, parent, exit: true });
-    if (node.kind !== "element") continue;
-    if (node.children.length > MAX_CHILDREN) {
-      throw new ReactHostError("child count exceeds the adapter limit");
-    }
-    for (let index = node.children.length - 1; index >= 0; index -= 1) {
-      const child = node.children[index];
-      if (child === undefined) continue;
-      stack.push({ node: child, parent: node, exit: false });
-    }
-  }
-
-  const ancestry: Array<{ readonly node: ReactHostNode; readonly depth: number }> = [];
-  for (let index = root.children.length - 1; index >= 0; index -= 1) {
-    const node = root.children[index];
-    if (node !== undefined) ancestry.push({ node, depth: 0 });
-  }
-  while (ancestry.length > 0) {
-    const entry = ancestry.pop();
-    if (entry === undefined) continue;
-    const { node, depth } = entry;
-    const nextDepth = depth + (node.kind === "element" ? 1 : 0);
-    const height = heights.get(node);
-    if (height === undefined || nextDepth > MAX_DEPTH || depth + height > MAX_DEPTH) {
-      throw new ReactHostError("tree depth exceeds the adapter limit");
-    }
-    if (node.kind !== "element") continue;
-    for (let index = node.children.length - 1; index >= 0; index -= 1) {
-      const child = node.children[index];
-      if (child !== undefined) ancestry.push({ node: child, depth: nextDepth });
-    }
-  }
-}
-
 function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolver): UIElement {
   if (node.kind === "text") return createElement("text", { text: node.text });
   if (node.hidden) return createElement("fragment", {});
@@ -708,32 +542,63 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
       resolveAction,
     );
   }
+  const catalogue = node.catalogue;
+  if (catalogue !== undefined) {
+    const slots: Record<string, readonly UIElement[]> = {};
+    const itemSlots = new Map<number, Record<string, readonly UIElement[]>>();
+    const children: UIElement[] = [];
+    for (const child of node.children) {
+      if (child.hidden) continue;
+      if (child.kind === "element" && child.slot !== undefined) {
+        const content = child.children
+          .filter((entry) => !entry.hidden)
+          .map((entry) => hostNodeToElement(entry, resolveAction));
+        const { name, itemIndex } = child.slot;
+        if (itemIndex === undefined) slots[name] = content;
+        else {
+          const fields = itemSlots.get(itemIndex) ?? {};
+          fields[name] = content;
+          itemSlots.set(itemIndex, fields);
+        }
+      } else children.push(hostNodeToElement(child, resolveAction));
+    }
+    const items = catalogue.props.items;
+    const itemProps =
+      catalogue.name === "Grid" && isPropArray(items)
+        ? {
+            items: items.map((item, index) => ({
+              ...(isPropObject(item) ? item : {}),
+              ...itemSlots.get(index),
+            })),
+          }
+        : {};
+    const factory: (props: { readonly children?: readonly UIElement[] }) => UIElement =
+      catalogueBindings[catalogue.name];
+    const factoryProps = {
+      ...catalogue.props,
+      ...slots,
+      ...itemProps,
+      ...(catalogue.controller === undefined
+        ? {}
+        : {
+            [catalogue.name === "ResponsiveShell" ? "drawerController" : "controller"]:
+              catalogue.controller,
+          }),
+      ...(children.length === 0 ? {} : { children }),
+    };
+    const native = factory(factoryProps);
+    const boundaries = new Set([
+      ...children,
+      ...Object.values(slots).flat(),
+      ...[...itemSlots.values()].flatMap((fields) => Object.values(fields).flat()),
+    ]);
+    return lowerCatalogueElement(native, node, resolveAction, boundaries, "", node.key);
+  }
   const children = node.children
     .filter((child) => child.kind !== "element" || child.slot === undefined)
     .filter((child) => !child.hidden)
     .map((child) => hostNodeToElement(child, resolveAction));
-  const catalogue = node.catalogue;
-  if (catalogue !== undefined) {
-    const slots: Record<string, readonly UIElement[]> = {};
-    for (const child of node.children) {
-      if (child.kind === "element" && child.slot !== undefined && !child.hidden) {
-        slots[child.slot] = child.children
-          .filter((value) => !value.hidden)
-          .map((value) => hostNodeToElement(value, resolveAction));
-      }
-    }
-    const factory: (props: { readonly children?: readonly UIElement[] }) => UIElement =
-      catalogueBindings[catalogue.name];
-    const props = {
-      ...catalogue.props,
-      ...slots,
-      ...(catalogue.controller === undefined ? {} : { controller: catalogue.controller }),
-      ...(children.length === 0 ? {} : { children }),
-    };
-    const native = factory(props);
-    const boundaries = new Set([...children, ...Object.values(slots).flat()]);
-    return lowerCatalogueElement(native, node, resolveAction, boundaries, "", node.key);
-  }
+
   const props = nativeProps(node, resolveAction);
   return retainActions(createElement(node.type, props, children, node.key), node, resolveAction);
 }
