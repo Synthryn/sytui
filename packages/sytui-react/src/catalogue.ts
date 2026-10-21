@@ -131,6 +131,8 @@ export const catalogueBindings = {
   Tabs: nativeBinding<Native.TabsProps>(Native.Tabs),
   Tree: nativeBinding<Native.TreeProps>(Native.Tree),
   WhichKey: nativeBinding<Native.WhichKeyProps>(Native.WhichKey),
+  DataGrid: nativeBinding<Native.DataGridProps>(Native.DataGrid),
+  VirtualizedList: nativeBinding<Native.VirtualizedListOptions<unknown>>(Native.VirtualizedList),
 } satisfies Readonly<Record<string, (props: UICommonProps) => UIElement>>;
 
 export type CatalogueBindingName = keyof typeof catalogueBindings;

@@ -8,6 +8,7 @@ import {
   type CatalogueBindingName,
 } from "./catalogue.ts";
 import { lowerCatalogueElement } from "./catalogue-lowering.ts";
+import type { CataloguePreparation, PreparedCatalogue } from "./catalogue-virtual.ts";
 import { nativeProps, replaceProps, retainActions } from "./host-actions.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
@@ -122,7 +123,22 @@ const hostConfig: HostConfig = {
     return null;
   },
   resetAfterCommit(container) {
-    container.onCommit();
+    let ready = true;
+    const prepare = (nodes: readonly ReactHostNode[]): void => {
+      for (const node of nodes) {
+        if (node.kind !== "element" || node.hidden) continue;
+        const preparation = node.catalogue?.references.preparation as
+          | CataloguePreparation
+          | undefined;
+        if (preparation !== undefined) {
+          ready = false;
+          preparation.commit();
+        }
+        prepare(node.children);
+      }
+    };
+    prepare(container.children);
+    if (ready) container.onCommit();
   },
   preparePortalMount() {
     return undefined;
@@ -646,8 +662,20 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
       ...Object.values(slots).flat(),
       ...[...itemSlots.values()].flatMap((fields) => Object.values(fields).flat()),
     ]);
-    const native = factory(factoryProps);
-    return lowerCatalogueElement(native, node, resolveAction, boundaries, "", node.key);
+    const prepared = catalogue.references.prepared as PreparedCatalogue | undefined;
+    const native = prepared?.element ?? factory(factoryProps);
+    const replacements = new Map<UIElement, readonly UIElement[]>();
+    for (const [placeholder, name] of prepared?.placeholders ?? []) {
+      replacements.set(placeholder, slots[name] ?? []);
+    }
+    return lowerCatalogueElement(
+      native,
+      { ...node, replacements },
+      resolveAction,
+      boundaries,
+      "",
+      node.key,
+    );
   }
   const children = node.children
     .filter((child) => child.kind !== "element" || child.slot === undefined)

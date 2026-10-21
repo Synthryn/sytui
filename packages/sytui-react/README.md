@@ -104,10 +104,10 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Ninety-eight components are React
-bindings: thirty-three layout, display and controlled bindings, nineteen media,
-paint and agent surfaces, sixteen live viewport display components, fourteen
-overlay and scroll components, and sixteen collection and navigation components.
+The current catalogue contains 100 declarations, all bound for React:
+thirty-three layout, display and controlled bindings, nineteen media, paint and
+agent surfaces, sixteen live viewport display components, fourteen overlay and
+scroll components, and eighteen collection and navigation components.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -201,13 +201,16 @@ commands. Controllers, query controllers and command registries retain identity
 through the explicit native reference transport; they are not serialized into
 scene props.
 
-`DataGrid` and `VirtualizedList` remain pending. Their native render callbacks
-discover materialized row/cell contexts during committed factory evaluation.
-React render slots need a committed discovery/publication seam, not speculative
-factory calls or eagerly rendering every logical row. In particular, native
-DataGrid text-versus-rich-cell projection must see the committed callback result,
-and virtualized lists must retain the native model's streaming anchors. The
-current bindings do not substitute a narrowed eager-only implementation.
+`DataGrid` and generic `VirtualizedList<Item>` use a committed discovery pass.
+Native factories select the bounded window, reveal selection, update column
+models and query lazy sources only after React commits. Publication waits for
+the discovered React slots to commit; discovery never publishes placeholders.
+`renderItem`, grid-wide and column-local `renderCell`, `renderFilter`, and
+`filterContent` accept React content. Primitive cell output reaches native
+text-versus-rich classification unchanged. Stable row/column keys retain hook
+state and native anchors across append commits. Keep sources and controllers
+caller-owned, and re-render when their data changes. `onAction` observes native
+row commands; nested React cell actions retain their own single dispatch.
 
 The catalogue families and their native source files are:
 
@@ -282,7 +285,6 @@ connecting this React facade to the existing native host. They are marked
 `@deprecated` to bound that transition, not to recommend a custom source API.
 Applications should author React trees and pass the supplied bridge unchanged;
 do not implement, subclass or extend an AppSource for React. AppSource retirement
-and the remaining catalogue migration are separate changes. Unmigrated
-`@sytui/ui` functions return semantic elements, not React components; do not
-render them as React components. Import migrated bindings from `@sytui/react`;
-use supported intrinsics for other React-authored surfaces.
+is a separate change. `@sytui/ui` factories return semantic elements, not React
+components; do not render them as React components. Import catalogue bindings
+from `@sytui/react`; use supported intrinsics for other React-authored surfaces.

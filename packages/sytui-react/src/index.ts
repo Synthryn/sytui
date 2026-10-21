@@ -18,6 +18,14 @@ export type { JSX } from "./jsx-runtime.ts";
 export type { ReactIntrinsicProps } from "./jsx-runtime.ts";
 export type { UIActionContext, UIActionHandler } from "@sytui/jsx";
 export {
+  DataGrid,
+  VirtualizedList,
+  type DataGridProps,
+  type DataGridCellRenderer,
+  type DataGridColumnDefinition,
+  type VirtualizedListProps,
+} from "./catalogue-virtual.ts";
+export {
   Box,
   Breadcrumb,
   Button,

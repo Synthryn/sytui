@@ -20,6 +20,7 @@ import { isPropArray } from "./host-props.ts";
 export interface CatalogueLoweringState {
   readonly nativeNodes: Map<string, ReactActionState>;
   readonly catalogue: { readonly onAction: UIActionHandler | undefined } | undefined;
+  readonly replacements?: ReadonlyMap<UIElement, readonly UIElement[]>;
 }
 
 /** Lower native output without losing controller, viewport, lifecycle or paint metadata. */
@@ -48,8 +49,17 @@ export function lowerCatalogueElement(
     },
     true,
   );
-  const children = native.children.map((child, index) =>
-    lowerCatalogueElement(child, host, resolveAction, boundaries, `${path}/${child.key ?? index}`),
+  const children = native.children.flatMap(
+    (child, index) =>
+      host.replacements?.get(child) ?? [
+        lowerCatalogueElement(
+          child,
+          host,
+          resolveAction,
+          boundaries,
+          `${path}/${child.key ?? index}`,
+        ),
+      ],
   );
   const element = retainActions(
     copyElementMetadata(
