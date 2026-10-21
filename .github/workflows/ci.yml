@@ -43,17 +43,38 @@ jobs:
     outputs:
       tier: ${{ steps.select.outputs.tier }}
     steps:
-      - name: Check out source
-        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
-        with:
-          persist-credentials: false
-      - name: Set up Node.js
-        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
-        with:
-          node-version: "22.22.1"
       - name: Select fixed branch tier
         id: select
-        run: node scripts/ci-tier.mjs
+        shell: bash
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          SELECTED_REF: ${{ github.ref }}
+          REQUESTED_TIER: ${{ inputs.tier }}
+          REQUESTED_QUALIFICATION: ${{ inputs.qualification }}
+        run: |
+          set -euo pipefail
+          case "$EVENT_NAME" in
+            pull_request) tier="$BASE_REF" ;;
+            push|workflow_dispatch)
+              case "$SELECTED_REF" in
+                refs/heads/*) tier="${SELECTED_REF#refs/heads/}" ;;
+                *) echo "CI requires a branch ref" >&2; exit 1 ;;
+              esac
+              ;;
+            *) echo "Unsupported CI event" >&2; exit 1 ;;
+          esac
+          case "$tier" in
+            dev|staging|master) ;;
+            *) echo "CI requires a dev, staging, or master target branch" >&2; exit 1 ;;
+          esac
+          for requested in "$REQUESTED_TIER" "$REQUESTED_QUALIFICATION"; do
+            if [[ -n "$requested" && "$requested" != "$tier" ]]; then
+              echo "CI tier overrides are not permitted" >&2
+              exit 1
+            fi
+          done
+          printf 'tier=%s\n' "$tier" >> "$GITHUB_OUTPUT"
 
   dev-feedback:
     needs: tier
@@ -76,7 +97,9 @@ jobs:
         run: |
           node --test scripts/ci-tier.test.mjs
           npm run check:dependencies
-          npm run protocol:check --workspace=@sytui/spec
+          npm run artifacts:check --workspace=@sytui/spec
+          npm run wire:check --workspace=@sytui/spec
+          npm run semantic:check --workspace=@sytui/spec
           npm run python:style-schema:check
           npm run format:check
           npx --no-install oxlint --deny-warnings .

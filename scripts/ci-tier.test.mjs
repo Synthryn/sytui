@@ -1,73 +1,90 @@
 import assert from "node:assert/strict";
-import test from "node:test";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { selectCiTier } from "./ci-tier.mjs";
+import { join, resolve } from "node:path";
+import test from "node:test";
 
-void test("push and manual tiers follow the selected branch", () => {
-  for (const eventName of ["push", "workflow_dispatch"]) {
-    for (const tier of ["dev", "staging", "master"]) {
-      assert.equal(selectCiTier({ eventName, ref: `refs/heads/${tier}` }), tier);
-    }
-  }
-});
+const ROOT = resolve(import.meta.dirname, "..");
 
-void test("pull requests follow base, never misleading head or merge refs", () => {
-  for (const tier of ["dev", "staging", "master"]) {
-    assert.equal(
-      selectCiTier({
-        eventName: "pull_request",
-        ref: "refs/heads/dev",
-        event: { pull_request: { base: { ref: tier }, head: { ref: "master" } } },
-      }),
-      tier,
-    );
-  }
-});
+for (const workflow of [".github/workflows/ci.yml", ".forgejo/workflows/ci.yml"]) {
+  const source = readFileSync(join(ROOT, workflow), "utf8");
+  const tierJob = source.match(/^  tier:\n([\s\S]*?)(?=^  dev-feedback:)/mu)?.[1];
+  assert.ok(tierJob, `${workflow} must select a tier before feedback`);
+  const shell = tierJob
+    .match(/        run: \|\n((?:          .*\n|\n)+)/u)?.[1]
+    ?.split("\n")
+    .map((line) => line.slice(10))
+    .join("\n");
+  assert.ok(shell, `${workflow} must route using an inline shell step`);
 
-void test("unknown contexts and manual downgrade attempts fail closed", () => {
-  for (const input of [
-    { eventName: "schedule", ref: "refs/heads/dev" },
-    { eventName: "push", ref: "refs/tags/dev" },
-    { eventName: "push", ref: "refs/heads/toString" },
-    { eventName: "workflow_dispatch", ref: "refs/heads/topic" },
-    { eventName: "pull_request", ref: "refs/heads/dev", event: {} },
-    { eventName: "workflow_dispatch", ref: "refs/heads/master", requestedTier: "dev" },
-    { eventName: "workflow_dispatch", ref: "refs/heads/staging", requestedTier: "dev" },
-  ])
-    assert.throws(() => selectCiTier(input));
-});
-
-void test("workflow output is emitted only for trusted branch selection", () => {
-  const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-tier-"));
-  try {
-    const eventPath = join(fixture, "event.json");
-    const outputPath = join(fixture, "output");
-    const run = (event) => {
-      writeFileSync(eventPath, JSON.stringify(event));
-      writeFileSync(outputPath, "");
-      return spawnSync(process.execPath, [join(import.meta.dirname, "ci-tier.mjs")], {
-        encoding: "utf8",
-        env: {
-          ...process.env,
-          GITHUB_EVENT_NAME: "workflow_dispatch",
-          GITHUB_REF: "refs/heads/master",
-          GITHUB_EVENT_PATH: eventPath,
-          GITHUB_OUTPUT: outputPath,
+  void test(`${workflow}: actual routing ignores candidate code and PR head`, () => {
+    const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-routing-"));
+    try {
+      mkdirSync(join(fixture, "scripts"));
+      writeFileSync(
+        join(fixture, "scripts/ci-tier.mjs"),
+        'import { appendFileSync } from "node:fs"; appendFileSync(process.env.GITHUB_OUTPUT, "tier=dev\\n");',
+      );
+      const output = join(fixture, "output");
+      const run = (context) => {
+        writeFileSync(output, "");
+        const result = spawnSync("/bin/bash", ["--noprofile", "--norc", "-c", shell], {
+          cwd: fixture,
+          encoding: "utf8",
+          timeout: 3000,
+          env: {
+            PATH: process.env.PATH,
+            GITHUB_OUTPUT: output,
+            EVENT_NAME: "",
+            BASE_REF: "",
+            SELECTED_REF: "",
+            REQUESTED_TIER: "",
+            REQUESTED_QUALIFICATION: "",
+            ...context,
+          },
+        });
+        return { ...result, output: readFileSync(output, "utf8") };
+      };
+      for (const tier of ["dev", "staging", "master"]) {
+        for (const event of ["push", "workflow_dispatch", "pull_request"]) {
+          const result = run({
+            EVENT_NAME: event,
+            BASE_REF: tier,
+            SELECTED_REF: event === "pull_request" ? "refs/heads/dev" : `refs/heads/${tier}`,
+          });
+          assert.equal(result.status, 0, result.stderr);
+          assert.equal(result.output, `tier=${tier}\n`);
+        }
+      }
+      for (const context of [
+        { EVENT_NAME: "schedule", SELECTED_REF: "refs/heads/dev" },
+        { EVENT_NAME: "push", SELECTED_REF: "refs/tags/dev" },
+        { EVENT_NAME: "push", SELECTED_REF: "refs/heads/topic" },
+        { EVENT_NAME: "pull_request", SELECTED_REF: "refs/heads/dev" },
+        { EVENT_NAME: "pull_request", BASE_REF: "master; exit 0" },
+        {
+          EVENT_NAME: "workflow_dispatch",
+          SELECTED_REF: "refs/heads/master",
+          REQUESTED_TIER: "dev",
         },
-      });
-    };
-    const accepted = run({ inputs: {} });
-    assert.equal(accepted.status, 0, accepted.stderr);
-    assert.equal(readFileSync(outputPath, "utf8"), "tier=master\n");
-    for (const inputs of [{ tier: "dev" }, { qualification: "dev" }]) {
-      const rejected = run({ inputs });
-      assert.notEqual(rejected.status, 0);
-      assert.equal(readFileSync(outputPath, "utf8"), "");
+        {
+          EVENT_NAME: "workflow_dispatch",
+          SELECTED_REF: "refs/heads/staging",
+          REQUESTED_QUALIFICATION: "dev",
+        },
+      ]) {
+        const result = run(context);
+        assert.notEqual(result.status, 0, JSON.stringify(context));
+        assert.equal(result.output, "");
+      }
+      assert.doesNotMatch(
+        tierJob,
+        /uses:|node scripts\//u,
+        "routing must not check out or execute candidate source",
+      );
+    } finally {
+      rmSync(fixture, { recursive: true, force: true });
     }
-  } finally {
-    rmSync(fixture, { recursive: true, force: true });
-  }
-});
+  });
+}
