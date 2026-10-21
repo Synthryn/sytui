@@ -495,7 +495,12 @@ function componentPropsType(checker, exports, name) {
 
   const component = exports.find((symbol) => symbol.name === name);
   if (component === undefined) throw new Error(`${name} is not publicly exported`);
-  const valueType = checker.getTypeOfSymbol(resolveAlias(checker, component));
+  const publicComponent = resolveAlias(checker, component);
+  const declaration = publicComponent.valueDeclaration?.resolve();
+  const declaredProps = declaration?.type?.typeArguments?.[0];
+  if (declaredProps !== undefined) return checker.getTypeFromTypeNode(declaredProps);
+
+  const valueType = checker.getTypeOfSymbol(publicComponent);
   const signature = checker.getSignaturesOfType(valueType, SignatureKind.Call)[0];
   if (signature === undefined) throw new Error(`${name} has no public callable signature`);
   const typeParameter = signature.getTypeParameters()[0];
