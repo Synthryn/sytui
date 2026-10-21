@@ -22,14 +22,15 @@ the ownership boundary and contributor workflow.
 | `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers                               |
 | `@sytui/primitives`     | Private responsive-layout prototype ([README](packages/sytui-primitives/README.md)) |
 | `@sytui/ui`             | Application-facing terminal components and widgets                                  |
-| `@sytui/react`          | Private React authoring adapter ([README](packages/sytui-react/README.md))          |
+| `@sytui/react`          | Supported React 19 strict-TSX facade ([README](packages/sytui-react/README.md))     |
 | `@sytui/testing`        | Deterministic headless testing and conformance helpers                              |
 | `@sytui/extension-sdk`  | Versioned extension contract                                                        |
 | `@sytui/extension-host` | Supervised extension host for controlled integrations                               |
 
 `@sytui/primitives` remains private for release and renderer conformance; it is
-not an application API. `@sytui/react` is a separate private adapter. The
-`sytui` facade is the canonical application entry point. Applications should
+not an application API. `@sytui/react` is part of the same exact-pinned private
+package closure and targets the existing native semantic host, not React DOM.
+The `sytui` facade remains the native application entry point. Applications should
 not depend on private native renderer or terminal-host internals unless they
 are building a controlled integration. Native crate ownership is listed in the
 [architecture guide](docs/architecture.md#ownership-map).
@@ -92,6 +93,40 @@ await runApp({ source: staticSource(<Text>hello</Text>) });
 For a caller-owned lifecycle, use `createApp` and close it in a `finally`
 block. See `packages/sytui/docs/quickstart.md` and the package README for the
 stateful form.
+
+## Local React SDK bundle
+
+All release packages remain private `0.0.0` on the `incubation-alpha` channel.
+After `npm run build` has produced the verified native artifact, create a new
+directory outside this checkout:
+
+```sh
+npm run bundle:local -- /tmp/sytui-sdk-bundle
+```
+
+The bundle's `manifest.json` records every package archive and SHA-256 digest,
+including `@sytui/react`. Install the complete closure in the consumer, not a
+workspace link. React requires `react >=19.3.0 <20` and exactly
+`react-reconciler 0.34.0`; strict TSX also needs `@types/react@19.3.0`.
+Prefetch these and their transitive dependencies into a local npm cache before
+disconnecting, then run from the consumer:
+
+```sh
+npm install --offline --ignore-scripts --no-audit --no-fund \
+  --cache /path/to/prefetched-npm-cache \
+  /tmp/sytui-sdk-bundle/packages/*.tgz \
+  react@19.3.0 @types/react@19.3.0
+```
+
+Set `strict: true`, `jsx: "react-jsx"`, and `jsxImportSource: "@sytui/react"`
+in `tsconfig.json`. The runtime fails closed with
+`SYTUI_REACT_INCOMPATIBLE_VERSION` for an unsupported React/reconciler pair:
+install `react@19.3.0` and `react-reconciler@0.34.0`, remove incompatible
+overrides, and reinstall `@sytui/react`.
+
+`npm run pack:check --workspace=@sytui/react` proves a cold, offline tarball-only
+installation with an empty cache and unreachable registry. It prints archive
+contents, hashes, resolved peers, and the strict TSX/native-consumer commands.
 
 ## Examples
 

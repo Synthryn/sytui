@@ -132,16 +132,16 @@ Keep the public JSX route on explicit state when that lower-level evidence is
 not available. This preserves support for stateful relationship compilation
 without claiming a browser selector engine.
 
-## React is a private authoring boundary
+## React uses the native semantic host
 
-An existing React application can use the private `@sytui/react` `0.0.0`
-adapter for component evaluation, hooks, and effect cleanup. It converts
+An existing React application can use the supported `@sytui/react` `0.0.0`
+facade for component evaluation, hooks, and effect cleanup. It converts
 supported primitives into SyTUI elements; it does not provide a DOM, browser
-event model, browser layout engine, direct terminal writer, or a stable public
-package contract. The native host still owns terminal-cell layout, semantic
-lowering, capability negotiation, input routing, and lifecycle. Keep React
-specific behavior inside that private adapter and migrate the resulting view
-to the public `sytui` and `sytui/ui` boundary when publishing an application.
+event model, browser layout engine, or direct terminal writer. The native host
+still owns terminal-cell layout, semantic lowering, capability negotiation,
+input routing, and lifecycle. The facade belongs to the exact-pinned private
+SDK bundle; publication remains unauthorized. Use React `>=19.3.0 <20` and
+`jsxImportSource: "@sytui/react"` for strict TSX.
 
 ## Five questions to answer before changing a class
 

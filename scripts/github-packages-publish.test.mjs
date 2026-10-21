@@ -469,7 +469,8 @@ void test("builds one exact scoped dry-run command per package in supplied order
     scope: "@synthryn",
     repository: REPOSITORY,
   });
-  assert.equal(plan.packageCount, 11);
+  assert.equal(plan.packageCount, 12);
+  assert.ok(PUBLISHED_NAMES.includes("@synthryn/react"));
   assert.equal(plan.registry, GITHUB_PACKAGES_REGISTRY);
   assert.equal(plan.repository, REPOSITORY);
   assert.equal(plan.scope, "@synthryn");

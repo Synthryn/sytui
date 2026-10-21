@@ -112,7 +112,7 @@ void test("revalidates PLAN after child gates", { skip: process.platform === "wi
   }
 });
 
-void test("includes the private React workspace in the fixture lock closure only", () => {
+void test("includes the supported React facade in the pinned private release closure", () => {
   const fixture = writeMinimalReleaseFixture();
   try {
     const manifestPath = join(fixture, "packages/sytui-react/package.json");
@@ -123,7 +123,10 @@ void test("includes the private React workspace in the fixture lock closure only
     const lockfile = JSON.parse(readFileSync(join(fixture, "package-lock.json"), "utf8"));
     assert.equal(manifest.name, "@sytui/react");
     assert.equal(manifest.private, true);
-    assert.equal(releaseMetadata.packageSet.packageNames.includes(manifest.name), false);
+    assert.equal(releaseMetadata.packageSet.packageNames.includes(manifest.name), true);
+    assert.equal(manifest.dependencies["@sytui/jsx"], "0.0.0");
+    assert.equal(manifest.dependencies["react-reconciler"], "0.34.0");
+    assert.equal(manifest.peerDependencies.react, ">=19.3.0 <20");
     assert.deepEqual(lockfile.packages["packages/sytui-react"], {
       name: manifest.name,
       version: manifest.version,
@@ -149,7 +152,7 @@ void test("includes the private React workspace in the fixture lock closure only
       rmSync(join(fixture, "packages/sytui-react"), { force: true, recursive: true });
       assert.throws(
         () => assertReleaseContract(fixture, { rustExecution: execution }),
-        /release package lockfile workspace records are not exact/u,
+        /release package set is not/u,
       );
     });
   } finally {

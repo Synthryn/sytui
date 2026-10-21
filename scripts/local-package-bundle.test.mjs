@@ -97,7 +97,7 @@ function options(fixtureValue, outputDirectory, overrides = {}) {
 function smokeFixture() {
   const root = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-test-"));
   const outputRoot = mkdtempSync(join(tmpdir(), "sytui-local-package-smoke-output-"));
-  const names = ["@sytui/host-node", "@sytui/testing", "@sytui/ui", "sytui"];
+  const names = ["@sytui/host-node", "@sytui/react", "@sytui/testing", "@sytui/ui", "sytui"];
   const entries = new Map();
   for (const name of names) {
     const directoryName = name === "sytui" ? "sytui" : `sytui-${name.slice("@sytui/".length)}`;
@@ -123,6 +123,12 @@ function smokeFixture() {
       main: "./dist/index.js",
       types: "./dist/index.d.ts",
       exports,
+      ...(name === "@sytui/react"
+        ? {
+            dependencies: { "react-reconciler": "0.34.0" },
+            peerDependencies: { react: ">=19.3.0 <20" },
+          }
+        : {}),
     };
     mkdirSync(join(directory, "dist"), { recursive: true });
     writeFileSync(path, `${JSON.stringify(manifest)}\n`);

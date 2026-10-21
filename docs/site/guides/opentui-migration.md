@@ -148,11 +148,11 @@ use its linked component pages rather than guessing from an OpenTUI class name.
 
 ## Unsupported and deferred mappings
 
-- **React package status:** `@sytui/react` is a private `0.0.0` authoring
-  experiment, not a supported or public migration target. It does not grant a
-  DOM, browser events, browser layout, or a stable published package contract.
-  Use the `sytui` and `sytui/ui` path for migrated applications; do not publish
-  or recommend the private adapter.
+- **React package status:** `@sytui/react` is a supported React 19 strict-TSX
+  facade in the exact-pinned private `0.0.0` package closure. It produces the
+  native semantic tree; it does not grant a DOM, browser events, or browser
+  layout. Use the local SDK bundle with `jsxImportSource: "@sytui/react"` and
+  React `>=19.3.0 <20`; publication remains unauthorized.
 - **Custom renderables and renderer internals:** OpenTUI subclasses, direct
   access to `renderer.root`, native buffers, and renderer-specific services do
   not have an automatic SyTUI equivalent. Rebuild the behavior behind a public

@@ -23,6 +23,7 @@ import {
   PUBLIC_PACKAGE_NAMES,
 } from "../packages/sytui/scripts/pack-smoke-support.mjs";
 import { assertPackedArchive, runCommand } from "../packages/sytui/scripts/pack-check.mjs";
+import { packOfflineExternalPackages } from "../packages/sytui/scripts/pack-consumer-support.mjs";
 import {
   CANONICAL_NODE_ENGINE,
   supportsCanonicalNodeVersion,
@@ -342,6 +343,14 @@ export function runConsumerSmoke(bundleDirectory, records, { npm, environment })
   mkdirSync(consumerDirectory, { recursive: true });
   mkdirSync(cacheDirectory, { recursive: true });
   try {
+    const externalDirectory = join(temporaryDirectory, "external");
+    mkdirSync(externalDirectory);
+    const tarballs = new Map(
+      records.map((record) => [record.name, join(bundleDirectory, record.archive)]),
+    );
+    packOfflineExternalPackages(tarballs, packageEntries(), [], (entry) =>
+      packEntry(entry, externalDirectory, { ...environment, npm_config_offline: "true" }),
+    );
     writeConsumer(consumerDirectory, bundleDirectory, records);
     const installEnvironment = {
       ...environment,
@@ -361,7 +370,7 @@ export function runConsumerSmoke(bundleDirectory, records, { npm, environment })
         "--no-package-lock",
         "--no-save",
         "--loglevel=error",
-        ...records.map((record) => join(bundleDirectory, record.archive)),
+        ...tarballs.values(),
       ],
       {
         cwd: consumerDirectory,

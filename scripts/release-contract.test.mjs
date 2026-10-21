@@ -707,6 +707,36 @@ void test("rejects root engine key and value drift", () => {
 void test("binds the private package set to its channel and lockfile", () => {
   const cases = [
     {
+      label: "React missing from release closure",
+      mutate: (fixture) => {
+        const path = join(fixture, "packages/sytui/release-metadata.json");
+        const releaseMetadata = JSON.parse(readFileSync(path, "utf8"));
+        releaseMetadata.packageSet.packageNames = releaseMetadata.packageSet.packageNames.filter(
+          (name) => name !== "@sytui/react",
+        );
+        writeFileSync(path, `${JSON.stringify(releaseMetadata)}\n`);
+      },
+      expected: /package set/u,
+    },
+    ...[
+      ["dependencies", "@sytui/jsx", "^0.0.0", /pin is not exact/u],
+      ["dependencies", "react-reconciler", "^0.34.0", /exact react-reconciler/u],
+      ["peerDependencies", "react", ">=18 <20", /requires react/u],
+    ].map(([field, dependency, version, expected]) => ({
+      label: `React ${dependency} compatibility drift`,
+      mutate: (fixture) => {
+        const path = join(fixture, "packages/sytui-react/package.json");
+        const manifest = JSON.parse(readFileSync(path, "utf8"));
+        manifest[field][dependency] = version;
+        writeFileSync(path, `${JSON.stringify(manifest)}\n`);
+        const lockPath = join(fixture, "package-lock.json");
+        const lock = JSON.parse(readFileSync(lockPath, "utf8"));
+        lock.packages["packages/sytui-react"][field][dependency] = version;
+        writeFileSync(lockPath, `${JSON.stringify(lock)}\n`);
+      },
+      expected,
+    })),
+    {
       label: "channel version",
       mutate: (fixture) => {
         const path = join(fixture, "packages/sytui/release-metadata.json");

@@ -91,11 +91,13 @@ routes can then reach the same handler, which updates application state and
 performs its effects. Do not add `onClick` or `onKeyDown` callbacks that write
 terminal bytes or maintain a second action route.
 
-React is optional. `@sytui/react` is a private `0.0.0` authoring adapter: it
-evaluates React components, hooks, and effects, then converts supported
-primitives into SyTUI elements. It does not provide a DOM, browser event model,
-browser layout engine, direct terminal writer, or stable public package
-contract. The native host still owns semantic lowering, terminal rendering,
-input routing, and lifecycle; this tutorial uses the public `sytui` path.
+React is optional. `@sytui/react` is a supported React 19 strict-TSX facade in
+the private `0.0.0` SDK bundle: it evaluates React components, hooks, and effects,
+then converts supported primitives into SyTUI elements. It does not provide a DOM, browser event model,
+browser layout engine, or direct terminal writer. The native host still owns
+semantic lowering, terminal rendering, input routing, and lifecycle; this
+tutorial uses the public `sytui` path. React consumers select
+`jsxImportSource: "@sytui/react"` and React `>=19.3.0 <20`; publication remains
+unauthorized.
 
 Next: add state and a command in [Add state and actions](stateful-dashboard.md).

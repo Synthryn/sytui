@@ -204,6 +204,7 @@ export function writeMinimalReleaseFixture() {
     "tailwind-compatibility-contract-0.20.json",
     "tailwind-compatibility-contract-0.21.json",
     "tailwind-compatibility-contract-0.22.json",
+    "tailwind-compatibility-contract-0.23.json",
     "tailwind-compatibility-revision-ledger.json",
     "tailwind-property-order.json",
     "tailwind-terminal-mapping.json",
@@ -324,13 +325,7 @@ export function writeMinimalReleaseFixture() {
   }
   writeFileSync(fixtureProvenanceSchemaPath, `${JSON.stringify(fixtureProvenanceSchema)}\n`);
   writeMinimalPlan(fixture);
-  for (const entry of [
-    ...Object.values(readPackageDirectories()),
-    {
-      directoryName: "sytui-react",
-      manifest: JSON.parse(readFileSync(join(ROOT, "packages/sytui-react/package.json"), "utf8")),
-    },
-  ]) {
+  for (const entry of Object.values(readPackageDirectories())) {
     const target = join(fixture, "packages", entry.directoryName);
     mkdirSync(target, { recursive: true });
     writeFileSync(join(target, "package.json"), `${JSON.stringify(entry.manifest)}\n`);

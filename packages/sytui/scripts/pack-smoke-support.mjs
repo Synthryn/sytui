@@ -37,6 +37,7 @@ export const PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/controllers",
   "@sytui/jsx",
   "@sytui/primitives",
+  "@sytui/react",
   "@sytui/host-node",
   "@sytui/ui",
   "@sytui/extension-sdk",
@@ -54,6 +55,7 @@ export const CORE_PUBLIC_PACKAGE_NAMES = Object.freeze([
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/primitives",
+  "@sytui/react",
   "@sytui/testing",
   "@sytui/ui",
   "sytui",
@@ -115,6 +117,12 @@ export function assertRuntimeDependencyGraph(
     const entry = entries.get(name);
     if (entry === undefined) throw new Error(`missing local SyTUI package ${name}`);
     for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) {
+      if (name === "@sytui/react" && dependency === "react-reconciler") {
+        if (entry.manifest.dependencies[dependency] !== "0.34.0") {
+          throw new Error("@sytui/react requires exact react-reconciler@0.34.0");
+        }
+        continue;
+      }
       if (!entries.has(dependency)) {
         throw new Error(`${name} declares a dependency without a local manifest: ${dependency}`);
       }
@@ -138,7 +146,9 @@ export function packageRuntimeClosure(name, entries = packageEntries()) {
       throw new Error(`SyTUI package dependency cycle at ${packageName}`);
     }
     visiting.add(packageName);
-    for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) visit(dependency);
+    for (const dependency of Object.keys(entry.manifest.dependencies ?? {})) {
+      if (entries.has(dependency)) visit(dependency);
+    }
     visiting.delete(packageName);
     visited.add(packageName);
     closure.push(packageName);

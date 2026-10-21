@@ -1,3 +1,4 @@
+import { assertReactCompatibility } from "./compatibility.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
@@ -8,6 +9,8 @@ import {
   type UIElementKind,
   type UIPropValue,
 } from "@sytui/jsx";
+
+assertReactCompatibility();
 
 const MAX_CHILDREN = 65_536;
 const MAX_DEPTH = 32;

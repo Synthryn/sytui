@@ -51,6 +51,7 @@ const OXFMT_TAILWIND_HISTORICAL_PATHS = Object.freeze([
   "spec/tailwind-terminal-mapping-0.20.json",
   "spec/tailwind-terminal-mapping-0.21.json",
   "spec/tailwind-compatibility-contract-0.22.json",
+  "spec/tailwind-compatibility-contract-0.23.json",
   "spec/tailwind-terminal-mapping-0.22.json",
 ]);
 
@@ -65,10 +66,30 @@ function writeJson(path, value) {
 void test("accepts the immutable offline Tailwind compatibility contract", () => {
   const contract = assertTailwindCompatibilityContract();
   assert.equal(contract.contractId, "sytui.tailwind.compatibility");
-  assert.equal(contract.revision, "0.23");
+  assert.equal(contract.revision, "0.24");
   assert.equal(contract.hashAlgorithm, "sha256");
   assert.equal(contract.compatibilityAxes.package, "exact-package-set");
   assert.equal(contract.migration.unknown, "fail-closed");
+  assert.ok(contract.packageAgreement.packageNames.includes("@sytui/react"));
+});
+
+void test("preserves the pre-React package agreement as immutable compatibility 0.23", () => {
+  const fixture = writeTailwindCompatibilityFixture();
+  try {
+    const path = join(fixture, "spec/tailwind-compatibility-contract-0.23.json");
+    const previous = json(path);
+    const current = assertTailwindCompatibilityContract(fixture);
+    assert.equal(previous.revision, "0.23");
+    assert.equal(previous.packageAgreement.packageNames.includes("@sytui/react"), false);
+    assert.deepEqual(previous.artifacts, current.artifacts);
+    writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical contract sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
 });
 
 void test("resolves only compatibility 0.20 from exact frozen archive bytes", () => {
@@ -81,7 +102,7 @@ void test("resolves only compatibility 0.20 from exact frozen archive bytes", ()
   const originalOtherRevision = readFileSync(otherRevisionMappingPath);
 
   try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.23");
+    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.24");
     rmSync(archiveMappingPath);
     assert.throws(
       () => assertTailwindCompatibilityContract(fixture),
@@ -126,7 +147,7 @@ void test("authenticates compatibility 0.21 snapshots without changing its ledge
   const originalMapping = readFileSync(archiveMappingPath);
   const originalContract = readFileSync(archiveContractPath);
   try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.23");
+    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.24");
 
     rmSync(archiveMappingPath);
     assert.throws(
@@ -160,7 +181,7 @@ void test("resolves compatibility 0.22 from its exact archived bytes", () => {
   const originalContract = readFileSync(archiveContractPath);
 
   try {
-    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.23");
+    assert.equal(assertTailwindCompatibilityContract(fixture).revision, "0.24");
     assert.equal(json(archiveContractPath).revision, "0.22");
     assert.equal(json(archiveMappingPath).revision, "0.19");
 
@@ -222,7 +243,8 @@ void test("excludes only exact immutable Tailwind artifacts from oxfmt", () => {
         path.endsWith("-0.19.json") ||
         path.endsWith("-0.20.json") ||
         path.endsWith("-0.21.json") ||
-        path.endsWith("-0.22.json"),
+        path.endsWith("-0.22.json") ||
+        path.endsWith("-0.23.json"),
     ),
     OXFMT_TAILWIND_HISTORICAL_PATHS,
   );

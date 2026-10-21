@@ -89,6 +89,13 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     test: "vitest run --config vitest.config.ts",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
+  "@sytui/react": Object.freeze({
+    build: "tsc -p tsconfig.build.json",
+    lint: "oxlint --type-aware --deny-warnings src test",
+    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
+    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts",
+    "pack:check": "node ../sytui/scripts/pack-check.mjs",
+  }),
   "@sytui/spec": Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --deny-warnings src test scripts",
@@ -328,6 +335,18 @@ export function assertPackageLock(root, rootManifest, workspaceEntries, entries,
     const path = packageLockWorkspacePath(root, directory);
     const record = lockfile.packages[path];
     if (!isRecord(record)) throw new Error(`release package lockfile record is missing: ${path}`);
+    if (manifest.name === "@sytui/react") {
+      if (
+        manifest.dependencies?.["react-reconciler"] !== "0.34.0" ||
+        record.dependencies?.["react-reconciler"] !== "0.34.0" ||
+        manifest.peerDependencies?.react !== ">=19.3.0 <20" ||
+        record.peerDependencies?.react !== ">=19.3.0 <20"
+      ) {
+        throw new Error(
+          "release @sytui/react requires react >=19.3.0 <20 and exact react-reconciler 0.34.0",
+        );
+      }
+    }
     if (
       (manifest.name !== "sytui" && record.name !== manifest.name) ||
       manifest.version !== record.version ||
