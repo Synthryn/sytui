@@ -165,6 +165,7 @@ pub struct NativeInputFeedAck {
 pub struct NativeInputDeadline {
     pub pending: bool,
     pub generation: String,
+    pub origin: String,
     pub timeout_ms: u32,
 }
 

@@ -1,8 +1,9 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 
 import type { RouteEvidence } from "@sytui/spec";
 import { NodeHostReader } from "../src/host-node-read.ts";
 import { admittedInput } from "../src/stdio-utils.ts";
+import { defaultTeardownScheduler } from "../src/terminal-assembly.ts";
 import {
   refreshNativeInputDeadline,
   type NativeInputDeadlineState,
@@ -157,7 +158,7 @@ function deadlineReader(
     routeGeneration: "1",
     writer: new SerializedWriter(sink()),
   });
-  let deadlineState = { pending: false, generation: "0", timeoutMs: 10 };
+  let deadlineState = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
   let advanceCount = 0;
   const host = new NodeHostReader({
     handle: {
@@ -175,7 +176,7 @@ function deadlineReader(
   });
   host.attachNativeInputIngress({
     feedInput: () => {
-      deadlineState = { pending: true, generation: "1", timeoutMs: 10 };
+      deadlineState = { pending: true, generation: "1", origin: "1", timeoutMs: 10 };
     },
     pendingDeadline: () => deadlineState,
     advanceInput: () => {
@@ -187,27 +188,76 @@ function deadlineReader(
 }
 
 describe("native PTY input deadline", () => {
-  it("schedules Rust's standalone Escape window without shortening an incomplete sequence", () => {
+  it("keeps a fresh Escape window after completing a pending record", () => {
+    const parser = new InputParser({ routeGeneration: "1" });
     const state: NativeInputDeadlineState = { generation: null, atMs: null };
-    let deadline = { pending: true, generation: "1", timeoutMs: 50 };
+    let generation = 0;
+    let timeoutMs = 5_000;
     const ingress = {
       feedInput: () => undefined,
       resize: () => undefined,
-      pendingDeadline: () => deadline,
+      pendingDeadline: () => ({
+        pending: parser.pendingDeadlineAtMs !== null,
+        generation: String(generation),
+        origin: String(Number(parser.pendingDeadlineAtMs) - timeoutMs),
+        timeoutMs,
+      }),
     };
+    expect(parser.feed("\u001b[", { atMs: 100 })).toEqual([]);
     refreshNativeInputDeadline(state, ingress, 100);
-    expect(state.atMs).toBe(150);
-    deadline = { pending: true, generation: "2", timeoutMs: 5_000 };
-    refreshNativeInputDeadline(state, ingress, 125);
     expect(state.atMs).toBe(5_100);
-    refreshNativeInputDeadline(state, ingress, 200);
-    expect(state.atMs).toBe(5_100);
-    deadline = { pending: false, generation: "3", timeoutMs: 5_000 };
-    refreshNativeInputDeadline(state, ingress, 250);
+    expect(parser.feed("A\u001b", { atMs: 1_000 })).toEqual([
+      { type: "key", key: "up", modifiers: [], routeGeneration: "1" },
+    ]);
+    generation += 1;
+    timeoutMs = 50;
+    refreshNativeInputDeadline(state, ingress, 1_000);
+    expect(state.atMs).toBe(1_050);
+    refreshNativeInputDeadline(state, ingress, 1_025);
+    expect(state.atMs).toBe(1_050);
+    expect(parser.feed("x", { atMs: 1_025 })).toEqual([
+      { type: "key", key: "x", modifiers: ["alt"], routeGeneration: "1" },
+    ]);
+    refreshNativeInputDeadline(state, ingress, 1_025);
     expect(state.atMs).toBeNull();
-    deadline = { pending: true, generation: "4", timeoutMs: 125 };
-    refreshNativeInputDeadline(state, ingress, 300);
-    expect(state.atMs).toBe(425);
+  });
+
+  it.each([
+    { timeoutMs: 0x7fffffff, waits: [0x7fffffff] },
+    { timeoutMs: 0x80000000, waits: [0x7fffffff, 1] },
+    { timeoutMs: 0xffffffff, waits: [0x7fffffff, 0x7fffffff, 1] },
+  ])("chains bounded Node waits for timeout $timeoutMs", async ({ timeoutMs, waits }) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const timerSpy = vi.spyOn(globalThis, "setTimeout");
+      const timer = defaultTeardownScheduler().schedule(timeoutMs);
+      let expired = false;
+      void timer.expired.then(() => (expired = true));
+      await vi.advanceTimersByTimeAsync(timeoutMs - 1);
+      expect(expired).toBe(false);
+      await vi.advanceTimersByTimeAsync(1);
+      expect(expired).toBe(true);
+      expect(timerSpy.mock.calls.map((call) => call[1])).toEqual(waits);
+      timerSpy.mockRestore();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("cancels a chained wait after its first bounded timer", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "performance"] });
+    try {
+      const timer = defaultTeardownScheduler().schedule(0xffffffff);
+      let expired = false;
+      void timer.expired.then(() => (expired = true));
+      await vi.advanceTimersByTimeAsync(0x7fffffff);
+      timer.cancel();
+      await vi.advanceTimersByTimeAsync(0xffffffff);
+      expect(expired).toBe(false);
+      expect(vi.getTimerCount()).toBe(0);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it("passes physical arrival witnesses across the host's defensive byte copy", async () => {
@@ -278,18 +328,18 @@ describe("native PTY input deadline", () => {
       state: () => "active",
       teardownTimeoutMs: 100,
     });
-    let deadlineState = { pending: false, generation: "0", timeoutMs: 10 };
+    let deadlineState = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
     const escapeResult: NodeTerminalNativeInputResult = {
       events: [{ type: "key", key: "escape", modifiers: [], routeGeneration: "1" }],
       receipts: [],
     };
     host.attachNativeInputIngress({
       feedInput: () => {
-        deadlineState = { pending: true, generation: "1", timeoutMs: 10 };
+        deadlineState = { pending: true, generation: "1", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => deadlineState,
       advanceInput: () => {
-        deadlineState = { pending: false, generation: "2", timeoutMs: 10 };
+        deadlineState = { pending: false, generation: "2", origin: "1", timeoutMs: 10 };
         return Promise.resolve(escapeResult);
       },
       resize: () => undefined,
@@ -414,11 +464,11 @@ describe("native PTY input deadline", () => {
       { outcome: "input", input: new Uint8Array() },
       { outcome: "input", input: Uint8Array.of(0x0e) },
     ];
-    const current = { value: { pending: false, generation: "0", timeoutMs: 10 } };
+    const current = { value: { pending: false, generation: "0", origin: "1", timeoutMs: 10 } };
     const states = [
-      { pending: true, generation: "1", timeoutMs: 10 },
-      { pending: true, generation: "1", timeoutMs: 10 },
-      { pending: false, generation: "2", timeoutMs: 10 },
+      { pending: true, generation: "1", origin: "1", timeoutMs: 10 },
+      { pending: true, generation: "1", origin: "1", timeoutMs: 10 },
+      { pending: false, generation: "2", origin: "1", timeoutMs: 10 },
     ];
     const feeds: number[][] = [];
     const advances: string[] = [];
@@ -468,10 +518,10 @@ describe("native PTY input deadline", () => {
       routeGeneration: "1",
       writer: new SerializedWriter(sink()),
     });
-    const current = { value: { pending: false, generation: "0", timeoutMs: 10 } };
+    const current = { value: { pending: false, generation: "0", origin: "1", timeoutMs: 10 } };
     const states = [
-      { pending: true, generation: "1", timeoutMs: 10 },
-      { pending: false, generation: "2", timeoutMs: 10 },
+      { pending: true, generation: "1", origin: "1", timeoutMs: 10 },
+      { pending: false, generation: "2", origin: "1", timeoutMs: 10 },
     ];
     const actions: string[] = [];
     const physicalReads: Array<
@@ -501,7 +551,7 @@ describe("native PTY input deadline", () => {
       pendingDeadline: () => current.value,
       advanceInput: (generation) => {
         actions.push(`advance:${generation}`);
-        current.value = { pending: false, generation: "2", timeoutMs: 10 };
+        current.value = { pending: false, generation: "2", origin: "1", timeoutMs: 10 };
         return Promise.resolve({
           events: [{ type: "key", key: "escape", modifiers: [], routeGeneration: "1" }],
           receipts: [],
@@ -531,7 +581,7 @@ describe("native PTY input deadline", () => {
     const advanceStarted = deferred<void>();
     const advanceRelease = deferred<NodeTerminalNativeInputResult>();
     let now = 1;
-    let deadlineState = { pending: false, generation: "0", timeoutMs: 10 };
+    let deadlineState = { pending: false, generation: "0", origin: "1", timeoutMs: 10 };
     let feedCalls = 0;
     const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
       { outcome: "input", input: Uint8Array.of(0x1b) },
@@ -562,7 +612,7 @@ describe("native PTY input deadline", () => {
     host.attachNativeInputIngress({
       feedInput: () => {
         feedCalls += 1;
-        deadlineState = { pending: true, generation: "old", timeoutMs: 10 };
+        deadlineState = { pending: true, generation: "old", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => deadlineState,
       advanceInput: () => {
@@ -599,8 +649,8 @@ describe("native PTY input deadline", () => {
     const advanceRelease = deferred<NodeTerminalNativeInputResult>();
     const scheduled: number[] = [];
     let now = 1;
-    let oldDeadlineState = { pending: false, generation: "old-0", timeoutMs: 10 };
-    let newDeadlineState = { pending: false, generation: "new-0", timeoutMs: 10 };
+    let oldDeadlineState = { pending: false, generation: "old-0", origin: "1", timeoutMs: 10 };
+    let newDeadlineState = { pending: false, generation: "new-0", origin: "1", timeoutMs: 10 };
     let oldFeedCalls = 0;
     let newFeedCalls = 0;
     const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
@@ -641,11 +691,11 @@ describe("native PTY input deadline", () => {
     const oldIngress = {
       feedInput: () => {
         oldFeedCalls += 1;
-        oldDeadlineState = { pending: true, generation: "old-1", timeoutMs: 10 };
+        oldDeadlineState = { pending: true, generation: "old-1", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => oldDeadlineState,
       advanceInput: () => {
-        oldDeadlineState = { pending: false, generation: "old-2", timeoutMs: 10 };
+        oldDeadlineState = { pending: false, generation: "old-2", origin: "1", timeoutMs: 10 };
         advanceStarted.resolve(undefined);
         return advanceRelease.promise;
       },
@@ -654,7 +704,7 @@ describe("native PTY input deadline", () => {
     const newIngress = {
       feedInput: () => {
         newFeedCalls += 1;
-        newDeadlineState = { pending: true, generation: "new-1", timeoutMs: 10 };
+        newDeadlineState = { pending: true, generation: "new-1", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => newDeadlineState,
       advanceInput: () => undefined,
@@ -693,7 +743,7 @@ describe("native PTY input deadline", () => {
     const pendingRead = deferred<NodeTerminalHandleReadResult>();
     const calls: string[] = [];
     let now = 10;
-    let oldDeadline = { pending: false, generation: "old-0", timeoutMs: 10 };
+    let oldDeadline = { pending: false, generation: "old-0", origin: "1", timeoutMs: 10 };
     let oldFeedCalls = 0;
     let newFeedCalls = 0;
     const expirations = [expiration.promise, NEVER];
@@ -725,7 +775,7 @@ describe("native PTY input deadline", () => {
     const release = host.attachNativeInputIngress({
       feedInput: () => {
         oldFeedCalls += 1;
-        oldDeadline = { pending: true, generation: "old-1", timeoutMs: 10 };
+        oldDeadline = { pending: true, generation: "old-1", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => oldDeadline,
       advanceInput: () => undefined,
@@ -741,11 +791,11 @@ describe("native PTY input deadline", () => {
     await expect(first).resolves.toMatchObject({ outcome: "events", events: [] });
 
     release();
-    let newDeadline = { pending: false, generation: "new-0", timeoutMs: 10 };
+    let newDeadline = { pending: false, generation: "new-0", origin: "1", timeoutMs: 10 };
     const nextRelease = host.attachNativeInputIngress({
       feedInput: () => {
         newFeedCalls += 1;
-        newDeadline = { pending: true, generation: "new-1", timeoutMs: 10 };
+        newDeadline = { pending: true, generation: "new-1", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => newDeadline,
       eof: () => undefined,
@@ -775,7 +825,7 @@ describe("native PTY input deadline", () => {
     const expiration = deferred<void>();
     const pendingRead = deferred<NodeTerminalHandleReadResult>();
     const calls: string[] = [];
-    let oldDeadline = { pending: false, generation: "old-0", timeoutMs: 10 };
+    let oldDeadline = { pending: false, generation: "old-0", origin: "1", timeoutMs: 10 };
     let oldFeedCalls = 0;
     let newFeedCalls = 0;
     const reads: Array<NodeTerminalHandleReadResult | Promise<NodeTerminalHandleReadResult>> = [
@@ -804,7 +854,7 @@ describe("native PTY input deadline", () => {
     const release = host.attachNativeInputIngress({
       feedInput: () => {
         oldFeedCalls += 1;
-        oldDeadline = { pending: true, generation: "old-1", timeoutMs: 10 };
+        oldDeadline = { pending: true, generation: "old-1", origin: "1", timeoutMs: 10 };
       },
       pendingDeadline: () => oldDeadline,
       advanceInput: () => undefined,
@@ -821,7 +871,7 @@ describe("native PTY input deadline", () => {
       feedInput: () => {
         newFeedCalls += 1;
       },
-      pendingDeadline: () => ({ pending: false, generation: "new-0", timeoutMs: 10 }),
+      pendingDeadline: () => ({ pending: false, generation: "new-0", origin: "1", timeoutMs: 10 }),
       eof: () => undefined,
       resize: () => undefined,
     });

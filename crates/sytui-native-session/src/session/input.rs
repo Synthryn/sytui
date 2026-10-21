@@ -167,6 +167,9 @@ impl NativeSession {
         Ok(InputDeadlineMetadata {
             pending: state.input_parser.pending_deadline_at_ms().is_some(),
             generation: state.input_deadline_generation,
+            origin: state.input_parser.pending_deadline_at_ms().map_or(0, |deadline| {
+                deadline.saturating_sub(state.input_parser.pending_timeout_ms())
+            }),
             timeout_ms: u32::try_from(state.input_parser.pending_timeout_ms())
                 .map_err(|_| BindingError::internal("native input timeout exceeds uint32"))?,
         })
@@ -969,6 +972,7 @@ mod timeout_tests {
         let escape = session.pending_input_deadline_handle().expect("escape deadline");
         assert!(escape.pending);
         assert_eq!(escape.timeout_ms, 125);
+        assert_eq!(escape.origin, 100);
         {
             let mut state = session.state.lock().expect("state");
             assert!(state.input_parser.feed(b"[", 200).events.is_empty());
@@ -976,6 +980,26 @@ mod timeout_tests {
         let sequence = session.pending_input_deadline_handle().expect("sequence deadline");
         assert!(sequence.pending);
         assert_eq!(sequence.timeout_ms, 5_000);
+        assert_eq!(sequence.origin, 200);
+        {
+            let mut state = session.state.lock().expect("state");
+            let events = state.input_parser.feed(b"A\x1b", 1_000).events;
+            assert_eq!(events.len(), 1);
+        }
+        let fresh = session.pending_input_deadline_handle().expect("fresh escape deadline");
+        assert!(fresh.pending);
+        assert_eq!(fresh.origin, 1_000);
+        assert_eq!(fresh.timeout_ms, 125);
+        {
+            let mut state = session.state.lock().expect("state");
+            let events = state.input_parser.feed(b"x", 1_050).events;
+            assert_eq!(events.len(), 1);
+            assert!(matches!(
+                &events[0].event,
+                InputEvent::Key(key) if key.key == sytui_terminal::Key::Character('x')
+                    && key.modifiers.bits() == sytui_protocol::Modifiers::ALT
+            ));
+        }
         session.dispose_handle().expect("dispose");
     }
 }

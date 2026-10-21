@@ -121,8 +121,20 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4",
+      "0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07",
     );
+    expect(verified.revision).toBe("0.8");
+    expect(verified.inputDeadlineContract).toEqual({
+      standaloneEscapeTimeoutMs: { default: 50, minimum: 1, maximum: 4294967295 },
+      pendingInputDeadline: {
+        pending: "boolean",
+        generation: "decimal uint64 operation fence",
+        origin: "decimal uint64 Rust parser timestamp of pending record start; zero when idle",
+        timeoutMs: "positive uint32 Rust-selected timeout measured from origin",
+      },
+      hostScheduling:
+        "Anchor each new origin to its feed arrival time; retain the anchor only while origin is unchanged. Chain waits bounded by 2147483647ms.",
+    });
     expect(Object.isFrozen(verified)).toBe(true);
     expect(Object.isFrozen(verified.protocolRevision)).toBe(true);
     expect(Object.isFrozen(verified.mutationTags)).toBe(true);
@@ -205,7 +217,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4");
+    expect(manifestDigest).toBe("0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     expect(manifest.vectors).toEqual([
       { id: "mutation-commit", hex: "5359544d000005000100070100000000000000" },

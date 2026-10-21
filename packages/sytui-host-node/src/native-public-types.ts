@@ -259,6 +259,8 @@ export interface NativeInputFeedAcknowledgement {
 export interface NativeInputDeadlineMetadata {
   readonly pending: boolean;
   readonly generation: string;
+  /** Rust parser timestamp identifying the current pending record's origin. */
+  readonly origin: string;
   /** Rust-selected ambiguity window or incomplete-sequence timeout. */
   readonly timeoutMs: number;
 }

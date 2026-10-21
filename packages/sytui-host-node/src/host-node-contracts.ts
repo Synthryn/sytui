@@ -106,6 +106,7 @@ export interface NodeTerminalNativeInputIngress {
 export interface NativeInputDeadline {
   readonly generation: string;
   readonly pending: boolean;
+  readonly origin: string;
   readonly timeoutMs: number;
 }
 

@@ -26,7 +26,7 @@ import {
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = NATIVE_WIRE_CONTRACT_ID;
 export const SYTUI_NATIVE_SLICE_REVISION = NATIVE_WIRE_REVISION;
 export const SYTUI_NATIVE_SLICE_SPEC_REVISION = NATIVE_WIRE_SPEC_REVISION;
-export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7";
+export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7" | "0.8";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
@@ -98,6 +98,7 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
   readonly mutationTags: NativeSliceMutationTags;
   readonly eventTags: NativeSliceEventTags;
   readonly limits: NativeSliceLimits;
+  readonly inputDeadlineContract: JsonValue;
   readonly vectors: readonly NativeSliceVector[];
   readonly fuzzSeeds: readonly [
     "mutation-commit",
@@ -172,10 +173,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.7",
+      specRevision: "0.12",
+      protocolRevision: Object.freeze({ major: 0, minor: 5 }),
+      manifestDigest: "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4",
+      manifestDigest: "0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07",
     }),
   ]),
 });
@@ -193,6 +201,7 @@ const MANIFEST_KEYS = Object.freeze([
   "limits",
   "vectors",
   "fuzzSeeds",
+  "inputDeadlineContract",
   "manifestDigest",
 ]);
 const PROTOCOL_REVISION_KEYS = Object.freeze(["major", "minor"]);
@@ -295,6 +304,7 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     mutationTags,
     eventTags,
     limits,
+    inputDeadlineContract: candidate.inputDeadlineContract,
     vectors,
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,

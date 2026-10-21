@@ -14,6 +14,8 @@ export async function assertConfirmDialogPty(nodePty, child, runtime = process.e
   let output = "";
   let phase = "ready";
   let exited = false;
+  let escapeAt = 0;
+  let cancellationTimeout;
   try {
     await new Promise((resolve, reject) => {
       const timeout = setTimeout(
@@ -32,8 +34,15 @@ export async function assertConfirmDialogPty(nodePty, child, runtime = process.e
           } else if (phase === "open" && output.includes("sytui-confirm:open\u0007")) {
             assert.match(visible, /Apply change\?/u);
             phase = "cancel";
+            escapeAt = performance.now();
+            cancellationTimeout = setTimeout(() => {
+              clearTimeout(timeout);
+              reject(new Error("Escape did not cancel the dialog within 1000ms"));
+            }, 1000);
             terminal.write("\u001b");
           } else if (phase === "cancel" && output.includes("sytui-confirm:cancelled\u0007")) {
+            clearTimeout(cancellationTimeout);
+            assert.ok(performance.now() - escapeAt <= 1000, "Escape cancellation exceeded 1000ms");
             assert.match(visible, /cancelled/u);
             assert.doesNotMatch(visible, /Apply change\?/u);
             phase = "quit";
@@ -41,12 +50,14 @@ export async function assertConfirmDialogPty(nodePty, child, runtime = process.e
           }
         } catch (cause) {
           clearTimeout(timeout);
+          clearTimeout(cancellationTimeout);
           reject(cause);
         }
       });
       terminal.onExit(({ exitCode, signal }) => {
         exited = true;
         clearTimeout(timeout);
+        clearTimeout(cancellationTimeout);
         try {
           assert.equal(exitCode, 0, output);
           assert.equal(signal, 0, output);
@@ -67,6 +78,7 @@ export async function assertConfirmDialogPty(nodePty, child, runtime = process.e
       });
     });
   } finally {
+    clearTimeout(cancellationTimeout);
     if (!exited) terminal.kill();
   }
 }

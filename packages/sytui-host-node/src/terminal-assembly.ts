@@ -706,14 +706,24 @@ function terminalViewport(
   );
 }
 
-function defaultTeardownScheduler(): NodeHostTeardownScheduler {
+export function defaultTeardownScheduler(): NodeHostTeardownScheduler {
   return {
     schedule(timeoutMs) {
       let resolveExpired: (() => void) | null = null;
       const expired = new Promise<void>((resolve) => {
         resolveExpired = resolve;
       });
-      const timer = setTimeout(() => resolveExpired?.(), timeoutMs);
+      const deadline = performance.now() + timeoutMs;
+      let timer: NodeJS.Timeout | undefined;
+      const wait = (): void => {
+        const remaining = deadline - performance.now();
+        if (remaining <= 0) {
+          resolveExpired?.();
+        } else {
+          timer = setTimeout(wait, Math.min(0x7fffffff, Math.ceil(remaining)));
+        }
+      };
+      wait();
       return Object.freeze({
         expired,
         cancel: () => clearTimeout(timer),

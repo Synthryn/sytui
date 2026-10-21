@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.7",
+  "revision": "0.8",
   "hashAlgorithm": "sha256",
   "specRevision": "0.12",
   "protocolRevision": {
@@ -47,6 +47,20 @@
     "maxDiagnosticBytes": 16384,
     "maxPendingCommits": 256
   },
+  "inputDeadlineContract": {
+    "standaloneEscapeTimeoutMs": {
+      "default": 50,
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "pendingInputDeadline": {
+      "pending": "boolean",
+      "generation": "decimal uint64 operation fence",
+      "origin": "decimal uint64 Rust parser timestamp of pending record start; zero when idle",
+      "timeoutMs": "positive uint32 Rust-selected timeout measured from origin"
+    },
+    "hostScheduling": "Anchor each new origin to its feed arrival time; retain the anchor only while origin is unchanged. Chain waits bounded by 2147483647ms."
+  },
   "vectors": [
     {
       "id": "mutation-commit",
@@ -81,5 +95,5 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "efbe5da6738de092851c1850fe6f16eaa7405964e034bab619621e3a0df75de4"
+  "manifestDigest": "0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07"
 }

@@ -51,7 +51,11 @@ Rust callers use `InputParserLimits.standalone_escape_timeout_ms`; native-free
 `InputParser` callers use `limits.standaloneEscapeTimeoutMs`. The independent
 `sequenceTimeoutMs` / `sequence_timeout_ms` still defaults to 5000ms for
 incomplete multi-byte records, including bracketed paste. Native deadline
-metadata carries Rust's selected `timeoutMs`; the host only schedules it.
+metadata carries Rust's record `origin` and selected `timeoutMs`; the host
+anchors a new origin to its feed arrival, preserving it only for that record.
+The native slice 0.8 contract requires both fields; rebuild older native
+artifacts instead of mixing receipt revisions. Host timers chain bounded waits
+to support the full positive uint32 option range without Node timer overflow.
 
 OSC 8 is an opt-in presentation feature, not a general URI transport. The
 encoder emits hyperlinks only for control-free `http:`, `https:`, and `mailto:`

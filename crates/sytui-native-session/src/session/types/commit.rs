@@ -5,6 +5,7 @@ use super::*;
 pub struct InputDeadlineMetadata {
     pub pending: bool,
     pub generation: u64,
+    pub origin: u64,
     pub timeout_ms: u32,
 }
 

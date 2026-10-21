@@ -106,8 +106,9 @@ class InheritedCapabilitySpoof {
 const pendingInputDeadlineCapability = (): {
   readonly pending: false;
   readonly generation: string;
+  readonly origin: string;
   readonly timeoutMs: number;
-} => ({ pending: false, generation: "1", timeoutMs: 50 });
+} => ({ pending: false, generation: "1", origin: "1", timeoutMs: 50 });
 const advanceInputCapability = (): number => 0;
 const eofCapability = (): number => 0;
 const signalCapability = (): number => 0;
@@ -913,9 +914,17 @@ describe("host native loader", () => {
         "native deadline",
       );
       expect(session.feedInput(Uint8Array.of(0x1b))).toBe(0);
-      expect(deadline.call(session)).toMatchObject({ pending: true, timeoutMs });
+      expect(deadline.call(session)).toMatchObject({ pending: true, origin: "1", timeoutMs });
       expect(session.feedInput(Uint8Array.of(0x5b))).toBe(0);
-      expect(deadline.call(session)).toMatchObject({ pending: true, timeoutMs: 5_000 });
+      expect(deadline.call(session)).toMatchObject({
+        pending: true,
+        origin: "2",
+        timeoutMs: 5_000,
+      });
+      expect(session.feedInput(Uint8Array.of(0x41, 0x1b))).toBe(1);
+      expect(deadline.call(session)).toMatchObject({ pending: true, origin: "3", timeoutMs });
+      expect(session.feedInput(Uint8Array.of(0x78))).toBe(1);
+      expect(deadline.call(session)).toMatchObject({ pending: false, origin: "0" });
     } finally {
       session.dispose();
     }

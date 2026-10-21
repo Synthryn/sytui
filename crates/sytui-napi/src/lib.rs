@@ -184,6 +184,7 @@ fn native_input_deadline(metadata: core::InputDeadlineMetadata) -> NativeInputDe
     NativeInputDeadline {
         pending: metadata.pending,
         generation: metadata.generation.to_string(),
+        origin: metadata.origin.to_string(),
         timeout_ms: metadata.timeout_ms,
     }
 }
