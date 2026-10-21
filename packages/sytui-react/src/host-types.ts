@@ -34,7 +34,13 @@ interface ReactHostElement {
   readonly key: string;
   readonly props: Map<string, UIPropValue>;
   onAction: UIActionHandler | undefined;
-  slot: { readonly name: string; readonly itemIndex: number | undefined } | undefined;
+  slot:
+    | {
+        readonly name: string;
+        readonly itemIndex: number | undefined;
+        readonly path: readonly (string | number)[] | undefined;
+      }
+    | undefined;
   actionOwners: Map<string, object>;
   readonly children: ReactHostNode[];
   catalogue: CatalogueHostState | undefined;

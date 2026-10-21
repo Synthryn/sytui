@@ -113,6 +113,24 @@ export const catalogueBindings = {
   ScrollBarCorner: Native.ScrollBarCorner,
   SplitPane: nativeBinding<Native.SplitPaneProps>(Native.SplitPane),
   ResizableRegion: nativeBinding<Native.ResizableRegionProps>(Native.ResizableRegion),
+  Accordion: nativeBinding<Native.AccordionProps>(Native.Accordion),
+  Combobox: nativeBinding<Native.ComboboxProps>(Native.Combobox),
+  CommandPalette: nativeBinding<Native.CommandPaletteProps>(Native.CommandPalette),
+  ContextMenu: nativeBinding<Native.ContextMenuProps>(Native.ContextMenu),
+  DataGridColumnHeader: nativeBinding<Native.DataGridColumnHeaderProps>(
+    Native.DataGridColumnHeader,
+  ),
+  Keymap: nativeBinding<Native.KeymapProps>(Native.Keymap),
+  List: nativeBinding<Native.ListProps>(Native.List),
+  Menu: nativeBinding<Native.MenuProps>(Native.Menu),
+  Pagination: nativeBinding<Native.PaginationProps>(Native.Pagination),
+  RadioGroup: nativeBinding<Native.RadioGroupProps>(Native.RadioGroup),
+  SegmentedControl: nativeBinding<Native.SegmentedControlProps>(Native.SegmentedControl),
+  Select: nativeBinding<Native.SelectProps>(Native.Select),
+  Table: nativeBinding<Native.TableProps>(Native.Table),
+  Tabs: nativeBinding<Native.TabsProps>(Native.Tabs),
+  Tree: nativeBinding<Native.TreeProps>(Native.Tree),
+  WhichKey: nativeBinding<Native.WhichKeyProps>(Native.WhichKey),
 } satisfies Readonly<Record<string, (props: UICommonProps) => UIElement>>;
 
 export type CatalogueBindingName = keyof typeof catalogueBindings;

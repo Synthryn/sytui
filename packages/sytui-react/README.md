@@ -104,10 +104,10 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Eighty-two components are React
+The current catalogue contains 100 declarations. Ninety-eight components are React
 bindings: thirty-three layout, display and controlled bindings, nineteen media,
-paint and agent surfaces, sixteen live viewport display components, and fourteen
-overlay and scroll components.
+paint and agent surfaces, sixteen live viewport display components, fourteen
+overlay and scroll components, and sixteen collection and navigation components.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -123,7 +123,8 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 18-name slicing inventory.
+`catalogue-pending.json` is the exact remaining two-name slicing inventory:
+`DataGrid` and `VirtualizedList`.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -180,6 +181,31 @@ renders and use keys for retained content. Native split/resizable actions still
 leave size state with the caller. The other layout declarations (`Box`,
 `Column`, `Row`, `Spacer`, `Stack`, `Panel`, `Sidebar`, `Focusable`) were already
 bound in the initial slice.
+
+### Collections and navigation bindings
+
+`List`, `Select`, `Combobox`, `Menu`, `ContextMenu`, `CommandPalette`, `Tabs`,
+`Table`, `DataGridColumnHeader`, `Tree`, `Accordion`, `Keymap`, `WhichKey`,
+`SegmentedControl`, `RadioGroup`, and `Pagination` invoke their native factories.
+Native item declarations remain authoritative. Where supported, menu/select
+`content`, tab `panel`, tree `icon`, accordion `content`, and table rich-cell
+`content` accept React nodes. Nested groups and submenus retain keyed React
+content when reordered. Use stable item IDs and an explicit surface `id` for
+native focus addressing.
+
+Item collections expose `onSelect(id, context)`, with a native `UIKey` and
+`UIActionContext`, for item activation through either keyboard or pointer.
+`onAction` remains available for other semantic commands. Controllers, query
+controllers and command registries retain identity through the explicit native
+reference transport; they are not serialized into scene props.
+
+`DataGrid` and `VirtualizedList` remain pending. Their native render callbacks
+discover materialized row/cell contexts during committed factory evaluation.
+React render slots need a committed discovery/publication seam, not speculative
+factory calls or eagerly rendering every logical row. In particular, native
+DataGrid text-versus-rich-cell projection must see the committed callback result,
+and virtualized lists must retain the native model's streaming anchors. The
+current bindings do not substitute a narrowed eager-only implementation.
 
 The remaining implementation families and source files are:
 

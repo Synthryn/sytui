@@ -401,7 +401,23 @@ function replaceSlotProps(element: ReactHostElement, props: ReactHostProps): voi
       props.itemIndex < 0)
   )
     throw new ReactHostError("invalid catalogue item slot");
-  element.slot = { name: props.slotName, itemIndex: props.itemIndex };
+  const path = props.slotPath;
+  if (
+    path !== undefined &&
+    (!Array.isArray(path) ||
+      path.length === 0 ||
+      path.some(
+        (part) =>
+          (typeof part !== "string" &&
+            (typeof part !== "number" || !Number.isSafeInteger(part) || part < 0)) ||
+          part === "__proto__" ||
+          part === "constructor" ||
+          part === "prototype",
+      ))
+  ) {
+    throw new ReactHostError("invalid catalogue slot path");
+  }
+  element.slot = { name: props.slotName, itemIndex: props.itemIndex, path };
 }
 
 function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps): void {
@@ -529,6 +545,30 @@ function rootToElement(root: ReactHostRoot, resolveAction: ReactActionResolver):
   return createElement("fragment", {}, children);
 }
 
+function replaceCatalogueSlot(
+  props: Readonly<Record<string, unknown>>,
+  path: readonly (string | number)[],
+  value: UIElement | readonly UIElement[],
+): Readonly<Record<string, unknown>> {
+  const replace = (source: unknown, depth: number): unknown => {
+    const part = path[depth];
+    if (part === undefined) return value;
+    if (Array.isArray(source) && typeof part === "number") {
+      return source.map((entry: unknown, index) =>
+        index === part ? replace(entry, depth + 1) : entry,
+      );
+    }
+    if (typeof source !== "object" || source === null || typeof part !== "string") {
+      throw new ReactHostError("catalogue slot path does not address a descriptor");
+    }
+    return {
+      ...source,
+      [part]: replace(Reflect.get(source, part), depth + 1),
+    };
+  };
+  return replace(props, 0) as Readonly<Record<string, unknown>>;
+}
+
 function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolver): UIElement {
   if (node.kind === "text") return createElement("text", { text: node.text });
   if (node.hidden) return createElement("fragment", {});
@@ -551,14 +591,23 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
     const slots: Record<string, readonly UIElement[]> = {};
     const itemSlots = new Map<number, Record<string, readonly UIElement[]>>();
     const children: UIElement[] = [];
+    let nestedProps: Readonly<Record<string, unknown>> = catalogue.props;
+    const nestedContent: UIElement[] = [];
     for (const child of node.children) {
       if (child.hidden) continue;
       if (child.kind === "element" && child.slot !== undefined) {
         const content = child.children
           .filter((entry) => !entry.hidden)
           .map((entry) => hostNodeToElement(entry, resolveAction));
-        const { name, itemIndex } = child.slot;
-        if (itemIndex === undefined) slots[name] = content;
+        const { name, itemIndex, path } = child.slot;
+        if (path !== undefined) {
+          nestedProps = replaceCatalogueSlot(
+            nestedProps,
+            path,
+            content.length === 1 ? (content[0] ?? []) : content,
+          );
+          nestedContent.push(...content);
+        } else if (itemIndex === undefined) slots[name] = content;
         else {
           const fields = itemSlots.get(itemIndex) ?? {};
           fields[name] = content;
@@ -579,7 +628,7 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
     const factory: (props: { readonly children?: readonly UIElement[] }) => UIElement =
       catalogueBindings[catalogue.name];
     const factoryProps = {
-      ...catalogue.props,
+      ...nestedProps,
       ...slots,
       ...itemProps,
       ...(catalogue.controller === undefined
@@ -591,12 +640,13 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
       ...catalogue.references,
       ...(children.length === 0 ? {} : { children }),
     };
-    const native = factory(factoryProps);
     const boundaries = new Set([
       ...children,
+      ...nestedContent,
       ...Object.values(slots).flat(),
       ...[...itemSlots.values()].flatMap((fields) => Object.values(fields).flat()),
     ]);
+    const native = factory(factoryProps);
     return lowerCatalogueElement(native, node, resolveAction, boundaries, "", node.key);
   }
   const children = node.children
