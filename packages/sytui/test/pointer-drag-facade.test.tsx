@@ -1,7 +1,7 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
-import { ScrollArea, SplitPane, Text, createScrollBarModel } from "@sytui/ui";
+import { ScrollArea, Slider, SplitPane, Text, createScrollBarModel } from "@sytui/ui";
 import {
   createApp,
   type SytuiAdvancedAppOptions,
@@ -132,6 +132,70 @@ function mouseEvent(
 }
 
 describe("public pointer drag facade", () => {
+  it.each([
+    ["slider.drag", () => <Slider id="slider" columns={20} width={4} />],
+    [
+      "pane.resize",
+      () => (
+        <SplitPane
+          id={100n}
+          columns={20}
+          rows={4}
+          compact={false}
+          resizeCommandId="pane.resize"
+          primary={<Text text="left" />}
+          secondary={<Text text="right" />}
+        />
+      ),
+    ],
+  ] as const)(
+    "preserves %s capture outside its track across publication",
+    async (command, render) => {
+      const calls: UIActionContext[] = [];
+      const app = createApp({
+        ...appOptions(new TestInput(), new TestOutput()),
+        actions: {
+          [command]: async (context) => {
+            await Promise.resolve();
+            calls.push(context);
+          },
+        },
+        source: {
+          getSnapshot: () => null,
+          render,
+          subscribe: () => () => undefined,
+          dispose: () => undefined,
+        },
+      });
+      try {
+        await app.start();
+        const before = required(app.interaction.artifacts);
+        const track = commandRegion(before, command);
+        const column = track.rect.column;
+        const row = track.rect.row;
+        await expect(
+          app.interaction.dispatchAsync(mouseEvent("press", column, row)),
+        ).resolves.toMatchObject({ ok: true });
+        await expect(
+          app.interaction.dispatchAsync(mouseEvent("move", column, row + 6)),
+        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
+        await app.invalidate();
+        await app.whenIdle();
+        expect(required(app.interaction.artifacts).hitRegions).toEqual(before.hitRegions);
+        await expect(
+          app.interaction.dispatchAsync(mouseEvent("release", column, row + 6)),
+        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: command } } });
+        expect(calls).toMatchObject([
+          { pointer: { phase: "press" } },
+          { pointer: { phase: "move" } },
+          { pointer: { phase: "release" } },
+        ]);
+      } finally {
+        await app.close();
+      }
+    },
+  );
+
   it("forwards unclaimed pointer samples", async () => {
     const seen: Array<{
       readonly action: string;
