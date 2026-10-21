@@ -1,5 +1,9 @@
 import { assertReactCompatibility } from "./compatibility.ts";
 import { CATALOGUE_HOST, catalogueBindings, type CatalogueBindingName } from "./catalogue.ts";
+import {
+  copyElementMetadata,
+  hasViewportElementFactory,
+} from "@sytui/jsx/_internal/semantic-projection";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
@@ -7,6 +11,8 @@ import {
   retainElementActionResolver,
   semanticStyleState,
   createElement,
+  createViewportElement,
+  resolveViewportElement,
   type UIActionHandler,
   type UIElement,
   type UIElementKind,
@@ -52,6 +58,7 @@ interface ReactHostRoot {
 interface CatalogueHostState {
   readonly name: CatalogueBindingName;
   readonly props: Readonly<Record<string, UIPropValue>>;
+  readonly controller: object | undefined;
   readonly onAction: UIActionHandler | undefined;
 }
 
@@ -64,6 +71,7 @@ interface ReactHostElement {
   actionOwners: Map<string, object>;
   readonly children: ReactHostNode[];
   catalogue: CatalogueHostState | undefined;
+  readonly nativeNodes: Map<string, ReactHostElement>;
   parent: ReactHostParent | null;
   hidden: boolean;
 }
@@ -469,6 +477,7 @@ function createHostElement(
     onAction: undefined,
     actionOwners: new Map(),
     catalogue: undefined,
+    nativeNodes: new Map(),
     children: [],
     parent: null,
     hidden: false,
@@ -490,12 +499,16 @@ function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps)
     throw new ReactHostError("catalogue property count exceeds limit");
   const captured = Object.fromEntries(
     entries
-      .filter(([, value]) => value !== undefined)
+      .filter(([key, value]) => key !== "controller" && value !== undefined)
       .map(([key, value]) => [key, clonePropValue(value, 0)]),
   );
   const callback = props.onAction;
   if (callback !== undefined && typeof callback !== "function") {
     throw new ReactHostError("onAction must be a function");
+  }
+  const controller = props.controller;
+  if (controller !== undefined && (typeof controller !== "object" || controller === null)) {
+    throw new ReactHostError("catalogue controller must be an object");
   }
   if (!equalPropValue(element.catalogue?.props.partStyles, captured.partStyles)) {
     retireDescendantActions(element);
@@ -503,6 +516,7 @@ function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps)
   element.catalogue = {
     name,
     props: captured,
+    controller,
     onAction:
       callback === undefined
         ? undefined
@@ -515,6 +529,7 @@ function isCatalogueBindingName(name: string): name is CatalogueBindingName {
 }
 function retireDescendantActions(element: ReactHostElement): void {
   element.actionOwners.clear();
+  for (const native of element.nativeNodes.values()) native.actionOwners.clear();
   for (const child of element.children) {
     if (child.kind === "element") retireDescendantActions(child);
   }
@@ -735,20 +750,76 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
     .map((child) => hostNodeToElement(child, resolveAction));
   const catalogue = node.catalogue;
   if (catalogue !== undefined) {
-    const native = catalogueBindings[catalogue.name]({ ...catalogue.props, children });
-    if (native.kind !== "view") {
-      throw new ReactHostError("catalogue binding requires a native view root");
-    }
-    replaceProps(node, { ...native.props, onAction: catalogue.onAction });
-    const props = nativeProps(node, resolveAction);
-    return retainActions(
-      createElement("view", props, native.children, node.key),
-      node,
-      resolveAction,
-    );
+    const native = catalogueBindings[catalogue.name]({
+      ...catalogue.props,
+      ...(catalogue.controller === undefined ? {} : { controller: catalogue.controller }),
+      ...(children.length === 0 ? {} : { children }),
+    });
+    const boundaries = new Set(children);
+    return lowerCatalogueElement(native, node, resolveAction, boundaries, "", node.key);
   }
   const props = nativeProps(node, resolveAction);
   return retainActions(createElement(node.type, props, children, node.key), node, resolveAction);
+}
+
+/** Lower native output without losing controller, viewport, lifecycle or paint metadata. */
+function lowerCatalogueElement(
+  native: UIElement,
+  host: ReactHostElement,
+  resolveAction: ReactActionResolver,
+  boundaries: ReadonlySet<UIElement>,
+  path: string,
+  key = native.key,
+): UIElement {
+  if (boundaries.has(native)) return native;
+  let state = host.nativeNodes.get(path);
+  if (state === undefined) {
+    state = createHostElement("view", {}, host.key);
+    host.nativeNodes.set(path, state);
+  }
+  replaceProps(state, {
+    ...native.props,
+    onAction:
+      isPropArray(native.props.bindings) && native.props.bindings.length > 0
+        ? host.catalogue?.onAction
+        : undefined,
+  });
+  const children = native.children.map((child, index) =>
+    lowerCatalogueElement(
+      child,
+      host,
+      resolveAction,
+      boundaries,
+      `${path}/${child.key ?? index}`,
+    ),
+  );
+  const element = retainActions(
+    copyElementMetadata(
+      native,
+      createElement(native.kind, nativeProps(state, resolveAction), children, key),
+    ),
+    state,
+    resolveAction,
+  );
+  if (!hasViewportElementFactory(native)) return element;
+  // A viewport result is a fresh native tree, not just a clone of its fallback.
+  return createViewportElement(
+    (context) => {
+      const resolved = resolveViewportElement(native, context);
+      if (resolved === native) return element;
+      return lowerCatalogueElement(
+        resolved,
+        host,
+        (owner, handler, disabled) => resolveAction(owner, handler, disabled ?? false),
+        boundaries,
+        path,
+        key,
+      );
+    },
+    undefined,
+    key,
+    element,
+  );
 }
 
 function nativeProps(

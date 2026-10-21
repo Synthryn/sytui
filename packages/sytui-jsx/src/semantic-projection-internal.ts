@@ -13,7 +13,7 @@ import {
 } from "./semantic.ts";
 import type { UIElement, UIViewport } from "./types.ts";
 
-export { copyElementMetadata } from "./elements.ts";
+export { copyElementMetadata, hasViewportElementFactory } from "./elements.ts";
 
 export {
   copyOverlayInvokerMetadata,

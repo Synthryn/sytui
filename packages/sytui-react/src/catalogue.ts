@@ -18,7 +18,12 @@ export type ReactCatalogueComponent<Props extends object> = <
   },
 ) => ReactElement;
 
-// Only native view factories without controller or viewport metadata belong here.
+/** Erase only the registry transport type; public bindings retain native props. */
+export function nativeBinding<Props extends object>(
+  factory: (props: Props) => UIElement,
+): (props: UICommonProps) => UIElement {
+  return (props) => factory(props as Props);
+}
 export const catalogueBindings = {
   Box: Native.Box,
   Breadcrumb: Native.Breadcrumb,
@@ -45,9 +50,10 @@ export const CATALOGUE_HOST = "sytui-catalogue";
 function bind<Props extends object>(name: CatalogueBindingName): ReactCatalogueComponent<Props> {
   return (props: ReactCatalogueProps<Props>): ReactElement => {
     const { children, onAction, key: _key, ...componentProps } = props;
+    const controller = "controller" in componentProps ? componentProps.controller : undefined;
     return React.createElement(
       CATALOGUE_HOST,
-      { componentName: name, componentProps, onAction },
+      { componentName: name, componentProps, controller, onAction },
       children,
     );
   };

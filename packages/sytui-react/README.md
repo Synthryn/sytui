@@ -162,10 +162,20 @@ The remaining implementation families and source files are:
 | Content, custom surfaces and paint                          | `catalogue/chart.ts`, `catalogue/sparkline.ts`, `catalogue/inspector.ts`, `terminal-surface.ts`, `media.ts`, `diff.ts`, `rich-text.ts`, `rich-text-blocks.ts`, `markdown.ts`, `code-block.ts`, `log-viewer.ts`, `transcript.ts`, `qr-code.ts`, `ascii-heading.ts`                                                                                                             |
 | Feedback, agent surfaces and remaining display declarations | `catalogue-phase2.ts`, `catalogue-phase2/`, `catalogue/status.ts`, `catalogue/palette.ts`, `states.ts`, `feedback.ts`, `badge.ts`, `gauge.ts`, `avatar.ts`, `checkbox.ts`, `slider.ts`, `progress.ts`, `theme-picker.ts`, `process-view.ts`, `structured-tool-parts.ts`, `agent-stream.ts`, `approval-queue.ts`, `question-queue.ts`, `prompt-tools.ts`, `compact-actions.ts` |
 
-Controller, viewport-factory, overlay and custom-paint bindings require a
-metadata-preserving lowering path before joining this registry. The existing
-lowercase intrinsics retain their contracts; the unmigrated native catalogue,
-native examples and generated native documentation remain unchanged.
+The internal catalogue seam invokes native factories only from committed host
+lowering. `nativeBinding<Props>(factory)` adapts a required-prop native factory
+to the registry transport; public props still derive from `Props`. A `controller`
+is captured separately by identity and never serialized. `lowerCatalogueElement`
+clones each native node with `copyElementMetadata`, preserving controller,
+overlay-invoker, component, lifecycle, unmount and viewport side tables; paint
+references remain in native props. Viewport factories re-enter the same lowering
+path after resolution. The root receives the retained React host key, while
+native descendant keys remain intact. React-authored child boundaries keep their
+own action resolvers. A catalogue `onAction` covers bindings generated anywhere
+in its native subtree, including submit buttons; callbacks never enter props.
+Empty React children are omitted so native default content is preserved.
+The lowercase intrinsics, native catalogue, examples and documentation keep
+their existing contracts.
 
 Callbacks never enter immutable native props. Abandoned/suspended work registers
 nothing. Enabled callbacks keep their generation across commits with unchanged
