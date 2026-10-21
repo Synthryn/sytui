@@ -15,7 +15,7 @@
     "@sytui/host-node": ["@sytui/core", "@sytui/jsx", "@sytui/spec"],
     "@sytui/jsx": ["@sytui/core", "@sytui/spec"],
     "@sytui/primitives": ["@sytui/controllers", "@sytui/core", "@sytui/spec"],
-    "@sytui/react": ["@sytui/jsx"],
+    "@sytui/react": ["@sytui/core", "@sytui/jsx"],
     "@sytui/spec": [],
     "@sytui/testing": [
       "@sytui/controllers",
