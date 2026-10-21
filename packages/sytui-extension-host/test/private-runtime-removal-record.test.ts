@@ -187,6 +187,27 @@ describe("removal record and rollback", () => {
       expect(recoverRemovalStageRecord(stage, budget())).toEqual({ ...record, state: "moved" });
       expect(readFileSync(stage.recordPath, "utf8")).toContain("state=moved\n");
     });
+    it("recovers an interrupted first publication without inventing a moved state", () => {
+      harness.interrupt = true;
+      expect(() => writeRemovalStageRecord(stage, record, budget())).toThrow(
+        "interrupted publication",
+      );
+      harness.interrupt = false;
+      expect(recoverRemovalStageRecord(stage, budget())).toEqual(record);
+      expect(readFileSync(stage.recordPath, "utf8")).toContain("state=prepared\n");
+    });
+    it("refuses a valid canonical from another transaction and backward transitions", () => {
+      writeRemovalStageRecord(stage, record, budget());
+      const prepared = readFileSync(stage.recordPath);
+      expect(() =>
+        writeRemovalStageRecord(stage, { ...record, sourceName: "foreign" }, budget()),
+      ).toThrow("record changed");
+      expect(readFileSync(stage.recordPath)).toEqual(prepared);
+      writeRemovalStageRecord(stage, { ...record, state: "moved" }, budget());
+      const moved = readFileSync(stage.recordPath);
+      expect(() => writeRemovalStageRecord(stage, record, budget())).toThrow("record changed");
+      expect(readFileSync(stage.recordPath)).toEqual(moved);
+    });
     it.each(["live", "unknown"])("retains interrupted records when owner status is %s", (owner) => {
       interruptTransition();
       harness.owner = owner;
@@ -224,18 +245,33 @@ describe("removal record and rollback", () => {
   describe("staged removal rollback", () => {
     it("restores the exact staged identity to its absent original slot", () => {
       const destination = join(root, "source");
+      writeFileSync(join(stage.path, "owned"), "staged-payload");
       restorePrivateRuntimeDirectoryEntry(stage, destination, record, budget());
-      expect(lstatSync(destination).ino).toBe(record.source.directoryInode);
+      const restored = lstatSync(destination);
+      expect([restored.dev, restored.ino]).toEqual([
+        record.source.directoryDevice,
+        record.source.directoryInode,
+      ]);
+      expect(readFileSync(join(destination, "owned"), "utf8")).toBe("staged-payload");
       expect(existsSync(stage.path)).toBe(false);
       expect(fstatSync(required(stage.entryDescriptor)).ino).toBe(record.source.directoryInode);
     });
     it("preserves the staged identity and a foreign destination", () => {
       const destination = join(root, "source");
       mkdirSync(destination, { mode: 0o700 });
+      writeFileSync(join(destination, "foreign"), "foreign-payload");
+      writeFileSync(join(stage.path, "owned"), "staged-payload");
       const foreign = lstatSync(destination);
       restorePrivateRuntimeDirectoryEntry(stage, destination, record, budget());
-      expect(lstatSync(destination).ino).toBe(foreign.ino);
-      expect(lstatSync(stage.path).ino).toBe(record.source.directoryInode);
+      const preserved = lstatSync(destination);
+      expect([preserved.dev, preserved.ino]).toEqual([foreign.dev, foreign.ino]);
+      expect(readFileSync(join(destination, "foreign"), "utf8")).toBe("foreign-payload");
+      const staged = lstatSync(stage.path);
+      expect([staged.dev, staged.ino]).toEqual([
+        record.source.directoryDevice,
+        record.source.directoryInode,
+      ]);
+      expect(readFileSync(join(stage.path, "owned"), "utf8")).toBe("staged-payload");
     });
     it("refuses a mismatched stage or original parent identity", () => {
       const destination = join(root, "source");

@@ -11,8 +11,8 @@ export {
 export { removeRemovalStageContainer } from "./private-runtime-removal-unlink.ts";
 export { matchesRemovalStageEntry } from "./private-runtime-removal-validation.ts";
 export {
-  writeRemovalStageRecord,
   unlinkRemovalStageRecord,
   removeRemovalStageTemporaryRecords,
 } from "./private-runtime-removal-unlink.ts";
+export { writeRemovalStageRecord } from "./private-runtime-removal-record.ts";
 export { restorePrivateRuntimeDirectoryEntry } from "./private-runtime-removal-staging.ts";

@@ -271,6 +271,15 @@ or unrelated entries are retained unchanged for inspection. The journal does
 not claim authority over hostile same-UID processes, general path deletion,
 age-based cleanup, or process-generation tokens.
 
+Linux removal records advance from `prepared` to `moved` through
+descriptor-bound, no-replace retirement and synced publication. Interrupted
+publication recovers only consistent records from a dead or reused owner;
+foreign collisions remain untouched. Rollback restores only the exact staged
+identity into an absent original slot. Uncertain entries remain staged.
+Cursor retirement uses the same bounded journal at the attested cursor root,
+retaining relocated directories for manual recovery rather than deleting them.
+Other POSIX platforms retain their existing guarded recovery behavior.
+
 ## Packed consumer check
 
 Run `npm run pack:check` to build this package and its local runtime closure,

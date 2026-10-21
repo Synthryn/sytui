@@ -39,7 +39,6 @@ import {
   removeRemovalStageTemporaryRecords,
   syncPrivateRuntimeDirectory,
   unlinkRemovalStageRecord,
-  writeRemovalStageRecord,
 } from "./private-runtime-removal-unlink.ts";
 import {
   PRIVATE_RUNTIME_REMOVE_STAGE_RECORD,
@@ -47,7 +46,10 @@ import {
   type RemovalStageRecord,
 } from "./private-runtime-removal-types.ts";
 import { privateRuntimeProcessStatus } from "./private-runtime-process.ts";
-import { recoverRemovalStageRecord } from "./private-runtime-removal-record.ts";
+import {
+  recoverRemovalStageRecord,
+  writeRemovalStageRecord,
+} from "./private-runtime-removal-record.ts";
 
 export function reclaimPrivateRuntimeRemovalStage(
   parentDescriptor: number,

@@ -44,8 +44,8 @@ import {
   removeRemovalStageTemporaryRecords,
   syncPrivateRuntimeDirectory,
   unlinkRemovalStageRecord,
-  writeRemovalStageRecord,
 } from "./private-runtime-removal-unlink.ts";
+import { writeRemovalStageRecord } from "./private-runtime-removal-record.ts";
 import {
   PRIVATE_RUNTIME_REMOVE_STAGE_RECORD,
   type RemovalOwnership,

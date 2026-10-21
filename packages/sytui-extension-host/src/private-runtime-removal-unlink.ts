@@ -56,8 +56,6 @@ export function removeRemovalStageContainer(stage: RemovalStage, budget: Cleanup
   }
 }
 
-export { writeRemovalStageRecord } from "./private-runtime-removal-record.ts";
-
 export function unlinkRemovalStageRecord(stage: RemovalStage, budget: CleanupBudget): void {
   if (stage.descriptor === null) throw new Error("removal stage descriptor is closed");
   const recordPath = stageRecordPath(stage);
