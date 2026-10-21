@@ -533,6 +533,56 @@ describe("@sytui/react", () => {
     if (free.ok) free.value.release();
   });
 
+  it("keeps published enabled generations live with the latest committed closure", async () => {
+    const registry = createActionRegistry({ maxLeases: 1 });
+    const register = vi.spyOn(registry, "registerLease");
+    const root = createRoot({ actionRegistry: registry });
+    const calls: number[] = [];
+    const render = (value: number): void =>
+      root.render(
+        <view
+          id={1n}
+          semantics={{ role: "button", name: String(value), state: { disabled: false } }}
+          className="transition-opacity duration-200"
+          style={{ interaction: { focusable: true } }}
+          bindings={[{ commandId: "live", keyboardRoutes: [{ keys: ["Enter"] }] }]}
+          onAction={() => {
+            calls.push(value);
+          }}
+        >
+          <text>{String(value)}</text>
+        </view>,
+      );
+    try {
+      render(0);
+      const originalElement = root.source.element;
+      const published = project(root).scene;
+      const command = published.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId;
+      render(1);
+      render(2);
+      await expect(
+        registry.dispatch(published, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: true });
+      // An obsolete lowering cannot reinstall its captured closure.
+      lowerSemanticTreeWithMetadata(originalElement, {
+        baseRevision: null,
+        revision: 1n,
+        sessionGeneration: 1n,
+        viewport: { columns: 20, rows: 4 },
+      });
+      expect(
+        project(root).scene.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId,
+      ).toBe(command);
+      await expect(
+        registry.dispatch(published, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: true });
+      expect(calls).toEqual([2, 2]);
+      expect(register).toHaveBeenCalledTimes(1);
+    } finally {
+      root.unmount();
+    }
+  });
+
   it.each([
     "binding",
     "semantics",

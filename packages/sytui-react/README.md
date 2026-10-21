@@ -109,12 +109,15 @@ registrations change as the React tree changes. `createApp` accepts the same
   owner from unregistering a newer owner's handler.
 
 Callbacks never enter immutable native props. Abandoned/suspended work registers
-nothing. Each commit retires the previous callback generations; committed
-callbacks remain ineligible until native lowering admits them using the host's
-configured theme and style environment, after partitioning motion utilities.
-Disabled callbacks remain retired, including semantic disabled state without
-style declarations. Removing, hiding or unmounting a binding also releases its
-generation. Old scenes and captured handlers cannot invoke a later generation.
+nothing. Enabled callbacks keep their generation across commits with unchanged
+eligibility inputs and invoke the latest committed closure, even while the native
+host still displays an earlier text update. Changes to style, classes, responsive
+inputs, bindings or semantic disabled state retire the generation immediately;
+native lowering must admit its replacement using the host's configured theme
+and style environment, after partitioning motion utilities. Disabled callbacks
+remain retired, including semantic disabled state without style declarations.
+Removing, hiding or unmounting a binding also releases its generation. Retired
+scenes and captured handlers cannot invoke a later generation.
 The callback still receives the authored `commandId`; native scene command IDs
 for callbacks are private generation tokens. Updating a callback on a retained
 node replaces its closure without remounting its controller.

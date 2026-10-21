@@ -304,11 +304,17 @@ class SytuiReactRoot implements ReactRoot {
           this.#callbackCommands.set(owner, commandId);
           return commandId;
         }
-        const commandId = `@sytui/react/${nextCallbackGeneration++}`;
+        const existing = this.#callbackCommands.get(owner);
+        const commandId = existing ?? `@sytui/react/${nextCallbackGeneration++}`;
+        if (existing !== undefined) {
+          const registered = this.registerAction(commandId, handler);
+          if (!registered.ok) throw actionRegistrationError(registered.error);
+        }
         callbacks.set(owner, commandId);
         return commandId;
       });
       for (const [owner, commandId] of this.#callbackCommands) {
+        if (callbacks.has(owner)) continue;
         this.#ownedActions.get(commandId)?.lease?.release();
         this.#ownedActions.delete(commandId);
         this.#callbackCommands.delete(owner);

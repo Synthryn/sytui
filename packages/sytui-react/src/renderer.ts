@@ -486,9 +486,43 @@ function replaceProps(element: ReactHostElement, props: ReactHostProps): void {
   if (onAction !== undefined && (!Array.isArray(props.bindings) || props.bindings.length === 0)) {
     throw new ReactHostError("onAction requires at least one semantic binding");
   }
+  // Compare captured values, not React's freshly allocated inline style objects.
+  if (
+    !equalPropValue(element.props.get("style"), nextProps.get("style")) ||
+    !equalPropValue(element.props.get("className"), nextProps.get("className")) ||
+    !equalPropValue(element.props.get("responsive"), nextProps.get("responsive")) ||
+    !equalPropValue(element.props.get("bindings"), nextProps.get("bindings")) ||
+    !equalPropValue(
+      disabledSemantics(element.props.get("semantics")),
+      disabledSemantics(nextProps.get("semantics")),
+    )
+  ) {
+    element.actionOwners.clear();
+  }
   element.onAction = onAction;
   element.props.clear();
   for (const [key, value] of nextProps) element.props.set(key, value);
+}
+
+function disabledSemantics(value: UIPropValue | undefined): UIPropValue | undefined {
+  if (!isPropObject(value) || !isPropObject(value.state)) return undefined;
+  return value.state.disabled;
+}
+
+function equalPropValue(left: UIPropValue | undefined, right: UIPropValue | undefined): boolean {
+  if (left === right) return true;
+  if (isPropArray(left) && isPropArray(right)) {
+    return (
+      left.length === right.length &&
+      left.every((value, index) => equalPropValue(value, right[index]))
+    );
+  }
+  if (!isPropObject(left) || !isPropObject(right)) return false;
+  const keys = Object.keys(left);
+  return (
+    keys.length === Object.keys(right).length &&
+    keys.every((key) => Object.hasOwn(right, key) && equalPropValue(left[key], right[key]))
+  );
 }
 
 function clonePropValue(value: unknown, depth: number): UIPropValue {
