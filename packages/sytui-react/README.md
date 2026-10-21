@@ -110,13 +110,17 @@ agent surfaces, sixteen live viewport display components, fourteen overlay and
 scroll components, and eighteen collection and navigation components.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
-Unknown named props are rejected, including named properties in variable
-spreads. As in TypeScript JSX generally, a spread containing only an open
-index signature has no statically known extra keys; use a typed props object
-instead. Direct function calls reject open index signatures.
-With an explicit item argument such as `<VirtualizedList<Item> ... />`, TypeScript
-does not infer the additional exact-props parameter. Direct unknown props are
-still rejected.
+Unknown literal props are rejected in all forms. Named properties in variable
+spreads are also extra-key checked when generics are inferred. With an explicit
+item type such as `<VirtualizedList<Item> ... />`, variable spreads are not
+extra-key checked because TypeScript does not infer the additional exact-props
+parameter; declared prop types and required props still apply. Prefer inferred
+generics for exact spreads. This item-type exception is specific to
+`VirtualizedList`: `DataGrid`, `Select`, `List`, `Table`, and the other catalogue
+bindings have no item-type generic and retain inferred spread exactness.
+As in TypeScript JSX generally, a spread containing only an open index signature
+has no statically known extra keys; use a typed props object instead. Direct
+function calls with inferred generics reject open index signatures.
 
 React reconciles the children first; committed lowering invokes the original
 native factory with semantic children. Native styles, named part overrides,

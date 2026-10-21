@@ -45,6 +45,11 @@ const listSpread = { items, stray: true };
 <UI.List {...listSpread} />;
 // @ts-expect-error Extra-only variable spreads are rejected.
 <UI.List items={items} {...extra} />;
+// @ts-expect-error Select has no item-type generic; inferred spreads remain exact.
+<UI.Select {...listSpread} />;
+const tableSpread = { columns: [], rows: [], stray: true };
+// @ts-expect-error Table has no item-type generic; inferred spreads remain exact.
+<UI.Table {...tableSpread} />;
 // @ts-expect-error Unknown menu prop.
 <UI.Menu items={items} stray />;
 // @ts-expect-error Unknown select prop.

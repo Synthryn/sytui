@@ -52,6 +52,21 @@ export const validVirtualCollections = (
     />
   </>
 );
+const validVirtualSpread = {
+  source,
+  viewport,
+  renderItem: (item: { name: string }) => <text>{item.name}</text>,
+};
+export const explicitItemValidSpread = (
+  <UI.VirtualizedList<{ name: string }> {...validVirtualSpread} />
+);
+const extraVirtualSpread = { ...validVirtualSpread, stray: true };
+// @ts-expect-error Inferred item types keep complete variable spreads exact.
+export const inferredItemExtraSpread = <UI.VirtualizedList {...extraVirtualSpread} />;
+// @ts-expect-error Explicit item types reject literal extras alongside valid spreads.
+<UI.VirtualizedList<{ name: string }> {...validVirtualSpread} stray />;
+// @ts-expect-error Inferred item types reject literal extras alongside valid spreads.
+<UI.VirtualizedList {...validVirtualSpread} stray />;
 const extra = { stray: true };
 // @ts-expect-error Named unknown props in spreads are rejected.
 <UI.VirtualizedList
