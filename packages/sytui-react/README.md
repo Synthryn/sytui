@@ -116,8 +116,7 @@ index signature has no statically known extra keys; use a typed props object
 instead. Direct function calls reject open index signatures.
 With an explicit item argument such as `<VirtualizedList<Item> ... />`, TypeScript
 does not infer the additional exact-props parameter. Direct unknown props are
-still rejected; validate spread objects with
-`satisfies ReactCatalogueProps<VirtualizedListProps<Item>>` before spreading them.
+still rejected.
 
 React reconciles the children first; committed lowering invokes the original
 native factory with semantic children. Native styles, named part overrides,

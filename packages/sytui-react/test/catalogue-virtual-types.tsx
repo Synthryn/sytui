@@ -9,6 +9,13 @@ const source = {
 const viewport = { rows: 2, columns: 80 };
 const columns = [{ id: "name", label: "Name" }];
 const rows = [{ id: "a", cells: ["Alpha"] }];
+export const legacyGridCellContext: Native.DataGridCellContext = {
+  row: { id: "a", cells: ["Alpha"] },
+  column: { id: "name", label: "Name" },
+  rowIndex: 0,
+  columnIndex: 0,
+  value: "Alpha",
+};
 export const validVirtualCollections = (
   <>
     <UI.VirtualizedList<{ name: string }>
