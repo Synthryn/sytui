@@ -104,9 +104,10 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations. Sixty-eight components are React
+The current catalogue contains 100 declarations. Eighty-two components are React
 bindings: thirty-three layout, display and controlled bindings, nineteen media,
-paint and agent surfaces, and sixteen live viewport display components.
+paint and agent surfaces, sixteen live viewport display components, and fourteen
+overlay and scroll components.
 Their props derive from the existing native exported props, with React
 children and keys and a typed `onAction`. `Spacer` remains childless.
 Unknown named props are rejected, including named properties in variable
@@ -122,7 +123,7 @@ preserves native side-table metadata and retires affected callback generations.
 Keys preserve child host identity across reorder; explicit `id` values still
 address native focus.
 
-`catalogue-pending.json` is the exact remaining 32-name slicing inventory.
+`catalogue-pending.json` is the exact remaining 18-name slicing inventory.
 `npm run catalogue:check` requires every canonical declaration to have a public
 React binding or an explicit pending entry, rejects overlap/stale entries, and
 fails when a newly added declaration is not accounted for. Pending is not
@@ -168,10 +169,15 @@ import { AppShell, CenteredStage, Grid, Navbar } from "@sytui/react";
 </AppShell>;
 ```
 
-`Sheet` and the remaining `Overlay` declaration are overlay-backed, not
-stateless layout bindings, and remain in the overlay migration inventory.
-`SplitPane`, `ResizableRegion`, and `ScrollArea` retain their dedicated
-controller/viewport migration paths. The other layout declarations (`Box`,
+`Dialog`, `ConfirmDialog`, `Drawer`, `Sheet`, `Overlay`, `Popover`, `Tooltip`,
+`Toast`, `ToastStack`, `ScrollArea`, `ScrollBar`, `ScrollBarCorner`, `SplitPane`,
+and `ResizableRegion` use the original native factories. Dialog title,
+description and close regions, split pane pairs/aliases, and resizable content
+accept React nodes. Controllers, measured scroll state and scrollbar models
+retain their native identity; React never implements focus restoration,
+Escape precedence, scrolling or pointer capture. Keep controllers stable across
+renders and use keys for retained content. Native split/resizable actions still
+leave size state with the caller. The other layout declarations (`Box`,
 `Column`, `Row`, `Spacer`, `Stack`, `Panel`, `Sidebar`, `Focusable`) were already
 bound in the initial slice.
 

@@ -102,4 +102,25 @@ export {
   type BadgeProps,
   type StatusBarProps,
 } from "./catalogue-viewport.ts";
+export {
+  Dialog,
+  ConfirmDialog,
+  Drawer,
+  Sheet,
+  Overlay,
+  Popover,
+  Tooltip,
+  Toast,
+  ToastStack,
+  ScrollArea,
+  ScrollBar,
+  ScrollBarCorner,
+  SplitPane,
+  ResizableRegion,
+  type DialogProps,
+  type DrawerProps,
+  type SheetProps,
+  type SplitPaneProps,
+  type ResizableRegionProps,
+} from "./catalogue-overlays-scroll.ts";
 export const useSyncExternalStore: typeof React.useSyncExternalStore = React.useSyncExternalStore;

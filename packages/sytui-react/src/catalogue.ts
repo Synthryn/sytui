@@ -99,6 +99,20 @@ export const catalogueBindings = {
   TerminalSurface: nativeBinding<Native.TerminalSurfaceProps>(Native.TerminalSurface),
   ThemePicker: nativeBinding<Native.ThemePickerProps>(Native.ThemePicker),
   Transcript: nativeBinding<Native.TranscriptProps>(Native.Transcript),
+  Dialog: nativeBinding<Native.DialogProps>(Native.Dialog),
+  ConfirmDialog: nativeBinding<Native.ConfirmDialogProps>(Native.ConfirmDialog),
+  Drawer: nativeBinding<Native.DrawerProps>(Native.Drawer),
+  Sheet: nativeBinding<Native.SheetProps>(Native.Sheet),
+  Overlay: Native.Overlay,
+  Popover: nativeBinding<Native.PopoverProps>(Native.Popover),
+  Tooltip: nativeBinding<Native.TooltipProps>(Native.Tooltip),
+  Toast: nativeBinding<Native.ToastProps>(Native.Toast),
+  ToastStack: nativeBinding<Native.ToastStackProps>(Native.ToastStack),
+  ScrollArea: nativeBinding<Native.ScrollAreaProps>(Native.ScrollArea),
+  ScrollBar: nativeBinding<Native.ScrollBarProps>(Native.ScrollBar),
+  ScrollBarCorner: Native.ScrollBarCorner,
+  SplitPane: nativeBinding<Native.SplitPaneProps>(Native.SplitPane),
+  ResizableRegion: nativeBinding<Native.ResizableRegionProps>(Native.ResizableRegion),
 } satisfies Readonly<Record<string, (props: UICommonProps) => UIElement>>;
 
 export type CatalogueBindingName = keyof typeof catalogueBindings;
