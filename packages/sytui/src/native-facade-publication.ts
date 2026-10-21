@@ -1,6 +1,8 @@
 import {
   observeNativeRootProjection,
+  stageNativeRenderLayout,
   type NativeRootProjectionReceipt,
+  type NativeRenderLayoutDecision,
 } from "@sytui/host-node/_private/render-publication";
 import { withSelectionPaintEvidence, type NativeSelectionPaintTicket } from "./selection-paint.ts";
 import type {
@@ -70,41 +72,8 @@ export function publishAcknowledgedNativeCommit(options: {
   if (applied.transaction !== acknowledgement.transaction) {
     throw new Error("native applied commit witness does not match its acknowledgement");
   }
-  const geometry = applied.geometry;
-  if (geometry === undefined || geometry.witness === undefined) {
-    throw new Error("native applied commit is missing its geometry witness");
-  }
+  const evidence = acknowledgedNativeEvidence(pending, pending.artifacts, applied);
   const witness = applied;
-  const nativeFrame = witness.nativeFrame;
-  if (
-    nativeFrame !== undefined &&
-    nativeFrame.unicodeProfile !== (pending.context.unicodeProfile ?? DEFAULT_UNICODE_PROFILE)
-  ) {
-    throw new Error("native applied frame Unicode profile does not match its admitted context");
-  }
-  if (
-    witness.sessionGeneration !== pending.context.sessionGeneration ||
-    witness.sceneRevision !== pending.context.sceneRevision ||
-    witness.rootEpoch !== pending.context.rootEpoch ||
-    witness.columns !== pending.context.columns ||
-    witness.rows !== pending.context.rows
-  ) {
-    throw new Error("native applied commit witness does not match its admitted scene");
-  }
-  const normalizedGeometry =
-    pending.nativeOverlayPlan === undefined
-      ? geometry
-      : normalizeNativeOverlayGeometry(geometry, pending.nativeOverlayPlan);
-  const commit: NativeCommitEvidence = Object.freeze({
-    acknowledged: true,
-    transaction: acknowledgement.transaction,
-    sessionGeneration: witness.sessionGeneration,
-    sceneRevision: witness.sceneRevision,
-    rootEpoch: witness.rootEpoch,
-    viewport: Object.freeze({ columns: witness.columns, rows: witness.rows }),
-    geometry: normalizedGeometry,
-    nativeFrame,
-  });
   const overlayFollowup =
     options.skipNativeOverlayFollowup === true ? null : pending.nativeOverlayFollowup?.(witness);
   if (overlayFollowup !== null && overlayFollowup !== undefined) {
@@ -114,12 +83,6 @@ export function publishAcknowledgedNativeCommit(options: {
     options.onNativeOverlayFollowup(overlayFollowup);
     return;
   }
-  const evidence = nativeEvidence(
-    commit,
-    pending.artifacts,
-    normalizedGeometry,
-    pending.context.targetBindings,
-  );
   retainRootProjection(options.interaction, pending, applied, evidence, options.routeBridge);
   options.onAcceptedAppliedCommit?.(
     Object.freeze({
@@ -141,6 +104,66 @@ export function publishAcknowledgedNativeCommit(options: {
   });
   if (publication !== "busy" && publication !== "deferred") return;
   queuePendingNativePublication(options, evidence, witness.rootEpoch);
+}
+
+function acknowledgedNativeEvidence(
+  pending: NativeFacadePendingCommit,
+  artifacts: InputInteractionArtifactSnapshot,
+  applied: NativeAppliedCommit,
+): NativeInteractionEvidence {
+  const geometry = applied.geometry;
+  if (geometry === undefined || geometry.witness === undefined) {
+    throw new Error("native applied commit is missing its geometry witness");
+  }
+  const nativeFrame = applied.nativeFrame;
+  if (
+    nativeFrame !== undefined &&
+    nativeFrame.unicodeProfile !== (pending.context.unicodeProfile ?? DEFAULT_UNICODE_PROFILE)
+  ) {
+    throw new Error("native applied frame Unicode profile does not match its admitted context");
+  }
+  if (
+    applied.sessionGeneration !== pending.context.sessionGeneration ||
+    applied.sceneRevision !== pending.context.sceneRevision ||
+    applied.rootEpoch !== pending.context.rootEpoch ||
+    applied.columns !== pending.context.columns ||
+    applied.rows !== pending.context.rows
+  ) {
+    throw new Error("native applied commit witness does not match its admitted scene");
+  }
+  const normalizedGeometry =
+    pending.nativeOverlayPlan === undefined
+      ? geometry
+      : normalizeNativeOverlayGeometry(geometry, pending.nativeOverlayPlan);
+  return nativeEvidence(
+    Object.freeze({
+      acknowledged: true,
+      transaction: applied.transaction,
+      sessionGeneration: applied.sessionGeneration,
+      sceneRevision: applied.sceneRevision,
+      rootEpoch: applied.rootEpoch,
+      viewport: Object.freeze({ columns: applied.columns, rows: applied.rows }),
+      geometry: normalizedGeometry,
+      nativeFrame,
+    }),
+    artifacts,
+    normalizedGeometry,
+    pending.context.targetBindings,
+  );
+}
+
+export async function stageAcknowledgedNativeRender(
+  interaction: InputInteractionHost | undefined,
+  pending: NativeFacadePendingCommit | undefined,
+  applied: NativeAppliedCommit,
+): Promise<NativeRenderLayoutDecision | undefined> {
+  if (interaction === undefined || pending?.artifacts === undefined) return;
+  return await stageNativeRenderLayout(
+    interaction,
+    pending.context,
+    pending.artifacts,
+    acknowledgedNativeEvidence(pending, pending.artifacts, applied),
+  );
 }
 
 export function publishAcknowledgedNativeMotionCommit(options: {

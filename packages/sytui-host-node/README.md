@@ -16,9 +16,16 @@ uncertain output; it advances a baseline only after every byte is accepted and
 restores owned modes in reverse order during close.
 
 Render publication awaits pointer cancellation against the previously accepted
-interaction snapshot before writing and accepting its replacement. Async command
-handlers therefore receive cancellation through the async dispatch path; unchanged
-eligible capture remains active even when the pointer moves outside its track.
+interaction snapshot before writing and accepting its replacement. For a native
+candidate, Rust layout is staged under the same publication lease and matched to
+the host frame, scene, session, root and viewport before testing capture eligibility.
+Native output waits for that decision; preliminary semantic geometry is never
+used to decide cancellation. Async command handlers receive cancellation through
+the async dispatch path; unchanged eligible capture remains active even when the
+pointer moves outside its track.
+A cancelled staged frame is drained without presentation before its replacement
+is prepared. Native rollback scheduling is deferred across that replacement so
+an older applied witness cannot be superseded before it drains.
 Reentrant callbacks may request another render without waiting on their own
 publication. Close joins actual callback and renderer settlement, including work
 whose caller has already observed cancellation.

@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { ScrollArea, Slider, SplitPane, Text, createScrollBarModel } from "@sytui/ui";
 import {
   createApp,
@@ -8,9 +8,11 @@ import {
   type SytuiAppOptions,
   type UIActionContext,
   type SytuiInputMouseEvent,
+  type UIElement,
   type SytuiInteractionArtifacts,
 } from "../src/index.ts";
 import { InputParser, type StdioInputStream, type StdioOutputStream } from "@sytui/host-node";
+import * as nativeErrors from "../src/native-facade-error.ts";
 
 const resourceProfile = {
   profileId: "pointer-facade-test",
@@ -103,6 +105,16 @@ function required<Value>(value: Value | null | undefined): Value {
   return value;
 }
 
+async function bounded<Value>(operation: Promise<Value>, stage: string): Promise<Value> {
+  const timeout = Promise.withResolvers<never>();
+  const timer = setTimeout(() => timeout.reject(new Error(stage)), 1_000);
+  try {
+    return await Promise.race([operation, timeout.promise]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 function commandRegion(
   artifacts: SytuiInteractionArtifacts,
   semanticCommandId: string,
@@ -157,6 +169,38 @@ function mouseEvent(
     routeGeneration: "1",
     type: "mouse" as const,
   };
+}
+
+async function holdCancellation(
+  context: UIActionContext,
+  phases: string[],
+  entered: () => void,
+  release: Promise<void>,
+): Promise<void> {
+  const phase = required(context.pointer).phase;
+  phases.push(phase);
+  if (phase === "cancel") {
+    entered();
+    await release;
+  }
+}
+
+function changedDragControl(command: string, changed: boolean, change: string): UIElement {
+  if (changed && change === "remove") return <Text text="removed" />;
+  return command === "slider.drag" ? (
+    <Slider id="slider" columns={20} width={4} value={100} disabled={changed} />
+  ) : (
+    <SplitPane
+      id={100n}
+      columns={20}
+      rows={4}
+      compact={false}
+      resizeCommandId="pane.resize"
+      disabled={changed}
+      primary={<Text text="left" />}
+      secondary={<Text text="right" />}
+    />
+  );
 }
 
 describe("public pointer drag facade", () => {
@@ -239,6 +283,81 @@ describe("public pointer drag facade", () => {
       }
     },
   );
+
+  it.each([
+    ["slider.drag", "disable"],
+    ["slider.drag", "remove"],
+    ["pane.resize", "disable"],
+    ["pane.resize", "remove"],
+  ] as const)("awaits %s cancellation before publishing %s", async (command, change) => {
+    const errors = vi.spyOn(nativeErrors, "recordNativeFacadeError");
+    let changed = false;
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const phases: string[] = [];
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      actions: {
+        [command]: (context) => holdCancellation(context, phases, entered.resolve, release.promise),
+      },
+      source: {
+        getSnapshot: () => null,
+        render: () => (
+          <view
+            style={{
+              layout: {
+                height: { kind: "cells", value: 20 },
+                width: { kind: "cells", value: 20 },
+              },
+            }}
+          >
+            {changedDragControl(command, changed, change)}
+          </view>
+        ),
+        subscribe: () => () => undefined,
+        dispose: () => undefined,
+      },
+    });
+    try {
+      await bounded(app.start(), "start");
+      const before = required(app.interaction.artifacts);
+      const region = commandRegion(before, command);
+      const press = await bounded(
+        app.interaction.dispatchAsync(mouseEvent("press", region.rect.column, region.rect.row)),
+        "press",
+      );
+      expect(press).toMatchObject({ ok: true, value: { handled: true } });
+      expect(
+        await bounded(
+          app.interaction.dispatchAsync(
+            mouseEvent("move", region.rect.column, region.rect.row + 6),
+          ),
+          "move",
+        ),
+      ).toMatchObject({ ok: true, value: { handled: true } });
+      changed = true;
+      const invalidating = app.invalidate();
+      await expect.poll(() => phases).toContain("cancel");
+      await entered.promise;
+      expect(app.interaction.artifacts).toBe(before);
+      expect(phases).toEqual(["press", "move", "cancel"]);
+      expect(errors).not.toHaveBeenCalled();
+      release.resolve();
+      await bounded(invalidating, "replacement publication did not settle");
+      await bounded(app.whenIdle(), "idle");
+      expect(app.interaction.artifacts).not.toBe(before);
+      expect(
+        await app.interaction.dispatchAsync(
+          mouseEvent("release", region.rect.column, region.rect.row),
+        ),
+      ).toMatchObject({ ok: true, value: { command: null } });
+      expect(phases).toEqual(["press", "move", "cancel"]);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await bounded(app.close(), "close");
+    }
+  });
 
   it("forwards unclaimed pointer samples", async () => {
     const seen: Array<{

@@ -1,4 +1,5 @@
 import type { NativeCommitEvidence, NativeCommitContext } from "@sytui/host-node";
+import { defersNativeRenderRollback } from "@sytui/host-node/_private/render-publication";
 
 import type {
   handleNativeFacadeCommitAcknowledged,
@@ -95,7 +96,10 @@ export function abortNativeFacadeRootCommit(
     cancelNativeRootCorrelation(options.onNativeRootAborted, commit, options.cancelledCorrelations),
   );
   runRootAbortCleanup(failures, () => {
-    if (options.hasOrchestrator()) {
+    if (
+      options.hasOrchestrator() &&
+      !defersNativeRenderRollback(commit.artifacts, commit.frameId, commit.epoch)
+    ) {
       options.notifySourceCommit("aborted-root");
       options.requestBackgroundDrain();
     }

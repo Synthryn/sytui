@@ -17,6 +17,7 @@ import type {
 import type { TerminalTransaction } from "@sytui/spec";
 import type { NodeHostWriteReceipt } from "./host-node-contracts.ts";
 import type { NativeOutputWatermarkInput, OwnedNativeOutputReservation } from "./native-output.ts";
+import type { NativeCommitContext } from "./native-context.ts";
 
 import {
   getRenderPublicationControl,
@@ -512,6 +513,130 @@ const ROOT_PROJECTION_ACTIVE = new WeakMap<InputInteractionHost, RootProjectionO
 const ROOT_PROJECTION_INSTALLATIONS = new WeakMap<object, RootProjectionInstallation>();
 const ROOT_PROJECTION_CANDIDATES = new WeakMap<object, RootProjectionInstallation>();
 
+interface NativeRenderLayout {
+  readonly attempt: RenderPublicationAttempt;
+  readonly resolve: (artifacts: InputInteractionArtifactSnapshot) => void;
+  readonly reject: (cause: unknown) => void;
+  readonly wait: () => Promise<void>;
+  readonly resume: () => void;
+  readonly settled: () => Promise<void>;
+  readonly settle: () => void;
+  claimed: boolean;
+  discard: boolean;
+  rootEpoch: string | null;
+}
+const NATIVE_RENDER_BRIDGES = new WeakMap<InputInteractionHost, RootProjectionBridge>();
+const NATIVE_RENDER_LAYOUTS = new WeakMap<object, NativeRenderLayout>();
+
+export interface NativeRenderLayoutDecision {
+  readonly discard: boolean;
+  readonly complete: () => void;
+}
+
+export function beginNativeRenderLayout(
+  host: InputInteractionHost,
+  attempt: RenderPublicationAttempt,
+): Readonly<{
+  projected: Promise<InputInteractionArtifactSnapshot>;
+  finish: (discard: boolean) => Promise<void>;
+  retire: () => void;
+}> | null {
+  const bridge = NATIVE_RENDER_BRIDGES.get(host);
+  if (bridge === undefined || bridge.closed) return null;
+  if (NATIVE_RENDER_LAYOUTS.has(host)) throw new Error("native render layout already pending");
+  let resume: (() => void) | undefined;
+  const resumed = new Promise<void>((resolve) => {
+    resume = resolve;
+  });
+  let settle: (() => void) | undefined;
+  const completed = new Promise<void>((resolve) => {
+    settle = resolve;
+  });
+  const resumeLayout = resume;
+  const settleLayout = settle;
+  if (resumeLayout === undefined || settleLayout === undefined)
+    throw new Error("native render layout signals were not initialized");
+  const projected = new Promise<InputInteractionArtifactSnapshot>((resolve, reject) => {
+    NATIVE_RENDER_LAYOUTS.set(host, {
+      attempt,
+      resolve,
+      reject,
+      resume: resumeLayout,
+      settle: settleLayout,
+      claimed: false,
+      discard: false,
+      rootEpoch: null,
+      wait: () => resumed,
+      settled: () => completed,
+    });
+  });
+  const layout = NATIVE_RENDER_LAYOUTS.get(host);
+  if (layout === undefined) throw new Error("native render layout was not initialized");
+  if (attempt.sourceArtifacts !== null) NATIVE_RENDER_LAYOUTS.set(attempt.sourceArtifacts, layout);
+  return {
+    projected,
+    finish: async (discard) => {
+      layout.discard ||= discard;
+      layout.resume();
+      if (layout.claimed) await layout.settled();
+    },
+    retire: () => {
+      if (NATIVE_RENDER_LAYOUTS.get(host) === layout) NATIVE_RENDER_LAYOUTS.delete(host);
+      if (attempt.sourceArtifacts !== null) NATIVE_RENDER_LAYOUTS.delete(attempt.sourceArtifacts);
+    },
+  };
+}
+
+export function defersNativeRenderRollback(
+  host: InputInteractionArtifactSnapshot | undefined,
+  frame: string | undefined,
+  rootEpoch: bigint,
+): boolean {
+  const layout = host === undefined ? undefined : NATIVE_RENDER_LAYOUTS.get(host);
+  return (
+    layout?.discard === true &&
+    layout.attempt.targetFrameId === frame &&
+    layout.rootEpoch === String(rootEpoch)
+  );
+}
+
+/** Hold native output until capture is checked against this exact Rust layout. */
+export async function stageNativeRenderLayout(
+  host: InputInteractionHost,
+  context: NativeCommitContext,
+  artifacts: InputInteractionArtifactSnapshot,
+  evidence: NativeInteractionEvidence,
+): Promise<NativeRenderLayoutDecision | undefined> {
+  const layout = NATIVE_RENDER_LAYOUTS.get(host);
+  if (layout === undefined) return;
+  layout.claimed = true;
+  try {
+    const attempt = layout.attempt;
+    if (
+      attempt.sourceArtifacts !== artifacts ||
+      attempt.targetFrameId !== context.frame ||
+      attempt.sessionGeneration !== evidence.commit.sessionGeneration ||
+      attempt.sceneRevision !== evidence.commit.sceneRevision ||
+      context.rootEpoch !== evidence.commit.rootEpoch ||
+      attempt.viewport?.columns !== evidence.commit.viewport.columns ||
+      attempt.viewport?.rows !== evidence.commit.viewport.rows
+    )
+      throw new Error("native render layout does not match its host publication");
+    const checked = validateNativeEvidence(artifacts, evidence, artifacts.sessionGeneration);
+    if (!checked.ok) throw new Error(checked.error.remedy);
+    layout.rootEpoch = context.rootEpoch;
+    layout.resolve(
+      projectNativeEvidence(artifacts, evidence, artifacts.sessionGeneration, checked.value),
+    );
+  } catch (cause: unknown) {
+    layout.reject(cause);
+    layout.settle();
+    throw cause;
+  }
+  await layout.wait();
+  return { discard: layout.discard, complete: layout.settle };
+}
+
 export function registerNativeRootProjectionBridge(
   bridge: RootProjectionBridge,
   host: InputInteractionHost,
@@ -519,6 +644,7 @@ export function registerNativeRootProjectionBridge(
   if (ROOT_PROJECTION_HOSTS.has(bridge))
     throw new Error("native root projection bridge already registered");
   ROOT_PROJECTION_HOSTS.set(bridge, host);
+  NATIVE_RENDER_BRIDGES.set(host, bridge);
 }
 
 export function observeNativeRootProjection(

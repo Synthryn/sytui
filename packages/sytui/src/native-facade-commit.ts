@@ -37,6 +37,7 @@ import {
   publishAcknowledgedNativeCommit,
   publishAcknowledgedNativeMotionCommit,
   publishSelectionPaintEvidence,
+  stageAcknowledgedNativeRender,
 } from "./native-facade-publication.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 export { isNativeFacadeCommitCurrent, type NativeFacadeCommitAuthority };
@@ -541,17 +542,8 @@ async function publishNativeCommitOutput(
   throwCorrelationFailure: NativeCorrelationFailure,
   delivery: AppliedPublicationDelivery,
 ): Promise<void> {
-  const authorityBeforeCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationBeforeCorrelation = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: authorityBeforeCorrelation,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
-  if (invalidationBeforeCorrelation !== null) {
-    await discardInvalidNativeCommit(
+  const discard = (aborted: boolean): Promise<void> =>
+    discardInvalidNativeCommit(
       options,
       pending,
       applied,
@@ -559,86 +551,79 @@ async function publishNativeCommitOutput(
       cleanup,
       cancelCorrelation,
       throwCorrelationFailure,
-      invalidationBeforeCorrelation === "aborted",
+      aborted,
     );
-    return;
-  }
-  options.onNativeOutputCorrelation?.(watermark);
-  const authorityAfterCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationAfterCorrelation = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: authorityAfterCorrelation,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
-  if (invalidationAfterCorrelation !== null) {
-    await discardInvalidNativeCommit(
-      options,
-      pending,
+  const layout = await stageAcknowledgedNativeRender(options.interaction, pending, applied);
+  try {
+    if (layout?.discard === true) {
+      await discard(true);
+      return;
+    }
+    const authorityBeforeCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
+    const invalidationBeforeCorrelation = nativeCommitInvalidation({
+      abortedRootEpochs: options.abortedRootEpochs,
       applied,
-      watermark,
-      cleanup,
-      cancelCorrelation,
-      throwCorrelationFailure,
-      invalidationAfterCorrelation === "aborted",
-    );
-    return;
-  }
-  const authorityBeforeDrain = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationBeforeDrain = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: authorityBeforeDrain,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
-  if (invalidationBeforeDrain !== null) {
-    await discardInvalidNativeCommit(
-      options,
+      authority: authorityBeforeCorrelation,
+      disposed: options.disposed,
+      failure: options.failure,
       pending,
+    });
+    if (invalidationBeforeCorrelation !== null) {
+      await discard(invalidationBeforeCorrelation === "aborted");
+      return;
+    }
+    options.onNativeOutputCorrelation?.(watermark);
+    const authorityAfterCorrelation = nativeFacadeCommitAuthorityForApplied(options, applied);
+    const invalidationAfterCorrelation = nativeCommitInvalidation({
+      abortedRootEpochs: options.abortedRootEpochs,
       applied,
-      watermark,
-      cleanup,
-      cancelCorrelation,
-      throwCorrelationFailure,
-      invalidationBeforeDrain === "aborted",
-    );
-    return;
-  }
-  const drainResult = await options.output.queue(watermark);
-  const authorityAfterOutput = nativeFacadeCommitAuthorityForApplied(options, applied);
-  const invalidationAfterOutput = nativeCommitInvalidation({
-    abortedRootEpochs: options.abortedRootEpochs,
-    applied,
-    authority: authorityAfterOutput,
-    disposed: options.disposed,
-    failure: options.failure,
-    pending,
-  });
-  if (invalidationAfterOutput !== null) {
-    await discardInvalidNativeCommit(
-      options,
+      authority: authorityAfterCorrelation,
+      disposed: options.disposed,
+      failure: options.failure,
       pending,
+    });
+    if (invalidationAfterCorrelation !== null) {
+      await discard(invalidationAfterCorrelation === "aborted");
+      return;
+    }
+    const authorityBeforeDrain = nativeFacadeCommitAuthorityForApplied(options, applied);
+    const invalidationBeforeDrain = nativeCommitInvalidation({
+      abortedRootEpochs: options.abortedRootEpochs,
       applied,
-      watermark,
-      cleanup,
-      cancelCorrelation,
-      throwCorrelationFailure,
-      invalidationAfterOutput === "aborted",
-    );
-    return;
+      authority: authorityBeforeDrain,
+      disposed: options.disposed,
+      failure: options.failure,
+      pending,
+    });
+    if (invalidationBeforeDrain !== null) {
+      await discard(invalidationBeforeDrain === "aborted");
+      return;
+    }
+    const drainResult = await options.output.queue(watermark);
+    const authorityAfterOutput = nativeFacadeCommitAuthorityForApplied(options, applied);
+    const invalidationAfterOutput = nativeCommitInvalidation({
+      abortedRootEpochs: options.abortedRootEpochs,
+      applied,
+      authority: authorityAfterOutput,
+      disposed: options.disposed,
+      failure: options.failure,
+      pending,
+    });
+    if (invalidationAfterOutput !== null) {
+      await discard(invalidationAfterOutput === "aborted");
+      return;
+    }
+    if (drainResult.watermarkSettled) options.output.settle(watermark);
+    else options.output.remember(watermark);
+    if (options.disposed() || options.failure() !== null) {
+      cleanup();
+      cancelCorrelation();
+      return;
+    }
+    publishNativeCommitEvidence(options, pending, applied, authorityAfterOutput, cleanup, delivery);
+  } finally {
+    layout?.complete();
   }
-  if (drainResult.watermarkSettled) options.output.settle(watermark);
-  else options.output.remember(watermark);
-  if (options.disposed() || options.failure() !== null) {
-    cleanup();
-    cancelCorrelation();
-    return;
-  }
-  publishNativeCommitEvidence(options, pending, applied, authorityAfterOutput, cleanup, delivery);
 }
 
 function publishNativeCommitEvidence(

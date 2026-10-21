@@ -1,5 +1,6 @@
 import {
   markTerminalPresentationAttempt,
+  beginNativeRenderLayout,
   retireTerminalPresentationLease,
   type TerminalPresentation,
 } from "./render-publication-private.ts";
@@ -288,46 +289,71 @@ async function executeLeasedTerminalRender(
     try {
       options.assertLifecycle();
       const frame = renderFrameValue(rendered);
-      const preparation = prepareRenderArtifacts(options, candidate.renderOutput, frame);
-      if (preparation !== null) {
-        const cancelled = await control.cancelPointer(preparation);
-        if (!cancelled.ok) throw artifactFailure(options, cancelled.error);
-        options.assertLifecycle();
-        const current = control.check(preparation);
-        if (!current.ok) throw artifactFailure(options, current.error);
-        if (cancelled.value) {
-          retireRenderCandidate(candidate, options);
-          if (replacement === 0) {
-            options.onReplaceCandidate();
-            continue;
-          }
-          throw options.createError(
-            "SYTUI_APP_RENDER_FAILURE",
-            "one current replacement after pointer cancellation",
-            "repeated render invalidation",
-            "settle pointer cancellation before rendering again",
-          );
-        }
-      }
+      let preparation = prepareRenderArtifacts(options, candidate.renderOutput, frame);
       const transaction = createRenderTransaction(options, candidate.renderOutput, frame);
       const attempt = createRenderPublicationAttempt(options, candidate, preparation, transaction);
-      if (options.presentation !== undefined) {
-        markTerminalPresentationAttempt(
+      const layout =
+        frame === null && options.presentation === undefined
+          ? beginNativeRenderLayout(options.interaction, attempt)
+          : null;
+      try {
+        if (layout !== null) {
+          prepareTerminalRender(options, candidate, attempt);
+          const projected = await rejectInteractionOnAbort(
+            layout.projected,
+            options.signal,
+            options.cancellation,
+          );
+          options.assertLifecycle();
+          const prepared = options.interaction.prepareArtifacts(projected, options.lease);
+          if (!prepared.ok) throw artifactFailure(options, prepared.error);
+          preparation = prepared.value;
+        }
+        if (preparation !== null) {
+          const cancelled = await control.cancelPointer(preparation);
+          if (!cancelled.ok) throw artifactFailure(options, cancelled.error);
+          options.assertLifecycle();
+          const current = control.check(preparation);
+          if (!current.ok) throw artifactFailure(options, current.error);
+          if (cancelled.value) {
+            await layout?.finish(true);
+            retireRenderCandidate(candidate, options);
+            if (replacement === 0) {
+              options.onReplaceCandidate();
+              continue;
+            }
+            throw options.createError(
+              "SYTUI_APP_RENDER_FAILURE",
+              "one current replacement after pointer cancellation",
+              "repeated render invalidation",
+              "settle pointer cancellation before rendering again",
+            );
+          }
+        }
+        if (options.presentation !== undefined) {
+          markTerminalPresentationAttempt(
+            attempt,
+            options.interaction,
+            options.lease,
+            options.signal,
+          );
+          options.presentation.prepare(attempt, options.lease, options.signal);
+        }
+        if (layout === null) prepareTerminalRender(options, candidate, attempt);
+        const publication = publishTerminalRender(
+          options,
+          candidate,
+          frame,
+          preparation,
+          transaction,
           attempt,
-          options.interaction,
-          options.lease,
-          options.signal,
         );
-        options.presentation.prepare(attempt, options.lease, options.signal);
+        void layout?.finish(false);
+        return await publication;
+      } finally {
+        await layout?.finish(!candidate.deliveryStarted);
+        layout?.retire();
       }
-      return await publishTerminalRender(
-        options,
-        candidate,
-        frame,
-        preparation,
-        transaction,
-        attempt,
-      );
     } catch (cause: unknown) {
       const failures: unknown[] = [];
       // Poison synchronously, before retirement callbacks can attempt more input.
@@ -593,18 +619,13 @@ function createRenderTransaction(
   }
 }
 
-/** Required finalization precedes the irreversible private accepted fact. */
-async function publishTerminalRender(
+function prepareTerminalRender(
   options: TerminalRenderExecutionOptions,
   candidate: TerminalRenderCandidate,
-  frame: CellFrame | null,
-  preparation: InputInteractionArtifactPreparation | null,
-  transaction: TerminalTransaction,
   attempt: RenderPublicationAttempt,
-): Promise<NodeHostWriteReceipt> {
-  const control = getRenderPublicationControl(options.interaction);
+): void {
   try {
-    control.prepare(attempt, () =>
+    getRenderPublicationControl(options.interaction).prepare(attempt, () =>
       runSynchronousInteractionCallback(options.callbackOwner, () =>
         candidate.renderOutput?.onPrepare?.(),
       ),
@@ -619,6 +640,18 @@ async function publishTerminalRender(
       "repair the render preparation callback before writing the frame",
     );
   }
+}
+
+/** Required finalization precedes the irreversible private accepted fact. */
+async function publishTerminalRender(
+  options: TerminalRenderExecutionOptions,
+  candidate: TerminalRenderCandidate,
+  frame: CellFrame | null,
+  preparation: InputInteractionArtifactPreparation | null,
+  transaction: TerminalTransaction,
+  attempt: RenderPublicationAttempt,
+): Promise<NodeHostWriteReceipt> {
+  const control = getRenderPublicationControl(options.interaction);
   options.assertLifecycle();
   if (preparation !== null) {
     const current = control.check(preparation);
