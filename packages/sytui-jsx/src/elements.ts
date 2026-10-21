@@ -41,6 +41,23 @@ const MAX_INTERNAL_SYMBOL_PROPS = 1;
 const INPUT_ATTACHMENT_PROVENANCE = Symbol.for("sytui.inputAttachment.provenance");
 const viewportFactories = new WeakMap<UIElement, ViewportElementFactory>();
 const componentIdentities = new WeakMap<UIElement, UIComponentIdentity>();
+const normalizedElementProps = new WeakSet<object>();
+const hostBoundaries = new WeakSet<UIElement>();
+
+/** Only the native normalizer may admit opaque resource references without copying. */
+export function hasNormalizedElementProps(element: UIElement): boolean {
+  return normalizedElementProps.has(element.props);
+}
+
+/** Keep host callback ownership when native components clone or resolve their children. */
+export function retainElementHostBoundary(element: UIElement): UIElement {
+  hostBoundaries.add(element);
+  return element;
+}
+
+export function isElementHostBoundary(element: UIElement): boolean {
+  return hostBoundaries.has(element);
+}
 
 /** Returns the TS-only component identity associated with a produced element. */
 export function componentIdentityFor(element: UIElement): UIComponentIdentity | null {
@@ -52,6 +69,7 @@ export function copyElementMetadata(
   target: UIElement,
   transform?: (resolved: UIElement) => UIElement,
 ): UIElement {
+  if (hostBoundaries.has(source)) hostBoundaries.add(target);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(target, component);
   const viewport = viewportFactories.get(source);
@@ -131,6 +149,7 @@ function resolveViewportTreeAt(
     });
     if (!childrenChanged) return resolved;
     const projected = Object.freeze({ ...resolved, children: Object.freeze(children) });
+    if (hostBoundaries.has(resolved)) hostBoundaries.add(projected);
     const component = componentIdentities.get(resolved);
     if (component !== undefined) componentIdentities.set(projected, component);
     copyElementActionResolver(resolved, projected);
@@ -145,6 +164,7 @@ function resolveViewportTreeAt(
 
 function resolveViewportResult(source: UIElement, result: UIElement): UIElement {
   const resolved = withKey(result, source.key);
+  if (hostBoundaries.has(source) || hostBoundaries.has(result)) hostBoundaries.add(resolved);
   const component = componentIdentities.get(source);
   if (component !== undefined) componentIdentities.set(resolved, component);
   copyElementActionResolver(result, resolved, source);
@@ -328,6 +348,7 @@ export function createElement(
   key?: UIKey | null,
 ): UIElement {
   const normalizedProps = normalizeProps(props);
+  normalizedElementProps.add(normalizedProps);
   if (kind === "text") {
     const childText = normalizeTextChild(children);
     const textProps =
@@ -335,6 +356,7 @@ export function createElement(
       (typeof normalizedProps.text === "string" && normalizedProps.text !== "")
         ? normalizedProps
         : Object.freeze({ ...normalizedProps, text: childText });
+    if (textProps !== normalizedProps) normalizedElementProps.add(textProps);
     return Object.freeze({
       kind,
       key: keyValue(key),

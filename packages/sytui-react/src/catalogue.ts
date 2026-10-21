@@ -153,12 +153,7 @@ export function bind<Props extends object>(
           !referenceProps.includes(key as keyof ReactCatalogueProps<Props> & string),
       ),
     );
-    const controller =
-      "controller" in rest
-        ? rest.controller
-        : "drawerController" in rest
-          ? rest.drawerController
-          : undefined;
+    const controller = "controller" in rest ? rest.controller : undefined;
     const references = Object.fromEntries(
       Object.entries(rest).filter(([name]) =>
         referenceProps.includes(name as keyof ReactCatalogueProps<Props> & string),

@@ -7,6 +7,8 @@ import {
 import {
   copyElementMetadata,
   hasViewportElementFactory,
+  hasNormalizedElementProps,
+  isElementHostBoundary,
 } from "@sytui/jsx/_internal/semantic-projection";
 import {
   nativeProps,
@@ -28,11 +30,10 @@ export function lowerCatalogueElement(
   native: UIElement,
   host: CatalogueLoweringState,
   resolveAction: ReactActionResolver,
-  boundaries: ReadonlySet<UIElement>,
   path: string,
   key = native.key,
 ): UIElement {
-  if (boundaries.has(native)) return native;
+  if (isElementHostBoundary(native)) return native;
   let state = host.nativeNodes.get(path);
   if (state === undefined) {
     state = { props: new Map(), actionOwners: new Map(), onAction: undefined };
@@ -47,18 +48,12 @@ export function lowerCatalogueElement(
           ? host.catalogue?.onAction
           : undefined,
     },
-    true,
+    hasNormalizedElementProps(native),
   );
   const children = native.children.flatMap(
     (child, index) =>
       host.replacements?.get(child) ?? [
-        lowerCatalogueElement(
-          child,
-          host,
-          resolveAction,
-          boundaries,
-          `${path}/${child.key ?? index}`,
-        ),
+        lowerCatalogueElement(child, host, resolveAction, `${path}/${child.key ?? index}`),
       ],
   );
   const element = retainActions(
@@ -84,7 +79,6 @@ export function lowerCatalogueElement(
         resolved,
         host,
         (owner, handler, disabled) => resolveAction(owner, handler, disabled ?? false),
-        boundaries,
         path,
         key,
       );

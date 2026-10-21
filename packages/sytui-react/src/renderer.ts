@@ -14,6 +14,7 @@ import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
 import { createElement, type UIElement, type UIPropValue } from "@sytui/jsx";
+import { retainElementHostBoundary } from "@sytui/jsx/_internal/semantic-projection";
 
 import {
   MAX_CHILDREN,
@@ -586,6 +587,13 @@ function replaceCatalogueSlot(
 }
 
 function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolver): UIElement {
+  return retainElementHostBoundary(hostNodeToNativeElement(node, resolveAction));
+}
+
+function hostNodeToNativeElement(
+  node: ReactHostNode,
+  resolveAction: ReactActionResolver,
+): UIElement {
   if (node.kind === "text") return createElement("text", { text: node.text });
   if (node.hidden) return createElement("fragment", {});
   if (node.type === "text") {
@@ -608,7 +616,6 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
     const itemSlots = new Map<number, Record<string, readonly UIElement[]>>();
     const children: UIElement[] = [];
     let nestedProps: Readonly<Record<string, unknown>> = catalogue.props;
-    const nestedContent: UIElement[] = [];
     for (const child of node.children) {
       if (child.hidden) continue;
       if (child.kind === "element" && child.slot !== undefined) {
@@ -622,7 +629,6 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
             path,
             content.length === 1 ? (content[0] ?? []) : content,
           );
-          nestedContent.push(...content);
         } else if (itemIndex === undefined) slots[name] = content;
         else {
           const fields = itemSlots.get(itemIndex) ?? {};
@@ -647,35 +653,17 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
       ...nestedProps,
       ...slots,
       ...itemProps,
-      ...(catalogue.controller === undefined
-        ? {}
-        : {
-            [catalogue.name === "ResponsiveShell" ? "drawerController" : "controller"]:
-              catalogue.controller,
-          }),
+      ...(catalogue.controller === undefined ? {} : { controller: catalogue.controller }),
       ...catalogue.references,
       ...(children.length === 0 ? {} : { children }),
     };
-    const boundaries = new Set([
-      ...children,
-      ...nestedContent,
-      ...Object.values(slots).flat(),
-      ...[...itemSlots.values()].flatMap((fields) => Object.values(fields).flat()),
-    ]);
     const prepared = catalogue.references.prepared as PreparedCatalogue | undefined;
     const native = prepared?.element ?? factory(factoryProps);
     const replacements = new Map<UIElement, readonly UIElement[]>();
     for (const [placeholder, name] of prepared?.placeholders ?? []) {
       replacements.set(placeholder, slots[name] ?? []);
     }
-    return lowerCatalogueElement(
-      native,
-      { ...node, replacements },
-      resolveAction,
-      boundaries,
-      "",
-      node.key,
-    );
+    return lowerCatalogueElement(native, { ...node, replacements }, resolveAction, "", node.key);
   }
   const children = node.children
     .filter((child) => child.kind !== "element" || child.slot === undefined)

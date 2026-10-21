@@ -230,13 +230,16 @@ overlay-invoker, component, lifecycle, unmount and viewport side tables; paint
 references remain in native props. Viewport factories re-enter the same lowering
 path after resolution. The root receives the retained React host key, while
 native descendant keys remain intact. React-authored child boundaries keep their
-own action resolvers. A catalogue `onAction` covers bindings generated anywhere
-in its native subtree, including submit buttons; callbacks never enter props.
+own action resolvers, including metadata-preserving style/FormField clones and
+viewport-resolved children. Rewritten bindings and their arrays are frozen.
+A catalogue `onAction` covers bindings generated anywhere in its native subtree,
+including submit buttons; callbacks never enter props.
 Empty React children are omitted so native default content is preserved.
 `copyElementMetadata(source, target, transform?)` composes a styling transform
 with live viewport resolution, so content-part classes and disabled interaction
-survive responsive factory replacement. Named slots and Grid item content are
-included in the lowering boundary set, not relowered as parent-owned callbacks.
+survive responsive factory replacement. Named slots and Grid item content keep
+their own callback ownership. Id-less keyed Tables and Tabs retain their native
+owner IDs across commits and reorder.
 The lowercase intrinsics, native catalogue, examples and documentation keep
 their existing contracts.
 
@@ -257,8 +260,11 @@ elements, media leases, cell surfaces, selection/controllers and native render
 functions travel by identity through explicitly declared reference props.
 They are consumed only by the native factory, never serialized as callbacks.
 The internal `bind(name, slots, referenceProps)` seam declares these references;
-intrinsic prop validation is unchanged. Lowering preserves native prop identities
-and side tables. Streaming controllers remain caller-owned: subscribe to their
+intrinsic prop validation is unchanged. Only native-normalized props retain
+reference identity; caller-returned structural elements are validated and
+snapshotted before publication. Opaque paint resources and side tables are not
+copied. `CompactActions.controller` and `drawerController` remain independent.
+Streaming controllers remain caller-owned: subscribe to their
 snapshots and commit updates without replacing the controller. Native measured
 scroll discovery, anchors and terminal child-process unmount hooks remain intact;
 React does not create or take ownership of a child PTY.

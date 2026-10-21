@@ -69,7 +69,10 @@ function collection<Props extends object>(
   return (props: ReactCatalogueProps<Props>): ReactElement => {
     const { children, onAction, key: _key, ...rest } = props;
     const slots: ReactElement[] = [];
-    const actions = new Map<string, UIKey>();
+    const actions = new Map<
+      string,
+      { readonly id: UIKey; readonly commandId: string | undefined }
+    >();
     const prefix = React.useId();
     const identities = React.useRef(new Map<string, string>());
     const serial = React.useRef(0);
@@ -107,7 +110,10 @@ function collection<Props extends object>(
           identities.current.get(itemIdentity) ??
           `react.select.${prefix}.${String(serial.current++)}`;
         retained.set(itemIdentity, command);
-        actions.set(command, id);
+        actions.set(command, {
+          id,
+          commandId: typeof record.commandId === "string" ? record.commandId : undefined,
+        });
         result.commandId = command;
       }
       return result;
@@ -135,21 +141,27 @@ function collection<Props extends object>(
         componentProps[field] =
           field === "items" || field === "rows" ? capture(value, [field], field) : value;
     }
+    if ((name === "Table" || name === "Tabs") && componentProps.id === undefined) {
+      componentProps.id = prefix;
+    }
     identities.current = retained;
     const action: UIActionHandler | undefined =
       onSelect === undefined
         ? onAction
         : async (context) => {
+            const item = actions.get(context.commandId);
+            const authoredContext =
+              item?.commandId === undefined ? context : { ...context, commandId: item.commandId };
             const id =
-              actions.get(context.commandId) ??
+              item?.id ??
               (palette !== undefined &&
               (palette.inspection !== undefined
                 ? palette.inspection.legend.some((entry) => entry.commandId === context.commandId)
                 : palette.commandRegistry?.get(context.commandId) !== undefined)
                 ? context.commandId
                 : undefined);
-            if (id !== undefined) await onSelect(id, context);
-            await onAction?.(context);
+            if (id !== undefined) await onSelect(id, authoredContext);
+            await onAction?.(authoredContext);
           };
     return React.createElement(
       CATALOGUE_HOST,

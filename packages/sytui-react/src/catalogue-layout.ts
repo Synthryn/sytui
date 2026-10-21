@@ -29,7 +29,11 @@ export const AppShell = bind<AppShellProps>("AppShell", [
 ]);
 export const CenteredStage = bind<Native.CenteredStageProps>("CenteredStage");
 export const Navbar = bind<Native.NavbarProps>("Navbar");
-export const ResponsiveShell = bind<ResponsiveShellProps>("ResponsiveShell", ["sidebar"]);
+export const ResponsiveShell = bind<ResponsiveShellProps>(
+  "ResponsiveShell",
+  ["sidebar"],
+  ["drawerController"],
+);
 
 export const Grid: ReactCatalogueComponent<GridProps> = (props: ReactCatalogueProps<GridProps>) => {
   const { children, items, onAction, key: _key, ...rest } = props;

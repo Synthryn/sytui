@@ -30,7 +30,7 @@ export type ReactActionResolver = (
 export function replaceProps(
   element: ReactActionState,
   props: Readonly<Record<string, unknown>>,
-  native = false,
+  normalized = false,
 ): void {
   const entries = readEntries(props, "properties");
   if (entries.length > MAX_PROPS + 3) {
@@ -52,7 +52,7 @@ export function replaceProps(
     }
     if (key.length > MAX_STRING_LENGTH)
       throw new ReactHostError("property name exceeds the adapter limit");
-    nextProps.set(key, native ? (value as UIPropValue) : clonePropValue(value, 0));
+    nextProps.set(key, normalized ? (value as UIPropValue) : clonePropValue(value, 0));
   }
   if (nextProps.size > MAX_PROPS) {
     throw new ReactHostError("property count exceeds the adapter limit");
@@ -89,23 +89,25 @@ export function nativeProps(
     return props;
   }
   const owners = new Map<string, object>();
-  props.bindings = bindings.map((binding, index): UIPropValue => {
-    if (!isPropObject(binding) || typeof binding.commandId !== "string") {
-      throw new ReactHostError("onAction requires semantic command bindings");
-    }
-    const commandId = binding.commandId;
-    const key = `${index}:${commandId}`;
-    const owner = node.actionOwners.get(key) ?? {};
-    owners.set(key, owner);
-    const active = binding.disabled !== true;
-    return {
-      ...binding,
-      disabled: !active,
-      commandId: active
-        ? resolveAction(owner, (context) => callback({ ...context, commandId }))
-        : commandId,
-    };
-  });
+  props.bindings = Object.freeze(
+    bindings.map((binding, index): UIPropValue => {
+      if (!isPropObject(binding) || typeof binding.commandId !== "string") {
+        throw new ReactHostError("onAction requires semantic command bindings");
+      }
+      const commandId = binding.commandId;
+      const key = `${index}:${commandId}`;
+      const owner = node.actionOwners.get(key) ?? {};
+      owners.set(key, owner);
+      const active = binding.disabled !== true;
+      return Object.freeze({
+        ...binding,
+        disabled: !active,
+        commandId: active
+          ? resolveAction(owner, (context) => callback({ ...context, commandId }))
+          : commandId,
+      });
+    }),
+  );
   node.actionOwners = owners;
   return props;
 }
