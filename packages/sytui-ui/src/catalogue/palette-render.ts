@@ -1,6 +1,8 @@
 import {
   createElement,
   copyInputControllerMetadata,
+  collectSceneNodeIds,
+  retainInputControllerMetadata,
   type UIElement,
   type UIKey,
   type UIPropValue,
@@ -85,22 +87,15 @@ export function renderCommandPalette(
   const activeId = selectedId ?? controllerActiveId(controller, visibleItems);
   const queryId = suffixedId(id, "query");
   const search = paletteQueryInput(
-    Input({
+    paletteQueryInputElement({
       id: queryId,
+      resultId,
       label: queryLabel,
       value: boundedQuery,
       placeholder,
-      controller: queryControllerForRender(queryController, queryControllerValue, boundedQuery),
-      partStyles: inputPartStyles(partStyles),
-      style: mergeUIStyle(
-        { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
-        partStyles?.query?.style,
-      ),
-      semantics: withRole(
-        withRelationships(undefined, [resultId].filter(isDefined)),
-        "textbox",
-        queryLabel,
-      ),
+      controller: queryController,
+      sourceValue: queryControllerValue,
+      partStyles,
     }),
     closeCommandId,
     label,
@@ -169,6 +164,51 @@ function queryControllerForRender(
   boundedValue: string,
 ): TextInputController | undefined {
   return sourceValue === undefined || sourceValue === boundedValue ? controller : undefined;
+}
+
+function paletteQueryInputElement(options: {
+  readonly id: UIKey | undefined;
+  readonly resultId: UIKey | undefined;
+  readonly label: string;
+  readonly value: string;
+  readonly placeholder: string;
+  readonly controller: TextInputController | undefined;
+  readonly sourceValue: string | undefined;
+  readonly partStyles: CommandPalettePartStyles | undefined;
+}): UIElement {
+  const presentationController = queryControllerForRender(
+    options.controller,
+    options.sourceValue,
+    options.value,
+  );
+  const element = Input({
+    id: queryInputSceneId(options.id),
+    label: options.label,
+    value: options.value,
+    placeholder: options.placeholder,
+    controller: presentationController,
+    partStyles: inputPartStyles(options.partStyles),
+    style: mergeUIStyle(
+      { layout: { width: { kind: "percent", basisPoints: 10_000 } } },
+      options.partStyles?.query?.style,
+    ),
+    semantics: withRole(
+      withRelationships(undefined, [options.resultId].filter(isDefined)),
+      "textbox",
+      options.label,
+    ),
+  });
+  return options.controller === undefined
+    ? element
+    : retainInputControllerMetadata(element, options.controller);
+}
+
+function queryInputSceneId(id: UIKey | undefined): UIKey | undefined {
+  if (id === undefined) return undefined;
+  // Match the numeric scene identity used when the authored key is resolved in relationships.
+  const sceneId = collectSceneNodeIds(createElement("input", { id })).values().next().value;
+  if (sceneId === undefined) throw new Error("command palette query input has no scene ID");
+  return BigInt(sceneId);
 }
 
 function inputPartStyles(

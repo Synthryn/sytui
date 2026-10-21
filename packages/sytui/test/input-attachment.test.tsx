@@ -1,18 +1,23 @@
 import { EventEmitter } from "node:events";
 
 import { describe, expect, it } from "vitest";
-import { TextInputController } from "@sytui/controllers";
+import { DialogController, TextInputController } from "@sytui/controllers";
+import type { AccessibilityNode } from "@sytui/spec";
 import { Combobox, Editor, FormField, Input, SecretInput } from "@sytui/ui";
+import { Button, CommandPalette } from "../../sytui-ui/src/index.ts";
 import {
+  collectSceneNodeIds,
   inputControllerMetadataFor,
   resolveViewportTree,
   retainInputControllerMetadata,
+  View,
 } from "@sytui/jsx";
 
 import {
   attachInput,
   createApp,
   createAppSource,
+  createControllerSource,
   createInputAttachment,
   createInputRef,
   type AppSource,
@@ -97,6 +102,20 @@ function requireBigInt(value: unknown): bigint {
   return value;
 }
 
+function sceneNodeId(element: UIElement): bigint {
+  const id = collectSceneNodeIds(element).values().next().value;
+  if (id === undefined) throw new Error("input element has no scene ID");
+  return BigInt(id);
+}
+
+function namedAccessibilityNode(
+  nodes: readonly AccessibilityNode[] | undefined,
+  role: string,
+  name: string,
+): AccessibilityNode | undefined {
+  return nodes?.find((node) => node.role === role && node.name === name);
+}
+
 function inputTree(children: readonly UIElement[]): UIElement {
   return Object.freeze({
     kind: "view" as const,
@@ -145,6 +164,165 @@ function transientCleanup(
 }
 
 describe("facade input attachments", () => {
+  it("routes native typing through an explicitly identified palette query", async () => {
+    const queryController = new TextInputController();
+    const dialogController = new DialogController({ invokerId: "palette-invoker", open: true });
+    const source = createControllerSource({
+      controllers: { dialog: dialogController, query: queryController },
+      source: createAppSource({
+        initialState: null,
+        render: () =>
+          View({
+            children: [
+              Button({ id: "palette-invoker", label: "open command palette" }),
+              CommandPalette({
+                id: "command-palette",
+                items: [
+                  { id: "settings", label: "Open settings" },
+                  { id: "profiles", label: "Profiles" },
+                  { id: "deploy", label: "Deploy application" },
+                ],
+                open: true,
+                queryController,
+                dialogController,
+                invokerId: "palette-invoker",
+              }),
+            ],
+          }),
+      }),
+    });
+    const app = createApp({
+      source,
+      advanced: {
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        input: new TestInput(),
+        output: new TestOutput(),
+      },
+    });
+    const queryNodeId = sceneNodeId(Input({ id: "command-palette:query" }));
+
+    try {
+      await app.start();
+      const querySceneId = queryNodeId.toString(10);
+      const resultsNodeId = sceneNodeId(Input({ id: "command-palette:results" })).toString(10);
+      const initialAccessibility = app.interaction.artifacts?.accessibility;
+      const initialQuery = namedAccessibilityNode(
+        initialAccessibility?.nodes,
+        "textbox",
+        "command search",
+      );
+      expect(initialQuery?.id).toBe(querySceneId);
+      expect(initialQuery?.relationships).toContain(resultsNodeId);
+      expect(initialAccessibility?.focusedNodeId).toBe(querySceneId);
+
+      const receipt = await app.interaction.dispatchAsync({
+        routeGeneration: "1",
+        text: "Profiles",
+        type: "text",
+      });
+      expect(receipt).toMatchObject({ ok: true, value: { handled: true } });
+      await app.whenIdle();
+
+      expect(queryController.snapshot.value).toBe("Profiles");
+      const updatedAccessibility = app.interaction.artifacts?.accessibility;
+      expect(
+        updatedAccessibility?.nodes
+          .filter((node) => node.role === "listitem")
+          .map((node) => node.name),
+      ).toEqual(["Profiles"]);
+      expect(
+        namedAccessibilityNode(updatedAccessibility?.nodes, "textbox", "command search")?.id,
+      ).toBe(querySceneId);
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("keeps one keyed query binding across rerenders and retires replaced or removed controllers", () => {
+    const first = new TextInputController();
+    const second = new TextInputController();
+    const manager = createInputAttachmentManager([]);
+    try {
+      manager.discover(
+        CommandPalette({ id: "palette", columns: 20, open: true, queryController: first }),
+      );
+      const queryId = sceneNodeId(Input({ id: "palette:query" }));
+      expect(manager.bindings()).toEqual([{ nodeId: queryId, controller: first }]);
+      manager.discover(
+        CommandPalette({ id: "palette", columns: 20, open: true, queryController: first }),
+      );
+      expect(manager.bindings()).toEqual([{ nodeId: queryId, controller: first }]);
+      manager.discover(
+        CommandPalette({ id: "palette", columns: 20, open: true, queryController: second }),
+      );
+      expect(manager.bindings()).toEqual([{ nodeId: queryId, controller: second }]);
+      manager.discover(inputTree([]));
+      expect(manager.bindings()).toEqual([]);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it("rejects a controller shared by two keyed palette queries without publishing bindings", () => {
+    const queryController = new TextInputController();
+    const manager = createInputAttachmentManager([]);
+    try {
+      expect(() =>
+        manager.discover(
+          inputTree([
+            CommandPalette({ id: "first", columns: 20, open: true, queryController }),
+            CommandPalette({ id: "second", columns: 20, open: true, queryController }),
+          ]),
+        ),
+      ).toThrow("an input attachment can only be used once in one rendered tree");
+      expect(manager.bindings()).toEqual([]);
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it("synchronizes authored read-only state on keyed retained inputs", () => {
+    const controller = new TextInputController({ value: "A" });
+    const input = retainInputControllerMetadata(
+      Input({ id: "keyed-readonly", label: "name", readOnly: true }),
+      controller,
+    );
+    const manager = createInputAttachmentManager([]);
+
+    try {
+      manager.discover(input);
+      expect(manager.bindings()).toHaveLength(1);
+      expect(controller.snapshot.readOnly).toBe(true);
+      expect(
+        controller.dispatch({ kind: "command", commandId: "input.insert", text: "x" }),
+      ).toMatchObject({ ok: true, value: { changed: false } });
+      expect(controller.snapshot.value).toBe("A");
+    } finally {
+      manager.dispose();
+    }
+  });
+
+  it("fails closed for keyed retained read-only inputs without a setter", () => {
+    const controller = hostileAttachmentController(() => undefined);
+    const input = retainInputControllerMetadata(
+      Input({ id: "keyed-readonly", label: "name", readOnly: true }),
+      controller,
+    );
+    const manager = createInputAttachmentManager([]);
+
+    expect(() => manager.discover(input)).toThrow(
+      "read-only input attachments require a read-only controller",
+    );
+    expect(manager.bindings()).toEqual([]);
+    manager.dispose();
+  });
+
   it("retains the attachment controller when the input already has metadata", () => {
     const inputController = new TextInputController();
     const attachmentController = new TextInputController();

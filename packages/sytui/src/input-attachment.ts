@@ -1,4 +1,5 @@
 import {
+  copyInputControllerMetadata,
   inputControllerMetadataFor,
   retainInputControllerMetadata,
   copyElementLifecycleMetadata,
@@ -420,20 +421,22 @@ function materializeElement(
   active.add(element);
   try {
     let current = element;
-    if (
-      element.kind === "input" &&
-      attachmentRecordFor(element) === undefined &&
-      element.props.id === undefined
-    ) {
+    if (element.kind === "input" && attachmentRecordFor(element) === undefined) {
       const metadata = inputControllerMetadataFor(element);
       if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
+        const sceneNodeId =
+          element.props.id === undefined ? undefined : sceneNodeIdForInput(element);
         const attachment = automaticAttachmentFor(
           metadata,
           automaticAttachments,
           occupiedNodeIds,
           materializedAttachments,
+          sceneNodeId,
         );
-        current = attachment.attach(element);
+        current =
+          sceneNodeId === undefined
+            ? attachment.attach(element)
+            : retainAutomaticInput(element, attachment);
       }
     }
     if (element.children.length === 0) return current;
@@ -464,12 +467,23 @@ function automaticAttachmentFor(
   automaticAttachments: WeakMap<object, SytuiInputAttachment>,
   occupiedNodeIds: Set<string>,
   materializedAttachments: Set<SytuiInputAttachment>,
+  sceneNodeId?: bigint,
 ): SytuiInputAttachment {
   const existing = automaticAttachments.get(metadata.controller);
   if (existing !== undefined) {
-    if (materializedAttachments.has(existing)) return existing;
     const record = recordByAttachment.get(existing);
-    if (record !== undefined && !occupiedNodeIds.has(record.nodeId.toString(10))) {
+    if (materializedAttachments.has(existing)) {
+      if (sceneNodeId !== undefined && record?.nodeId !== sceneNodeId) {
+        throw duplicateAttachmentError();
+      }
+      return existing;
+    }
+    if (
+      record !== undefined &&
+      (sceneNodeId === undefined
+        ? !occupiedNodeIds.has(record.nodeId.toString(10))
+        : record.nodeId === sceneNodeId)
+    ) {
       occupiedNodeIds.add(record.nodeId.toString(10));
       materializedAttachments.add(existing);
       return existing;
@@ -479,7 +493,7 @@ function automaticAttachmentFor(
   const attachment = createInputAttachmentWithNodeId(
     controller,
     metadata.multiline === undefined ? {} : { multiline: metadata.multiline },
-    allocateAttachmentNodeId(occupiedNodeIds),
+    sceneNodeId ?? allocateAttachmentNodeId(occupiedNodeIds),
   );
   const record = recordByAttachment.get(attachment);
   if (record === undefined) throw new TypeError("input attachment record was not created");
@@ -487,6 +501,41 @@ function automaticAttachmentFor(
   materializedAttachments.add(attachment);
   automaticAttachments.set(metadata.controller, attachment);
   return attachment;
+}
+
+function retainAutomaticInput(element: UIElement, attachment: SytuiInputAttachment): UIElement {
+  const target = findInputTarget(element);
+  const record = recordByAttachment.get(attachment);
+  if (target === undefined || record === undefined) {
+    throw new TypeError("automatically retained input attachment is invalid");
+  }
+  if (sceneNodeIdForInput(target.element) !== record.nodeId) {
+    throw new TypeError("retained input attachment conflicts with the scene ID");
+  }
+  const attachedProps = { ...target.element.props };
+  Object.defineProperty(attachedProps, ATTACHMENT_PROVENANCE, {
+    configurable: false,
+    enumerable: true,
+    value: record.provenance,
+    writable: false,
+  });
+  const attachedTarget = Object.freeze({
+    ...target.element,
+    props: Object.freeze(attachedProps),
+  });
+  copyInputControllerMetadata(target.element, attachedTarget);
+  copyElementLifecycleMetadata(target.element, attachedTarget);
+  synchronizeAttachedReadOnly(record.controller, attachedTarget);
+  const attached = replaceInputTarget(element, target.path, attachedTarget);
+  attachmentByElement.set(attachedTarget, record);
+  return attached;
+}
+
+function sceneNodeIdForInput(element: UIElement): bigint {
+  const root = Object.freeze({ ...element, children: Object.freeze([]) });
+  const id = collectSceneNodeIds(root).values().next().value;
+  if (id === undefined) throw new TypeError("retained input is missing a scene ID");
+  return BigInt(id);
 }
 
 function asInputAttachmentController(value: object): SytuiInputAttachmentController {
@@ -551,7 +600,7 @@ function attachmentRecordFor(element: UIElement): AttachmentRecord | undefined {
   }
   const record = retained ?? identified;
   if (record === undefined) return undefined;
-  if (element.props.id !== record.nodeId) {
+  if (sceneNodeIdForInput(element) !== record.nodeId) {
     throw new TypeError("input attachment provenance conflicts with the scene ID");
   }
   const metadata = inputControllerMetadataFor(element);

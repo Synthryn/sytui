@@ -32,10 +32,10 @@ The component catalogue adds controlled `AppShell`, `StatusBar`,
 surfaces.
 `AppShell` changes its
 navigation to a controlled modal drawer below forty columns; callers own the
-open state and command registry. `CommandPalette` receives the already-filtered
-result set and controlled query, while `Tree` receives expanded item snapshots.
-This keeps state and filtering in application controllers rather than hiding a
-second lifecycle system inside the component library. `Chart` always exposes a
+open state and command registry. `CommandPalette` filters caller-owned entries
+and registry inspection snapshots against its controlled query, while `Tree`
+receives expanded item snapshots. Application controllers own state and modal
+lifecycle. `Chart` always exposes a
 text value summary and uses that summary at narrow widths, so data remains
 keyboard and accessibility friendly without colour, mouse, or Unicode glyphs.
 `Inspector` renders bounded label/value pairs, keeps sensitive values redacted
@@ -141,6 +141,17 @@ Render `palette` through the normal `@sytui/jsx` boundary and dispatch both
 `Enter`/primary activation to `actions`; the binding carries the same command
 ID for either route. Items without a command ID use `command-palette.execute`
 and can be handled through the generated item action ID.
+
+Pass a `TextInputController` as `queryController` to bind native typing to the
+palette query, including palettes with an explicit `id`. The query keeps its
+semantic identity and result relationships; ordinary explicitly identified
+`Input` elements still require a manual binding. Subscribe to query and dialog
+controllers with `createControllerSource` for native JSX or React's
+`useSyncExternalStore` for React so edits and dismissal render fresh snapshots.
+The displayed/searchable query normalizes newlines and is capped at 512
+characters without truncating the controller's draft. Native editing continues
+to use that draft; pointer caret correspondence for normalized/truncated drafts
+is not guaranteed.
 
 Use `CompactActions` when a toolbar has more commands than a narrow viewport
 can show. It keeps a keyboard- and pointer-accessible trigger at compact
