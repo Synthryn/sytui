@@ -108,16 +108,16 @@ registrations change as the React tree changes. `createApp` accepts the same
   stable command handlers without `onAction`. Exact leases prevent an old
   owner from unregistering a newer owner's handler.
 
-Callbacks never enter immutable native props and register only after a tree
-commits. Abandoned/suspended work registers nothing. Each enabled lifetime has
-an internal command generation. Native lowering resolves disabled state using
-the host's configured theme and style environment, after partitioning motion
-utilities, and retires disabled callback generations. Removing, hiding or
-unmounting a binding also releases its lifetime. Old scenes and captured
-handlers cannot invoke a later generation. The callback still receives the
-authored `commandId`; native scene command IDs for callbacks are private
-generation tokens. Updating a callback on a retained, enabled node replaces its
-closure without remounting its controller.
+Callbacks never enter immutable native props. Abandoned/suspended work registers
+nothing. Each commit retires the previous callback generations; committed
+callbacks remain ineligible until native lowering admits them using the host's
+configured theme and style environment, after partitioning motion utilities.
+Disabled callbacks remain retired, including semantic disabled state without
+style declarations. Removing, hiding or unmounting a binding also releases its
+generation. Old scenes and captured handlers cannot invoke a later generation.
+The callback still receives the authored `commandId`; native scene command IDs
+for callbacks are private generation tokens. Updating a callback on a retained
+node replaces its closure without remounting its controller.
 
 ## Transitional boundary
 

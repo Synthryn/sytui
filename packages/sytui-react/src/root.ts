@@ -281,14 +281,11 @@ class SytuiReactRoot implements ReactRoot {
     if (this.#status !== "active") return;
     try {
       const revision = this.#revision + 1n;
-      const callbacks = new Map<
-        object,
-        { readonly commandId: string; readonly handler: UIActionHandler }
-      >();
+      const callbacks = new Map<object, string>();
       const element = this.#host.toElement((owner, handler, disabled) => {
         if (disabled !== undefined) {
           if (this.#status !== "active" || this.#revision !== revision) {
-            return callbacks.get(owner)?.commandId ?? "retired";
+            return callbacks.get(owner) ?? "retired";
           }
           const existing = this.#callbackCommands.get(owner);
           if (disabled) {
@@ -297,29 +294,24 @@ class SytuiReactRoot implements ReactRoot {
               this.#ownedActions.delete(existing);
               this.#callbackCommands.delete(owner);
             }
+            callbacks.delete(owner);
             return "retired";
           }
-          const commandId = existing ?? `@sytui/react/${nextCallbackGeneration++}`;
+          const commandId =
+            existing ?? callbacks.get(owner) ?? `@sytui/react/${nextCallbackGeneration++}`;
           const registered = this.registerAction(commandId, handler);
           if (!registered.ok) throw actionRegistrationError(registered.error);
           this.#callbackCommands.set(owner, commandId);
           return commandId;
         }
-        const commandId =
-          this.#callbackCommands.get(owner) ?? `@sytui/react/${nextCallbackGeneration++}`;
-        callbacks.set(owner, { commandId, handler });
+        const commandId = `@sytui/react/${nextCallbackGeneration++}`;
+        callbacks.set(owner, commandId);
         return commandId;
       });
       for (const [owner, commandId] of this.#callbackCommands) {
-        if (callbacks.has(owner)) continue;
         this.#ownedActions.get(commandId)?.lease?.release();
         this.#ownedActions.delete(commandId);
         this.#callbackCommands.delete(owner);
-      }
-      for (const [owner, { commandId, handler }] of callbacks) {
-        const registered = this.registerAction(commandId, handler);
-        if (!registered.ok) throw actionRegistrationError(registered.error);
-        this.#callbackCommands.set(owner, commandId);
       }
       this.#element = element;
       this.#revision += 1n;

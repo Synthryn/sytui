@@ -299,10 +299,14 @@ export function nativeElementForDraft(
       break;
   }
   if (bindings !== undefined) {
-    resolvedProps.bindings = (arrayValue(element.props.bindings) ?? []).map((value, index) => ({
-      ...recordValue(value),
-      commandId: bindings[index]?.commandId,
-    }));
+    resolvedProps.bindings = Object.freeze(
+      (arrayValue(element.props.bindings) ?? []).map((value, index) =>
+        Object.freeze({
+          ...recordValue(value),
+          commandId: bindings[index]?.commandId,
+        }),
+      ),
+    );
   }
   resolvedProps.style = styleForNative(style, richPaint, backgroundIntent);
   if (motionClassName !== undefined) resolvedProps.className = motionClassName;

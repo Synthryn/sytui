@@ -448,7 +448,7 @@ function walkResolvedElement(
     focusWithin,
     element,
   );
-  const disabled = resolvedStyle[0].interaction.disabled;
+  const disabled = resolvedStyle[3].disabled || resolvedStyle[0].interaction.disabled;
   const bindings = resolveElementActions(element, draft.node.bindings, disabled);
   draft.node = Object.freeze({
     ...draft.node,

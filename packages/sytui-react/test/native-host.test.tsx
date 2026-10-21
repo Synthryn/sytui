@@ -92,6 +92,7 @@ it.each(["baseline", "motion", "recipe", "alias"] as const)(
       };
       await app.interaction.dispatchAsync({ ...pointer, action: "press" });
       await app.interaction.dispatchAsync({ ...pointer, action: "release" });
+      await app.whenIdle();
       await app.interaction.dispatchAsync({
         key: "enter",
         modifiers: [],

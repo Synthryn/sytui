@@ -533,7 +533,15 @@ describe("@sytui/react", () => {
     if (free.ok) free.value.release();
   });
 
-  it.each(["binding", "semantics", "style", "utility", "className"] as const)(
+  it.each([
+    "binding",
+    "semantics",
+    "semantics-no-style",
+    "semantics-motion",
+    "style",
+    "utility",
+    "className",
+  ] as const)(
     "retires stale callback generations across %s disable and re-enable",
     async (mode) => {
       const root = createRoot({ actionRegistry: createActionRegistry({ maxLeases: 1 }) });
@@ -542,14 +550,25 @@ describe("@sytui/react", () => {
         root.render(
           <view
             id={1n}
-            semantics={{ role: "button", state: { disabled: mode === "semantics" && disabled } }}
-            className={mode === "className" && disabled ? "disabled" : undefined}
+            semantics={{
+              role: "button",
+              state: { disabled: mode.startsWith("semantics") && disabled },
+            }}
+            className={
+              mode === "semantics-motion"
+                ? "transition-opacity duration-200"
+                : mode === "className" && disabled
+                  ? "disabled"
+                  : undefined
+            }
             style={
-              mode === "utility"
-                ? { utilities: disabled ? ["disabled"] : [] }
-                : mode === "className"
-                  ? {}
-                  : { interaction: { disabled: mode === "style" && disabled } }
+              mode === "semantics-no-style" || mode === "semantics-motion"
+                ? undefined
+                : mode === "utility"
+                  ? { utilities: disabled ? ["disabled"] : [] }
+                  : mode === "className"
+                    ? {}
+                    : { interaction: { disabled: mode === "style" && disabled } }
             }
             bindings={[
               {
@@ -571,8 +590,24 @@ describe("@sytui/react", () => {
       const staleHandler = root.actionRegistry.getHandler(staleCommand);
       if (staleHandler === undefined) throw new Error("missing callback handler");
       render(true);
-      project(root);
       expect(root.actionRegistry.getHandler(staleCommand)).toBeUndefined();
+      await expect(
+        root.actionRegistry.dispatch(stale, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: false, error: { code: "action-handler-missing" } });
+      await expect(
+        staleHandler({
+          nodeId: "1",
+          actionId: "1",
+          commandId: staleCommand,
+          inputRoute: "programmatic",
+        }),
+      ).rejects.toMatchObject({ code: "react-adapter-disposed" });
+      expect(calls).toEqual([]);
+      const disabledScene = project(root).scene;
+      expect(root.actionRegistry.getHandler(staleCommand)).toBeUndefined();
+      await expect(
+        root.actionRegistry.dispatch(disabledScene, "1", { kind: "keyboard", key: "Enter" }),
+      ).resolves.toMatchObject({ ok: false });
       render(false);
       const current = project(root).scene;
       expect(current.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId).not.toBe(
@@ -604,6 +639,40 @@ describe("@sytui/react", () => {
       root.unmount();
     },
   );
+
+  it("keeps lowered callback bindings immutable through re-projection", () => {
+    const root = createRoot();
+    root.render(
+      <view id={1n} bindings={[{ commandId: "immutable" }]} onAction={() => undefined} />,
+    );
+    try {
+      let element = root.source.element;
+      for (let pass = 0; pass < 2; pass += 1) {
+        const projected = lowerSemanticTreeWithMetadata(element, {
+          baseRevision: null,
+          revision: root.snapshot.revision,
+          sessionGeneration: 1n,
+          viewport: { columns: 20, rows: 4 },
+        });
+        if (!projected.ok) throw new Error(projected.error.code);
+        const bindings = projected.value.nativeRoot.children[0]?.props.bindings;
+        if (!Array.isArray(bindings)) throw new Error("missing native bindings");
+        const binding: unknown = bindings[0];
+        if (typeof binding !== "object" || binding === null) {
+          throw new Error("missing native binding");
+        }
+        const commandId = projected.value.scene.nodes.find((node) => node.id === "1")?.bindings[0]
+          ?.commandId;
+        expect(Reflect.set(binding, "commandId", "mutated")).toBe(false);
+        expect(Reflect.set(bindings, bindings.length, { commandId: "injected" })).toBe(false);
+        expect(bindings).toMatchObject([{ commandId }]);
+        expect(bindings).toHaveLength(1);
+        element = projected.value.nativeRoot;
+      }
+    } finally {
+      root.unmount();
+    }
+  });
 
   it("retires and renews callback generations when native theme resolution changes without a React commit", async () => {
     const root = createRoot({ actionRegistry: createActionRegistry({ maxLeases: 1 }) });
