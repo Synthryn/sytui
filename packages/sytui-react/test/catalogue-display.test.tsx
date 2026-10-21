@@ -2,6 +2,7 @@ import type { SceneSnapshot } from "@sytui/spec";
 import type { ReactElement } from "react";
 import { describe, expect, it } from "vitest";
 import { createElement, lowerSemanticTreeWithMetadata, type UIElement } from "@sytui/jsx";
+import { copyElementMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import * as Native from "@sytui/ui";
 import * as ReactUI from "@sytui/react";
 import { DEFAULT_THEME } from "../../sytui-core/src/index.ts";
@@ -104,7 +105,10 @@ function withReactKeys(native: UIElement, actual: UIElement): UIElement {
     if (actualChild === undefined) throw new Error("missing native child");
     return withReactKeys(child, actualChild);
   });
-  return createElement(native.kind, native.props, children, actual.key);
+  return copyElementMetadata(
+    native,
+    createElement(native.kind, native.props, children, actual.key),
+  );
 }
 
 describe("React stateless display bindings", () => {

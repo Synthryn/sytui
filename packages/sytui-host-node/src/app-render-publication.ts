@@ -293,7 +293,7 @@ async function executeLeasedTerminalRender(
       const transaction = createRenderTransaction(options, candidate.renderOutput, frame);
       const attempt = createRenderPublicationAttempt(options, candidate, preparation, transaction);
       const layout =
-        frame === null && options.presentation === undefined
+        frame === null && preparation !== null && options.presentation === undefined
           ? beginNativeRenderLayout(options.interaction, attempt)
           : null;
       try {

@@ -26,6 +26,8 @@ pointer moves outside its track.
 A cancelled staged frame is drained without presentation before its replacement
 is prepared. Native rollback scheduling is deferred across that replacement so
 an older applied witness cannot be superseded before it drains.
+Frame-only renders that explicitly reuse accepted artifacts do not stage another
+native layout; they retain the existing interaction geometry.
 Reentrant callbacks may request another render without waiting on their own
 publication. Close joins actual callback and renderer settlement, including work
 whose caller has already observed cancellation.
