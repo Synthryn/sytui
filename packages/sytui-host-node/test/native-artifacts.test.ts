@@ -435,6 +435,18 @@ process.stdout.write(JSON.stringify(
     expect(JSON.parse(result.stdout) as unknown).toEqual([]);
   });
 
+  it("rejects undocumented Cargo terminal environment variables", () => {
+    const result = spawnSync(process.execPath, [BUILD_SCRIPT], {
+      cwd: PACKAGE_ROOT,
+      env: { CARGO_TERM_FOO: "true" },
+      encoding: "utf8",
+    });
+    expect(result.status).toBe(1);
+    expect(`${result.stdout}\n${result.stderr}`).toContain(
+      "SYTUI_NATIVE_BUILD_INPUT_INVALID: CARGO_TERM_FOO is not allowed for a reproducible native build; use the declared build configuration instead",
+    );
+  });
+
   it("rejects ambient Cargo job configuration", () => {
     const result = spawnSync(process.execPath, [BUILD_SCRIPT], {
       cwd: PACKAGE_ROOT,
