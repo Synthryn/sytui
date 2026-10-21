@@ -512,9 +512,10 @@ function reclaimPrivateRuntimeOwnerlessStagingEntry(
       )
         return false;
       syncPrivateRuntimeDirectory(stagingDescriptor, budget);
-      closePrivateRuntimeDescriptor(stagingDescriptor);
-      stagingDescriptor = null;
     }
+    reclaimPrivateRuntimeRemovalStages(stagingDescriptor, protectedStagingDirectory, budget);
+    closePrivateRuntimeDescriptor(stagingDescriptor);
+    stagingDescriptor = null;
     const stageOwnership =
       expectedIdentity === null
         ? { directoryDevice: stagingStats.dev, directoryInode: stagingStats.ino }

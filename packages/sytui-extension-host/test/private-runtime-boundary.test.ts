@@ -984,7 +984,7 @@ describe("private runtime cleanup boundary", () => {
         'import { syncBuiltinESMExports } from "node:module";',
         'import { join } from "node:path";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
-        "const parent = mkdtempSync(join(root, 'parent-'));",
+        "const parent = mkdtempSync(join(root, '.sytui-ownerless-reclaim-1-1-'));",
         "const child = join(parent, 'entry'); mkdirSync(child, 0o700);",
         "const parentDescriptor = openSync(parent, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);",
         "const childStats = lstatSync(child);",
@@ -995,7 +995,10 @@ describe("private runtime cleanup boundary", () => {
         "const budget = createCleanupBudget(256, 60_000); budget.work = 16;",
         "const removed = removePrivateRuntimeDirectoryEntry(parentDescriptor, 'entry', { directoryDevice: childStats.dev, directoryInode: childStats.ino }, budget, child, null);",
         "const stageEntries = readdirSync(parent).filter((name) => name.startsWith('.sytui-remove-')).length;",
-        "const result = { removed, injected, source: existsSync(child), stageEntries, withinBudget: budget.work <= budget.maxWork, reservedWorkUsed: budget.work > budget.maxWork - 16 };",
+        "const restoredStats = lstatSync(child);",
+        "const stageName = readdirSync(parent).find((name) => name.startsWith('.sytui-remove-'));",
+        "const stageContents = stageName === undefined ? [] : readdirSync(join(parent, stageName));",
+        "const result = { removed, injected, source: existsSync(child), sourceIdentity: restoredStats.dev === childStats.dev && restoredStats.ino === childStats.ino, stageEntries, recordRetained: stageContents.includes('.sytui-remove-record'), stagedEntryMissing: !stageContents.includes('entry'), withinBudget: budget.work <= budget.maxWork, reservedWorkUsed: budget.work > budget.maxWork - 16 };",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
@@ -1009,7 +1012,7 @@ describe("private runtime cleanup boundary", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toMatch(
-          /^\{"removed":false,"injected":true,"source":true,"stageEntries":0,"withinBudget":true,"reservedWorkUsed":true\}$/u,
+          /^\{"removed":false,"injected":true,"source":true,"sourceIdentity":true,"stageEntries":1,"recordRetained":true,"stagedEntryMissing":true,"withinBudget":true,"reservedWorkUsed":true\}$/u,
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });
@@ -1182,6 +1185,62 @@ describe("private runtime cleanup boundary", () => {
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(
           JSON.stringify({ recovered: true, original: false, stage: false, entries: [] }),
+        );
+      } finally {
+        rmSync(runtimeRoot, { recursive: true, force: true });
+      }
+    },
+  );
+
+  it.skipIf(process.platform !== "linux")(
+    "recovers a sibling removal stage after the ownerless directory slot is retired",
+    async () => {
+      const runtimeRoot = createCanonicalTemporaryDirectory("sytui-ownerless-sibling-");
+      const cleanupUrl = pathToFileURL(
+        fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
+      ).href;
+      const source = [
+        'import { existsSync, lstatSync, mkdtempSync, readdirSync, renameSync, rmSync, writeFileSync } from "node:fs";',
+        'import { join } from "node:path";',
+        `const root = ${JSON.stringify(runtimeRoot)};`,
+        "const original = mkdtempSync(join(root, 'original-'));",
+        "const originalStats = lstatSync(original);",
+        "const stage = mkdtempSync(join(root, `.sytui-ownerless-reclaim-${String(originalStats.dev)}-${String(originalStats.ino)}-`));",
+        "const stageStats = lstatSync(stage);",
+        "renameSync(original, join(stage, 'directory'));",
+        "const removal = mkdtempSync(join(stage, '.sytui-remove-'));",
+        "renameSync(join(stage, 'directory'), join(removal, 'entry'));",
+        "const record = ['sytui-private-runtime-remove-v1', 'state=moved', 'owner-pid=2000000000', 'owner-start=dead', `parent-dev=${stageStats.dev}`, `parent-ino=${stageStats.ino}`, 'source-name=directory', `source-dev=${originalStats.dev}`, `source-ino=${originalStats.ino}`, 'source-owner=detached', 'source-lock=none', ''].join('\\n');",
+        "writeFileSync(join(removal, '.sytui-remove-record'), record, { mode: 0o600 });",
+        `const { createCleanupBudget, reclaimPrivateRuntimeOwnerlessStaging } = await import(${JSON.stringify(cleanupUrl)});`,
+        "const budget = createCleanupBudget(4096, 60_000);",
+        "const slotMissing = !existsSync(join(stage, 'directory'));",
+        "const stagedStats = lstatSync(join(removal, 'entry'));",
+        "const stagedIdentity = stagedStats.dev === originalStats.dev && stagedStats.ino === originalStats.ino;",
+        "const recovered = reclaimPrivateRuntimeOwnerlessStaging(stage, budget, { device: stageStats.dev, inode: stageStats.ino });",
+        "const result = { slotMissing, stagedIdentity, recovered, stage: existsSync(stage), removal: existsSync(removal), entries: readdirSync(root), withinBudget: budget.work <= budget.maxWork };",
+        "rmSync(root, { recursive: true, force: true });",
+        "process.stdout.write(JSON.stringify(result));",
+      ].join("\n");
+      try {
+        const result = await runProbe(source, {
+          ...process.env,
+          NODE_ENV: "test",
+          SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
+          TMPDIR: tmpdir(),
+        });
+        expect(result.status).toBe(0);
+        expect(result.stderr).toBe("");
+        expect(result.stdout).toBe(
+          JSON.stringify({
+            slotMissing: true,
+            stagedIdentity: true,
+            recovered: true,
+            stage: false,
+            removal: false,
+            entries: [],
+            withinBudget: true,
+          }),
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });

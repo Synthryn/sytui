@@ -275,7 +275,10 @@ Linux removal records advance from `prepared` to `moved` through
 descriptor-bound, no-replace retirement and synced publication. Interrupted
 publication recovers only consistent records from a dead or reused owner;
 foreign collisions remain untouched. Rollback restores only the exact staged
-identity into an absent original slot. Uncertain entries remain staged.
+identity into an absent original slot, retaining the record-bearing removal
+stage for recovery. Ownerless recovery also reclaims attested sibling removal
+stages when retirement has already removed the original `directory` slot.
+Uncertain entries remain staged.
 Cursor retirement uses the same bounded journal at the attested cursor root,
 retaining relocated directories for manual recovery rather than deleting them.
 Other POSIX platforms retain their existing guarded recovery behavior.
