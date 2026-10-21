@@ -2,7 +2,9 @@ name: CI
 
 on:
   push:
+    branches: [dev, staging, master]
   pull_request:
+    branches: [dev, staging, master]
   workflow_dispatch:
     inputs:
       source_sha:
@@ -32,10 +34,56 @@ permissions:
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  cancel-in-progress: ${{ (github.event_name == 'pull_request' && github.base_ref == 'dev') || (github.event_name != 'pull_request' && github.ref == 'refs/heads/dev') }}
 
 jobs:
+  tier:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      tier: ${{ steps.select.outputs.tier }}
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.22.1"
+      - name: Select fixed branch tier
+        id: select
+        run: node scripts/ci-tier.mjs
+
+  dev-feedback:
+    needs: tier
+    if: needs.tier.outputs.tier == 'dev'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Check out source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          persist-credentials: false
+      - name: Set up Node.js
+        uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020
+        with:
+          node-version: "22.22.1"
+          cache: npm
+      - name: Install dependencies without native build hooks
+        run: npm ci --ignore-scripts
+      - name: Run static and contract feedback
+        run: |
+          node --test scripts/ci-tier.test.mjs
+          npm run check:dependencies
+          npm run protocol:check --workspace=@sytui/spec
+          npm run python:style-schema:check
+          npm run format:check
+          npx --no-install oxlint --deny-warnings .
+
   check:
+    if: needs.tier.outputs.tier != 'dev'
+    needs: tier
     runs-on: ubuntu-latest
     timeout-minutes: 20
     env:
@@ -201,6 +249,8 @@ jobs:
           npm run check
 
   docs:
+    if: needs.tier.outputs.tier != 'dev'
+    needs: tier
     name: Documentation
     runs-on: ubuntu-latest
     timeout-minutes: 10
@@ -245,6 +295,8 @@ jobs:
         run: npm run docs:check -- --skip-package-contract
 
   unicode-contract:
+    if: needs.tier.outputs.tier != 'dev'
+    needs: tier
     name: Unicode 17 on Node ${{ matrix.node-version }}
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -271,6 +323,8 @@ jobs:
         run: npm run test:fast --workspace=@sytui/controllers -- test/unicode-grapheme-contract.test.ts
 
   rust:
+    if: needs.tier.outputs.tier != 'dev'
+    needs: tier
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -296,6 +350,8 @@ jobs:
         run: npm run check:rust
 
   cross-language-conformance:
+    if: needs.tier.outputs.tier != 'dev'
+    needs: tier
     name: Cross-language conformance corpus
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -397,6 +453,8 @@ jobs:
           done
 
   rust-sanitizer:
+    if: needs.tier.outputs.tier != 'dev'
+    needs: tier
     name: Rust AddressSanitizer linkable corpus
     runs-on: ubuntu-latest
     timeout-minutes: 30
@@ -428,9 +486,10 @@ jobs:
         run: cargo +nightly-2026-09-21 test --workspace --exclude sytui-napi --all-features --locked --target x86_64-unknown-linux-gnu -Zbuild-std
 
   host-runtime:
+    if: needs.tier.outputs.tier == 'master'
     name: Host runtime (${{ matrix.runtime }})
     runs-on: ubuntu-latest
-    needs: native-artifact-aggregate
+    needs: [tier, native-artifact-aggregate]
     env:
       CARGO_NET_OFFLINE: "false"
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
@@ -492,6 +551,8 @@ jobs:
         run: npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:${{ matrix.runtime }}
 
   native-artifacts:
+    if: needs.tier.outputs.tier == 'master'
+    needs: tier
     name: Native artifact (${{ matrix.cell }})
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
@@ -715,9 +776,10 @@ jobs:
           retention-days: 7
 
   native-artifact-aggregate:
+    if: needs.tier.outputs.tier == 'master'
     name: Native artifact aggregate
     runs-on: ubuntu-latest
-    needs: native-artifacts
+    needs: [tier, native-artifacts]
     timeout-minutes: 45
     env:
       CARGO_NET_OFFLINE: "false"
@@ -808,11 +870,12 @@ jobs:
   private-release:
     name: Private release validation
     if: >-
+      needs.tier.outputs.tier == 'master' &&
       github.event_name == 'workflow_dispatch' &&
       github.event.repository.fork == false &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    needs: native-artifact-aggregate
+    needs: [tier, native-artifact-aggregate]
     timeout-minutes: 45
     permissions:
       actions: read
@@ -912,12 +975,13 @@ jobs:
   github-packages-publish:
     name: GitHub Packages publish plan
     if: >-
+      needs.tier.outputs.tier == 'master' &&
       github.event_name == 'workflow_dispatch' &&
       inputs.github_packages_dry_run == true &&
       github.event.repository.fork == false &&
       github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
     runs-on: ubuntu-latest
-    needs: native-artifact-aggregate
+    needs: [tier, native-artifact-aggregate]
     timeout-minutes: 20
     permissions:
       actions: read
@@ -982,9 +1046,10 @@ jobs:
         run: rm -rf -- "$RUNNER_TEMP/sytui-github-packages"
 
   cross-platform-runtime:
+    if: needs.tier.outputs.tier == 'master'
     name: Runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
     runs-on: ${{ matrix.runner }}
-    needs: native-artifact-aggregate
+    needs: [tier, native-artifact-aggregate]
     env:
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
       SYTUI_NATIVE_EXPECTED_CELL: ${{ matrix.cell }}
@@ -1080,9 +1145,10 @@ jobs:
         run: npm --prefix examples/sytui-pty-smoke run pack:conpty:${{ matrix.runtime }}
 
   musl-runtime:
+    if: needs.tier.outputs.tier == 'master'
     name: Musl runtime (${{ matrix.cell }}, ${{ matrix.runtime }})
     runs-on: ${{ matrix.runner }}
-    needs: native-artifact-aggregate
+    needs: [tier, native-artifact-aggregate]
     env:
       SYTUI_PACKAGED_CLOSURE_DIR: dist/packaged-closure
       SYTUI_NATIVE_EXPECTED_CELL: ${{ matrix.cell }}
