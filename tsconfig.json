@@ -8,6 +8,7 @@
     "**/dist/**",
     "**/node_modules/**",
     "packages/sytui-testing/fixtures/**/*.tsx",
-    "packages/sytui-react/**"
+    "packages/sytui-react/**",
+    "packages/sytui/test/fixtures/react-consumer.tsx"
   ]
 }

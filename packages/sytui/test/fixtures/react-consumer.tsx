@@ -1,4 +1,3 @@
-/** @jsxImportSource @sytui/react */
 import { useState, type ReactElement } from "react";
 import { createRoot } from "@sytui/react";
 import { captureFrameText, testRender } from "@sytui/testing";

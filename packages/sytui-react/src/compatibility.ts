@@ -34,3 +34,5 @@ export function assertReactCompatibility(
     },
   );
 }
+
+assertReactCompatibility();

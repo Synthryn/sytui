@@ -1,8 +1,10 @@
+import { createStyleCompiler } from "@sytui/core";
 import { assertReactCompatibility } from "./compatibility.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
 import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
 import {
+  compileUIStyleCompilation,
   createElement,
   type UIActionHandler,
   type UIElement,
@@ -13,6 +15,7 @@ import {
 assertReactCompatibility();
 
 const MAX_CHILDREN = 65_536;
+const styleCompiler = createStyleCompiler();
 const MAX_DEPTH = 32;
 const MAX_PROPS = 256;
 const MAX_STRING_LENGTH = 1_048_576;
@@ -715,11 +718,10 @@ function nativeProps(
   }
   const semantics = props.semantics;
   const state = isPropObject(semantics) ? semantics.state : undefined;
-  const style = props.style;
-  const interaction = isPropObject(style) ? style.interaction : undefined;
   const disabled =
     (isPropObject(state) && state.disabled === true) ||
-    (isPropObject(interaction) && interaction.disabled === true);
+    compileUIStyleCompilation(props.style, styleCompiler, undefined, undefined, props.className)
+      ?.style.interaction.disabled === true;
   const owners = new Map<string, object>();
   props.bindings = bindings.map((binding, index): UIPropValue => {
     if (!isPropObject(binding) || typeof binding.commandId !== "string") {

@@ -178,11 +178,12 @@ const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "@sytui/host-node",
   "@sytui/jsx",
   "@sytui/primitives",
+  "@sytui/react",
   "@sytui/spec",
   "@sytui/testing",
   "@sytui/ui",
 ]);
-const EXPECTED_WORKSPACE_PACKAGE_NAMES = Object.freeze([...EXPECTED_PACKAGE_NAMES, "@sytui/react"]);
+const EXPECTED_WORKSPACE_PACKAGE_NAMES = EXPECTED_PACKAGE_NAMES;
 const EXPECTED_PACKAGE_ENGINES = Object.freeze(
   Object.fromEntries(
     EXPECTED_PACKAGE_NAMES.map((name) => [
@@ -320,7 +321,11 @@ const LOCKFILE_WORKSPACE_FIELDS = Object.freeze([
 function assertRuntimeDependencyDeclarations(entries) {
   const packageNames = [...entries.keys()];
   for (const [name, entry] of entries) {
-    const imports = sourcePackageImports(entry.directory, packageNames, name);
+    const imports = sourcePackageImports(
+      entry.directory,
+      [...packageNames, "react-reconciler"],
+      name,
+    );
     const declared = new Set(Object.keys(entry.manifest.dependencies || {}));
     for (const imported of imports) {
       assert.equal(
@@ -413,6 +418,7 @@ function assertPackedGraph() {
     const position = positions.get(name);
     assert.notEqual(position, undefined);
     for (const dependency of Object.keys(entries.get(name)?.manifest.dependencies || {})) {
+      if (name === "@sytui/react" && dependency === "react-reconciler") continue;
       const dependencyPosition = positions.get(dependency);
       assert.notEqual(dependencyPosition, undefined);
       assert.ok(dependencyPosition < position, `${dependency} must build before ${name}`);

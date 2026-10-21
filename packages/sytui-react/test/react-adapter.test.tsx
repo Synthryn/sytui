@@ -532,7 +532,7 @@ describe("@sytui/react", () => {
     if (free.ok) free.value.release();
   });
 
-  it.each(["binding", "semantics", "style"] as const)(
+  it.each(["binding", "semantics", "style", "utility", "className"] as const)(
     "retires stale callback generations across %s disable and re-enable",
     async (mode) => {
       const root = createRoot({ actionRegistry: createActionRegistry({ maxLeases: 1 }) });
@@ -542,7 +542,14 @@ describe("@sytui/react", () => {
           <view
             id={1n}
             semantics={{ role: "button", state: { disabled: mode === "semantics" && disabled } }}
-            style={{ interaction: { disabled: mode === "style" && disabled } }}
+            className={mode === "className" && disabled ? "disabled" : undefined}
+            style={
+              mode === "utility"
+                ? { utilities: disabled ? ["disabled"] : [] }
+                : mode === "className"
+                  ? {}
+                  : { interaction: { disabled: mode === "style" && disabled } }
+            }
             bindings={[
               {
                 commandId: "toggle",
