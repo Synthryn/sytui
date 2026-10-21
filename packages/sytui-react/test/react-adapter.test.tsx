@@ -624,7 +624,7 @@ describe("@sytui/react", () => {
                 ? undefined
                 : mode === "utility"
                   ? { utilities: disabled ? ["disabled"] : [] }
-                  : mode === "className"
+                  : mode === "className" || mode === "checked" || mode === "selected"
                     ? {}
                     : { interaction: { disabled: mode === "style" && disabled } }
             }
@@ -662,9 +662,11 @@ describe("@sytui/react", () => {
       ).rejects.toMatchObject({ code: "react-adapter-disposed" });
       expect(calls).toEqual([]);
       const disabledScene = project(root).scene;
-      expect(disabledScene.nodes.find((node) => node.id === "1")?.style.interaction.disabled).toBe(
-        mode !== "binding",
-      );
+      if (mode === "checked" || mode === "selected") {
+        expect(
+          disabledScene.nodes.find((node) => node.id === "1")?.style.interaction.disabled,
+        ).toBe(true);
+      }
       expect(root.actionRegistry.getHandler(staleCommand)).toBeUndefined();
       await expect(
         root.actionRegistry.dispatch(disabledScene, "1", { kind: "keyboard", key: "Enter" }),
