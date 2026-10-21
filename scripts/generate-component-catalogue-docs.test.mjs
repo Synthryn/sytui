@@ -14,10 +14,12 @@ import { spawnSync } from "node:child_process";
 import { join, resolve } from "node:path";
 import test from "node:test";
 import { parseSync } from "oxc-parser";
+import { API } from "typescript/unstable/sync";
 
 import {
   buildFiles,
   codeSpan,
+  componentPropsType,
   formatExampleSource,
   slugFor,
 } from "./generate-component-catalogue-docs.mjs";
@@ -268,6 +270,57 @@ void test("references complete public props and every prop used by examples", ()
         );
       }
     }
+  }
+});
+
+void test("infers function component props from the callable signature, not the return annotation", () => {
+  const scratchRoot = resolve(ROOT, ".cache");
+  mkdirSync(scratchRoot, { recursive: true });
+  const scratch = mkdtempSync(join(scratchRoot, "catalogue-component-type-"));
+  const entryPath = join(scratch, "index.ts");
+  const tsconfigPath = join(scratch, "tsconfig.json");
+  writeFileSync(
+    entryPath,
+    `type FunctionProps = { fromProps: string };
+type ReturnProps = { fromReturn: string };
+type Wrapper<T> = { value: T };
+
+export function Fixture(props: FunctionProps): Wrapper<ReturnProps> {
+  return { value: { fromReturn: props.fromProps } };
+}
+`,
+    "utf8",
+  );
+  writeFileSync(
+    tsconfigPath,
+    JSON.stringify({
+      compilerOptions: { strict: true, target: "ES2022", module: "ESNext" },
+      files: [entryPath],
+    }),
+    "utf8",
+  );
+
+  const api = new API({ cwd: scratch });
+  let snapshot;
+  try {
+    snapshot = api.updateSnapshot({ openProjects: [tsconfigPath] });
+    const project = snapshot.getProject(tsconfigPath);
+    assert.ok(project);
+    const module = project.checker.getSymbolAtLocation(project.program.getSourceFile(entryPath));
+    assert.ok(module);
+    const propsType = componentPropsType(
+      project.checker,
+      project.checker.getExportsOfModule(module),
+      "Fixture",
+    );
+    assert.deepEqual(
+      project.checker.getPropertiesOfType(propsType).map(({ name }) => name),
+      ["fromProps"],
+    );
+  } finally {
+    snapshot?.dispose();
+    api.close();
+    if (existsSync(scratch)) rmSync(scratch, { recursive: true, force: true });
   }
 });
 

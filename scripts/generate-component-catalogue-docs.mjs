@@ -16,6 +16,7 @@ import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { API, SignatureKind, SymbolFlags, TypeFlags } from "typescript/unstable/sync";
+import { isTypeReferenceNode, isVariableDeclaration } from "typescript/unstable/ast/is";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const SOURCE_PATH = resolve(ROOT, "spec/sytui/component-catalogue.json");
@@ -487,7 +488,7 @@ function describeProperty(checker, symbol, defaults) {
   };
 }
 
-function componentPropsType(checker, exports, name) {
+export function componentPropsType(checker, exports, name) {
   const exportedType = exports.find((symbol) => symbol.name === `${name}Props`);
   if (exportedType !== undefined) {
     return checker.getDeclaredTypeOfSymbol(resolveAlias(checker, exportedType));
@@ -497,7 +498,14 @@ function componentPropsType(checker, exports, name) {
   if (component === undefined) throw new Error(`${name} is not publicly exported`);
   const publicComponent = resolveAlias(checker, component);
   const declaration = publicComponent.valueDeclaration?.resolve();
-  const declaredProps = declaration?.type?.typeArguments?.[0];
+  const declaredProps =
+    declaration !== undefined &&
+    isVariableDeclaration(declaration) &&
+    declaration.type !== undefined &&
+    isTypeReferenceNode(declaration.type) &&
+    declaration.type.typeName.getText() === "CatalogueComponent"
+      ? declaration.type.typeArguments?.[0]
+      : undefined;
   if (declaredProps !== undefined) return checker.getTypeFromTypeNode(declaredProps);
 
   const valueType = checker.getTypeOfSymbol(publicComponent);
