@@ -30,6 +30,7 @@ export type ReactActionResolver = (
 export function replaceProps(
   element: ReactActionState,
   props: Readonly<Record<string, unknown>>,
+  native = false,
 ): void {
   const entries = readEntries(props, "properties");
   if (entries.length > MAX_PROPS + 3) {
@@ -51,7 +52,7 @@ export function replaceProps(
     }
     if (key.length > MAX_STRING_LENGTH)
       throw new ReactHostError("property name exceeds the adapter limit");
-    nextProps.set(key, clonePropValue(value, 0));
+    nextProps.set(key, native ? (value as UIPropValue) : clonePropValue(value, 0));
   }
   if (nextProps.size > MAX_PROPS) {
     throw new ReactHostError("property count exceeds the adapter limit");

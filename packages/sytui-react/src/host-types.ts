@@ -24,6 +24,7 @@ interface CatalogueHostState {
   readonly name: CatalogueBindingName;
   readonly props: Readonly<Record<string, UIPropValue>>;
   readonly controller: object | undefined;
+  readonly references: Readonly<Record<string, unknown>>;
   readonly onAction: UIActionHandler | undefined;
 }
 

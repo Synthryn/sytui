@@ -60,6 +60,25 @@ export const catalogueBindings = {
   Switch: nativeBinding<Native.SwitchProps>(Native.Switch),
   Text: catalogueText,
   ThemePreview: nativeBinding<Native.ThemePreviewProps>(Native.ThemePreview),
+  AgentStream: nativeBinding<Native.AgentStreamProps>(Native.AgentStream),
+  ApprovalQueue: nativeBinding<Native.ApprovalQueueProps>(Native.ApprovalQueue),
+  Avatar: nativeBinding<Native.AvatarProps>(Native.Avatar),
+  Chart: nativeBinding<Native.ChartProps>(Native.Chart),
+  CompactActions: nativeBinding<Native.CompactActionsProps>(Native.CompactActions),
+  Image: nativeBinding<Native.ImageProps>(Native.Image),
+  Inspector: nativeBinding<Native.InspectorProps>(Native.Inspector),
+  LogViewer: nativeBinding<Native.LogViewerProps>(Native.LogViewer),
+  Media: nativeBinding<Native.MediaProps>(Native.Media),
+  ProcessView: nativeBinding<Native.ProcessViewProps>(Native.ProcessView),
+  PromptCompletion: nativeBinding<Native.PromptCompletionProps>(Native.PromptCompletion),
+  PromptHistory: nativeBinding<Native.PromptHistoryProps>(Native.PromptHistory),
+  PromptTools: nativeBinding<Native.PromptToolsProps>(Native.PromptTools),
+  QuestionQueue: nativeBinding<Native.QuestionQueueProps>(Native.QuestionQueue),
+  Sparkline: nativeBinding<Native.SparklineProps>(Native.Sparkline),
+  StructuredToolParts: nativeBinding<Native.StructuredToolPartsProps>(Native.StructuredToolParts),
+  TerminalSurface: nativeBinding<Native.TerminalSurfaceProps>(Native.TerminalSurface),
+  ThemePicker: nativeBinding<Native.ThemePickerProps>(Native.ThemePicker),
+  Transcript: nativeBinding<Native.TranscriptProps>(Native.Transcript),
 } satisfies Readonly<Record<string, (props: UICommonProps) => UIElement>>;
 
 export type CatalogueBindingName = keyof typeof catalogueBindings;
@@ -69,12 +88,15 @@ export const CATALOGUE_SLOT = "sytui-catalogue-slot";
 export function bind<Props extends object>(
   componentName: CatalogueBindingName,
   slots: readonly (keyof ReactCatalogueProps<Props> & string)[] = [],
+  referenceProps: readonly (keyof ReactCatalogueProps<Props> & string)[] = [],
 ): ReactCatalogueComponent<Props> {
   return (props: ReactCatalogueProps<Props>): ReactElement => {
     const { children, onAction, key: _key, ...rest } = props;
     const componentProps = Object.fromEntries(
       Object.entries(rest).filter(
-        ([key]) => !slots.includes(key as keyof ReactCatalogueProps<Props> & string),
+        ([key]) =>
+          !slots.includes(key as keyof ReactCatalogueProps<Props> & string) &&
+          !referenceProps.includes(key as keyof ReactCatalogueProps<Props> & string),
       ),
     );
     const controller =
@@ -83,9 +105,14 @@ export function bind<Props extends object>(
         : "drawerController" in rest
           ? rest.drawerController
           : undefined;
+    const references = Object.fromEntries(
+      Object.entries(rest).filter(([name]) =>
+        referenceProps.includes(name as keyof ReactCatalogueProps<Props> & string),
+      ),
+    );
     return React.createElement(
       CATALOGUE_HOST,
-      { componentName: componentName, componentProps, controller, onAction },
+      { componentName, componentProps, controller, references, onAction },
       children,
       ...slots
         .filter((name) => props[name] !== undefined)

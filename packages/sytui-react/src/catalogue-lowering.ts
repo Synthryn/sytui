@@ -38,13 +38,17 @@ export function lowerCatalogueElement(
     state = { props: new Map(), actionOwners: new Map(), onAction: undefined };
     host.nativeNodes.set(path, state);
   }
-  replaceProps(state, {
-    ...native.props,
-    onAction:
-      isPropArray(native.props.bindings) && native.props.bindings.length > 0
-        ? host.catalogue?.onAction
-        : undefined,
-  });
+  replaceProps(
+    state,
+    {
+      ...native.props,
+      onAction:
+        isPropArray(native.props.bindings) && native.props.bindings.length > 0
+          ? host.catalogue?.onAction
+          : undefined,
+    },
+    true,
+  );
   const children = native.children.map((child, index) =>
     lowerCatalogueElement(child, host, resolveAction, boundaries, `${path}/${child.key ?? index}`),
   );

@@ -438,6 +438,10 @@ function replaceCatalogueProps(element: ReactHostElement, props: ReactHostProps)
     name,
     props: captured,
     controller,
+    references:
+      typeof props.references === "object" && props.references !== null
+        ? Object.fromEntries(readEntries(props.references, "catalogue references"))
+        : {},
     onAction:
       callback === undefined
         ? undefined
@@ -584,6 +588,7 @@ function hostNodeToElement(node: ReactHostNode, resolveAction: ReactActionResolv
             [catalogue.name === "ResponsiveShell" ? "drawerController" : "controller"]:
               catalogue.controller,
           }),
+      ...catalogue.references,
       ...(children.length === 0 ? {} : { children }),
     };
     const native = factory(factoryProps);
