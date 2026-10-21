@@ -402,4 +402,3 @@ export function publicationAdmissionError(received: string): InteractionError {
     redacted: true,
   });
 }
-

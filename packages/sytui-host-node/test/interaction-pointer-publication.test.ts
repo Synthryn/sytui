@@ -321,6 +321,36 @@ function preparationOrThrow(host: InputInteractionHost): RenderPublicationAttemp
 }
 
 describe("pointer capture publication invalidation", () => {
+  it("publishes a disabled captured target with an async handler", async () => {
+    const phases: Parameters<InputInteractionCommandHandler>[0]["pointer"][] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onCommandAsync: async (invocation) => {
+        await Promise.resolve();
+        phases.push(invocation.pointer);
+      },
+    });
+    expect(host.replaceArtifacts(artifacts()).ok).toBe(true);
+    await expect(host.dispatchAsync(mouse("press"))).resolves.toMatchObject({ ok: true });
+    expect(host.capturePointer(1n).ok).toBe(true);
+    const prepared = preparedArtifact(
+      host.prepareArtifacts({
+        ...artifacts([target(1n, { disabled: true })]),
+        focusOrder: [],
+        focusScopes: [{ id: "root", nodeIds: [] }],
+      }),
+    );
+    await expect(getRenderPublicationControl(host).cancelPointer(prepared)).resolves.toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(host.commitArtifacts(prepared)).toEqual({ ok: true, value: true });
+    expect(phases).toMatchObject([{ phase: "press" }, { phase: "cancel" }]);
+  });
+
   it.each([
     [
       "full clip",

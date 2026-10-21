@@ -15,6 +15,14 @@ requires complete frames after resize, route changes, suspend/resume, or
 uncertain output; it advances a baseline only after every byte is accepted and
 restores owned modes in reverse order during close.
 
+Render publication awaits pointer cancellation against the previously accepted
+interaction snapshot before writing and accepting its replacement. Async command
+handlers therefore receive cancellation through the async dispatch path; unchanged
+eligible capture remains active even when the pointer moves outside its track.
+Reentrant callbacks may request another render without waiting on their own
+publication. Close joins actual callback and renderer settlement, including work
+whose caller has already observed cancellation.
+
 ## Native hit geometry
 
 `NativeInteractionGeometry.hitRegions` describe native applied hit geometry,

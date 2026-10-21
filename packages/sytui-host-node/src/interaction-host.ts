@@ -14,7 +14,7 @@ import {
   type FocusManager,
   type HitTester,
   type InteractionResult,
-  type KeyboardOutcome,
+  type InteractionError,
   type PointerEventMetadata,
   type PointerOutcome,
 } from "@sytui/core";
