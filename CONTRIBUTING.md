@@ -89,6 +89,8 @@ keep their identity checks instead of reopening those links with `O_NOFOLLOW`.
 Same-root concurrent hosts can receive `SYTUI_PRIVATE_RUNTIME_CLEANUP_BUSY` and
 must retry admission after the active transaction exits. Persistent retained
 residue is not retryable admission.
+The runtime setup teardown test allows its bounded child Vitest and Python
+processes to finish within their combined 60-second and 30-second deadlines.
 
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),

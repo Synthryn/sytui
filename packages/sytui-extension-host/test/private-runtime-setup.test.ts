@@ -201,5 +201,5 @@ describe("private runtime test setup", () => {
       rmSync(ambientRoot, { recursive: true, force: true });
       rmSync(runnerRoot, { recursive: true, force: true });
     }
-  });
+  }, 95_000);
 });
