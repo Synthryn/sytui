@@ -27,11 +27,8 @@ import type {
   NodeHostWriteReceipt,
   NodeTerminalHost,
 } from "./host-node.ts";
-import {
-  getRenderPublicationControl,
-  type InputInteractionHost,
-  type InputInteractionReceipt,
-} from "./interaction-host.ts";
+import { getRenderPublicationControl } from "./render-publication-control.ts";
+import { type InputInteractionHost, type InputInteractionReceipt } from "./interaction-host.ts";
 import type { CellFrame, ResourceProfile, TerminalTransaction } from "@sytui/spec";
 import type { InputParserEvent } from "./index.ts";
 import {

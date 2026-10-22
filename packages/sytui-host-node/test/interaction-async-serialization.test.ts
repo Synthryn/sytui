@@ -10,9 +10,9 @@ import {
   HitTester,
   type InteractionResult,
 } from "@sytui/core";
+import { getRenderPublicationControl } from "../src/render-publication-control.ts";
 import {
   InputInteractionHost,
-  getRenderPublicationControl,
   type InputInteractionAsyncTextHandler,
 } from "../src/interaction-host.ts";
 import type {

@@ -1,11 +1,8 @@
 import { describe, expect, it } from "vitest";
 
 import { CommandRegistry, EventDispatcher, FocusManager, HitTester } from "@sytui/core";
-import {
-  InputInteractionHost,
-  getRenderPublicationControl,
-  type InputInteractionHostOptions,
-} from "../src/interaction-host.ts";
+import { getRenderPublicationControl } from "../src/render-publication-control.ts";
+import { InputInteractionHost, type InputInteractionHostOptions } from "../src/interaction-host.ts";
 import {
   type InputInteractionLifecycle,
   bindInteractionCallbackSignal,

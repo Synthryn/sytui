@@ -205,7 +205,12 @@ function changedDragControl(command: string, changed: boolean, change: string): 
 
 describe("public pointer drag facade", () => {
   it.each([
-    ["slider.drag", () => <Slider id="slider" columns={20} width={4} value={100} />],
+    [
+      "slider.drag",
+      () => <Slider id="slider" columns={20} width={4} value={100} />,
+      [],
+      (_commandId: string): null => null,
+    ],
     [
       "pane.resize",
       () => (
@@ -219,10 +224,12 @@ describe("public pointer drag facade", () => {
           secondary={<Text text="right" />}
         />
       ),
+      [{ pointer: { phase: "press" } }],
+      (commandId: string): { readonly commandId: string } => ({ commandId }),
     ],
   ] as const)(
     "preserves %s capture outside its track across publication",
-    async (command, render) => {
+    async (command, render, pressCalls, pressCommand) => {
       const calls: UIActionContext[] = [];
       const app = createApp({
         ...appOptions(new TestInput(), new TestOutput()),
@@ -259,22 +266,22 @@ describe("public pointer drag facade", () => {
         const row = track.rect.row;
         await expect(
           app.interaction.dispatchAsync(mouseEvent("press", column, row)),
-        ).resolves.toMatchObject({ ok: true, value: { command: { commandId: routedCommand } } });
+        ).resolves.toMatchObject({
+          ok: true,
+          value: { command: pressCommand(routedCommand) },
+        });
         await expect(
           app.interaction.dispatchAsync(mouseEvent("move", column, row + 6)),
         ).resolves.toMatchObject({ ok: true, value: { command: { commandId: routedCommand } } });
         await app.invalidate();
         await app.whenIdle();
         expect(required(app.interaction.artifacts).hitRegions).toEqual(before.hitRegions);
-        expect(calls).toMatchObject([
-          { pointer: { phase: "press" } },
-          { pointer: { phase: "move" } },
-        ]);
+        expect(calls).toMatchObject([...pressCalls, { pointer: { phase: "move" } }]);
         await expect(
           app.interaction.dispatchAsync(mouseEvent("release", column, row + 6)),
         ).resolves.toMatchObject({ ok: true, value: { command: { commandId: routedCommand } } });
         expect(calls).toMatchObject([
-          { pointer: { phase: "press" } },
+          ...pressCalls,
           { pointer: { phase: "move" } },
           { pointer: { phase: "release" } },
         ]);
@@ -285,79 +292,86 @@ describe("public pointer drag facade", () => {
   );
 
   it.each([
-    ["slider.drag", "disable"],
-    ["slider.drag", "remove"],
-    ["pane.resize", "disable"],
-    ["pane.resize", "remove"],
-  ] as const)("awaits %s cancellation before publishing %s", async (command, change) => {
-    const errors = vi.spyOn(nativeErrors, "recordNativeFacadeError");
-    let changed = false;
-    const entered = Promise.withResolvers<void>();
-    const release = Promise.withResolvers<void>();
-    const phases: string[] = [];
-    const app = createApp({
-      ...appOptions(new TestInput(), new TestOutput()),
-      actions: {
-        [command]: (context) => holdCancellation(context, phases, entered.resolve, release.promise),
-      },
-      source: {
-        getSnapshot: () => null,
-        render: () => (
-          <view
-            style={{
-              layout: {
-                height: { kind: "cells", value: 20 },
-                width: { kind: "cells", value: 20 },
-              },
-            }}
-          >
-            {changedDragControl(command, changed, change)}
-          </view>
-        ),
-        subscribe: () => () => undefined,
-        dispose: () => undefined,
-      },
-    });
-    try {
-      await bounded(app.start(), "start");
-      const before = required(app.interaction.artifacts);
-      const region = commandRegion(before, command);
-      const press = await bounded(
-        app.interaction.dispatchAsync(mouseEvent("press", region.rect.column, region.rect.row)),
-        "press",
-      );
-      expect(press).toMatchObject({ ok: true, value: { handled: true } });
-      expect(
-        await bounded(
-          app.interaction.dispatchAsync(
-            mouseEvent("move", region.rect.column, region.rect.row + 6),
+    ["slider.drag", "disable", { handled: false, command: null }, ["move", "cancel"]],
+    ["slider.drag", "remove", { handled: false, command: null }, ["move", "cancel"]],
+    ["pane.resize", "disable", { handled: true }, ["press", "move", "cancel"]],
+    ["pane.resize", "remove", { handled: true }, ["press", "move", "cancel"]],
+  ] as const)(
+    "awaits %s cancellation before publishing %s",
+    async (command, change, pressReceipt, dragPhases) => {
+      const errors = vi.spyOn(nativeErrors, "recordNativeFacadeError");
+      let changed = false;
+      const entered = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const phases: string[] = [];
+      const app = createApp({
+        ...appOptions(new TestInput(), new TestOutput()),
+        actions: {
+          [command]: (context) =>
+            holdCancellation(context, phases, entered.resolve, release.promise),
+        },
+        source: {
+          getSnapshot: () => null,
+          render: () => (
+            <view
+              style={{
+                layout: {
+                  height: { kind: "cells", value: 20 },
+                  width: { kind: "cells", value: 20 },
+                },
+              }}
+            >
+              {changedDragControl(command, changed, change)}
+            </view>
           ),
-          "move",
-        ),
-      ).toMatchObject({ ok: true, value: { handled: true } });
-      changed = true;
-      const invalidating = app.invalidate();
-      await expect.poll(() => phases).toContain("cancel");
-      await entered.promise;
-      expect(app.interaction.artifacts).toBe(before);
-      expect(phases).toEqual(["press", "move", "cancel"]);
-      expect(errors).not.toHaveBeenCalled();
-      release.resolve();
-      await bounded(invalidating, "replacement publication did not settle");
-      await bounded(app.whenIdle(), "idle");
-      expect(app.interaction.artifacts).not.toBe(before);
-      expect(
-        await app.interaction.dispatchAsync(
-          mouseEvent("release", region.rect.column, region.rect.row),
-        ),
-      ).toMatchObject({ ok: true, value: { command: null } });
-      expect(phases).toEqual(["press", "move", "cancel"]);
-      expect(errors).not.toHaveBeenCalled();
-    } finally {
-      release.resolve();
-      await bounded(app.close(), "close");
-    }
-  });
+          subscribe: () => () => undefined,
+          dispose: () => undefined,
+        },
+      });
+      try {
+        await bounded(app.start(), "start");
+        const before = required(app.interaction.artifacts);
+        const region = commandRegion(before, command);
+        const press = await bounded(
+          app.interaction.dispatchAsync(mouseEvent("press", region.rect.column, region.rect.row)),
+          "press",
+        );
+        expect(press).toMatchObject({
+          ok: true,
+          value: pressReceipt,
+        });
+        expect(
+          await bounded(
+            app.interaction.dispatchAsync(
+              mouseEvent("move", region.rect.column, region.rect.row + 6),
+            ),
+            "move",
+          ),
+        ).toMatchObject({ ok: true, value: { handled: true } });
+        changed = true;
+        const invalidating = app.invalidate();
+        await expect.poll(() => phases).toContain("cancel");
+        await entered.promise;
+        expect(app.interaction.artifacts).toBe(before);
+        expect(phases).toEqual(dragPhases);
+        expect(errors).not.toHaveBeenCalled();
+        release.resolve();
+        await bounded(invalidating, "replacement publication did not settle");
+        await bounded(app.whenIdle(), "idle");
+        expect(app.interaction.artifacts).not.toBe(before);
+        expect(
+          await app.interaction.dispatchAsync(
+            mouseEvent("release", region.rect.column, region.rect.row),
+          ),
+        ).toMatchObject({ ok: true, value: { command: null } });
+        expect(phases).toEqual(dragPhases);
+        expect(errors).not.toHaveBeenCalled();
+      } finally {
+        release.resolve();
+        await bounded(app.close(), "close");
+      }
+    },
+  );
 
   it("forwards unclaimed pointer samples", async () => {
     const seen: Array<{

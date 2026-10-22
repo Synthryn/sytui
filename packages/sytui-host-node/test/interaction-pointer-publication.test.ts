@@ -24,8 +24,8 @@ import {
   type HitRegion,
   type InteractionTarget,
 } from "@sytui/core";
+import { getRenderPublicationControl } from "../src/render-publication-control.ts";
 import {
-  getRenderPublicationControl,
   InputInteractionHost,
   type InputInteractionArtifactPreparation,
   type InputInteractionArtifactSnapshot,

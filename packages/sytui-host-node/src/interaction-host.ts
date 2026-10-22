@@ -1,4 +1,8 @@
 import {
+  getRenderPublicationControl,
+  registerRenderPublicationControl,
+} from "./render-publication-control.ts";
+import {
   createNativeDispatchScope,
   NativeDispatchAuthorityError,
   nativeDispatchGuard,
@@ -130,7 +134,7 @@ export interface RenderPublicationAttempt {
 
 type RenderPublicationListener = (attempt: RenderPublicationAttempt) => void;
 
-interface RenderPublicationControl {
+export interface RenderPublicationControl {
   readonly callbackOwner: object;
   readonly admission: () => InteractionError | null;
   readonly finalization: () => Promise<void> | null;
@@ -148,25 +152,6 @@ interface RenderPublicationControl {
   ) => Promise<InteractionResult<boolean>>;
   readonly check: (preparation: InputInteractionArtifactPreparation) => InteractionResult<boolean>;
   readonly commit: (preparation: InputInteractionArtifactPreparation) => InteractionResult<boolean>;
-}
-
-const RENDER_PUBLICATIONS = new WeakMap<object, RenderPublicationControl>();
-
-export function getRenderPublicationControl(host: object): RenderPublicationControl {
-  const control = RENDER_PUBLICATIONS.get(host);
-  if (control === undefined) throw new Error("unrecognized render publication host");
-  return control;
-}
-
-export function getPreparingRenderPublication(host: object): RenderPublicationAttempt | null {
-  return getRenderPublicationControl(host).preparing();
-}
-
-export function subscribeAcceptedRenderPublication(
-  host: object,
-  listener: RenderPublicationListener,
-): () => void {
-  return getRenderPublicationControl(host).subscribe(listener);
 }
 
 function createRenderPublicationControl(
@@ -465,7 +450,7 @@ export class InputInteractionHost {
       pointer: this.#pointer,
       publication: this.#publication,
     });
-    RENDER_PUBLICATIONS.set(
+    registerRenderPublicationControl(
       this,
       createRenderPublicationControl(
         this,

@@ -19,8 +19,8 @@ import type { NodeHostWriteReceipt } from "./host-node-contracts.ts";
 import type { NativeOutputWatermarkInput, OwnedNativeOutputReservation } from "./native-output.ts";
 import type { NativeCommitContext } from "./native-context.ts";
 
+import { getRenderPublicationControl } from "./render-publication-control.ts";
 import {
-  getRenderPublicationControl,
   type RenderPublicationAttempt,
   type InputInteractionPublicationLease,
   type InputInteractionReceipt,
@@ -30,8 +30,8 @@ import {
 export {
   getPreparingRenderPublication,
   subscribeAcceptedRenderPublication,
-  type RenderPublicationAttempt,
-} from "./interaction-host.ts";
+} from "./render-publication-control.ts";
+export type { RenderPublicationAttempt } from "./interaction-host.ts";
 
 export function quarantineAcceptedRenderPublication(
   host: object,

@@ -23,8 +23,8 @@ import {
   trackInteractionWork,
   retainInteractionWorkFailure,
 } from "./interaction-handlers.ts";
+import { getRenderPublicationControl } from "./render-publication-control.ts";
 import {
-  getRenderPublicationControl,
   type RenderPublicationAttempt,
   type InputInteractionArtifactPreparation,
   type InputInteractionHost,
