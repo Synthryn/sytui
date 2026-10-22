@@ -153,6 +153,12 @@ This command runs the workspace format, check, Clippy, tests, and locked
 metadata checks. It may access the Cargo registry; native development does not
 require a checked-in dependency source tree.
 
+The native session mouse-write failure test pauses the physical writer, captures
+its successful mode transitions, then closes every PTY master before releasing
+the writer. This produces a real slave write failure on Linux and macOS.
+Filling a nonblocking PTY until `WouldBlock` is not a stable failure injection:
+kernel buffering can make room for the next small write without a master read.
+
 The complete gate is the final authority:
 
 ```sh

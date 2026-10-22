@@ -3197,6 +3197,8 @@ mod viewport_tests {
         const CHILD_TEST: &str = "session::viewport_tests::physical_mouse_mode_write_failure_child";
 
         let master = openpt(OpenptFlags::RDWR | OpenptFlags::NOCTTY)?;
+        // The child must not inherit a master that would keep the slave connected.
+        rustix::io::fcntl_setfd(&master, rustix::io::FdFlags::CLOEXEC)?;
         grantpt(&master)?;
         unlockpt(&master)?;
         let slave_name = ptsname(&master, Vec::new())?;
@@ -3290,7 +3292,7 @@ mod viewport_tests {
                 stderr_text.push_str(&line);
             }
             let _ = stderr_reader.join();
-            return Err(format!("PTY child did not reach its fill gate: {stderr_text}").into());
+            return Err(format!("PTY child did not reach its write gate: {stderr_text}").into());
         }
 
         let _ = drain_stop_sender.send(());
@@ -3318,6 +3320,10 @@ mod viewport_tests {
                 return Err(error.into());
             }
         };
+        output.extend(read_available_pty_output(&mut master_file)?);
+        // A full queue can regain space without a reader on Linux; hangup makes writes fail.
+        // The drain thread has closed its clone, so this closes the last master.
+        drop(master_file);
         control_stream.write_all(b"\n")?;
         control_stream.flush()?;
 
@@ -3337,8 +3343,6 @@ mod viewport_tests {
             stderr_text.push_str(&line);
         }
         assert!(child_status.success(), "PTY child {child_status:?} failed: {stderr_text}");
-
-        output.extend(read_available_pty_output(&mut master_file)?);
 
         let track_enable = b"\x1b[?1002h";
         let sgr_enable = b"\x1b[?1006h";
@@ -3385,11 +3389,11 @@ mod viewport_tests {
     #[test]
     #[expect(
         clippy::exit,
-        reason = "The child exits before libtest writes into its intentionally full PTY."
+        reason = "The child exits before libtest writes into its intentionally hung-up PTY."
     )]
     #[expect(
         clippy::disallowed_methods,
-        reason = "The child exits before libtest writes into its intentionally full PTY."
+        reason = "The child exits before libtest writes into its intentionally hung-up PTY."
     )]
     fn physical_mouse_mode_write_failure_child() {
         const CHILD_MARKER: &str = "SYTUI_1715_MOUSE_PTY_CHILD";
@@ -3414,9 +3418,6 @@ mod viewport_tests {
         reason = "The PTY child observes its real stdio and bounds cross-process test waits."
     )]
     fn run_physical_mouse_mode_write_failure_child() -> Result<(), String> {
-        use rustix::fs::{Mode, OFlags, open};
-        use rustix::stdio::stdout;
-        use rustix::termios::ttyname;
         use std::io::{Read, Write};
         use std::os::unix::net::UnixStream;
         use std::sync::mpsc::sync_channel;
@@ -3531,37 +3532,6 @@ mod viewport_tests {
             .read_exact(&mut parent_signal)
             .map_err(|error| format!("wait for PTY parent signal: {error}"))?;
 
-        let stdout_fd = stdout();
-        let tty_name = ttyname(stdout_fd, Vec::new()).map_err(|error| error.to_string())?;
-        let mut filler = std::fs::File::from(
-            open(
-                tty_name.as_c_str(),
-                OFlags::WRONLY | OFlags::NONBLOCK | OFlags::NOCTTY | OFlags::CLOEXEC,
-                Mode::empty(),
-            )
-            .map_err(|error| format!("open PTY filler: {error}"))?,
-        );
-        let chunk = [b'x'; 16 * 1024];
-        let mut filled = 0usize;
-        loop {
-            match filler.write(&chunk) {
-                Ok(0) => return Err(String::from("PTY filler made no progress")),
-                Ok(count) => {
-                    filled = filled.saturating_add(count);
-                    if filled > 8 * 1024 * 1024 {
-                        return Err(String::from(
-                            "unread PTY output did not fill within the bound",
-                        ));
-                    }
-                }
-                Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => break,
-                Err(error) => return Err(format!("fill PTY output: {error}")),
-            }
-        }
-        if filled == 0 {
-            return Err(String::from("unread PTY output was unexpectedly full before the test"));
-        }
-
         let route_session = Arc::clone(&session);
         let (started, started_rx) = sync_channel(1);
         let route_update = std::thread::spawn(move || {
@@ -3652,7 +3622,7 @@ mod viewport_tests {
 
         let close_started = Instant::now();
         if session.dispose_handle().is_ok() {
-            return Err(String::from("dispose silently succeeded with a full PTY output queue"));
+            return Err(String::from("dispose silently succeeded with hung-up PTY output"));
         }
         if session.mouse_mode_restore_status_handle() != NativeMouseModeRestoreStatus::Unknown {
             return Err(String::from("dispose changed unknown mouse-mode state to confirmed"));
