@@ -9,6 +9,7 @@ import {
   verifyNativeSliceManifest,
 } from "../src/native-ledger.ts";
 import { assertChildVtSurfaceManifestContract } from "../../../scripts/release-contract.mjs";
+import { rustDevEnvironment } from "../../../scripts/cargo-dev.mjs";
 import { parseJsonStrict, serializeCanonicalJson } from "../src/json.ts";
 import { verifyManifest } from "../src/manifest.ts";
 
@@ -70,12 +71,12 @@ if (
 execFileSync(
   "cargo",
   ["test", "--locked", "-p", "sytui-protocol", "--test", "native_slice_manifest", "--quiet"],
-  { cwd: repositoryRoot, stdio: "inherit" },
+  { cwd: repositoryRoot, env: rustDevEnvironment(), stdio: "inherit" },
 );
 execFileSync(
   "cargo",
   ["test", "--locked", "-p", "sytui-terminal", "--test", "child_vt_surface_manifest", "--quiet"],
-  { cwd: repositoryRoot, stdio: "inherit" },
+  { cwd: repositoryRoot, env: rustDevEnvironment(), stdio: "inherit" },
 );
 
 process.stdout.write("protocol/spec equivalence is clean\n");

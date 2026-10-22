@@ -17,6 +17,7 @@ import {
 import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { rustDevEnvironment } from "./cargo-dev.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_OUTPUT = "packages/sytui-host-node/dist/style-bundle.bin";
@@ -159,10 +160,11 @@ function runCargo(root, argumentsList, label) {
   const cargoArguments = offline === "1" ? ["--offline", ...argumentsList] : argumentsList;
   const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", cargoArguments, {
     cwd: root,
-    env:
+    env: rustDevEnvironment(
       process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
         ? { ...process.env, CARGO_BUILD_JOBS: "1" }
         : process.env,
+    ),
     shell: false,
     stdio: "inherit",
     windowsHide: true,

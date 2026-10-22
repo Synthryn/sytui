@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { runRustChecks } from "./check-rust.mjs";
+import { runDevCargo, rustDevEnvironment } from "./cargo-dev.mjs";
 import * as lineBreakTableTests from "./generate-linebreak-tables.test.mjs";
 
 void lineBreakTableTests;
@@ -208,4 +209,91 @@ void test("stops at the first failed Rust command and preserves its status", () 
     17,
   );
   assert.equal(calls, 1);
+});
+
+void test("CI development limits override resource settings without changing flags or release profiles", () => {
+  const environment = Object.freeze({
+    SYTUI_CI_RUST_DEV_LIMITS: "1",
+    CARGO_BUILD_JOBS: "99",
+    CARGO_INCREMENTAL: "1",
+    CARGO_PROFILE_DEV_DEBUG: "2",
+    CARGO_PROFILE_TEST_CODEGEN_UNITS: "256",
+    CARGO_PROFILE_RELEASE_DEBUG: "1",
+    RUSTFLAGS: "-Zsanitizer=address",
+    CARGO_ENCODED_RUSTFLAGS: "-D\u001fwarnings",
+  });
+  const limited = rustDevEnvironment(environment);
+  assert.deepEqual(limited, {
+    ...environment,
+    CARGO_BUILD_JOBS: "1",
+    CARGO_INCREMENTAL: "0",
+    CARGO_PROFILE_DEV_DEBUG: "0",
+    CARGO_PROFILE_DEV_CODEGEN_UNITS: "16",
+    CARGO_PROFILE_TEST_DEBUG: "0",
+    CARGO_PROFILE_TEST_CODEGEN_UNITS: "16",
+  });
+  assert.equal(environment.CARGO_BUILD_JOBS, "99");
+  const calls = [];
+  assert.equal(
+    runRustChecks({
+      environment,
+      spawn: (_command, args, options) => {
+        calls.push({ args, options });
+        return { status: 0 };
+      },
+    }),
+    0,
+  );
+  assert.equal(calls.length, 5);
+  for (const { options } of calls) {
+    assert.equal(options.env.CARGO_PROFILE_DEV_DEBUG, "0");
+    assert.equal(options.env.CARGO_PROFILE_TEST_DEBUG, "0");
+    assert.equal(options.env.CARGO_PROFILE_DEV_CODEGEN_UNITS, "16");
+    assert.equal(options.env.CARGO_PROFILE_TEST_CODEGEN_UNITS, "16");
+  }
+});
+
+void test("development defaults require literal CI opt-in", () => {
+  for (const value of [undefined, "", "0", "true", " 1", "2"]) {
+    const environment = Object.freeze({
+      SYTUI_CI_RUST_DEV_LIMITS: value,
+      CARGO_BUILD_JOBS: "7",
+      CARGO_INCREMENTAL: "1",
+      CARGO_PROFILE_DEV_DEBUG: "2",
+    });
+    assert.equal(rustDevEnvironment(environment), environment);
+  }
+});
+
+void test("development Cargo preserves sanitizer arguments and propagates failures", () => {
+  const environment = Object.freeze({
+    SYTUI_CI_RUST_DEV_LIMITS: "1",
+    RUSTFLAGS: "-Zsanitizer=address",
+  });
+  const args = ["+nightly-2026-09-21", "test", "--locked", "-Zbuild-std"];
+  const calls = [];
+  assert.equal(
+    runDevCargo(args, {
+      environment,
+      spawn: (command, actualArgs, options) => {
+        calls.push({ command, args: actualArgs, options });
+        return { status: 17 };
+      },
+    }),
+    17,
+  );
+  assert.equal(calls.length, 1);
+  assert.equal(calls[0].command, process.platform === "win32" ? "cargo.exe" : "cargo");
+  assert.deepEqual(calls[0].args, args);
+  assert.equal(calls[0].options.env.RUSTFLAGS, "-Zsanitizer=address");
+  assert.equal(calls[0].options.env.CARGO_BUILD_JOBS, "1");
+  assert.equal(calls[0].options.env.CARGO_INCREMENTAL, "0");
+  assert.equal(calls[0].options.env.CARGO_PROFILE_TEST_DEBUG, "0");
+  assert.equal(calls[0].options.shell, false);
+  const error = new Error("Cargo unavailable");
+  assert.throws(
+    () => runDevCargo([], { spawn: () => ({ error }) }),
+    (caught) => caught === error,
+  );
+  assert.equal(runDevCargo([], { spawn: () => ({ status: null }) }), 1);
 });

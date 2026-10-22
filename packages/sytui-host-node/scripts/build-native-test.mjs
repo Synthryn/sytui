@@ -5,6 +5,7 @@ import { spawnSync } from "node:child_process";
 import { readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rustDevEnvironment } from "../../../scripts/cargo-dev.mjs";
 
 const PACKAGE_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const REPOSITORY_ROOT = resolve(PACKAGE_ROOT, "../..");
@@ -38,12 +39,14 @@ const cargoArgs = [
   ...(TARGET === undefined ? [] : ["--target", TARGET]),
   ...(PROFILE === "release" ? ["--release"] : []),
 ];
+const cargoEnvironment = rustDevEnvironment(
+  process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
+    ? { ...process.env, CARGO_BUILD_JOBS: "1" }
+    : process.env,
+);
 const built = spawnSync("cargo", cargoArgs, {
   cwd: REPOSITORY_ROOT,
-  env:
-    process.env.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
-      ? { ...process.env, CARGO_BUILD_JOBS: "1" }
-      : process.env,
+  env: cargoEnvironment,
   stdio: "inherit",
 });
 if (built.error !== undefined) fail(built.error.message);
@@ -110,6 +113,16 @@ const provenance = {
   target: handshake.build.target,
   profile: PROFILE,
   cargoArgs,
+  cargoEnvironment: Object.fromEntries(
+    [
+      "CARGO_BUILD_JOBS",
+      "CARGO_INCREMENTAL",
+      "CARGO_PROFILE_DEV_DEBUG",
+      "CARGO_PROFILE_DEV_CODEGEN_UNITS",
+      "CARGO_PROFILE_TEST_DEBUG",
+      "CARGO_PROFILE_TEST_CODEGEN_UNITS",
+    ].flatMap((key) => (cargoEnvironment[key] === undefined ? [] : [[key, cargoEnvironment[key]]])),
+  ),
   protocol: handshake.protocol,
   protocolRevision: handshake.protocolRevision,
   productionPackageExcluded: true,

@@ -3,6 +3,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { rustDevEnvironment } from "./cargo-dev.mjs";
 
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 
@@ -45,15 +46,15 @@ export function runRustChecks({
     environment.SYTUI_LOCAL_VALIDATION_LIMITS === "1"
       ? { ...RESOURCE_SAFE_ENVIRONMENT, RUST_TEST_THREADS: "1" }
       : RESOURCE_SAFE_ENVIRONMENT;
+  const cargoEnvironment = rustDevEnvironment({ ...environment, ...resourceEnvironment });
   for (const check of CHECKS) {
     const result = spawn(cargo, check.args, {
       cwd: root,
       env:
         check.rustflags === undefined
-          ? { ...environment, ...resourceEnvironment }
+          ? cargoEnvironment
           : {
-              ...environment,
-              ...resourceEnvironment,
+              ...cargoEnvironment,
               RUSTFLAGS: check.rustflags,
             },
       shell: false,

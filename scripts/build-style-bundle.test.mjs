@@ -39,6 +39,12 @@ import("./cargo.mjs");
       `import { appendFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
 appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
+appendFileSync(${JSON.stringify(`${log}.resources`)}, JSON.stringify({
+  jobs: process.env.CARGO_BUILD_JOBS,
+  incremental: process.env.CARGO_INCREMENTAL,
+  debug: process.env.CARGO_PROFILE_DEV_DEBUG,
+  codegenUnits: process.env.CARGO_PROFILE_DEV_CODEGEN_UNITS,
+}) + "\\n");
 if (process.env.SYTUI_TEST_CARGO_FAIL === "1") process.exit(17);
 const scan = args.indexOf("--scan-manifest");
 if (scan !== -1) writeFileSync(args[scan + 1], ${JSON.stringify(JSON.stringify({ format: "sytui.style-scan", version: 1, inputIdentity: "0102030405060708", dependencyIdentity: "1112131415161718", files: [], candidates: 0, diagnostics: 0 }))});
@@ -166,6 +172,18 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
           .slice(12)
           .every((args) => args[0] === "--offline"),
       );
+      process.env.SYTUI_CI_RUST_DEV_LIMITS = "1";
+      invoke();
+      const resourceCalls = readFileSync(`${log}.resources`, "utf8")
+        .trim()
+        .split("\n")
+        .slice(-3)
+        .map((line) => JSON.parse(line));
+      assert.deepEqual(resourceCalls, [
+        { jobs: "1", incremental: "0", debug: "0", codegenUnits: "16" },
+        { jobs: "1", incremental: "0", debug: "0", codegenUnits: "16" },
+        { jobs: "1", incremental: "0", debug: "0", codegenUnits: "16" },
+      ]);
     } finally {
       if (previous.PATH === undefined) delete process.env.PATH;
       else process.env.PATH = previous.PATH;
@@ -174,6 +192,9 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
       else process.env.SYTUI_STYLE_CARGO_OFFLINE = previous.SYTUI_STYLE_CARGO_OFFLINE;
       if (previous.SYTUI_TEST_CARGO_FAIL === undefined) delete process.env.SYTUI_TEST_CARGO_FAIL;
       else process.env.SYTUI_TEST_CARGO_FAIL = previous.SYTUI_TEST_CARGO_FAIL;
+      if (previous.SYTUI_CI_RUST_DEV_LIMITS === undefined)
+        delete process.env.SYTUI_CI_RUST_DEV_LIMITS;
+      else process.env.SYTUI_CI_RUST_DEV_LIMITS = previous.SYTUI_CI_RUST_DEV_LIMITS;
       rmSync(root, { force: true, recursive: true });
     }
   },

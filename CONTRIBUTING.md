@@ -83,6 +83,18 @@ This container lifecycle is separate from host-local SyTUI cleanup. Do not sweep
 host temporary directories or delete paths marked `Preserved`; same-UID host
 cleanup remains fail-closed and unchanged.
 
+Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
+builds: the style scanner, protocol checks, Rust checks, native test helper,
+conformance C ABI library, and ASan corpus. These use one Cargo job, disable
+incremental compilation, and set dev/test debuginfo to 0 and codegen units to 16.
+Other values (including unset) retain local defaults. Direct development Cargo
+commands can use `node scripts/cargo-dev.mjs <cargo arguments>`.
+The wrapper preserves Rust flags, including sanitizer flags, and does not change
+release profile settings. Authenticated native package producers do not use
+these overrides; their build identity and provenance policy remain unchanged.
+The native test helper records its selected Cargo resource settings in its
+provenance sidecar.
+
 ## Ownership before implementation
 
 Read the [architecture guide](docs/architecture.md) before choosing a write
