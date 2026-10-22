@@ -106,7 +106,7 @@ The native test helper records its selected Cargo resource settings in its
 provenance sidecar.
 
 The pinned-nightly AddressSanitizer job selects `--profile asan`: optimization
-level 1, non-incremental builds with no debuginfo and 16 codegen units. Its Rust
+level 1, non-incremental builds with no debuginfo and four codegen units. Its Rust
 flags serialize the LLVM backend, omit LLVM value names, and outline every ASan
 access check into a runtime call rather than expanding it inline. Together these
 reduce compiler peak memory at the cost of instrumentation call overhead, without
@@ -115,6 +115,11 @@ the development profile. The nightly-only flags stay in the sanitizer job;
 stable development and authenticated release builds do not use them.
 Doctests receive the sanitizer flags through `RUSTDOCFLAGS` so they link the
 sanitizer runtime when using the instrumented standard library.
+Four codegen units had the lowest peak RSS in a local Darwin ARM64 comparison
+of 4/8/16/32 units when building the all-feature engine library and instrumented
+standard library with the pinned nightly. Linux still needs staging qualification
+under its unchanged 1536 MiB job limit; local compiler RSS is not a Linux
+container-memory guarantee.
 
 Prepared-output fingerprints select the native artifact from the built
 `dist/native/manifest.json`, not the package's generic artifact template. The
@@ -129,6 +134,27 @@ The conformance exit-policy integration tests require the real Python wheel in
 the active Python environment, alongside the built Node addon and Go C ABI
 library. They exercise Rust commit receipts, snapshots, and record-count limits;
 a Python session stub cannot substitute for those observations.
+
+The Linux conformance runner requires an enforced network sandbox. It probes
+`bwrap --unshare-net` first, then `unshare --net`; macOS uses `sandbox-exec`.
+There is no unsandboxed CI fallback. The `unshare --net` route requires
+`CAP_SYS_ADMIN` in the current user namespace and a seccomp/LSM policy allowing
+`unshare(CLONE_NEWNET)`. Bubblewrap additionally needs its user/mount namespace
+and bind-mount operations allowed. Docker's default seccomp policy restricts
+namespace creation; the Forgejo conformance container currently requests only
+CPU, memory and PID limits, not these permissions. A runner owner must approve
+and provision the sandbox policy; do not bypass the sandbox or make the
+container privileged to get a passing corpus.
+See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html) and
+[Docker seccomp](https://docs.docker.com/engine/security/seccomp/).
+
+Runtime smoke jobs share one deadline across all packed consumers. When
+diagnosing a deadline at the PTY step, compare its start time with the job
+deadline before treating it as a child-process hang. Each packed consumer
+revalidates the supplied closure, including archive digests and removal-policy
+checks over archive text files. That validation launches tar for each text file
+and can dominate the job on a constrained runner; a deadline alone does not
+identify a stalled PTY operation.
 
 ## Ownership before implementation
 

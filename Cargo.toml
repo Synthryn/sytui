@@ -77,4 +77,4 @@ inherits = "dev"
 opt-level = 1
 debug = 0
 incremental = false
-codegen-units = 16
+codegen-units = 4
