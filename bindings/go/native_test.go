@@ -142,6 +142,9 @@ func TestNativeAuthoritySnapshotRoutesFocusInputAndSemantics(t *testing.T) {
 	if err != nil {
 		t.Fatalf("snapshot: %v", err)
 	}
+	if snapshot.SemanticSnapshot.Spec != (SemanticSpec{ContractID: "accessibility", Revision: "0.5"}) {
+		t.Fatalf("semantic snapshot identity = %+v", snapshot.SemanticSnapshot.Spec)
+	}
 	if snapshot.Focus.FocusedNodeID != nil {
 		t.Fatalf("focus snapshot = %+v", snapshot.Focus)
 	}

@@ -11,7 +11,7 @@ use sytui_protocol::{
 };
 
 const SESSION_GENERATION: &str = "1";
-const ACCESSIBILITY_REVISION: &str = "0.4";
+const ACCESSIBILITY_REVISION: &str = "0.5";
 
 #[derive(Clone, Debug, Default)]
 pub(crate) struct AuthoritySnapshot {

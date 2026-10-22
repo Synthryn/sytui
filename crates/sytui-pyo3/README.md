@@ -34,6 +34,8 @@ scene state and output; Python receives only bounded receipts, events,
 snapshots, and byte buffers. `snapshot()` returns `None` before the first
 commit and otherwise returns the latest Rust-owned retained scene, focus order,
 input receipts, semantic snapshot, and routed events.
+The native semantic snapshot uses the canonical `accessibility:0.5` identity;
+the generated role-policy vocabulary is a separate `0.4` projection.
 
 Semantic input batches can be routed through the Python-owned callback
 registry. Registration returns an opaque token handle; callbacks run only

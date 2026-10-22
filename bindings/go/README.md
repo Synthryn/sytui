@@ -37,6 +37,9 @@ publish the module, certify cross-compilation, or claim Windows support.
 `Runtime.OpenSession` creates a headless retained session. Submit an encoded
 semantic mutation batch with `Session.Submit`, then consume commit metadata with
 `DrainEvents` and terminal bytes with `DrainOutput`.
+`Session.Snapshot` copies the Rust-owned authority snapshot; its semantic
+snapshot uses the canonical `accessibility:0.5` identity, independently of the
+generated role-policy vocabulary revision below.
 
 `CallbackRegistry` decodes bounded semantic event batches and routes key or
 command tokens to Go callbacks. `Enqueue` is non-blocking and reports dropped

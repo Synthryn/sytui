@@ -15,63 +15,69 @@ import test from "node:test";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
-void test("native workflow output checks accept only the canonical cell artifact", () => {
-  const config = JSON.parse(
-    readFileSync(join(ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
-  );
-  for (const provider of [".forgejo", ".github"]) {
-    const workflow = readFileSync(join(ROOT, provider, "workflows/ci.yml"), "utf8");
-    const step = workflow.match(
-      /      - name: Verify native artifact outputs\n([\s\S]*?)(?=      - name:)/u,
-    )?.[0];
-    assert.ok(step);
-    const shell = hostedStepShell(step).split(
-      "node packages/sytui/scripts/native-provenance.mjs --verify-cell",
-    )[0];
-    const cells =
-      provider === ".forgejo"
-        ? config.cells.filter(({ id }) => id === "linux-x64-gnu")
-        : config.cells;
-    assert.ok(cells.length > 0, `${provider} must verify at least one supported native cell`);
-    for (const cell of cells) {
-      const fixture = mkdtempSync(join(tmpdir(), "sytui-native-outputs-"));
-      const packageRoot = join(fixture, "packages/sytui-host-node");
-      const output = join(packageRoot, "dist/native");
-      mkdirSync(output, { recursive: true });
-      writeFileSync(join(packageRoot, "native-artifacts.json"), JSON.stringify(config));
-      const artifact = join(packageRoot, cell.artifact);
-      for (const path of [
-        artifact,
-        `${artifact}.provenance.json`,
-        `${artifact}.sha256`,
-        join(output, "checksums.json"),
-        join(output, "provenance.json"),
-        ...(cell.id === "darwin-arm64" ? [join(output, "provenance-attestation.json")] : []),
-      ]) {
-        writeFileSync(path, "fixture\n");
-      }
-      writeFileSync(join(output, "manifest.json"), JSON.stringify({ cell: cell.id }, null, 2));
-      const verify = () =>
-        spawnSync("/bin/bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", shell], {
-          cwd: fixture,
-          encoding: "utf8",
-          env: { ...process.env, CELL: cell.id },
-        });
-      try {
-        const accepted = verify();
-        assert.equal(accepted.status, 0, `${provider}/${cell.id}: ${accepted.stderr}`);
-        const unexpected = join(output, "sytui-napi-unexpected.node");
-        writeFileSync(unexpected, "unexpected\n");
-        assert.notEqual(verify().status, 0, "an extra native artifact must fail");
-        rmSync(unexpected);
-        rmSync(artifact);
-        assert.notEqual(verify().status, 0, "a missing canonical artifact must fail");
-      } finally {
-        rmSync(fixture, { recursive: true, force: true });
+void test(
+  "native workflow output checks accept only the canonical cell artifact",
+  {
+    skip: process.platform === "win32",
+  },
+  () => {
+    const config = JSON.parse(
+      readFileSync(join(ROOT, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
+    );
+    for (const provider of [".forgejo", ".github"]) {
+      const workflow = readFileSync(join(ROOT, provider, "workflows/ci.yml"), "utf8");
+      const step = workflow.match(
+        /      - name: Verify native artifact outputs\n([\s\S]*?)(?=      - name:)/u,
+      )?.[0];
+      assert.ok(step);
+      const shell = hostedStepShell(step).split(
+        "node packages/sytui/scripts/native-provenance.mjs --verify-cell",
+      )[0];
+      const cells =
+        provider === ".forgejo"
+          ? config.cells.filter(({ id }) => id === "linux-x64-gnu")
+          : config.cells;
+      assert.ok(cells.length > 0, `${provider} must verify at least one supported native cell`);
+      for (const cell of cells) {
+        const fixture = mkdtempSync(join(tmpdir(), "sytui-native-outputs-"));
+        const packageRoot = join(fixture, "packages/sytui-host-node");
+        const output = join(packageRoot, "dist/native");
+        mkdirSync(output, { recursive: true });
+        writeFileSync(join(packageRoot, "native-artifacts.json"), JSON.stringify(config));
+        const artifact = join(packageRoot, cell.artifact);
+        for (const path of [
+          artifact,
+          `${artifact}.provenance.json`,
+          `${artifact}.sha256`,
+          join(output, "checksums.json"),
+          join(output, "provenance.json"),
+          ...(cell.id === "darwin-arm64" ? [join(output, "provenance-attestation.json")] : []),
+        ]) {
+          writeFileSync(path, "fixture\n");
+        }
+        writeFileSync(join(output, "manifest.json"), JSON.stringify({ cell: cell.id }, null, 2));
+        const verify = () =>
+          spawnSync("/bin/bash", ["--noprofile", "--norc", "-eo", "pipefail", "-c", shell], {
+            cwd: fixture,
+            encoding: "utf8",
+            env: { ...process.env, CELL: cell.id },
+          });
+        try {
+          const accepted = verify();
+          assert.equal(accepted.status, 0, `${provider}/${cell.id}: ${accepted.stderr}`);
+          const unexpected = join(output, "sytui-napi-unexpected.node");
+          writeFileSync(unexpected, "unexpected\n");
+          assert.notEqual(verify().status, 0, "an extra native artifact must fail");
+          rmSync(unexpected);
+          rmSync(artifact);
+          assert.notEqual(verify().status, 0, "a missing canonical artifact must fail");
+        } finally {
+          rmSync(fixture, { recursive: true, force: true });
+        }
       }
     }
-  }
-});
+  },
+);
 
 void test(
   "scrubs inherited Cargo variables before the GNU producer",

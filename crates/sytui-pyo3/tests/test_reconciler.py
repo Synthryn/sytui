@@ -594,6 +594,10 @@ class ReconcilerTests(unittest.TestCase):
 
         snapshot = session.snapshot()
         self.assertIsNotNone(snapshot)
+        self.assertEqual(
+            snapshot["semanticSnapshot"]["spec"],
+            {"contractId": "accessibility", "revision": "0.5"},
+        )
         self.assertEqual(snapshot["focus"], {"focusedNodeId": "2", "order": ["2"], "scope": "root"})
         semantic = snapshot["semanticSnapshot"]["nodes"][0]
         self.assertEqual(semantic["role"], "button")

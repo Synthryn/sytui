@@ -236,6 +236,8 @@ fn snapshots_are_rust_owned_and_dispatcher_backed() {
     let mut snapshot = session_snapshot(session, &mut error);
     let value = snapshot_value(&snapshot);
     assert_snapshot_focus(&value, None);
+    assert_eq!(value["semanticSnapshot"]["spec"]["contractId"], "accessibility");
+    assert_eq!(value["semanticSnapshot"]["spec"]["revision"], "0.5");
     assert_eq!(value["semanticSnapshot"]["nodes"][0]["role"], "button");
     release_snapshot(&mut snapshot, &mut error);
 

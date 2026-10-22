@@ -167,7 +167,7 @@ pub(crate) fn authority_snapshot(
         semantic_snapshot: SemanticSnapshot {
             spec: SemanticSpec {
                 contract_id: String::from("accessibility"),
-                revision: String::from("0.4"),
+                revision: String::from("0.5"),
             },
             session_generation: handle.generation().to_string(),
             revision: transaction.to_string(),
