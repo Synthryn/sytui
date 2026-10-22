@@ -438,7 +438,7 @@ where
     if before_identity.kind != FileType::RegularFile
         || before_identity.device != expected_identity.device
         || before_identity.inode != expected_identity.inode
-        || u64::from(before.st_nlink) != expected_links
+        || u128::from(before.st_nlink) != u128::from(expected_links)
     {
         return RetirementOutcome::Conflict {
             device: Some(before_identity.device),
@@ -462,7 +462,7 @@ where
     if opened_identity.kind != FileType::RegularFile
         || opened_identity.device != expected_identity.device
         || opened_identity.inode != expected_identity.inode
-        || u64::from(opened.st_nlink) != expected_links
+        || u128::from(opened.st_nlink) != u128::from(expected_links)
     {
         return RetirementOutcome::Conflict {
             device: Some(opened_identity.device),
@@ -474,7 +474,9 @@ where
         Err(error) => return classify_retirement_error(error, Some(opened_identity)),
     };
     let current_identity = Identity::from_stat(&current);
-    if current_identity != opened_identity || u64::from(current.st_nlink) != expected_links {
+    if current_identity != opened_identity
+        || u128::from(current.st_nlink) != u128::from(expected_links)
+    {
         return RetirementOutcome::Conflict {
             device: Some(current_identity.device),
             inode: Some(current_identity.inode),

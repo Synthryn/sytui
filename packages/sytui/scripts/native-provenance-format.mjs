@@ -129,7 +129,8 @@ export function runTrustedGit(
   } = {},
 ) {
   let safeDirectory;
-  if (inheritedEnvironment.ACT === "true") {
+  // Hosted Forgejo also sets ACT; only the local wrapper supplies an isolated Git store.
+  if (inheritedEnvironment.ACT === "true" && inheritedEnvironment.SYTUI_GIT_DIR !== undefined) {
     const checkout = verifyLocalActCheckout({
       act: inheritedEnvironment.ACT,
       gitDirectory: inheritedEnvironment.SYTUI_GIT_DIR,

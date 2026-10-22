@@ -12,6 +12,7 @@ import {
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import test from "node:test";
+import { runTrustedGit } from "../packages/sytui/scripts/native-provenance-format.mjs";
 
 const ROOT = resolve(import.meta.dirname, "..");
 
@@ -108,5 +109,40 @@ void test("cleans local Act staging on workflow failure", () => {
     }
   } finally {
     rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
+void test("inspects a hosted Act checkout without trusting a local Git store", () => {
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-hosted-act-"));
+  const environment = {
+    PATH: process.env.PATH,
+    ACT: "true",
+    FORGEJO_ACTIONS: "true",
+    GITHUB_WORKSPACE: fixture,
+    GIT_DIR: "/untrusted-git",
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "safe.directory",
+    GIT_CONFIG_VALUE_0: "*",
+  };
+  try {
+    const initialized = spawnSync("git", ["init", "--quiet", fixture], {
+      encoding: "utf8",
+    });
+    assert.equal(initialized.status, 0, initialized.stderr);
+    assert.equal(runTrustedGit(["status", "--porcelain=v1"], fixture, { environment }), "");
+    writeFileSync(join(fixture, "untracked"), "native input");
+    assert.equal(
+      runTrustedGit(["status", "--porcelain=v1"], fixture, { environment }),
+      "?? untracked\n",
+    );
+    assert.throws(
+      () =>
+        runTrustedGit(["status"], fixture, {
+          environment: { ...environment, SYTUI_GIT_DIR: "/attacker-git" },
+        }),
+      /ACT requires SYTUI_GIT_DIR=\/sytui-act-git/u,
+    );
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
   }
 });

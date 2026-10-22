@@ -73,6 +73,12 @@ wrapper's exit trap removes its staging container, per-run Git volume, and only
 the isolated Git store created for that invocation. The runner image and Act
 action cache intentionally remain for reuse.
 
+Native provenance treats `ACT=true` plus `SYTUI_GIT_DIR` as the local isolated
+checkout opt-in, and verifies that store and the physical workspace before
+granting directory trust. Hosted Forgejo also sets `ACT=true` but uses its normal
+checkout without that local-only store. Native Git inspection still ignores
+inherited Git configuration and rejects dirty or untracked build inputs.
+
 This container lifecycle is separate from host-local SyTUI cleanup. Do not sweep
 host temporary directories or delete paths marked `Preserved`; same-UID host
 cleanup remains fail-closed and unchanged.
