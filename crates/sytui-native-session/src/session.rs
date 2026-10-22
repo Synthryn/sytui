@@ -1070,7 +1070,7 @@ mod viewport_tests {
             Arc::clone(&failure),
         );
         session.defer_presentation_handle().expect("defer presentation");
-        session.commit_with_context_handle(&root_batch(1), context(1)).expect("prepare");
+        session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("prepare");
         assert!(session.wait_for_commit_handle("1").expect("prepared layout"));
         let events = session.drain_events_handle(1).expect("prepared witness");
         assert_eq!(events[0].transaction, "1");
@@ -1087,7 +1087,9 @@ mod viewport_tests {
             .expect("discarded");
         assert!(failure.armed.load(Ordering::Acquire), "discard must not attempt native output");
         assert!(session.last_applied_commit_handle().expect("applied state").is_none());
-        session.commit_with_context_handle(&root_batch(2), context(2)).expect("replacement");
+        session
+            .commit_with_context_handle(&update_child_batch(2), context(2))
+            .expect("replacement");
         assert!(session.wait_for_commit_handle("2").expect("replacement prepared"));
         session.drain_events_handle(1).expect("replacement witness");
         assert!(session.present_commit_handle("2", false).expect("present").wait_handle().is_err());

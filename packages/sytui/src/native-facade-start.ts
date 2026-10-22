@@ -552,7 +552,7 @@ function createNativeFacadeStartOrchestrator<State>(
       () => context.getNativeReconciler()?.forceNativeFullFrame(),
     ),
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
-      if (kind !== "motion") context.output.prepare(acknowledgement.transaction);
+      context.output.prepare(acknowledgement.transaction);
       return handleNativeFacadeCommitAcknowledged({
         acknowledgement,
         applied,

@@ -282,7 +282,7 @@ pub(crate) fn execute_commit(
         Ok(completion) => completion,
         Err(()) => return,
     };
-    if let Some((true, completion)) = presentation {
+    if let Some(PresentationDecision { discard: true, completion }) = presentation {
         candidate.reset_frame_baseline();
         runtime.pending_engine = Some(candidate);
         let _ = completion.send(Ok(()));
@@ -511,7 +511,7 @@ pub(crate) fn execute_commit(
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
         guard.in_flight_work = None;
-        if let Some((false, completion)) = presentation {
+        if let Some(PresentationDecision { completion, .. }) = presentation {
             let _ = completion.send(Ok(()));
         }
         #[cfg(not(feature = "standalone"))]
@@ -550,6 +550,10 @@ pub(crate) fn execute_commit(
         return;
     }
 }
+struct PresentationDecision {
+    discard: bool,
+    completion: std::sync::mpsc::Sender<crate::BindingResult<()>>,
+}
 
 fn prepare_presentation(
     state: &Arc<Mutex<SessionState>>,
@@ -559,7 +563,7 @@ fn prepare_presentation(
     pending: &PendingCommit,
     event_bytes: usize,
     applied_bytes: usize,
-) -> Result<Option<(bool, std::sync::mpsc::Sender<crate::BindingResult<()>>)>, ()> {
+) -> Result<Option<PresentationDecision>, ()> {
     let transaction = pending.transaction;
     let pending_bytes = pending.resident_bytes;
     let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
@@ -603,9 +607,9 @@ fn prepare_presentation(
                 finish_in_flight(&mut guard, true, pending_bytes, false);
                 guard.in_flight_work = None;
                 signal.notify_all();
-                return Ok(Some((true, completion)));
+                return Ok(Some(PresentationDecision { discard, completion }));
             }
-            return Ok(Some((false, completion)));
+            return Ok(Some(PresentationDecision { discard, completion }));
         }
         guard = signal.wait(guard).map_err(|_| ())?;
     }

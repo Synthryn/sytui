@@ -157,9 +157,12 @@ class InteractionClosePromise<Value> extends Promise<Value> {
     fulfilled?: ((value: Value) => Fulfilled | PromiseLike<Fulfilled>) | null,
     rejected?: ((reason: unknown) => Rejected | PromiseLike<Rejected>) | null,
   ): Promise<Fulfilled | Rejected> {
-    return isInteractionOperationOwner(this.#owner)
-      ? Promise.reject<Value>(new ReentrantQueueWaitError("close")).then(fulfilled, rejected)
-      : super.then(fulfilled, rejected);
+    if (isInteractionOperationOwner(this.#owner)) {
+      // Reject the self-wait, but still observe the teardown that the request started.
+      void super.then(undefined, () => undefined);
+      return Promise.reject<Value>(new ReentrantQueueWaitError("close")).then(fulfilled, rejected);
+    }
+    return super.then(fulfilled, rejected);
   }
 }
 
