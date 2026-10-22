@@ -46,12 +46,64 @@ export function nativeOptionalWaitForCommit(
   };
 }
 
+export function nativeOptionalPresentation(
+  value: Readonly<Record<string, unknown>>,
+  artifactPath: string,
+  invalidArtifact: NativeArtifactFailure,
+  receiverGuard: NativeSessionReceiverGuard,
+): Pick<NativeSessionHandle, "deferPresentation" | "presentCommit"> {
+  const defer = value.defer_presentation ?? value.deferPresentation;
+  const present = value.present_commit ?? value.presentCommit;
+  if (typeof defer !== "function" || typeof present !== "function") return {};
+  return {
+    deferPresentation(this: unknown): void {
+      receiverGuard(this);
+      if (defer.call(value) !== undefined)
+        throw invalidArtifact(
+          "the artifact returned an invalid presentation admission",
+          artifactPath,
+        );
+    },
+    async presentCommit(this: unknown, transaction: string, discard: boolean): Promise<void> {
+      receiverGuard(this);
+      const result: unknown = present.call(value, transaction, discard);
+      if (!(result instanceof Promise) || (await result) !== undefined)
+        throw invalidArtifact(
+          "the artifact returned an invalid presentation completion",
+          artifactPath,
+        );
+    },
+  };
+}
+
+function installNativeLoadedPresentationMethods(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.deferPresentation !== undefined && handle.presentCommit !== undefined) {
+    defineProperty(target, "deferPresentation", {
+      value: function (this: unknown) {
+        receiverGuard(this);
+        handle.deferPresentation?.();
+      },
+    });
+    defineProperty(target, "presentCommit", {
+      value: function (this: unknown, transaction: string, discard: boolean) {
+        receiverGuard(this);
+        return handle.presentCommit?.(transaction, discard);
+      },
+    });
+  }
+}
+
 /** Installs optional methods only when the loaded artifact exposes them. */
 export function installNativeLoadedSessionMethods(
   target: NativeSessionHandle,
   handle: NativeSessionHandle,
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
+  installNativeLoadedPresentationMethods(target, handle, receiverGuard);
   if (handle.commitWithContext !== undefined) {
     defineProperty(target, "commitWithContext", {
       value: function (this: unknown, bytes: Uint8Array, context: NativeCommitContext) {

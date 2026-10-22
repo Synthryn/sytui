@@ -1,3 +1,4 @@
+import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
 import {
   createNativeSession,
   type InputInteractionHost,
@@ -233,6 +234,7 @@ export class NativeFacadeRuntime<State> {
   }
 
   recordError(error: unknown): void {
+    failNativeRenderLayout(this.interaction, error);
     this.nativeInputCallbacks.cancelDeferredRoutes(error);
     recordNativeFacadeRuntimeError(this, error);
   }

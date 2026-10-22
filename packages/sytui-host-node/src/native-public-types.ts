@@ -382,6 +382,10 @@ export interface NativeSessionHandle {
   dispose(): void;
   close(): void;
   isDisposed(): boolean;
+  /** Select Rust layout preparation before terminal presentation, before the first commit. */
+  readonly deferPresentation?: () => void;
+  /** Settle an exact prepared transaction without writing a discarded candidate. */
+  readonly presentCommit?: (transaction: string, discard: boolean) => Promise<void>;
   commit(bytes: Uint8Array): NativeCommitAcknowledgement;
   readonly commitWithContext?: (
     bytes: Uint8Array,

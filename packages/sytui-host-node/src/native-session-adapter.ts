@@ -38,6 +38,7 @@ import { nativeInputCaretCandidate } from "./native-input-caret.ts";
 import { nativeAuthoritySnapshot } from "./native-authority-snapshot.ts";
 import { nativeVectorGraphicsEvidenceMethods } from "./native-vector-graphics-adapter.ts";
 import {
+  nativeOptionalPresentation,
   nativeOptionalWaitForCommit,
   type NativeRequiredSessionMethods,
   type NativeSessionReceiverGuard,
@@ -582,6 +583,7 @@ export function nativeOptionalSessionMethods(
         }
       : {}),
     ...nativeOptionalWaitForCommit(value, artifactPath, invalidArtifact, receiverGuard),
+    ...nativeOptionalPresentation(value, artifactPath, invalidArtifact, receiverGuard),
     ...nativeOptionalAppliedCommit(
       lastAppliedCommit,
       value,

@@ -76,6 +76,10 @@ function requireNativeOutputWatermark(
 class FakeNativeSession implements NativeSessionHandle {
   readonly headless: boolean;
   readonly commits: Uint8Array[] = [];
+  readonly presented: string[] = [];
+  readonly discarded: string[] = [];
+  readonly #preparedOutput = new Map<string, Uint8Array>();
+  #deferredPresentation = false;
   readonly contexts: NativeCommitContext[] = [];
   readonly fedInput: Uint8Array[] = [];
   readonly resizes: Array<readonly [number, number]> = [];
@@ -115,6 +119,7 @@ class FakeNativeSession implements NativeSessionHandle {
     this.#disposed = true;
     this.#wake = null;
     this.#delayedCommit = null;
+    this.#preparedOutput.clear();
     if (this.disposeError !== null) throw this.disposeError;
   }
 
@@ -128,6 +133,22 @@ class FakeNativeSession implements NativeSessionHandle {
 
   disposeCalls(): number {
     return this.#disposeCalls;
+  }
+
+  deferPresentation(): void {
+    this.#deferredPresentation = true;
+  }
+
+  presentCommit(transaction: string, discard: boolean): Promise<void> {
+    const output = this.#preparedOutput.get(transaction);
+    if (output === undefined) throw new Error("fixture presentation transaction is stale");
+    this.#preparedOutput.delete(transaction);
+    if (discard) this.discarded.push(transaction);
+    else {
+      this.presented.push(transaction);
+      this.output.push(output);
+    }
+    return Promise.resolve();
   }
 
   commit(bytes: Uint8Array) {
@@ -176,7 +197,8 @@ class FakeNativeSession implements NativeSessionHandle {
       this.#delayedCommit = { event, output };
     } else {
       this.#events.push(event);
-      this.output.push(output);
+      if (this.#deferredPresentation) this.#preparedOutput.set(transaction, output);
+      else this.output.push(output);
       this.#wake?.();
     }
     return { accepted: true, transaction, queued: 1, woke: true };
@@ -340,7 +362,9 @@ class FakeNativeSession implements NativeSessionHandle {
     if (delayed === null) return;
     this.#delayedCommit = null;
     this.#events.push(delayed.event);
-    this.output.push(delayed.output);
+    if (this.#deferredPresentation)
+      this.#preparedOutput.set(delayed.event.transaction, delayed.output);
+    else this.output.push(delayed.output);
     this.#wake?.();
   }
 }
@@ -362,6 +386,10 @@ class FramedFakeNativeSession extends FakeNativeSession {
 
   override commitWithContext(bytes: Uint8Array, context: NativeCommitContext) {
     return this.capture(() => super.commitWithContext(bytes, context));
+  }
+
+  override async presentCommit(transaction: string, discard: boolean): Promise<void> {
+    await this.capture(() => super.presentCommit(transaction, discard));
   }
 
   override dispose(): void {

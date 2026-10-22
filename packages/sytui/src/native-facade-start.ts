@@ -1,3 +1,4 @@
+import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
 import {
   type InputInteractionHost,
   type InputArrivalRange,
@@ -193,6 +194,16 @@ interface NativeFacadeStartContext<State> {
   readonly setStarted: (started: boolean) => void;
 }
 
+function prepareNativePresentation(session: NativeSessionHandle): void {
+  if (session.deferPresentation !== undefined && session.presentCommit !== undefined) {
+    session.deferPresentation();
+  } else if (session.headless === false) {
+    throw new Error(
+      "physical native output requires Rust prepared presentation; rebuild the native artifact",
+    );
+  }
+}
+
 export async function startNativeFacade<State>(
   context: NativeFacadeStartContext<State>,
 ): Promise<void> {
@@ -209,6 +220,7 @@ export async function startNativeFacade<State>(
     }
     if (context.nativeOutputAuthority)
       assertNativeOutputAuthority(session, context.onOutput, context.nativeOutputOwnership);
+    prepareNativePresentation(session);
     const transactionAllocator = new NativeMutationTransactionAllocator();
     const motionAuthoring = context.outputContext.motionAuthoring ?? createNativeMotionAuthoring();
     const componentReconciler = createComponentReconciler({
@@ -500,6 +512,7 @@ function createNativeFacadeStartOrchestrator<State>(
       pendingCommits: context.pendingCommits,
     }),
     onCommitFailure: (transaction, recoveryRequired, error) => {
+      failNativeRenderLayout(context.interaction, error);
       const rootEpoch =
         transaction === null
           ? undefined
@@ -538,8 +551,9 @@ function createNativeFacadeStartOrchestrator<State>(
       context.getNativeCommitAuthority,
       () => context.getNativeReconciler()?.forceNativeFullFrame(),
     ),
-    onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) =>
-      handleNativeFacadeCommitAcknowledged({
+    onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
+      if (kind !== "motion") context.output.prepare(acknowledgement.transaction);
+      return handleNativeFacadeCommitAcknowledged({
         acknowledgement,
         applied,
         kind,
@@ -568,7 +582,8 @@ function createNativeFacadeStartOrchestrator<State>(
         nativeRecoveryTransactions: context.nativeRecovery,
         recoverableOutputFailure: context.recoverableOutputFailure,
         clearRecoverableOutputFailure: context.clearRecoverableOutputFailure,
-      }),
+      });
+    },
     beforeSessionDispose: () => context.output.queueAndSettle(),
     reconciler,
     columns: context.viewport.columns,

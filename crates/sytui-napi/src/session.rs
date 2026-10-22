@@ -139,6 +139,27 @@ impl Task for NativeMouseModeLeaseTask {
     }
 }
 
+#[doc(hidden)]
+pub struct NativePresentationTask {
+    completion: core::BindingResult<core::NativePresentationCompletion>,
+}
+
+impl Task for NativePresentationTask {
+    type Output = ();
+    type JsValue = ();
+
+    fn compute(&mut self) -> napi::Result<Self::Output> {
+        match &self.completion {
+            Ok(completion) => completion.wait_handle().map_err(Into::into),
+            Err(error) => Err(error.clone().into()),
+        }
+    }
+
+    fn resolve(&mut self, _env: Env, _output: Self::Output) -> napi::Result<Self::JsValue> {
+        Ok(())
+    }
+}
+
 impl Default for NativeSession {
     fn default() -> Self {
         Self { inner: CoreNativeSession::new_handle() }
@@ -187,6 +208,24 @@ impl NativeSession {
     #[napi]
     pub fn mouse_mode_restore_status(&self) -> NativeMouseModeRestoreStatus {
         self.inner.mouse_mode_restore_status_handle().into()
+    }
+
+    /// Hold semantic commit output until its exact Rust layout is accepted.
+    #[napi]
+    pub fn defer_presentation(&self) -> napi::Result<()> {
+        self.inner.defer_presentation_handle().map_err(Into::into)
+    }
+
+    /// Present or discard an exact prepared commit on the native worker.
+    #[napi]
+    pub fn present_commit(
+        &self,
+        transaction: String,
+        discard: bool,
+    ) -> AsyncTask<NativePresentationTask> {
+        AsyncTask::new(NativePresentationTask {
+            completion: self.inner.present_commit_handle(&transaction, discard),
+        })
     }
 
     /// Accepts a bounded mutation batch without waiting for rendering.

@@ -8,6 +8,29 @@ use std::sync::{
 
 use sytui_terminal::ProbeGeneration;
 
+pub(crate) struct PreparedPresentation {
+    pub(crate) transaction: u64,
+    pub(crate) decision: Option<(bool, std::sync::mpsc::Sender<BindingResult<()>>)>,
+}
+
+/// Completion of a Rust-owned prepared frame presentation or discard.
+pub struct NativePresentationCompletion {
+    pub(crate) receiver: Receiver<BindingResult<()>>,
+}
+
+impl NativePresentationCompletion {
+    /// Wait for the native worker to finish presentation or discard.
+    ///
+    /// # Errors
+    ///
+    /// Returns the native output error or a worker/disposal interruption.
+    pub fn wait_handle(&self) -> BindingResult<()> {
+        self.receiver.recv().map_err(|_| {
+            BindingError::invalid_state("native presentation interrupted by worker disposal")
+        })?
+    }
+}
+
 /// A generation-fenced command for native physical mouse reporting.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum NativeMouseModeLeaseCommand {

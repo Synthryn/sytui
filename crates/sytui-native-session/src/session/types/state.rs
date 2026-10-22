@@ -7,6 +7,8 @@ use super::*;
 )]
 pub(crate) struct SessionState {
     pub(crate) disposed: bool,
+    pub(crate) deferred_presentation: bool,
+    pub(crate) prepared_presentation: Option<PreparedPresentation>,
     pub(crate) worker_failure: Option<BindingError>,
     pub(crate) output_desynchronized: bool,
     pub(crate) full_frame_pending: bool,
@@ -65,6 +67,8 @@ impl SessionState {
             SessionId::new(1).ok().and_then(|session| TerminalEventAssembler::new(session).ok());
         Self {
             disposed: false,
+            deferred_presentation: false,
+            prepared_presentation: None,
             worker_failure: None,
             output_desynchronized: false,
             full_frame_pending: false,
@@ -121,6 +125,7 @@ impl SessionState {
 
         self.disposed = true;
         self.work.clear();
+        self.prepared_presentation = None;
         self.last_applied_commit = None;
         self.retained_observable_text_bytes = 0;
         self.clear_completed();
@@ -175,6 +180,8 @@ impl SessionState {
                         .applied
                         .as_ref()
                         .is_some_and(|candidate| Arc::ptr_eq(&applied.applied, candidate))
+                }) || self.prepared_presentation.as_ref().is_some_and(|prepared| {
+                    event.transaction.parse::<u64>().ok() == Some(prepared.transaction)
                 }) =>
             {
                 *applied_resident_bytes

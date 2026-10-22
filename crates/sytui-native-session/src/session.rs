@@ -25,7 +25,7 @@ pub(super) use types::{
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
     NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
-    NativeVectorGraphicsEvidence,
+    NativePresentationCompletion, NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
@@ -1060,6 +1060,79 @@ mod viewport_tests {
         .assert_value("update batch")
         .encode()
         .assert_value("encoded update batch")
+    }
+
+    #[test]
+    fn prepared_commit_discard_never_enters_native_output() {
+        let failure = Arc::new(super::OutputFailureHook { armed: AtomicBool::new(true) });
+        let session = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(
+            4,
+            Arc::clone(&failure),
+        );
+        session.defer_presentation_handle().expect("defer presentation");
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("prepare");
+        assert!(session.wait_for_commit_handle("1").expect("prepared layout"));
+        let events = session.drain_events_handle(1).expect("prepared witness");
+        assert_eq!(events[0].transaction, "1");
+        assert!(
+            failure.armed.load(Ordering::Acquire),
+            "preparation must not attempt native output"
+        );
+        assert_eq!(session.pending_output_handle().expect("pending output"), 0);
+        assert!(session.last_applied_commit_handle().expect("applied state").is_none());
+        session
+            .present_commit_handle("1", true)
+            .expect("discard")
+            .wait_handle()
+            .expect("discarded");
+        assert!(failure.armed.load(Ordering::Acquire), "discard must not attempt native output");
+        assert!(session.last_applied_commit_handle().expect("applied state").is_none());
+        session.commit_with_context_handle(&root_batch(2), context(2)).expect("replacement");
+        assert!(session.wait_for_commit_handle("2").expect("replacement prepared"));
+        session.drain_events_handle(1).expect("replacement witness");
+        assert!(session.present_commit_handle("2", false).expect("present").wait_handle().is_err());
+        assert!(!failure.armed.load(Ordering::Acquire), "presentation crosses native output");
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
+    fn prepared_commit_installs_engine_only_after_presentation() {
+        let session = NativeSession::with_event_limit(4);
+        session.defer_presentation_handle().expect("defer presentation");
+        session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("prepare");
+        assert!(session.wait_for_commit_handle("1").expect("prepared"));
+        session.drain_events_handle(1).expect("prepared witness");
+        session
+            .present_commit_handle("1", false)
+            .expect("present")
+            .wait_handle()
+            .expect("presented");
+        assert!(session.pending_output_handle().expect("output") > 0);
+        assert_eq!(
+            session
+                .last_applied_commit_handle()
+                .expect("applied")
+                .expect("presented frame")
+                .transaction,
+            "1"
+        );
+        session.commit_with_context_handle(&update_child_batch(2), context(2)).expect("successor");
+        assert!(session.wait_for_commit_handle("2").expect("successor prepared"));
+        session.drain_events_handle(1).expect("successor witness");
+        session
+            .present_commit_handle("2", true)
+            .expect("discard successor")
+            .wait_handle()
+            .expect("discarded");
+        assert_eq!(
+            session
+                .last_applied_commit_handle()
+                .expect("applied")
+                .expect("retained frame")
+                .transaction,
+            "1"
+        );
+        session.dispose_handle().expect("dispose");
     }
 
     fn context(transaction: u64) -> NativeCommitContext {

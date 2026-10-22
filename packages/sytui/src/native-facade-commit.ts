@@ -1,3 +1,4 @@
+import { failNativeRenderLayout } from "@sytui/host-node/_private/render-publication";
 import { sameNativeFacadePublicationContext } from "./native-facade-admission.ts";
 import {
   processSelectionPaintAcknowledgement,
@@ -119,6 +120,7 @@ interface AppliedPublicationDelivery {
 
 interface NativeFacadeOutputQueue {
   readonly removeRootEpoch: (rootEpoch: string) => void;
+  readonly discardPrepared?: (transaction: string) => Promise<void>;
   readonly queue: (
     watermark: NativeOutputWatermark,
     discard?: boolean,
@@ -227,6 +229,14 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
     );
     completed = true;
   } catch (error: unknown) {
+    failNativeRenderLayout(options.interaction, error);
+    try {
+      await options.output.discardPrepared?.(acknowledgement.transaction);
+    } catch (discardFailure: unknown) {
+      throw new AggregateError([error, discardFailure], "native candidate discard failed", {
+        cause: discardFailure,
+      });
+    }
     delivery.failed(error);
     throw error;
   } finally {

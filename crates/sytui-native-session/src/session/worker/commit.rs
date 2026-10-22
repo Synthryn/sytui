@@ -269,6 +269,21 @@ pub(crate) fn execute_commit(
         };
         drop(guard);
     }
+    let mut event = Some(event);
+    let presentation = match prepare_presentation(
+        state,
+        signal,
+        notifier,
+        &mut event,
+        &pending,
+        completed_event_bytes,
+        applied_resident_bytes,
+    ) {
+        Ok(completion) => completion,
+        Err(()) => return,
+    };
+    let reserved_bytes =
+        if presentation.is_some() { applied_resident_bytes } else { completed_event_bytes };
     let output_result = write_commit_output(
         state,
         signal,
@@ -286,7 +301,7 @@ pub(crate) fn execute_commit(
     let output = if let Ok(output) = output_result {
         output
     } else {
-        release_reserved_completed_event(state, signal, completed_event_bytes);
+        release_reserved_completed_event(state, signal, reserved_bytes);
         return;
     };
     #[cfg(feature = "standalone")]
@@ -314,7 +329,7 @@ pub(crate) fn execute_commit(
     loop {
         let output_available = {
             let Ok(mut guard) = state.lock() else {
-                release_reserved_completed_event(state, signal, completed_event_bytes);
+                release_reserved_completed_event(state, signal, reserved_bytes);
                 return;
             };
             if guard.disposed {
@@ -330,12 +345,12 @@ pub(crate) fn execute_commit(
                     guard.output_capacity_waiting = true;
                     guard
                 }) else {
-                    release_reserved_completed_event(state, signal, completed_event_bytes);
+                    release_reserved_completed_event(state, signal, reserved_bytes);
                     return;
                 };
                 #[cfg(not(test))]
                 let Ok(guard) = signal.wait(guard) else {
-                    release_reserved_completed_event(state, signal, completed_event_bytes);
+                    release_reserved_completed_event(state, signal, reserved_bytes);
                     return;
                 };
                 #[cfg(test)]
@@ -359,11 +374,11 @@ pub(crate) fn execute_commit(
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::BeforePublication);
         let Ok(_dispatch) = notifier.dispatch.lock() else {
-            release_reserved_completed_event(state, signal, completed_event_bytes);
+            release_reserved_completed_event(state, signal, reserved_bytes);
             return;
         };
         let Ok(mut guard) = state.lock() else {
-            release_reserved_completed_event(state, signal, completed_event_bytes);
+            release_reserved_completed_event(state, signal, reserved_bytes);
             return;
         };
         if guard.disposed {
@@ -394,11 +409,13 @@ pub(crate) fn execute_commit(
                 },
             );
         }
-        guard.completed.push_back(CompletedCommit::Event {
-            event: Box::new(event),
-            resident_bytes: completed_event_bytes,
-            applied_resident_bytes,
-        });
+        if let Some(event) = event.take() {
+            guard.completed.push_back(CompletedCommit::Event {
+                event: Box::new(event),
+                resident_bytes: completed_event_bytes,
+                applied_resident_bytes,
+            });
+        }
         mark_in_flight_published(&mut guard, false);
         #[cfg(feature = "standalone")]
         if let Some(trace) = completion.as_mut() {
@@ -487,6 +504,9 @@ pub(crate) fn execute_commit(
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
         guard.in_flight_work = None;
+        if let Some(completion) = presentation {
+            let _ = completion.send(Ok(()));
+        }
         #[cfg(not(feature = "standalone"))]
         {
             drop(guard);
@@ -521,6 +541,67 @@ pub(crate) fn execute_commit(
         #[cfg(test)]
         notifier.panic_worker_at(WorkerOperationKind::Commit, WorkerPanicPoint::AfterPublication);
         return;
+    }
+}
+
+fn prepare_presentation(
+    state: &Arc<Mutex<SessionState>>,
+    signal: &Arc<Condvar>,
+    notifier: &WakeNotifier,
+    event: &mut Option<CompactNativeEvent>,
+    pending: &PendingCommit,
+    event_bytes: usize,
+    applied_bytes: usize,
+) -> Result<Option<std::sync::mpsc::Sender<crate::BindingResult<()>>>, ()> {
+    let transaction = pending.transaction;
+    let pending_bytes = pending.resident_bytes;
+    let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
+    let mut guard = state.lock().map_err(|_| ())?;
+    if !guard.deferred_presentation {
+        return Ok(None);
+    }
+    if guard.disposed {
+        return Err(());
+    }
+    let prepared = event.take().ok_or(())?;
+    let ready_edge = !guard.has_ready_work();
+    guard.prepared_presentation =
+        Some(super::super::types::PreparedPresentation { transaction, decision: None });
+    guard.completed.push_back(CompletedCommit::Event {
+        event: Box::new(prepared),
+        resident_bytes: event_bytes,
+        applied_resident_bytes: applied_bytes,
+    });
+    mark_in_flight_published(&mut guard, false);
+    drop(guard);
+    signal.notify_all();
+    if ready_edge {
+        let _ = notifier.dispatch_worker_held(WorkerOperationKind::Commit);
+    }
+    drop(dispatch);
+    let mut guard = state.lock().map_err(|_| ())?;
+    loop {
+        if guard.disposed {
+            return Err(());
+        }
+        let prepared = guard.prepared_presentation.as_mut().ok_or(())?;
+        if let Some((discard, completion)) = prepared.decision.take() {
+            guard.prepared_presentation = None;
+            if discard {
+                if let Err(error) = guard.release_completed_event(applied_bytes) {
+                    guard.worker_failure = Some(error.clone());
+                    let _ = completion.send(Err(error));
+                } else {
+                    let _ = completion.send(Ok(()));
+                }
+                finish_in_flight(&mut guard, true, pending_bytes, false);
+                guard.in_flight_work = None;
+                signal.notify_all();
+                return Err(());
+            }
+            return Ok(Some(completion));
+        }
+        guard = signal.wait(guard).map_err(|_| ())?;
     }
 }
 

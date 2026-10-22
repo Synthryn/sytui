@@ -1,3 +1,4 @@
+import { requestInteractionClose } from "@sytui/host-node/_private/render-publication";
 import type { SytuiApp } from "./index.ts";
 import { adaptInteractionArtifacts } from "./artifact-boundary.ts";
 import {
@@ -301,7 +302,9 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
     run: (): ReturnType<SytuiApp<State>["run"]> =>
       adaptPublicResult(() => app.run(), adaptRunReceipt, adaptLifecycleFailure),
     close: (): ReturnType<SytuiApp<State>["close"]> =>
-      adaptPublicResult(() => app.close(), adaptCloseReport, adaptLifecycleFailure),
+      requestInteractionClose(null, () =>
+        adaptPublicResult(() => app.close(), adaptCloseReport, adaptLifecycleFailure),
+      ),
     invalidate: (): ReturnType<SytuiApp<State>["invalidate"]> =>
       adaptPublicResult(
         () => app.invalidate(),
@@ -309,7 +312,9 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
       ),
     whenIdle: (): ReturnType<SytuiApp<State>["whenIdle"]> => adaptPublicCall(() => app.whenIdle()),
     dispose: (): ReturnType<SytuiApp<State>["dispose"]> =>
-      adaptPublicResult(() => app.dispose(), adaptCloseReport, adaptLifecycleFailure),
+      requestInteractionClose(null, () =>
+        adaptPublicResult(() => app.dispose(), adaptCloseReport, adaptLifecycleFailure),
+      ),
   });
 }
 

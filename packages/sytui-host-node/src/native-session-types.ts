@@ -107,6 +107,10 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly outputRecoveryTransaction?: (...args: readonly unknown[]) => unknown;
   readonly pending_ready_events?: (...args: readonly unknown[]) => unknown;
   readonly pendingReadyEvents?: (...args: readonly unknown[]) => unknown;
+  readonly defer_presentation?: (...args: readonly unknown[]) => unknown;
+  readonly deferPresentation?: (...args: readonly unknown[]) => unknown;
+  readonly present_commit?: (...args: readonly unknown[]) => unknown;
+  readonly presentCommit?: (...args: readonly unknown[]) => unknown;
   readonly wait_for_commit?: (...args: readonly unknown[]) => unknown;
   readonly waitForCommit?: (...args: readonly unknown[]) => unknown;
   readonly feedInput: (...args: readonly unknown[]) => unknown;
@@ -178,6 +182,8 @@ export type NativeOptionalSessionMethods = Pick<
   | "outputRecoveryTransaction"
   | "pendingReadyEvents"
   | "waitForCommit"
+  | "deferPresentation"
+  | "presentCommit"
   | "pendingReadyInputEvents"
   | "commitWithContext"
   | "drainInputEventsWithProvenance"

@@ -1,5 +1,6 @@
 import { SelectionPaintCoordinator } from "./selection-paint.ts";
 import {
+  failNativeRenderLayout,
   getPreparingRenderPublication,
   subscribeAcceptedRenderPublication,
   type RenderPublicationAttempt,
@@ -202,6 +203,10 @@ export class NativeFacadeOperations<State> {
     setNativeFacadeDisposalStatus(this.#owner, "pending");
     runtime.started = false;
     runtime.disposeRequested = true;
+    failNativeRenderLayout(
+      runtime.interaction,
+      new Error("native facade disposed before publication"),
+    );
     this.retirePublicationObservers();
     const startOperation = runtime.startOperation;
     const operation =

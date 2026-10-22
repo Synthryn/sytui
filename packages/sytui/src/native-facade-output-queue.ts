@@ -22,6 +22,7 @@ export class NativeFacadeOutputQueue {
   readonly #recordError: (error: unknown) => void;
   readonly #session: () => NativeSessionHandle | null;
   readonly #completions = new NativeOutputCompletionQueue();
+  readonly #prepared = new Set<string>();
   #tail: Promise<void> = Promise.resolve();
   #failure: unknown = null;
   #sequence = 0;
@@ -42,9 +43,21 @@ export class NativeFacadeOutputQueue {
     return this.#failure;
   }
 
+  prepare(transaction: string): void {
+    if (this.#session()?.presentCommit !== undefined) this.#prepared.add(transaction);
+  }
+
+  async discardPrepared(transaction: string): Promise<void> {
+    if (this.#prepared.delete(transaction))
+      await this.#session()?.presentCommit?.(transaction, true);
+  }
+
   queue(watermark?: NativeOutputWatermark, discard = false): Promise<NativeOutputDrainResult> {
-    const operation = this.#tail.then(() =>
-      drainNativeFacadeOutput({
+    const operation = this.#tail.then(async () => {
+      if (watermark !== undefined && this.#prepared.delete(watermark.transaction)) {
+        await this.#session()?.presentCommit?.(watermark.transaction, discard);
+      }
+      return await drainNativeFacadeOutput({
         onOutput: discard ? undefined : this.#onOutput,
         outputSequence: this.#sequence,
         session: this.#session(),
@@ -53,8 +66,8 @@ export class NativeFacadeOutputQueue {
         },
         requireFramedOutput: this.#nativeOutputAuthority,
         ...(watermark === undefined ? {} : { watermark }),
-      }),
-    );
+      });
+    });
     this.#tail = operation.then(
       () => undefined,
       (error: unknown) => {

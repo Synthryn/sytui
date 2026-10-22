@@ -2,6 +2,55 @@ use super::types::*;
 use super::*;
 
 impl NativeSession {
+    /// Require a decision after layout and before physical terminal output.
+    pub fn defer_presentation_handle(&self) -> BindingResult<()> {
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed || state.has_pending_work() || state.last_applied_commit.is_some() {
+            return Err(BindingError::invalid_state(
+                "native deferred presentation must be selected before the first commit",
+            ));
+        }
+        state.deferred_presentation = true;
+        Ok(())
+    }
+
+    /// Decide whether one exact prepared transaction may write terminal bytes.
+    pub fn present_commit_handle(
+        &self,
+        transaction: &str,
+        discard: bool,
+    ) -> BindingResult<NativePresentationCompletion> {
+        let transaction = parse_binding_id(transaction, "presentation transaction", false)?;
+        let mut state = self
+            .state
+            .lock()
+            .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+        if state.disposed {
+            return Err(BindingError::invalid_state("native session is already disposed"));
+        }
+        if state.completed.iter().any(|event| {
+            event
+                .applied()
+                .is_some_and(|applied| applied.transaction.parse::<u64>().ok() == Some(transaction))
+        }) {
+            return Err(BindingError::invalid_state("drain prepared layout before presentation"));
+        }
+        let prepared = state.prepared_presentation.as_mut().ok_or_else(|| {
+            BindingError::invalid_state("native commit has no prepared presentation")
+        })?;
+        if prepared.transaction != transaction || prepared.decision.is_some() {
+            return Err(BindingError::invalid_state("native presentation transaction is stale"));
+        }
+        let (sender, receiver) = std::sync::mpsc::channel();
+        prepared.decision = Some((discard, sender));
+        drop(state);
+        self.worker.notify();
+        Ok(NativePresentationCompletion { receiver })
+    }
+
     pub fn commit_handle(&self, bytes: &[u8]) -> BindingResult<CommitAck> {
         let viewport = {
             let state = self

@@ -533,6 +533,20 @@ export interface NativeRenderLayoutDecision {
   readonly complete: () => void;
 }
 
+export function failNativeRenderLayout(
+  host: InputInteractionHost | undefined,
+  cause: unknown,
+): void {
+  const layout = host === undefined ? undefined : NATIVE_RENDER_LAYOUTS.get(host);
+  if (layout === undefined) return;
+  layout.discard = true;
+  layout.reject(cause);
+  layout.resume();
+  layout.settle();
+}
+
+export { requestInteractionClose } from "./interaction-handlers.ts";
+
 export function beginNativeRenderLayout(
   host: InputInteractionHost,
   attempt: RenderPublicationAttempt,

@@ -391,7 +391,7 @@ export class TerminalApp {
   }
 
   close(): Promise<NodeHostCloseReport> {
-    return requestInteractionClose(null, () => this.closeInternal("requested"));
+    return requestInteractionClose(this, () => this.closeInternal("requested"));
   }
 
   private closeInternal(

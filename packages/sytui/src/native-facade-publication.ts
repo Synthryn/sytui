@@ -1,4 +1,5 @@
 import {
+  failNativeRenderLayout,
   observeNativeRootProjection,
   stageNativeRenderLayout,
   type NativeRootProjectionReceipt,
@@ -158,12 +159,17 @@ export async function stageAcknowledgedNativeRender(
   applied: NativeAppliedCommit,
 ): Promise<NativeRenderLayoutDecision | undefined> {
   if (interaction === undefined || pending?.artifacts === undefined) return;
-  return await stageNativeRenderLayout(
-    interaction,
-    pending.context,
-    pending.artifacts,
-    acknowledgedNativeEvidence(pending, pending.artifacts, applied),
-  );
+  try {
+    return await stageNativeRenderLayout(
+      interaction,
+      pending.context,
+      pending.artifacts,
+      acknowledgedNativeEvidence(pending, pending.artifacts, applied),
+    );
+  } catch (cause: unknown) {
+    failNativeRenderLayout(interaction, cause);
+    throw cause;
+  }
 }
 
 export function publishAcknowledgedNativeMotionCommit(options: {

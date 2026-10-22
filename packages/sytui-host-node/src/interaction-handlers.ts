@@ -132,9 +132,10 @@ export function requestInteractionClose<Value>(
   owner: object | null,
   close: () => Promise<Value>,
 ): Promise<Value> {
+  const guardedOwner = owner ?? OPERATION_OWNERS.getStore()?.owner;
   const operation = OPERATION_OWNERS.exit(close);
-  if (owner === null || !isInteractionOperationOwner(owner)) return operation;
-  return new InteractionClosePromise(operation, owner);
+  if (guardedOwner === undefined || !isInteractionOperationOwner(guardedOwner)) return operation;
+  return new InteractionClosePromise(operation, guardedOwner);
 }
 
 // Observe waits, not requests: a Quit callback may request its own teardown.

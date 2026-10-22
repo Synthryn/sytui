@@ -202,6 +202,12 @@ export function guardNativeFacadeRootOutput(
 ): typeof output {
   return {
     queue: (watermark, discard) => output.queue(watermark, discard),
+    ...(output.discardPrepared === undefined
+      ? {}
+      : {
+          discardPrepared: (transaction: string) =>
+            output.discardPrepared?.(transaction) ?? Promise.resolve(),
+        }),
     remember: (watermark) => output.remember(watermark),
     removeRootEpoch: (epoch) => {
       if (!preserve()) output.removeRootEpoch(epoch);

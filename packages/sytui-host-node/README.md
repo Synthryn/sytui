@@ -67,6 +67,15 @@ text. Native frame admission is the frame-to-transaction boundary: plain output
 is control-free, ANSI is conservative, and named terminfo profiles are resolved
 by the owning native session.
 
+Native facade commits use Rust-owned layout preparation before presentation.
+`deferPresentation()` selects this boundary before the first commit; after
+draining the prepared witness, `presentCommit(transaction, discard)` either
+writes the frame on the native worker or discards it without terminal output.
+Pointer cancellation settles before that decision. Native failures and disposal
+reject pending layout publication rather than retaining its application lease.
+Renderer-owned `close()` requests are allowed, but awaiting their own teardown
+rejects with `SYTUI_REENTRANT_QUEUE_WAIT`.
+
 Standalone Escape has its own ambiguity window: `standaloneEscapeTimeoutMs`
 defaults to 50ms. This keeps cancellation responsive while allowing sequence
 bytes or an Alt-key suffix arriving within the window to join the ESC prefix.

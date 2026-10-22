@@ -60,7 +60,7 @@ pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
     NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
-    NativeSession, NativeVectorGraphicsEvidence,
+    NativePresentationCompletion, NativeSession, NativeVectorGraphicsEvidence,
 };
 #[cfg(feature = "standalone")]
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};
