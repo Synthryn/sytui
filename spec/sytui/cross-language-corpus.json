@@ -189,7 +189,7 @@
       "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
     },
     "version": {
-      "nativeWire": "0.8",
+      "nativeWire": "0.9",
       "protocol": {
         "major": 0,
         "minor": 5
