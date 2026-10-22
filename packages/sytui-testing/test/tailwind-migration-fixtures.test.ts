@@ -476,8 +476,9 @@ function runRustFixtureScan(): ScanManifest {
   const bundle = join(temporaryDirectory, "style-bundle.bin");
   try {
     execFileSync(
-      "cargo",
+      process.execPath,
       [
+        fileURLToPath(new URL("../../../scripts/cargo-dev.mjs", import.meta.url)),
         "run",
         "--quiet",
         "--locked",

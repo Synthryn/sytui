@@ -91,8 +91,9 @@ must retry admission after the active transaction exits. Persistent retained
 residue is not retryable admission.
 
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
-builds: the style scanner, protocol checks, Rust checks, native test helper,
-conformance C ABI library, and ASan corpus. These use one Cargo job, disable
+builds: the style scanner (including the Tailwind migration fixture tests),
+protocol checks, Rust checks, native test helper, conformance C ABI library,
+and ASan corpus. These use one Cargo job, disable
 incremental compilation, and set dev/test debuginfo to 0 and codegen units to 16.
 Other values (including unset) retain local defaults. Direct development Cargo
 commands can use `node scripts/cargo-dev.mjs <cargo arguments>`.
@@ -104,15 +105,28 @@ provenance sidecar.
 
 The pinned-nightly AddressSanitizer job selects `--profile asan`: optimization
 level 1, non-incremental builds with no debuginfo and 16 codegen units. Its Rust
-flags serialize the LLVM backend and omit LLVM value names. Together these reduce
-compiler peak memory at the cost of longer compilation, without removing
-sanitizer instrumentation, overflow checks, or debug assertions inherited from
+flags serialize the LLVM backend, omit LLVM value names, and outline every ASan
+access check into a runtime call rather than expanding it inline. Together these
+reduce compiler peak memory at the cost of instrumentation call overhead, without
+removing sanitizer checks, overflow checks, or debug assertions inherited from
 the development profile. The nightly-only flags stay in the sanitizer job;
 stable development and authenticated release builds do not use them.
+Doctests receive the sanitizer flags through `RUSTDOCFLAGS` so they link the
+sanitizer runtime when using the instrumented standard library.
 
 Prepared-output fingerprints select the native artifact from the built
 `dist/native/manifest.json`, not the package's generic artifact template. The
 selected file must remain within that package's `dist/native` output directory.
+
+Native artifact workflow checks select the expected filename from the cell in
+`packages/sytui-host-node/native-artifacts.json`, the same contract used by
+release tooling. Only Darwin ARM64 ships the generic compatibility addon and its
+top-level provenance attestation.
+
+The conformance exit-policy integration tests require the real Python wheel in
+the active Python environment, alongside the built Node addon and Go C ABI
+library. They exercise Rust commit receipts, snapshots, and record-count limits;
+a Python session stub cannot substitute for those observations.
 
 ## Ownership before implementation
 

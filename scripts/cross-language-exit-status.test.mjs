@@ -10,39 +10,6 @@ import { captureRustCloseSnapshot, crossLanguageExitCode } from "./cross-languag
 const unavailable = { adapterId: "python", status: "unavailable" };
 const passed = { adapterId: "rust", status: "passed" };
 const root = resolve(import.meta.dirname, "..");
-const PYTHON_STUB = `
-class SytuiError(Exception):
-    pass
-
-class CallbackHandle:
-    def cancel(self):
-        pass
-
-class CallbackRegistry:
-    def register_with_token(self, token, callback, target):
-        return CallbackHandle()
-    def enqueue_events(self, batch):
-        return type("Result", (), {"ignored": 0})()
-
-class Session:
-    def __init__(self):
-        self.callbacks = CallbackRegistry()
-        self.closed = False
-    def session_id(self):
-        return 1
-    def submit(self, batch):
-        major = int.from_bytes(batch[4:6], "little")
-        minor = int.from_bytes(batch[6:8], "little")
-        if (major, minor) != (0, 5):
-            raise SytuiError(f"runtime.protocol: revision {major}.{minor} is not supported by 0.5")
-    def dispatch_events(self, batch):
-        pass
-    def close(self):
-        self.closed = True
-
-def create_session(columns=80, rows=24):
-    return Session()
-`;
 
 await test("an available mismatch fails even when another adapter is unavailable", () => {
   assert.equal(
@@ -204,8 +171,6 @@ await test("adapter limit probes follow the record-count stimulus in real proces
     readFileSync(join(root, "spec", "sytui", "cross-language-corpus.json"), "utf8"),
   );
   const temporary = mkdtempSync(join(tmpdir(), "sytui-cross-language-limit-"));
-  const pythonStub = join(temporary, "sytui.py");
-  writeFileSync(pythonStub, PYTHON_STUB, "utf8");
   try {
     for (const maxRecords of [4_096, 4_097]) {
       const corpusPath = join(temporary, `corpus-${String(maxRecords)}.json`);
@@ -240,7 +205,7 @@ await test("adapter limit probes follow the record-count stimulus in real proces
         [join(root, "scripts", "cross-language-python.py")],
         root,
         {
-          PYTHONPATH: [temporary, join(root, "crates", "sytui-pyo3", "python")].join(":"),
+          PYTHONPATH: join(root, "crates", "sytui-pyo3", "python"),
           SYTUI_CONFORMANCE_CORPUS: corpusPath,
         },
       );

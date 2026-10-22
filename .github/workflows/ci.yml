@@ -505,7 +505,8 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
           CARGO_NET_OFFLINE: "false"
-          RUSTFLAGS: -Zsanitizer=address -Zunstable-options --jobs-backend=1 -Zfewer-names=yes
+          RUSTFLAGS: -Zsanitizer=address -Zunstable-options --jobs-backend=1 -Zfewer-names=yes -Cllvm-args=-asan-instrumentation-with-call-threshold=0
+          RUSTDOCFLAGS: -Zsanitizer=address -Cllvm-args=-asan-instrumentation-with-call-threshold=0
         run: cargo +nightly-2026-09-21 test --profile asan --jobs 1 --workspace --exclude sytui-napi --all-features --locked --target x86_64-unknown-linux-gnu -Zbuild-std
 
   host-runtime:
@@ -748,17 +749,8 @@ jobs:
           test -s packages/sytui-host-node/dist/native/manifest.json
           test -s packages/sytui-host-node/dist/native/checksums.json
           test -s packages/sytui-host-node/dist/native/provenance.json
-          case "$CELL" in
-            darwin-arm64) EXPECTED_ARTIFACT="sytui-napi.node" ;;
-            darwin-x64) EXPECTED_ARTIFACT="sytui-napi-darwin-x64.node" ;;
-            linux-arm64-gnu) EXPECTED_ARTIFACT="sytui-napi-linux-arm64-gnu.node" ;;
-            linux-x64-gnu) EXPECTED_ARTIFACT="sytui-napi-linux-x64-gnu.node" ;;
-            linux-arm64-musl) EXPECTED_ARTIFACT="sytui-napi-linux-arm64-musl.node" ;;
-            linux-x64-musl) EXPECTED_ARTIFACT="sytui-napi-linux-x64-musl.node" ;;
-            win32-arm64) EXPECTED_ARTIFACT="sytui-napi-win32-arm64.node" ;;
-            win32-x64) EXPECTED_ARTIFACT="sytui-napi-win32-x64.node" ;;
-            *) exit 1 ;;
-          esac
+          EXPECTED_ARTIFACT="$(node -p 'require("node:path").basename(require("./packages/sytui-host-node/native-artifacts.json").cells.find(cell => cell.id === process.env.CELL).artifact)')"
+          test -s "packages/sytui-host-node/dist/native/$EXPECTED_ARTIFACT"
           for ARTIFACT in packages/sytui-host-node/dist/native/sytui-napi*.node; do
             if [ "$(basename "$ARTIFACT")" = "$EXPECTED_ARTIFACT" ]; then
               test -s "$ARTIFACT"
