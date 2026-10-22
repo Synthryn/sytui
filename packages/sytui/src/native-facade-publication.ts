@@ -16,7 +16,7 @@ import type {
   NativeInteractionRouteBridge,
   NativeCommitEvidence,
 } from "@sytui/host-node";
-import { normalizeNativeOverlayGeometry } from "@sytui/jsx";
+import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "@sytui/jsx";
 import { DEFAULT_UNICODE_PROFILE } from "@sytui/core";
 import { nativeEvidence } from "./native-input-boundary.ts";
 import {
@@ -177,6 +177,7 @@ export function publishAcknowledgedNativeMotionCommit(options: {
   readonly applied: NativeAppliedCommit;
   readonly context: NativeCommitContext;
   readonly artifacts: InputInteractionArtifactSnapshot;
+  readonly nativeOverlayPlan?: NativeOverlayPlan;
   readonly currentArtifacts: InputInteractionArtifactSnapshot | null | undefined;
   readonly currentAuthority?: () => NativeFacadeCommitAuthority;
   readonly semanticCommitPending: boolean;
@@ -188,7 +189,12 @@ export function publishAcknowledgedNativeMotionCommit(options: {
 }): void {
   if (options.routeBridge === null || options.context.targetBindings === undefined) return;
   const { acknowledgement, applied, context } = options;
-  const geometry = validateNativeMotionWitness(options);
+  const rawGeometry = validateNativeMotionWitness(options);
+  // Motion outlives the semantic pending commit but retains its overlay identities.
+  const geometry =
+    options.nativeOverlayPlan === undefined
+      ? rawGeometry
+      : normalizeNativeOverlayGeometry(rawGeometry, options.nativeOverlayPlan);
   const nativeFrame = applied.nativeFrame;
   const commit: NativeCommitEvidence = Object.freeze({
     acknowledged: true,

@@ -297,3 +297,6 @@ resolve from the consumer rather than workspace links or repository `dist`.
 The extension-host suite uses one Vitest worker. Its cold-start test still
 launches at least two independent hosts concurrently, capped by the shared
 worker budget (two hosts in CI, up to four locally).
+Cleanup-boundary probes use the same bounded child-process runner and cold-start
+test deadline rather than the shorter in-process test deadline. Probe timeouts
+include bounded process reaping.

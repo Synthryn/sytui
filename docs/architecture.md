@@ -203,7 +203,9 @@ One native frame follows this sequence:
 Overlay geometry probes and their motion frames cannot publish terminal output
 or input authority. Motion is discarded while its matching overlay publication
 is pending; the final overlay must pass layout and awaited interaction
-cancellation before presentation.
+cancellation before presentation. After publication, motion retains that scene's
+overlay identity plan so synthetic native placements still resolve to their
+semantic modal owners after the pending commit has been retired.
 
 The native API exposes separate pending and ready counts so a host can avoid a
 busy loop and can distinguish admitted work from completed work. Disposal

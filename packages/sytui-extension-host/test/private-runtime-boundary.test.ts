@@ -1,9 +1,9 @@
-import { spawn, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { chmodSync, existsSync, lstatSync, mkdtempSync, rmSync, symlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, join } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
 
@@ -12,53 +12,17 @@ import { privateRuntimeProcessStartToken } from "../src/private-runtime-process.
 import { ownerlessProcessStatus } from "../src/private-runtime.ts";
 import { createCanonicalTemporaryDirectory } from "./support/process-boundary-fixtures.ts";
 
-interface ChildResult {
-  readonly status: number | null;
-  readonly stdout: string;
-  readonly stderr: string;
-}
+import {
+  cleanupTestOwnedProbes,
+  COLD_START_TEST_TIMEOUT_MS,
+  runConcurrentWorkerProbe,
+} from "./support/process-probe.ts";
 
 const supportedNodeWorkerRuntime =
   typeof process.versions.bun !== "string" &&
   (process.platform === "darwin" || process.platform === "linux") &&
   supportsCanonicalNodeVersion(process.versions.node);
 const supportedLinuxNodeWorkerRuntime = process.platform === "linux" && supportedNodeWorkerRuntime;
-
-function runProbe(source: string, environment: NodeJS.ProcessEnv): Promise<ChildResult> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(
-      process.execPath,
-      ["--import", "tsx", "--input-type=module", "-e", source],
-      {
-        cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-        env: { ...environment, NODE_OPTIONS: "" },
-        stdio: ["ignore", "pipe", "pipe"],
-      },
-    );
-    let stdout = "";
-    let stderr = "";
-    const timeout = setTimeout(() => {
-      child.kill("SIGKILL");
-      reject(new Error("private runtime boundary probe timed out"));
-    }, 30_000);
-    child.stdout?.setEncoding("utf8");
-    child.stderr?.setEncoding("utf8");
-    child.stdout?.on("data", (chunk: string) => {
-      stdout += chunk;
-    });
-    child.stderr?.on("data", (chunk: string) => {
-      stderr += chunk;
-    });
-    child.once("error", (cause) => {
-      clearTimeout(timeout);
-      reject(cause);
-    });
-    child.once("close", (status) => {
-      clearTimeout(timeout);
-      resolve({ status, stdout, stderr });
-    });
-  });
-}
 
 function requireProcessStartToken(): string {
   const token = privateRuntimeProcessStartToken(process.pid);
@@ -77,7 +41,9 @@ function rootAttestationProbeSource(sharedUrl: string, before = false): string {
   ].join("\n");
 }
 
-describe("private runtime cleanup boundary", () => {
+// These cold child probes retain their existing 30s deadline and bounded reaping.
+describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_MS }, () => {
+  afterEach(cleanupTestOwnedProbes);
   it("creates an absent explicit root below the approved /tmp alias", async () => {
     const parent = mkdtempSync(join("/tmp", "sytui-root-parent-"));
     const root = join("/tmp", basename(parent), "runtime");
@@ -85,7 +51,7 @@ describe("private runtime cleanup boundary", () => {
       fileURLToPath(new URL("../src/private-runtime-shared.ts", import.meta.url)),
     ).href;
     try {
-      const result = await runProbe(rootAttestationProbeSource(sharedUrl), {
+      const result = await runConcurrentWorkerProbe(rootAttestationProbeSource(sharedUrl), {
         ...process.env,
         NODE_ENV: "test",
         SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
@@ -115,7 +81,7 @@ describe("private runtime cleanup boundary", () => {
     ).href;
     chmodSync(root, 0o755);
     try {
-      const result = await runProbe(rootAttestationProbeSource(sharedUrl, true), {
+      const result = await runConcurrentWorkerProbe(rootAttestationProbeSource(sharedUrl, true), {
         ...process.env,
         NODE_ENV: "test",
         SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
@@ -147,7 +113,7 @@ describe("private runtime cleanup boundary", () => {
       'import { lstatSync } from "node:fs";\nconst getuid = process.getuid; Object.defineProperty(process, "getuid", { value: () => (getuid?.() ?? 0) + 1 });',
     );
     try {
-      const result = await runProbe(source, {
+      const result = await runConcurrentWorkerProbe(source, {
         ...process.env,
         NODE_ENV: "test",
         SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
@@ -178,7 +144,7 @@ describe("private runtime cleanup boundary", () => {
     ).href;
     symlinkSync(target, root, "dir");
     try {
-      const result = await runProbe(rootAttestationProbeSource(sharedUrl, true), {
+      const result = await runConcurrentWorkerProbe(rootAttestationProbeSource(sharedUrl, true), {
         ...process.env,
         NODE_ENV: "test",
         SYTUI_TEST_PRIVATE_RUNTIME_ROOT: root,
@@ -232,7 +198,7 @@ describe("private runtime cleanup boundary", () => {
         "closePrivateRuntimeQuarantine(quarantine); rmSync(process.env.SYTUI_TEST_PRIVATE_RUNTIME_ROOT ?? '', { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -281,7 +247,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(identity));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -326,7 +292,7 @@ describe("private runtime cleanup boundary", () => {
           NODE_OPTIONS: "",
         };
         delete environment.SYTUI_TEST_PRIVATE_RUNTIME_ROOT;
-        const result = await runProbe(source, environment);
+        const result = await runConcurrentWorkerProbe(source, environment);
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(JSON.stringify({ preserved: true }));
@@ -358,7 +324,7 @@ describe("private runtime cleanup boundary", () => {
         "process.once('exit', () => process.stdout.write(JSON.stringify(result)));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -406,7 +372,7 @@ describe("private runtime cleanup boundary", () => {
         "}",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -460,7 +426,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -531,7 +497,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify({ absent, durable, reopenedAbsent, rejected, finished, preserved }));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -606,7 +572,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify({ results, mismatchRejected, mismatchPreserved }));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -697,7 +663,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -748,7 +714,7 @@ describe("private runtime cleanup boundary", () => {
           "process.exit(72);",
         ].join("\n");
         try {
-          const interrupted = await runProbe(source, {
+          const interrupted = await runConcurrentWorkerProbe(source, {
             ...process.env,
             NODE_ENV: "test",
             SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -759,7 +725,7 @@ describe("private runtime cleanup boundary", () => {
           expect(interrupted.stderr).toBe("");
           expect(quarantine).not.toBe("");
 
-          const recovery = await runProbe(
+          const recovery = await runConcurrentWorkerProbe(
             [
               'import { existsSync } from "node:fs";',
               `const quarantine = ${JSON.stringify(quarantine)};`,
@@ -826,7 +792,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(results));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -888,7 +854,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -946,7 +912,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1003,7 +969,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1040,7 +1006,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1083,7 +1049,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1175,7 +1141,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1232,7 +1198,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1291,7 +1257,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(snapshot));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1357,7 +1323,7 @@ describe("private runtime cleanup boundary", () => {
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
-            const result = await runProbe(source, {
+            const result = await runConcurrentWorkerProbe(source, {
               ...process.env,
               NODE_ENV: "test",
               SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1440,7 +1406,7 @@ describe("private runtime cleanup boundary", () => {
             "closePrivateRuntimeQuarantine(quarantine); rmSync(root, { recursive: true, force: true }); process.stdout.write(JSON.stringify(snapshot));",
           ].join("\n");
           try {
-            const result = await runProbe(source, {
+            const result = await runConcurrentWorkerProbe(source, {
               ...process.env,
               NODE_ENV: "test",
               SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1529,7 +1495,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(snapshot));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1597,7 +1563,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(snapshot));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1650,7 +1616,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,
@@ -1705,7 +1671,7 @@ describe("private runtime cleanup boundary", () => {
         "process.stdout.write(JSON.stringify(result));",
       ].join("\n");
       try {
-        const result = await runProbe(source, {
+        const result = await runConcurrentWorkerProbe(source, {
           ...process.env,
           NODE_ENV: "test",
           SYTUI_TEST_PRIVATE_RUNTIME_ROOT: runtimeRoot,

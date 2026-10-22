@@ -79,6 +79,12 @@ function appliedMotionCommit(
   };
 }
 
+function firstMotionPlacement(applied: NativeAppliedCommit) {
+  const placement = applied.geometry?.placements[0];
+  if (placement === undefined) throw new Error("fixture placement missing");
+  return placement;
+}
+
 function motionContext(): NativeCommitContext {
   return {
     sessionGeneration: "1",
@@ -91,8 +97,7 @@ function motionContext(): NativeCommitContext {
   };
 }
 
-function interactionFixture() {
-  const artifacts = nativeInteractionArtifacts();
+function interactionFixture(artifacts = nativeInteractionArtifacts()) {
   const commands: string[] = [];
   const mouseEvents: Array<Readonly<{ column: number; row: number }>> = [];
   const interaction = new InputInteractionHost({
@@ -126,6 +131,7 @@ async function acknowledgeFacadeCommit(options: {
   readonly artifacts: InputInteractionArtifactSnapshot;
   readonly currentArtifacts?: InputInteractionArtifactSnapshot | null;
   readonly pendingCommits?: Map<string, NativeFacadePendingCommit>;
+  readonly committedScene?: NativeFacadePendingCommit;
   readonly pendingPublications?: NativeFacadePendingPublication[];
   readonly kind: "motion" | "reconciliation";
   readonly disposed?: boolean;
@@ -148,6 +154,7 @@ async function acknowledgeFacadeCommit(options: {
     submission: { bytes: Uint8Array.of(1), context: options.context },
     abortedRootEpochs: new Set(),
     pendingCommits: options.pendingCommits ?? new Map<string, NativeFacadePendingCommit>(),
+    committedScene: options.committedScene,
     output: {
       removeRootEpoch: () => undefined,
       queue: () => Promise.resolve({ watermarkSettled: true }),
@@ -501,6 +508,93 @@ function lifecycleReplacementFixture() {
 }
 
 describe("native facade motion integration", () => {
+  it("preserves modal ownership when motion arrives after its semantic commit leaves the queue", async () => {
+    const base = nativeInteractionArtifacts();
+    const fixture = interactionFixture({
+      ...base,
+      targets: base.targets.map((target) => ({ ...target, layer: "modal" as const })),
+      hitRegions: base.hitRegions.map((region) => ({ ...region, layer: "modal" as const })),
+      focusScopes: [
+        { id: "root", nodeIds: [] },
+        { id: "modal:1", parentId: "root", modal: true, nodeIds: [1n] },
+      ],
+    });
+    const context = {
+      ...motionContext(),
+      targetBindings: [{ publicNode: "1", nativeNode: "1", generation: "1" }],
+    };
+    const applied = appliedMotionCommit("2", context, 5, 6);
+    const retained = firstMotionPlacement(applied);
+    const modalScope = { node: "1", nativeNode: "1", generation: "1" };
+    const committedScene: NativeFacadePendingCommit = {
+      bytes: Uint8Array.of(1),
+      context,
+      artifacts: fixture.artifacts,
+      nativeOverlayPlan: {
+        overlays: [],
+        retainedNativeNodes: new Set(["1"]),
+        bindings: new Map([
+          [
+            "99",
+            {
+              semanticNode: "1",
+              semanticOwner: null,
+              nativeNode: "1",
+              generation: "1",
+              nativeOwner: null,
+              ownerGeneration: "1",
+            },
+          ],
+        ]),
+      },
+    };
+    const pendingCommits = new Map<string, NativeFacadePendingCommit>();
+    try {
+      await acknowledgeFacadeCommit({
+        acknowledgement: { accepted: true, transaction: "2" },
+        applied: {
+          ...applied,
+          geometry: {
+            ...applied.geometry,
+            geometryHash: "2",
+            placements: [
+              { ...retained, nativeNode: "1", modalScope, visible: false, clippedRect: null },
+              {
+                ...retained,
+                node: "99",
+                nativeNode: "99",
+                owner: "1",
+                nativeOwner: "1",
+                isOverlay: true,
+                zIndex: 2,
+                sourceOrder: 1,
+                modalScope,
+              },
+            ],
+          },
+        },
+        context,
+        interaction: fixture.interaction,
+        routeBridge: fixture.routeBridge,
+        artifacts: fixture.artifacts,
+        committedScene,
+        pendingCommits,
+        kind: "motion",
+      });
+      expect(pendingCommits.size).toBe(0);
+      expect(fixture.routeBridge.evidenceRevision).toBe("1");
+      const routed = await fixture.routeBridge.dispatchBatchAsync(
+        eventBatch(pointerEvent(1n, "press", 6, 7)),
+        [admission("1", "2")],
+      );
+      expect(routed[0]).toMatchObject({ ok: true, value: { targetId: 1n } });
+    } finally {
+      fixture.routeBridge.close();
+      await fixture.routeBridge.whenClosed();
+      await fixture.interaction.close();
+    }
+  });
+
   it("publishes the applied motion witness for current keyboard and hit geometry", async () => {
     const fixture = interactionFixture();
     expect(fixture.routeBridge.publish(nativeInputEvidence())).toEqual({ ok: true, value: true });

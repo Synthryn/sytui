@@ -494,6 +494,7 @@ function createNativeFacadeStartOrchestrator<State>(
   reconciler: ReturnType<typeof createNativeFacadeReconciler>,
   transactionAllocator: NativeMutationTransactionAllocator,
 ): NativeOrchestrator {
+  let committedScene: NativeFacadePendingCommit | undefined;
   return createNativeFacadeOrchestrator({
     session,
     sessionOwnership: context.sessionOwnership,
@@ -553,6 +554,7 @@ function createNativeFacadeStartOrchestrator<State>(
     ),
     onCommitAcknowledged: (acknowledgement, _reason, applied, kind, submission) => {
       context.output.prepare(acknowledgement.transaction);
+      const acknowledgedScene = context.pendingCommits.get(acknowledgement.transaction);
       return handleNativeFacadeCommitAcknowledged({
         acknowledgement,
         applied,
@@ -560,9 +562,13 @@ function createNativeFacadeStartOrchestrator<State>(
         submission,
         abortedRootEpochs: context.abortedRootEpochs,
         pendingCommits: context.pendingCommits,
+        committedScene,
         output: context.output,
         onNativeOutputCorrelation: context.onNativeOutputCorrelation,
-        onAcceptedAppliedCommit: (commit) => context.onAcceptedAppliedCommit?.(commit),
+        onAcceptedAppliedCommit: (commit) => {
+          committedScene = acknowledgedScene;
+          context.onAcceptedAppliedCommit?.(commit);
+        },
         onAcceptedMotionCommit: (commit) => context.onAcceptedMotionCommit?.(commit),
         onNativeRootAborted: context.onNativeRootAborted,
         cancelledCorrelations: context.cancelledCorrelations,

@@ -137,6 +137,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly abortedRootEpochs: ReadonlySet<string>;
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingCommitQueue?: NativeFacadePendingCommit[];
+  readonly committedScene?: NativeFacadePendingCommit;
   readonly output: NativeFacadeOutputQueue;
   readonly onNativeOutputCorrelation: ((watermark: NativeOutputWatermark) => void) | undefined;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit) => void;
@@ -571,8 +572,7 @@ async function publishNativeCommitOutput(
     submission.context !== undefined
       ? findPendingMotionScene(options, submission.context)
       : undefined;
-  // Probe motion must not present or install input authority ahead of the
-  // final overlay's layout and cancellation decision.
+  // Probe motion cannot precede final overlay layout and cancellation.
   if (
     motionScene?.nativeOverlayFollowup !== undefined ||
     motionScene?.nativeOverlayPlan !== undefined
@@ -701,6 +701,11 @@ function publishNativeMotionEvidence(
   const context = submission.context;
   if (context === undefined || context.targetBindings === undefined) return;
   const matchingPending = findPendingMotionScene(options, context);
+  const committedScene =
+    options.committedScene !== undefined &&
+    sameNativeFacadePublicationContext(options.committedScene.context, context)
+      ? options.committedScene
+      : undefined;
   const artifacts =
     matchingPending?.artifacts ??
     (authority.artifacts?.sessionGeneration === context.sessionGeneration &&
@@ -713,6 +718,7 @@ function publishNativeMotionEvidence(
     applied: options.applied,
     context,
     artifacts,
+    nativeOverlayPlan: matchingPending?.nativeOverlayPlan ?? committedScene?.nativeOverlayPlan,
     currentArtifacts: authority.artifacts,
     semanticCommitPending: matchingPending !== undefined,
     deferPublicationUntilCommit: options.deferPublicationUntilCommit,
@@ -730,10 +736,8 @@ function findPendingMotionScene(
 ): NativeFacadePendingCommit | undefined {
   const matches = (pending: NativeFacadePendingCommit): boolean =>
     sameNativeFacadePublicationContext(pending.context, context);
-  return (
-    Array.from(options.pendingCommits.values()).find(matches) ??
-    options.pendingCommitQueue?.find(matches)
-  );
+  const admitted = Array.from(options.pendingCommits.values()).find(matches);
+  return admitted ?? options.pendingCommitQueue?.find(matches);
 }
 
 function clearRecoverableNativeOutputFailure(
