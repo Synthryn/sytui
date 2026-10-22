@@ -1,6 +1,6 @@
 import { EventEmitter } from "node:events";
 
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ScrollArea, Slider, SplitPane, Text, createScrollBarModel } from "@sytui/ui";
 import {
   createApp,
@@ -236,6 +236,16 @@ function overlayMotionRoot(changed: boolean): UIElement {
 }
 
 describe("public pointer drag facade", () => {
+  beforeEach(() => {
+    vi.spyOn(nativeErrors, "recordNativeFacadeError");
+  });
+
+  afterEach(() => {
+    const errors = vi
+      .mocked(nativeErrors.recordNativeFacadeError)
+      .mock.calls.map(([error]) => error);
+    if (errors.length !== 0) throw new AggregateError(errors, "native facade recorded failures");
+  });
   it.each([
     [
       "slider.drag",

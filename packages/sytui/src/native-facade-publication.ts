@@ -465,7 +465,7 @@ function publishNativeEvidence(
   }
   if (isRendererPublicationBusy(published.error)) return "busy";
   if (isDiscardableNativePublication(published.error)) return "stale";
-  throw new Error(published.error.remedy);
+  throw new Error(published.error.remedy, { cause: published.error });
 }
 
 function isNativeEvidenceCurrent(
