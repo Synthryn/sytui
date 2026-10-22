@@ -200,6 +200,11 @@ One native frame follows this sequence:
    provenance in order and routes them to the TypeScript interaction host and
    action handlers. A resulting state change starts the next cycle.
 
+Overlay geometry probes and their motion frames cannot publish terminal output
+or input authority. Motion is discarded while its matching overlay publication
+is pending; the final overlay must pass layout and awaited interaction
+cancellation before presentation.
+
 The native API exposes separate pending and ready counts so a host can avoid a
 busy loop and can distinguish admitted work from completed work. Disposal
 stops admission, drains or discards only according to the session contract,

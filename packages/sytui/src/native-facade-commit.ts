@@ -563,6 +563,23 @@ async function publishNativeCommitOutput(
       throwCorrelationFailure,
       aborted,
     );
+  const submission = options.submission;
+  const motionScene =
+    options.kind === "motion" &&
+    submission !== undefined &&
+    !isNativeUint8Array(submission) &&
+    submission.context !== undefined
+      ? findPendingMotionScene(options, submission.context)
+      : undefined;
+  // Probe motion must not present or install input authority ahead of the
+  // final overlay's layout and cancellation decision.
+  if (
+    motionScene?.nativeOverlayFollowup !== undefined ||
+    motionScene?.nativeOverlayPlan !== undefined
+  ) {
+    await discard(false);
+    return;
+  }
   const layout = await stageAcknowledgedNativeRender(options.interaction, pending, applied);
   try {
     if (layout?.discard === true) {

@@ -13,6 +13,7 @@ import {
 } from "../src/index.ts";
 import { InputParser, type StdioInputStream, type StdioOutputStream } from "@sytui/host-node";
 import * as nativeErrors from "../src/native-facade-error.ts";
+import { stripAnsiCsi } from "./public-facade-fixtures.tsx";
 
 const resourceProfile = {
   profileId: "pointer-facade-test",
@@ -58,7 +59,10 @@ class TestOutput extends EventEmitter implements StdioOutputStream {
   columns = 20;
   rows = 20;
 
-  write(): boolean {
+  readonly writes: string[] = [];
+
+  write(chunk: string | Uint8Array): boolean {
+    this.writes.push(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
     return true;
   }
 }
@@ -200,6 +204,34 @@ function changedDragControl(command: string, changed: boolean, change: string): 
       primary={<Text text="left" />}
       secondary={<Text text="right" />}
     />
+  );
+}
+
+function overlayMotionRoot(changed: boolean): UIElement {
+  return (
+    <view>
+      <Text
+        text="animated"
+        className={`transition-[width] duration-200 ${changed ? "w-8" : "w-4"}`}
+      />
+      {changedDragControl("slider.drag", changed, "disable")}
+      {changed ? (
+        <overlay layer="modal">
+          <Text text="final overlay" />
+          <view
+            stacking="backdrop"
+            style={{
+              layout: {
+                width: { kind: "cells", value: 0 },
+                height: { kind: "cells", value: 0 },
+                overflow: "clip",
+              },
+              interaction: { disabled: false, focusable: false, pointerEvents: "none" },
+            }}
+          />
+        </overlay>
+      ) : null}
+    </view>
   );
 }
 
@@ -372,6 +404,63 @@ describe("public pointer drag facade", () => {
       }
     },
   );
+
+  it("discards overlay probe motion before awaiting drag cancellation and presenting the final frame", async () => {
+    const errors = vi.spyOn(nativeErrors, "recordNativeFacadeError");
+    let changed = false;
+    const entered = Promise.withResolvers<void>();
+    const release = Promise.withResolvers<void>();
+    const output = new TestOutput();
+    const phases: string[] = [];
+    const app = createApp({
+      ...appOptions(new TestInput(), output),
+      actions: {
+        "slider.drag": (context) =>
+          holdCancellation(context, phases, entered.resolve, release.promise),
+      },
+      source: {
+        getSnapshot: () => null,
+        render: () => overlayMotionRoot(changed),
+        subscribe: () => () => undefined,
+        dispose: () => undefined,
+      },
+    });
+    try {
+      await bounded(app.start(), "start");
+      const before = required(app.interaction.artifacts);
+      const region = commandRegion(before, "slider.drag");
+      await app.interaction.dispatchAsync(mouseEvent("press", region.rect.column, region.rect.row));
+      await app.interaction.dispatchAsync(
+        mouseEvent("move", region.rect.column, region.rect.row + 6),
+      );
+      await app.whenIdle();
+      const writesBefore = output.writes.length;
+      changed = true;
+      const invalidating = app.invalidate();
+      await bounded(
+        Promise.race([
+          entered.promise,
+          invalidating.catch((cause: unknown) => {
+            throw new AggregateError(errors.mock.calls, "publication failed", { cause });
+          }),
+        ]),
+        "cancellation did not start",
+      );
+      expect(output.writes).toHaveLength(writesBefore);
+      expect(app.interaction.artifacts).toBe(before);
+      release.resolve();
+      await bounded(invalidating, "final overlay publication did not settle");
+      await bounded(app.whenIdle(), "idle");
+      expect(output.writes.length).toBeGreaterThan(writesBefore);
+      expect(stripAnsiCsi(output.writes.slice(writesBefore).join(""))).toContain("final overlay");
+      expect(app.interaction.artifacts).not.toBe(before);
+      expect(phases).toEqual(["move", "cancel"]);
+      expect(errors).not.toHaveBeenCalled();
+    } finally {
+      release.resolve();
+      await bounded(app.close(), "close");
+    }
+  });
 
   it("forwards unclaimed pointer samples", async () => {
     const seen: Array<{
