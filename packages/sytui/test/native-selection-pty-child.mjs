@@ -1,4 +1,5 @@
-import { createNativeSession } from "../../sytui-host-node/dist/index.js";
+import { mock } from "node:test";
+import { NativeFacadeBridge } from "../dist/native-facade.js";
 import { TextSelectionController } from "../../sytui-controllers/dist/index.js";
 import { createApp, staticSource } from "../dist/index.js";
 import { Text } from "../../sytui-ui/dist/index.js";
@@ -9,7 +10,14 @@ const ROWS = 8;
 const RECEIPT_PREFIX = "\u001b]9;sytui-native-selection:";
 const RECEIPT_SUFFIX = "\u0007";
 
-const session = createNativeSession({ headless: false });
+let session;
+// Observe the real default session without changing its host-owned output boundary.
+const startNativeFacade = Reflect.get(NativeFacadeBridge.prototype, "start");
+const observeSession = mock.method(NativeFacadeBridge.prototype, "start", async function () {
+  const result = await startNativeFacade.call(this);
+  session = this.session;
+  return result;
+});
 const initialSelection = new TextSelectionController({ active: true });
 const physicalMouseEvents = [];
 let app;
@@ -117,7 +125,7 @@ function sameFrame(nativeFrame, controllerFrame) {
 }
 
 function frameBinding() {
-  const applied = session.lastAppliedCommit?.() ?? null;
+  const applied = session?.lastAppliedCommit?.() ?? null;
   const nativeFrame = applied?.nativeFrame ?? null;
   const controller = initialSelection.snapshot;
   return {
@@ -239,9 +247,9 @@ function teardown() {
 }
 
 function emitSelectedIfReady(snapshot) {
+  if (selectedReceiptSent) return;
   const binding = frameBinding();
   if (
-    selectedReceiptSent ||
     releaseTransaction === undefined ||
     Object.is(binding.appliedTransaction, releaseTransaction) ||
     snapshot.dragging ||
@@ -265,7 +273,6 @@ try {
     initialSelection.snapshot.frame === null &&
     initialSelection.snapshot.selection === null &&
     initialSelection.snapshot.selectedText === "";
-  const identity = session.artifactIdentity ?? null;
   app = createApp({
     advanced: {
       environment: {
@@ -278,16 +285,24 @@ try {
         term: process.env.TERM ?? "xterm-256color",
       },
       mouseCapture: "capture",
-      nativeSession: session,
       onRead: observeRead,
     },
     source: staticSource(Text({ text: SOURCE })),
     textSelection: initialSelection,
     render: { defaultViewport: { columns: COLUMNS, rows: ROWS } },
   });
-  await app.start();
+  try {
+    await app.start();
+  } finally {
+    observeSession.mock.restore();
+  }
+  if (session === undefined || session === null) throw new Error("default native session missing");
+  const identity = session.artifactIdentity ?? null;
   runOperation = app.run();
-  void runOperation.catch(() => undefined);
+  void runOperation.catch((cause) => {
+    emit("error", { message: errorMessage(cause) });
+    process.exitCode = 1;
+  });
   const binding = frameBinding();
   const source = sourceRange(session.lastAppliedCommit?.()?.nativeFrame ?? null);
   emit("ready", {
