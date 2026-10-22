@@ -37,6 +37,9 @@ callback cancellation join; native teardown still reports unsettled callbacks as
 uncertain. Asynchronous input waits for render finalization; synchronous input
 remains fail-closed during that publication.
 The close promise distinguishes observing teardown from requesting it.
+Publication control registration is kept separate from the private publication
+bridge to avoid runtime import cycles. Both internal modules ship with the host;
+they do not restore the retired render engine or add public entrypoints.
 
 ## Native hit geometry
 
