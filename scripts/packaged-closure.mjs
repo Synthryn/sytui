@@ -19,6 +19,7 @@ import {
 } from "node:fs";
 import { dirname, isAbsolute, join, relative, resolve, sep, win32 } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
+import { gunzipSync } from "node:zlib";
 import { assertPackedRemoval } from "./check-removal.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
@@ -38,6 +39,7 @@ const SOURCE_REVISION_PATTERN = /^[0-9a-f]{40}$/u;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/u;
 const ARCHIVE_TEXT_FILE =
   /\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u;
+const validatedArchives = new Map();
 
 const DEFAULT_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const ARCHIVE_READ_FLAGS = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0);
@@ -363,11 +365,7 @@ function entries(root, directoryName) {
 }
 
 function archiveMetadata(snapshot, environment) {
-  const output = run(TAR_COMMAND, ["-xzOf", "-", "package/package.json"], {
-    cwd: DEFAULT_ROOT,
-    env: environment,
-    input: snapshot.bytes,
-  });
+  const output = archiveFile(snapshot, "package/package.json", environment).toString("utf8");
   try {
     return JSON.parse(output);
   } catch (error) {
@@ -376,6 +374,8 @@ function archiveMetadata(snapshot, environment) {
 }
 
 function archiveFile(snapshot, archivePath, environment) {
+  const contents = inspectArchive(snapshot, environment).contents;
+  if (contents?.has(archivePath)) return contents.get(archivePath);
   return Buffer.from(
     run(TAR_COMMAND, ["-xzOf", "-", archivePath], {
       cwd: DEFAULT_ROOT,
@@ -387,15 +387,76 @@ function archiveFile(snapshot, archivePath, environment) {
 }
 
 function archiveRecords(snapshot, environment) {
+  return inspectArchive(snapshot, environment).files;
+}
+
+function inspectArchive(snapshot, environment) {
+  if (snapshot.inspection !== undefined) return snapshot.inspection;
+  const digest = sha256(snapshot.bytes);
+  const cached = validatedArchives.get(digest);
+  if (cached !== undefined) {
+    snapshot.inspection = cached;
+    return cached;
+  }
   const output = run(TAR_COMMAND, ["-tzf", "-"], {
     cwd: DEFAULT_ROOT,
     env: environment,
     input: snapshot.bytes,
   });
-  return new Set(output.split(/\r?\n/u).filter(Boolean));
+  const files = new Set(output.split(/\r?\n/u).filter(Boolean));
+  const contents = archiveTextContents(snapshot.bytes, files);
+  snapshot.inspection = { digest, files, contents, removalNames: new Set() };
+  return snapshot.inspection;
+}
+
+// Only plain ustar members take the fast path; tar handles extensions and links.
+function archiveTextContents(compressed, files) {
+  const bytes = gunzipSync(compressed);
+  const seen = new Set();
+  const contents = new Map();
+  for (let offset = 0; offset + 512 <= bytes.byteLength;) {
+    const header = bytes.subarray(offset, offset + 512);
+    if (header.every((value) => value === 0)) {
+      return seen.size === files.size ? contents : undefined;
+    }
+    const text = (start, length) =>
+      header
+        .subarray(start, start + length)
+        .toString("utf8")
+        .replace(/\0.*$/su, "");
+    const type = header[156];
+    if (text(257, 6) !== "ustar" || (type !== 0 && type !== 48 && type !== 53)) {
+      return undefined;
+    }
+    const name = text(0, 100);
+    const prefix = text(345, 155);
+    const path = prefix === "" ? name : `${prefix}/${name}`;
+    const sizeField = text(124, 12).trim();
+    if (!/^[0-7]+$/u.test(sizeField)) return undefined;
+    const size = Number.parseInt(sizeField, 8);
+    if (
+      !Number.isSafeInteger(size) ||
+      size < 0 ||
+      offset + 512 + size > bytes.byteLength ||
+      !files.has(path) ||
+      seen.has(path)
+    ) {
+      return undefined;
+    }
+    seen.add(path);
+    if (ARCHIVE_TEXT_FILE.test(path)) {
+      // Preserve the existing per-member tar output bound.
+      if (type === 53 || size > 1024 * 1024) return undefined;
+      contents.set(path, bytes.subarray(offset + 512, offset + 512 + size));
+    }
+    offset += 512 + Math.ceil(size / 512) * 512;
+  }
+  return undefined;
 }
 
 function assertArchiveRemoval(name, snapshot, files, environment) {
+  const inspection = inspectArchive(snapshot, environment);
+  if (inspection.removalNames.has(name)) return;
   const contents = new Map();
   for (const path of files) {
     if (!ARCHIVE_TEXT_FILE.test(path)) continue;
@@ -404,6 +465,10 @@ function assertArchiveRemoval(name, snapshot, files, environment) {
     contents.set(path, bytes.toString("utf8"));
   }
   assertPackedRemoval(name, files, contents);
+  inspection.removalNames.add(name);
+  const manifest = archiveFile(snapshot, "package/package.json", environment);
+  inspection.contents = new Map([["package/package.json", Buffer.from(manifest)]]);
+  validatedArchives.set(inspection.digest, inspection);
 }
 
 export function archiveDigestRecord(entry, archive, closureRoot) {

@@ -598,6 +598,11 @@ void test("binds the inventory snapshot across closure validation", () => {
 
 void test("rejects a valid-byte archive ABA during semantic validation before publishing", () => {
   const value = smokeFixture();
+  // Keep this archive cold so tar remains the semantic-validation mutation barrier.
+  writeFileSync(
+    join(value.entries.get("@sytui/host-node").directory, "dist/mutation-boundary.json"),
+    JSON.stringify({ boundary: "archive-aba" }),
+  );
   const output = join(value.outputRoot, "aba-bundle");
   const toolDirectory = mkdtempSync(join(tmpdir(), "sytui-aba-tar-"));
   const tarPath = join(toolDirectory, "tar");
@@ -678,6 +683,11 @@ exit "$status"
 
 function assertSemanticMutationRejected(target) {
   const value = smokeFixture();
+  // Each fault needs a cold digest, independent of earlier validations in this process.
+  writeFileSync(
+    join(value.entries.get("@sytui/host-node").directory, "dist/mutation-boundary.json"),
+    JSON.stringify({ boundary: target }),
+  );
   const output = join(value.outputRoot, `same-inode-${target}`);
   const toolDirectory = mkdtempSync(join(tmpdir(), "sytui-snapshot-tar-"));
   const tarPath = join(toolDirectory, "tar");

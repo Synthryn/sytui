@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import childProcess, { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import {
   chmodSync,
@@ -12,6 +12,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
+import { syncBuiltinESMExports } from "node:module";
 import { tmpdir } from "node:os";
 import { delimiter, dirname, join, resolve, win32 } from "node:path";
 import test from "node:test";
@@ -22,6 +23,7 @@ import {
   packagedClosureArchives,
   packagedClosureInventory,
   resolveNpmInvocation,
+  writePackagedClosureManifest,
 } from "./packaged-closure.mjs";
 
 const execPath = "C:\\Program Files\\nodejs\\node.exe";
@@ -368,3 +370,99 @@ void test(
     });
   },
 );
+
+void test("reuses archive validation without trusting stale records or changed bytes", () => {
+  const { root, revision, closure } = sourceFixture();
+  const originalExec = childProcess.execFileSync;
+  let tarCalls = 0;
+  childProcess.execFileSync = (command, ...args) => {
+    if (command === "tar" || command === "tar.exe") tarCalls += 1;
+    return originalExec(command, ...args);
+  };
+  syncBuiltinESMExports();
+  try {
+    const options = { expectedSourceRevision: revision };
+    assert.equal(packagedClosureArchives(closure.directory, undefined, options).size, 2);
+    assert.equal(tarCalls, 0, "unchanged archive semantics are validated once per process");
+    const manifest = JSON.parse(readFileSync(join(closure.directory, "manifest.json"), "utf8"));
+    const record = manifest.packages[0];
+    const originalVersion = record.version;
+    record.version = "9.0.0";
+    writePackagedClosureManifest(closure.directory, manifest);
+    assert.throws(
+      () => assertPackagedClosure(closure.directory, options),
+      /archive metadata is stale/u,
+    );
+    record.version = originalVersion;
+    const originalManifestDigest = record.packageJsonSha256;
+    record.packageJsonSha256 = "0".repeat(64);
+    writePackagedClosureManifest(closure.directory, manifest);
+    assert.throws(
+      () => assertPackagedClosure(closure.directory, options),
+      /manifest digest is stale/u,
+    );
+    record.packageJsonSha256 = originalManifestDigest;
+    writePackagedClosureManifest(closure.directory, manifest);
+    const path = join(closure.directory, record.archive);
+    writeFileSync(path, Buffer.concat([readFileSync(path), Buffer.from("changed")]));
+    assert.throws(
+      () => assertPackagedClosure(closure.directory, options),
+      /archive digest is stale/u,
+    );
+  } finally {
+    childProcess.execFileSync = originalExec;
+    syncBuiltinESMExports();
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+for (const format of ["ustar", "pax"]) {
+  void test(`scans changed ${format} archives after warming the digest cache`, () => {
+    const { root, revision, closure } = sourceFixture();
+    try {
+      const manifest = JSON.parse(readFileSync(join(closure.directory, "manifest.json"), "utf8"));
+      const record = manifest.packages[0];
+      const staging = join(root, "staging");
+      const packageRoot = join(staging, "package");
+      mkdirSync(packageRoot, { recursive: true });
+      copyFileSync(
+        join(root, "packages/fixture-package/package.json"),
+        join(packageRoot, "package.json"),
+      );
+      // Exercise ustar prefixes as well as PAX extended path records.
+      const nested = join(packageRoot, "nested".repeat(15));
+      mkdirSync(nested);
+      const member = join(nested, "member".repeat(12) + ".js");
+      const archive = join(closure.directory, record.archive);
+      for (const source of [
+        "export const valid = true;",
+        'void import("@sytui/core/layout.js");',
+      ]) {
+        writeFileSync(member, source);
+        execFileSync(process.platform === "win32" ? "tar.exe" : "tar", [
+          `--format=${format}`,
+          "-czf",
+          archive,
+          "-C",
+          staging,
+          "package",
+        ]);
+        const bytes = readFileSync(archive);
+        record.bytes = bytes.byteLength;
+        record.sha256 = createHash("sha256").update(bytes).digest("hex");
+        writePackagedClosureManifest(closure.directory, manifest);
+        const verify = () =>
+          assertPackagedClosure(closure.directory, { expectedSourceRevision: revision });
+        if (source.startsWith("export")) {
+          assert.equal(verify().manifest.packages.length, 1);
+          assert.equal(verify().manifest.packages.length, 1);
+        } else {
+          assert.throws(verify, /removed module layout/u);
+          assert.throws(verify, /removed module layout/u);
+        }
+      }
+    } finally {
+      rmSync(root, { force: true, recursive: true });
+    }
+  });
+}

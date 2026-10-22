@@ -150,11 +150,14 @@ See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html) and
 
 Runtime smoke jobs share one deadline across all packed consumers. When
 diagnosing a deadline at the PTY step, compare its start time with the job
-deadline before treating it as a child-process hang. Each packed consumer
-revalidates the supplied closure, including archive digests and removal-policy
-checks over archive text files. That validation launches tar for each text file
-and can dominate the job on a constrained runner; a deadline alone does not
-identify a stalled PTY operation.
+deadline before treating it as a child-process hang. Packed consumers recheck
+closure inventories, archive digests, metadata and source identity on every read.
+Within a process, archive listings and successful removal-policy scans are cached
+by archive SHA-256 (and package name for removal policy). Plain ustar text members
+are read together in memory after tar validates the listing; extended archives
+retain tar's member-reading behavior. No cache survives the process or bypasses
+descriptor identity checks. A job deadline alone does not identify a stalled PTY
+operation.
 
 ## Ownership before implementation
 
