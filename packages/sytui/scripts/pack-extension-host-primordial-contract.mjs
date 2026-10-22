@@ -321,11 +321,15 @@ try {
   // Restore those host-owned methods before the Darwin process probe, but keep the
   // hash methods poisoned so the private runtime must use its captured methods.
   restoreBufferIntrinsics();
-  Object.defineProperty(process, "platform", { ...platformDescriptor, value: "darwin" });
   privateRuntimeModule.initializePrivateRuntime();
   const hostileLease = privateRuntimeModule.createPrivateRuntimeLease();
   if (hostileLease === null) throw new Error("packed private runtime initialization failed");
   privateRuntimeModule.releasePrivateRuntimeLease(hostileLease);
+  Object.defineProperty(process, "platform", { ...platformDescriptor, value: "darwin" });
+  const privateRuntimeProcessModule = await import(
+    new URL("./private-runtime-process.js", extensionHostModuleUrl),
+  );
+  assert.match(privateRuntimeProcessModule.privateRuntimeProcessStartToken(process.pid), /^[a-f0-9]{64}$/u);
   Object.defineProperty(process, "platform", platformDescriptor);
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
   const freezeCandidatesAfterImport = new Set(capturedFreezeCandidates);

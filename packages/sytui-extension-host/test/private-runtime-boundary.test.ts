@@ -1265,31 +1265,28 @@ describe("private runtime cleanup boundary", () => {
     "reports removal success while retaining a durable stage after finalization failure",
     async () => {
       const runtimeRoot = createCanonicalTemporaryDirectory("sytui-removal-finalization-");
-      const runtimeUrl = pathToFileURL(
-        fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
-      ).href;
+      const sourceDirectory = join(runtimeRoot, "empty");
       const cleanupUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime-cleanup.ts", import.meta.url)),
       ).href;
       const source = [
-        'import fs, { existsSync, readFileSync, readlinkSync, readdirSync, rmSync, writeFileSync } from "node:fs";',
+        'import fs, { constants, existsSync, lstatSync, mkdirSync, openSync, readlinkSync, readdirSync, rmSync } from "node:fs";',
         'import { syncBuiltinESMExports } from "node:module";',
         `const root = ${JSON.stringify(runtimeRoot)};`,
+        `const sourceDirectory = ${JSON.stringify(sourceDirectory)};`,
         "const originalRmdir = fs.rmdirSync;",
         "let injected = false;",
         "fs.rmdirSync = (path, ...arguments_) => { let stageParent = ''; if (typeof path === 'string' && path.startsWith('/proc/self/fd/')) { const slash = path.indexOf('/', '/proc/self/fd/'.length); if (slash > 0) { try { stageParent = readlinkSync(path.slice(0, slash)); } catch {} } } if (!injected && typeof path === 'string' && path.includes('/.sytui-remove-') && !path.endsWith('/entry') && stageParent === root) { injected = true; const cause = new Error('forced stage finalization failure'); Object.defineProperty(cause, 'code', { value: 'EIO' }); throw cause; } return originalRmdir(path, ...arguments_); };",
         "syncBuiltinESMExports();",
-        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
-        `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
-        "const lease = createPrivateRuntimeLease();",
-        "if (lease === null) process.exit(71);",
-        "writeFileSync(`${lease.directory}/entry`, 'x');",
-        "const ownerBytes = readFileSync(`${lease.directory}/.sytui-owner`);",
-        "const result = removePrivateRuntimeDirectory(lease.directory, lease, lease.lockDescriptor, createCleanupBudget(4096, 60_000), null, ownerBytes);",
+        `const { closePrivateRuntimeDescriptor, createCleanupBudget, removePrivateRuntimeDirectoryEntry } = await import(${JSON.stringify(cleanupUrl)});`,
+        "mkdirSync(sourceDirectory, { mode: 0o700 });",
+        "const sourceStats = lstatSync(sourceDirectory);",
+        "const descriptor = openSync(root, constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW);",
+        "const removed = removePrivateRuntimeDirectoryEntry(descriptor, 'empty', { directoryDevice: sourceStats.dev, directoryInode: sourceStats.ino }, createCleanupBudget(4096, 60_000), sourceDirectory);",
+        "closePrivateRuntimeDescriptor(descriptor);",
         "const stages = readdirSync(root).filter((name) => name.startsWith('.sytui-remove-'));",
         "const stageEntries = stages.length === 1 ? readdirSync(`${root}/${stages[0]}`) : [];",
-        "const snapshot = { injected, removed: result.removed, quarantine: result.quarantine !== null, source: existsSync(lease.directory), stages: stages.length, stageEntries };",
-        "if (result.quarantine !== null) closePrivateRuntimeQuarantine(result.quarantine);",
+        "const snapshot = { injected, removed, source: existsSync(sourceDirectory), stages: stages.length, stageEntries };",
         "rmSync(root, { recursive: true, force: true });",
         "process.stdout.write(JSON.stringify(snapshot));",
       ].join("\n");
@@ -1303,7 +1300,7 @@ describe("private runtime cleanup boundary", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toMatch(
-          /^\{"injected":true,"removed":true,"quarantine":false,"source":false,"stages":1,"stageEntries":\["\.sytui-remove-record"\]\}$/u,
+          /^\{"injected":true,"removed":true,"source":false,"stages":1,"stageEntries":\["\.sytui-remove-record"\]\}$/u,
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });

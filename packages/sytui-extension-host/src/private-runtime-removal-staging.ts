@@ -21,7 +21,10 @@ import {
 } from "./private-runtime-shared.ts";
 import { PRIVATE_RUNTIME_REMOVE_STAGE_PREFIX } from "./private-runtime-darwin-removal.ts";
 import { privateRuntimeProcessStartToken } from "./private-runtime-process.ts";
-import { privateRuntimePathMissing } from "./private-runtime-tree.ts";
+import {
+  isPrivateRuntimeDirectoryEmpty,
+  privateRuntimePathMissing,
+} from "./private-runtime-tree.ts";
 import { retirePrivateRuntimeEntry } from "./private-runtime-retirement.ts";
 import {
   closePrivateRuntimeCleanupStage,
@@ -130,6 +133,10 @@ function removePrivateRuntimeDirectoryEntryStagedWithBudget(
       isPrivateRuntimeOwnership(ownership) &&
       !matchesPrivateRuntimeRemovalLock(childPath, ownership, ownerDescriptor, budget)
     )
+      return false;
+    // Moving a nonempty ancestor would invalidate its preserved journal paths.
+    const retainedPath = descriptorRelativePath(descriptor, ".");
+    if (retainedPath === null || !isPrivateRuntimeDirectoryEmpty(retainedPath, budget))
       return false;
   } catch {
     return false;

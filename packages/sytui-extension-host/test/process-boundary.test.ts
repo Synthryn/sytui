@@ -22,6 +22,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 
 import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+import { configuredWorkerBudget } from "../../../scripts/vitest-worker-budget.mjs";
 
 import {
   cleanupLinuxComponentRoot,
@@ -663,7 +664,13 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const source = `import { statSync } from "node:fs";\nimport childProcess from "node:child_process";\nimport { syncBuiltinESMExports } from "node:module";\nconst originalSpawnSync = childProcess.spawnSync;\nlet versionProbeCount = 0; let versionProbeTimeout = 0;\nchildProcess.spawnSync = (executable, argumentsList, options) => { if (argumentsList?.length === 1 && argumentsList[0] === "--version") { versionProbeCount += 1; versionProbeTimeout = options?.timeout ?? 0; if (versionProbeTimeout <= 2_000) return { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }; } return originalSpawnSync(executable, argumentsList, options); };\nsyncBuiltinESMExports();\nconst { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});\nconst runtime = resolveTrustedNodeWorkerRuntime();\nif (versionProbeCount !== 1 || versionProbeTimeout <= 2_000) { process.stderr.write("cold-start failure injection did not observe the current version probe"); process.exitCode = 72; } else if (runtime === null) { process.stderr.write("trusted Node worker runtime was unavailable"); process.exitCode = 71; } else {\n  const source = statSync(process.execPath);\n  const privateImage = statSync(runtime.executable);\n  if (!privateImage.isFile() || (privateImage.mode & 0o222) !== 0 || privateImage.dev !== runtime.identity.device || privateImage.ino !== runtime.identity.inode || (privateImage.dev === source.dev && privateImage.ino === source.ino)) { process.stderr.write("private Node worker image failed its invariants"); process.exitCode = 71; }\n  else process.stdout.write(JSON.stringify({ executable: runtime.executable, sourceInode: source.ino, sourceDevice: source.dev, privateInode: privateImage.ino, privateDevice: privateImage.dev, privateMode: privateImage.mode, digest: runtime.identity.sha256 }));\n}`;
       let results: readonly ChildResult[];
       try {
-        results = await runConcurrentWorkerProbes(admissionSource + source, probeEnvironment, 4);
+        // Two hosts retain the concurrency contract within the CI worker budget.
+        const hosts = Math.max(2, Math.min(4, configuredWorkerBudget()));
+        results = await runConcurrentWorkerProbes(
+          admissionSource + source,
+          probeEnvironment,
+          hosts,
+        );
       } finally {
         try {
           spawnSync("/bin/chmod", ["-R", "u+rwX", runtimeRoot], { timeout: 5_000 });

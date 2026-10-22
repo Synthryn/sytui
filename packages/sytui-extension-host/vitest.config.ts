@@ -6,6 +6,7 @@ export default defineConfig({
   test: {
     ...sytuiVitestTestDefaults(),
     fileParallelism: false,
+    maxWorkers: 1,
     setupFiles: [fileURLToPath(new URL("./test/private-runtime-setup.ts", import.meta.url))],
   },
   resolve: {

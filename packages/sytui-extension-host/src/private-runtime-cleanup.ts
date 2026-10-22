@@ -305,10 +305,12 @@ function movePrivateRuntimeToQuarantine(
       ? `/proc/self/fd/${String(parentDirectoryDescriptor)}`
       : quarantine.parent;
   writePrivateRuntimeSourceReceipt(receiptParent, parentDirectoryDescriptor, sourceIdentity, null);
-  // macOS requires the source directory to be writable for rename. Change
-  // it through an identity-checked descriptor before the path can be moved;
-  // the subsequent rename itself is safe even if a caller swaps the path.
-  if (process.platform === "darwin") {
+  // Cross-parent directory rename needs source write permission on Linux too.
+  // Change it through an identity-checked descriptor, then re-attest the source.
+  if (
+    process.platform === "darwin" ||
+    (process.platform === "linux" && (sourceStats.mode & 0o200) === 0)
+  ) {
     chmodPrivateRuntimePath(
       directory,
       PRIVATE_RUNTIME_DIRECTORY_MODE,

@@ -279,6 +279,11 @@ identity into an absent original slot, retaining the record-bearing removal
 stage for recovery. Ownerless recovery also reclaims attested sibling removal
 stages when retirement has already removed the original `directory` slot.
 Uncertain entries remain staged.
+Empty-directory removal checks the retained directory before allocating a
+stage. A nonempty quarantine, including preserved owner-backup recovery state,
+stays at its attested location rather than moving a journaled ancestor.
+Read-only runtime directories regain owner write permission through an
+identity-checked descriptor before cross-parent retirement on both platforms.
 Cursor retirement uses the same bounded journal at the attested cursor root,
 retaining relocated directories for manual recovery rather than deleting them.
 Other POSIX platforms retain their existing guarded recovery behavior.
@@ -288,3 +293,7 @@ Other POSIX platforms retain their existing guarded recovery behavior.
 Run `npm run pack:check` to build this package and its local runtime closure,
 install their tarballs in a fresh offline consumer, and verify that imports
 resolve from the consumer rather than workspace links or repository `dist`.
+
+The extension-host suite uses one Vitest worker. Its cold-start test still
+launches at least two independent hosts concurrently, capped by the shared
+worker budget (two hosts in CI, up to four locally).
