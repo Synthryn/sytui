@@ -326,8 +326,9 @@ function outputDigest(root) {
     if (manifest.name === "@sytui/host-node") nativePackage = directory;
   }
   if (nativePackage === undefined) throw new Error("prepared output native package is missing");
-  const artifact = JSON.parse(readFileSync(join(nativePackage, "package.json"), "utf8")).native
-    ?.artifact;
+  const artifact = JSON.parse(
+    readFileSync(join(nativePackage, "dist", "native", "manifest.json"), "utf8"),
+  ).built?.artifact?.path;
   if (typeof artifact !== "string" || isAbsolute(artifact)) {
     throw new Error("prepared output native artifact path is invalid");
   }

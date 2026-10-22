@@ -95,6 +95,18 @@ these overrides; their build identity and provenance policy remain unchanged.
 The native test helper records its selected Cargo resource settings in its
 provenance sidecar.
 
+The pinned-nightly AddressSanitizer job selects `--profile asan`: optimization
+level 1, non-incremental builds with no debuginfo and 16 codegen units. Its Rust
+flags serialize the LLVM backend and omit LLVM value names. Together these reduce
+compiler peak memory at the cost of longer compilation, without removing
+sanitizer instrumentation, overflow checks, or debug assertions inherited from
+the development profile. The nightly-only flags stay in the sanitizer job;
+stable development and authenticated release builds do not use them.
+
+Prepared-output fingerprints select the native artifact from the built
+`dist/native/manifest.json`, not the package's generic artifact template. The
+selected file must remain within that package's `dist/native` output directory.
+
 ## Ownership before implementation
 
 Read the [architecture guide](docs/architecture.md) before choosing a write

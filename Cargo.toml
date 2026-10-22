@@ -71,3 +71,10 @@ allow_attributes_without_reason = "warn"
 [workspace.metadata.sytui]
 default-features = false
 feature-policy = "opt-in"
+
+[profile.asan]
+inherits = "dev"
+opt-level = 1
+debug = 0
+incremental = false
+codegen-units = 16

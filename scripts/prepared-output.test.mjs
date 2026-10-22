@@ -93,6 +93,10 @@ function fixture() {
     ["packages/sytui-host-node/src/index.ts", "export {};\n"],
     ["packages/sytui-host-node/dist/index.js", "export {};\n"],
     ["packages/sytui-host-node/dist/native/sytui-napi.node", "native artifact\n"],
+    [
+      "packages/sytui-host-node/dist/native/manifest.json",
+      '{"built":{"artifact":{"path":"dist/native/sytui-napi.node"}}}\n',
+    ],
     ["packages/sytui-host-node/dist/native/provenance.json", "{}\n"],
     ["crates/engine/src/lib.rs", "pub fn run() {}\n"],
     ["scripts/build-packages.mjs", "build\n"],
@@ -251,6 +255,34 @@ void test("prepared outputs bind build inputs, toolchain, and emitted package ar
       assert.throws(() => assertPreparedOutputs(root), /prepared package outputs are stale/u, path);
       writeFileSync(file, original);
       assert.doesNotThrow(() => assertPreparedOutputs(root));
+    }
+  } finally {
+    rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("prepared outputs select the built platform artifact and reject paths outside native output", () => {
+  const root = fixture();
+  const manifestPath = "packages/sytui-host-node/dist/native/manifest.json";
+  const artifact = "dist/native/sytui-napi-linux-x64-gnu.node";
+  try {
+    rmSync(join(root, "packages/sytui-host-node/dist/native/sytui-napi.node"));
+    write(root, `packages/sytui-host-node/${artifact}`, "Linux artifact\n");
+    write(root, manifestPath, JSON.stringify({ built: { artifact: { path: artifact } } }));
+    recordPreparedOutputs(root, capturePreparedInputs(root));
+    assert.doesNotThrow(() => assertPreparedOutputs(root));
+    for (const path of [
+      undefined,
+      "/outside.node",
+      "../outside.node",
+      "dist/index.js",
+      "dist/native",
+    ]) {
+      write(root, manifestPath, JSON.stringify({ built: { artifact: { path } } }));
+      assert.throws(
+        () => recordPreparedOutputs(root, capturePreparedInputs(root)),
+        /native artifact path is invalid/u,
+      );
     }
   } finally {
     rmSync(root, { force: true, recursive: true });

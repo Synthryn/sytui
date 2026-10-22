@@ -505,8 +505,8 @@ jobs:
         env:
           ASAN_OPTIONS: detect_leaks=1:halt_on_error=1:abort_on_error=1
           CARGO_NET_OFFLINE: "false"
-          RUSTFLAGS: -Zsanitizer=address
-        run: cargo +nightly-2026-09-21 test --workspace --exclude sytui-napi --all-features --locked --target x86_64-unknown-linux-gnu -Zbuild-std
+          RUSTFLAGS: -Zsanitizer=address -Zunstable-options --jobs-backend=1 -Zfewer-names=yes
+        run: cargo +nightly-2026-09-21 test --profile asan --jobs 1 --workspace --exclude sytui-napi --all-features --locked --target x86_64-unknown-linux-gnu -Zbuild-std
 
   host-runtime:
     if: needs.tier.outputs.tier == 'master'
