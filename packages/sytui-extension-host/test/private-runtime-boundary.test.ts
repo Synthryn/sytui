@@ -1184,7 +1184,16 @@ describe("private runtime cleanup boundary", () => {
         expect(result.status).toBe(0);
         expect(result.stderr).toBe("");
         expect(result.stdout).toBe(
-          JSON.stringify({ recovered: true, original: false, stage: false, entries: [] }),
+          JSON.stringify({
+            recovered: true,
+            original: false,
+            stage: false,
+            entries: [
+              ".sytui-cleanup-journal-0",
+              ".sytui-cleanup-journal-1",
+              ".sytui-cleanup-lock",
+            ],
+          }),
         );
       } finally {
         rmSync(runtimeRoot, { recursive: true, force: true });

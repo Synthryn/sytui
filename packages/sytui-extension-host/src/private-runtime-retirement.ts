@@ -157,10 +157,15 @@ function openAuthority(
   expectedDevice?: number,
   expectedInode?: number,
 ): Authority | null {
+  // A procfd is already a retained authority, not a pathname to reopen with O_NOFOLLOW.
+  const procDescriptor =
+    process.platform === "linux" ? /^\/proc\/self\/fd\/(\d+)$/u.exec(path)?.[1] : undefined;
+  const borrowedDescriptor =
+    retainedDescriptor ?? (procDescriptor === undefined ? null : Number(procDescriptor));
   const descriptor =
-    retainedDescriptor ??
+    borrowedDescriptor ??
     openSync(path, constants.O_RDONLY | (constants.O_DIRECTORY ?? 0) | PRIVATE_RUNTIME_NOFOLLOW);
-  const owned = retainedDescriptor === null;
+  const owned = borrowedDescriptor === null;
   try {
     consumeCleanupBudget(budget);
     const stats = fstatSync(descriptor, { bigint: false });

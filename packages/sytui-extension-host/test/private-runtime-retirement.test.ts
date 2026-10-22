@@ -62,9 +62,12 @@ describe("private runtime retirement", () => {
         device: sourceStats.dev,
         inode: sourceStats.ino,
       };
-      const invoke = (sourceAuthority: typeof authority): NativeRetirementResult =>
+      const invoke = (
+        sourceAuthority: typeof authority | null,
+        sourcePath = entry,
+      ): NativeRetirementResult =>
         retirePrivateRuntimeEntry(
-          entry,
+          sourcePath,
           entryStats.dev,
           entryStats.ino,
           join(stage, "entry"),
@@ -110,6 +113,24 @@ describe("private runtime retirement", () => {
         expect(existsSync(join(stage, "entry"))).toBe(false);
       } finally {
         ordinaryRename.mockRestore();
+      }
+      const platform = process.platform;
+      try {
+        // The native seam is mocked; descriptor attestation still uses the real filesystem.
+        Object.defineProperty(process, "platform", { value: "linux" });
+        expect(invoke(null, `/proc/self/fd/${String(sourceDescriptor)}/entry`)).toEqual({
+          outcome: "retired",
+          device: BigInt(entryStats.dev),
+          inode: BigInt(entryStats.ino),
+        });
+        expect(retire).toHaveBeenCalledTimes(3);
+        expect(retire.mock.calls[2]?.[0]).toMatchObject({
+          sourceParent: `/proc/self/fd/${String(sourceDescriptor)}`,
+          parentDevice: BigInt(sourceStats.dev),
+          parentInode: BigInt(sourceStats.ino),
+        });
+      } finally {
+        Object.defineProperty(process, "platform", { value: platform });
       }
       const sourceAfter = fstatSync(sourceDescriptor);
       const stageAfter = fstatSync(stageDescriptor);

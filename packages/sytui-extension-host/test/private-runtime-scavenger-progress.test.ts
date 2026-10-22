@@ -139,7 +139,7 @@ describe("private runtime scavenger progress", () => {
         "chmodSync(cursorPath, 0o600);",
         "const originalUnlink = fs.unlinkSync;",
         "let blocked = false;",
-        "fs.unlinkSync = (path, ...arguments_) => { if (!blocked && path === cursorPath) { blocked = true; const cause = new Error('forced cursor removal failure'); cause.code = 'EIO'; throw cause; } return originalUnlink(path, ...arguments_); };",
+        "fs.unlinkSync = (path, ...arguments_) => { if (!blocked && (path === cursorPath || (typeof path === 'string' && path.startsWith('/proc/self/fd/') && realpathSync(path) === cursorPath))) { blocked = true; const cause = new Error('forced cursor removal failure'); cause.code = 'EIO'; throw cause; } return originalUnlink(path, ...arguments_); };",
         "syncBuiltinESMExports();",
         "const { scavengePrivateRuntimeDirectories } = await import(scavengeUrl);",
         "scavengePrivateRuntimeDirectories(() => {}, () => {});",

@@ -11,6 +11,7 @@ import {
   readdirSync,
   readFileSync,
   readSync,
+  renameSync,
   rmSync,
   writeFileSync,
   writeSync,
@@ -651,10 +652,18 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const processPermissionUrl = pathToFileURL(
         fileURLToPath(new URL("../src/process-permission.ts", import.meta.url)),
       ).href;
+      // Cross-process flock release uses the real clock; retry only explicit busy admission.
+      const admissionSource = [
+        'import { setTimeout as waitForTransaction } from "node:timers/promises";',
+        `const { initializePrivateRuntime } = await import(${JSON.stringify(new URL("../src/private-runtime.ts", import.meta.url).href)});`,
+        "const deadline = Date.now() + 10_000;",
+        "while (true) { try { initializePrivateRuntime(); break; } catch (cause) { if (!(cause instanceof Error) || !cause.message.startsWith('SYTUI_PRIVATE_RUNTIME_CLEANUP_BUSY:') || Date.now() >= deadline) throw cause; await waitForTransaction(10); } }",
+        "",
+      ].join("\n");
       const source = `import { statSync } from "node:fs";\nimport childProcess from "node:child_process";\nimport { syncBuiltinESMExports } from "node:module";\nconst originalSpawnSync = childProcess.spawnSync;\nlet versionProbeCount = 0; let versionProbeTimeout = 0;\nchildProcess.spawnSync = (executable, argumentsList, options) => { if (argumentsList?.length === 1 && argumentsList[0] === "--version") { versionProbeCount += 1; versionProbeTimeout = options?.timeout ?? 0; if (versionProbeTimeout <= 2_000) return { status: null, stdout: Buffer.alloc(0), stderr: Buffer.alloc(0) }; } return originalSpawnSync(executable, argumentsList, options); };\nsyncBuiltinESMExports();\nconst { resolveTrustedNodeWorkerRuntime } = await import(${JSON.stringify(processPermissionUrl)});\nconst runtime = resolveTrustedNodeWorkerRuntime();\nif (versionProbeCount !== 1 || versionProbeTimeout <= 2_000) { process.stderr.write("cold-start failure injection did not observe the current version probe"); process.exitCode = 72; } else if (runtime === null) { process.stderr.write("trusted Node worker runtime was unavailable"); process.exitCode = 71; } else {\n  const source = statSync(process.execPath);\n  const privateImage = statSync(runtime.executable);\n  if (!privateImage.isFile() || (privateImage.mode & 0o222) !== 0 || privateImage.dev !== runtime.identity.device || privateImage.ino !== runtime.identity.inode || (privateImage.dev === source.dev && privateImage.ino === source.ino)) { process.stderr.write("private Node worker image failed its invariants"); process.exitCode = 71; }\n  else process.stdout.write(JSON.stringify({ executable: runtime.executable, sourceInode: source.ino, sourceDevice: source.dev, privateInode: privateImage.ino, privateDevice: privateImage.dev, privateMode: privateImage.mode, digest: runtime.identity.sha256 }));\n}`;
       let results: readonly ChildResult[];
       try {
-        results = await runConcurrentWorkerProbes(source, probeEnvironment, 4);
+        results = await runConcurrentWorkerProbes(admissionSource + source, probeEnvironment, 4);
       } finally {
         try {
           spawnSync("/bin/chmod", ["-R", "u+rwX", runtimeRoot], { timeout: 5_000 });
@@ -1212,7 +1221,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
           /^sytui-scavenge-cursor-v3\npartition=\d+\nname=([A-Za-z0-9._-]+)\n/u.exec(cursor)?.[1];
         expect(anchorName).toBeDefined();
         const anchor = join(runtimeRoot, String(anchorName));
-        rmSync(anchor, { recursive: true, force: true });
+        renameSync(anchor, join(runtimeRoot, "saved-anchor"));
         mkdirSync(anchor, 0o700);
         createPartitionedRuntimeDirectories(runtimeRoot, 1, 0, 2);
 
@@ -1451,6 +1460,10 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const source = [
         'import { createHash } from "node:crypto";',
         'import { rmSync } from "node:fs";',
+        'import childProcess from "node:child_process";',
+        'import { syncBuiltinESMExports } from "node:module";',
+        "childProcess.spawnSync = () => ({ status: 0, stdout: Buffer.from('Wed Oct 21 12:00:00 2026\\n'), stderr: Buffer.alloc(0) });",
+        "syncBuiltinESMExports();",
         "const platformDescriptor = Object.getOwnPropertyDescriptor(process, 'platform');",
         "if (platformDescriptor === undefined) process.exit(71);",
         "Object.defineProperty(process, 'platform', { ...platformDescriptor, value: 'darwin' });",

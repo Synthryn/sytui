@@ -583,14 +583,12 @@ async function assertExactNativeClosure(exportRoot) {
   const packageRoot = path.join(exportRoot, "packages/sytui-host-node");
   const nativeRoot = path.join(exportRoot, "packages/sytui-host-node/dist/native");
   const manifest = JSON.parse(await readFile(path.join(nativeRoot, "manifest.json"), "utf8"));
-  const expected = new Set([
-    "manifest.json",
-    "checksums.json",
-    "provenance.json",
-    "provenance-attestation.json",
-  ]);
+  const expected = new Set(["manifest.json", "checksums.json", "provenance.json"]);
   for (const record of manifest.artifacts ?? []) {
     if (record?.available !== true) continue;
+    if (record.artifact === manifest.compatibilityArtifact) {
+      expected.add("provenance-attestation.json");
+    }
     for (const relativePath of [record.artifact, record.attestation, `${record.artifact}.sha256`]) {
       const absolutePath = assertPathWithin(
         packageRoot,

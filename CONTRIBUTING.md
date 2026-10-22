@@ -83,6 +83,13 @@ This container lifecycle is separate from host-local SyTUI cleanup. Do not sweep
 host temporary directories or delete paths marked `Preserved`; same-UID host
 cleanup remains fail-closed and unchanged.
 
+Cleanup tests must account for the durable journal slots and lock left in an
+otherwise reclaimed runtime root. Linux procfd paths name retained descriptors;
+keep their identity checks instead of reopening those links with `O_NOFOLLOW`.
+Same-root concurrent hosts can receive `SYTUI_PRIVATE_RUNTIME_CLEANUP_BUSY` and
+must retry admission after the active transaction exits. Persistent retained
+residue is not retryable admission.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner, protocol checks, Rust checks, native test helper,
 conformance C ABI library, and ASan corpus. These use one Cargo job, disable

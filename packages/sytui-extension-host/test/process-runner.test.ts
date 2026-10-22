@@ -141,6 +141,7 @@ function createRunner(child: FakeChildProcess): InstanceType<typeof ProcessCompo
     boundary: { kind: "darwin-sandbox", accounting: "shared-ps" },
   });
   dependencies.verifyDarwinNodeWorkerProcessIdentity.mockReturnValue(true);
+  dependencies.verifyNodeWorkerProcessIdentity.mockReturnValue(true);
   dependencies.reserve.mockReturnValue({
     attach: (): (() => void) => () => undefined,
     release: (): void => undefined,
