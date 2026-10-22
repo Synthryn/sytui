@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.8",
+  "revision": "0.9",
   "hashAlgorithm": "sha256",
   "specRevision": "0.12",
   "protocolRevision": {
@@ -61,6 +61,13 @@
     },
     "hostScheduling": "Anchor each new origin to its feed arrival time; retain the anchor only while origin is unchanged. Chain waits bounded by 2147483647ms."
   },
+  "presentationContract": {
+    "selection": "deferPresentation must be selected before the first commit",
+    "prepare": "commitWithContext emits an applied layout witness without terminal output; drain its event before deciding",
+    "present": "presentCommit(transaction, false) presents the exact prepared transaction and resolves after native output and authority publication",
+    "discard": "presentCommit(transaction, true) emits no terminal output and preserves presented input authority; retained mutations remain available to successor deltas, whose output repaints from a reset baseline",
+    "ordering": "One prepared transaction blocks successor work until its decision; stale or duplicate decisions fail closed; disposal releases a pending decision"
+  },
   "vectors": [
     {
       "id": "mutation-commit",
@@ -95,5 +102,5 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07"
+  "manifestDigest": "93c2d670ba27bbc9c4c204829c5b0519cc81fc86a6ec4f3a19b57268bbefcd48"
 }

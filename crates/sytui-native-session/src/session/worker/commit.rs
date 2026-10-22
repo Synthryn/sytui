@@ -76,7 +76,7 @@ pub(crate) fn execute_commit(
     if let Some(trace) = completion.as_mut() {
         trace.start(NativeWorkerCompletionPhase::AcceptedMutation);
     }
-    let mut candidate = runtime.engine.clone();
+    let mut candidate = runtime.pending_engine.as_ref().unwrap_or(&runtime.engine).clone();
     if full_frame {
         candidate.reset_frame_baseline();
     }
@@ -282,6 +282,12 @@ pub(crate) fn execute_commit(
         Ok(completion) => completion,
         Err(()) => return,
     };
+    if let Some((true, completion)) = presentation {
+        candidate.reset_frame_baseline();
+        runtime.pending_engine = Some(candidate);
+        let _ = completion.send(Ok(()));
+        return;
+    }
     let reserved_bytes =
         if presentation.is_some() { applied_resident_bytes } else { completed_event_bytes };
     let output_result = write_commit_output(
@@ -500,11 +506,12 @@ pub(crate) fn execute_commit(
             guard.completed_input.push_back(CompletedInput::Error(error));
         }
         runtime.engine = candidate;
+        runtime.pending_engine = None;
         runtime.input_dispatcher = input_dispatcher;
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);
         guard.in_flight_work = None;
-        if let Some(completion) = presentation {
+        if let Some((false, completion)) = presentation {
             let _ = completion.send(Ok(()));
         }
         #[cfg(not(feature = "standalone"))]
@@ -552,7 +559,7 @@ fn prepare_presentation(
     pending: &PendingCommit,
     event_bytes: usize,
     applied_bytes: usize,
-) -> Result<Option<std::sync::mpsc::Sender<crate::BindingResult<()>>>, ()> {
+) -> Result<Option<(bool, std::sync::mpsc::Sender<crate::BindingResult<()>>)>, ()> {
     let transaction = pending.transaction;
     let pending_bytes = pending.resident_bytes;
     let dispatch = notifier.dispatch.lock().map_err(|_| ())?;
@@ -591,15 +598,14 @@ fn prepare_presentation(
                 if let Err(error) = guard.release_completed_event(applied_bytes) {
                     guard.worker_failure = Some(error.clone());
                     let _ = completion.send(Err(error));
-                } else {
-                    let _ = completion.send(Ok(()));
+                    return Err(());
                 }
                 finish_in_flight(&mut guard, true, pending_bytes, false);
                 guard.in_flight_work = None;
                 signal.notify_all();
-                return Err(());
+                return Ok(Some((true, completion)));
             }
-            return Ok(Some(completion));
+            return Ok(Some((false, completion)));
         }
         guard = signal.wait(guard).map_err(|_| ())?;
     }

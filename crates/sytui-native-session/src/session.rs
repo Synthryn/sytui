@@ -1096,6 +1096,41 @@ mod viewport_tests {
     }
 
     #[test]
+    fn discarded_layout_retains_mutations_for_successor_delta_without_publishing_authority() {
+        let session = NativeSession::with_event_limit(4);
+        session.defer_presentation_handle().expect("defer presentation");
+        session.commit_with_context_handle(&dense_text_batch(1), context(1)).expect("prepare");
+        assert!(session.wait_for_commit_handle("1").expect("prepared"));
+        session.drain_events_handle(1).expect("prepared witness");
+        session
+            .present_commit_handle("1", true)
+            .expect("discard")
+            .wait_handle()
+            .expect("discarded");
+        assert!(session.last_applied_commit_handle().expect("authority").is_none());
+        assert_eq!(session.pending_output_handle().expect("output"), 0);
+        session.commit_with_context_handle(&update_child_batch(2), context(2)).expect("delta");
+        assert!(session.wait_for_commit_handle("2").expect("delta prepared"));
+        let events = session.drain_events_handle(1).expect("delta witness");
+        assert_eq!(events[0].transaction, "2");
+        session
+            .present_commit_handle("2", false)
+            .expect("present")
+            .wait_handle()
+            .expect("presented");
+        assert!(session.pending_output_handle().expect("output") > 0);
+        assert_eq!(
+            session
+                .last_applied_commit_handle()
+                .expect("authority")
+                .expect("presented")
+                .transaction,
+            "2"
+        );
+        session.dispose_handle().expect("dispose");
+    }
+
+    #[test]
     fn prepared_commit_installs_engine_only_after_presentation() {
         let session = NativeSession::with_event_limit(4);
         session.defer_presentation_handle().expect("defer presentation");

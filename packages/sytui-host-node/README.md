@@ -71,6 +71,9 @@ Native facade commits use Rust-owned layout preparation before presentation.
 `deferPresentation()` selects this boundary before the first commit; after
 draining the prepared witness, `presentCommit(transaction, discard)` either
 writes the frame on the native worker or discards it without terminal output.
+Native slice revision `0.9` records this contract. A discarded geometry probe
+retains mutations for successor deltas, but never replaces presented input
+authority; the successor repaints from a reset output baseline.
 Pointer cancellation settles before that decision. Native failures and disposal
 reject pending layout publication rather than retaining its application lease.
 Renderer-owned `close()` requests are allowed, but awaiting their own teardown

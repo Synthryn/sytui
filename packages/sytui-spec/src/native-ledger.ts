@@ -26,7 +26,16 @@ import {
 export const SYTUI_NATIVE_SLICE_CONTRACT_ID = NATIVE_WIRE_CONTRACT_ID;
 export const SYTUI_NATIVE_SLICE_REVISION = NATIVE_WIRE_REVISION;
 export const SYTUI_NATIVE_SLICE_SPEC_REVISION = NATIVE_WIRE_SPEC_REVISION;
-export type NativeSliceRevision = "0.1" | "0.2" | "0.3" | "0.4" | "0.5" | "0.6" | "0.7" | "0.8";
+export type NativeSliceRevision =
+  | "0.1"
+  | "0.2"
+  | "0.3"
+  | "0.4"
+  | "0.5"
+  | "0.6"
+  | "0.7"
+  | "0.8"
+  | "0.9";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
@@ -99,6 +108,7 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
   readonly eventTags: NativeSliceEventTags;
   readonly limits: NativeSliceLimits;
   readonly inputDeadlineContract: JsonValue;
+  readonly presentationContract: JsonValue;
   readonly vectors: readonly NativeSliceVector[];
   readonly fuzzSeeds: readonly [
     "mutation-commit",
@@ -180,10 +190,17 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.8",
+      specRevision: "0.12",
+      protocolRevision: Object.freeze({ major: 0, minor: 5 }),
+      manifestDigest: "0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "0a7fdea5e2a601513cbdd2d14d7a444daece95f379e9b1219e96560d0a3f3a07",
+      manifestDigest: "93c2d670ba27bbc9c4c204829c5b0519cc81fc86a6ec4f3a19b57268bbefcd48",
     }),
   ]),
 });
@@ -202,6 +219,7 @@ const MANIFEST_KEYS = Object.freeze([
   "vectors",
   "fuzzSeeds",
   "inputDeadlineContract",
+  "presentationContract",
   "manifestDigest",
 ]);
 const PROTOCOL_REVISION_KEYS = Object.freeze(["major", "minor"]);
@@ -305,6 +323,7 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     eventTags,
     limits,
     inputDeadlineContract: candidate.inputDeadlineContract,
+    presentationContract: candidate.presentationContract,
     vectors,
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,

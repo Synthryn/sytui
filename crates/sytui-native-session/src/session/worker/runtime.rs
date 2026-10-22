@@ -27,6 +27,8 @@ use sytui_engine::Engine;
 
 pub(crate) struct WorkerRuntime {
     pub(crate) engine: Engine,
+    // Discarded layout probes retain mutations without replacing presented input authority.
+    pub(crate) pending_engine: Option<Engine>,
     pub(crate) input_dispatcher: NativeInputDispatcher,
     pub(crate) terminal: NativeTerminal,
     pub(crate) pixel_surfaces: PixelSurfaceLedger,
@@ -106,6 +108,7 @@ impl WorkerRuntime {
         })?;
         let mut runtime = Self {
             engine: Engine::with_limits(engine_limits),
+            pending_engine: None,
             input_dispatcher: NativeInputDispatcher::new(),
             terminal,
             pixel_surfaces,
