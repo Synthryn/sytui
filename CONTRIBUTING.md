@@ -114,6 +114,14 @@ residue is not retryable admission.
 The runtime setup teardown test allows its bounded child Vitest and Python
 processes to finish within their combined 60-second and 30-second deadlines.
 
+Forgejo's runner guest has 18 GiB RAM and two capacity-one runners, with an
+8 GiB per-job ceiling. The `check` container requests 4096 MiB with
+`--memory=4096m --memory-swap=4096m`: TypeScript checking exceeded the former
+2176 MiB limit. ASan and private release validation retain 2176 MiB; other jobs
+retain 1536 MiB. ASan passed staging at its existing limit, so the check OOM
+does not justify raising every job. Equal memory and memory-swap values disable
+container swap. CPU and PID limits remain three CPUs and 256 PIDs per job.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
 protocol checks, Rust checks, native test helper, conformance C ABI library,
@@ -153,8 +161,8 @@ can hide leaked Python objects, including references retained by bindings.
 Revisit it when changing the embedded interpreter lifecycle or CI Python version.
 Four codegen units had the lowest peak RSS in a local Darwin ARM64 comparison
 of 4/8/16/32 units when building the all-feature engine library and instrumented
-standard library with the pinned nightly. Linux still needs staging qualification
-under its 2176 MiB job limit; local compiler RSS is not a Linux
+standard library with the pinned nightly. The Linux staging corpus passed under
+its 2176 MiB job limit; local compiler RSS alone is not a Linux
 container-memory guarantee.
 
 Prepared-output fingerprints select the native artifact from the built
@@ -199,11 +207,12 @@ controllers still fails closed.
 Conformance and runtime select the dedicated `homelab-isolation` runner label.
 Forgejo Runner 13.2.0's
 [`mergeJobOptions`](https://code.forgejo.org/forgejo/runner/src/tag/v13.2.0/act/container/docker/run.go#L436)
-only admits selected workflow container options. It accepts `--user` and
-`--memory`, but silently ignores `--cap-add`, `--security-opt`, `--cgroupns`,
-`--cpus`, `--pids-limit`, and `--memory-swap`. These must be set by the runner
-owner, not by adding more flags to `ci.yml`. Missing mount authority cannot be
-fixed by a different mount point or a workflow seccomp option.
+only admits selected workflow container options. It accepts `--user`,
+`--memory`, and `--memory-swap`, but silently ignores `--cap-add`,
+`--security-opt`, `--cgroupns`, `--cpus`, and `--pids-limit`. The ignored options
+must be set by the runner owner, not by adding more flags to `ci.yml`. Missing
+mount authority cannot be fixed by a different mount point or a workflow seccomp
+option.
 
 Before enabling these jobs, the owner must register an isolation-only runner
 with label `homelab-isolation` (Docker backend, using the pinned CI image) and
@@ -218,9 +227,9 @@ container:
   docker_host: "-"
 ```
 
-Keep capacity at one and serialize this runner with ordinary jobs within the
-existing host resource admission; creating the label is not permission to
-increase aggregate concurrency. Preserve the existing runner deadline ceiling.
+Keep each runner's capacity at one within the existing two-runner host resource
+admission; creating a label is not permission to increase aggregate concurrency
+or the 8 GiB per-job ceiling. Preserve the existing runner deadline ceiling.
 No runner configuration is changed by CI.
 
 Docker's capability-aware default seccomp profile admits namespace/mount

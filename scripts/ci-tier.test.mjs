@@ -125,10 +125,17 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
   for (const [, name, job] of jobs) {
     const options = job.match(/^      options: (.+)$/mu)?.[1].split(/\s+/u);
     assert.ok(options, `${name} must declare container limits`);
-    if (name === "rust-sanitizer") {
-      assert.ok(options.includes("--memory=2176m"));
-      assert.ok(options.includes("--memory-swap=2176m"));
-    }
+    const memory =
+      name === "check"
+        ? "4096m"
+        : name === "rust-sanitizer" || name === "private-release"
+          ? "2176m"
+          : "1536m";
+    assert.deepEqual(
+      options.filter((option) => /^--memory(?:-swap)?=/u.test(option)),
+      [`--memory=${memory}`, `--memory-swap=${memory}`],
+      `${name} must retain its admitted memory limit without container swap`,
+    );
     assert.ok(options.includes("--cpus=3"));
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
