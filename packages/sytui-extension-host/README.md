@@ -30,8 +30,13 @@ private mount, PID, network, IPC, and cgroup
 namespaces, pivots into a fresh tmpfs root with only the runtime files mounted,
 then lazily detaches the entire old root tree (including inherited container
 submounts) before replacing the namespace-init shell with the runtime as PID 1.
-Mount-setup admission failures identify
-the failing step without exposing subprocess paths or stderr. Linux also
+Mount-setup and PID-namespace admission failures identify
+the failing allowlisted check without exposing subprocess paths or stderr.
+The namespace probe reopens its exact sealed runtime through `/proc/self/exe`
+because a memfd's `process.execPath` is not reopenable. Its child explicitly
+enables Node permission mode because inherited allow flags alone cannot start
+Node. Child PIDs must be canonical positive integers greater than 1, including
+PIDs beginning with 1. Linux also
 requires a writable cgroup v2 memory controller; a pre-admission pipe moves
 the launcher into the cgroup before `unshare` can fork, and the cgroup accounts
 and kills the artifact process and every descendant. The launcher probes

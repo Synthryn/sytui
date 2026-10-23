@@ -616,22 +616,28 @@ function linuxProbeFailure(stage: string, probe: SpawnSyncReturns<Buffer>): stri
     /^sytui-mount-step:(mount --make-rprivate|mount tmpfs root|bind runtime file|remount runtime read-only|mount tmpfs dev|bind device|mount proc|pivot_root|umount old root)$/mu.exec(
       stderr,
     )?.[1];
+  const check =
+    /^sytui-namespace-check:(init pid|child exit|child pid|host process denial|cgroup denial)$/mu.exec(
+      stderr,
+    )?.[1];
   const detail =
     step !== undefined
       ? `${step} failed`
-      : /unshare:.*Operation not permitted/u.test(stderr)
-        ? "namespace creation denied"
-        : /mount:.*\/proc: permission denied/u.test(stderr)
-          ? "fresh proc mount denied"
-          : /pivot_root:.*Operation not permitted/u.test(stderr)
-            ? "pivot_root denied (check seccomp policy)"
-            : /mount:.*|pivot_root:/u.test(stderr)
-              ? "private root mount or pivot failed"
-              : /not found/u.test(stderr)
-                ? "required runtime binary or library unavailable"
-                : probe.error !== undefined
-                  ? "probe spawn or deadline failed"
-                  : "containment checks failed";
+      : check !== undefined
+        ? `${check} failed`
+        : /unshare:.*Operation not permitted/u.test(stderr)
+          ? "namespace creation denied"
+          : /mount:.*\/proc: permission denied/u.test(stderr)
+            ? "fresh proc mount denied"
+            : /pivot_root:.*Operation not permitted/u.test(stderr)
+              ? "pivot_root denied (check seccomp policy)"
+              : /mount:.*|pivot_root:/u.test(stderr)
+                ? "private root mount or pivot failed"
+                : /not found/u.test(stderr)
+                  ? "required runtime binary or library unavailable"
+                  : probe.error !== undefined
+                    ? "probe spawn or deadline failed"
+                    : "containment checks failed";
   return `Linux ${stage} probe: ${detail} (exit ${String(probe.status)})`;
 }
 
@@ -798,11 +804,23 @@ setTimeout(() => {
 const NAMESPACE_PROBE_SOURCE = String.raw`
 const { spawnSync } = require("node:child_process");
 const fs = require("node:fs");
-const child = spawnSync(process.execPath, ["-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
+// A sealed memfd has no reopenable execPath; procfs retains the exact running image.
+const child = spawnSync("/proc/self/exe", ["--permission", "-e", "process.stdout.write(String(process.pid))"], { encoding: "utf8" });
 let hostProcessDenied = false;
 try { process.kill(Number(process.env.SYTUI_BOUNDARY_HOST_PID), 0); } catch (error) { hostProcessDenied = ["EPERM", "ESRCH"].includes(error.code); }
 let cgroupDenied = false;
 try { fs.readFileSync("/sys/fs/cgroup/cgroup.procs", "utf8"); } catch (error) { cgroupDenied = ["EACCES", "EPERM", "ENOENT", "ENOTDIR", "ERR_ACCESS_DENIED"].includes(error.code); }
-if (process.pid === 1 && child.status === 0 && /^[2-9]\d*$/u.test(child.stdout) && hostProcessDenied && cgroupDenied) process.stdout.write("contained");
-else process.exitCode = 71;
+const checks = [
+  ["init pid", process.pid === 1],
+  ["child exit", child.status === 0],
+  ["child pid", /^[1-9]\d*$/u.test(child.stdout) && Number.isSafeInteger(Number(child.stdout)) && Number(child.stdout) > 1],
+  ["host process denial", hostProcessDenied],
+  ["cgroup denial", cgroupDenied],
+];
+const failed = checks.find(([, passed]) => !passed);
+if (failed === undefined) process.stdout.write("contained");
+else {
+  process.stderr.write("sytui-namespace-check:" + failed[0] + "\n");
+  process.exitCode = 71;
+}
 `;
