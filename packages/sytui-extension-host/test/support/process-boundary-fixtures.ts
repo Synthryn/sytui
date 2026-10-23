@@ -123,6 +123,18 @@ export async function runWithTestOwnedDeadline<T>(
   }
 }
 
+export function privateRuntimeProbeSource(runtimeUrl: string): string {
+  return [
+    `const { initializePrivateRuntime, createPrivateRuntimeLease } = await import(${JSON.stringify(runtimeUrl)});`,
+    // Admission errors must escape before lease creation converts them to null.
+    "initializePrivateRuntime();",
+    "const lease = createPrivateRuntimeLease();",
+    "if (lease === null) throw new Error('private runtime probe could not create an attested lease');",
+    "process.stdout.write(`${lease.directory}\\n`);",
+    "setInterval(() => undefined, 1_000);",
+  ].join("\n");
+}
+
 export function readProbePath(
   child: ReturnType<typeof spawn>,
   timeoutMessage: string,

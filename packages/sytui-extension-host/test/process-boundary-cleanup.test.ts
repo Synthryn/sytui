@@ -17,6 +17,7 @@ import {
   cleanupTestOwnedResources,
   createTestOwnedRoot,
   readProbePath,
+  privateRuntimeProbeSource,
 } from "./support/process-boundary-fixtures.ts";
 import { registerTestOwnedProbe } from "./support/process-probe.ts";
 
@@ -148,6 +149,39 @@ describe("test-owned process probe cleanup", () => {
       renameSync(movedRoot, runtimeRoot);
     }
   });
+
+  it.each([
+    {
+      label: "admission failure",
+      initialize: "throw new Error('SYTUI_PRIVATE_RUNTIME_CLEANUP_BUSY: injected contention');",
+      lease: "throw new Error('lease creation must not run after failed admission');",
+      diagnostic: "SYTUI_PRIVATE_RUNTIME_CLEANUP_BUSY: injected contention",
+    },
+    {
+      label: "lease failure",
+      initialize: "",
+      lease: "return null;",
+      diagnostic: "private runtime probe could not create an attested lease",
+    },
+  ])(
+    "surfaces $label before publishing a runtime path",
+    async ({ initialize, lease, diagnostic }) => {
+      const runtimeUrl = `data:text/javascript,${encodeURIComponent(
+        `export function initializePrivateRuntime() { ${initialize} }
+       export function createPrivateRuntimeLease() { ${lease} }`,
+      )}`;
+      const child = registerTestOwnedProbe(
+        spawn(
+          process.execPath,
+          ["--input-type=module", "-e", privateRuntimeProbeSource(runtimeUrl)],
+          { env: { ...process.env, NODE_OPTIONS: "" }, stdio: ["ignore", "pipe", "pipe"] },
+        ),
+      );
+
+      await expect(readProbePath(child, "failed runtime probe")).rejects.toThrow(diagnostic);
+      expect(child.exitCode).not.toBe(0);
+    },
+  );
 
   it("waits for the complete path across stdout chunks", async () => {
     const runtimeRoot = createTestOwnedRoot("sytui-probe-cleanup-chunks-");

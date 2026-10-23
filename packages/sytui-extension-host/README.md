@@ -65,6 +65,11 @@ filesystem work, so Linux journal sync latency cannot consume the startup
 deadline. Portable relocation seams also check restored cursor bytes and inode
 identity separately from native Linux atomic-retirement coverage.
 
+Orphan-reclamation fixtures wait for the first runtime's complete path before
+starting a second runtime in the same root: startup admission uses an exclusive
+cleanup journal transaction. Probe admission failures retain their stderr
+diagnostics rather than exiting with a silent numeric status.
+
 Component hosts enforce the independent extension API line by default. A
 manifest declares an `extensionApi` major.minor comparator range, and admission
 refuses missing, malformed, or incompatible ranges with a typed remedy before

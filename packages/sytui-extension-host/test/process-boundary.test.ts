@@ -86,6 +86,7 @@ import {
   createTestOwnedProbeEnvironment,
   createTestOwnedRoot,
   readProbePath,
+  privateRuntimeProbeSource,
   requirePrivateRuntimeOwnerPid,
   runWithTestOwnedDeadline,
 } from "./support/process-boundary-fixtures.ts";
@@ -1556,13 +1557,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       const privateRuntimeUrl = pathToFileURL(
         fileURLToPath(new URL("../src/private-runtime.ts", import.meta.url)),
       ).href;
-      const orphanSource = [
-        `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
-        "const lease = createPrivateRuntimeLease();",
-        "if (lease === null) process.exit(71);",
-        "process.stdout.write(`${lease.directory}\\n`);",
-        "setInterval(() => undefined, 1_000);",
-      ].join("\n");
+      const orphanSource = privateRuntimeProbeSource(privateRuntimeUrl);
       const orphan = registerTestOwnedProbe(
         spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", orphanSource], {
           cwd: fileURLToPath(new URL("../../..", import.meta.url)),
@@ -1570,15 +1565,17 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
           stdio: ["ignore", "pipe", "pipe"],
         }),
       );
-      const live = registerTestOwnedProbe(
-        spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", orphanSource], {
-          cwd: fileURLToPath(new URL("../../..", import.meta.url)),
-          env: { ...probeEnvironment, NODE_OPTIONS: "" },
-          stdio: ["ignore", "pipe", "pipe"],
-        }),
-      );
+      let live: ReturnType<typeof spawn> | null = null;
       try {
         const orphanDirectory = await readProbePath(orphan, "orphan probe");
+        // Startup takes an exclusive cleanup journal transaction in the shared root.
+        live = registerTestOwnedProbe(
+          spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", orphanSource], {
+            cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+            env: { ...probeEnvironment, NODE_OPTIONS: "" },
+            stdio: ["ignore", "pipe", "pipe"],
+          }),
+        );
         const liveDirectory = await readProbePath(live, "live probe");
         expect(existsSync(orphanDirectory)).toBe(true);
         expect(existsSync(liveDirectory)).toBe(true);
@@ -1600,7 +1597,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         }
       } finally {
         await terminateProbe(orphan);
-        await terminateProbe(live);
+        await terminateOptionalProbe(live);
         rmSync(runtimeRoot, { recursive: true, force: true });
       }
     },
