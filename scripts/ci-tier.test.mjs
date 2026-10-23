@@ -1,8 +1,8 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { globSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import test from "node:test";
 
 const ROOT = resolve(import.meta.dirname, "..");
@@ -168,20 +168,22 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       assert.match(job, /run: node scripts\/cross-language-conformance\.mjs --strict/u);
     }
     if (runtime) {
-      assert.match(job, /test "\$\(cat \/proc\/self\/cgroup\)" = "0::\/"/u);
-      assert.match(job, /test -z "\$\(cat \/sys\/fs\/cgroup\/cgroup.subtree_control\)"/u);
-      assert.match(job, /mount -o remount,rw \/sys\/fs\/cgroup/u);
-      const migration = job.indexOf("done < /sys/fs/cgroup/cgroup.procs");
-      const enable = job.indexOf("printf '%s\\n' +memory");
-      const consumer = job.indexOf("npm --prefix packages/sytui-extension-host run pack:check:");
-      assert.ok(migration > 0 && enable > migration && consumer > enable);
-      assert.match(job, /trap restore_cgroup EXIT/u);
-      assert.match(job, /printf '%s\\n' -memory > \/sys\/fs\/cgroup\/cgroup.subtree_control/u);
-      assert.match(job, /done < \/sys\/fs\/cgroup\/sytui-ci-supervisor\/cgroup.procs/u);
-      assert.match(job, /mount -o remount,ro \/sys\/fs\/cgroup \|\| status=1/u);
-      const delegation = job.split(
-        "      - name: Run packed extension-host consumer contract\n",
-      )[1];
+      assert.match(job, /unshare --mount --propagation private \\/u);
+      assert.match(job, /python3 scripts\/ci-cgroup-delegation\.py bash -euc/u);
+      assert.match(
+        job,
+        /\$\{\{ matrix.runtime \}\} packages\/sytui\/scripts\/pack-check\.mjs packages\/sytui/u,
+      );
+      assert.match(
+        job,
+        /if \[\[ "\$\{\{ needs.tier.outputs.tier \}\}" == master \]\]; then\n +\$\{\{ matrix.runtime \}\} packages\/sytui\/scripts\/pack-check\.mjs --aggregate-candidate/u,
+      );
+      assert.match(
+        job,
+        /npm --prefix packages\/sytui-extension-host run pack:check:\$\{\{ matrix.runtime \}\}/u,
+      );
+      assert.equal((job.match(/pack:check:\$\{\{ matrix.runtime \}\}/gu) ?? []).length, 1);
+      const delegation = job.split("      - name: Run packed isolation consumer contracts\n")[1];
       assert.ok(delegation);
       const shell = delegation
         .replace(/^        run: \|\n/u, "")
@@ -190,8 +192,87 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       const syntax = spawnSync("bash", ["-n"], { input: shell, encoding: "utf8" });
       assert.equal(syntax.status, 0, syntax.stderr);
     }
+    if (name === "native-artifact-aggregate") {
+      assert.doesNotMatch(job, /pack:aggregate-candidate/u);
+    }
   }
   assert.ok(jobs.some(([, name]) => name === "rust-sanitizer"));
   assert.ok(jobs.some(([, name]) => name === "cross-language-conformance"));
   assert.ok(jobs.some(([, name]) => name === "cross-platform-runtime"));
+});
+
+void test("delegation drains PID races and restores in controller/process/mount order", () => {
+  const result = spawnSync("python3", [join(ROOT, "scripts/ci-cgroup-delegation.test.py")], {
+    encoding: "utf8",
+    env: { ...process.env, PYTHONDONTWRITEBYTECODE: "1" },
+  });
+  assert.equal(result.status, 0, result.stderr);
+  assert.match(result.stderr, /Ran 4 tests/u);
+});
+
+void test("Forgejo partitions every packed workspace without changing the local gate", () => {
+  const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+  const check = source.match(/^  check:\n([\s\S]*?)(?=^  docs:)/mu)?.[1];
+  assert.ok(check);
+  assert.match(check, /runs-on: homelab\n/u);
+  assert.match(check, /node scripts\/ci-check-unprivileged\.mjs/u);
+  const manifest = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8"));
+  assert.ok(manifest.scripts.check.endsWith(" && npm run pack"));
+  assert.equal(manifest.scripts.pack, "npm run pack:check --workspaces --if-present");
+
+  const fixture = mkdtempSync(join(tmpdir(), "sytui-ci-pack-"));
+  try {
+    const output = join(fixture, "arguments.json");
+    writeFileSync(
+      join(fixture, "npm"),
+      `#!${process.execPath}\nimport { appendFileSync } from "node:fs";\nconst args = process.argv.slice(2);\nappendFileSync(${JSON.stringify(output)}, JSON.stringify(args) + "\\n");\nif (args[1] === process.env.SYTUI_TEST_FAIL_COMMAND) process.exit(23);\n`,
+      { mode: 0o755 },
+    );
+    const run = (failCommand = "") => {
+      writeFileSync(output, "");
+      return spawnSync(process.execPath, [join(ROOT, "scripts/ci-check-unprivileged.mjs")], {
+        encoding: "utf8",
+        env: {
+          ...process.env,
+          PATH: `${fixture}:${process.env.PATH}`,
+          SYTUI_TEST_FAIL_COMMAND: failCommand,
+        },
+      });
+    };
+    const calls = () =>
+      readFileSync(output, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+    const result = run();
+    assert.equal(result.status, 0, result.stderr);
+    const commands = calls();
+    assert.deepEqual(
+      commands.slice(0, -1),
+      manifest.scripts.check
+        .split(" && ")
+        .slice(0, -1)
+        .map((command) => command.split(" ").slice(1)),
+    );
+    const args = commands.at(-1);
+    assert.deepEqual(args.slice(0, 3), ["run", "pack:check", "--if-present"]);
+    const selected = args.slice(3).map((arg) => arg.replace(/^--workspace=/u, ""));
+    const all = globSync(
+      manifest.workspaces.map((workspace) => `${workspace}/package.json`),
+      { cwd: ROOT },
+    ).map(dirname);
+    const delegated = ["packages/sytui", "packages/sytui-extension-host"];
+    assert.deepEqual(
+      selected.toSorted(),
+      all.filter((path) => !delegated.includes(path)).toSorted(),
+    );
+    assert.equal(new Set([...selected, ...delegated]).size, all.length);
+    const failedSource = run("build");
+    assert.equal(failedSource.status, 23, failedSource.stderr);
+    assert.deepEqual(calls().at(-1), ["run", "build"]);
+    const failedPack = run("pack:check");
+    assert.equal(failedPack.status, 23, failedPack.stderr);
+  } finally {
+    rmSync(fixture, { recursive: true, force: true });
+  }
 });

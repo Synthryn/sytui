@@ -25,6 +25,12 @@ routes rather than duplicating the manifest:
 
 - `npm run check` is the root build, type, lint, format, test, and package gate.
   It does not run `npm run check:rust` or `npm run docs:check`.
+- Forgejo's ordinary `check` job runs the canonical source gates and every
+  unprivileged workspace's packed contract through `ci-check-unprivileged.mjs`.
+  The `sytui` extension-admission and extension-host primordial-admission packed
+  contracts run only in the Node/Bun runtime matrix on `homelab-isolation`;
+  master uses the aggregate-candidate contract there instead of duplicating it
+  in the artifact producer. Local `npm run check` is unchanged.
 - Focused gates include `npm run typecheck`, `npm run lint`,
   `npm run format:check`, `npm run check:dependencies`,
   `npm run check:removal`, and `npm run check:retained-host-removal`.
@@ -209,14 +215,18 @@ cgroup namespace, or a writable host cgroup bind. Verify the applied job
 limits with a targeted container inspect, never a full inspect that prints
 environment secrets.
 
-For the final extension-host step, the workflow remounts only the container's
-cgroup v2 view writable. It moves existing job processes into a supervisor
-leaf before enabling `+memory` on the now-empty parent, as required by cgroup
-v2's no-internal-process rule. Component cgroups become siblings of that leaf
-and remain subject to the ancestor job memory/PID limits. An exit trap disables
-the controller, restores processes to Docker's leaf, and remounts read-only
-before post-job actions; cleanup failures fail the step. The runner kernel must
-permit user namespaces (`kernel.unprivileged_userns_clone=1` where present and
+For the final packed isolation-consumer step, the workflow creates a private
+mount namespace and remounts only that namespace's cgroup v2 view writable.
+It drains job processes into a supervisor leaf, re-reading `cgroup.procs` for
+concurrent forks and ignoring only ESRCH for exited PIDs, before enabling
+`+memory` on the empty parent. Component cgroups remain subject to ancestor job
+memory/PID limits. Cleanup disables the controller before moving processes back
+to Docker's leaf and removing the empty supervisor. Migration or controller
+cleanup failures fail the step. A busy read-only remount does not change the
+consumer result: the private mount view is discarded on exit and subsequent
+steps retain Docker's original read-only mount. No lazy/forced unmount is used.
+The runner kernel must permit user namespaces
+(`kernel.unprivileged_userns_clone=1` where present and
 `user.max_user_namespaces>0`) and expose cgroup v2 memory delegation with
 `nsdelegate`, protecting the job's ancestor resource limits.
 
