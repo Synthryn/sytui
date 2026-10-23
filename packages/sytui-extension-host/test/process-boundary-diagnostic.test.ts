@@ -56,6 +56,24 @@ describe("Linux admission diagnostics", () => {
   );
 
   it.each([
+    ...[
+      "mount --make-rprivate",
+      "mount tmpfs root",
+      "bind runtime file",
+      "remount runtime read-only",
+      "mount tmpfs dev",
+      "bind device",
+      "mount proc",
+      "pivot_root",
+      "umount old root",
+    ].map((step) => ({
+      stderr: `mount: /private/secret: target is busy\nsytui-mount-step:${step}\n`,
+      diagnostic: `${step} failed`,
+    })),
+    {
+      stderr: "sytui-mount-step:/private/secret\nsecret=credential",
+      diagnostic: "containment checks failed",
+    },
     {
       stderr: "mount: /private/secret/proc: permission denied\nsecret=credential",
       diagnostic: "fresh proc mount denied",

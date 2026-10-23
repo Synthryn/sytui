@@ -355,8 +355,8 @@ export function linuxMountIsolationCommand(
     .map((directory) => `/bin/mkdir -p "$root"${shellQuote(directory)}`);
   const fileCommands = paths.flatMap((path) => [
     `: > "$root"${shellQuote(path)}`,
-    `/usr/bin/mount --bind ${shellQuote(path)} "$root"${shellQuote(path)}`,
-    `/usr/bin/mount -o remount,bind,ro "$root"${shellQuote(path)}`,
+    `isolate 'bind runtime file' /usr/bin/mount --bind ${shellQuote(path)} "$root"${shellQuote(path)}`,
+    `isolate 'remount runtime read-only' /usr/bin/mount -o remount,bind,ro "$root"${shellQuote(path)}`,
   ]);
   const rootSetup =
     rootPath === undefined
@@ -372,27 +372,29 @@ export function linuxMountIsolationCommand(
     '  exit "$status"',
     "}",
     "trap cleanup 0",
-    "/usr/bin/mount --make-rprivate /",
-    '/usr/bin/mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m sytui-component-root "$root"',
+    "isolate() {",
+    '  step="$1"; shift',
+    '  "$@" || { status="$?"; printf \'sytui-mount-step:%s\\n\' "$step" >&2; exit "$status"; }',
+    "}",
+    "isolate 'mount --make-rprivate' /usr/bin/mount --make-rprivate /",
+    "isolate 'mount tmpfs root' /usr/bin/mount -t tmpfs -o mode=0755,nosuid,nodev,size=32m sytui-component-root \"$root\"",
     ...directoryCommands,
     ...fileCommands,
-    '/usr/bin/mount -t tmpfs -o mode=0555,nosuid,nodev,noexec,size=1m sytui-component-dev "$root/dev"',
+    "isolate 'mount tmpfs dev' /usr/bin/mount -t tmpfs -o mode=0555,nosuid,nodev,noexec,size=1m sytui-component-dev \"$root/dev\"",
     '/usr/bin/ln -s /proc/self/fd "$root/dev/fd"',
     ': > "$root/dev/null"',
-    '/usr/bin/mount --bind /dev/null "$root/dev/null"',
+    "isolate 'bind device' /usr/bin/mount --bind /dev/null \"$root/dev/null\"",
     ': > "$root/dev/urandom"',
-    '/usr/bin/mount --bind /dev/urandom "$root/dev/urandom"',
-    '/usr/bin/mount -t proc -o ro,nosuid,nodev,noexec,hidepid=2 proc "$root/proc"',
-    "(",
-    '  cd "$root"',
-    '  /usr/sbin/pivot_root "$root" "$root/.oldroot"',
-    "  cd /",
-    "  /usr/bin/umount /.oldroot",
-    "  /usr/bin/rmdir /.oldroot",
-    `  ${command}`,
-    ")",
-    'status="$?"',
-    'exit "$status"',
+    "isolate 'bind device' /usr/bin/mount --bind /dev/urandom \"$root/dev/urandom\"",
+    "isolate 'mount proc' /usr/bin/mount -t proc -o ro,nosuid,nodev,noexec,hidepid=2 proc \"$root/proc\"",
+    'cd "$root"',
+    'isolate pivot_root /usr/sbin/pivot_root "$root" "$root/.oldroot"',
+    "cd /",
+    // Detach the inherited mount tree, including container submounts.
+    "isolate 'umount old root' /usr/bin/umount --lazy /.oldroot",
+    "/usr/bin/rmdir /.oldroot",
+    // The caller execs in this shell so the runtime remains PID 1.
+    command,
   ].join("\n");
 }
 
@@ -610,19 +612,26 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): ProcessBound
 function linuxProbeFailure(stage: string, probe: SpawnSyncReturns<Buffer>): string {
   // Never expose subprocess stderr: it can contain host paths or other private data.
   const stderr = decodeProcessOutput(probe.stderr) ?? "";
-  const detail = /unshare:.*Operation not permitted/u.test(stderr)
-    ? "namespace creation denied"
-    : /mount:.*\/proc: permission denied/u.test(stderr)
-      ? "fresh proc mount denied"
-      : /pivot_root:.*Operation not permitted/u.test(stderr)
-        ? "pivot_root denied (check seccomp policy)"
-        : /mount:.*|pivot_root:/u.test(stderr)
-          ? "private root mount or pivot failed"
-          : /not found/u.test(stderr)
-            ? "required runtime binary or library unavailable"
-            : probe.error !== undefined
-              ? "probe spawn or deadline failed"
-              : "containment checks failed";
+  const step =
+    /^sytui-mount-step:(mount --make-rprivate|mount tmpfs root|bind runtime file|remount runtime read-only|mount tmpfs dev|bind device|mount proc|pivot_root|umount old root)$/mu.exec(
+      stderr,
+    )?.[1];
+  const detail =
+    step !== undefined
+      ? `${step} failed`
+      : /unshare:.*Operation not permitted/u.test(stderr)
+        ? "namespace creation denied"
+        : /mount:.*\/proc: permission denied/u.test(stderr)
+          ? "fresh proc mount denied"
+          : /pivot_root:.*Operation not permitted/u.test(stderr)
+            ? "pivot_root denied (check seccomp policy)"
+            : /mount:.*|pivot_root:/u.test(stderr)
+              ? "private root mount or pivot failed"
+              : /not found/u.test(stderr)
+                ? "required runtime binary or library unavailable"
+                : probe.error !== undefined
+                  ? "probe spawn or deadline failed"
+                  : "containment checks failed";
   return `Linux ${stage} probe: ${detail} (exit ${String(probe.status)})`;
 }
 

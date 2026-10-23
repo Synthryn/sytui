@@ -1967,10 +1967,27 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
     expect(command).toContain("mount -t proc");
     expect(command).toContain("/dev/fd");
     expect(command).toContain("pivot_root");
-    expect(command).toContain("umount /.oldroot");
+    expect(command).toContain("umount --lazy /.oldroot");
     expect(command).toContain("trap cleanup 0");
     expect(command).toContain('/usr/bin/umount -R "$root"');
     expect(command).not.toContain("/etc /home /root /run /tmp /var /mnt /media /srv");
+  });
+
+  it("fails closed with a specific mount step and preserves its exit status", () => {
+    const root = mkdtempSync(`${tmpdir()}/sytui-mount-step-`);
+    try {
+      const command = linuxMountIsolationCommand("printf uncontained", [], root).replace(
+        "/usr/bin/mount --make-rprivate /",
+        "/bin/sh -c 'exit 32'",
+      );
+      const result = spawnSync("/bin/sh", ["-c", command], { encoding: "utf8" });
+      expect(result.error).toBeUndefined();
+      expect(result.status).toBe(32);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toBe("sytui-mount-step:mount --make-rprivate\n");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
   });
 
   it("never advertises broad Darwin sandbox grants", () => {
@@ -2251,7 +2268,8 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
           "/bin/sh",
           "-c",
           linuxMountIsolationCommand(
-            "test ! -e /etc/hosts && test ! -e /sys/fs/cgroup && printf contained",
+            `exec /bin/sh -c 'test "$$" -eq 1 && test ! -e /etc/hosts && test ! -e /sys/fs/cgroup && test ! -e /.oldroot || exit 71; ` +
+              `while IFS= read -r mount; do case "$mount" in *" /.oldroot"*) exit 72;; esac; done < /proc/self/mountinfo; printf contained'`,
             linuxRuntimePaths(boundary.nodeExecutable),
           ),
         ],

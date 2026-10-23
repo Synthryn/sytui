@@ -28,7 +28,11 @@ explicit exact-file runtime/library allowlist, a fixed `OPENSSL_CONF=/dev/null`
 environment, and descendant process creation denied. Linux uses `unshare` user,
 private mount, PID, network, IPC, and cgroup
 namespaces, pivots into a fresh tmpfs root with only the runtime files mounted,
-and requires a writable cgroup v2 memory controller; a pre-admission pipe moves
+then lazily detaches the entire old root tree (including inherited container
+submounts) before replacing the namespace-init shell with the runtime as PID 1.
+Mount-setup admission failures identify
+the failing step without exposing subprocess paths or stderr. Linux also
+requires a writable cgroup v2 memory controller; a pre-admission pipe moves
 the launcher into the cgroup before `unshare` can fork, and the cgroup accounts
 and kills the artifact process and every descendant. The launcher probes
 filesystem, Unix-socket, network, process, namespace, cgroup, and stack-limit
