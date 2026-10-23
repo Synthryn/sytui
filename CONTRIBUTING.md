@@ -115,6 +115,20 @@ the development profile. The nightly-only flags stay in the sanitizer job;
 stable development and authenticated release builds do not use them.
 Doctests receive the sanitizer flags through `RUSTDOCFLAGS` so they link the
 sanitizer runtime when using the instrumented standard library.
+The sanitizer step alone sets `LSAN_OPTIONS` to `.forgejo/lsan.supp`, suppressing
+leak stacks through `libpython3.12.so` while keeping leak detection enabled.
+The embedded PyO3 tests initialize one process-wide interpreter without finalizing
+it. PyO3's `Python::initialize()` does not arrange finalization; its unsafe
+`with_embedded_python_interpreter` alternative permits only one invocation per
+process, forbids later Python calls, and is not thread-safe, so it cannot wrap
+individual tests in the shared parallel Rust harness.
+The Linux report contained 561 allocation stacks (2,571,913 bytes in 2,357
+allocations), all with their first caller after the allocator inside CPython.
+Some stacks also contain Python standard-library extensions and unsymbolized
+executable caller frames; none starts in a SyTUI allocator path.
+This suppression does not disable ASan errors or leaks on Rust-only stacks, but
+can hide leaked Python objects, including references retained by bindings.
+Revisit it when changing the embedded interpreter lifecycle or CI Python version.
 Four codegen units had the lowest peak RSS in a local Darwin ARM64 comparison
 of 4/8/16/32 units when building the all-feature engine library and instrumented
 standard library with the pinned nightly. Linux still needs staging qualification
