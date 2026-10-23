@@ -519,6 +519,7 @@ function runProbe(
           },
           "failure-" + probeKind + "-" + (noColor ? "NO_COLOR" : "truecolor"),
         );
+        process.stderr.write(`AppShell PTY child diagnostics: ${JSON.stringify(failureReceipt)}\n`);
         rejectOnce(
           new Error(`AppShell PTY exited with code ${String(exitCode)} signal ${String(signal)}`),
         );

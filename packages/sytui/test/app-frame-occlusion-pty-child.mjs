@@ -19,6 +19,8 @@ const OSC_SUFFIX = "\u0007";
 const MAX_FAILURE_SUMMARY_DEPTH = 8;
 const MAX_FAILURE_SUMMARY_MEMBERS = 16;
 const MAX_FAILURE_SUMMARY_NODES = 128;
+// Only fixture-owned messages are safe to include in the parent's failure output.
+class ProbeError extends Error {}
 const probeKind = process.env.SYTUI_TEST_PROBE_KIND ?? "overlay";
 const conditionalProbe = probeKind === "conditional-background";
 const conditionalUtility = process.env.SYTUI_TEST_CONDITIONAL_UTILITY ?? "bg-default";
@@ -55,6 +57,7 @@ let component;
 let rejectedReceipt = null;
 let beforeUpdateAppliedCommit = null;
 let finalCloseEvidence = null;
+let probeOperation = "app.start";
 const environment = {
   dimensions: initialViewport,
   inputIsTTY: true,
@@ -155,10 +158,10 @@ try {
             },
           };
       if (noColor && !conditionalPreflight.ok) {
-        throw new Error("monochrome semantic preflight rejected the conditional background");
+        throw new ProbeError("monochrome semantic preflight rejected the conditional background");
       }
       if (!noColor && conditionalPreflight.ok) {
-        throw new Error("public semantic preflight disagrees with the conditional profile");
+        throw new ProbeError("public semantic preflight disagrees with the conditional profile");
       }
       source.updateState((state) => ({ ...state, open: true }));
       try {
@@ -222,6 +225,7 @@ try {
       }
     } else {
       let appResized = appInitial;
+      probeOperation = "resize";
       if (startWide) {
         process.stdout.write(
           `${OSC_PREFIX}${JSON.stringify({
@@ -239,14 +243,14 @@ try {
           columns: APP_FRAME_OCCLUSION_VIEWPORT.columns,
           rows: APP_FRAME_OCCLUSION_VIEWPORT.rows,
         });
-        if (!resize.ok) throw new Error("public AppShell resize interaction failed");
+        if (!resize.ok) throw new ProbeError("public AppShell resize interaction failed");
         await app.whenIdle();
         const resizedViewport = app.interaction.snapshot.viewport;
         if (
           resizedViewport?.columns !== APP_FRAME_OCCLUSION_VIEWPORT.columns ||
           resizedViewport.rows !== APP_FRAME_OCCLUSION_VIEWPORT.rows
         ) {
-          throw new Error("public AppShell resize did not commit the narrow viewport");
+          throw new ProbeError("public AppShell resize did not commit the narrow viewport");
         }
         await app.invalidate();
         await app.whenIdle();
@@ -255,7 +259,7 @@ try {
           appResized.columns !== APP_FRAME_OCCLUSION_VIEWPORT.columns ||
           appResized.rows !== APP_FRAME_OCCLUSION_VIEWPORT.rows
         ) {
-          throw new Error("public AppShell resize did not publish a narrow native commit");
+          throw new ProbeError("public AppShell resize did not publish a narrow native commit");
         }
       }
       component = testRender(source, {
@@ -265,12 +269,13 @@ try {
       });
       const componentInitial = component.output.frame;
       const componentAppliedInitial = component.output.native.applied;
-      if (!startWide) throw new Error("AppShell PTY probe did not start at 80x24");
+      if (!startWide) throw new ProbeError("AppShell PTY probe did not start at 80x24");
+      probeOperation = "keyboard drawer";
       const openSections = await focusAccessibilityTarget("button", "open sections");
       const openSectionsId = BigInt(openSections.id);
       await dispatchAppKey("Enter");
       if (!source.getSnapshot().drawerOpen) {
-        throw new Error("keyboard activation did not open the AppShell drawer");
+        throw new ProbeError("keyboard activation did not open the AppShell drawer");
       }
       const keyboardFocusTargets = [];
       const keyboardOverview = await focusAccessibilityTarget("button", "overview");
@@ -299,14 +304,15 @@ try {
               (node) => BigInt(node.id) === keyboardFocusedNodeId,
             );
       if (keyboardDrawerStillOpen || !keyboardFocusRestored) {
-        throw new Error(
+        throw new ProbeError(
           `keyboard drawer dismissal failed (open=${String(keyboardDrawerStillOpen)}, focused=${keyboardFocusedNode?.role ?? "unknown"}:${keyboardFocusedNode?.name ?? "unknown"}#${keyboardFocusedNodeId?.toString() ?? "null"}, trigger=${openSectionsId.toString()})`,
         );
       }
 
+      probeOperation = "pointer drawer";
       await clickAccessibilityTarget("button", "open sections");
       if (!source.getSnapshot().drawerOpen) {
-        throw new Error("pointer activation did not open the AppShell drawer");
+        throw new ProbeError("pointer activation did not open the AppShell drawer");
       }
       const pointerFocusTargets = [];
       const pointerOverview = await clickAccessibilityTarget("button", "overview");
@@ -374,10 +380,11 @@ try {
 
       process.stdout.write(`${OSC_PREFIX}${JSON.stringify(receipt)}${OSC_SUFFIX}`);
       await waitForContinue();
+      probeOperation = "pointer dismissal";
       await clickAccessibilityTarget("region", "close sections");
       const finalFocusRestored = app.interaction.snapshot.focusedNodeId === openSectionsId;
       if (source.getSnapshot().drawerOpen || !finalFocusRestored) {
-        throw new Error("pointer backdrop dismissal did not restore the open-sections focus");
+        throw new ProbeError("pointer backdrop dismissal did not restore the open-sections focus");
       }
       finalCloseEvidence = {
         app: compactAppliedCommit(appliedCommit(session)),
@@ -388,6 +395,9 @@ try {
       };
     }
   }
+} catch (cause) {
+  writeFailureReceipt(probeOperation, cause);
+  throw cause;
 } finally {
   try {
     await app.close();
@@ -425,7 +435,7 @@ function accessibilityNode(role, name) {
   const node = app.interaction.artifacts?.accessibility.nodes.find(
     (candidate) => candidate.role === role && candidate.name === name,
   );
-  if (node === undefined) throw new Error(`missing public ${role} target: ${name}`);
+  if (node === undefined) throw new ProbeError(`missing public ${role} target: ${name}`);
   return node;
 }
 
@@ -436,11 +446,11 @@ async function dispatchAppKey(key) {
     routeGeneration: app.capabilities.snapshot.routeGeneration,
     type: "key",
   });
-  if (!result.ok) throw new Error(`public ${key} interaction failed`);
+  if (!result.ok) throw new ProbeError(`public ${key} interaction failed`);
   await app.whenIdle();
   if (component !== undefined) {
     const idle = await component.idle();
-    if (!idle.ok) throw new Error(`component renderer did not settle: ${idle.error.code}`);
+    if (!idle.ok) throw new ProbeError(`component renderer did not settle: ${idle.error.code}`);
   }
   return result.value;
 }
@@ -457,7 +467,7 @@ async function focusAccessibilityTarget(role, name) {
     await dispatchAppKey("Tab");
   }
   if (app.interaction.snapshot.focusedNodeId !== targetId) {
-    throw new Error(`public keyboard focus did not reach ${name}`);
+    throw new ProbeError(`public keyboard focus did not reach ${name}`);
   }
   return node;
 }
@@ -466,7 +476,8 @@ async function clickAccessibilityTarget(role, name) {
   const node = accessibilityNode(role, name);
   const targetId = BigInt(node.id);
   const regions = app.interaction.artifacts?.hitRegions;
-  if (regions === undefined) throw new Error(`public pointer geometry is unavailable: ${name}`);
+  if (regions === undefined)
+    throw new ProbeError(`public pointer geometry is unavailable: ${name}`);
   if (
     !regions.some(
       (region) =>
@@ -476,27 +487,28 @@ async function clickAccessibilityTarget(role, name) {
         region.disabled !== true,
     )
   ) {
-    throw new Error(`public pointer target has no visible enabled hit region: ${name}`);
+    throw new ProbeError(`public pointer target has no visible enabled hit region: ${name}`);
   }
   const hitTester = new HitTester();
   const replaced = hitTester.replace(regions);
-  if (!replaced.ok) throw new Error(`public pointer hit map is invalid: ${name}`);
+  if (!replaced.ok) throw new ProbeError(`public pointer hit map is invalid: ${name}`);
   const viewport = app.interaction.snapshot.viewport;
   if (viewport === null || viewport === undefined) {
-    throw new Error(`public pointer viewport is unavailable: ${name}`);
+    throw new ProbeError(`public pointer viewport is unavailable: ${name}`);
   }
   let point;
   for (let row = 0; row < viewport.rows && point === undefined; row += 1) {
     for (let column = 0; column < viewport.columns; column += 1) {
       const hit = hitTester.hitTest(column, row);
-      if (!hit.ok) throw new Error(`public pointer hit test failed: ${name}`);
+      if (!hit.ok) throw new ProbeError(`public pointer hit test failed: ${name}`);
       if (hit.value?.targetId === targetId) {
         point = { column, row };
         break;
       }
     }
   }
-  if (point === undefined) throw new Error(`public pointer target has no valid point: ${name}`);
+  if (point === undefined)
+    throw new ProbeError(`public pointer target has no valid point: ${name}`);
   for (const action of ["press", "release"]) {
     const result = await app.interaction.dispatchAsync({
       action,
@@ -508,12 +520,12 @@ async function clickAccessibilityTarget(role, name) {
       row: point.row,
       type: "mouse",
     });
-    if (!result.ok) throw new Error(`public pointer activation failed: ${name}`);
+    if (!result.ok) throw new ProbeError(`public pointer activation failed: ${name}`);
   }
   await app.whenIdle();
   if (component !== undefined) {
     const idle = await component.idle();
-    if (!idle.ok) throw new Error(`component renderer did not settle: ${idle.error.code}`);
+    if (!idle.ok) throw new ProbeError(`component renderer did not settle: ${idle.error.code}`);
   }
   return node;
 }
@@ -521,7 +533,7 @@ async function clickAccessibilityTarget(role, name) {
 function appliedCommit(nativeSession) {
   const applied = nativeSession.lastAppliedCommit?.();
   if (applied === undefined || applied === null) {
-    throw new Error("native app render did not publish an applied commit witness");
+    throw new ProbeError("native app render did not publish an applied commit witness");
   }
   return applied;
 }
@@ -617,6 +629,7 @@ function failureSummary(value) {
 
 function summarizeFailure(value, depth, budget, seen) {
   if (value === null || value === undefined) return null;
+  if (value instanceof ProbeError) return { name: "ProbeError", message: value.message };
   if (budget.remaining <= 0 || depth >= MAX_FAILURE_SUMMARY_DEPTH) {
     return { truncated: true };
   }
@@ -716,6 +729,10 @@ function writeFailureReceipt(operation, cause) {
         colorTerm: process.env.COLORTERM ?? null,
       },
       error: failureSummary(cause),
+      interaction: {
+        focusedNodeId: app.interaction.snapshot.focusedNodeId?.toString() ?? null,
+        viewport: app.interaction.snapshot.viewport,
+      },
       appSnapshot: app.snapshot,
       appLastError: failureSummary(app.lastError),
       routeContext: {

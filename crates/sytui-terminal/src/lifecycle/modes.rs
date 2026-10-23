@@ -1,6 +1,6 @@
 use super::model::{
     LifecycleState, Operation, RestoreIntent, SessionError, TerminalSession, WritePolicy,
-    WriteReceipt, restore_error_to_session_error, retry_deadline, retry_window_open,
+    WriteReceipt, restore_error_to_session_error, retry_deadline, wait_for_write_retry,
 };
 use crate::output::OutputState;
 use crate::{
@@ -499,7 +499,7 @@ where
                         self.abort_interrupted_output(offset > 0);
                         return Err(SessionError::WriteCancelled);
                     }
-                    if writes < policy.maximum_writes && retry_window_open(retry_deadline) {
+                    if writes < policy.maximum_writes && wait_for_write_retry(retry_deadline) {
                         continue;
                     }
                     self.abort_interrupted_output(offset > 0);
@@ -515,7 +515,7 @@ where
                     self.abort_interrupted_output(offset > 0);
                     return Err(SessionError::WriteCancelled);
                 }
-                if writes < policy.maximum_writes && retry_window_open(retry_deadline) {
+                if writes < policy.maximum_writes && wait_for_write_retry(retry_deadline) {
                     continue;
                 }
                 self.abort_interrupted_output(offset > 0);

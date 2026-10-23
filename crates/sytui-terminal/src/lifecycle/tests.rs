@@ -463,6 +463,10 @@ fn bounded_writer_handles_short_writes_and_reports_budget_exhaustion() {
 }
 
 #[test]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "The physical-output retry contract must yield real execution time to its external reader."
+)]
 fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
     let mut io = FakeTerminalIo::default();
     io.queue_write_result(Ok(0));
@@ -483,10 +487,15 @@ fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
     let policy = WritePolicy::new(6, 4).with_retry_deadline_ms(50);
+    let retry_started = std::time::Instant::now();
     let receipt = session
         .write_frame_with_policy(b"abcdef", policy)
         .expect("deadline policy retries the transient WouldBlock");
     assert_eq!(receipt, WriteReceipt { bytes: 6, writes: 2 });
+    assert!(
+        retry_started.elapsed() >= std::time::Duration::from_millis(1),
+        "a transient full output queue must yield before consuming another write attempt"
+    );
     assert_eq!(session.io().write_calls(), 2);
     session.close().expect("close after retry");
 

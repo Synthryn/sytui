@@ -58,6 +58,14 @@ routes rather than duplicating the manifest:
   `npm run publish:dry-run`, and `npm run ci:local`. Check the root manifest
   for the exact inputs and effects before using one.
 
+The AppShell PTY probe prints its bounded child failure receipt when the child
+exits unsuccessfully, including the operation, public error summary, interaction
+state, and native diagnostics. It never prints arbitrary child exception text.
+Set `SYTUI_TEST_EVIDENCE_DIR` to an existing private directory to retain the
+transcript and receipt; `SYTUI_TEST_PTY_FILTER=app-truecolor` selects the truecolor
+case for repetition. Physical output retries yield between full-queue attempts
+within the existing deadline and write-call budget so the PTY reader can drain.
+
 ## Run the Linux CI check locally
 
 With Docker and [act](https://nektosact.com) installed, run the workflow's

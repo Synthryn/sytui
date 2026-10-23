@@ -103,9 +103,16 @@ pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
 
 #[expect(
     clippy::disallowed_methods,
-    reason = "A bounded physical-write retry compares its deadline outside the IO adapter lock."
+    reason = "A bounded physical-write retry waits on a monotonic deadline outside the IO adapter lock."
 )]
-pub(super) fn retry_window_open(deadline: Option<Instant>) -> bool {
+pub(super) fn wait_for_write_retry(deadline: Option<Instant>) -> bool {
+    let Some(remaining) =
+        deadline.and_then(|deadline| deadline.checked_duration_since(Instant::now()))
+    else {
+        return false;
+    };
+    // Let the terminal reader drain before spending another bounded write attempt.
+    std::thread::sleep(remaining.min(Duration::from_millis(1)));
     deadline.is_some_and(|deadline| Instant::now() < deadline)
 }
 
