@@ -315,22 +315,21 @@ try {
   const darwinBoundaryModule = await import(
     new URL("./darwin-process-boundary.js", extensionHostModuleUrl),
   );
-  const platformDescriptor = Object.getOwnPropertyDescriptor(process, "platform");
-  if (platformDescriptor === undefined) throw new Error("process platform descriptor is unavailable");
   // Bun's child-process implementation uses Buffer methods while reaping a child.
-  // Restore those host-owned methods before the Darwin process probe, but keep the
-  // hash methods poisoned so the private runtime must use its captured methods.
+  // Restore those host-owned methods before the process probe, but keep the
+  // hash methods poisoned so macOS must use its captured methods.
   restoreBufferIntrinsics();
   privateRuntimeModule.initializePrivateRuntime();
   const hostileLease = privateRuntimeModule.createPrivateRuntimeLease();
   if (hostileLease === null) throw new Error("packed private runtime initialization failed");
   privateRuntimeModule.releasePrivateRuntimeLease(hostileLease);
-  Object.defineProperty(process, "platform", { ...platformDescriptor, value: "darwin" });
   const privateRuntimeProcessModule = await import(
     new URL("./private-runtime-process.js", extensionHostModuleUrl),
   );
-  assert.match(privateRuntimeProcessModule.privateRuntimeProcessStartToken(process.pid), /^[a-f0-9]{64}$/u);
-  Object.defineProperty(process, "platform", platformDescriptor);
+  assert.match(
+    privateRuntimeProcessModule.privateRuntimeProcessStartToken(process.pid),
+    process.platform === "darwin" ? /^[a-f0-9]{64}$/u : /^[0-9]+$/u,
+  );
   const ComponentRunnerHandle = extensionHost.ComponentRunnerHandle;
   const freezeCandidatesAfterImport = new Set(capturedFreezeCandidates);
   const capturedRunnerRecords = [...freezeCandidatesBeforeImport, ...freezeCandidatesAfterImport].filter(

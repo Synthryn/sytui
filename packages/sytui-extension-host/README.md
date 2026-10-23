@@ -300,3 +300,10 @@ worker budget (two hosts in CI, up to four locally).
 Cleanup-boundary probes use the same bounded child-process runner and cold-start
 test deadline rather than the shorter in-process test deadline. Probe timeouts
 include bounded process reaping.
+
+Cleanup progress fixtures freeze the monotonic cleanup clock when asserting
+work-budget continuation or completion in one startup. This keeps filesystem
+throughput out of those assertions while retaining work limits and explicit
+fault injection. Portable descriptor seams reimport startup under Linux's
+deadline policy; packed process-identity checks use the real platform's token
+format (decimal Linux start ticks or a macOS SHA-256 digest).

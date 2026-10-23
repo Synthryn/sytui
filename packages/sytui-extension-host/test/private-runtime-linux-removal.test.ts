@@ -15,7 +15,7 @@ import {
 import {
   removePrivateRuntimeDirectory,
   closePrivateRuntimeQuarantine,
-  reclaimPrivateRuntimeQuarantine,
+  reclaimPrivateRuntimeRemovalStage,
 } from "../src/private-runtime-cleanup.ts";
 import { reconcilePrivateRuntimeCleanupJournal } from "../src/private-runtime-cleanup-journal.ts";
 
@@ -24,6 +24,7 @@ const harness = vi.hoisted(() => {
   return {
     paths: new Map<number, string>(),
     failFinalization: false,
+    failSync: false,
     injected: false,
     openJournal: (): NativeCleanupJournalHandle => {
       throw new Error("journal factory missing");
@@ -42,6 +43,13 @@ vi.mock("node:fs", async (original) => {
   };
   return {
     ...actual,
+    fsyncSync: (descriptor: number) => {
+      if (harness.failSync) {
+        harness.failSync = false;
+        throw Object.assign(new Error("injected resumed cleanup failure"), { code: "EIO" });
+      }
+      actual.fsyncSync(descriptor);
+    },
     fstatSync: (descriptor: number) => {
       const stats = actual.fstatSync(descriptor);
       const retained = harness.paths.get(descriptor);
@@ -159,20 +167,23 @@ describe("Linux removal descriptor lifecycle", () => {
   const platform = Object.getOwnPropertyDescriptor(process, "platform");
   afterEach(() => {
     if (platform !== undefined) Object.defineProperty(process, "platform", platform);
+    vi.restoreAllMocks();
     harness.failFinalization = false;
+    harness.failSync = false;
   });
 
   it.each([
-    { failFinalization: false, stageCount: 0, records: [], states: [] },
+    { failFinalization: false, stageCount: 0, records: [], states: [], journalOutcome: "disposed" },
     {
       failFinalization: true,
       stageCount: 1,
       records: [".sytui-remove-record"],
       states: ["state=moved"],
+      journalOutcome: "retained",
     },
   ])(
     "removes an empty directory with durable recovery: $failFinalization",
-    ({ failFinalization, stageCount, records, states }) => {
+    ({ failFinalization, stageCount, records, states, journalOutcome }) => {
       selectNativeJournal();
       const root = fs.mkdtempSync(join(PRIVATE_RUNTIME_ROOT, "sytui-node-worker-2000000000-"));
       const source = join(root, "source");
@@ -207,6 +218,15 @@ describe("Linux removal descriptor lifecycle", () => {
           ),
         ).toEqual(states);
         expect(fs.fstatSync(descriptor).isDirectory()).toBe(true);
+        expect(reconcilePrivateRuntimeCleanupJournal()).toBe(journalOutcome);
+        for (const stage of stages)
+          reclaimPrivateRuntimeRemovalStage(
+            descriptor,
+            join(root, stage),
+            createCleanupBudget(4096, 60_000),
+          );
+        expect(fs.readdirSync(root)).toEqual([]);
+        expect(reconcilePrivateRuntimeCleanupJournal()).toBe("disposed");
       } finally {
         fs.closeSync(descriptor);
         fs.rmSync(root, { recursive: true, force: true });
@@ -243,7 +263,120 @@ describe("Linux removal descriptor lifecycle", () => {
     }
   });
 
-  it("recovers a quarantined symlink without following its target", () => {
+  it("leaves a Linux payload untouched when its cleanup deadline has expired", () => {
+    selectNativeJournal();
+    Object.defineProperty(process, "platform", { value: "linux" });
+    vi.spyOn(process.hrtime, "bigint").mockReturnValue(process.hrtime.bigint());
+    initializePrivateRuntime(() => {});
+    const lease = required(createPrivateRuntimeLease());
+    const owner = fs.readFileSync(join(lease.directory, ".sytui-owner"));
+    const budget = createCleanupBudget(4096, 0);
+    try {
+      const result = removePrivateRuntimeDirectory(
+        lease.directory,
+        lease,
+        lease.lockDescriptor,
+        budget,
+        null,
+        owner,
+      );
+      expect(result).toEqual({ removed: false, quarantine: null });
+      expect(budget.work).toBe(0);
+      expect(fs.readFileSync(join(lease.directory, ".sytui-owner"))).toEqual(owner);
+    } finally {
+      releasePrivateRuntimeLease(lease);
+    }
+  });
+
+  it.each([
+    { cutoff: 11, entries: 0, moved: false },
+    { cutoff: 20, entries: 1, moved: true },
+    { cutoff: 64, entries: 32, moved: true },
+  ])(
+    "resumes Linux cleanup after $cutoff work units and manual backup recovery",
+    ({ cutoff, entries, moved }) => {
+      selectNativeJournal();
+      Object.defineProperty(process, "platform", { value: "linux" });
+      vi.spyOn(process.hrtime, "bigint").mockReturnValue(process.hrtime.bigint());
+      initializePrivateRuntime(() => {});
+      const lease = required(createPrivateRuntimeLease());
+      for (let index = 0; index < entries; index += 1)
+        fs.writeFileSync(join(lease.directory, `entry-${String(index)}`), "payload");
+      const owner = fs.readFileSync(join(lease.directory, ".sytui-owner"));
+      let result = removePrivateRuntimeDirectory(
+        lease.directory,
+        lease,
+        lease.lockDescriptor,
+        createCleanupBudget(cutoff, 250),
+        null,
+        owner,
+      );
+      let quarantine = required(result.quarantine);
+      const quarantines = new Set([quarantine]);
+      try {
+        expect(result.removed).toBe(false);
+        expect(quarantine.payloadMoved).toBe(moved);
+        expect(fs.existsSync(lease.directory)).toBe(!moved);
+        harness.failSync = true;
+        result = removePrivateRuntimeDirectory(
+          lease.directory,
+          lease,
+          lease.lockDescriptor,
+          createCleanupBudget(4096, 250),
+          quarantine,
+          owner,
+        );
+        expect(harness.failSync).toBe(false);
+        expect(result.removed).toBe(false);
+        expect(result.quarantine).toBe(quarantine);
+        result = removePrivateRuntimeDirectory(
+          lease.directory,
+          lease,
+          lease.lockDescriptor,
+          createCleanupBudget(4096, 250),
+          quarantine,
+          owner,
+        );
+        quarantine = required(result.quarantine);
+        quarantines.add(quarantine);
+        expect(quarantine.payloadRemoved).toBe(true);
+        expect(reconcilePrivateRuntimeCleanupJournal()).toBe("preserved");
+        const stages = fs
+          .readdirSync(quarantine.parent)
+          .filter((name) => name.startsWith(".sytui-owner-backup-remove-"));
+        expect(stages).toHaveLength(1);
+        const journal = harness.openJournal();
+        try {
+          for (const name of stages) {
+            const path = join(quarantine.parent, name);
+            const stats = fs.lstatSync(path);
+            expect(journal.attestPreserved(BigInt(stats.dev), BigInt(stats.ino)).outcome).toBe(
+              "preserved",
+            );
+            fs.rmSync(path, { recursive: true });
+            expect(journal.finalize(BigInt(stats.dev), BigInt(stats.ino)).outcome).toBe("disposed");
+          }
+        } finally {
+          journal.close();
+        }
+        result = removePrivateRuntimeDirectory(
+          lease.directory,
+          lease,
+          lease.lockDescriptor,
+          createCleanupBudget(4096, 250),
+          quarantine,
+          owner,
+        );
+        expect(result.removed).toBe(true);
+        expect(fs.existsSync(quarantine.parent)).toBe(false);
+      } finally {
+        for (const retained of quarantines) closeQuarantine({ quarantine: retained });
+        releasePrivateRuntimeLease(lease);
+      }
+    },
+  );
+
+  it("recovers an interrupted symlink beyond 5,000 root entries through Linux startup", async () => {
     selectNativeJournal();
     const quarantine = fs.mkdtempSync(
       join(PRIVATE_RUNTIME_ROOT, "sytui-node-worker-quarantine-2000000000-"),
@@ -251,8 +384,6 @@ describe("Linux removal descriptor lifecycle", () => {
     const target = fs.mkdtempSync(join(PRIVATE_RUNTIME_ROOT, "target-"));
     const ownerBytes = Buffer.from("sytui-node-worker-owner-v1\npid=2000000000\nstart=dead\n");
     fs.writeFileSync(join(quarantine, ".sytui-owner"), ownerBytes, { mode: 0o600 });
-    const parent = fs.lstatSync(quarantine);
-    const owner = fs.lstatSync(join(quarantine, ".sytui-owner"));
     const trash = join(quarantine, ".sytui-trash");
     fs.mkdirSync(trash, { mode: 0o700 });
     const trashStats = fs.lstatSync(trash);
@@ -264,23 +395,19 @@ describe("Linux removal descriptor lifecycle", () => {
     fs.writeFileSync(join(target, "marker"), "preserved");
     fs.symlinkSync(target, join(trash, "entry-0"));
     Object.defineProperty(process, "platform", { value: "linux" });
-    const result = reclaimPrivateRuntimeQuarantine(
-      quarantine,
-      {
-        directoryDevice: parent.dev,
-        directoryInode: parent.ino,
-        lockDevice: owner.dev,
-        lockInode: owner.ino,
-      },
-      ownerBytes,
-      createCleanupBudget(4096, 60_000),
-    );
+    vi.spyOn(process.hrtime, "bigint").mockReturnValue(process.hrtime.bigint());
+    const noise = Array.from({ length: 5_000 }, (_, index) => `${target}-noise-${String(index)}`);
+    for (const path of noise) fs.writeFileSync(path, "x");
     try {
-      expect(result.removed).toBe(true);
+      vi.resetModules();
+      // Reimport so startup uses the Linux deadline, not the host platform's constants.
+      const runtime = await import("../src/private-runtime.ts");
+      runtime.initializePrivateRuntime();
       expect(fs.existsSync(quarantine)).toBe(false);
       expect(fs.readFileSync(join(target, "marker"), "utf8")).toBe("preserved");
     } finally {
-      closeQuarantine(result);
+      for (const path of noise) fs.unlinkSync(path);
+      fs.rmSync(quarantine, { recursive: true, force: true });
       fs.rmSync(target, { recursive: true, force: true });
     }
   });

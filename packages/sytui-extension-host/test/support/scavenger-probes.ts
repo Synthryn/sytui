@@ -3,7 +3,10 @@ import { join } from "node:path";
 
 import { partitionForName } from "../../src/private-runtime-scavenge-cursor.ts";
 import { describeChildResult, runConcurrentWorkerProbe } from "./process-probe.ts";
-import { writeScavengerCursorAtPartition } from "./private-runtime-scavenge.ts";
+import {
+  FREEZE_CLEANUP_CLOCK_SOURCE,
+  writeScavengerCursorAtPartition,
+} from "./private-runtime-scavenge.ts";
 
 export interface OversizedScavengingSnapshot {
   readonly source: boolean;
@@ -167,6 +170,7 @@ export async function resolvePreservedOwnerBackupStages(
     'import { lstatSync, readdirSync, rmSync } from "node:fs";',
     'import { join } from "node:path";',
     `const root = ${JSON.stringify(runtimeRoot)};`,
+    FREEZE_CLEANUP_CLOCK_SOURCE,
     `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
     `const { openNativeCleanupJournal } = await import(${JSON.stringify(cleanupJournalUrl)});`,
     "const journal = openNativeCleanupJournal();",

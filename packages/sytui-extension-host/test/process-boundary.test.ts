@@ -1177,6 +1177,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "writeFileSync(join(orphan, '.sytui-owner'), 'sytui-node-worker-owner-v1\\npid=2000000000\\nstart=dead\\n');",
         "chmodSync(join(orphan, '.sytui-owner'), 0o600);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         "initializePrivateRuntime();",
         "process.stdout.write(JSON.stringify({ orphan: existsSync(orphan), live: true, foreign: true }));",
       ].join("\n");
@@ -1935,6 +1936,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
         "chmodSync(`${quarantine}/.sytui-trash-receipt`, 0o600);",
         "symlinkSync(target, `${quarantine}/.sytui-trash/entry-0`);",
         `const { initializePrivateRuntime } = await import(${JSON.stringify(privateRuntimeUrl)});`,
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         "initializePrivateRuntime();",
         "const recovered = !existsSync(quarantine);",
         "const targetPreserved = existsSync(`${target}/marker`);",
