@@ -152,11 +152,17 @@ a Python session stub cannot substitute for those observations.
 The Linux conformance runner requires an enforced network sandbox. It probes
 `bwrap --unshare-net` first, then `unshare --net`; macOS uses `sandbox-exec`.
 There is no unsandboxed CI fallback. The `unshare --net` route requires
-`CAP_SYS_ADMIN` in the current user namespace. Forgejo conformance uses
-`--user=0 --cap-add=SYS_ADMIN`: adding a capability to a non-root image user
-alone does not give its executed processes an effective capability. Bubblewrap
-also needs mount operations; conformance can use the simpler `unshare` fallback
-without lifting Docker's AppArmor mount restrictions.
+`CAP_SYS_ADMIN` in the current user namespace. Forgejo conformance requests
+container root; the isolation runner must supply the capability. Adding a
+capability to a non-root image user alone does not give its executed processes
+an effective capability.
+
+Conformance builds run through `setpriv` as the image's `sytui` account, with
+privilege escalation disabled. Toolchain provenance resolves the account's
+home from the user database, not `HOME` or `RUSTUP_HOME`; setting those variables
+alone does not let container root use the preinstalled toolchain. The build
+step transfers workspace and Cargo cache ownership before dropping privileges.
+The sandboxed corpus retains root's namespace capability.
 
 The packed extension-host consumer requires more than network isolation. Its
 probe uses `/usr/bin/unshare` with user (root mapping), mount, PID, network, IPC,
@@ -168,15 +174,40 @@ The memory probe creates a child of `/sys/fs/cgroup`, writes and reads back
 a read-only cgroup mount or a writable hierarchy without delegated memory
 controllers still fails closed.
 
-Only Forgejo conformance and runtime jobs add `SYS_ADMIN` and run as container
-root. Runtime additionally uses `--security-opt=apparmor=unconfined` for its
-mount/pivot operations and `--cgroupns=private` to keep cgroup administration
-inside the job. Docker's capability-aware default seccomp profile already
-admits the required namespace/mount syscalls with `SYS_ADMIN`; do not add
-`seccomp=unconfined`, a privileged container, a host cgroup namespace, or a
-writable host `/sys/fs/cgroup` bind. A custom daemon seccomp profile would need
-the corresponding `unshare`, namespace `clone`, `mount`, `umount2` and
-`pivot_root` permissions; workflow options do not override such a profile.
+Conformance and runtime select the dedicated `homelab-isolation` runner label.
+Forgejo Runner 13.2.0's
+[`mergeJobOptions`](https://code.forgejo.org/forgejo/runner/src/tag/v13.2.0/act/container/docker/run.go#L436)
+only admits selected workflow container options. It accepts `--user` and
+`--memory`, but silently ignores `--cap-add`, `--security-opt`, `--cgroupns`,
+`--cpus`, `--pids-limit`, and `--memory-swap`. These must be set by the runner
+owner, not by adding more flags to `ci.yml`. Missing mount authority cannot be
+fixed by a different mount point or a workflow seccomp option.
+
+Before enabling these jobs, the owner must register an isolation-only runner
+with label `homelab-isolation` (Docker backend, using the pinned CI image) and
+the following runner configuration. Do not add this label or these privileges
+to the ordinary `homelab` runner:
+
+```yaml
+container:
+  privileged: false
+  options: "--cpus=3 --memory=1536m --memory-swap=1536m --pids-limit=256 --cap-add=SYS_ADMIN --security-opt=apparmor=unconfined --cgroupns=private --security-opt=no-new-privileges:true"
+  valid_volumes: []
+  docker_host: "-"
+```
+
+Keep capacity at one and serialize this runner with ordinary jobs within the
+existing host resource admission; creating the label is not permission to
+increase aggregate concurrency. Preserve the existing runner deadline ceiling.
+No runner configuration is changed by CI.
+
+Docker's capability-aware default seccomp profile admits the required
+namespace/mount syscalls with `SYS_ADMIN`; retain it. Do not add
+`seccomp=unconfined`, `systempaths=unconfined`, privileged containers, a host
+cgroup namespace, or a writable host cgroup bind. Verify the applied job
+`HostConfig.CapAdd`, `SecurityOpt`, `CgroupnsMode`, memory/swap, CPU and PID
+limits with a targeted container inspect, never a full inspect that prints
+environment secrets.
 
 For the final extension-host step, the workflow remounts only the container's
 cgroup v2 view writable. It moves existing job processes into a supervisor
@@ -186,15 +217,14 @@ and remain subject to the ancestor job memory/PID limits. An exit trap disables
 the controller, restores processes to Docker's leaf, and remounts read-only
 before post-job actions; cleanup failures fail the step. The runner kernel must
 permit user namespaces (`kernel.unprivileged_userns_clone=1` where present and
-`user.max_user_namespaces>0`) and expose cgroup v2 memory delegation. CI does not
-change host sysctls or runner configuration.
+`user.max_user_namespaces>0`) and expose cgroup v2 memory delegation with
+`nsdelegate`, protecting the job's ancestor resource limits.
 
-These admissions are source-derived, not a completed Linux qualification:
-normal-user Docker access on the runner guest was denied, so neither probe
-could be exercised in a throwaway container. Staging must verify both probes
-and post-job cleanup with the pinned image. Other jobs retain their default
-capabilities and security profiles. The hosted GitHub mirror uses native
-runners, not these container admissions.
+Staging must verify both isolation probes and post-job cleanup after the owner
+provisions the runner. The failed job containers were removed, and their logs
+do not contain applied container options; no successful mount qualification is
+claimed. Other jobs retain their default capabilities and security profiles.
+The hosted GitHub mirror uses native runners, not these container admissions.
 See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html),
 [Docker seccomp](https://docs.docker.com/engine/security/seccomp/), and
 [cgroup v2 delegation](https://docs.kernel.org/admin-guide/cgroup-v2.html#delegation).

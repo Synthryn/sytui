@@ -136,7 +136,11 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     const runtime = name === "cross-platform-runtime";
     assert.deepEqual(
       options.filter((option) => option.startsWith("--security-opt")),
-      runtime ? ["--security-opt=apparmor=unconfined"] : [],
+      [],
+    );
+    assert.match(
+      job,
+      conformance || runtime ? /runs-on: homelab-isolation\n/u : /runs-on: homelab\n/u,
     );
     assert.deepEqual(
       options.filter((option) => option.startsWith("--user=")),
@@ -144,13 +148,25 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     );
     assert.deepEqual(
       options.filter((option) => option.startsWith("--cgroupns=")),
-      runtime ? ["--cgroupns=private"] : [],
+      [],
     );
     assert.ok(!options.some((option) => /^--(?:volume|mount|device)(?:=|$)/u.test(option)));
     assert.deepEqual(
       options.filter((option) => option.startsWith("--cap-")),
-      conformance || runtime ? ["--cap-add=SYS_ADMIN"] : [],
+      [],
     );
+    if (conformance) {
+      assert.match(job, /chown -R sytui:sytui "\$GITHUB_WORKSPACE" \/home\/sytui\/\.cargo/u);
+      for (const command of ["npm run build", "node scripts/cargo-dev.mjs build"]) {
+        assert.ok(
+          job.includes(
+            `setpriv --reuid=sytui --regid=sytui --init-groups --no-new-privs ${command}`,
+          ),
+          `conformance must build as the image toolchain owner: ${command}`,
+        );
+      }
+      assert.match(job, /run: node scripts\/cross-language-conformance\.mjs --strict/u);
+    }
     if (runtime) {
       assert.match(job, /test "\$\(cat \/proc\/self\/cgroup\)" = "0::\/"/u);
       assert.match(job, /test -z "\$\(cat \/sys\/fs\/cgroup\/cgroup.subtree_control\)"/u);
