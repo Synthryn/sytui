@@ -230,6 +230,8 @@ owned fatal signal or uncaught process failure is re-raised, SyTUI closes the
 app and restores modes owned by the app. Borrowed native modes remain
 caller-owned and require explicit native-session disposal after app cleanup.
 Use `signalPolicy: "caller"` when an embedding process owns those policies.
+An owned signal received during startup waits for the initial publication and
+run handoff before retiring native output and restoring the terminal.
 
 ## Sources and state
 

@@ -195,6 +195,34 @@ describe("sytui process boundary", () => {
     expect(process.listenerCount("SIGHUP")).toBe(0);
   });
 
+  it("finishes startup before retiring native output for a signal received during render", async () => {
+    const input = new TestInput();
+    const process = new ProcessBoundary();
+    const configured = options(input, new TestOutput(), process);
+    const root = <text>signal during startup</text>;
+    const running = runSytuiApp({
+      ...configured,
+      source: {
+        ...configured.source,
+        render: vi
+          .fn<() => typeof root>(() => root)
+          .mockImplementationOnce(() => {
+            process.emit("SIGHUP");
+            return root;
+          }),
+      },
+    });
+
+    await expect(running).resolves.toMatchObject({
+      outcome: "terminated",
+      signal: "SIGHUP",
+      close: { outcome: "closed" },
+    });
+    expect(input.rawCalls).toEqual([true, false]);
+    expect(process.raised).toEqual(["SIGHUP"]);
+    expect(process.listenerCount("SIGHUP")).toBe(0);
+  });
+
   it("escalates a later process signal while asynchronous cleanup is pending", async () => {
     const input = new TestInput();
     const process = new ProcessBoundary();

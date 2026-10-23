@@ -215,6 +215,8 @@ async function closeWithBridge<State>(
   reportedNativeFailure: unknown = null,
 ): Promise<Awaited<ReturnType<SytuiApp<State>["close"]>>> {
   const failures: unknown[] = [];
+  // Startup still needs native output to publish its initial frame.
+  if (startPublicClose && runStart !== null) await runStart;
   // Begin native disposal before public cleanup so the pre-close hook keeps
   // the host active until the native scheduler and its final output drain join.
   let bridgeOperation: Promise<void> | undefined;
@@ -232,7 +234,6 @@ async function closeWithBridge<State>(
     }
   };
   if (startPublicClose) {
-    if (runStart !== null) await runStart;
     startAppClose();
   }
   if (!startPublicClose && bridgeOperation !== undefined) {
