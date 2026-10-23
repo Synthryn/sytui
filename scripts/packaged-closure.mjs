@@ -410,7 +410,7 @@ function inspectArchive(snapshot, environment) {
 }
 
 // Only plain ustar members take the fast path; tar handles extensions and links.
-function archiveTextContents(compressed, files) {
+export function archiveTextContents(compressed, files) {
   const bytes = gunzipSync(compressed);
   const seen = new Set();
   const contents = new Map();

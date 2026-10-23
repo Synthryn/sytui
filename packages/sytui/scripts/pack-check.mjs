@@ -30,6 +30,7 @@ import {
 } from "./pack-smoke-support.mjs";
 import { assertPackedNativeProvenance } from "./pack-native-extraction.mjs";
 import {
+  archiveTextContents,
   packagedClosureArchives,
   resolveNpmInvocation,
 } from "../../../scripts/packaged-closure.mjs";
@@ -223,6 +224,9 @@ function packedNativeAvailableFiles(tarball, environment) {
 }
 
 function packedTextContents(name, tarball, files, environment) {
+  const snapshot = archiveTextContents(readFileSync(tarball), files);
+  if (snapshot !== undefined)
+    return new Map([...snapshot].map(([path, bytes]) => [path, bytes.toString("utf8")]));
   const contents = new Map();
   for (const path of files) {
     if (!/\.(?:[cm]?(?:js|ts|jsx|tsx)|d\.[cm]?ts|css|json|map|md|mdx|toml|ya?ml)$/u.test(path))

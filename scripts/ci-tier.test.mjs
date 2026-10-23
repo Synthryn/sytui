@@ -168,6 +168,18 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
       assert.match(job, /run: node scripts\/cross-language-conformance\.mjs --strict/u);
     }
     if (runtime) {
+      assert.match(job, /export npm_node_execpath="\$\(command -v node\)"/u);
+      const nodeEnvironment = job.match(/^ +export npm_node_execpath=.*$/mu)?.[0];
+      assert.ok(nodeEnvironment);
+      const exported = spawnSync(
+        "bash",
+        [
+          "-euc",
+          `${nodeEnvironment}\nnode -e 'const { realpathSync } = require("node:fs"); if (realpathSync(process.env.npm_node_execpath) !== realpathSync(process.execPath)) process.exit(1);'`,
+        ],
+        { encoding: "utf8", env: { ...process.env, npm_node_execpath: "" } },
+      );
+      assert.equal(exported.status, 0, exported.stderr);
       assert.match(job, /unshare --mount --propagation private \\/u);
       assert.match(job, /python3 scripts\/ci-cgroup-delegation\.py bash -euc/u);
       assert.match(

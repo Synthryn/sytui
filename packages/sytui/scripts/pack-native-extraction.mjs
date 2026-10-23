@@ -16,6 +16,7 @@ import nativeProvenanceSchema from "../../sytui-host-node/native-provenance-sche
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";
+import { decompressPackedArchive } from "./pack-native-archive.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
@@ -1122,6 +1123,9 @@ export function assertPackedNativeProvenance(
 ) {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-native-provenance-"));
   try {
+    // Reuse a private tar snapshot instead of inflating the native payload for every member.
+    const archive = join(temporaryDirectory, "native.tar");
+    decompressPackedArchive(tarball, archive, environment);
     const configPath = join(temporaryDirectory, "native-artifacts.json");
     const schemaPath = join(temporaryDirectory, "native-provenance-schema.json");
     const manifestPath = join(temporaryDirectory, "manifest.json");
@@ -1129,13 +1133,13 @@ export function assertPackedNativeProvenance(
     const provenancePath = join(temporaryDirectory, "provenance.json");
     const licensePath = join(temporaryDirectory, "LICENSE");
     const noticePath = join(temporaryDirectory, "THIRD-PARTY-NOTICES");
-    extractPackedFile(tarball, "package/native-artifacts.json", configPath, environment);
-    extractPackedFile(tarball, "package/native-provenance-schema.json", schemaPath, environment);
-    extractPackedFile(tarball, "package/dist/native/manifest.json", manifestPath, environment);
-    extractPackedFile(tarball, "package/dist/native/checksums.json", checksumsPath, environment);
-    extractPackedFile(tarball, "package/dist/native/provenance.json", provenancePath, environment);
-    extractPackedFile(tarball, "package/LICENSE", licensePath, environment);
-    extractPackedFile(tarball, "package/THIRD-PARTY-NOTICES", noticePath, environment);
+    extractPackedFile(archive, "package/native-artifacts.json", configPath, environment);
+    extractPackedFile(archive, "package/native-provenance-schema.json", schemaPath, environment);
+    extractPackedFile(archive, "package/dist/native/manifest.json", manifestPath, environment);
+    extractPackedFile(archive, "package/dist/native/checksums.json", checksumsPath, environment);
+    extractPackedFile(archive, "package/dist/native/provenance.json", provenancePath, environment);
+    extractPackedFile(archive, "package/LICENSE", licensePath, environment);
+    extractPackedFile(archive, "package/THIRD-PARTY-NOTICES", noticePath, environment);
     const config = assertRecord(
       parseJson(configPath, "native artifact config"),
       "native artifact config",
@@ -1162,7 +1166,7 @@ export function assertPackedNativeProvenance(
     if ((manifest.aggregate === true) !== (provenance.aggregate === true)) {
       throw new Error("packed native provenance aggregate identity is inconsistent");
     }
-    const entries = packedArchiveEntries(tarball, environment);
+    const entries = packedArchiveEntries(archive, environment);
     assertPackedManifest(manifest, config, schema);
     assertPackedChecksums(checksums, config);
     validators.assertExactArtifactChecksums(manifest, checksums);
@@ -1172,7 +1176,7 @@ export function assertPackedNativeProvenance(
     }
     const records = assertPackedCellRecords(config, manifest, checksums);
     const availableMetadata = verifyPackedNativeCells({
-      tarball,
+      tarball: archive,
       environment,
       temporaryDirectory,
       entries,
@@ -1204,7 +1208,7 @@ export function assertPackedNativeProvenance(
       }
       const packedAttestationPath = join(temporaryDirectory, "provenance-attestation.json");
       extractPackedFile(
-        tarball,
+        archive,
         "package/dist/native/provenance-attestation.json",
         packedAttestationPath,
         environment,

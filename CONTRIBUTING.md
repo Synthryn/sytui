@@ -31,6 +31,14 @@ routes rather than duplicating the manifest:
   contracts run only in the Node/Bun runtime matrix on `homelab-isolation`;
   master uses the aggregate-candidate contract there instead of duplicating it
   in the artifact producer. Local `npm run check` is unchanged.
+  The delegated runtime step exports the configured Node executable as
+  `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
+  Packed native provenance checks stream each gzip archive once to a private
+  temporary tar snapshot, then retain the exact-member, link, duplicate-header,
+  checksum, and attestation checks against that snapshot. The temporary snapshot
+  is removed on success and failure. Packed-removal inventory uses the shared
+  plain-ustar text reader rather than decompressing an archive for every source
+  file; unsupported headers retain the per-member tar fallback.
 - Focused gates include `npm run typecheck`, `npm run lint`,
   `npm run format:check`, `npm run check:dependencies`,
   `npm run check:removal`, and `npm run check:retained-host-removal`.

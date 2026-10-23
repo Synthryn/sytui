@@ -465,6 +465,31 @@ test("packed removal inventory rejects projection modules and dynamic imports", 
   );
 });
 
+test("packed archive removal rejects source imports with plain and extended tar headers", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-packed-removal-headers-"));
+  try {
+    const output = join(directory, "package", "dist");
+    mkdirSync(output, { recursive: true });
+    const moduleName = projectionName(["la", "yout"]);
+    writeFileSync(join(output, "entry.js"), `await import("./${moduleName}.js");\n`);
+    for (const format of ["ustar", "pax"]) {
+      const archive = join(directory, `${format}.tgz`);
+      const packed = spawnSync(
+        TAR_COMMAND,
+        ["--format", format, "-czf", archive, "-C", directory, "package"],
+        { encoding: "utf8" },
+      );
+      assert.equal(packed.status, 0, packed.stderr);
+      assert.throws(
+        () => assertPackedArchive("@sytui/core", { files: [] }, archive, process.env),
+        /removed module/u,
+      );
+    }
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("repository inventory catches projection paths and aliased symbol use", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-removal-inventory-test-"));
   try {
@@ -559,6 +584,20 @@ test(
   },
 );
 
+test("rejects a corrupt compressed native archive before checking provenance", () => {
+  const directory = mkdtempSync(join(tmpdir(), "sytui-packed-provenance-corrupt-"));
+  try {
+    const archive = join(directory, "native.tgz");
+    writeFileSync(archive, gzipSync(Buffer.from("tar contents")).subarray(0, 12));
+    assert.throws(
+      () => assertPackedNativeProvenance(archive, process.env),
+      /archive decompression failed/u,
+    );
+  } finally {
+    rmSync(directory, { recursive: true, force: true });
+  }
+});
+
 test("reads native provenance configuration from the packed archive", () => {
   const temporaryDirectory = mkdtempSync(join(tmpdir(), "sytui-packed-provenance-source-"));
   try {
@@ -635,6 +674,10 @@ test("rejects duplicate packed member headers", { skip: process.platform === "wi
     writeFileSync(tarball, gzipSync(readFileSync(rawArchive)));
     assert.throws(
       () => extractPackedFile(tarball, "package/manifest.json", extractedPath, process.env),
+      /contains duplicate entry/u,
+    );
+    assert.throws(
+      () => assertPackedNativeProvenance(tarball, process.env),
       /contains duplicate entry/u,
     );
   } finally {
