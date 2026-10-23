@@ -116,7 +116,7 @@ for (const workflow of [".github/workflows/ci.yml", ".forgejo/workflows/ci.yml"]
   });
 }
 
-void test("Forgejo admits sanitizer memory and confines namespace capability to conformance", () => {
+void test("Forgejo confines namespace and cgroup admissions to isolation consumers", () => {
   const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   const jobs = [...source.matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:|(?![\s\S]))/gmu)].filter(
     (match) => match[2].includes("    container:"),
@@ -132,12 +132,50 @@ void test("Forgejo admits sanitizer memory and confines namespace capability to 
     assert.ok(options.includes("--cpus=3"));
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
-    assert.ok(!options.some((option) => option.startsWith("--security-opt")));
+    const conformance = name === "cross-language-conformance";
+    const runtime = name === "cross-platform-runtime";
+    assert.deepEqual(
+      options.filter((option) => option.startsWith("--security-opt")),
+      runtime ? ["--security-opt=apparmor=unconfined"] : [],
+    );
+    assert.deepEqual(
+      options.filter((option) => option.startsWith("--user=")),
+      conformance || runtime ? ["--user=0"] : [],
+    );
+    assert.deepEqual(
+      options.filter((option) => option.startsWith("--cgroupns=")),
+      runtime ? ["--cgroupns=private"] : [],
+    );
+    assert.ok(!options.some((option) => /^--(?:volume|mount|device)(?:=|$)/u.test(option)));
     assert.deepEqual(
       options.filter((option) => option.startsWith("--cap-")),
-      name === "cross-language-conformance" ? ["--cap-add=SYS_ADMIN"] : [],
+      conformance || runtime ? ["--cap-add=SYS_ADMIN"] : [],
     );
+    if (runtime) {
+      assert.match(job, /test "\$\(cat \/proc\/self\/cgroup\)" = "0::\/"/u);
+      assert.match(job, /test -z "\$\(cat \/sys\/fs\/cgroup\/cgroup.subtree_control\)"/u);
+      assert.match(job, /mount -o remount,rw \/sys\/fs\/cgroup/u);
+      const migration = job.indexOf("done < /sys/fs/cgroup/cgroup.procs");
+      const enable = job.indexOf("printf '%s\\n' +memory");
+      const consumer = job.indexOf("npm --prefix packages/sytui-extension-host run pack:check:");
+      assert.ok(migration > 0 && enable > migration && consumer > enable);
+      assert.match(job, /trap restore_cgroup EXIT/u);
+      assert.match(job, /printf '%s\\n' -memory > \/sys\/fs\/cgroup\/cgroup.subtree_control/u);
+      assert.match(job, /done < \/sys\/fs\/cgroup\/sytui-ci-supervisor\/cgroup.procs/u);
+      assert.match(job, /mount -o remount,ro \/sys\/fs\/cgroup \|\| status=1/u);
+      const delegation = job.split(
+        "      - name: Run packed extension-host consumer contract\n",
+      )[1];
+      assert.ok(delegation);
+      const shell = delegation
+        .replace(/^        run: \|\n/u, "")
+        .replace(/^          /gmu, "")
+        .replaceAll("${{ matrix.runtime }}", "node");
+      const syntax = spawnSync("bash", ["-n"], { input: shell, encoding: "utf8" });
+      assert.equal(syntax.status, 0, syntax.stderr);
+    }
   }
   assert.ok(jobs.some(([, name]) => name === "rust-sanitizer"));
   assert.ok(jobs.some(([, name]) => name === "cross-language-conformance"));
+  assert.ok(jobs.some(([, name]) => name === "cross-platform-runtime"));
 });

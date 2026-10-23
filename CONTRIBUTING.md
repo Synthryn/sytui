@@ -152,15 +152,52 @@ a Python session stub cannot substitute for those observations.
 The Linux conformance runner requires an enforced network sandbox. It probes
 `bwrap --unshare-net` first, then `unshare --net`; macOS uses `sandbox-exec`.
 There is no unsandboxed CI fallback. The `unshare --net` route requires
-`CAP_SYS_ADMIN` in the current user namespace and a seccomp/LSM policy allowing
-`unshare(CLONE_NEWNET)`. Bubblewrap additionally needs its user/mount namespace
-and bind-mount operations allowed. Only the Forgejo conformance container adds
-`SYS_ADMIN`, admitting the `unshare --net` route under Docker's capability-aware
-default seccomp policy without disabling seccomp/AppArmor or using a privileged
-container. Other jobs retain their default capability set. The hosted GitHub
-mirror uses native runners, not these container admissions.
-See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html) and
-[Docker seccomp](https://docs.docker.com/engine/security/seccomp/).
+`CAP_SYS_ADMIN` in the current user namespace. Forgejo conformance uses
+`--user=0 --cap-add=SYS_ADMIN`: adding a capability to a non-root image user
+alone does not give its executed processes an effective capability. Bubblewrap
+also needs mount operations; conformance can use the simpler `unshare` fallback
+without lifting Docker's AppArmor mount restrictions.
+
+The packed extension-host consumer requires more than network isolation. Its
+probe uses `/usr/bin/unshare` with user (root mapping), mount, PID, network, IPC,
+and cgroup namespaces, then bind mounts, tmpfs, procfs and `pivot_root`. It tests
+both authority denial and namespace separation. `bwrap`, `prlimit`, and a V8 heap
+limit are not substitutes for this boundary or its resident-memory accounting.
+The memory probe creates a child of `/sys/fs/cgroup`, writes and reads back
+`memory.max`, reads `memory.current`, and requires `cgroup.kill`. Consequently,
+a read-only cgroup mount or a writable hierarchy without delegated memory
+controllers still fails closed.
+
+Only Forgejo conformance and runtime jobs add `SYS_ADMIN` and run as container
+root. Runtime additionally uses `--security-opt=apparmor=unconfined` for its
+mount/pivot operations and `--cgroupns=private` to keep cgroup administration
+inside the job. Docker's capability-aware default seccomp profile already
+admits the required namespace/mount syscalls with `SYS_ADMIN`; do not add
+`seccomp=unconfined`, a privileged container, a host cgroup namespace, or a
+writable host `/sys/fs/cgroup` bind. A custom daemon seccomp profile would need
+the corresponding `unshare`, namespace `clone`, `mount`, `umount2` and
+`pivot_root` permissions; workflow options do not override such a profile.
+
+For the final extension-host step, the workflow remounts only the container's
+cgroup v2 view writable. It moves existing job processes into a supervisor
+leaf before enabling `+memory` on the now-empty parent, as required by cgroup
+v2's no-internal-process rule. Component cgroups become siblings of that leaf
+and remain subject to the ancestor job memory/PID limits. An exit trap disables
+the controller, restores processes to Docker's leaf, and remounts read-only
+before post-job actions; cleanup failures fail the step. The runner kernel must
+permit user namespaces (`kernel.unprivileged_userns_clone=1` where present and
+`user.max_user_namespaces>0`) and expose cgroup v2 memory delegation. CI does not
+change host sysctls or runner configuration.
+
+These admissions are source-derived, not a completed Linux qualification:
+normal-user Docker access on the runner guest was denied, so neither probe
+could be exercised in a throwaway container. Staging must verify both probes
+and post-job cleanup with the pinned image. Other jobs retain their default
+capabilities and security profiles. The hosted GitHub mirror uses native
+runners, not these container admissions.
+See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html),
+[Docker seccomp](https://docs.docker.com/engine/security/seccomp/), and
+[cgroup v2 delegation](https://docs.kernel.org/admin-guide/cgroup-v2.html#delegation).
 
 Runtime smoke jobs share one deadline across all packed consumers. When
 diagnosing a deadline at the PTY step, compare its start time with the job
