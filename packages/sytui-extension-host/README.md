@@ -60,6 +60,11 @@ Deterministic fixtures use the explicit private
 `createComponentRunnerHandleForTest` entrypoint in the source tree. It is not
 exported from the package root and accepts callback closures only for tests.
 
+Cursor-recovery fixtures freeze the cleanup clock when asserting completed
+filesystem work, so Linux journal sync latency cannot consume the startup
+deadline. Portable relocation seams also check restored cursor bytes and inode
+identity separately from native Linux atomic-retirement coverage.
+
 Component hosts enforce the independent extension API line by default. A
 manifest declares an `extensionApi` major.minor comparator range, and admission
 refuses missing, malformed, or incompatible ranges with a typed remedy before

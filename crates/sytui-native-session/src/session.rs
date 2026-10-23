@@ -3934,7 +3934,14 @@ mod viewport_tests {
 
         hook.release.wait();
         for _ in 0..100_000 {
-            if session.pending_ready_input_events_handle().expect("ready input query") >= 4 {
+            // Input readiness precedes the worker's pixel-authority publication.
+            if session.pending_ready_input_events_handle().expect("ready input query") >= 4
+                && session
+                    .pixel_surfaces
+                    .outstanding_authority_operations_for_test()
+                    .expect("outstanding operations")
+                    == 0
+            {
                 break;
             }
             std::thread::yield_now();

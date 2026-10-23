@@ -12,6 +12,7 @@ import {
   partitionForName,
 } from "../src/private-runtime-scavenge-cursor.ts";
 import { createCanonicalTemporaryDirectory } from "./support/process-boundary-fixtures.ts";
+import { FREEZE_CLEANUP_CLOCK_SOURCE } from "./support/private-runtime-scavenge.ts";
 
 interface ChildResult {
   readonly status: number | null;
@@ -300,6 +301,7 @@ describe("private runtime scavenger progress", () => {
       const source = [
         'import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from "node:fs";',
         'import { join } from "node:path";',
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         `const root = ${JSON.stringify(runtimeRoot)};`,
         `const home = ${JSON.stringify(home)};`,
         `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,
@@ -350,6 +352,7 @@ describe("private runtime scavenger progress", () => {
     const source = [
       'import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";',
       'import { join } from "node:path";',
+      FREEZE_CLEANUP_CLOCK_SOURCE,
       `const root = ${JSON.stringify(runtimeRoot)};`,
       `const home = ${JSON.stringify(home)};`,
       `const scavengeUrl = ${JSON.stringify(scavengeUrl)};`,

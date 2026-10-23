@@ -138,14 +138,19 @@ vi.mock("../src/private-runtime-retirement.ts", () => ({
     parentInode: number,
     _budget: unknown,
     root: { path: string; device: number; inode: number } | null,
-    authority: { descriptor: number; device: number; inode: number },
+    authority?: { descriptor: number; device: number; inode: number },
   ) => {
     assert.equal(root?.path, harness.root);
     const rootStats = lstatSync(harness.root);
     assert.equal(root?.device, rootStats.dev);
     assert.equal(root?.inode, rootStats.ino);
-    assert.equal(fstatSync(authority.descriptor).ino, authority.inode);
-    assert.equal(fstatSync(authority.descriptor).dev, authority.device);
+    if (authority !== undefined) {
+      assert.equal(fstatSync(authority.descriptor).ino, authority.inode);
+      assert.equal(fstatSync(authority.descriptor).dev, authority.device);
+    } else {
+      assert.equal(destination, join(harness.root, ".sytui-scavenge-cursor"));
+      assert.equal(authority, undefined);
+    }
     assert.equal(fstatSync(parent).ino, parentInode);
     assert.equal(fstatSync(parent).dev, parentDevice);
     const stats = lstatSync(source);
@@ -175,6 +180,7 @@ describe("cursor-root removal relocation", () => {
   const originalName = ".sytui-scavenge-cursor-retired-1-test";
   beforeEach(() => {
     Object.defineProperty(process, "platform", { value: "linux", configurable: true });
+    vi.spyOn(process.hrtime, "bigint").mockReturnValue(1n);
     harness.root = mkdtempSync(join(tmpdir(), "sytui-cursor-relocation-"));
     harness.reserved = 0;
     harness.live = 0;
@@ -201,6 +207,7 @@ describe("cursor-root removal relocation", () => {
     for (const descriptor of harness.paths.keys()) closeSync(descriptor);
     rmSync(harness.root, { recursive: true, force: true });
     if (platform !== undefined) Object.defineProperty(process, "platform", platform);
+    vi.restoreAllMocks();
   });
   it("removes the original path while preserving the exact directory and old cursor in v1 layout", () => {
     const original = join(harness.root, originalName);
@@ -224,6 +231,48 @@ describe("cursor-root removal relocation", () => {
     expect(readdirSync(harness.root)).toEqual(entries);
     expect(harness.reserved).toBe(0);
     expect(harness.live).toBe(1);
+  });
+  it("restores a missing canonical cursor before relocating its distinct-root retirement stage", () => {
+    const runtimeRoot = mkdtempSync(join(tmpdir(), "sytui-cursor-runtime-"));
+    const descriptor = openSync(
+      runtimeRoot,
+      constants.O_RDONLY | constants.O_DIRECTORY | constants.O_NOFOLLOW,
+    );
+    const stats = fstatSync(descriptor);
+    const distinctParent = {
+      path: runtimeRoot,
+      descriptor,
+      device: stats.dev,
+      inode: stats.ino,
+      cursor: location,
+    };
+    const original = join(harness.root, originalName);
+    const stageIdentity = lstatSync(original);
+    const stagedCursor = join(original, ".sytui-scavenge-cursor");
+    const bytes = "sytui-scavenge-cursor-v3\npartition=0\nstart\n";
+    writeFileSync(stagedCursor, bytes, { mode: 0o600 });
+    const identity = lstatSync(stagedCursor);
+    try {
+      recoverScavengeCursorRetiredStages(distinctParent, budget());
+      const canonical = join(harness.root, ".sytui-scavenge-cursor");
+      expect(readFileSync(canonical, "utf8")).toBe(bytes);
+      expect(lstatSync(canonical).dev).toBe(identity.dev);
+      expect(lstatSync(canonical).ino).toBe(identity.ino);
+      expect(existsSync(original)).toBe(false);
+      expect(readdirSync(runtimeRoot)).toEqual([]);
+      const container = required(
+        readdirSync(harness.root).find((name) => name.startsWith(".sytui-remove-")),
+      );
+      const relocated = join(harness.root, container, "entry");
+      expect(lstatSync(relocated).dev).toBe(stageIdentity.dev);
+      expect(lstatSync(relocated).ino).toBe(stageIdentity.ino);
+      expect(readdirSync(relocated)).toEqual([]);
+      expect(harness.reserved).toBe(0);
+      expect(harness.live).toBe(1);
+    } finally {
+      closeSync(descriptor);
+      rmSync(runtimeRoot, { recursive: true, force: true });
+    }
   });
   it.each(["busy", "cap", "unknown"])(
     "preserves the original without containers when acquisition is %s",
