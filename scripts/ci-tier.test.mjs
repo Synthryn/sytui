@@ -115,3 +115,29 @@ for (const workflow of [".github/workflows/ci.yml", ".forgejo/workflows/ci.yml"]
     }
   });
 }
+
+void test("Forgejo admits sanitizer memory and confines namespace capability to conformance", () => {
+  const source = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+  const jobs = [...source.matchAll(/^  ([\w-]+):\n([\s\S]*?)(?=^  [\w-]+:|(?![\s\S]))/gmu)].filter(
+    (match) => match[2].includes("    container:"),
+  );
+  assert.ok(jobs.length > 0);
+  for (const [, name, job] of jobs) {
+    const options = job.match(/^      options: (.+)$/mu)?.[1].split(/\s+/u);
+    assert.ok(options, `${name} must declare container limits`);
+    if (name === "rust-sanitizer") {
+      assert.ok(options.includes("--memory=2176m"));
+      assert.ok(options.includes("--memory-swap=2176m"));
+    }
+    assert.ok(options.includes("--cpus=3"));
+    assert.ok(options.includes("--pids-limit=256"));
+    assert.ok(!options.includes("--privileged"));
+    assert.ok(!options.some((option) => option.startsWith("--security-opt")));
+    assert.deepEqual(
+      options.filter((option) => option.startsWith("--cap-")),
+      name === "cross-language-conformance" ? ["--cap-add=SYS_ADMIN"] : [],
+    );
+  }
+  assert.ok(jobs.some(([, name]) => name === "rust-sanitizer"));
+  assert.ok(jobs.some(([, name]) => name === "cross-language-conformance"));
+});

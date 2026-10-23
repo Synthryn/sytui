@@ -118,7 +118,7 @@ sanitizer runtime when using the instrumented standard library.
 Four codegen units had the lowest peak RSS in a local Darwin ARM64 comparison
 of 4/8/16/32 units when building the all-feature engine library and instrumented
 standard library with the pinned nightly. Linux still needs staging qualification
-under its unchanged 1536 MiB job limit; local compiler RSS is not a Linux
+under its 2176 MiB job limit; local compiler RSS is not a Linux
 container-memory guarantee.
 
 Prepared-output fingerprints select the native artifact from the built
@@ -140,11 +140,11 @@ The Linux conformance runner requires an enforced network sandbox. It probes
 There is no unsandboxed CI fallback. The `unshare --net` route requires
 `CAP_SYS_ADMIN` in the current user namespace and a seccomp/LSM policy allowing
 `unshare(CLONE_NEWNET)`. Bubblewrap additionally needs its user/mount namespace
-and bind-mount operations allowed. Docker's default seccomp policy restricts
-namespace creation; the Forgejo conformance container currently requests only
-CPU, memory and PID limits, not these permissions. A runner owner must approve
-and provision the sandbox policy; do not bypass the sandbox or make the
-container privileged to get a passing corpus.
+and bind-mount operations allowed. Only the Forgejo conformance container adds
+`SYS_ADMIN`, admitting the `unshare --net` route under Docker's capability-aware
+default seccomp policy without disabling seccomp/AppArmor or using a privileged
+container. Other jobs retain their default capability set. The hosted GitHub
+mirror uses native runners, not these container admissions.
 See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html) and
 [Docker seccomp](https://docs.docker.com/engine/security/seccomp/).
 
