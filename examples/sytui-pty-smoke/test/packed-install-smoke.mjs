@@ -512,8 +512,7 @@ function packedExpectScript(installedProgram, runtimeCommand) {
     `expect -re {${expectAnsiVisibleText("viewport 40x8")}}`,
     `expect -exact ${tclWord(FRAME_END)}`,
     'send -- "\\r"',
-    `expect -re {${expectAnsiVisibleText("keyboard enter")}}`,
-    `expect -re {${expectAnsiVisibleText("input keyboard")}}`,
+    // Delta frames may omit unchanged spaces; assert their replayed screen below.
     `expect -exact ${tclWord(FRAME_END)}`,
     'send -- "q"',
     "expect eof",

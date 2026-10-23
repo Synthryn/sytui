@@ -38,6 +38,10 @@ npm --prefix examples/sytui-pty-smoke run pack:install:node
 npm --prefix examples/sytui-pty-smoke run pack:install:bun
 ```
 
+The Expect fallback synchronizes input on completed frames and checks the
+replayed terminal screen, not raw text runs: delta frames can omit unchanged
+spaces between changed words.
+
 With `node-pty`, the packed check also replaces an application root with a public
 `ConfirmDialog`, sends raw Escape, verifies cancellation, then sends Quit.
 It checks termios readback, mouse/paste/alternate-screen teardown, and input

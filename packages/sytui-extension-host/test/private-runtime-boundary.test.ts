@@ -11,6 +11,7 @@ import { createCleanupBudget } from "../src/private-runtime-cleanup.ts";
 import { privateRuntimeProcessStartToken } from "../src/private-runtime-process.ts";
 import { ownerlessProcessStatus } from "../src/private-runtime.ts";
 import { createCanonicalTemporaryDirectory } from "./support/process-boundary-fixtures.ts";
+import { FREEZE_CLEANUP_CLOCK_SOURCE } from "./support/private-runtime-scavenge.ts";
 
 import {
   cleanupTestOwnedProbes,
@@ -768,6 +769,7 @@ describe("private runtime cleanup boundary", { timeout: COLD_START_TEST_TIMEOUT_
       const source = [
         'import { closeSync, constants, mkdtempSync, openSync, readdirSync, rmSync } from "node:fs";',
         'import { join } from "node:path";',
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         `const root = ${JSON.stringify(runtimeRoot)};`,
         `const trashUrl = ${JSON.stringify(trashUrl)};`,
         `const sharedUrl = ${JSON.stringify(sharedUrl)};`,
