@@ -1,5 +1,5 @@
-import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, rmSync, rmdirSync, statSync, writeFileSync } from "node:fs";
+import { spawnSync, type SpawnSyncReturns } from "node:child_process";
+import { mkdirSync, readFileSync, rmdirSync, statSync, writeFileSync } from "node:fs";
 import { posix } from "node:path";
 
 import {
@@ -98,21 +98,22 @@ export function trustedProcessBoundaryAvailability(
     return detachProcessBoundaryAvailability(cachedProcessBoundary);
   }
   const nodeWorker = platform === process.platform ? resolveTrustedNodeWorkerRuntime() : null;
+  const linuxAvailability =
+    nodeWorker !== null && platform === "linux" ? verifyLinuxProcessBoundary(nodeWorker) : null;
   const boundary =
-    nodeWorker === null
-      ? null
-      : platform === "darwin"
-        ? verifyDarwinProcessBoundary(nodeWorker)
-        : platform === "linux"
-          ? verifyLinuxProcessBoundary(nodeWorker)
-          : null;
+    nodeWorker !== null && platform === "darwin" ? verifyDarwinProcessBoundary(nodeWorker) : null;
   const availability: CachedProcessBoundaryAvailability =
-    boundary === null
+    linuxAvailability ??
+    (boundary === null
       ? {
           ok: false,
-          reason: `verified Component process isolation is unavailable on ${platform}/${process.version}`,
+          reason: `verified Component process isolation is unavailable on ${platform}/${process.version}: ${
+            nodeWorker === null
+              ? "attested Node permission runtime unavailable"
+              : "OS process boundary unavailable"
+          }`,
         }
-      : { ok: true, boundary };
+      : { ok: true, boundary });
   if (platform === process.platform) {
     cachedProcessBoundary = availability;
     cachedProcessBoundaryPlatform = platform;
@@ -381,7 +382,7 @@ export function linuxMountIsolationCommand(
     '/usr/bin/mount --bind /dev/null "$root/dev/null"',
     ': > "$root/dev/urandom"',
     '/usr/bin/mount --bind /dev/urandom "$root/dev/urandom"',
-    '/usr/bin/mount -t proc -o nosuid,nodev,noexec,hidepid=2 proc "$root/proc"',
+    '/usr/bin/mount -t proc -o ro,nosuid,nodev,noexec,hidepid=2 proc "$root/proc"',
     "(",
     '  cd "$root"',
     '  /usr/sbin/pivot_root "$root" "$root/.oldroot"',
@@ -471,7 +472,8 @@ function removeLinuxProcessCgroup(path: string): void {
   }
   if (cleanupError === undefined) {
     try {
-      rmSync(path, { recursive: false, force: true });
+      // cgroupfs exposes virtual files; remove the drained cgroup, not its entries.
+      rmdirSync(path);
     } catch (cause: unknown) {
       if (!isErrno(cause, "ENOENT")) {
         cleanupError =
@@ -539,14 +541,15 @@ function sleepSynchronously(milliseconds: number): void {
   Atomics.wait(signal, 0, 0, milliseconds);
 }
 
-function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcessBoundary | null {
-  if (process.platform !== "linux") return null;
+function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): ProcessBoundaryAvailability {
   const permissionArguments = nodePermissionArgumentsForTrusted({
     allowFsRead: ["/etc/hosts", "/sys/fs/cgroup"],
     allowChildProcess: true,
   });
-  if (permissionArguments === null) return null;
-  if (!probeLinuxProcessCgroup(nodeWorker)) return null;
+  if (permissionArguments === null)
+    return { ok: false, reason: "Linux Node permission mode unavailable" };
+  const cgroupFailure = probeLinuxProcessCgroup(nodeWorker);
+  if (cgroupFailure !== null) return { ok: false, reason: cgroupFailure };
   const probe = spawnSync(
     "/usr/bin/unshare",
     linuxProbeArguments(permissionArguments, AUTHORITY_PROBE_SOURCE, nodeWorker.executable),
@@ -566,7 +569,7 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
     probe.status !== 0 ||
     decodeProcessOutput(probe.stdout) !== "contained"
   )
-    return null;
+    return { ok: false, reason: linuxProbeFailure("authority", probe) };
   const namespaceProbe = spawnSync(
     "/usr/bin/unshare",
     linuxProbeArguments(permissionArguments, NAMESPACE_PROBE_SOURCE, nodeWorker.executable),
@@ -586,17 +589,41 @@ function verifyLinuxProcessBoundary(nodeWorker: NodeWorkerRuntime): LinuxProcess
     namespaceProbe.status !== 0 ||
     decodeProcessOutput(namespaceProbe.stdout) !== "contained"
   ) {
-    return null;
+    return { ok: false, reason: linuxProbeFailure("PID namespace", namespaceProbe) };
   }
-  if (!verifyNodeWorkerMetadata(nodeWorker.executable, nodeWorker.identity)) return null;
+  if (!verifyNodeWorkerMetadata(nodeWorker.executable, nodeWorker.identity)) {
+    return { ok: false, reason: "Linux attested Node image changed during admission" };
+  }
   return {
-    kind: "linux-isolated-process",
-    executable: "/usr/bin/unshare",
-    nodeExecutable: nodeWorker.executable,
-    nodeIdentity: nodeWorker.identity,
-    accounting: "cgroup-memory",
-    cgroupRoot: LINUX_CGROUP_ROOT,
+    ok: true,
+    boundary: {
+      kind: "linux-isolated-process",
+      executable: "/usr/bin/unshare",
+      nodeExecutable: nodeWorker.executable,
+      nodeIdentity: nodeWorker.identity,
+      accounting: "cgroup-memory",
+      cgroupRoot: LINUX_CGROUP_ROOT,
+    },
   };
+}
+
+function linuxProbeFailure(stage: string, probe: SpawnSyncReturns<Buffer>): string {
+  // Never expose subprocess stderr: it can contain host paths or other private data.
+  const stderr = decodeProcessOutput(probe.stderr) ?? "";
+  const detail = /unshare:.*Operation not permitted/u.test(stderr)
+    ? "namespace creation denied"
+    : /mount:.*\/proc: permission denied/u.test(stderr)
+      ? "fresh proc mount denied"
+      : /pivot_root:.*Operation not permitted/u.test(stderr)
+        ? "pivot_root denied (check seccomp policy)"
+        : /mount:.*|pivot_root:/u.test(stderr)
+          ? "private root mount or pivot failed"
+          : /not found/u.test(stderr)
+            ? "required runtime binary or library unavailable"
+            : probe.error !== undefined
+              ? "probe spawn or deadline failed"
+              : "containment checks failed";
+  return `Linux ${stage} probe: ${detail} (exit ${String(probe.status)})`;
 }
 
 /** Verify that a Linux cgroup contains the exact attested Node image. */
@@ -674,13 +701,14 @@ function linuxProbeStdio(
     : { stdio: ["ignore", "pipe", "pipe", descriptor] as ["ignore", "pipe", "pipe", number] };
 }
 
-function probeLinuxProcessCgroup(nodeWorker: NodeWorkerRuntime): boolean {
-  if (process.platform !== "linux") return false;
+function probeLinuxProcessCgroup(nodeWorker: NodeWorkerRuntime): string | null {
+  let prerequisite = "controller discovery";
   try {
     const controllers = readFileSync(`${LINUX_CGROUP_ROOT}/cgroup.controllers`, "utf8")
       .trim()
       .split(/\s+/u);
-    if (!controllers.includes("memory")) return false;
+    if (!controllers.includes("memory")) return "Linux cgroup v2 memory controller unavailable";
+    prerequisite = "child creation and limit setup";
     const cgroup = createLinuxProcessCgroup(
       {
         kind: "linux-isolated-process",
@@ -692,12 +720,16 @@ function probeLinuxProcessCgroup(nodeWorker: NodeWorkerRuntime): boolean {
       },
       MIN_PROCESS_MEMORY_BYTES,
     );
+    prerequisite = "memory accounting readback";
     const current = readFileSync(`${cgroup.path}/memory.current`, "utf8").trim();
     const max = readFileSync(`${cgroup.path}/memory.max`, "utf8").trim();
+    prerequisite = "child kill, drain and removal";
     cgroup.release();
-    return /^\d+$/u.test(current) && max === String(MIN_PROCESS_MEMORY_BYTES);
+    return /^\d+$/u.test(current) && max === String(MIN_PROCESS_MEMORY_BYTES)
+      ? null
+      : "Linux cgroup memory accounting or memory.max verification failed";
   } catch {
-    return false;
+    return `Linux delegated cgroup ${prerequisite} failed`;
   }
 }
 

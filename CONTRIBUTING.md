@@ -197,7 +197,7 @@ to the ordinary `homelab` runner:
 ```yaml
 container:
   privileged: false
-  options: "--cpus=3 --memory=1536m --memory-swap=1536m --pids-limit=256 --cap-add=SYS_ADMIN --security-opt=apparmor=unconfined --cgroupns=private --security-opt=no-new-privileges:true"
+  options: "--cpus=3 --memory=1536m --memory-swap=1536m --pids-limit=256 --cap-add=SYS_ADMIN --security-opt=apparmor=unconfined --cgroupns=private --security-opt=no-new-privileges:true --security-opt=seccomp=/etc/docker/seccomp/sytui-isolation.json"
   valid_volumes: []
   docker_host: "-"
 ```
@@ -207,16 +207,37 @@ existing host resource admission; creating the label is not permission to
 increase aggregate concurrency. Preserve the existing runner deadline ceiling.
 No runner configuration is changed by CI.
 
-Docker's capability-aware default seccomp profile admits the required
-namespace/mount syscalls with `SYS_ADMIN`; retain it. Do not add
-`seccomp=unconfined`, `systempaths=unconfined`, privileged containers, a host
-cgroup namespace, or a writable host cgroup bind. Verify the applied job
-`HostConfig.CapAdd`, `SecurityOpt`, `CgroupnsMode`, memory/swap, CPU and PID
-limits with a targeted container inspect, never a full inspect that prints
-environment secrets.
+Docker's capability-aware default seccomp profile admits namespace/mount
+syscalls with `SYS_ADMIN`, but not `pivot_root`. Before applying this
+configuration, the owner must provision `/etc/docker/seccomp/sytui-isolation.json`
+from the Docker-version-matched default profile, retaining every existing rule
+and adding only:
+
+```json
+{
+  "names": ["pivot_root"],
+  "action": "SCMP_ACT_ALLOW",
+  "includes": { "caps": ["CAP_SYS_ADMIN"] }
+}
+```
+
+This is an additional syscall entry, not a complete replacement profile.
+The minimal additional runner option is
+`--security-opt=seccomp=/etc/docker/seccomp/sytui-isolation.json`.
+Do not add `seccomp=unconfined`, `systempaths=unconfined`, privileged containers,
+a host cgroup namespace, or a writable host cgroup bind. Verify the applied job
+`HostConfig.CapAdd`, `SecurityOpt`, `CgroupnsMode`, memory/swap, CPU and PID limits
+with a targeted container inspect, never a full inspect that prints environment
+secrets. See the [upstream default profile](https://github.com/moby/profiles/blob/main/seccomp/default.json).
 
 For the final packed isolation-consumer step, the workflow creates a private
 mount namespace and remounts only that namespace's cgroup v2 view writable.
+Within that namespace it also overlays `/proc` with a fresh
+`nosuid,nodev,noexec` proc mount. Docker's inherited masked proc submounts would
+otherwise prevent the nested user namespace from mounting its own proc view.
+The trusted CI view must permit writes to `uid_map` and `gid_map` for namespace
+creation; Component proc mounts are read-only. No host proc bind is used.
+Both private views disappear on step exit.
 It drains job processes into a supervisor leaf, re-reading `cgroup.procs` for
 concurrent forks and ignoring only ESRCH for exited PIDs, before enabling
 `+memory` on the empty parent. Component cgroups remain subject to ancestor job
@@ -230,10 +251,44 @@ The runner kernel must permit user namespaces
 `user.max_user_namespaces>0`) and expose cgroup v2 memory delegation with
 `nsdelegate`, protecting the job's ancestor resource limits.
 
+Linux Component admission checks the following prerequisites, failing closed:
+
+- A private, identity-checked Node 22-24 image with working permission mode,
+  filesystem-read and child-process flags, and experimental VM modules. Linux
+  requires the native sealed-executable helper, executable memfd support and
+  write/grow/shrink/seal seals; Bun additionally requires a host-supplied
+  canonical Node path and matching SHA-256. Private runtime ownership and lease
+  setup must succeed.
+- A cgroup v2 root at `/sys/fs/cgroup` advertising `memory`, with permission to
+  create and remove child cgroups, configure and read back a 64 MiB `memory.max`,
+  read numeric `memory.current`, and access `cgroup.kill`. When present,
+  `memory.swap.max`, `memory.oom.group`, `pids.max`, `cgroup.max.depth` and
+  `cgroup.max.descendants` must be writable. `cpu` and `pids` delegation are not
+  mandatory; ancestor job limits still apply.
+- User/root mapping, mount, PID, network, IPC and cgroup namespaces, including
+  fork and kill-child support. Private mounts must support recursive-private
+  propagation, tmpfs, read-only file bind mounts, a fresh read-only proc mount with
+  `hidepid=2`, pivot-root and detachment of the old root. `/dev/null` and
+  `/dev/urandom` must be bind-mountable.
+- `/usr/bin/unshare`, `/bin/sh`, `/bin/mkdir`, `/usr/bin/ldd`,
+  `/usr/bin/ln`, `/usr/bin/mktemp`, `/usr/bin/mount`, `/usr/bin/umount`,
+  `/usr/bin/rmdir`, `/usr/sbin/pivot_root`, and the runtime's dynamic libraries.
+  The shell must accept a 1024 KiB stack rlimit. Probes must complete within
+  their deadlines.
+- Behavioral proof that host files, cgroup access, TCP, Unix sockets and host
+  process signaling are denied; the namespace init must be PID 1 and able to
+  launch another isolated Node process. The Node image identity is rechecked.
+
+Admission does not separately probe `prctl`, `no_new_privs`, seccomp or pidfds.
+Those are not additional product prerequisites; the container policy must still
+permit the namespace, mount and sealed-image operations above. Denial remedies
+and packed-consumer assertions report a bounded prerequisite diagnostic, never
+raw subprocess stderr or host exception text.
+
 Staging must verify both isolation probes and post-job cleanup after the owner
-provisions the runner. The failed job containers were removed, and their logs
-do not contain applied container options; no successful mount qualification is
-claimed. Other jobs retain their default capabilities and security profiles.
+provisions the narrowly extended seccomp profile. Without it, admission remains
+denied at `pivot_root`, even after cgroup cleanup and proc mounting succeed.
+Other jobs retain their default capabilities and security profiles.
 The hosted GitHub mirror uses native runners, not these container admissions.
 See [unshare(2)](https://man7.org/linux/man-pages/man2/unshare.2.html),
 [Docker seccomp](https://docs.docker.com/engine/security/seccomp/), and

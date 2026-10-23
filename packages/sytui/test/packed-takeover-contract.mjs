@@ -6,7 +6,7 @@ const takeoverFacade = await import(packageNames[0]);
 const takeoverUi = await import([packageNames[0], "ui"].join("/"));
 
 function packedValue(result, label) {
-  assert.equal(result?.ok, true, label);
+  assert.equal(result?.ok, true, label + ": " + (result?.error?.remedy ?? "no admission diagnostic"));
   return result.value;
 }
 

@@ -39,7 +39,7 @@ class DelegationTests(unittest.TestCase):
 
             def migrate(source, destination):
                 events.append(("migrate", source, destination, control.read_text()))
-                if migration_error is not None and len(events) == 2:
+                if migration_error is not None and len(events) == 3:
                     raise migration_error
 
             def run(command, check):
@@ -47,6 +47,9 @@ class DelegationTests(unittest.TestCase):
                 if command == ["consumer"]:
                     self.assertEqual(control.read_text(), "+memory\n")
                     return subprocess.CompletedProcess(command, consumer_status)
+                if command == ["mount", "-t", "proc", "-o", "nosuid,nodev,noexec", "proc", "/proc"]:
+                    self.assertTrue(check)
+                    return subprocess.CompletedProcess(command, 0)
                 self.assertEqual(command[:3], ["mount", "-o", "remount,rw"] if len(events) == 1 else ["mount", "-o", "remount,ro"])
                 return subprocess.CompletedProcess(command, remount_status if command[2] == "remount,ro" else 0)
 
@@ -70,7 +73,8 @@ class DelegationTests(unittest.TestCase):
                         delegation.run(["consumer"])
             self.assertEqual(control.read_text(), "-memory\n")
             self.assertFalse(supervisor.exists())
-            self.assertEqual(events[1], ("migrate", root / "cgroup.procs", supervisor / "cgroup.procs", ""))
+            self.assertEqual(events[1], ("mount", "-t", "proc", "-o", "nosuid,nodev,noexec", "proc", "/proc"))
+            self.assertEqual(events[2], ("migrate", root / "cgroup.procs", supervisor / "cgroup.procs", ""))
             self.assertEqual(events[-2], ("migrate", supervisor / "cgroup.procs", root / "cgroup.procs", "-memory\n"))
             self.assertEqual(events[-1], ("mount", "-o", "remount,ro", str(root)))
             return events
@@ -78,7 +82,7 @@ class DelegationTests(unittest.TestCase):
     def test_consumer_status_survives_busy_private_remount(self):
         for status in [0, 17]:
             events = self.exercise_run(status, 32)
-            self.assertEqual(events[2], ("consumer",))
+            self.assertEqual(events[3], ("consumer",))
 
     def test_setup_failure_still_restores_processes_and_read_only_mount(self):
         events = self.exercise_run(0, 0, PermissionError("denied"))

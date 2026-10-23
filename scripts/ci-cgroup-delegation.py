@@ -44,6 +44,11 @@ def run(command):
 
     subprocess.run(["mount", "-o", "remount,rw", str(ROOT)], check=True)
     try:
+        # Nested user namespaces cannot mount proc while Docker's masked submounts remain visible.
+        subprocess.run(
+            ["mount", "-t", "proc", "-o", "nosuid,nodev,noexec", "proc", "/proc"],
+            check=True,
+        )
         SUPERVISOR.mkdir()
         migrate_processes(ROOT / "cgroup.procs", SUPERVISOR / "cgroup.procs")
         (ROOT / "cgroup.subtree_control").write_text("+memory\n")

@@ -263,7 +263,7 @@ function processBoundaryAdmissionFailure(
     "component.admit",
     ["a verified OS-level process boundary and bounded memory accounting backend"],
     [reason],
-    "run on a supported runtime with the required process isolation boundary",
+    `run on a supported runtime with the required process isolation boundary: ${reason}`,
     { instanceId },
     "after-correction",
   );
