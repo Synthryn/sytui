@@ -323,6 +323,9 @@ include bounded process reaping.
 Cleanup progress fixtures freeze the monotonic cleanup clock when asserting
 work-budget continuation or completion in one startup. This keeps filesystem
 throughput out of those assertions while retaining work limits and explicit
-fault injection. Portable descriptor seams reimport startup under Linux's
-deadline policy; packed process-identity checks use the real platform's token
-format (decimal Linux start ticks or a macOS SHA-256 digest).
+fault injection. Receipt publication and finalization have independent 25 ms
+budgets, so increasing only the outer cleanup deadline does not make a
+work-budget continuation fixture deterministic. Portable descriptor seams
+reimport startup under Linux's deadline policy; packed process-identity checks
+use the real platform's token format (decimal Linux start ticks or a macOS
+SHA-256 digest).

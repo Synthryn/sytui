@@ -1008,6 +1008,7 @@ describe("production process boundary launchers", { timeout: COLD_START_TEST_TIM
       ).href;
       const source = [
         'import { existsSync, readFileSync } from "node:fs";',
+        FREEZE_CLEANUP_CLOCK_SOURCE,
         `const { createPrivateRuntimeLease } = await import(${JSON.stringify(privateRuntimeUrl)});`,
         `const { closePrivateRuntimeQuarantine, createCleanupBudget, removePrivateRuntimeDirectory } = await import(${JSON.stringify(cleanupUrl)});`,
         "const lease = createPrivateRuntimeLease();",
