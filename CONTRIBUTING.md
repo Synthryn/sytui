@@ -36,6 +36,8 @@ routes rather than duplicating the manifest:
   Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness
   on Node, using `npm_node_execpath` in the Bun cell. As with the packed PTY
   consumers, the app child still runs on the selected runtime (Node or Bun).
+  Native wake teardown uses normal Node-API callback release, allowing queued
+  wakes to drain and release Bun's event-loop reference after app closure.
   Packed native provenance checks stream each gzip archive once to a private
   temporary tar snapshot, then retain the exact-member, link, duplicate-header,
   checksum, and attestation checks against that snapshot. The temporary snapshot

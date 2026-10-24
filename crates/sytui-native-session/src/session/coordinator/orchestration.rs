@@ -153,17 +153,15 @@ impl NativeSession {
             handler_slot.take()
         };
         if let Some(wake_handler) = wake_handler {
-            match abort_wake_handler(wake_handler) {
+            match release_wake_handler(wake_handler) {
                 Ok(()) => {}
-                Err(WakeHandlerAbortError::StillReferenced { error, handler }) => {
+                Err(WakeHandlerReleaseError::StillReferenced { error, handler }) => {
                     let mut handler_slot = self.wake_handler.lock().map_err(|_| {
                         BindingError::internal("native session wake lock is poisoned")
                     })?;
                     *handler_slot = Some(handler);
                     return Err(error);
                 }
-                #[cfg(feature = "napi")]
-                Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
             }
         }
         self.wake_count.store(0, Ordering::Release);
@@ -178,38 +176,27 @@ impl NativeSession {
     }
 }
 
-pub(in crate::session) enum WakeHandlerAbortError {
-    StillReferenced {
-        error: BindingError,
-        handler: WakeHandler,
-    },
-    #[cfg(feature = "napi")]
-    Failed(BindingError),
+pub(in crate::session) enum WakeHandlerReleaseError {
+    StillReferenced { error: BindingError, handler: WakeHandler },
 }
 
-#[cfg_attr(
-    feature = "napi",
-    expect(
-        deprecated,
-        reason = "The pinned Node-API crate exposes abort through this deprecated compatibility method."
-    )
-)]
-pub(in crate::session) fn abort_wake_handler(
+pub(in crate::session) fn release_wake_handler(
     wake_handler: WakeHandler,
-) -> Result<(), WakeHandlerAbortError> {
+) -> Result<(), WakeHandlerReleaseError> {
     let inner = Arc::try_unwrap(wake_handler).map_err(|handler| {
-        WakeHandlerAbortError::StillReferenced {
+        WakeHandlerReleaseError::StillReferenced {
             error: BindingError::internal("native session wake handler is still in use"),
             handler,
         }
     })?;
     match inner {
         #[cfg(feature = "napi")]
-        WakeHandlerInner::Native(wake_handler) => wake_handler.abort().map_err(|error| {
-            WakeHandlerAbortError::Failed(BindingError::internal(format!(
-                "failed to abort native wake handler: {error}"
-            )))
-        }),
+        // Abort can strand Bun's event-loop reference when a wake is queued.
+        // Normal release drains admitted wakes before finalizing the callback.
+        WakeHandlerInner::Native(wake_handler) => {
+            drop(wake_handler);
+            Ok(())
+        }
         #[cfg(not(feature = "napi"))]
         WakeHandlerInner::Standalone => Ok(()),
         #[cfg(test)]

@@ -12,7 +12,7 @@ pub(super) use commit::committed_focus;
 #[cfg(all(test, feature = "napi"))]
 pub(super) use commit::style_cache_color_depth;
 #[cfg(any(feature = "napi", test))]
-pub(super) use orchestration::{WakeHandlerAbortError, abort_wake_handler};
+pub(super) use orchestration::{WakeHandlerReleaseError, release_wake_handler};
 #[cfg(all(test, feature = "napi"))]
 pub(super) use output::{ansi_color_depth, effective_color_depth};
 pub(super) use validation::{

@@ -497,14 +497,12 @@ impl NativeSession {
                 .lock()
                 .map_err(|_| BindingError::internal("native session wake lock is poisoned"))?;
             if let Some(previous) = handler.take() {
-                match abort_wake_handler(previous) {
+                match release_wake_handler(previous) {
                     Ok(()) => {}
-                    Err(WakeHandlerAbortError::StillReferenced { error, handler: previous }) => {
+                    Err(WakeHandlerReleaseError::StillReferenced { error, handler: previous }) => {
                         *handler = Some(previous);
                         return Err(error);
                     }
-                    #[cfg(feature = "napi")]
-                    Err(WakeHandlerAbortError::Failed(error)) => return Err(error),
                 }
             }
             *handler = wake_handler;

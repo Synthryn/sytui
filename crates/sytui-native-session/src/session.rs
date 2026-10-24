@@ -108,7 +108,7 @@ use semantic_observables::{
 #[cfg(test)]
 use coordinator::committed_focus;
 #[cfg(any(feature = "napi", test))]
-use coordinator::{WakeHandlerAbortError, abort_wake_handler};
+use coordinator::{WakeHandlerReleaseError, release_wake_handler};
 #[cfg(all(test, feature = "napi"))]
 use coordinator::{ansi_color_depth, effective_color_depth, style_cache_color_depth};
 use coordinator::{
