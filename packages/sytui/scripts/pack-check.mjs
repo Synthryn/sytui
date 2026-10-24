@@ -51,6 +51,7 @@ import {
   packOfflineExternalPackages,
   printReactArtifacts,
   printReactPeers,
+  runAppFrameOcclusionPtyConsumer,
   runReactTsxConsumer,
   writeConsumerPackageManifest,
 } from "./pack-consumer-support.mjs";
@@ -1093,14 +1094,9 @@ export function runPackCheck(
     process.stdout.write(output);
     if (target.manifest.name === "sytui") {
       copyAppFrameOcclusionPtyTest(consumerDirectory);
-      const ptyOutput = runCommand(
-        process.execPath,
-        ["--test", "--test-concurrency=1", "test/app-frame-occlusion-pty.test.mjs"],
-        {
-          cwd: join(consumerDirectory, "packages/sytui"),
-          env: appFrameOcclusionPtyEnvironment(consumerEnvironment),
-          label: "running packed AppShell occlusion PTY tests",
-        },
+      const ptyOutput = runAppFrameOcclusionPtyConsumer(
+        consumerDirectory,
+        appFrameOcclusionPtyEnvironment(consumerEnvironment),
       );
       process.stdout.write(ptyOutput);
     }

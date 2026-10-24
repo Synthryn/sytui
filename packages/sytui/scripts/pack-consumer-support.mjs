@@ -3,6 +3,19 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { externalPackageDirectories, tarballDigests } from "./pack-registry.mjs";
 import { runCommand } from "./pack-check.mjs";
 
+export function runAppFrameOcclusionPtyConsumer(directory, environment) {
+  return runCommand(
+    typeof process.versions.bun === "string" ? environment.npm_node_execpath : process.execPath,
+    ["--test", "--test-concurrency=1", "test/app-frame-occlusion-pty.test.mjs"],
+    {
+      cwd: join(directory, "packages/sytui"),
+      // node-pty's harness needs Node; the consumer must still use the target runtime.
+      env: { ...environment, SYTUI_TEST_RUNTIME_EXECUTABLE: process.execPath },
+      label: "running packed AppShell occlusion PTY tests",
+    },
+  );
+}
+
 export function packOfflineExternalPackages(tarballs, entries, additionalNames, pack) {
   for (const [name, directory] of externalPackageDirectories(
     [...tarballs.keys(), ...additionalNames],

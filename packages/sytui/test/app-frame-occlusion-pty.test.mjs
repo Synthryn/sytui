@@ -405,7 +405,13 @@ function runProbe(
   const command = [
     "stty sane",
     "before=$(stty -g)",
-    [process.execPath, "--experimental-strip-types", CHILD].map(shellWord).join(" "),
+    [
+      process.env.SYTUI_TEST_RUNTIME_EXECUTABLE ?? process.execPath,
+      "--experimental-strip-types",
+      CHILD,
+    ]
+      .map(shellWord)
+      .join(" "),
     "status=$?",
     "after=$(stty -g)",
     "if [ \"$before\" = \"$after\" ]; then printf 'SYTUI_PTY_TERMIOS_RESTORED:yes\\n'; else printf 'SYTUI_PTY_TERMIOS_RESTORED:no\\n'; fi",

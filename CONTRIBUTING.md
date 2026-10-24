@@ -33,6 +33,9 @@ routes rather than duplicating the manifest:
   in the artifact producer. Local `npm run check` is unchanged.
   The delegated runtime step exports the configured Node executable as
   `npm_node_execpath`, which Bun packed checks use to authenticate Node workers.
+  Packed AppShell occlusion PTY checks run their `node:test`/`node-pty` harness
+  on Node, using `npm_node_execpath` in the Bun cell. As with the packed PTY
+  consumers, the app child still runs on the selected runtime (Node or Bun).
   Packed native provenance checks stream each gzip archive once to a private
   temporary tar snapshot, then retain the exact-member, link, duplicate-header,
   checksum, and attestation checks against that snapshot. The temporary snapshot
