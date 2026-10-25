@@ -88,6 +88,10 @@ Linux `check` job locally:
 npm run ci:local
 ```
 
+The wrapper explicitly admits the full `check` job under Act, including on
+`dev`, without changing its branch tier or simulating a master/release event.
+Direct `act push -j check` does not opt in; use `npm run ci:local`.
+
 On a fresh checkout, run `npm run ci:local -- --action-offline-mode=false`
 once to prime act's action cache; subsequent runs use the offline default.
 The pinned runner image runs as uid/gid 1000 without the host Docker socket.

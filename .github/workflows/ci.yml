@@ -105,7 +105,7 @@ jobs:
           npx --no-install oxlint --deny-warnings .
 
   check:
-    if: needs.tier.outputs.tier != 'dev'
+    if: (github.event_name == 'push' && github.event.sytui_local_full_check == true) || needs.tier.outputs.tier != 'dev'
     needs: tier
     runs-on: ubuntu-latest
     timeout-minutes: 20
