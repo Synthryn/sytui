@@ -135,7 +135,7 @@ function writeMinimalPlan(fixture) {
   writeFileSync(join(fixture, "PLAN.md"), `${tasks.join("\n")}\n${findings.join("\n")}\n`);
 }
 
-export function writeMinimalReleaseFixture() {
+export function writeMinimalReleaseFixture({ availableNativeCellIds } = {}) {
   const fixture = mkdtempSync(join(tmpdir(), "sytui-release-check-"));
   mkdirSync(join(fixture, "packages"), { recursive: true });
   mkdirSync(join(fixture, "examples"), { recursive: true });
@@ -343,7 +343,7 @@ export function writeMinimalReleaseFixture() {
     mkdirSync(target, { recursive: true });
     cpSync(join(ROOT, `examples/${directoryName}/package.json`), join(target, "package.json"));
   }
-  writeAggregateCandidate(fixture);
+  writeAggregateCandidate(fixture, { availableCellIds: availableNativeCellIds });
   initializeGitFixture(fixture);
   return realpathSync(fixture);
 }
@@ -582,9 +582,9 @@ function fixtureSourceManifest(config, cell, artifact, symbol, load, reproducibi
   };
 }
 
-function fixtureSourceChecksums(cell, artifact) {
+function fixtureSourceChecksums(config, cell, artifact) {
   return {
-    schemaVersion: "0.1",
+    schemaVersion: config.schemaVersion,
     algorithm: "sha256",
     artifacts: [artifact],
     cells: [
@@ -726,7 +726,7 @@ function writeFixtureCellInput({
     nativeProvenanceSchema.paths.buildRecords.manifest,
     sourceManifestBytes,
   );
-  const sourceChecksums = fixtureSourceChecksums(config.cell, config.artifact);
+  const sourceChecksums = fixtureSourceChecksums(config.config, config.cell, config.artifact);
   const sourceChecksumsBytes = Buffer.from(`${JSON.stringify(sourceChecksums)}\n`);
   const sourceChecksumsRecord = fixtureDigestBytes(
     nativeProvenanceSchema.paths.buildRecords.checksums,
@@ -862,8 +862,11 @@ function writeFixtureAggregateOutput({
   load,
   install,
 }) {
-  const firstCell = config.cells[0];
-  const firstArtifact = artifacts[0];
+  const includedCells = config.cells.filter((cell) =>
+    artifacts.some((record) => record.cell === cell.id && record.available),
+  );
+  const firstCell = includedCells[0];
+  const firstArtifact = artifacts.find((record) => record.cell === firstCell?.id);
   if (firstCell === undefined || firstArtifact === undefined) {
     throw new Error("fixture native aggregate has no first cell");
   }
@@ -883,7 +886,9 @@ function writeFixtureAggregateOutput({
   const checksumsDocument = {
     schemaVersion: config.schemaVersion,
     algorithm: "sha256",
-    artifacts: artifacts.map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
+    artifacts: artifacts
+      .filter((record) => record.available)
+      .map(({ artifact, sha256, bytes }) => ({ path: artifact, sha256, bytes })),
     cells: checksums,
   };
   const checksumsBytes = Buffer.from(`${JSON.stringify(checksumsDocument)}\n`);
@@ -912,7 +917,7 @@ function writeFixtureAggregateOutput({
     install,
   };
   const provenanceBytes = Buffer.from(`${JSON.stringify(aggregateProvenance)}\n`);
-  for (const cell of config.cells) {
+  for (const cell of includedCells) {
     const artifactPath = join(packageRoot, cell.artifact);
     writeFileSync(
       artifactPath,
@@ -926,7 +931,7 @@ function writeFixtureAggregateOutput({
   writeFileSync(join(outputDirectory, "manifest.json"), manifestBytes);
   writeFileSync(join(outputDirectory, "checksums.json"), checksumsBytes);
   writeFileSync(join(outputDirectory, "provenance.json"), provenanceBytes);
-  for (const cell of config.cells) {
+  for (const cell of includedCells) {
     const sourceAttestationPath = join(sourceRoot, `sytui-native-${cell.id}`, cell.attestation);
     const attestation = {
       ...JSON.parse(readFileSync(sourceAttestationPath, "utf8")),
@@ -950,15 +955,21 @@ function writeFixtureAggregateOutput({
     };
     writeFileSync(join(packageRoot, cell.attestation), `${JSON.stringify(attestation)}\n`);
   }
-  writeFileSync(
-    join(outputDirectory, "provenance-attestation.json"),
-    readFileSync(join(packageRoot, firstCell.attestation)),
+  const compatibilityCell = includedCells.find(
+    (cell) => cell.artifact === config.compatibilityArtifact,
   );
+  if (compatibilityCell !== undefined) {
+    writeFileSync(
+      join(outputDirectory, "provenance-attestation.json"),
+      readFileSync(join(packageRoot, compatibilityCell.attestation)),
+    );
+  }
 }
 
 export function writeAggregateCandidate(
   fixture,
   {
+    availableCellIds,
     sourceRevision = "a".repeat(40),
     sourceTreeSha256 = "a".repeat(64),
     nativeBuildInputs = nativeProvenanceSchema.paths.requiredNativeBuildInputs.map((path) =>
@@ -969,6 +980,15 @@ export function writeAggregateCandidate(
   const config = JSON.parse(
     readFileSync(join(fixture, "packages/sytui-host-node/native-artifacts.json"), "utf8"),
   );
+  const selectedIds = new Set(availableCellIds ?? config.cells.map((cell) => cell.id));
+  const includedCells = config.cells.filter((cell) => selectedIds.has(cell.id));
+  if (
+    includedCells.length === 0 ||
+    includedCells.length !== selectedIds.size ||
+    (availableCellIds !== undefined && availableCellIds.length !== selectedIds.size)
+  ) {
+    throw new Error("fixture available cells must be distinct declared catalog entries");
+  }
   const packageRoot = join(fixture, "packages/sytui-host-node");
   const outputDirectory = join(packageRoot, config.artifactDirectory);
   mkdirSync(outputDirectory, { recursive: true });
@@ -988,7 +1008,7 @@ export function writeAggregateCandidate(
   const symbol = { tool: "fixture", symbol: nativeProvenanceSchema.nativeSymbol };
   const load = { performed: false, reason: "fixture" };
   const install = { ...config.install };
-  const cellResults = config.cells.map((cell) => {
+  const cellResults = includedCells.map((cell) => {
     const bytes = Buffer.from(`fixture-${cell.id}`);
     const artifact = fixtureDigestBytes(cell.artifact, bytes);
     return writeFixtureCellInput({
@@ -1004,7 +1024,21 @@ export function writeAggregateCandidate(
       load,
     });
   });
-  const artifacts = cellResults.map(({ finalRecord }) => finalRecord);
+  const includedRecords = new Map(
+    cellResults.map(({ finalRecord }) => [finalRecord.cell, finalRecord]),
+  );
+  const artifacts = config.cells.map(
+    (cell) =>
+      includedRecords.get(cell.id) ?? {
+        cell: cell.id,
+        target: cell.target,
+        artifact: cell.artifact,
+        attestation: cell.attestation,
+        sha256: null,
+        bytes: null,
+        available: false,
+      },
+  );
   const checksums = artifacts.map((record) => ({ ...record }));
   const provenanceCells = cellResults.map(({ provenanceCell }) => provenanceCell);
   writeFixtureAggregateOutput({

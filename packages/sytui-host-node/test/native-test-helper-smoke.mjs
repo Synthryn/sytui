@@ -12,6 +12,7 @@ import {
 import { VirtualizationController } from "../../sytui-controllers/dist/index.js";
 import { ScrollArea, Text } from "../../sytui-ui/dist/index.js";
 import { createNativeTestHelper } from "../dist/native-test-helper.js";
+import { nativeArtifactUrl } from "../dist/index.js";
 
 function assert(condition, message) {
   if (!condition) throw new Error(`native helper smoke: ${message}`);
@@ -481,7 +482,7 @@ async function assertRejects(operation, label) {
 }
 
 function verifyAddonExports() {
-  const artifact = fileURLToPath(new URL("../dist/native/sytui-napi.node", import.meta.url));
+  const artifact = fileURLToPath(nativeArtifactUrl());
   const binding = createRequire(import.meta.url)(artifact);
   const forbidden = [
     "createTestCapability",

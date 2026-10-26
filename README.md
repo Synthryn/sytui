@@ -177,11 +177,16 @@ npm run check:rust
 The native gate includes formatting, strict workspace checking, Clippy, tests,
 and locked Cargo metadata validation.
 
-Before a release, provide a complete aggregate under
-`packages/sytui-host-node/dist/native` and run `npm run release:check`. The
-gate does not rebuild or replace that candidate: it verifies every canonical
-native cell, aggregate provenance, checksums, notices, and reproducibility,
-then runs the TypeScript, Rust, test, format, and pack gates. The Rust gate
+Before a release, provide an aggregate containing the required
+`linux-x64-gnu` artifact under `packages/sytui-host-node/dist/native` and run
+`npm run release:check`. The eight-cell catalog is not an availability promise.
+The gate does not rebuild or replace the candidate: it verifies every included
+artifact, authenticated provenance, checksums, notices, and clean reproducibility,
+then runs the TypeScript, Rust, test, format, and pack gates. Optional catalog cells
+are checked when included; missing optional artifacts do not fail the release gate.
+Linux and macOS are active runtime support targets, but neither is release-qualified
+by catalog membership or Linux-only CI. Qualification records must name the exact
+source, native artifact and installed package cohort. The Rust gate
 always resolves dependencies online from crates.io using `Cargo.lock` and
 `--locked`; no vendored source tree or Cargo source replacement is used.
 `npm run publish:dry-run` runs the same read-only gate without publishing and

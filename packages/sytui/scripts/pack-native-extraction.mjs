@@ -16,7 +16,7 @@ import nativeProvenanceSchema from "../../sytui-host-node/native-provenance-sche
 import { createNativeProvenanceSchema } from "./native-provenance-schema.mjs";
 import { assertPackagedGnuProducers } from "./gnu-producer-schema.mjs";
 import { assertPackagedWindowsMsvc } from "./windows-producer-schema.mjs";
-import { decompressPackedArchive } from "./pack-native-archive.mjs";
+import { assertPackedAggregateArchive, decompressPackedArchive } from "./pack-native-archive.mjs";
 
 const TAR_COMMAND = process.platform === "win32" ? "tar.exe" : "tar";
 const REPOSITORY_ROOT = resolve(import.meta.dirname, "../../..");
@@ -332,12 +332,13 @@ function assertPackagedConfig(config, schema) {
       "compatibilityArtifact",
       "install",
       "noticeFiles",
+      "requiredReleaseCells",
       "cells",
     ],
     "native artifact config",
   );
   if (
-    verified.schemaVersion !== "0.1" ||
+    verified.schemaVersion !== "0.2" ||
     verified.packageName !== schema.packageName ||
     verified.crate !== schema.crate ||
     verified.runtimeAbi !== schema.runtimeAbi ||
@@ -437,6 +438,16 @@ function assertPackagedConfig(config, schema) {
     ) {
       throw new Error(`packed native provenance producer toolchain ${target} is invalid`);
     }
+  }
+  const required = verified.requiredReleaseCells;
+  if (
+    !Array.isArray(required) ||
+    required.length === 0 ||
+    required.length > cellIds.size ||
+    new Set(required).size !== required.length ||
+    required.some((id) => typeof id !== "string" || !cellIds.has(id))
+  ) {
+    throw new Error("packed native required release cells are missing, unknown or duplicated");
   }
   return verified;
 }
@@ -769,34 +780,6 @@ function packedArchiveEntries(tarball, environment) {
   return archiveEntries;
 }
 
-function assertPackedAggregateArchive(entries, config) {
-  const expectedNativeFiles = new Set([
-    "package/dist/native/manifest.json",
-    "package/dist/native/checksums.json",
-    "package/dist/native/provenance.json",
-    "package/dist/native/provenance-attestation.json",
-    ...config.cells.flatMap((cell) => [
-      `package/${cell.artifact}`,
-      `package/${cell.attestation}`,
-      `package/${cell.artifact}.sha256`,
-    ]),
-  ]);
-  for (const entry of entries) {
-    if (
-      entry.startsWith("package/dist/native/") &&
-      !entry.endsWith("/") &&
-      !expectedNativeFiles.has(entry)
-    ) {
-      throw new Error(`packed native aggregate has an unlisted file: ${entry}`);
-    }
-  }
-  for (const expected of expectedNativeFiles) {
-    if (!entries.has(expected)) {
-      throw new Error(`packed native aggregate is missing ${expected}`);
-    }
-  }
-}
-
 function assertPackedManifest(manifest, config, schema) {
   const fields = [
     "schemaVersion",
@@ -1110,9 +1093,6 @@ function verifyPackedNativeCells({
     });
   }
   if (available === 0) throw new Error("packed native provenance has no available cells");
-  if (manifest.aggregate === true && available !== config.cells.length) {
-    throw new Error("packed native aggregate does not contain every declared cell");
-  }
   return availableMetadata;
 }
 
@@ -1171,8 +1151,13 @@ export function assertPackedNativeProvenance(
     assertPackedChecksums(checksums, config);
     validators.assertExactArtifactChecksums(manifest, checksums);
     if (manifest.aggregate === true || requireAggregate) {
-      validators.assertNativeAggregateRecords({ config, manifest, checksums, provenance });
-      assertPackedAggregateArchive(entries, config);
+      const includedCells = validators.assertNativeAggregateRecords({
+        config,
+        manifest,
+        checksums,
+        provenance,
+      });
+      assertPackedAggregateArchive(entries, config, includedCells);
     }
     const records = assertPackedCellRecords(config, manifest, checksums);
     const availableMetadata = verifyPackedNativeCells({
@@ -1195,17 +1180,12 @@ export function assertPackedNativeProvenance(
       validators,
       provenance,
     });
-    if (manifest.aggregate === true || requireAggregate) {
-      const compatibilityCell = config.cells.find(
-        (cell) => cell.artifact === config.compatibilityArtifact,
-      );
-      if (compatibilityCell === undefined) {
-        throw new Error("packed native aggregate has no compatibility cell");
-      }
-      const compatibilityMetadata = availableMetadata.get(compatibilityCell.id);
-      if (compatibilityMetadata === undefined) {
-        throw new Error("packed native aggregate compatibility metadata is missing");
-      }
+    const compatibilityCell = config.cells.find(
+      (cell) => cell.artifact === config.compatibilityArtifact,
+    );
+    const compatibilityMetadata =
+      compatibilityCell === undefined ? undefined : availableMetadata.get(compatibilityCell.id);
+    if ((manifest.aggregate === true || requireAggregate) && compatibilityMetadata !== undefined) {
       const packedAttestationPath = join(temporaryDirectory, "provenance-attestation.json");
       extractPackedFile(
         archive,

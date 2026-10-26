@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "0.1",
+  "schemaVersion": "0.2",
   "packageName": "@sytui/host-node",
   "crate": "sytui-napi",
   "artifactExtension": ".node",
@@ -12,6 +12,7 @@
     "mode": "packaged-artifact"
   },
   "noticeFiles": ["LICENSE", "THIRD-PARTY-NOTICES"],
+  "requiredReleaseCells": ["linux-x64-gnu"],
   "cells": [
     {
       "id": "darwin-arm64",

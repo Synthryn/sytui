@@ -324,6 +324,7 @@ function readNativeArtifactSources(
   const napiVersion = napiMatch === null ? null : Number(napiMatch[1]);
   const cells = configValue.cells;
   if (
+    configValue.schemaVersion !== "0.2" ||
     packageManifestName !== expected.packageName ||
     packageName !== expected.packageName ||
     crate !== expected.crate ||
@@ -350,6 +351,21 @@ function readNativeArtifactSources(
   const declaredCells = cells.map((value) =>
     declaredNativeArtifactCell(value, resolve(dirname(configPath)), runtimeAbi, configPath, fail),
   );
+  const required = configValue.requiredReleaseCells;
+  const declaredIds = new Set(declaredCells.map((cell) => cell.id));
+  if (
+    !Array.isArray(required) ||
+    required.length === 0 ||
+    required.length > declaredCells.length ||
+    new Set(required).size !== required.length ||
+    required.some((id: unknown) => typeof id !== "string" || !declaredIds.has(id))
+  ) {
+    throw fail(
+      "SYTUI_NATIVE_ARTIFACT_INVALID",
+      "required release cells are missing, unknown or duplicated",
+      configPath,
+    );
+  }
   return { runtimeAbi, nodeRange, bunRange, napiVersion, cells: declaredCells };
 }
 
@@ -527,7 +543,7 @@ function validGeneratedManifestIdentity(
   runtimeAbi: string,
 ): value is Readonly<Record<string, unknown>> & { readonly artifacts: readonly unknown[] } {
   return (
-    value.schemaVersion === "0.1" &&
+    value.schemaVersion === "0.2" &&
     value.packageName === expected.packageName &&
     value.crate === expected.crate &&
     value.runtimeAbi === runtimeAbi &&

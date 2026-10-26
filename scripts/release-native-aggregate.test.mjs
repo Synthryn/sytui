@@ -49,9 +49,10 @@ function tarCommand() {
   return process.platform === "win32" ? "tar.exe" : "tar";
 }
 
-function writeAuthenticatedAggregateInputs() {
-  const fixture = writeMinimalReleaseFixture();
+function writeAuthenticatedAggregateInputs(availableCellIds) {
+  const fixture = writeMinimalReleaseFixture({ availableNativeCellIds: availableCellIds });
   writeAggregateCandidate(fixture, {
+    availableCellIds,
     sourceRevision: runFixtureGit(fixture, ["rev-parse", "HEAD"]).trim(),
     sourceTreeSha256: withFixtureWorkspace(fixture, () => sourceTreeSha256(fixture)),
     nativeBuildInputs: nativeBuildInputRecords(fixture),
@@ -74,6 +75,56 @@ function runFixtureAggregate(fixture) {
     { cwd: fixture, encoding: "utf8", env: fixtureEnvironment(fixture) },
   );
 }
+
+for (const availableCellIds of [["linux-x64-gnu"], ["darwin-x64", "linux-x64-gnu"]]) {
+  void test(`accepts and packs ${availableCellIds.join(" + ")} without a Darwin ARM64 alias`, () => {
+    const fixture = writeAuthenticatedAggregateInputs(availableCellIds);
+    try {
+      const packageRoot = join(fixture, "packages/sytui-host-node");
+      const outputDirectory = join(packageRoot, "dist/native");
+      rmSync(outputDirectory, { force: true, recursive: true });
+      const aggregate = runFixtureAggregate(fixture);
+      assert.equal(aggregate.status, 0, aggregate.stderr);
+      assert.equal(assertNativeAggregateCandidate(fixture).cells, availableCellIds.length);
+      const manifest = JSON.parse(readFileSync(join(outputDirectory, "manifest.json"), "utf8"));
+      assert.equal(manifest.cells.length, 8);
+      assert.deepEqual(
+        manifest.artifacts.filter((record) => record.available).map((record) => record.cell),
+        availableCellIds,
+      );
+      assert.equal(existsSync(join(outputDirectory, "sytui-napi.node")), false);
+      assert.equal(existsSync(join(outputDirectory, "provenance-attestation.json")), false);
+      const staging = join(fixture, "packed");
+      mkdirSync(staging);
+      cpSync(packageRoot, join(staging, "package"), { recursive: true });
+      const tarball = join(fixture, "native-package.tgz");
+      const packed = spawnSync(tarCommand(), ["-czf", tarball, "-C", staging, "package"], {
+        encoding: "utf8",
+        env: process.env,
+      });
+      assert.equal(packed.status, 0, packed.stderr);
+      assertPackedNativeProvenance(tarball, process.env, { requireAggregate: true });
+    } finally {
+      rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+    }
+  });
+}
+
+void test("rejects an aggregate missing required Linux even when optional Darwin is present", () => {
+  const fixture = writeAuthenticatedAggregateInputs(["darwin-arm64"]);
+  try {
+    assert.throws(
+      () => assertNativeAggregateCandidate(fixture),
+      /required cell linux-x64-gnu is unavailable/u,
+    );
+    rmSync(join(fixture, "packages/sytui-host-node/dist/native"), { force: true, recursive: true });
+    const aggregate = runFixtureAggregate(fixture);
+    assert.equal(aggregate.status, 1);
+    assert.match(aggregate.stderr, /missing native cell artifact linux-x64-gnu/u);
+  } finally {
+    rmSync(fixture, { force: true, recursive: true, maxRetries: 5, retryDelay: 100 });
+  }
+});
 
 void test("rejects stale aggregate checksum records and checksum files", () => {
   const fixture = writeMinimalReleaseFixture();

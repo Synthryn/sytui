@@ -735,10 +735,35 @@ async function assertNativeMetadata(exportRoot) {
     });
   }
   if (aggregate) {
-    if (config.cells.some((cell) => manifestRecords.get(cell.id)?.available !== true)) {
-      throw new Error("packed external consumer native aggregate has disabled cells");
+    const declaredIds = new Set(config.cells.map((cell) => cell.id));
+    const required = config.requiredReleaseCells;
+    if (
+      !Array.isArray(required) ||
+      required.length === 0 ||
+      required.length > declaredIds.size ||
+      new Set(required).size !== required.length ||
+      required.some((id) => typeof id !== "string" || !declaredIds.has(id))
+    ) {
+      throw new Error(
+        "packed external consumer required release cells are missing, unknown or duplicated",
+      );
     }
-    if (!Array.isArray(provenance.cells) || provenance.cells.length !== config.cells.length) {
+    if (required.some((id) => manifestRecords.get(id)?.available !== true)) {
+      throw new Error("packed external consumer native aggregate has unavailable required cells");
+    }
+    const availableIds = new Set(
+      config.cells
+        .filter((cell) => manifestRecords.get(cell.id)?.available === true)
+        .map((cell) => cell.id),
+    );
+    const provenanceIds = Array.isArray(provenance.cells)
+      ? provenance.cells.map((cell) => cell?.cell)
+      : [];
+    if (
+      provenanceIds.length !== availableIds.size ||
+      new Set(provenanceIds).size !== provenanceIds.length ||
+      provenanceIds.some((id) => !availableIds.has(id))
+    ) {
       throw new Error("packed external consumer native aggregate provenance is incomplete");
     }
   } else if (Array.isArray(provenance.cells)) {

@@ -659,7 +659,9 @@ function verifyAttestationMetadata(
     provenancePath,
     (message, failurePath) =>
       nativeArtifactFailure("SYTUI_NATIVE_ARTIFACT_INVALID", message, failurePath),
-    artifactManifest.cells,
+    artifactManifest.cells.filter(
+      (cell) => artifactManifest.artifacts[cell.id]?.sha256 !== undefined,
+    ),
   );
   verifySelectedProvenance(header, descriptor, provenance);
   return provenance;

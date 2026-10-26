@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
+import { spawnSync } from "node:child_process";
 import { createHash, generateKeyPairSync, sign } from "node:crypto";
 import {
   appendFileSync,
   copyFileSync,
+  existsSync,
   lstatSync,
   mkdirSync,
   mkdtempSync,
@@ -360,31 +362,78 @@ void test("requires canonical immutable release identity inputs", () => {
   }
 });
 
-void test("routes the strict plan gate only through the protected manual release job", () => {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
+void test("routes the held plan gate only through the protected manual Forgejo release job", () => {
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
   const aggregateStart = workflow.indexOf("  native-artifact-aggregate:");
   const privateStart = workflow.indexOf("  private-release:");
-  const runtimeStart = workflow.indexOf("  cross-platform-runtime:");
-  assertWorkflowJobOrder(workflow, aggregateStart, privateStart, runtimeStart);
+  const publishStart = workflow.indexOf("  github-packages-publish:");
+  assertWorkflowJobOrder(workflow, aggregateStart, privateStart, publishStart);
   const aggregateJob = workflow.slice(aggregateStart, privateStart);
-  const privateJob = workflow.slice(privateStart, runtimeStart);
-
+  const privateJob = workflow.slice(privateStart, publishStart);
   assert.doesNotMatch(workflow, /pull_request_target:/u);
   assert.doesNotMatch(aggregateJob, /PLAN\.md|publish:dry-run/u);
   assert.match(
     privateJob,
-    /github\.event_name == 'workflow_dispatch' &&[\s\S]*github\.event\.repository\.fork == false &&[\s\S]*github\.event\.repository\.default_branch/u,
+    /github\.event_name == 'workflow_dispatch' &&[\s\S]*github\.event\.repository\.fork == false &&[\s\S]*github\.ref == 'refs\/heads\/master'/u,
   );
-  assert.match(privateJob, /artifact-ids: \$\{\{ inputs\.plan_artifact_id \}\}/u);
-  assert.match(privateJob, /run-id: \$\{\{ inputs\.plan_run_id \}\}/u);
-  assert.match(privateJob, /github-token: \$\{\{ github\.token \}\}/u);
-  assert.match(privateJob, /merge-multiple: true/u);
+  assert.match(privateJob, /PLAN_ARTIFACT_ID: \$\{\{ inputs\.plan_artifact_id \}\}/u);
+  assert.match(privateJob, /PLAN_RUN_ID: \$\{\{ inputs\.plan_run_id \}\}/u);
   assert.match(privateJob, /SYTUI_RELEASE_PLAN_SHA256: \$\{\{ inputs\.plan_sha256 \}\}/u);
   assert.match(privateJob, /trap cleanup EXIT/u);
   assert.match(privateJob, /node scripts\/private-release-plan\.mjs/u);
   assert.match(privateJob, /npm run publish:dry-run/u);
   assert.equal(workflow.match(/npm run publish:dry-run/gu)?.length, 1);
 });
+
+void test(
+  "stops the Linux release shell before plan materialization or publication",
+  { skip: process.platform === "win32" },
+  () => {
+    const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+    const start = workflow.indexOf("      - name: Run strict private publish dry-run");
+    const end = workflow.indexOf("      - name: Verify private plan cleanup", start);
+    assert.ok(start >= 0 && end > start);
+    const block = workflow.slice(start, end).match(/        run: \|\n([\s\S]*)/u)?.[1];
+    assert.ok(block);
+    const script = block.replace(/^ {10}/gmu, "");
+    const directory = mkdtempSync(join(tmpdir(), "sytui-release-hold-"));
+    try {
+      const bin = join(directory, "bin");
+      const workspace = join(directory, "workspace");
+      const marker = join(directory, "reached-release-command");
+      mkdirSync(bin);
+      mkdirSync(workspace);
+      for (const command of ["node", "npm"]) {
+        writeFileSync(
+          join(bin, command),
+          '#!/bin/sh\nprintf reached > "$SYTUI_RELEASE_TEST_MARKER"\n',
+          { mode: 0o700 },
+        );
+      }
+      const result = spawnSync("/bin/bash", ["-euc", script], {
+        cwd: workspace,
+        env: {
+          PATH: `${bin}:/usr/bin:/bin`,
+          HOME: directory,
+          GITHUB_WORKSPACE: workspace,
+          PLAN_ARTIFACT_DIR: join(directory, "plan"),
+          PLAN_ARTIFACT_ID: "1",
+          PLAN_RUN_ID: "1",
+          PLAN_SHA256: "b".repeat(64),
+          SOURCE_SHA: "a".repeat(40),
+          SYTUI_RELEASE_PLAN_TOKEN: "test-only",
+          SYTUI_RELEASE_TEST_MARKER: marker,
+        },
+        encoding: "utf8",
+        timeout: 5000,
+      });
+      assert.equal(result.status, 1, result.stderr);
+      assert.equal(existsSync(marker), false);
+    } finally {
+      rmSync(directory, { force: true, recursive: true });
+    }
+  },
+);
 
 function privatePlanFixture() {
   const root = writeMinimalReleaseFixture();

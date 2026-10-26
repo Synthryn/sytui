@@ -278,8 +278,19 @@ function nativeArtifactConfig(root = REPOSITORY_ROOT) {
     ),
     "native artifact config",
   );
-  if (!Array.isArray(config.cells))
-    throw new Error("native provenance artifact config cells are missing");
+  if (config.schemaVersion !== "0.2" || !Array.isArray(config.cells))
+    throw new Error("native provenance artifact config format or cells are invalid");
+  const required = config.requiredReleaseCells;
+  const ids = new Set(config.cells.map((cell) => cell?.id));
+  if (
+    !Array.isArray(required) ||
+    required.length === 0 ||
+    required.length > config.cells.length ||
+    new Set(required).size !== required.length ||
+    required.some((id) => typeof id !== "string" || !ids.has(id))
+  ) {
+    throw new Error("native provenance required release cells are missing, unknown or duplicated");
+  }
   if (
     canonicalJson(config.noticeFiles) !==
     canonicalJson(provenanceSchema.paths.provenanceNoticeFiles)

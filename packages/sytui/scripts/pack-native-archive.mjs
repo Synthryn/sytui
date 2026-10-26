@@ -29,3 +29,33 @@ export function decompressPackedArchive(tarball, destination, environment) {
     });
   }
 }
+
+export function assertPackedAggregateArchive(entries, config, includedCells) {
+  const expectedNativeFiles = new Set([
+    "package/dist/native/manifest.json",
+    "package/dist/native/checksums.json",
+    "package/dist/native/provenance.json",
+    ...includedCells.flatMap((cell) => [
+      `package/${cell.artifact}`,
+      `package/${cell.attestation}`,
+      `package/${cell.artifact}.sha256`,
+    ]),
+  ]);
+  if (includedCells.some((cell) => cell.artifact === config.compatibilityArtifact)) {
+    expectedNativeFiles.add("package/dist/native/provenance-attestation.json");
+  }
+  for (const entry of entries) {
+    if (
+      entry.startsWith("package/dist/native/") &&
+      !entry.endsWith("/") &&
+      !expectedNativeFiles.has(entry)
+    ) {
+      throw new Error(`packed native aggregate has an unlisted file: ${entry}`);
+    }
+  }
+  for (const expected of expectedNativeFiles) {
+    if (!entries.has(expected)) {
+      throw new Error(`packed native aggregate is missing ${expected}`);
+    }
+  }
+}

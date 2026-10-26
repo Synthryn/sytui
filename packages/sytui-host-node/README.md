@@ -41,6 +41,23 @@ Publication control registration is kept separate from the private publication
 bridge to avoid runtime import cycles. Both internal modules ship with the host;
 they do not restore the retired render engine or add public entrypoints.
 
+## Native artifact availability
+
+Rendering requires a packaged Rust Node-API artifact; consumers do not need a
+Rust compiler. Artifact configuration format `0.2` separates
+`requiredReleaseCells` from the full eight-cell implementation catalog. Linux x64
+glibc is the sole required CI/release cell. Optional artifacts can be absent,
+but every included artifact retains checksum, authenticated provenance and clean
+release-reproducibility checks. A Linux-only aggregate does not fabricate a
+Darwin compatibility artifact or sidecar.
+
+Linux and macOS are active runtime support targets. Target status and Linux-only
+CI do not establish release qualification for either platform or every
+architecture. Windows, ARM and musl implementations remain cataloged with
+unverified cells; WSL2 is the intended Windows development route, not a Windows
+integration claim. Loading an unavailable selected cell fails closed, without a
+download or JavaScript renderer fallback.
+
 ## Native hit geometry
 
 `NativeInteractionGeometry.hitRegions` describe native applied hit geometry,
@@ -217,11 +234,13 @@ producer environment because they do not affect artifacts.
 tarballs in a temporary consumer, and runs the same packed import, Node-API
 ABI, session lifecycle, and loader-error assertions in the invoking runtime.
 The CI runtime cells cover Node `22.22.1` (the package minimum), Unicode 17
-on Node `22.23.2`, and Bun `1.3.x` (tested at `1.3.14`). Both host-runtime
-cells load the same
-`dist/native/sytui-napi.node` artifact and call the same `create`,
+on Node `22.23.2`, and Bun `1.3.x` (tested at `1.3.14`). Both live Linux
+runtime cells load the declared `linux-x64-gnu` artifact,
+`dist/native/sytui-napi-linux-x64-gnu.node`, and call the same `create`,
 `NativeSession`, `dispose`, and `isDisposed` exports; Bun has no alternate
 loader, polling loop, download, or renderer fallback.
+Standalone smoke commands resolve the current platform's declared artifact;
+they do not require a Darwin compatibility filename or a cell environment override.
 
 Other runtime or platform cells are unsupported until they have an artifact
 and smoke result. A missing or unloadable artifact fails closed with

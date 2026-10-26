@@ -186,3 +186,65 @@ export function formatGeneratedJson(path) {
     stdio: "inherit",
   });
 }
+
+export function assertAggregateArtifactChecksums(context, manifest, checksums, recordFields) {
+  const { assertExactKeys, sha256Pattern: SHA256_PATTERN } = context;
+  const manifestRecords = manifest.artifacts;
+  if (!Array.isArray(checksums.artifacts)) {
+    throw new Error("native provenance aggregate artifact checksums are missing");
+  }
+  if (!Array.isArray(manifestRecords)) {
+    throw new Error("native provenance aggregate manifest artifacts are missing");
+  }
+  const expected = new Map();
+  for (const value of manifestRecords) {
+    const manifestRecord = assertExactKeys(
+      value,
+      recordFields,
+      "aggregate manifest artifact record",
+    );
+    if (manifestRecord.available !== true) continue;
+    if (typeof manifestRecord.artifact !== "string" || expected.has(manifestRecord.artifact)) {
+      throw new Error("native provenance aggregate artifact paths are duplicated");
+    }
+    expected.set(manifestRecord.artifact, manifestRecord);
+  }
+  if (checksums.artifacts.length !== expected.size) {
+    throw new Error(
+      "native provenance aggregate artifact checksums are not an exact one-to-one set",
+    );
+  }
+  const seen = new Set();
+  for (const value of checksums.artifacts) {
+    const record = assertExactKeys(
+      value,
+      ["path", "sha256", "bytes"],
+      "aggregate artifact checksum record",
+    );
+    if (
+      typeof record.path !== "string" ||
+      seen.has(record.path) ||
+      !SHA256_PATTERN.test(record.sha256) ||
+      !Number.isSafeInteger(record.bytes) ||
+      record.bytes < 1
+    ) {
+      throw new Error("native provenance aggregate artifact checksums are malformed or duplicated");
+    }
+    const expectedRecord = expected.get(record.path);
+    if (
+      expectedRecord === undefined ||
+      record.sha256 !== expectedRecord.sha256 ||
+      record.bytes !== expectedRecord.bytes
+    ) {
+      throw new Error(
+        "native provenance aggregate artifact checksums are not an exact one-to-one set",
+      );
+    }
+    seen.add(record.path);
+  }
+  if (seen.size !== expected.size) {
+    throw new Error(
+      "native provenance aggregate artifact checksums are not an exact one-to-one set",
+    );
+  }
+}

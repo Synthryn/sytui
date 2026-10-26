@@ -70,7 +70,11 @@ function collectActionReferences(source) {
 function assertPinnedActionReferences(references) {
   for (const reference of references) {
     if (reference.startsWith("./")) continue;
-    assert.match(reference, /^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u, reference);
+    assert.match(
+      reference,
+      /^(?:https:\/\/[A-Za-z0-9.-]+\/)?[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+@[0-9a-f]{40}$/u,
+      reference,
+    );
   }
 }
 
@@ -784,34 +788,24 @@ void test("authenticates a clean runner toolchain independently of process local
   }
 });
 
-void test("installs authenticated Rust and GNU producer trees in every native-building CI job", () => {
-  const workflow = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
-  for (const [job, toolchain] of [
-    ["check", "1.85.0"],
-    ["cross-language-conformance", "1.85.0-x86_64-unknown-linux-gnu"],
-    ["native-artifacts", "1.85.0-${{ matrix.target }}"],
-    ["native-artifact-aggregate", "1.85.0-x86_64-unknown-linux-gnu"],
+void test("authenticates the preinstalled Linux producer in native-building Forgejo jobs", () => {
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+  for (const job of [
+    "check",
+    "cross-language-conformance",
+    "native-artifacts",
+    "native-artifact-aggregate",
   ]) {
     const block = new RegExp(`\\n  ${job}:\\n([\\s\\S]*?)(?=\\n  [a-z][a-z-]+:\\n|$)`, "u").exec(
       workflow,
     )?.[1];
     assert.ok(block, job);
-    if (job === "check") {
-      assert.match(block, /^[ \t]*toolchain: 1\.85\.0[ \t]*$/mu, job);
-      assert.doesNotMatch(
-        block,
-        /^[ \t]*toolchain: 1\.85\.0-x86_64-unknown-linux-gnu[ \t]*$/mu,
-        job,
-      );
-    } else {
-      assert.equal(block.includes(`toolchain: ${toolchain}`), true, job);
-    }
-    assert.match(block, /components: rustfmt, clippy/u, job);
+    assert.match(block, /authenticateGnuProducerClosure/u, job);
+    assert.match(block, /target: "x86_64-unknown-linux-gnu"/u, job);
+    assert.match(block, /test "\$SYTUI_GNU_TOOLCHAIN_ROOT" = \/opt\/sytui-gnu-toolchain/u, job);
+    assert.match(block, /rustc --version/u, job);
+    assert.match(block, /1\.85\.0/u, job);
   }
-  assert.match(
-    workflow,
-    /rustup target add "\$\{\{ matrix\.target \}\}" --toolchain "1\.85\.0-\$\{\{ matrix\.host \}\}"/u,
-  );
   const nativeArtifactJob = /\n  native-artifacts:\n([\s\S]*?)(?=\n  [a-z][a-z-]+:\n|$)/u.exec(
     workflow,
   )?.[1];
@@ -820,16 +814,6 @@ void test("installs authenticated Rust and GNU producer trees in every native-bu
   assert.match(jobEnvironment, /    env:\n      NODE_OPTIONS: ""\n      NODE_PATH: ""\n/u);
   assert.doesNotMatch(jobEnvironment, /CARGO_NET_OFFLINE/u);
   assert.equal(nativeArtifactJob.match(/NODE_(?:OPTIONS|PATH):/gu)?.length, 2);
-  for (const identity of Object.values(
-    NATIVE_PROVENANCE_SCHEMA.build.cargo.gnuTargetConfigurations,
-  )) {
-    assert.equal(nativeArtifactJob.includes(`producer_image: ${identity.producer.image}`), true);
-  }
-  assert.match(
-    nativeArtifactJob,
-    /docker export "\$CONTAINER_ID" \| tar -C "\$SYTUI_GNU_TOOLCHAIN_ROOT"/u,
-  );
-  assert.match(nativeArtifactJob, /SYTUI_GNU_TOOLCHAIN_ROOT: \$\{\{ matrix\.libc == 'gnu'/u);
   assert.match(nativeArtifactJob, /for TOOL in gcc ld ld\.bfd readelf objcopy/u);
   assert.match(nativeArtifactJob, /PATH="\$SHADOW_DIR:\$PATH" npm/u);
   assert.match(nativeArtifactJob, /test ! -e "\$SHADOW_DIR\/\$TOOL\.invoked"/u);
@@ -1180,45 +1164,55 @@ void test("ships every pinned producer identity in the native provenance schema"
 });
 
 void test("pins CI producer actions, sanitizer, and documentation dependencies", () => {
-  const workflowDirectory = join(ROOT, ".github/workflows");
-  const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
-  assert.ok(workflowFiles.length > 0);
-  const actionReferences = workflowFiles.flatMap((file) => {
-    const source = readFileSync(join(workflowDirectory, file), "utf8");
-    const declarations = source.match(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:/gmu) ?? [];
-    const references = collectActionReferences(source);
-    assert.equal(references.length, declarations.length, file);
-    return references;
-  });
-  assert.ok(actionReferences.length > 0);
-  assertPinnedActionReferences(actionReferences);
+  for (const directory of [".forgejo/workflows", ".github/workflows"]) {
+    const workflowDirectory = join(ROOT, directory);
+    const workflowFiles = readdirSync(workflowDirectory).filter((file) => /\.ya?ml$/u.test(file));
+    assert.ok(workflowFiles.length > 0);
+    const actionReferences = workflowFiles.flatMap((file) => {
+      const source = readFileSync(join(workflowDirectory, file), "utf8");
+      const declarations = source.match(/^[ \t]*(?:-[ \t]*)?uses[ \t]*:/gmu) ?? [];
+      const references = collectActionReferences(source);
+      assert.equal(references.length, declarations.length, file);
+      return references;
+    });
+    assert.ok(actionReferences.length > 0);
+    assertPinnedActionReferences(actionReferences);
+  }
 
   const shorthandFixture = "steps:\n  - uses: actions/checkout@v4\n";
   const shorthandReferences = collectActionReferences(shorthandFixture);
   assert.deepEqual(shorthandReferences, ["actions/checkout@v4"]);
   assert.throws(() => assertPinnedActionReferences(shorthandReferences));
+  assertPinnedActionReferences([
+    `https://github.com/actions/checkout@${"a".repeat(40)}`,
+    `https://code.forgejo.org/forgejo/download-artifact@${"b".repeat(40)}`,
+  ]);
+  for (const reference of [
+    "https://github.com/actions/checkout@v4",
+    "https://code.forgejo.org/forgejo/download-artifact@main",
+    `https://github.com/actions/checkout@${"a".repeat(39)}`,
+  ])
+    assert.throws(() => assertPinnedActionReferences([reference]));
 
-  const workflow = readFileSync(join(workflowDirectory, "ci.yml"), "utf8");
-  const rustToolchainSteps = workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}/gu) ?? [];
-  const rustToolchainInputs =
-    workflow.match(/uses: dtolnay\/rust-toolchain@[0-9a-f]{40}\n\s+with:\n\s+toolchain:/gu) ?? [];
-  assert.equal(rustToolchainInputs.length, rustToolchainSteps.length);
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
 
   const sanitizerStart = workflow.indexOf("\n  rust-sanitizer:\n");
-  const sanitizerEnd = workflow.indexOf("\n  host-runtime:\n", sanitizerStart);
+  const sanitizerEnd = workflow.indexOf("\n  native-artifacts:\n", sanitizerStart);
   assert.notEqual(sanitizerStart, -1);
   assert.notEqual(sanitizerEnd, -1);
   const sanitizerJob = workflow.slice(sanitizerStart, sanitizerEnd);
-  const nightly = sanitizerJob.match(/toolchain: (nightly-\d{4}-\d{2}-\d{2})/u)?.[1];
+  const nightly = sanitizerJob.match(/rustc \+(nightly-\d{4}-\d{2}-\d{2}) --version/u)?.[1];
   assert.ok(nightly);
-  assert.match(sanitizerJob, new RegExp(`cargo \\+${nightly} test`, "u"));
+  assert.match(sanitizerJob, new RegExp(`cargo-dev\\.mjs \\+${nightly} test`, "u"));
 
   const docsStart = workflow.indexOf("\n  docs:\n");
   const docsEnd = workflow.indexOf("\n  unicode-contract:\n", docsStart);
   assert.notEqual(docsStart, -1);
   assert.notEqual(docsEnd, -1);
   const docsJob = workflow.slice(docsStart, docsEnd);
-  assert.match(docsJob, /python-version: "3\.12\.14"/u);
+  const pythonPin = docsJob.match(/sys\.version_info\[:3\] == \((\d+), (\d+), (\d+)\)/u);
+  assert.ok(pythonPin);
+  assert.equal(`${pythonPin[1]}.${pythonPin[2]}`, "3.12");
   assert.match(docsJob, /pip install[^\n]*--require-hashes[^\n]*-r docs\/requirements\.txt/u);
 
   const lock = readFileSync(join(ROOT, "docs/requirements.txt"), "utf8");

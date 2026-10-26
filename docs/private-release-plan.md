@@ -1,12 +1,15 @@
 # Private release plan authorization
 
-The strict publish dry-run consumes `PLAN.md` only in the manual CI release
-job. Push and pull-request jobs do not download the private plan.
+The strict publish dry-run is reserved for the protected manual Forgejo release
+job on master. Push and pull-request jobs do not download the private plan.
+Authenticated Forgejo plan retrieval is not integrated, so the live job exits
+before plan materialization or publication. The verifier key remains a separate
+fail-closed hold; source validation does not authorize signing, dispatch or release.
 
 ## Provision the verifier
 
 The release signing custodian creates an Ed25519 key outside the repository
-and keeps the private key outside GitHub. Commit only the SPKI PEM public key
+and keeps the private key outside the repository and CI artifacts. Commit only the SPKI PEM public key
 as `release-plan-public-key.pem` through the normal reviewed source path:
 
 ```sh
@@ -20,7 +23,7 @@ validation cannot succeed until the real public key is reviewed and committed.
 
 ## Sign and upload a plan
 
-Choose the exact commit on the default branch, calculate the plan digest, and
+After separate release authorization, choose the exact master commit, calculate the plan digest, and
 create the canonical authorization payload without printing the plan:
 
 ```sh
@@ -35,12 +38,14 @@ openssl pkeyutl -sign -rawin -inkey /secure/path/release-plan-private-key.pem \
 test "$(wc -c <PLAN.md.sig | tr -d ' ')" = 64
 ```
 
-Upload one immutable GitHub Actions v4-or-newer artifact whose root contains
-exactly `PLAN.md` and the raw 64-byte `PLAN.md.sig`. Record the uploading
-workflow run ID and returned artifact ID.
+The future authenticated Forgejo retrieval path must bind one immutable artifact
+whose root contains exactly `PLAN.md` and the raw 64-byte `PLAN.md.sig`, together
+with its workflow run and artifact IDs. Do not substitute the disabled GitHub
+workflow or a mutable URL for that missing integration.
 
-Dispatch `CI` from the repository default branch with `source_sha`,
-`plan_sha256`, `plan_run_id`, and `plan_artifact_id`. CI checks the selected
-ref and clean checkout, downloads that exact artifact, verifies the plan digest
-and Ed25519 authorization, materializes `PLAN.md` with mode `0600`, runs the
-strict publish dry-run, and removes both the plan and downloaded artifact.
+Once retrieval and key provisioning are separately approved and implemented,
+the protected manual job must bind `source_sha`, `plan_sha256`, `plan_run_id`,
+and `plan_artifact_id` to the selected master ref and clean checkout. It must
+verify the digest and Ed25519 authorization before creating `PLAN.md` with mode
+`0600`, and remove the private plan after the strict dry-run. Those are required
+release conditions, not claims that the current held job completes them.

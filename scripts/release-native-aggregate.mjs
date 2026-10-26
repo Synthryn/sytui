@@ -732,7 +732,7 @@ function assertPreservedCellInput({
 
 export function assertNativeConfig(config) {
   if (
-    config.schemaVersion !== "0.1" ||
+    config.schemaVersion !== "0.2" ||
     config.packageName !== NATIVE_PACKAGE_NAME ||
     config.crate !== "sytui-napi" ||
     config.artifactExtension !== ".node" ||
@@ -789,7 +789,25 @@ export function assertNativeConfig(config) {
   if (!artifactPaths.has(config.compatibilityArtifact)) {
     throw new Error("release native compatibility artifact is not a declared cell artifact");
   }
-  return Object.freeze({ config, cells: CANONICAL_NATIVE_CELLS, cellIds });
+  const required = config.requiredReleaseCells;
+  if (
+    !Array.isArray(required) ||
+    required.length === 0 ||
+    required.length > cellIds.size ||
+    new Set(required).size !== required.length ||
+    required.some((id) => typeof id !== "string" || !cellIds.has(id))
+  ) {
+    throw new Error("release required native cells are missing, unknown or duplicated");
+  }
+  const requiredCellIds = new Set(required);
+  const requiredCells = CANONICAL_NATIVE_CELLS.filter((cell) => requiredCellIds.has(cell.id));
+  return Object.freeze({
+    config,
+    cells: CANONICAL_NATIVE_CELLS,
+    cellIds,
+    requiredCells: Object.freeze(requiredCells),
+    requiredCellIds,
+  });
 }
 
 function assertCellRecords(records, expectedIds, label, idField = "cell") {
@@ -918,13 +936,15 @@ export function assertAggregateSnapshot(snapshot, outputDirectory, root) {
 }
 
 function assertCompatibilityAttestation(packageRoot, outputDirectory, config, cells, root) {
+  const compatibilityCell = cells.find((cell) => cell.artifact === config.compatibilityArtifact);
+  if (compatibilityCell === undefined) return false;
   const compatibilityPath = join(packageRoot, config.compatibilityArtifact);
   assertRegularFile(compatibilityPath, "compatibility artifact", root);
   assertRegularFile(`${compatibilityPath}.provenance.json`, "compatibility attestation", root);
   const compatibilityAttestationPath = join(outputDirectory, "provenance-attestation.json");
   assertRegularFile(compatibilityAttestationPath, "packed attestation", root);
   readJson(compatibilityAttestationPath, "packed attestation", root);
-  const firstCell = cells[0];
+  const firstCell = compatibilityCell;
   const firstAttestationPath =
     firstCell === undefined ? undefined : join(packageRoot, firstCell.attestation);
   if (
@@ -936,10 +956,11 @@ function assertCompatibilityAttestation(packageRoot, outputDirectory, config, ce
       "release native compatibility attestation is not equal to its cell attestation",
     );
   }
+  return true;
 }
 
 export function assertNativeAggregateCandidate(root = ROOT) {
-  const { config, cells, cellIds } = assertNativeConfig(nativeConfig(root));
+  const { config, cells, cellIds, requiredCellIds } = assertNativeConfig(nativeConfig(root));
   const packageRoot = join(root, "packages/sytui-host-node");
   const outputDirectory = join(packageRoot, config.artifactDirectory ?? "dist/native");
   const manifestPath = join(outputDirectory, "manifest.json");
@@ -966,7 +987,13 @@ export function assertNativeAggregateCandidate(root = ROOT) {
   const manifestCells = assertCellRecords(manifest.cells, cellIds, "manifest declarations", "id");
   assertExact(manifest.cells, cells, "manifest declarations cells");
   const checksumRecords = assertCellRecords(checksums.cells, cellIds, "checksum records");
-  const provenanceRecords = assertCellRecords(provenance.cells, cellIds, "provenance records");
+  const includedCells = cells.filter((cell) => manifestRecords.get(cell.id)?.available === true);
+  const includedIds = new Set(includedCells.map((cell) => cell.id));
+  for (const id of requiredCellIds) {
+    if (!includedIds.has(id))
+      throw new Error(`release native aggregate required cell ${id} is unavailable`);
+  }
+  const provenanceRecords = assertCellRecords(provenance.cells, includedIds, "provenance records");
   if (
     checksums.schemaVersion !== config.schemaVersion ||
     checksums.algorithm !== "sha256" ||
@@ -974,8 +1001,8 @@ export function assertNativeAggregateCandidate(root = ROOT) {
     provenance.packageName !== config.packageName ||
     provenance.crate !== config.crate ||
     provenance.runtimeAbi !== config.runtimeAbi ||
-    provenance.cell !== cells[0]?.id ||
-    provenance.target !== cells[0]?.target ||
+    provenance.cell !== includedCells[0]?.id ||
+    provenance.target !== includedCells[0]?.target ||
     provenance.profile !== "release" ||
     JSON.stringify(provenance.install) !== JSON.stringify(config.install)
   ) {
@@ -992,8 +1019,8 @@ export function assertNativeAggregateCandidate(root = ROOT) {
     nativeProvenanceSchema.paths.provenanceSource,
   );
   assertRootNoticeRecords(provenance, root, "aggregate provenance");
-  assertAggregateInputRoot(root, cells);
-  for (const cell of cells) {
+  assertAggregateInputRoot(root, includedCells);
+  for (const cell of includedCells) {
     const artifactPath = join(packageRoot, cell.artifact);
     assertRegularFile(artifactPath, `${cell.id} artifact`, root);
     const artifactBytes = readFileSync(artifactPath);
@@ -1006,7 +1033,7 @@ export function assertNativeAggregateCandidate(root = ROOT) {
     }
     artifactDigests.set(artifactSha256, cell.id);
   }
-  for (const cell of cells) {
+  for (const cell of includedCells) {
     const manifestRecord = manifestRecords.get(cell.id);
     const manifestCell = manifestCells.get(cell.id);
     const checksumRecord = checksumRecords.get(cell.id);
@@ -1124,15 +1151,17 @@ export function assertNativeAggregateCandidate(root = ROOT) {
   assertRegularFile(manifestPath, "aggregate manifest", root);
   assertRegularFile(checksumsPath, "aggregate checksums", root);
   assertRegularFile(provenancePath, "aggregate provenance", root);
-  assertCompatibilityAttestation(packageRoot, outputDirectory, config, cells, root);
+  const hasCompatibility = assertCompatibilityAttestation(
+    packageRoot,
+    outputDirectory,
+    config,
+    includedCells,
+    root,
+  );
 
-  const expectedFiles = new Set([
-    "manifest.json",
-    "checksums.json",
-    "provenance.json",
-    "provenance-attestation.json",
-  ]);
-  for (const cell of cells) {
+  const expectedFiles = new Set(["manifest.json", "checksums.json", "provenance.json"]);
+  if (hasCompatibility) expectedFiles.add("provenance-attestation.json");
+  for (const cell of includedCells) {
     expectedFiles.add(relative(outputDirectory, join(packageRoot, cell.artifact)));
     expectedFiles.add(relative(outputDirectory, join(packageRoot, cell.attestation)));
     expectedFiles.add(relative(outputDirectory, join(packageRoot, `${cell.artifact}.sha256`)));
@@ -1145,5 +1174,5 @@ export function assertNativeAggregateCandidate(root = ROOT) {
       throw new Error(`release native aggregate has an unlisted file: ${entry.name}`);
     }
   }
-  return Object.freeze({ cells: cellIds.size, directory: outputDirectory });
+  return Object.freeze({ cells: includedCells.length, directory: outputDirectory });
 }

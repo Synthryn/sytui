@@ -252,7 +252,7 @@ function createAggregateRecordHelpers(context) {
 }
 
 function createAggregatePathHelpers(context) {
-  const { config: CONFIG, cells, cellsById, packagePath, fail } = context;
+  const { config: CONFIG, cellsById, packagePath, fail } = context;
   function aggregateInputDirectories(inputRoot) {
     if (!existsSync(inputRoot)) {
       fail("SYTUI_NATIVE_AGGREGATE_INPUT_MISSING", `input directory does not exist: ${inputRoot}`);
@@ -278,9 +278,23 @@ function createAggregatePathHelpers(context) {
       }
       byCell.set(cellId, join(inputRoot, directory.name));
     }
-    for (const cell of cells) {
-      if (!byCell.has(cell.id)) {
-        fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing native cell artifact ${cell.id}`);
+    const required = CONFIG.requiredReleaseCells;
+    if (
+      CONFIG.schemaVersion !== "0.2" ||
+      !Array.isArray(required) ||
+      required.length === 0 ||
+      required.length > cellsById.size ||
+      new Set(required).size !== required.length ||
+      required.some((id) => typeof id !== "string" || !cellsById.has(id))
+    ) {
+      fail(
+        "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
+        "required release cells are missing, unknown or duplicated",
+      );
+    }
+    for (const id of required) {
+      if (!byCell.has(id)) {
+        fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing native cell artifact ${id}`);
       }
     }
     return byCell;
@@ -467,9 +481,7 @@ function collectAggregateInputs(
 
   for (const cell of cells) {
     const inputDirectory = inputDirectories.get(cell.id);
-    if (inputDirectory === undefined) {
-      fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing native cell artifact ${cell.id}`);
-    }
+    if (inputDirectory === undefined) continue;
     assertAggregateInputFileSet(inputDirectory, cell);
     const inputArtifact = resolveAggregateInputFile(
       inputDirectory,
@@ -594,6 +606,7 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   const inventory = assertNativeDependencyInventory({ verifyLockedMetadata: false });
   const expectedSourceTreeSha256 = sourceTreeSha256();
   const inputDirectories = aggregateInputDirectories(resolve(inputRoot));
+  const includedCells = cells.filter((cell) => inputDirectories.has(cell.id));
   const outputDirectory = join(PACKAGE_ROOT, CONFIG.artifactDirectory);
   if (existsSync(outputDirectory) && readdirSync(outputDirectory).length > 0) {
     fail(
@@ -615,7 +628,15 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
     const destination = join(PACKAGE_ROOT, cell.artifact);
     const inputDirectory = inputDirectories.get(cell.id);
     if (inputDirectory === undefined) {
-      fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing native cell artifact ${cell.id}`);
+      return Object.freeze({
+        cell: cell.id,
+        target: cell.target,
+        artifact: cell.artifact,
+        attestation: cell.attestation,
+        sha256: null,
+        bytes: null,
+        available: false,
+      });
     }
     copyAggregateArtifact(inputDirectory, cell.artifact, destination, `${cell.id} artifact`);
     const record = packageFileRecord(destination);
@@ -630,8 +651,8 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
       available: true,
     });
   });
-  const firstCell = cells[0];
-  const firstRecord = records[0];
+  const firstCell = includedCells[0];
+  const firstRecord = records.find((record) => record.cell === firstCell?.id);
   const firstAttestation =
     firstCell === undefined ? undefined : inputAttestations.get(firstCell.id);
   const firstInput = firstCell === undefined ? undefined : inputProvenance.get(firstCell.id);
@@ -644,18 +665,15 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   ) {
     fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", "native aggregate has no first cell");
   }
-  const compatibilityCell = cells.find((cell) => cell.artifact === CONFIG.compatibilityArtifact);
-  if (compatibilityCell === undefined) {
-    fail(
-      "SYTUI_NATIVE_AGGREGATE_INPUT_INVALID",
-      "native aggregate has no declared compatibility cell",
-    );
-  }
-  const compatibilityPath = join(PACKAGE_ROOT, compatibilityCell.artifact);
+  const compatibilityCell = includedCells.find(
+    (cell) => cell.artifact === CONFIG.compatibilityArtifact,
+  );
+  const compatibilityPath =
+    compatibilityCell === undefined ? undefined : join(PACKAGE_ROOT, compatibilityCell.artifact);
   const artifactRecords = [];
   const seenArtifacts = new Set();
   for (const record of records) {
-    if (seenArtifacts.has(record.artifact)) continue;
+    if (!record.available || seenArtifacts.has(record.artifact)) continue;
     seenArtifacts.add(record.artifact);
     artifactRecords.push({
       path: record.artifact,
@@ -668,13 +686,15 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
     config: fileRecord(CONFIG_PATH),
     cargoLock: fileRecord(join(REPOSITORY_ROOT, "Cargo.lock")),
   });
-  const cellProvenance = records.map((record) => {
-    const input = inputProvenance.get(record.cell);
-    if (input === undefined) {
-      fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing provenance ${record.cell}`);
-    }
-    return aggregateCellProvenance(record, input.provenance, input.records, PROFILE);
-  });
+  const cellProvenance = records
+    .filter((record) => record.available)
+    .map((record) => {
+      const input = inputProvenance.get(record.cell);
+      if (input === undefined) {
+        fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing provenance ${record.cell}`);
+      }
+      return aggregateCellProvenance(record, input.provenance, input.records, PROFILE);
+    });
   const built = Object.freeze({
     cell: firstCell.id,
     target: firstCell.target,
@@ -684,7 +704,8 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
       sha256: firstRecord.sha256,
       bytes: firstRecord.bytes,
     }),
-    compatibilityArtifact: packageFileRecord(compatibilityPath),
+    compatibilityArtifact:
+      compatibilityPath === undefined ? null : packageFileRecord(compatibilityPath),
     symbol: firstProvenance.symbol,
     reproducibility:
       firstProvenance.reproducibility?.rebuild ?? Object.freeze({ checked: false, sha256: null }),
@@ -735,7 +756,7 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
   };
   assertNativeBuildProvenanceDocument(aggregateProvenance);
   writeJson(join(PACKAGE_ROOT, "dist", "native", "provenance.json"), aggregateProvenance);
-  for (const cell of cells) {
+  for (const cell of includedCells) {
     const attestation = inputAttestations.get(cell.id);
     if (attestation === undefined) {
       fail("SYTUI_NATIVE_AGGREGATE_INPUT_INCOMPLETE", `missing attestation ${cell.id}`);
@@ -752,12 +773,14 @@ function writeNativeAggregate(inputRoot, context, recordHelpers, pathHelpers) {
       buildInputs: attestation.build,
     });
   }
-  copyFileSync(
-    join(PACKAGE_ROOT, compatibilityCell.attestation),
-    join(PACKAGE_ROOT, provenanceSchema.paths.compatibilityAttestation),
-  );
-  process.stdout.write(`native: aggregate ${records.length} cells\n`);
-  return Object.freeze({ cells: records.length, directory: outputDirectory });
+  if (compatibilityCell !== undefined) {
+    copyFileSync(
+      join(PACKAGE_ROOT, compatibilityCell.attestation),
+      join(PACKAGE_ROOT, provenanceSchema.paths.compatibilityAttestation),
+    );
+  }
+  process.stdout.write(`native: aggregate ${includedCells.length} available cells\n`);
+  return Object.freeze({ cells: includedCells.length, directory: outputDirectory });
 }
 
 function aggregateNativeArtifacts(inputRoot, context, recordHelpers, pathHelpers) {

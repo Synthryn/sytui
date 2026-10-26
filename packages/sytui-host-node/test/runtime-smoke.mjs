@@ -51,10 +51,12 @@ assert.equal(host.NATIVE_BUILD_CONFIGURATION.packageName, "@sytui/host-node");
 assert.equal(typeof host.createSshSessionServer, "function");
 assert.equal(typeof host.SshSessionServer, "function");
 assert.equal(host.SSH_SESSION_SERVER_PROTOCOL, "sytui.ssh.session-server");
-if (expectedCell !== undefined) {
+{
   const config = JSON.parse(readFileSync(join(packageRoot, "native-artifacts.json"), "utf8"));
-  const cell = config.cells.find((candidate) => candidate.id === expectedCell);
-  if (cell === undefined) throw new Error("packed consumer has no expected native cell");
+  const cell = config.cells.find((candidate) => expectedCell === undefined
+    ? join(packageRoot, candidate.artifact) === artifactPath
+    : candidate.id === expectedCell);
+  if (cell === undefined) throw new Error("packed consumer has no selected or expected native cell");
   assert.equal(process.platform, cell.os, "packed consumer platform differs from its native cell");
   assert.equal(process.arch, cell.arch, "packed consumer architecture differs from its native cell");
   const runtimeReport = process.report?.getReport?.();
@@ -88,17 +90,15 @@ if (expectedCell !== undefined) {
     readFileSync(join(packageRoot, "dist/native/provenance.json"), "utf8"),
   );
   const provenanceCell = provenance.aggregate === true
-    ? provenance.cells.find((candidate) => candidate.cell === expectedCell)
+    ? provenance.cells.find((candidate) => candidate.cell === cell.id)
     : provenance;
   if (provenanceCell === undefined) throw new Error("packed consumer has no expected provenance cell");
-  assert.equal(provenanceCell.cell, expectedCell);
+  assert.equal(provenanceCell.cell, cell.id);
   assert.equal(provenanceCell.target, cell.target);
   assert.equal(provenanceCell.attestation, cell.attestation);
   assert.equal(provenanceCell.artifact.path, cell.artifact);
   assert.equal(provenanceCell.artifact.sha256, attestation.sha256);
   assert.equal(provenanceCell.artifact.bytes, attestation.size);
-} else {
-  assert.equal(artifactPath, join(packageRoot, "dist/native/sytui-napi.node"));
 }
 assert.equal(existsSync(artifactPath), true, "packed consumer omitted the Node-API artifact");
 

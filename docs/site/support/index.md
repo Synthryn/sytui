@@ -39,16 +39,28 @@ evidence that an untested runtime or platform is release-supported.
 
 ## Native artifact cells
 
-The host selects exactly one packaged artifact for the current OS,
-architecture, and Linux libc:
+Linux and macOS are active runtime support targets. Required CI/release
+availability is limited to Linux x64 glibc (`linux-x64-gnu`); macOS still needs
+its own exact-artifact and installed-consumer qualification. No platform is
+release-qualified merely by being an active target.
+
+The host selects one available artifact for the current OS, architecture, and
+Linux libc. The retained implementation catalog is broader than any one package:
 
 - macOS: `darwin-arm64`, `darwin-x64`;
 - Linux: `linux-arm64-gnu`, `linux-x64-gnu`, `linux-arm64-musl`,
   `linux-x64-musl`;
 - Windows: `win32-arm64`, `win32-x64`.
 
-The manifest uses the `node-api-4` ABI and packaged `.node` files with
-provenance attestations. It does not download a missing binary and does not
+Windows, ARM and musl catalog entries remain unverified unless a named current
+cohort supplies the required evidence. WSL2 is the intended Windows development
+route, not a Windows integration claim. Optional cells may be absent; every
+included artifact still requires authenticated provenance and clean release
+reproducibility.
+
+The artifact configuration uses format `0.2`, with `requiredReleaseCells`
+separate from the full catalog. Runtime ABI remains `node-api-4`, with packaged
+`.node` files and provenance attestations. It does not download a missing binary and does not
 fall back to a JavaScript renderer. Unsupported platforms and runtimes are
 refused before artifact evaluation. A missing or corrupted artifact is a
 packaging or runtime failure, not a reason to choose an older engine.
@@ -56,12 +68,12 @@ packaging or runtime failure, not a reason to choose an older engine.
 ## Terminal route boundary
 
 Direct POSIX TTY use is supported for controlled testing with validated route
-evidence, raw mode, and a terminfo-named encoder profile. Windows ConPTY is
-physically verified for packed Node/Bun ANSI and cell consumers on Windows
+evidence, raw mode, and a terminfo-named encoder profile. Historical Windows ConPTY
+receipts cover packed Node/Bun ANSI and cell consumers on Windows
 build `10.0.26200`, at `80x24` to `40x8`, with Enter/q input and exact
 console-mode restoration. The admission policy accepts declared ConPTY builds
 at or above `10.0.17763`; that broader policy is not the physical test
-matrix.
+matrix or current-source release qualification.
 
 Pipes, redirected streams, non-TTY output, `TERM=dumb`, and routes without
 proved optional capabilities use a control-free plain profile. This is a

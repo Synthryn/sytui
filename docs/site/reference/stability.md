@@ -54,6 +54,21 @@ current Node 22 validation cell.
 | **Packed consumer check** | Offline proof using package archives rather than workspace links or repository `dist`                                                 |
 | **Known release gap**     | An explicitly documented missing matrix, evidence set, or policy needed before promotion                                              |
 
+## Platform and availability terms
+
+Linux and macOS are active runtime support targets, not blanket qualification
+claims. The required CI/release artifact is Linux x64 glibc. macOS qualification
+remains necessary before Alpha completion, without requiring macOS CI runners.
+Windows, ARM and musl remain in the implementation catalog with unverified
+cells; WSL2 is the intended Windows development route, not integration evidence.
+
+A catalog entry declares an implementation. Availability means that an archive
+actually contains its artifact and attestation. Qualification names the exact
+source, archive/native hashes, runtime and exercised behavior. Optional missing
+cells do not fail release availability; every included cell remains subject to
+provenance, checksum and reproducibility checks. Rendering always requires the
+matching packaged native artifact.
+
 ## Canonical detail
 
 The package manifests and release metadata are validated by the repository

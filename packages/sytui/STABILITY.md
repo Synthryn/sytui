@@ -56,9 +56,9 @@ extension artifacts and policy.
 - **Package policy:** every SyTUI manifest enforces `engines.node` as
   `>=22.22.1 <23`.
 - **Runtime shape:** TypeScript packages target Node; `@sytui/host-node` also
-  supports Bun `>=1.3 <2` through the same native artifact. Rust, Go, Wasm,
-  native acceleration, and a native accessibility library are not requirements
-  for the core path.
+  supports Bun `>=1.3 <2` through the same packaged Rust Node-API artifact.
+  Rendering requires that matching native artifact. Consumers do not need a
+  Rust compiler, Go, Wasm, or a native accessibility library.
 - **Authoring:** native JSX uses `jsxImportSource: "sytui"` through
   `sytui/jsx-runtime` without React or framework peers. React via `@sytui/react`
   is also supported, with `jsxImportSource: "@sytui/react"` and the
@@ -66,6 +66,17 @@ extension artifacts and policy.
   neither requires a DOM or browser.
 - **Terminal ownership:** one application owns one terminal lifecycle. Do not
   nest two raw-mode or alternate-screen owners.
+
+## Platform qualification
+
+Linux and macOS are active runtime support targets. Linux x64 glibc is the sole
+required CI/release artifact cell (`linux-x64-gnu`); this does not make macOS
+qualification optional. The complete native catalog retains Windows, ARM and
+musl implementations without claiming that every cell is shipped or qualified.
+WSL2 is the intended Windows development route, not a Windows integration claim.
+Release readiness requires named current-source native and installed-consumer
+receipts for the selected target; historical route evidence does not qualify a
+new artifact cohort.
 
 ## Terminal route matrix
 
@@ -75,7 +86,7 @@ identity never prove that optional control sequences are safe.
 | Route                         | Implemented behavior                                                                                                                                                                                                                                                | Current claim                                                                              |
 | ----------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------ |
 | Direct POSIX TTY              | Uses a validated platform and `TERM`, raw mode, and a terminfo-named encoder profile. Direct mode can own alternate screen, bracketed paste, cursor, and mouse when the route permits them.                                                                         | Supported for controlled use; a complete physical OS/emulator matrix is still pending.     |
-| Windows ConPTY                | Uses ANSI VT through a validated ConPTY build (currently build `17763` or newer); missing or unsupported build evidence falls back to plain output.                                                                                                                 | Physically verified packed Node/Bun path; ANSI/cell-only; no Kitty graphics.               |
+| Windows ConPTY                | Uses ANSI VT through a validated ConPTY build (currently build `17763` or newer); missing or unsupported build evidence falls back to plain output.                                                                                                                 | Historical packed Node/Bun proof; current-source qualification pending; ANSI/cell-only.    |
 | Pipe, redirected, or non-TTY  | Uses the plain profile, emits control-free visible output, and does not enter raw mode or interactive terminal modes.                                                                                                                                               | Supported fallback; it is not an interactive TUI route.                                    |
 | `TERM=dumb`                   | Uses the plain profile even when stream flags are otherwise optimistic.                                                                                                                                                                                             | Supported fallback.                                                                        |
 | `tmux`, `zellij`, or `screen` | Uses a conservative peer floor. Optional mouse and bracketed-paste modes remain disabled unless route-scoped evidence enables them.                                                                                                                                 | Supported degraded route; test the actual multiplexer before relying on optional features. |
@@ -124,9 +135,9 @@ surface.
    unobserved source refresh failure is available through `lastError`, and
    `whenIdle()` waits for queued source renders.
 
-Applications own their state and external resources. SyTUI does not require
-credentials, network access, an install script, a native binary, or a hidden
-state directory for core rendering.
+Applications own their state and external resources. Core rendering requires
+its matching packaged native artifact, but no service credentials, network
+access, install script, or hidden state directory.
 
 ## Compatibility contract
 
@@ -227,7 +238,7 @@ The following are intentionally not hidden by the supported package label:
 
 - no public registry artifacts or authorized stable package version line yet;
 - no complete macOS/Linux PTY, multiplexer, SSH-like, and proxied-stdio physical
-  matrix; Windows/ConPTY evidence currently covers only the packed Node/Bun
+  matrix; historical Windows/ConPTY evidence covers only the packed Node/Bun
   ANSI/cell consumer path described above;
 - no two-week multi-user dogfood result or unrelated production-shaped
   consumer result;

@@ -15,11 +15,9 @@ import {
   type PixelSurfaceNativeRequest,
 } from "@sytui/core";
 import { admitNativePixelSurface, createNativePixelSurfaceSession } from "../src/pixel-surface.ts";
-import { nativeSessionHandle } from "../src/native.ts";
+import { nativeArtifactUrl, nativeSessionHandle } from "../src/native.ts";
 
-const artifactPath =
-  process.env.SYTUI_PIXEL_SURFACE_ARTIFACT ??
-  fileURLToPath(new URL("../dist/native/sytui-napi.node", import.meta.url));
+const artifactPath = process.env.SYTUI_PIXEL_SURFACE_ARTIFACT ?? fileURLToPath(nativeArtifactUrl());
 const artifactSuite = existsSync(artifactPath) ? describe : describe.skip;
 const bounds = Object.freeze({ height: 1, width: 2, x: 0, y: 0 });
 const fallback = Object.freeze({

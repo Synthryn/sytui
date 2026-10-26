@@ -50,8 +50,6 @@ function testArtifactFailure(code: string, message: string, path?: string): Erro
 }
 
 const PACKAGE_ROOT = dirname(dirname(fileURLToPath(import.meta.url)));
-const NATIVE_ARTIFACT_CONFIG_PATH = join(PACKAGE_ROOT, "native-artifacts.json");
-const PACKAGE_MANIFEST_PATH = join(PACKAGE_ROOT, "package.json");
 
 function createNativeManifestFixture() {
   const root = fs.mkdtempSync(join(tmpdir(), "sytui-native-manifest-fixture-"));
@@ -115,14 +113,102 @@ const eofCapability = (): number => 0;
 const signalCapability = (): number => 0;
 const compositionCapability = (): number => 0;
 
+// Selection coverage must not shrink with the set of packaged artifacts.
+const NATIVE_SELECTION_CELLS = Object.freeze([
+  {
+    id: "darwin-arm64",
+    os: "darwin",
+    arch: "arm64",
+    libc: null,
+    platformAbi: "darwin",
+    abi: "node-api-4",
+    target: "aarch64-apple-darwin",
+    artifact: "dist/native/sytui-napi.node",
+    attestation: "dist/native/sytui-napi.node.provenance.json",
+  },
+  {
+    id: "darwin-x64",
+    os: "darwin",
+    arch: "x64",
+    libc: null,
+    platformAbi: "darwin",
+    abi: "node-api-4",
+    target: "x86_64-apple-darwin",
+    artifact: "dist/native/sytui-napi-darwin-x64.node",
+    attestation: "dist/native/sytui-napi-darwin-x64.node.provenance.json",
+  },
+  {
+    id: "linux-arm64-gnu",
+    os: "linux",
+    arch: "arm64",
+    libc: "gnu",
+    libcFamily: "glibc",
+    platformAbi: "gnu",
+    abi: "node-api-4",
+    target: "aarch64-unknown-linux-gnu",
+    artifact: "dist/native/sytui-napi-linux-arm64-gnu.node",
+    attestation: "dist/native/sytui-napi-linux-arm64-gnu.node.provenance.json",
+  },
+  {
+    id: "linux-x64-gnu",
+    os: "linux",
+    arch: "x64",
+    libc: "gnu",
+    libcFamily: "glibc",
+    platformAbi: "gnu",
+    abi: "node-api-4",
+    target: "x86_64-unknown-linux-gnu",
+    artifact: "dist/native/sytui-napi-linux-x64-gnu.node",
+    attestation: "dist/native/sytui-napi-linux-x64-gnu.node.provenance.json",
+  },
+  {
+    id: "linux-arm64-musl",
+    os: "linux",
+    arch: "arm64",
+    libc: "musl",
+    platformAbi: "musl",
+    abi: "node-api-4",
+    target: "aarch64-unknown-linux-musl",
+    artifact: "dist/native/sytui-napi-linux-arm64-musl.node",
+    attestation: "dist/native/sytui-napi-linux-arm64-musl.node.provenance.json",
+  },
+  {
+    id: "linux-x64-musl",
+    os: "linux",
+    arch: "x64",
+    libc: "musl",
+    platformAbi: "musl",
+    abi: "node-api-4",
+    target: "x86_64-unknown-linux-musl",
+    artifact: "dist/native/sytui-napi-linux-x64-musl.node",
+    attestation: "dist/native/sytui-napi-linux-x64-musl.node.provenance.json",
+  },
+  {
+    id: "win32-arm64",
+    os: "win32",
+    arch: "arm64",
+    libc: null,
+    platformAbi: "msvc",
+    abi: "node-api-4",
+    target: "aarch64-pc-windows-msvc",
+    artifact: "dist/native/sytui-napi-win32-arm64.node",
+    attestation: "dist/native/sytui-napi-win32-arm64.node.provenance.json",
+  },
+  {
+    id: "win32-x64",
+    os: "win32",
+    arch: "x64",
+    libc: null,
+    platformAbi: "msvc",
+    abi: "node-api-4",
+    target: "x86_64-pc-windows-msvc",
+    artifact: "dist/native/sytui-napi-win32-x64.node",
+    attestation: "dist/native/sytui-napi-win32-x64.node.provenance.json",
+  },
+] as const);
+
 function canonicalNativeArtifactCells(): readonly NativeArtifactCell[] {
-  return readNativeArtifactManifest(
-    NATIVE_ARTIFACT_CONFIG_PATH,
-    PACKAGE_MANIFEST_PATH,
-    PACKAGE_ROOT,
-    NATIVE_BUILD_CONFIGURATION,
-    testArtifactFailure,
-  ).cells;
+  return NATIVE_SELECTION_CELLS;
 }
 
 function declaredNativeArtifactCell(id: string): NativeArtifactCell {
@@ -1269,6 +1355,8 @@ describe("host native loader", () => {
       fs.writeFileSync(
         configPath,
         JSON.stringify({
+          schemaVersion: "0.2",
+          requiredReleaseCells: ["darwin-arm64"],
           packageName: "@sytui/host-node",
           crate: "sytui-napi",
           runtimeAbi: "node-api-4",
@@ -1315,7 +1403,7 @@ describe("host native loader", () => {
     const currentCell = currentNativeArtifactCell();
     const currentOptions = nativeOptionsForCell(currentCell);
     expect(resolveNativeArtifactPath(undefined, currentOptions)).toBe(
-      resolveNativeArtifactPath(currentCell.artifact, currentOptions),
+      join(PACKAGE_ROOT, currentCell.artifact),
     );
 
     const compatibilityCell = declaredNativeArtifactCellForArtifact(
@@ -1323,13 +1411,13 @@ describe("host native loader", () => {
     );
     const compatibilityOptions = nativeOptionsForCell(compatibilityCell);
     expect(resolveNativeArtifactPath(undefined, compatibilityOptions)).toBe(
-      resolveNativeArtifactPath(NATIVE_BUILD_CONFIGURATION.artifact, compatibilityOptions),
+      join(PACKAGE_ROOT, "dist/native/sytui-napi.node"),
     );
 
     const linuxMuslCell = declaredNativeArtifactCell("linux-x64-musl");
     const linuxMuslOptions = nativeOptionsForCell(linuxMuslCell, "bun", "1.3.14");
     expect(resolveNativeArtifactPath(linuxMuslCell.artifact, linuxMuslOptions)).toBe(
-      resolveNativeArtifactPath(undefined, linuxMuslOptions),
+      join(PACKAGE_ROOT, "dist/native/sytui-napi-linux-x64-musl.node"),
     );
   });
 

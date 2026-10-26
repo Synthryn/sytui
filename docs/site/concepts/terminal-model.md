@@ -124,8 +124,11 @@ The declared cells are:
   `linux-x64-musl`;
 - `win32-arm64` and `win32-x64`.
 
-Each cell has a corresponding artifact and provenance attestation in the
-packaged host. A missing, corrupted, incompatible, or unverifiable artifact
+The catalog does not promise that every cell is included in a package.
+`requiredReleaseCells` requires Linux x64 glibc for CI/release availability;
+optional included cells retain the same provenance and reproducibility checks.
+Every available cell has its corresponding artifact and attestation. A missing
+selected, corrupted, incompatible, or unverifiable artifact
 fails closed. See [support and stability](../support/index.md) for the
 validated runtime cells and [troubleshooting](../support/troubleshooting.md)
 for the error-code remedies.

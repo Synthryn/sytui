@@ -317,7 +317,7 @@ process.stdout.write(JSON.stringify({
   it("declares every supported ABI cell without an install-time fallback", () => {
     const config = readConfig();
     expect(config).toMatchObject({
-      schemaVersion: "0.1",
+      schemaVersion: "0.2",
       packageName: "@sytui/host-node",
       crate: "sytui-napi",
       runtimeAbi: "node-api-4",
