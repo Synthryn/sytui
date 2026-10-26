@@ -4,6 +4,7 @@ import {
   inputControllerMetadataFor,
   type UIElement,
 } from "@sytui/jsx";
+import { copyOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import type { TextInputController } from "@sytui/controllers";
 
 import type { ComponentTestInputBinding } from "./component-renderer-types.ts";
@@ -177,6 +178,7 @@ function materializeElement(
   });
   if (!changed) return current;
   const materialized = Object.freeze({ ...current, children: Object.freeze(children) });
+  copyOverlayInvokerMetadata(current, materialized);
   return copyElementLifecycleMetadata(current, materialized);
 }
 

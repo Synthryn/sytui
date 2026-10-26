@@ -258,6 +258,10 @@ Controller-backed inputs retain their native discovery metadata; `FormField`
 leaves automatic input IDs to the facade and reapplies its associations after
 viewport resolution. Explicit input IDs keep the native explicit-binding contract.
 
+Automatic Input and Editor attachment preserves a containing Dialog's `invokerId`;
+no explicit input ref is needed for focus restoration. Dialog and ConfirmDialog
+restore their explicit invoker on close, including nested modal scopes.
+
 ### Media, paint and agent surfaces
 
 `Avatar`, `Image`, `Media`, `Chart`, `Sparkline`, `TerminalSurface`, `Inspector`,

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 
-import { TextInputController } from "@sytui/controllers";
-import { Button, Dialog, Popover } from "@sytui/ui";
+import { DialogController, TextInputController } from "@sytui/controllers";
+import { Button, ConfirmDialog, Dialog, Popover } from "@sytui/ui";
 import type { AppSource, UIElement } from "@sytui/jsx";
 import { createApp } from "../src/index.ts";
 import { appOptions, renderModalInput, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
@@ -69,6 +69,20 @@ async function assertRestoresInvoker(
 }
 
 describe("public app explicit modal invokers", () => {
+  it("restores a ConfirmDialog invoker distinct from previously focused node", async () => {
+    expect.hasAssertions();
+    await assertRestoresInvoker((invokerId) => ConfirmDialog({ open: true, invokerId }));
+  });
+
+  it("restores a controller-owned ConfirmDialog invoker", async () => {
+    expect.hasAssertions();
+    await assertRestoresInvoker((invokerId) => {
+      const controller = new DialogController();
+      expect(controller.open(invokerId)).toMatchObject({ ok: true });
+      return ConfirmDialog({ controller, invokerId: 11n });
+    });
+  });
+
   it("restores a Dialog invoker distinct from previously focused node", async () => {
     expect.hasAssertions();
     await assertRestoresInvoker((invokerId) =>

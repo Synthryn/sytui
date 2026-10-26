@@ -4,9 +4,13 @@ import {
   View as NativeView,
   type UICommonProps,
   type UIElement,
+  type UIKey,
+  type UISemantics,
   type UIStyle,
   type UIChild,
 } from "@sytui/jsx";
+import { retainOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
+import { invokerRelationshipGenerated } from "./dialog-style.ts";
 import { Button, Text } from "./controls.ts";
 import { closedOverlayStyle, mergeUIStyle } from "./component-helpers.ts";
 import { applyPartStyle, applyPartStyleToChild, cleanProps } from "./component-utils.ts";
@@ -373,7 +377,7 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
     }),
   );
 
-  return dialogOverlay({
+  const overlay = dialogOverlay({
     ...rest,
     ...(id === undefined ? {} : { id }),
     children: NativeView({
@@ -389,7 +393,21 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
     dialogStyle: dialogStyle(sourceStyle, unavailable, narrow),
     surfaceClassName: confirmationClassName(tone, loading, unavailable, transparent),
   });
+  return confirmationInvoker(overlay, restorationTarget, sourceSemantics);
 };
+
+function confirmationInvoker(
+  overlay: UIElement,
+  invokerId: UIKey | null | undefined,
+  sourceSemantics: UISemantics | undefined,
+): UIElement {
+  return overlay.kind !== "overlay" || invokerId === undefined || invokerId === null
+    ? overlay
+    : retainOverlayInvokerMetadata(overlay, {
+        generatedRelationship: invokerRelationshipGenerated(sourceSemantics, invokerId),
+        invokerId,
+      });
+}
 
 function dialogOverlay(options: DialogOverlayOptions): UIElement {
   const {

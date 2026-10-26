@@ -5,6 +5,7 @@ import {
   Button,
   ConfirmDialog,
   Dialog,
+  Input,
   SplitPane,
   ResizableRegion,
   ScrollArea,
@@ -12,7 +13,7 @@ import {
   type UIActionContext,
 } from "@sytui/react";
 import { createApp } from "../../sytui/src/index.ts";
-import { VirtualizationController } from "@sytui/controllers";
+import { TextInputController, VirtualizationController } from "@sytui/controllers";
 import { lowerSemanticTreeWithMetadata } from "@sytui/jsx";
 
 afterEach(() => {
@@ -41,6 +42,7 @@ it("preserves native nested-modal focus restoration and Escape precedence over t
     write: (_bytes: Uint8Array): boolean => true,
   });
   const calls: string[] = [];
+  const controller = new TextInputController();
   function Application(): ReactElement {
     const [outer, setOuter] = useState(false);
     const [inner, setInner] = useState(false);
@@ -96,6 +98,7 @@ it("preserves native nested-modal focus restoration and Escape precedence over t
               setInner(false);
             }}
           />
+          <Input controller={controller} />
         </Dialog>
       </view>
     );
@@ -118,11 +121,19 @@ it("preserves native nested-modal focus restoration and Escape precedence over t
     await expect(app.interaction.dispatchAsync(key("enter"))).resolves.toMatchObject({ ok: true });
     await app.whenIdle();
     expect(app.interaction.snapshot.focusedNodeId).toBe(10n);
+    expect(app.interaction.artifacts?.focusScopes.find((scope) => scope.modal)).toMatchObject({
+      invokerId: 1n,
+      parentId: "root",
+    });
     await expect(app.interaction.dispatchAsync(key("tab"))).resolves.toMatchObject({ ok: true });
     expect(app.interaction.snapshot.focusedNodeId).toBe(2n);
     await expect(app.interaction.dispatchAsync(key("enter"))).resolves.toMatchObject({ ok: true });
     await app.whenIdle();
     expect(app.interaction.snapshot.focusedNodeId).toBe(20n);
+    expect(app.interaction.artifacts?.focusScopes.at(-1)).toMatchObject({
+      invokerId: 2n,
+      parentId: "modal",
+    });
     await expect(app.interaction.dispatchAsync(key("escape"))).resolves.toMatchObject({ ok: true });
     await app.whenIdle();
     expect(app.interaction.snapshot.focusedNodeId).toBe(2n);

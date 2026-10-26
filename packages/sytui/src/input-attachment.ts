@@ -5,6 +5,7 @@ import {
   copyElementLifecycleMetadata,
   collectSceneNodeIds,
 } from "@sytui/jsx";
+import { copyOverlayInvokerMetadata } from "@sytui/jsx/_internal/semantic-projection";
 import type {
   AppSource,
   SytuiSourceChange,
@@ -257,6 +258,7 @@ function replaceInputTarget(
     ...element,
     children: Object.freeze(children),
   });
+  copyOverlayInvokerMetadata(element, replaced);
   return copyElementLifecycleMetadata(element, replaced);
 }
 
@@ -456,6 +458,7 @@ function materializeElement(
     });
     if (!changed) return current;
     const materialized = Object.freeze({ ...current, children: Object.freeze(children) });
+    copyOverlayInvokerMetadata(current, materialized);
     return copyElementLifecycleMetadata(current, materialized);
   } finally {
     active.delete(element);
