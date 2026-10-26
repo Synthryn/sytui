@@ -16,20 +16,24 @@ mod filesystem_security;
 mod glob;
 mod lexical;
 mod model;
+mod selected_js_context;
 mod state;
 mod strings;
 mod text;
 
 pub use config::{SourceScannerConfig, SourceScannerOptions};
 pub use model::{
-    SourceCandidate, SourceCandidateKind, SourceDiagnostic, SourceDiagnosticKind,
-    SourceDynamicSlot, SourceFile, SourceScan, SourceScanResult, SourceScannerError,
+    SourceCandidate, SourceCandidateKind, SourceConstructedFragment, SourceDiagnostic,
+    SourceDiagnosticKind, SourceDynamicSlot, SourceFile, SourceScan, SourceScanResult,
+    SourceScannerError,
 };
 
 use candidates::append_safelist;
+pub(crate) use filesystem::implementation_identity;
 use filesystem::{collect_files, scan_file_path};
 use glob::{is_default_ignored, matches_any, validate_glob_limits, validate_scan_limits};
 use state::ScanState;
+pub(crate) use state::{SourceAdmission, SourceSelector};
 
 #[cfg(all(test, windows))]
 use filesystem_security::{
@@ -37,6 +41,10 @@ use filesystem_security::{
     windows_file_identity_with_extended_query, windows_legacy_file_identity,
     windows_legacy_file_index,
 };
+
+pub(crate) const SELECTED_CONTRACT_REVISION: &str = "0.3";
+pub(crate) const SELECTED_CONTRACT_DIGEST: &str =
+    "bafcfd74e205b3c941c144daeef3dcc91ec2bf6d496a5d0d7ba161e931189588";
 
 /// Source globs used when no explicit set is supplied.
 pub const DEFAULT_SOURCE_GLOBS: &[&str] = &[
@@ -153,7 +161,41 @@ impl SourceScanner {
     /// Returns an error when the root is missing or a required filesystem
     /// operation fails.
     pub fn scan(&self, root: impl AsRef<Path>) -> Result<SourceScanResult, SourceScannerError> {
-        let root = root.as_ref();
+        self.scan_impl(root.as_ref(), None)
+    }
+
+    pub(crate) fn scan_selected(
+        &self,
+        root: &Path,
+        selector: state::SourceSelector,
+        semantic_identity: Vec<u8>,
+    ) -> Result<SourceScanResult, SourceScannerError> {
+        if self.options.max_file_bytes != DEFAULT_MAX_FILE_BYTES
+            || self.options.max_candidates != DEFAULT_MAX_CANDIDATES
+            || self.options.max_token_bytes != DEFAULT_MAX_TOKEN_BYTES
+            || self.options.max_dynamic_slots != DEFAULT_MAX_DYNAMIC_SLOTS
+            || self.options.max_dynamic_slot_bytes != DEFAULT_MAX_DYNAMIC_SLOT_BYTES
+            || self.options.max_files != DEFAULT_MAX_FILES
+            || self.options.max_path_bytes != DEFAULT_MAX_PATH_BYTES
+            || self.options.max_directory_depth != DEFAULT_MAX_DIRECTORY_DEPTH
+            || self.options.max_directory_entries != DEFAULT_MAX_DIRECTORY_ENTRIES
+            || self.options.max_globs != DEFAULT_MAX_GLOBS
+            || self.options.max_glob_bytes != DEFAULT_MAX_GLOB_BYTES
+            || self.options.max_diagnostics != DEFAULT_MAX_DIAGNOSTICS
+        {
+            return Err(SourceScannerError::Admission {
+                limit: true,
+                message: "selected source scanning requires the default resource guards".to_owned(),
+            });
+        }
+        self.scan_impl(root, Some((selector, semantic_identity)))
+    }
+
+    fn scan_impl(
+        &self,
+        root: &Path,
+        selector: Option<(state::SourceSelector, Vec<u8>)>,
+    ) -> Result<SourceScanResult, SourceScannerError> {
         let metadata = fs::symlink_metadata(root)
             .map_err(|source| SourceScannerError::Io { path: root.to_owned(), source })?;
         if !metadata.is_file() && !metadata.is_dir() {
@@ -163,6 +205,13 @@ impl SourceScanner {
         let root_canonical = fs::canonicalize(root)
             .map_err(|source| SourceScannerError::Io { path: root.to_owned(), source })?;
         let mut state = ScanState::new(self.options.max_diagnostics);
+        if let Some((selector, semantic_identity)) = selector {
+            state.select(selector, semantic_identity);
+            state.trace_limit = self.options.max_dynamic_slots.min(DEFAULT_MAX_DYNAMIC_SLOTS);
+            if let Some(selected) = state.selected.as_mut() {
+                selected.implementation_identity = implementation_identity()?;
+            }
+        }
         if validate_scan_limits(&self.options) || validate_glob_limits(&self.options) {
             state.scan_limit();
             return Ok(state.finish());
@@ -179,6 +228,9 @@ impl SourceScanner {
 
         if metadata.is_file() {
             let Some(identity) = root.file_name().and_then(|name| name.to_str()) else {
+                if state.selected.is_some() {
+                    state.scan_limit();
+                }
                 return Ok(state.finish());
             };
             if identity.len() > self.options.max_path_bytes {
@@ -190,8 +242,7 @@ impl SourceScanner {
             collect_files(root, &root_canonical, root, &self.options, &mut state, 0)?;
         }
         append_safelist(&self.options, &mut state);
-
-        Ok(state.finish())
+        state.finish_checked()
     }
 
     /// Alias for [`Self::scan`] emphasizing directory-oriented callers.

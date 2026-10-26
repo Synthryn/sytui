@@ -29,6 +29,7 @@ mod codec;
 mod compilation;
 mod io;
 mod model;
+mod source_scan;
 mod validation;
 
 pub use compilation::StyleBundleBuilder;
@@ -152,7 +153,10 @@ impl StyleBundle {
 
     /// Build a bundle from the valid style candidates in one scanner result.
     ///
-    /// Non-style literals are ignored; scanner diagnostics are retained. The
+    /// Non-style literals are ignored; operational scanner diagnostics are retained.
+    /// Selected constructor traces stay in `SourceScanResult::constructed_fragments`
+    /// and paired source reports, not standalone bundle diagnostics. Incomplete
+    /// selected scans are rejected; generic partial-scan semantics are unchanged. The
     /// scanner remains lexical and the canonical utility compiler remains the
     /// only source of property/value admission.
     ///

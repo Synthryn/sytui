@@ -13,7 +13,7 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs";
-import { fileURLToPath } from "node:url";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { dirname, join, resolve } from "node:path";
 import { tmpdir } from "node:os";
 import { test } from "node:test";
@@ -23,6 +23,7 @@ import {
   recordPreparedOutputs,
 } from "./prepared-output.mjs";
 import { scanStyleBundleInputs } from "./build-style-bundle.mjs";
+import { selectedScan } from "./style-source-scan-contract.test.mjs";
 import { registerBuildPackageTests } from "./build-packages.test.mjs";
 
 registerBuildPackageTests();
@@ -530,3 +531,115 @@ void test("standalone package tests keep running their package build", () => {
     rmSync(packageRoot, { force: true, recursive: true });
   }
 });
+
+void test(
+  "prepared selected styles bind mode-only and zero-style source changes",
+  { skip: process.platform === "win32" },
+  async () => {
+    const root = fixture();
+    const previous = { ...process.env };
+    try {
+      for (const path of [
+        "scripts/prepared-output.mjs",
+        "scripts/build-style-bundle.mjs",
+        "scripts/cargo-dev.mjs",
+        "scripts/style-source-scan.mjs",
+        "spec/sytui/style-source-scan.json",
+      ]) {
+        write(root, path, readFileSync(join(REPOSITORY_ROOT, path)));
+      }
+      const sourcePath = "examples/style/src/zero.ts";
+      write(root, sourcePath, "const value = 1;\n");
+      const profile = { sourceProfile: "sdk-style-v1", sourceGlobs: ["examples/*/src/**"] };
+      write(root, "style-bundle.config.json", JSON.stringify(profile));
+      let reportingRevision = selectedScan().contractRevision;
+      let ordinaryRejections = [];
+      let constructedRecords = [];
+      const snapshot = () => {
+        const bytes = readFileSync(join(root, sourcePath));
+        const files = [
+          {
+            path: sourcePath,
+            bytes: bytes.length,
+            digest: createHash("sha256").update(bytes).digest("hex").slice(0, 16),
+          },
+        ];
+        if (profile.sourceProfile === "sdk-style-v1")
+          return selectedScan({
+            files,
+            contractRevision: reportingRevision,
+            constructedRecords,
+            coverage: { complete: true, files: 1, sourceBytes: bytes.length },
+            work: {
+              admissionAttempts: ordinaryRejections.length,
+              admissionBytes: ordinaryRejections.length,
+              rejected: ordinaryRejections.length,
+              ordinaryRejections,
+            },
+          });
+        return {
+          format: "sytui.style-scan",
+          version: 1,
+          inputIdentity: "2122232425262728",
+          dependencyIdentity: "3132333435363738",
+          files,
+          candidates: 0,
+          diagnostics: 0,
+        };
+      };
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      writeFileSync(join(root, "cargo"), `#!${process.execPath}\nimport("./style-cargo.mjs");\n`, {
+        mode: 0o755,
+      });
+      write(
+        root,
+        "style-cargo.mjs",
+        `import { readFileSync, writeFileSync } from "node:fs";
+const args = process.argv.slice(2);
+const snapshot = JSON.parse(readFileSync(${JSON.stringify(join(root, "snapshot.json"))}, "utf8"));
+const profile = args.indexOf("--source-profile");
+if ((snapshot.version === 3) !== (profile !== -1 && args[profile + 1] === "sdk-style-v1")) throw new Error("profile transport mismatch");
+writeFileSync(args[args.indexOf("--scan-manifest") + 1], JSON.stringify(snapshot));
+`,
+      );
+      process.env.PATH = `${root}:${previous.PATH ?? ""}`;
+      const copied = await import(pathToFileURL(join(root, "scripts/prepared-output.mjs")).href);
+      const selected = copied.capturePreparedInputs(root);
+      constructedRecords = [{ file: sourcePath, span: [0, 2] }];
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      const traced = copied.capturePreparedInputs(root);
+      assert.notEqual(traced.inputsSha256, selected.inputsSha256);
+      constructedRecords.push({ file: sourcePath, span: [0, 2] });
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      assert.notEqual(copied.capturePreparedInputs(root).inputsSha256, traced.inputsSha256);
+      reportingRevision = "0.1";
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      assert.throws(
+        () => copied.capturePreparedInputs(root),
+        /selected style scan contract is incompatible/u,
+      );
+      reportingRevision = "0.3";
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      const beforeRejections = copied.capturePreparedInputs(root);
+      ordinaryRejections = [
+        { stage: "tokenizer", code: "ControlCharacter", count: 1, overlongCount: 0 },
+      ];
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      assert.notEqual(
+        copied.capturePreparedInputs(root).inputsSha256,
+        beforeRejections.inputsSha256,
+      );
+      profile.sourceProfile = "lexical-v1";
+      write(root, "style-bundle.config.json", JSON.stringify(profile));
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      const generic = copied.capturePreparedInputs(root);
+      assert.notEqual(generic.inputsSha256, selected.inputsSha256);
+      write(root, sourcePath, "const value = 2;\n");
+      write(root, "snapshot.json", JSON.stringify(snapshot()));
+      assert.notEqual(copied.capturePreparedInputs(root).inputsSha256, generic.inputsSha256);
+    } finally {
+      process.env = previous;
+      rmSync(root, { recursive: true, force: true });
+    }
+  },
+);

@@ -4,6 +4,7 @@ import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSyn
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { test } from "node:test";
+import { fileURLToPath } from "node:url";
 import {
   buildStyleBundle,
   runRustStyleBundle,
@@ -12,6 +13,12 @@ import {
   watchStyleBundle,
 } from "./build-style-bundle.mjs";
 import { assertHermeticBuildEnvironment } from "../packages/sytui-host-node/scripts/build-native.mjs";
+import {
+  registerStyleSourceScanContractTests,
+  selectedScan,
+} from "./style-source-scan-contract.test.mjs";
+
+registerStyleSourceScanContractTests();
 
 void test(
   "style Cargo offline policy preserves arguments and fails without fallback",
@@ -330,6 +337,77 @@ void test("canonical inputs ignore generated compatibility data but scan authore
     assert.deepEqual(JSON.parse(readFileSync(manifest, "utf8")).files, scanned.at(-1).files);
   } finally {
     rmSync(root, { force: true, recursive: true });
+  }
+});
+
+void test("repository source profile is stable, shared with builds, and overridable", () => {
+  const root = fileURLToPath(new URL("../", import.meta.url));
+  const temporary = mkdtempSync(join(tmpdir(), "sytui-style-profile-"));
+  const profile = JSON.parse(
+    readFileSync(new URL("../style-bundle.config.json", import.meta.url), "utf8"),
+  );
+  const received = [];
+  const profiles = [];
+  const ignores = [];
+  const snapshot = (options) => {
+    received.push(options.sourceGlobs);
+    profiles.push(options.sourceProfile);
+    ignores.push(options.ignoreGlobs);
+    const scan = fakeScan(temporary, options.sourceGlobs);
+    return options.sourceProfile === "sdk-style-v1" ? selectedScan() : scan;
+  };
+  const options = {
+    root,
+    output: join(temporary, "bundle.bin"),
+    metadata: join(temporary, "bundle.json"),
+    manifest: join(temporary, "bundle.manifest.json"),
+    sourceMap: join(temporary, "bundle.map.json"),
+    cacheDirectory: join(temporary, "cache"),
+    scan: snapshot,
+    run: (inputs) => {
+      writeJson(inputs.scanManifest, snapshot(inputs));
+      writeJson(inputs.metadata, fakeBundleMetadata());
+      writeFileSync(inputs.output, validBundle());
+    },
+    validate: () => fakeBundleMetadata(),
+  };
+  try {
+    const first = buildStyleBundle(options);
+    const second = buildStyleBundle(options);
+    assert.equal(first.rebuilt, true);
+    assert.equal(second.rebuilt, false);
+    assert.equal(first.inputDigest, second.inputDigest);
+    assert.ok(received.length >= 3);
+    assert.ok(profiles.every((name) => name === "sdk-style-v1"));
+    assert.ok(
+      ignores.every(
+        (patterns) => patterns.includes(".worktrees/**") && patterns.includes("site/**"),
+      ),
+    );
+    for (const sources of received) assert.deepEqual(sources, profile.sourceGlobs);
+    assert.deepEqual(profile.sourceGlobs, [
+      "packages/sytui-ui/src/**",
+      "packages/sytui-primitives/src/**",
+      "packages/sytui/src/**",
+      "examples/*/src/**",
+    ]);
+    for (const override of [
+      { sourceGlobs: ["custom/**"] },
+      { config: { sourceGlobs: ["custom/**"] } },
+      { configPath: join(temporary, "custom.json") },
+    ]) {
+      writeJson(join(temporary, "custom.json"), { sourceGlobs: ["custom/**"] });
+      const result = buildStyleBundle({ ...options, ...override });
+      assert.notEqual(result.inputDigest, first.inputDigest);
+      assert.deepEqual(received.at(-1), ["custom/**"]);
+      assert.equal(profiles.at(-1), "lexical-v1");
+      assert.equal(ignores.at(-1).includes(".worktrees/**"), false);
+    }
+    writeJson(join(temporary, "style-bundle.config.json"), profile);
+    buildStyleBundle({ ...options, root: temporary });
+    assert.deepEqual(received.at(-1), []);
+  } finally {
+    rmSync(temporary, { force: true, recursive: true });
   }
 });
 

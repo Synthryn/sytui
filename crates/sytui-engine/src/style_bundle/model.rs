@@ -15,6 +15,8 @@ use super::{
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleBundleErrorKind {
+    /// The source root or its filesystem could not be scanned.
+    SourceScanFailed,
     /// The bundle or embedded registry revision is not consumable.
     IncompatibleRevision,
     /// The bundle header magic is not recognized.

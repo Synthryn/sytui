@@ -24,6 +24,7 @@ pub struct StyleBundleBuilder<'catalog> {
     theme_input: StyleTheme,
     theme: StyleBundleTheme,
     raw_inputs: usize,
+    selected_incomplete: bool,
     programs: Vec<ProgramInput>,
     diagnostics: Vec<StyleBundleDiagnostic>,
 }
@@ -38,6 +39,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             theme_input: theme.clone(),
             theme: StyleBundleTheme::from_theme(theme),
             raw_inputs: 0,
+            selected_incomplete: false,
             programs: Vec::new(),
             diagnostics: Vec::new(),
         }
@@ -64,6 +66,7 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
             theme_input: theme.clone(),
             theme: StyleBundleTheme::from_theme(theme),
             raw_inputs: 0,
+            selected_incomplete: false,
             programs: Vec::new(),
             diagnostics: Vec::new(),
         })
@@ -167,32 +170,13 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         &mut self,
         candidate: &SourceCandidate,
     ) -> Result<(), StyleBundleError> {
-        let compilation = candidate
-            .tokenize()
-            .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
-        let compilation = if let Some(extensions) = self.extensions_input.as_ref() {
-            crate::compile_style_utilities_with_extensions(self.catalog, extensions, &compilation)
-        } else {
-            crate::compile_style_utilities(self.catalog, &compilation)
-        }
-        .map_err(|error| {
-            if error.kind() == crate::StyleValueCompileErrorKind::LimitExceeded {
-                StyleBundleError::limit(error.to_string())
-            } else {
-                StyleBundleError::invalid_provenance(error.to_string())
-            }
-        })?;
-        let program = if let Some(extensions) = self.extensions_input.as_ref() {
-            crate::compile_style_program_with_extensions(
-                self.catalog,
-                extensions,
-                &self.theme_input,
-                &compilation,
-            )
-        } else {
-            crate::compile_style_program(self.catalog, &self.theme_input, &compilation)
-        }
-        .map_err(|error| StyleBundleError::invalid_provenance(error.to_string()))?;
+        let program = compile_candidate_source(
+            self.catalog,
+            self.extensions_input.as_ref(),
+            &self.theme_input,
+            candidate.source(),
+        )
+        .map_err(CandidateCompileFailure::legacy_error)?;
         self.admit_raw_input()?;
         let temporary_id = StyleBundleProgramId::new(1)
             .ok_or_else(|| StyleBundleError::overflow("temporary provenance ID is invalid"))?;
@@ -253,18 +237,25 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
 
     /// Add all valid style candidates from one scanner result.
     ///
-    /// Scanner diagnostics are copied into the bundle. Candidates which are
+    /// Operational scanner diagnostics are copied into the bundle. Selected
+    /// constructor traces remain in `SourceScanResult::constructed_fragments` and
+    /// paired source reports, not standalone bundle diagnostics. Candidates which are
     /// ordinary non-style or malformed literals are ignored; scanner
     /// diagnostics remain available in the resulting bundle.
     ///
     /// # Errors
     ///
-    /// Returns an error when scanner diagnostics or a bundle collection exceeds
-    /// its bound.
+    /// Returns an error for an incomplete selected scan or when scanner diagnostics
+    /// or a bundle collection exceeds its bound. Rejected selected admission
+    /// permanently prevents this builder from finishing, even after a later complete scan.
     pub fn add_source_scan(
         &mut self,
         scan: &crate::SourceScanResult,
     ) -> Result<(), StyleBundleError> {
+        if scan.selected_admission_attempts().is_some() && !scan.selected_complete() {
+            self.selected_incomplete = true;
+        }
+        self.validate_selected_admission()?;
         for diagnostic in scan.diagnostics() {
             self.add_source_diagnostic(diagnostic)?;
         }
@@ -361,12 +352,23 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         self.add_diagnostic(StyleBundleDiagnostic::from_source(diagnostic)?)
     }
 
+    fn validate_selected_admission(&self) -> Result<(), StyleBundleError> {
+        if self.selected_incomplete {
+            return Err(StyleBundleError::new(
+                StyleBundleErrorKind::SourceScanFailed,
+                "selected style source scan is incomplete",
+            ));
+        }
+        Ok(())
+    }
+
     /// Finish and canonicalize the bundle.
     ///
     /// # Errors
     ///
     /// Returns an error when a program, theme, registry, or bundle bound is invalid.
     pub fn finish(self) -> Result<StyleBundle, StyleBundleError> {
+        self.validate_selected_admission()?;
         let registry = self.catalog.canonical_bytes().map_err(|error| registry_error(&error))?;
         let catalog = StyleCatalogIdentity::from_catalog(self.catalog);
         validate_theme_metadata(&self.theme)?;
@@ -466,4 +468,49 @@ impl<'catalog> StyleBundleBuilder<'catalog> {
         bundle.checksum = stable_digest(&payload);
         Ok(bundle)
     }
+}
+
+pub(super) enum CandidateCompileFailure {
+    Tokenizer(crate::UtilityParseError),
+    Value(crate::StyleValueCompileError),
+    Program(crate::StyleProgramError),
+}
+
+impl CandidateCompileFailure {
+    fn legacy_error(self) -> StyleBundleError {
+        match self {
+            Self::Tokenizer(error) => StyleBundleError::invalid_provenance(error.to_string()),
+            Self::Value(error)
+                if error.kind() == crate::StyleValueCompileErrorKind::LimitExceeded =>
+            {
+                StyleBundleError::limit(error.to_string())
+            }
+            Self::Value(error) => StyleBundleError::invalid_provenance(error.to_string()),
+            Self::Program(error) => StyleBundleError::invalid_provenance(error.to_string()),
+        }
+    }
+}
+
+pub(super) fn compile_candidate_source(
+    catalog: &StyleCatalog,
+    extensions: Option<&StyleExtensionRegistry>,
+    theme: &StyleTheme,
+    source: &str,
+) -> Result<StyleProgram, CandidateCompileFailure> {
+    let parsed =
+        crate::tokenize_utility_list(source).map_err(CandidateCompileFailure::Tokenizer)?;
+    let values = match extensions {
+        Some(extensions) => {
+            crate::compile_style_utilities_with_extensions(catalog, extensions, &parsed)
+        }
+        None => crate::compile_style_utilities(catalog, &parsed),
+    }
+    .map_err(CandidateCompileFailure::Value)?;
+    match extensions {
+        Some(extensions) => {
+            crate::compile_style_program_with_extensions(catalog, extensions, theme, &values)
+        }
+        None => crate::compile_style_program(catalog, theme, &values),
+    }
+    .map_err(CandidateCompileFailure::Program)
 }

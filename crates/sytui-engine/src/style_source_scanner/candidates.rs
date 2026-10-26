@@ -1,3 +1,5 @@
+use super::selected_js_context::LexicalContext;
+use super::state::LexicalWork;
 use std::collections::BTreeSet;
 
 use super::{
@@ -14,6 +16,29 @@ pub(super) fn scan_file_source(
     options: &SourceScannerOptions,
     state: &mut ScanState,
 ) {
+    let mut work = std::mem::take(&mut state.work);
+    if state.selected.is_some() {
+        scan_selected_file(identity, source, options, state, &mut work);
+    } else {
+        scan_generic_file(identity, source, options, state, &mut work);
+    }
+    if work.exhausted {
+        state.stop_with(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            ByteSpan::new(0, source.len()),
+            SourceDiagnosticKind::ScanLimitExceeded,
+        ));
+    }
+    state.work = work;
+}
+
+fn scan_generic_file(
+    identity: &str,
+    source: &str,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+    work: &mut LexicalWork,
+) {
     let mut literals = Vec::new();
     if state.candidates.len() >= options.max_candidates {
         state.stop_with(SourceDiagnostic::new(
@@ -24,8 +49,25 @@ pub(super) fn scan_file_source(
         return;
     }
     let remaining = options.max_candidates.saturating_sub(state.candidates.len());
-    extract_literals(identity, source, remaining, options, &mut literals, state);
-    extract_dynamic_attribute_slots(identity, source, &literals, options, state);
+    extract_literals(identity, source, remaining, options, &mut literals, state, work);
+    let mut literal_index = 0;
+    extract_dynamic_attribute_slots(
+        identity,
+        source,
+        |cursor| {
+            while literals.get(literal_index).is_some_and(|literal| literal.span().end() <= cursor)
+            {
+                literal_index += 1;
+            }
+            literals.get(literal_index).is_some_and(|literal| {
+                literal.span().start() <= cursor && cursor < literal.span().end()
+            })
+        },
+        options,
+        state,
+        &mut LexicalContext::default(),
+        work,
+    );
     for candidate in &literals {
         for candidate in filter_blocklisted_candidate(candidate, &options.blocklist) {
             if state.candidates.len() >= options.max_candidates {
@@ -53,7 +95,7 @@ pub(super) fn scan_file_source(
         }
     }
     if !state.stopped() && is_plain_text_path(identity) {
-        extract_text_tokens(identity, source, options, &literals, state);
+        extract_text_tokens(identity, source, options, &literals, state, work);
     }
 }
 
@@ -94,8 +136,33 @@ pub(super) fn append_safelist(options: &SourceScannerOptions, state: &mut ScanSt
     for pattern in &options.safelist {
         let expanded = expand_braces_bounded(pattern, 0).unwrap_or_default();
         for source in expanded {
+            if state.selected.is_some()
+                && !state.work.charge(
+                    source.len() * (4 + options.blocklist.iter().map(String::len).sum::<usize>()),
+                )
+            {
+                state.scan_limit();
+                return;
+            }
             for span in split_token_spans(&source) {
                 let token = &source[span.as_range()];
+                if state.selected.is_some() {
+                    if token.is_empty()
+                        || is_blocklisted(token, &options.blocklist)
+                        || seen.contains(token)
+                    {
+                        continue;
+                    }
+                    let before = state.candidates.len();
+                    state.admit(SAFELIST_FILE, span, token, SourceCandidateKind::Safelist, options);
+                    if state.candidates.len() > before {
+                        seen.insert(token.to_owned());
+                    }
+                    if state.stopped() {
+                        return;
+                    }
+                    continue;
+                }
                 if token.is_empty()
                     || is_blocklisted(token, &options.blocklist)
                     || !seen.insert(token.to_owned())
@@ -134,41 +201,7 @@ pub(super) fn is_blocklisted(token: &str, blocklist: &[String]) -> bool {
 }
 
 pub(super) fn split_token_spans(source: &str) -> Vec<ByteSpan> {
-    let mut spans = Vec::new();
-    let mut cursor = 0;
-    while cursor < source.len() {
-        while cursor < source.len()
-            && source[cursor..].chars().next().is_some_and(char::is_whitespace)
-        {
-            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
-        }
-        let start = cursor;
-        let mut depth = 0_u8;
-        while cursor < source.len() {
-            let character = source[cursor..].chars().next().unwrap_or('\0');
-            if character == '\\' {
-                cursor += character.len_utf8();
-                if cursor < source.len() {
-                    cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
-                }
-                continue;
-            }
-            if matches!(character, '[' | '(') {
-                depth = depth.saturating_add(1);
-            } else if matches!(character, ']' | ')') {
-                depth = depth.saturating_sub(1);
-            } else if depth == 0 && character.is_whitespace() {
-                break;
-            }
-            cursor += character.len_utf8();
-        }
-        if cursor > start {
-            if let Some(span) = ByteSpan::new(start, cursor) {
-                spans.push(span);
-            }
-        }
-    }
-    spans
+    token_spans(source).collect()
 }
 
 pub(super) fn long_token_span(source: &str, max_token_bytes: usize) -> Option<(usize, usize)> {
@@ -227,4 +260,127 @@ pub(super) fn is_plain_text_path(identity: &str) -> bool {
                     | "vue"
             )
     )
+}
+
+fn scan_selected_file(
+    identity: &str,
+    source: &str,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+    work: &mut LexicalWork,
+) {
+    let mut exclusions = vec![0_u8; source.len()];
+    if !work.charge(source.len()) {
+        state.stop_with(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            ByteSpan::new(0, source.len()),
+            SourceDiagnosticKind::ScanLimitExceeded,
+        ));
+        return;
+    }
+    super::lexical::walk_literals(
+        identity,
+        source,
+        options,
+        state,
+        |span, content, state, work| {
+            let block_work = options.blocklist.iter().map(String::len).sum::<usize>();
+            if !content.len().checked_mul(3 + block_work).is_some_and(|bytes| work.charge(bytes)) {
+                state.stop_with(SourceDiagnostic::new(
+                    Some(identity.to_owned()),
+                    ByteSpan::new(0, source.len()),
+                    SourceDiagnosticKind::ScanLimitExceeded,
+                ));
+                return;
+            }
+            if options.blocklist.is_empty() {
+                state.admit(identity, span, content, SourceCandidateKind::String, options);
+            } else {
+                for relative in token_spans(content) {
+                    let token = &content[relative.as_range()];
+                    if is_blocklisted(token, &options.blocklist) {
+                        continue;
+                    }
+                    if let Some(absolute) = ByteSpan::new(
+                        span.start() + relative.start(),
+                        span.start() + relative.end(),
+                    ) {
+                        state.admit(
+                            identity,
+                            absolute,
+                            token,
+                            SourceCandidateKind::String,
+                            options,
+                        );
+                    }
+                    if state.stopped() {
+                        break;
+                    }
+                }
+            }
+        },
+        &mut LexicalContext::new(&mut exclusions),
+        work,
+    );
+    if work.exhausted || state.stopped() {
+        if work.exhausted {
+            state.stop_with(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(0, source.len()),
+                SourceDiagnosticKind::ScanLimitExceeded,
+            ));
+        }
+        return;
+    }
+    extract_dynamic_attribute_slots(
+        identity,
+        source,
+        |_| false,
+        options,
+        state,
+        &mut LexicalContext::new(&mut exclusions),
+        work,
+    );
+    if !state.stopped() && is_plain_text_path(identity) {
+        super::text::extract_selected_text_tokens(
+            identity,
+            source,
+            options,
+            &exclusions,
+            state,
+            work,
+        );
+    }
+}
+
+fn token_spans(source: &str) -> impl Iterator<Item = ByteSpan> + '_ {
+    let mut cursor = 0;
+    std::iter::from_fn(move || {
+        while cursor < source.len()
+            && source[cursor..].chars().next().is_some_and(char::is_whitespace)
+        {
+            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+        }
+        let start = cursor;
+        let mut depth = 0_u8;
+        while cursor < source.len() {
+            let character = source[cursor..].chars().next()?;
+            if character == '\\' {
+                cursor += character.len_utf8();
+                if cursor < source.len() {
+                    cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+                }
+                continue;
+            }
+            if matches!(character, '[' | '(') {
+                depth = depth.saturating_add(1);
+            } else if matches!(character, ']' | ')') {
+                depth = depth.saturating_sub(1);
+            } else if depth == 0 && character.is_whitespace() {
+                break;
+            }
+            cursor += character.len_utf8();
+        }
+        ByteSpan::new(start, cursor).filter(|span| !span.is_empty())
+    })
 }

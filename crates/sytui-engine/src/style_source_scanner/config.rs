@@ -22,6 +22,8 @@ pub struct SourceScannerOptions {
     /// Maximum bytes accepted for one candidate token.
     pub max_token_bytes: usize,
     /// Maximum dynamic expressions retained over the complete scan.
+    /// Selected reporting shares this count with constructed-fragment occurrences,
+    /// capped at 16384. Constructor-heavy input therefore reduces dynamic headroom.
     pub max_dynamic_slots: usize,
     /// Maximum UTF-8 bytes retained by dynamic expressions over the complete scan.
     pub max_dynamic_slot_bytes: usize,

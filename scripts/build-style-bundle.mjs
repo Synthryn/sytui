@@ -19,6 +19,14 @@ import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rustDevEnvironment } from "./cargo-dev.mjs";
 
+import {
+  SELECTED_PROFILE,
+  GENERIC_PROFILE,
+  normalizeSelectedScanManifest,
+  selectedSnapshotFields,
+  assertUniqueJsonKeys,
+} from "./style-source-scan.mjs";
+
 const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "..");
 const DEFAULT_OUTPUT = "packages/sytui-host-node/dist/style-bundle.bin";
 const DEFAULT_METADATA = "packages/sytui-host-node/dist/style-bundle.json";
@@ -64,6 +72,7 @@ export function runRustStyleScan({
   ignoreGlobs = [],
   safelist = [],
   blocklist = [],
+  sourceProfile = GENERIC_PROFILE,
 }) {
   runCargo(
     cargoRoot,
@@ -80,7 +89,7 @@ export function runRustStyleScan({
       root,
       "--scan-manifest",
       scanManifest,
-      ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist),
+      ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist, sourceProfile),
     ],
     "Rust style scan",
   );
@@ -103,6 +112,7 @@ export function runRustStyleBundle({
   ignoreGlobs = [],
   safelist = [],
   blocklist = [],
+  sourceProfile = GENERIC_PROFILE,
 }) {
   runCargo(
     root,
@@ -123,7 +133,7 @@ export function runRustStyleBundle({
       scanManifest,
       "--metadata",
       metadata,
-      ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist),
+      ...scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist, sourceProfile),
     ],
     "Rust style bundle build",
   );
@@ -173,8 +183,11 @@ function runCargo(root, argumentsList, label) {
   if (result.status !== 0) throw new Error(`${label} failed (${result.status ?? 1})`);
 }
 
-function scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist) {
+function scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist, sourceProfile) {
+  if (![GENERIC_PROFILE, SELECTED_PROFILE].includes(sourceProfile))
+    throw new Error("unknown style source profile");
   return [
+    ...(sourceProfile === SELECTED_PROFILE ? ["--source-profile", sourceProfile] : []),
     ...sourceGlobs.flatMap((glob) => ["--source-glob", glob]),
     ...ignoreGlobs.flatMap((glob) => ["--ignore-glob", glob]),
     ...safelist.flatMap((entry) => ["--safelist", entry]),
@@ -199,6 +212,7 @@ export function buildStyleBundle({
   ignoreGlobs,
   safelist,
   blocklist,
+  sourceProfile,
   scan = runRustStyleScan,
   run = runRustStyleBundle,
   validate = runRustStyleBundleValidator,
@@ -223,6 +237,7 @@ export function buildStyleBundle({
     ignoreGlobs,
     safelist,
     blocklist,
+    sourceProfile,
   });
   const cacheRoot =
     cacheDirectory === undefined
@@ -274,7 +289,7 @@ export function buildStyleBundle({
         metadata: rustMetadataPath,
       });
       const bundleMetadata = bundleMetadataFor(bytes, rustMetadata, inputDigest);
-      const producedSnapshot = readScanManifest(scanPath);
+      const producedSnapshot = readScanManifest(scanPath, inputs.sourceProfile);
       const stableSnapshot = scanSnapshot(repositoryRoot, inputs, scan);
       if (
         scanDigest(producedSnapshot, inputs) !== inputDigest ||
@@ -318,8 +333,17 @@ function resolveStyleInputs({
   ignoreGlobs,
   safelist,
   blocklist,
+  sourceProfile,
 }) {
-  const snapshot = configPath === undefined ? config : readStyleConfig(resolve(root, configPath));
+  const directOverride = [sourceGlobs, ignoreGlobs, safelist, blocklist].some(
+    (value) => value !== undefined,
+  );
+  const snapshot =
+    configPath === undefined
+      ? config === undefined && !directOverride && resolve(root) === ROOT
+        ? readStyleConfig(join(ROOT, "style-bundle.config.json"))
+        : config
+      : readStyleConfig(resolve(root, configPath));
   if (snapshot !== undefined && !isRecord(snapshot)) {
     throw new Error("style bundle config must be a plain JSON object");
   }
@@ -334,7 +358,16 @@ function resolveStyleInputs({
   const safelistValue = safelist ?? configValue(snapshot, "safelist");
   const blocklistValue = blocklist ?? configValue(snapshot, "blocklist");
   const configuredIgnoreGlobs = normalizePatternList(ignoreValue, "ignore globs");
+  const profile =
+    sourceProfile !== undefined
+      ? sourceProfile
+      : isRecord(snapshot) && Object.hasOwn(snapshot, "sourceProfile")
+        ? snapshot.sourceProfile
+        : GENERIC_PROFILE;
+  if (![GENERIC_PROFILE, SELECTED_PROFILE].includes(profile))
+    throw new Error("unknown style source profile");
   return Object.freeze({
+    sourceProfile: profile,
     sourceGlobs: normalizePatternList(sourceValue, "source globs"),
     ignoreGlobs: normalizePatternList(
       [...DEFAULT_IGNORE_GLOBS, ...configuredIgnoreGlobs],
@@ -425,13 +458,22 @@ function scanSnapshot(root, inputs, scan) {
     const result = scan({ root, scanManifest: path, ...inputs });
     return normalizeScanManifest(
       result === undefined ? readJson(path, "style scan manifest") : result,
+      inputs.sourceProfile,
     );
   } finally {
     rmSync(directory, { force: true, recursive: true });
   }
 }
 
-function normalizeScanManifest(value) {
+function normalizeScanManifest(value, sourceProfile) {
+  if (sourceProfile === SELECTED_PROFILE)
+    return normalizeSelectedScanManifest(
+      value,
+      normalizeCandidateRecords,
+      normalizeDynamicSlots,
+      normalizeDiagnosticRecords,
+    );
+  if (sourceProfile !== GENERIC_PROFILE) throw new Error("unknown style source profile");
   if (!isRecord(value) || value.format !== "sytui.style-scan" || value.version !== 1) {
     throw new Error("style scan manifest is malformed");
   }
@@ -671,14 +713,18 @@ function bundleMetadataFor(bytes, rustMetadata, inputDigest) {
   };
 }
 
-function readScanManifest(path) {
-  return normalizeScanManifest(readJson(path, "style scan manifest"));
+function readScanManifest(path, sourceProfile) {
+  return normalizeScanManifest(readJson(path, "style scan manifest"), sourceProfile);
 }
 
 function readJson(path, label) {
   const bytes = readBoundedFile(path, MAX_SCAN_MANIFEST_BYTES, label);
   try {
-    return JSON.parse(bytes.toString("utf8"));
+    const source = bytes.toString("utf8");
+    const value = JSON.parse(source);
+    if (isRecord(value) && value.format === "sytui.style-scan" && value.version === 3)
+      assertUniqueJsonKeys(source);
+    return value;
   } catch (cause) {
     throw new Error(`${label} is not valid JSON`, { cause });
   }
@@ -728,7 +774,8 @@ function generatedManifest(metadata, snapshot, manifestPath, sourceMapPath) {
   const sourceRecords = compactSourceRecords(snapshot);
   return {
     format: "sytui.style-manifest",
-    version: 1,
+    version: snapshot.version === 3 ? 3 : 1,
+    ...selectedSnapshotFields(snapshot),
     revision: metadata.revision,
     bytes: metadata.bytes,
     sha256: metadata.sha256,
@@ -740,6 +787,7 @@ function generatedManifest(metadata, snapshot, manifestPath, sourceMapPath) {
     sources: sourceRecords.sources,
     candidates: sourceRecords.candidates,
     dynamicSlots: sourceRecords.dynamicSlots,
+    ...(snapshot.version === 3 ? { constructedRecords: sourceRecords.constructedRecords } : {}),
     candidateCount: snapshot.candidates,
     dynamicSlotCount: snapshot.dynamicSlots.length,
     diagnostics: snapshot.diagnosticRecords,
@@ -751,7 +799,8 @@ function generatedSourceMap(metadata, snapshot) {
   const sourceRecords = compactSourceRecords(snapshot);
   return {
     format: "sytui.style-source-map",
-    version: 1,
+    version: snapshot.version === 3 ? 3 : 1,
+    ...selectedSnapshotFields(snapshot),
     revision: metadata.revision,
     inputDigest: metadata.inputDigest,
     bundleInputIdentity: metadata.bundleInputIdentity,
@@ -760,6 +809,7 @@ function generatedSourceMap(metadata, snapshot) {
     sources: sourceRecords.sources,
     entries: sourceRecords.candidates,
     dynamicSlots: sourceRecords.dynamicSlots,
+    ...(snapshot.version === 3 ? { constructedRecords: sourceRecords.constructedRecords } : {}),
   };
 }
 
@@ -784,7 +834,12 @@ function compactSourceRecords(snapshot) {
     slot.span[0],
     slot.span[1],
   ]);
-  return { sources, candidates, dynamicSlots };
+  const constructedRecords = snapshot.constructedRecords?.map((record) => [
+    sourceIndex(record.file),
+    record.span[0],
+    record.span[1],
+  ]);
+  return { sources, candidates, dynamicSlots, constructedRecords };
 }
 
 function writeAtomic(path, value) {

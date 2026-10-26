@@ -1,10 +1,11 @@
+use super::selected_js_context::{JsContext, LexicalContext};
+use super::state::LexicalWork;
 use super::{
     ByteSpan, ScanState, SourceCandidate, SourceCandidateKind, SourceDiagnostic,
     SourceDiagnosticKind, SourceScannerOptions,
     strings::{
-        adjacent_plus, constructed_call, regex_can_start, resync_after_incomplete,
-        scan_braced_expression, scan_string, skip_apostrophe, skip_comment, skip_regex_literal,
-        string_opening,
+        adjacent_plus, constructed_call, exclude_span, resync_after_incomplete,
+        scan_braced_expression, scan_string, skip_lexical_island, string_opening,
     },
 };
 
@@ -62,53 +63,112 @@ pub(super) fn extract_literals(
     options: &SourceScannerOptions,
     literals: &mut Vec<SourceCandidate>,
     state: &mut ScanState,
+    work: &mut LexicalWork,
+) {
+    walk_literals(
+        identity,
+        source,
+        options,
+        state,
+        |span, content, state, _work| {
+            if literals.len() >= candidate_limit {
+                state.stop_with(SourceDiagnostic::new(
+                    Some(identity.to_owned()),
+                    Some(span),
+                    SourceDiagnosticKind::TooManyCandidates,
+                ));
+            } else {
+                literals.push(SourceCandidate::new(
+                    identity,
+                    span,
+                    content,
+                    SourceCandidateKind::String,
+                ));
+            }
+        },
+        &mut LexicalContext::default(),
+        work,
+    );
+}
+
+pub(super) fn walk_literals(
+    identity: &str,
+    source: &str,
+    options: &SourceScannerOptions,
+    state: &mut ScanState,
+    mut literal: impl FnMut(ByteSpan, &str, &mut ScanState, &mut LexicalWork),
+    exclusions: &mut LexicalContext<'_>,
+    work: &mut LexicalWork,
 ) {
     let language = source_language(identity);
+    let selected_js = work.selected && language == SourceLanguage::JavaScript;
+    let mut context = JsContext::new(exclusions.scope, false);
     let mut cursor = 0;
     while cursor < source.len() {
+        if !work.charge(4) {
+            state.stop_with(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(cursor, cursor),
+                SourceDiagnosticKind::ScanLimitExceeded,
+            ));
+            return;
+        }
         if state.stopped() {
             return;
         }
-        if let Some(next) = skip_comment(source, cursor, language) {
-            cursor = next;
-            continue;
-        }
-        if language.has_regex_literals()
-            && source.as_bytes().get(cursor) == Some(&b'/')
-            && regex_can_start(source, cursor)
+        if let Some(next) =
+            skip_lexical_island(source, cursor, language, &mut context, exclusions, work)
         {
-            cursor = skip_regex_literal(source, cursor);
+            cursor = next;
+            if stop_for_regex(identity, cursor, state, work) {
+                return;
+            }
             continue;
         }
-        if language.has_char_literals() && source.as_bytes().get(cursor) == Some(&b'\'') {
-            cursor = skip_apostrophe(source, cursor, language);
-            continue;
-        }
-        let Some(opening) = string_opening(source, cursor, language) else {
-            cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
+        let Some(opening) = string_opening(source, cursor, language, work) else {
+            cursor = if selected_js {
+                context.token(source, cursor, work)
+            } else {
+                cursor + source[cursor..].chars().next().map_or(1, char::len_utf8)
+            };
             continue;
         };
-        let Some(ending) = scan_string(source, opening, language) else {
+        exclusions.scope = context.scope();
+        let Some(ending) = scan_string(source, opening, language, exclusions, work) else {
+            if stop_for_regex(identity, cursor, state, work) {
+                return;
+            }
             state.diagnostic(SourceDiagnostic::new(
                 Some(identity.to_owned()),
                 ByteSpan::new(opening.start, source.len()),
                 SourceDiagnosticKind::IncompleteString,
             ));
-            cursor = resync_after_incomplete(source, opening.start);
+            cursor = resync_after_incomplete(source, opening.start, work);
             continue;
         };
+        if selected_js {
+            context.operand();
+        }
         let full_span = ByteSpan::new(opening.start, ending.end);
         let Some(content_span) = ByteSpan::new(opening.content_start, ending.content_end) else {
             cursor = ending.end;
             continue;
         };
-        let content = &source[content_span.as_range()];
+        let literal_source = &source[content_span.as_range()];
         if ending.dynamic
-            || adjacent_plus(source, opening.start, ending.end)
-            || constructed_call(source, opening.start, ending.end)
+            || adjacent_plus(source, opening.start, ending.end, work)
+            || constructed_call(source, opening.start, ending.end, work)
         {
             if ending.dynamic {
-                record_template_slots(identity, source, content_span, options, state);
+                record_template_slots(
+                    identity,
+                    source,
+                    content_span,
+                    options,
+                    state,
+                    exclusions,
+                    work,
+                );
             }
             state.diagnostic(SourceDiagnostic::new(
                 Some(identity.to_owned()),
@@ -116,20 +176,15 @@ pub(super) fn extract_literals(
                 SourceDiagnosticKind::ConstructedFragment,
             ));
         } else {
-            if literals.len() >= candidate_limit {
-                state.stop_with(SourceDiagnostic::new(
-                    Some(identity.to_owned()),
-                    Some(content_span),
-                    SourceDiagnosticKind::TooManyCandidates,
-                ));
+            exclude_span(content_span.start(), content_span.end(), exclusions, work);
+            if work.exhausted {
+                stop_for_regex(identity, cursor, state, work);
                 return;
             }
-            literals.push(SourceCandidate::new(
-                identity,
-                content_span,
-                content,
-                SourceCandidateKind::String,
-            ));
+            literal(content_span, literal_source, state, work);
+        }
+        if selected_js && stop_for_regex(identity, cursor, state, work) {
+            return;
         }
         cursor = ending.end;
     }
@@ -141,22 +196,47 @@ pub(super) fn record_template_slots(
     content: ByteSpan,
     options: &SourceScannerOptions,
     state: &mut ScanState,
+    exclusions: &mut LexicalContext<'_>,
+    work: &mut LexicalWork,
 ) {
     let bytes = source.as_bytes();
     let mut cursor = content.start();
     while cursor + 2 <= content.end() {
+        if state.stopped() || !work.charge(4) {
+            if work.exhausted {
+                state.stop_with(SourceDiagnostic::new(
+                    Some(identity.to_owned()),
+                    ByteSpan::new(cursor, cursor),
+                    SourceDiagnosticKind::ScanLimitExceeded,
+                ));
+            }
+            return;
+        }
         if bytes.get(cursor..cursor + 2) != Some(b"${") {
             cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
             continue;
         }
         let expression_start = cursor + 2;
-        let Some(expression_end) =
-            scan_braced_expression(source, expression_start, SourceLanguage::JavaScript, 1)
-        else {
+        let Some(expression_end) = scan_braced_expression(
+            source,
+            expression_start,
+            SourceLanguage::JavaScript,
+            1,
+            exclusions,
+            work,
+        ) else {
             return;
         };
         let expression_end = expression_end.saturating_sub(1);
         if expression_end <= content.end() {
+            if !work.charge(expression_end.saturating_sub(expression_start) * 2) {
+                state.stop_with(SourceDiagnostic::new(
+                    Some(identity.to_owned()),
+                    ByteSpan::new(cursor, cursor),
+                    SourceDiagnosticKind::ScanLimitExceeded,
+                ));
+                return;
+            }
             let trimmed_start = source[expression_start..expression_end]
                 .find(|character: char| !character.is_whitespace())
                 .map_or(expression_end, |offset| expression_start + offset);
@@ -179,22 +259,34 @@ pub(super) fn record_template_slots(
 pub(super) fn extract_dynamic_attribute_slots(
     identity: &str,
     source: &str,
-    literals: &[SourceCandidate],
+    mut contains_literal: impl FnMut(usize) -> bool,
     options: &SourceScannerOptions,
     state: &mut ScanState,
+    exclusions: &mut LexicalContext<'_>,
+    work: &mut LexicalWork,
 ) {
     let bytes = source.as_bytes();
     let language = source_language(identity);
     let mut cursor = 0;
-    // Literal extraction emits ordered, disjoint spans.
-    let mut literal_index = 0;
     while cursor < source.len() {
-        while literals.get(literal_index).is_some_and(|literal| literal.span().end() <= cursor) {
-            literal_index += 1;
+        if work.selected {
+            match dispatch_dynamic_attribute_name(identity, source, &mut cursor, state, work) {
+                Some(true) => {}
+                Some(false) => continue,
+                None => return,
+            }
         }
-        if literals.get(literal_index).is_some_and(|literal| {
-            literal.span().start() <= cursor && cursor < literal.span().end()
-        }) {
+        if !work.charge(4) {
+            state.stop_with(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(cursor, cursor),
+                SourceDiagnosticKind::ScanLimitExceeded,
+            ));
+            return;
+        }
+        if contains_literal(cursor)
+            || exclusions.mask.as_deref().is_some_and(|mask| mask.get(cursor) == Some(&1))
+        {
             cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
             continue;
         }
@@ -229,17 +321,29 @@ pub(super) fn extract_dynamic_attribute_slots(
             cursor = name_end;
             continue;
         }
-        let Some(end) = scan_braced_expression(source, marker + 1, language, 1) else {
+        let Some(end) = scan_braced_expression(source, marker + 1, language, 1, exclusions, work)
+        else {
+            if stop_for_incomplete_expression(identity, cursor, marker, source.len(), state, work) {
+                return;
+            }
             cursor = name_end;
             continue;
         };
         let expression_end = end.saturating_sub(1);
+        if !work.charge(expression_end.saturating_sub(marker) * 4) {
+            state.stop_with(SourceDiagnostic::new(
+                Some(identity.to_owned()),
+                ByteSpan::new(cursor, cursor),
+                SourceDiagnosticKind::ScanLimitExceeded,
+            ));
+            return;
+        }
         let expression = source[marker + 1..expression_end].trim();
         let is_template_expression = expression.contains('`') || expression.contains("${");
         let expression_start =
             marker + 1 + source[marker + 1..expression_end].find(expression).unwrap_or(0);
-        let is_static_string_expression = string_opening(source, expression_start, language)
-            .and_then(|opening| scan_string(source, opening, language))
+        let is_static_string_expression = string_opening(source, expression_start, language, work)
+            .and_then(|opening| scan_string(source, opening, language, exclusions, work))
             .is_some_and(|ending| {
                 !ending.dynamic && ending.end == expression_start.saturating_add(expression.len())
             });
@@ -260,5 +364,80 @@ pub(super) fn extract_dynamic_attribute_slots(
             ));
         }
         cursor = end;
+    }
+}
+
+fn dispatch_dynamic_attribute_name(
+    identity: &str,
+    source: &str,
+    cursor: &mut usize,
+    state: &mut ScanState,
+    work: &mut LexicalWork,
+) -> Option<bool> {
+    let character = source[*cursor..].chars().next()?;
+    let width = character.len_utf8();
+    if !work.charge(width) {
+        state.stop_with(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            ByteSpan::new(*cursor, *cursor),
+            SourceDiagnosticKind::ScanLimitExceeded,
+        ));
+        return None;
+    }
+    if character != 'c' {
+        *cursor += width;
+        return Some(false);
+    }
+    Some(true)
+}
+
+fn stop_for_regex(
+    identity: &str,
+    cursor: usize,
+    state: &mut ScanState,
+    work: &LexicalWork,
+) -> bool {
+    if !work.exhausted {
+        if let Some(span) = work.unresolved_regex {
+            state.unresolved_lexical_context(identity, span);
+            return true;
+        }
+    }
+    if work.exhausted || work.incomplete_regex.is_some() {
+        state.stop_with(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            work.incomplete_regex.or_else(|| ByteSpan::new(cursor, cursor)),
+            if work.exhausted {
+                SourceDiagnosticKind::ScanLimitExceeded
+            } else {
+                SourceDiagnosticKind::IncompleteString
+            },
+        ));
+        true
+    } else {
+        false
+    }
+}
+
+fn stop_for_incomplete_expression(
+    identity: &str,
+    cursor: usize,
+    marker: usize,
+    source_end: usize,
+    state: &mut ScanState,
+    work: &LexicalWork,
+) -> bool {
+    if stop_for_regex(identity, cursor, state, work) {
+        return true;
+    }
+    if work.selected {
+        state.stop_with(SourceDiagnostic::new(
+            Some(identity.to_owned()),
+            ByteSpan::new(marker, source_end),
+            SourceDiagnosticKind::IncompleteString,
+        ));
+        true
+    } else {
+        false
     }
 }

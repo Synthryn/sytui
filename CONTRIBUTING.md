@@ -173,6 +173,16 @@ searching the whole literal list at each source position. Candidate limits still
 retain the admitted prefix and diagnostics; a partial scan is not a complete SDK
 style inventory.
 
+Repository builds use the `sdk-style-v1` production profile in
+`style-bundle.config.json`. Rust admits whole style candidates before retaining
+them; bounded ordinary non-style rejection counts remain distinct from lexical,
+resource and publication failures. Incomplete selected scans cannot become
+bundles. Constructor occurrences, including duplicates, remain in the reporting
+0.3 manifest and source map; that internal revision is not the product version.
+Explicit source/config overrides retain generic discovery unless they select a
+profile. Qualify the actual production build and decode, not just a successful
+scan or an injected test fixture.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
 protocol checks, Rust checks, native test helper, conformance C ABI library,
