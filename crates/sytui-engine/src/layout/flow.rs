@@ -116,7 +116,7 @@ impl SolveContext<'_, '_> {
             cursor = next_cursor;
         }
         for child in &node.children {
-            if child.position == LayoutPosition::Absolute {
+            if child.position == LayoutPosition::Absolute && !child.overlay {
                 let child_box = self.absolute_node_box(child, absolute_containing_block)?;
                 bounds.include_absolute(&child_box, origin_x, origin_y)?;
                 plans.insert(child.id, child_box);
@@ -142,6 +142,10 @@ impl SolveContext<'_, '_> {
             ..absolute_containing_block
         };
         for child in &node.children {
+            if child.overlay {
+                self.place_overlay_root(child, node.id)?;
+                continue;
+            }
             let Some(node_box) = plans.get(&child.id).copied() else { continue };
             let child_x = node_box
                 .x
@@ -315,7 +319,7 @@ impl SolveContext<'_, '_> {
         }
 
         for child in &node.children {
-            if child.position == LayoutPosition::Absolute {
+            if child.position == LayoutPosition::Absolute && !child.overlay {
                 let child_box = self.absolute_node_box(child, absolute_containing_block)?;
                 bounds.include_absolute(&child_box, origin_x, origin_y)?;
                 plans.insert(child.id, child_box);
@@ -341,6 +345,10 @@ impl SolveContext<'_, '_> {
             ..absolute_containing_block
         };
         for child in &node.children {
+            if child.overlay {
+                self.place_overlay_root(child, node.id)?;
+                continue;
+            }
             let Some(node_box) = plans.get(&child.id).copied() else { continue };
             let child_x = node_box
                 .x
@@ -390,7 +398,7 @@ impl SolveContext<'_, '_> {
         let Some(child) = node.children.iter().find(|child| {
             child.id == anchor.child_id
                 && child.generation == anchor.child_generation
-                && child.position != LayoutPosition::Absolute
+                && child.is_in_flow()
         }) else {
             return Ok(geometry);
         };
@@ -460,7 +468,7 @@ pub(super) fn committed_scroll_anchors(
     for (projected, overlay) in
         placements.iter().skip(placements.len().saturating_sub(overlays.len())).zip(overlays)
     {
-        if overlay.retained_root_id.is_none() {
+        if overlay.retained_root_id().is_none() {
             continue;
         }
         let owner = placements_by_id
@@ -488,7 +496,7 @@ pub(super) fn committed_scroll_anchors(
                     node,
                     owner.content_rect.y,
                     node.children.iter().filter_map(|child| {
-                        if child.position == LayoutPosition::Absolute {
+                        if !child.is_in_flow() {
                             return None;
                         }
                         let placement = placements_by_id.get(&child.id).copied()?;
@@ -513,7 +521,7 @@ fn visible_child_anchor<'a>(
 ) -> Option<LayoutVisibleChildAnchor> {
     children
         .filter_map(|(child, placement)| {
-            if child.position == LayoutPosition::Absolute
+            if !child.is_in_flow()
                 || placement.id != child.id
                 || placement.generation != child.generation
                 || placement.owner_id != Some(owner.id)

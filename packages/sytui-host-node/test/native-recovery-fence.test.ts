@@ -343,6 +343,7 @@ describe("native recovery fence", () => {
     };
     const targetBindings = [targetBinding];
     const overlay = {
+      kind: "rectangle" as const,
       id: "overlay-before",
       owner: "owner-before",
       x: 1,

@@ -12,14 +12,15 @@ use super::limits::LayoutLimits;
 use super::measurement::{IntrinsicBaseKey, IntrinsicMeasurementCache};
 use super::model::{
     LayoutCondition, LayoutInset, LayoutInsets, LayoutLength, LayoutNode, LayoutOverlay,
-    LayoutPlacement, LayoutPositionInsets, LayoutRect, LayoutViewport, MAX_FLEX_WEIGHT,
-    MAX_PERCENT_BASIS_POINTS,
+    LayoutOverlayGeometry, LayoutPlacement, LayoutPositionInsets, LayoutRect, LayoutViewport,
+    MAX_FLEX_WEIGHT, MAX_PERCENT_BASIS_POINTS,
 };
 use super::types::{NodeBox, SizeRat, SolveWork};
 use super::work::LayoutSnapshot;
 
 pub(crate) struct SolveContext<'cache, 'previous> {
     pub(crate) limits: LayoutLimits,
+    pub(crate) viewport: LayoutViewport,
     pub(crate) measurement_cache: &'cache mut IntrinsicMeasurementCache,
     pub(crate) previous: Option<&'previous LayoutSnapshot>,
     pub(crate) dirty_ids: &'previous BTreeSet<u64>,
@@ -64,6 +65,7 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
         }
         Ok(Self {
             limits,
+            viewport,
             measurement_cache,
             previous,
             dirty_ids,
@@ -303,8 +305,10 @@ impl<'cache, 'previous> SolveContext<'cache, 'previous> {
                     overlay.owner_id
                 )));
             }
-            self.validate_dimension(overlay.width, "overlay width")?;
-            self.validate_dimension(overlay.height, "overlay height")?;
+            if let LayoutOverlayGeometry::Rectangle { rect, .. } = overlay.geometry {
+                self.validate_dimension(rect.width, "overlay width")?;
+                self.validate_dimension(rect.height, "overlay height")?;
+            }
         }
         Ok(())
     }

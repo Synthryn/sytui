@@ -6,6 +6,7 @@ import {
   createNativeSession,
   InputInteractionHost,
   type NativeSessionHandle,
+  type NativeAppliedCommit,
 } from "@sytui/host-node";
 import {
   FakeNativeSession,
@@ -13,8 +14,15 @@ import {
   renderContext,
   sourceFixture,
 } from "./native-facade-fixtures.ts";
-import { decodeSliceMutationBatch, Overlay, Text, View, type UIElement } from "@sytui/jsx";
-import { Input } from "@sytui/ui";
+import {
+  decodeSliceMutationBatch,
+  Input as PrimitiveInput,
+  Overlay,
+  Text,
+  View,
+  type UIElement,
+} from "@sytui/jsx";
+import { Dialog, Input } from "@sytui/ui";
 import { createNativeFacadeBridge, trackNativeRoot } from "../src/native-facade.ts";
 import { createSytuiRenderRoot } from "../src/index.ts";
 
@@ -45,6 +53,76 @@ function requireNativeArtifacts<Value>(output: { readonly artifacts?: Value }): 
   const artifacts = output.artifacts;
   if (artifacts === undefined) throw new Error("native artifacts are missing");
   return artifacts;
+}
+
+async function nativeInputUpdate(
+  initial: string,
+  next: string,
+  scene: (value: string) => UIElement,
+): Promise<{
+  readonly bytes: Uint8Array;
+  readonly text: string;
+  readonly commits: readonly NativeAppliedCommit[];
+}> {
+  const renderRoot = createSytuiRenderRoot({ defaultViewport: viewport });
+  const tracked = trackNativeRoot(renderRoot);
+  const sessions: NativeSessionHandle[] = [];
+  const writes: Uint8Array[] = [];
+  const commits: NativeAppliedCommit[] = [];
+  const interaction = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus: new FocusManager(),
+    hitTester: new HitTester(),
+  });
+  const bridge = createNativeFacadeBridge({
+    source: sourceFixture({ current: null }),
+    viewport,
+    rootProvider: tracked.rootProvider,
+    rootCommitSource: tracked,
+    interaction,
+    profile: { kind: "ansi", colorDepth: "truecolor", noColor: false, osc8: false },
+    inputIngressHost: { attachNativeInputIngress: () => () => undefined },
+    sessionFactory: () => {
+      const session = createNativeSession({ headless: true });
+      sessions.push(session);
+      return session;
+    },
+    onAcceptedAppliedCommit: (commit) => {
+      if (commit !== null) commits.push(commit);
+    },
+    onOutput: (bytes) => {
+      writes.push(new Uint8Array(bytes));
+      return nativeOutputReceipt(bytes, writes.length);
+    },
+  });
+  const render = (value: string): ReturnType<typeof tracked.renderRoot> => {
+    const output = tracked.renderRoot(scene(value), renderContextForInput());
+    output.onPrepare?.();
+    return output;
+  };
+  let bytes: Uint8Array;
+  try {
+    const initialOutput = render(initial);
+    expect(interaction.replaceArtifacts(requireNativeArtifacts(initialOutput))).toMatchObject({
+      ok: true,
+    });
+    initialOutput.onCommit?.();
+    await bridge.start();
+    expect(writes.map((chunk) => new TextDecoder().decode(chunk)).join("")).toContain("\u001b[");
+    const initialWriteCount = writes.length;
+    render(next).onCommit?.();
+    await bridge.whenIdle();
+    expect(writes).toHaveLength(initialWriteCount + 1);
+    const last = writes.at(-1);
+    if (last === undefined) throw new Error("native input update did not publish output");
+    bytes = last;
+  } finally {
+    await bridge.dispose();
+  }
+  expect(sessions).toHaveLength(1);
+  expect(sessions[0]?.isDisposed()).toBe(true);
+  return { bytes, text: new TextDecoder().decode(bytes), commits };
 }
 
 describe("native facade input overlay clearing", () => {
@@ -165,137 +243,64 @@ describe("native facade input overlay clearing", () => {
   it.skipIf(!NATIVE_RUNTIME_SUPPORTED)(
     "keeps a real native output patch free of terminal clears",
     async () => {
-      const renderRoot = createSytuiRenderRoot({ defaultViewport: viewport });
-      const tracked = trackNativeRoot(renderRoot);
-      const sessions: NativeSessionHandle[] = [];
-      const writes: Uint8Array[] = [];
-      const interaction = new InputInteractionHost({
-        commands: new CommandRegistry(),
-        dispatcher: new EventDispatcher(),
-        focus: new FocusManager(),
-        hitTester: new HitTester(),
-      });
-      const bridge = createNativeFacadeBridge({
-        source: sourceFixture({ current: null }),
-        viewport,
-        rootProvider: tracked.rootProvider,
-        rootCommitSource: tracked,
-        interaction,
-        inputIngressHost: {
-          attachNativeInputIngress: () => () => undefined,
-        },
-        sessionFactory: () => {
-          const session = createNativeSession({ headless: true });
-          sessions.push(session);
-          return session;
-        },
-        onOutput: (bytes) => {
-          writes.push(new Uint8Array(bytes));
-          return nativeOutputReceipt(bytes, writes.length);
-        },
-      });
-      const render = (
-        value: string,
-        finish: (output: ReturnType<typeof tracked.renderRoot>) => void = (output) =>
-          output.onCommit?.(),
-      ): ReturnType<typeof tracked.renderRoot> => {
-        const output = tracked.renderRoot(
-          View({
-            children: Overlay({
-              layer: "modal",
-              style: {
-                layout: {
-                  width: { kind: "percent", basisPoints: 10_000 },
-                  height: { kind: "cells", value: 3 },
-                },
+      const patch = await nativeInputUpdate("", "a", (value) =>
+        View({
+          children: Overlay({
+            layer: "modal",
+            style: {
+              layout: {
+                width: { kind: "percent", basisPoints: 10_000 },
+                height: { kind: "cells", value: 3 },
               },
-              children: [
-                Text({ text: "", stacking: "backdrop" }),
-                Input({
-                  id: 101n,
-                  value,
-                  style: {
-                    layout: {
-                      width: { kind: "fraction", weight: 1 },
-                      height: { kind: "cells", value: 1 },
-                    },
+            },
+            children: [
+              Text({ text: "", stacking: "backdrop" }),
+              Input({
+                id: 101n,
+                value,
+                style: {
+                  layout: {
+                    width: { kind: "fraction", weight: 1 },
+                    height: { kind: "cells", value: 1 },
                   },
-                }),
-              ],
-            }),
+                },
+              }),
+            ],
           }),
-          renderContextForInput(),
-        );
-        output.onPrepare?.();
-        finish(output);
-        return output;
-      };
-
-      const initialOutput = render("", () => undefined);
-      expect(interaction.replaceArtifacts(requireNativeArtifacts(initialOutput))).toMatchObject({
-        ok: true,
-      });
-      initialOutput.onCommit?.();
-      await bridge.start();
-      const initialWriteCount = writes.length;
-      render("a");
-      await bridge.whenIdle();
-
-      expect(writes).toHaveLength(initialWriteCount + 1);
-      const patch = new TextDecoder().decode(writes.at(-1));
+        }),
+      );
       const escape = String.fromCodePoint(0x1b);
-      expect(patch).not.toContain(`${escape}[2J`);
-      expect(patch).not.toContain(`${escape}[3J`);
-      expect(patch).not.toContain(`${escape}[?1049h`);
-      expect(patch).not.toContain(`${escape}[?1049l`);
-      expect(writes.at(-1)?.byteLength).toBeLessThan(2048);
-      await bridge.dispose();
-      expect(sessions[0]?.isDisposed()).toBe(true);
+      expect(patch.text).toContain("a");
+      expect(patch.text).not.toContain(`${escape}[2J`);
+      expect(patch.text).not.toContain(`${escape}[3J`);
+      expect(patch.text).not.toContain(`${escape}[?1049h`);
+      expect(patch.text).not.toContain(`${escape}[?1049l`);
+      expect(patch.bytes.byteLength).toBeLessThan(2048);
     },
   );
 
   it.each([
     {
-      name: "empty to content",
+      name: "intrinsic input",
       initial: "",
       next: "a",
-      root: (value: string): UIElement =>
-        View({ children: Overlay({ layer: "modal", children: Input({ id: 101n, value }) }) }),
+      scene: (value: string): UIElement =>
+        View({ children: Dialog({ children: Input({ id: 101n, value }) }) }),
     },
     {
-      name: "wide unicode content",
+      name: "wide Unicode input",
       initial: "a",
       next: "界",
-      root: (value: string): UIElement =>
-        View({ children: Overlay({ layer: "modal", children: Input({ id: 101n, value }) }) }),
+      scene: (value: string): UIElement =>
+        View({ children: Dialog({ children: Input({ id: 101n, value }) }) }),
     },
     {
-      name: "multiline line count",
+      name: "nested containing geometry",
       initial: "a",
-      next: "a\nb",
-      root: (value: string): UIElement =>
+      next: "bc",
+      scene: (value: string): UIElement =>
         View({
-          children: Overlay({
-            layer: "modal",
-            children: Input({
-              id: 101n,
-              value,
-              multiline: true,
-              style: {
-                layout: { width: { kind: "cells", value: 8 }, height: { kind: "cells", value: 3 } },
-              },
-            }),
-          }),
-        }),
-    },
-    {
-      name: "containing geometry",
-      initial: "a",
-      next: "ab",
-      root: (value: string): UIElement =>
-        View({
-          children: Overlay({
-            layer: "modal",
+          children: Dialog({
             children: View({
               style: {
                 layout: {
@@ -320,16 +325,15 @@ describe("native facade input overlay clearing", () => {
     {
       name: "fraction sibling flow",
       initial: "a",
-      next: "b",
-      root: (value: string): UIElement =>
+      next: "bc",
+      scene: (value: string): UIElement =>
         View({
-          children: Overlay({
-            layer: "modal",
+          children: Dialog({
             style: {
               layout: {
                 direction: "row",
                 width: { kind: "percent", basisPoints: 10_000 },
-                height: { kind: "cells", value: 1 },
+                height: { kind: "cells", value: 3 },
               },
             },
             children: [
@@ -339,7 +343,7 @@ describe("native facade input overlay clearing", () => {
                 style: {
                   layout: {
                     width: { kind: "fraction", weight: 1 },
-                    height: { kind: "cells", value: 1 },
+                    height: { kind: "cells", value: 3 },
                   },
                 },
               }),
@@ -349,7 +353,7 @@ describe("native facade input overlay clearing", () => {
                 style: {
                   layout: {
                     width: { kind: "fraction", weight: 1 },
-                    height: { kind: "cells", value: 1 },
+                    height: { kind: "cells", value: 3 },
                   },
                 },
               }),
@@ -357,38 +361,77 @@ describe("native facade input overlay clearing", () => {
           }),
         }),
     },
-  ])("fails closed for $name input geometry changes", async ({ initial, next, root }) => {
-    const renderRoot = createSytuiRenderRoot({ defaultViewport: viewport });
-    const tracked = trackNativeRoot(renderRoot);
-    const session = new FakeNativeSession();
-    const bridge = createNativeFacadeBridge({
-      source: sourceFixture({ current: null }),
-      viewport,
-      rootProvider: tracked.rootProvider,
-      rootCommitSource: tracked,
-      sessionFactory: () => session,
-    });
-    const render = (value: string): void => {
-      const output = tracked.renderRoot(root(value), {
-        ...renderContext,
-        interaction: { ...renderContext.interaction, viewport },
-      });
-      output.onPrepare?.();
-      output.onCommit?.();
-    };
+  ])("publishes fresh $name geometry without terminal resets", async ({ initial, next, scene }) => {
+    const patch = await nativeInputUpdate(initial, next, scene);
+    const escape = String.fromCodePoint(0x1b);
+    expect(patch.text).toContain(next);
+    expect(patch.text).not.toContain(`${escape}[2J`);
+    expect(patch.text).not.toContain(`${escape}[3J`);
+    expect(patch.text).not.toContain(`${escape}[?1049h`);
+    expect(patch.text).not.toContain(`${escape}[?1049l`);
+    expect(patch.bytes.byteLength).toBeLessThan(2048);
+  });
 
-    render(initial);
-    await bridge.start();
-    render(next);
-    await bridge.whenIdle();
-
-    expect(session.contexts).toHaveLength(4);
-    expect(session.contexts[2]?.fullFrame).not.toBe(true);
-    expect(session.contexts[3]?.fullFrame).toBe(true);
-    const updateBatch = decodeSliceMutationBatch(session.commits[2]);
-    expect(updateBatch.operations).toContainEqual(
-      expect.objectContaining({ kind: "set-text", text: next }),
+  it("repositions a nested trailing overlay after its intrinsic owner grows", async () => {
+    const patch = await nativeInputUpdate("ab", "abcd", (value) =>
+      View({
+        children: Overlay({
+          layer: "modal",
+          style: {
+            layout: {
+              width: { kind: "cells", value: 10 },
+              height: { kind: "cells", value: 3 },
+              alignItems: "start",
+            },
+          },
+          children: [
+            Text({ text: "", stacking: "backdrop" }),
+            View({
+              children: [
+                PrimitiveInput({
+                  id: 101n,
+                  value,
+                  style: { layout: { height: { kind: "cells", value: 1 } } },
+                }),
+                Overlay({
+                  id: 103n,
+                  layer: "popover",
+                  placementRight: 0,
+                  style: {
+                    layout: {
+                      width: { kind: "cells", value: 1 },
+                      height: { kind: "cells", value: 1 },
+                    },
+                  },
+                  children: Text({ text: "*" }),
+                }),
+              ],
+            }),
+          ],
+        }),
+      }),
     );
-    await bridge.dispose();
+    expect(
+      patch.commits.at(-1)?.geometry?.placements.find((entry) => entry.node === "103"),
+    ).toMatchObject({ rect: { column: 3, width: 1 } });
+  });
+
+  it("publishes a multiline geometry change through one final output", async () => {
+    const patch = await nativeInputUpdate("a", "a\nb", (value) =>
+      View({
+        children: Dialog({
+          children: Input({
+            id: 101n,
+            value,
+            multiline: true,
+            style: {
+              layout: { width: { kind: "cells", value: 8 }, height: { kind: "cells", value: 4 } },
+            },
+          }),
+        }),
+      }),
+    );
+    expect(patch.text).toContain("b");
+    expect(patch.bytes.byteLength).toBeLessThan(2048);
   });
 });

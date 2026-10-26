@@ -51,9 +51,9 @@ const (
 	EventTagCommand          byte = 5
 	EventTagDiagnostic       byte = 6
 	EventTagLifecycle        byte = 7
-	NativeWireRevision            = "0.10"
+	NativeWireRevision            = "0.11"
 	NativeSpecRevision            = "0.12"
-	NativeWireManifestDigest      = "ca4ae40e493ab6f836dd46fa01333fe429873e40245ac8c425be8680169d04a3"
+	NativeWireManifestDigest      = "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6"
 )
 
 var NativeProtocolVersion = Version{Major: ProtocolMajor, Minor: ProtocolMinor}

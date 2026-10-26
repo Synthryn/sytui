@@ -477,9 +477,22 @@ impl LayoutNode {
 
     /// Return the authored column gap or the shorthand fallback when it is unset.
     #[must_use]
+    pub(crate) const fn is_in_flow(&self) -> bool {
+        !self.overlay && !matches!(self.position, LayoutPosition::Absolute)
+    }
+
     pub const fn resolved_column_gap(&self) -> u32 {
         if self.column_gap == 0 { self.gap } else { self.column_gap }
     }
+}
+
+/// Geometry supplied for an explicit rectangle or a retained subtree projection.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LayoutOverlayGeometry {
+    /// Independent authored geometry with optional owner clipping.
+    Rectangle { rect: LayoutRect, clip_to_owner: bool },
+    /// Final origin of a retained overlay root; descendant geometry remains native-owned.
+    Retained { root_id: u64, x: i32, y: i32 },
 }
 
 /// A bounded viewport-independent overlay placement.
@@ -487,23 +500,50 @@ impl LayoutNode {
 pub struct LayoutOverlay {
     /// Stable overlay identity, distinct from all node identities.
     pub id: u64,
-    /// Node whose clip and source ownership apply to the overlay.
+    /// Retained node providing paint and semantic identity.
     pub owner_id: u64,
-    /// Horizontal origin in terminal cells.
-    pub x: i32,
-    /// Vertical origin in terminal cells.
-    pub y: i32,
-    /// Overlay width in terminal cells.
-    pub width: u32,
-    /// Overlay height in terminal cells.
-    pub height: u32,
+    /// Authored rectangle or retained-root projection.
+    pub geometry: LayoutOverlayGeometry,
     /// Paint ordering value supplied by the owner.
     pub z_index: i32,
-    /// Clip the overlay to the owner's visible rectangle when set.
-    pub clip_to_owner: bool,
-    /// Reproject this retained owner inside the named overlay root, preserving scroll geometry.
-    /// None retains the generic authored rectangle contract.
-    pub retained_root_id: Option<u64>,
+}
+
+impl LayoutOverlay {
+    /// Construct an independent rectangle overlay, admitted during layout.
+    pub const fn rectangle(
+        id: u64,
+        owner_id: u64,
+        rect: LayoutRect,
+        z_index: i32,
+        clip_to_owner: bool,
+    ) -> Self {
+        Self {
+            id,
+            owner_id,
+            geometry: LayoutOverlayGeometry::Rectangle { rect, clip_to_owner },
+            z_index,
+        }
+    }
+
+    /// Project a retained owner relative to its root's final viewport origin.
+    pub const fn retained(
+        id: u64,
+        owner_id: u64,
+        root_id: u64,
+        x: i32,
+        y: i32,
+        z_index: i32,
+    ) -> Self {
+        Self { id, owner_id, geometry: LayoutOverlayGeometry::Retained { root_id, x, y }, z_index }
+    }
+
+    /// Return the retained root for native projection commands.
+    pub const fn retained_root_id(&self) -> Option<u64> {
+        match self.geometry {
+            LayoutOverlayGeometry::Rectangle { .. } => None,
+            LayoutOverlayGeometry::Retained { root_id, .. } => Some(root_id),
+        }
+    }
 }
 
 /// A named viewport condition evaluated during a solve.

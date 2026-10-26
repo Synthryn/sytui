@@ -6,7 +6,7 @@ use super::helpers::{
 use super::limits::LayoutError;
 use super::measurement::{IntrinsicBaseKey, IntrinsicConstraints, IntrinsicMeasurementKey};
 use super::model::{
-    LayoutAlign, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutPosition, LayoutSize,
+    LayoutAlign, LayoutAxis, LayoutJustify, LayoutLength, LayoutNode, LayoutSize,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 use super::rat::{Rat, clamp, quantize};
@@ -71,11 +71,8 @@ impl SolveContext<'_, '_> {
             let mut height = Rat::zero();
             let mut cross_extent = CrossExtent::default();
             let main_gap = Rat::integer(main_gap(node, node.direction));
-            for (index, child) in node
-                .children
-                .iter()
-                .filter(|child| child.position != LayoutPosition::Absolute)
-                .enumerate()
+            for (index, child) in
+                node.children.iter().filter(|child| child.is_in_flow()).enumerate()
             {
                 let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
                 let child_width = child_size
@@ -168,8 +165,7 @@ impl SolveContext<'_, '_> {
         let mut line_main = Rat::zero();
         let mut line_cross = CrossExtent::default();
         let mut line_items = 0_usize;
-        for child in node.children.iter().filter(|child| child.position != LayoutPosition::Absolute)
-        {
+        for child in node.children.iter().filter(|child| child.is_in_flow()) {
             let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
             let (child_main, child_cross, main_length, cross_length, minimum, maximum) =
                 match node.direction {
@@ -325,21 +321,18 @@ pub(crate) fn baseline_metric(node: &LayoutNode) -> Result<Option<Rat>, LayoutEr
         return Ok(None);
     }
     if node.direction == LayoutAxis::Row
-        && node.children.iter().filter(|child| child.position != LayoutPosition::Absolute).any(
-            |child| {
-                !matches!(
-                    effective_cross_align(node, child, child.height),
-                    LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline
-                )
-            },
-        )
+        && node.children.iter().filter(|child| child.is_in_flow()).any(|child| {
+            !matches!(
+                effective_cross_align(node, child, child.height),
+                LayoutAlign::Start | LayoutAlign::Stretch | LayoutAlign::Baseline
+            )
+        })
     {
         return Ok(None);
     }
     let content_top =
         node.border.top.checked_add(node.padding.top).ok_or_else(LayoutError::overflow)?;
-    let mut children =
-        node.children.iter().filter(|child| child.position != LayoutPosition::Absolute);
+    let mut children = node.children.iter().filter(|child| child.is_in_flow());
     let baseline = match node.direction {
         LayoutAxis::Column => {
             let Some(child) = children.next() else { return Ok(None) };

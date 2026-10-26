@@ -129,17 +129,13 @@ fn overlay_fixture() -> LayoutRequest {
     root.overflow = LayoutOverflow::Clip;
 
     let mut request = LayoutRequest::new(LayoutViewport { columns: 5, rows: 3 }, root);
-    request.overlays.push(LayoutOverlay {
-        id: 90,
-        owner_id: 1,
-        x: -2,
-        y: 1,
-        width: 4,
-        height: 2,
-        z_index: 3,
-        clip_to_owner: true,
-        retained_root_id: None,
-    });
+    request.overlays.push(LayoutOverlay::rectangle(
+        90,
+        1,
+        sytui_engine::LayoutRect { x: -2, y: 1, width: 4, height: 2 },
+        3,
+        true,
+    ));
     request
 }
 

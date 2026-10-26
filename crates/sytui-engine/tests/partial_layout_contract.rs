@@ -37,17 +37,13 @@ fn request(first_revision: u64, scroll: u32) -> LayoutRequest {
 }
 
 fn with_overlay(mut request: LayoutRequest, x: i32) -> LayoutRequest {
-    request.overlays.push(LayoutOverlay {
-        id: 10,
-        owner_id: 2,
-        x,
-        y: 0,
-        width: 1,
-        height: 1,
-        z_index: 1,
-        clip_to_owner: true,
-        retained_root_id: None,
-    });
+    request.overlays.push(LayoutOverlay::rectangle(
+        10,
+        2,
+        sytui_engine::LayoutRect { x, y: 0, width: 1, height: 1 },
+        1,
+        true,
+    ));
     request
 }
 

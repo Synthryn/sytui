@@ -121,9 +121,9 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "ca4ae40e493ab6f836dd46fa01333fe429873e40245ac8c425be8680169d04a3",
+      "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6",
     );
-    expect(verified.revision).toBe("0.10");
+    expect(verified.revision).toBe("0.11");
     expect(verified.inputDeadlineContract).toEqual({
       standaloneEscapeTimeoutMs: { default: 50, minimum: 1, maximum: 4294967295 },
       pendingInputDeadline: {
@@ -138,7 +138,7 @@ describe("native slice manifest", () => {
     expect(verified.presentationContract).toMatchObject({
       retainedOverlay: {
         selector:
-          "Optional retainedRoot names the native retained overlay root; absence keeps generic rectangle overlay behavior.",
+          "kind=retained requires retainedRoot and uses x/y as the final root origin, without width, height or clipToOwner. kind=rectangle requires width, height and clipToOwner, without retainedRoot.",
       },
     });
     expect(Object.isFrozen(verified)).toBe(true);
@@ -223,7 +223,7 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("ca4ae40e493ab6f836dd46fa01333fe429873e40245ac8c425be8680169d04a3");
+    expect(manifestDigest).toBe("f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
     expect(manifest.vectors).toEqual([
       { id: "mutation-commit", hex: "5359544d000005000100070100000000000000" },

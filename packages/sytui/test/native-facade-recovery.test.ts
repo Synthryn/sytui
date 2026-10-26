@@ -51,6 +51,7 @@ function pendingContext(): NativeCommitContext {
     targetBindings: [{ publicNode: "public", nativeNode: "native", generation: "1" }],
     overlays: [
       {
+        kind: "rectangle" as const,
         id: "overlay",
         owner: "owner",
         x: 1,

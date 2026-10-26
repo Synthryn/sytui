@@ -1144,28 +1144,20 @@ fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
         .layout_with_overlays(
             LayoutViewport { columns: 8, rows: 1 },
             vec![
-                LayoutOverlay {
-                    id: 90,
-                    owner_id: owner.node().get(),
-                    x: 2,
-                    y: 0,
-                    width: 4,
-                    height: 1,
-                    z_index: 1,
-                    clip_to_owner: false,
-                    retained_root_id: None,
-                },
-                LayoutOverlay {
-                    id: 91,
-                    owner_id: owner.node().get(),
-                    x: 3,
-                    y: 0,
-                    width: 4,
-                    height: 1,
-                    z_index: 2,
-                    clip_to_owner: true,
-                    retained_root_id: None,
-                },
+                LayoutOverlay::rectangle(
+                    90,
+                    owner.node().get(),
+                    sytui_engine::LayoutRect { x: 2, y: 0, width: 4, height: 1 },
+                    1,
+                    false,
+                ),
+                LayoutOverlay::rectangle(
+                    91,
+                    owner.node().get(),
+                    sytui_engine::LayoutRect { x: 3, y: 0, width: 4, height: 1 },
+                    2,
+                    true,
+                ),
             ],
         )
         .expect("overlay layout");
@@ -1223,17 +1215,13 @@ fn layout_with_overlays_rejects_nonretained_owner_before_cache_mutation() {
         let error = engine
             .layout_with_overlays(
                 LayoutViewport { columns: 8, rows: 1 },
-                vec![LayoutOverlay {
-                    id: 90,
+                vec![LayoutOverlay::rectangle(
+                    90,
                     owner_id,
-                    x: 0,
-                    y: 0,
-                    width: 1,
-                    height: 1,
-                    z_index: 0,
-                    clip_to_owner: true,
-                    retained_root_id: None,
-                }],
+                    sytui_engine::LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+                    0,
+                    true,
+                )],
             )
             .expect_err("an overlay owner must be a current retained node");
         assert_eq!(error.kind(), LayoutErrorKind::InvalidInput);
@@ -1266,16 +1254,14 @@ fn repeated_overlay_sources_are_cached_and_row_bounded() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
-        .map(|index| LayoutOverlay {
-            id: 100 + u64::try_from(index).expect("overlay ID"),
-            owner_id: owner.node().get(),
-            x: 0,
-            y: 0,
-            width: 1,
-            height: 1,
-            z_index: i32::try_from(index).expect("overlay z-index"),
-            clip_to_owner: false,
-            retained_root_id: None,
+        .map(|index| {
+            LayoutOverlay::rectangle(
+                100 + u64::try_from(index).expect("overlay ID"),
+                owner.node().get(),
+                sytui_engine::LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+                i32::try_from(index).expect("overlay z-index"),
+                false,
+            )
         })
         .collect();
     engine
@@ -1312,16 +1298,14 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
-        .map(|index| LayoutOverlay {
-            id: 20_000 + u64::try_from(index).expect("overlay ID"),
-            owner_id: owner.node().get(),
-            x: 0,
-            y: 0,
-            width: 1,
-            height: 1,
-            z_index: i32::try_from(index).expect("overlay z-index"),
-            clip_to_owner: false,
-            retained_root_id: None,
+        .map(|index| {
+            LayoutOverlay::rectangle(
+                20_000 + u64::try_from(index).expect("overlay ID"),
+                owner.node().get(),
+                sytui_engine::LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+                i32::try_from(index).expect("overlay z-index"),
+                false,
+            )
         })
         .collect();
     engine
@@ -1366,16 +1350,19 @@ fn unique_overlay_frames_are_bounded_by_resident_bytes() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let overlays = (0..1_400_usize)
-        .map(|index| LayoutOverlay {
-            id: 10_000 + u64::try_from(index).expect("overlay ID"),
-            owner_id: owner.node().get(),
-            x: 0,
-            y: 0,
-            width: u32::try_from(index + 1).expect("overlay width"),
-            height: 1,
-            z_index: i32::try_from(index).expect("overlay z-index"),
-            clip_to_owner: false,
-            retained_root_id: None,
+        .map(|index| {
+            LayoutOverlay::rectangle(
+                10_000 + u64::try_from(index).expect("overlay ID"),
+                owner.node().get(),
+                sytui_engine::LayoutRect {
+                    x: 0,
+                    y: 0,
+                    width: u32::try_from(index + 1).expect("overlay width"),
+                    height: 1,
+                },
+                i32::try_from(index).expect("overlay z-index"),
+                false,
+            )
         })
         .collect();
     engine
@@ -1410,16 +1397,14 @@ fn overlay_surface_cell_budget_is_checked_before_materialization() {
     let mut engine = Engine::new();
     engine.apply_batch(&batch).expect("batch applies");
     let overlays = (0..sytui_engine::MAX_LAYOUT_NODES)
-        .map(|index| LayoutOverlay {
-            id: 1_000 + u64::try_from(index).expect("overlay ID"),
-            owner_id: owner.node().get(),
-            x: 0,
-            y: 0,
-            width: 20,
-            height: 20,
-            z_index: i32::try_from(index).expect("overlay z-index"),
-            clip_to_owner: false,
-            retained_root_id: None,
+        .map(|index| {
+            LayoutOverlay::rectangle(
+                1_000 + u64::try_from(index).expect("overlay ID"),
+                owner.node().get(),
+                sytui_engine::LayoutRect { x: 0, y: 0, width: 20, height: 20 },
+                i32::try_from(index).expect("overlay z-index"),
+                false,
+            )
         })
         .collect();
     engine

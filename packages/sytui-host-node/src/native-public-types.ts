@@ -135,20 +135,29 @@ export interface NativeTargetBinding {
   readonly generation: string;
 }
 
-export interface NativeOverlay {
+interface NativeOverlayBase {
   readonly id: string;
   readonly owner: string;
   readonly x: number;
   readonly y: number;
-  readonly width: number;
-  readonly height: number;
   readonly zIndex: number;
-  readonly clipToOwner: boolean;
-  /** Preserve retained scroll geometry and clipping inside this native overlay root. */
-  readonly retainedRoot?: string;
-  /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop?: boolean;
 }
+
+export type NativeOverlay = NativeOverlayBase &
+  (
+    | Readonly<{
+        readonly kind: "rectangle";
+        readonly width: number;
+        readonly height: number;
+        readonly clipToOwner: boolean;
+      }>
+    | Readonly<{
+        readonly kind: "retained";
+        /** Native overlay root whose current geometry is projected at x/y. */
+        readonly retainedRoot: string;
+      }>
+  );
 
 export interface NativeAppliedCommit {
   readonly transaction: string;

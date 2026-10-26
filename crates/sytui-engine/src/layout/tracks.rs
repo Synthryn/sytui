@@ -20,8 +20,7 @@ impl SolveContext<'_, '_> {
         cross_available: Rat,
     ) -> Result<Vec<Track<'node>>, LayoutError> {
         let mut tracks = Vec::with_capacity(node.children.len());
-        for child in node.children.iter().filter(|child| child.position != LayoutPosition::Absolute)
-        {
+        for child in node.children.iter().filter(|child| child.is_in_flow()) {
             let constraints = match node.direction {
                 LayoutAxis::Row => {
                     IntrinsicConstraints { width: main_available, height: cross_available }

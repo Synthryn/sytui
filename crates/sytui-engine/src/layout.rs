@@ -37,10 +37,11 @@ pub use limits::{
 pub use measurement::IntrinsicMeasurementCache;
 pub use model::{
     LayoutAlign, LayoutAxis, LayoutCondition, LayoutInset, LayoutInsets, LayoutJustify,
-    LayoutLength, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutPlacement, LayoutPosition,
-    LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult, LayoutScroll, LayoutScrollAxes,
-    LayoutScrollIntent, LayoutSize, LayoutViewport, LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH,
-    MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, PERCENT_BASIS_POINTS_PER_HUNDRED,
+    LayoutLength, LayoutNode, LayoutOverflow, LayoutOverlay, LayoutOverlayGeometry,
+    LayoutPlacement, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutResult,
+    LayoutScroll, LayoutScrollAxes, LayoutScrollIntent, LayoutSize, LayoutViewport,
+    LayoutVisibleChildAnchor, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
+    PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
 pub use work::{LayoutCache, LayoutWorkStats};
 

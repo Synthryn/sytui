@@ -25,6 +25,30 @@ import {
 const MAX_NATIVE_OVERLAYS = 65_536;
 
 describe("native overlay planning", () => {
+  it.each([
+    { mode: "anchor", props: { anchorId: 3n }, expected: { x: 5, y: 6 } },
+    { mode: "relative", props: { placementColumn: 2, placementRow: 1 }, expected: { x: 7, y: 5 } },
+  ])("uses presented ancestor coordinates for nested $mode placement", ({ props, expected }) => {
+    const plan = nestedOverlayPlan(props);
+    expect(plan?.overlays.find((overlay) => overlay.owner === "2")).toMatchObject({ x: 5, y: 4 });
+    expect(plan?.overlays.find((overlay) => overlay.owner === "4")).toMatchObject(expected);
+  });
+
+  it("uses relative placement without following an unused anchor cycle", () => {
+    const plan = nestedOverlayPlan(
+      { anchorId: 3n },
+      { anchorId: 4n, placementColumn: 5, placementRow: 4 },
+    );
+    expect(plan?.overlays.find((overlay) => overlay.owner === "2")).toMatchObject({ x: 5, y: 4 });
+    expect(plan?.overlays.find((overlay) => overlay.owner === "4")).toMatchObject({ x: 5, y: 6 });
+  });
+
+  it("rejects cyclic overlay placement dependencies before publishing a plan", () => {
+    expect(() => nestedOverlayPlan({ anchorId: 2n }, { anchorId: 4n })).toThrow(
+      "native overlay origin dependencies contain a cycle",
+    );
+  });
+
   it("orders a modal backdrop before its content without changing the semantic tree", () => {
     const plan = modalOverlayPlan();
     expect(plan.overlays.map((overlay) => overlay.owner)).toEqual(["2", "4", "3"]);
@@ -72,9 +96,6 @@ describe("native overlay planning", () => {
     expect(plan.overlays[0]).toMatchObject({
       x: 20,
       y: 6,
-      width: 8,
-      height: 4,
-      clipToOwner: false,
     });
   });
 
@@ -110,6 +131,55 @@ describe("native overlay planning", () => {
     ).toThrow(names);
   });
 });
+
+function nestedOverlayPlan(
+  props: OverlayProps,
+  outer: OverlayProps = { placementColumn: 5, placementRow: 4 },
+): NativeOverlayPlan | null {
+  const viewport = { columns: 30, rows: 20 };
+  const element = View({
+    id: 1n,
+    children: Overlay({
+      id: 2n,
+      ...outer,
+      children: [
+        Text({ id: 3n, text: "anchor" }),
+        Overlay({
+          id: 4n,
+          ...props,
+        }),
+      ],
+    }),
+  });
+  const projected = lowerSemanticTree(element, {
+    baseRevision: null,
+    revision: 1n,
+    sessionGeneration: 1n,
+    viewport,
+  });
+  if (!projected.ok) throw new Error("nested scene projection failed");
+  const handles = new Map<string, SliceHandle>([
+    ["root", handle(1n)],
+    ["root/index:0", handle(2n)],
+    ["root/index:0/index:0", handle(3n)],
+    ["root/index:0/index:1", handle(4n)],
+  ]);
+  const rectangles = [
+    { column: 0, row: 0, width: 30, height: 20 },
+    { column: 0, row: 0, width: 10, height: 8 },
+    { column: 0, row: 0, width: 6, height: 1 },
+    { column: 0, row: 0, width: 1, height: 1 },
+  ];
+  const placements = projected.value.nodes.map((node, index) =>
+    placement(node.id, String(index + 1), index, rectangles[index]),
+  );
+  const plan = buildNativeOverlayPlan(
+    { nativeRoot: element, scene: projected.value, viewport },
+    { handles },
+    { applied: { geometry: { geometryHash: "nested-origin", placements } } },
+  );
+  return plan;
+}
 
 function relativeOverlayPlan(
   props: Readonly<

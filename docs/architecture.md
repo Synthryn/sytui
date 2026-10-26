@@ -200,7 +200,12 @@ One native frame follows this sequence:
    provenance in order and routes them to the TypeScript interaction host and
    action handlers. A resulting state change starts the next cycle.
 
-Retained overlay projection identifies the native overlay root explicitly. Rust
+Retained overlay projection identifies the native overlay root and its final
+origin explicitly, without caching descendant rectangles in the binding.
+Nested origins use the presented anchor or owner position. Explicit relative
+placement takes precedence over anchoring; cyclic active placement dependencies
+are rejected before publication.
+Overlay roots use viewport sizing and do not consume parent flow or scroll extent. Rust
 preserves each descendant's content box, scroll extent, offset and enabled axes,
 and recomputes translated overflow clips through that root before viewport
 clipping. Natural offscreen clipping is not reused after translation. Generic

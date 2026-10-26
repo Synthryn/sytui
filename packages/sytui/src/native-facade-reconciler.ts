@@ -312,7 +312,7 @@ function createNativeOverlayFollowupIfNeeded(options: {
     context: options.context,
     nativeOverlayRequest,
     onPlan: (plan) => {
-      const key = nativeOverlayReuseKey(nativeOverlayRequest, plan);
+      const key = nativeOverlayReuseKey(nativeOverlayRequest);
       if (key !== null) {
         options.setReusableOverlay({
           key,
@@ -346,9 +346,7 @@ function selectNativeOverlayReconciliation<State>(
   const candidateOverlayRequest = nativeOverlayRequestFor(preparedRoot, projectedRoot, viewport);
   const reusable = getReusableOverlay();
   const reuseKey =
-    candidateOverlayRequest === null
-      ? null
-      : nativeOverlayReuseKey(candidateOverlayRequest, reusable?.plan ?? null);
+    candidateOverlayRequest === null ? null : nativeOverlayReuseKey(candidateOverlayRequest);
   const fullFrame = consumeFullFrame();
   const plan =
     fullFrame || reusable === null || reuseKey === null || reusable.key !== reuseKey
@@ -442,10 +440,7 @@ function canReuseNativeOverlayPlan(
   return true;
 }
 
-function nativeOverlayReuseKey(
-  request: NativeOverlayRequest,
-  resolvedPlan: NativeOverlayPlan | null,
-): string | null {
+function nativeOverlayReuseKey(request: NativeOverlayRequest): string | null {
   const scene = request.scene;
   const nativeRoot = request.nativeRoot;
   if (scene === undefined || nativeRoot === undefined) return null;
@@ -465,21 +460,15 @@ function nativeOverlayReuseKey(
   if (scene.nodes.some((node) => overlayNodeIds.has(node.id) && node.anchorId !== undefined)) {
     return null;
   }
-  const parentById = new Map<string, string>();
-  for (const node of scene.nodes) {
-    for (const child of node.children) parentById.set(child, node.id);
-  }
   const reusableInputNodeIds = new Set(
     scene.nodes
       .filter((node) => overlayNodeIds.has(node.id))
-      .filter((node) =>
-        nativeOverlayInputGeometryInvariant(node, parentById, nodesById, resolvedPlan),
-      )
+      .filter((node) => node.props.kind === "input" && !node.props.multiline)
       .map((node) => node.id),
   );
   const overlayTrees: unknown[] = [];
   let hasRelativePlacement = false;
-  const collectElements = (element: UIElement): void => {
+  const collectElements = (element: UIElement, withinOverlay = false): void => {
     if (element.kind === "overlay") {
       if (
         element.props.placementColumn !== undefined ||
@@ -489,10 +478,10 @@ function nativeOverlayReuseKey(
       ) {
         hasRelativePlacement = true;
       }
-      overlayTrees.push(nativeOverlayElementKey(element, reusableInputNodeIds));
-    } else {
-      for (const child of element.children) collectElements(child);
+      if (!withinOverlay) overlayTrees.push(nativeOverlayElementKey(element, reusableInputNodeIds));
     }
+    for (const child of element.children)
+      collectElements(child, withinOverlay || element.kind === "overlay");
   };
   collectElements(nativeRoot);
   if (overlayTrees.length === 0 || hasRelativePlacement) return null;
@@ -502,7 +491,6 @@ function nativeOverlayReuseKey(
     nodes: scene.nodes
       .filter((node) => overlayNodeIds.has(node.id))
       .map((node) => nativeOverlaySceneKeyNode(node, reusableInputNodeIds)),
-    geometry: nativeOverlayInputGeometryKey(resolvedPlan, reusableInputNodeIds),
     trees: overlayTrees,
   });
 }
@@ -555,126 +543,6 @@ function nativeOverlayElementId(element: UIElement): string | null {
     return String(id);
   }
   return null;
-}
-
-function nativeOverlayInputGeometryInvariant(
-  node: NonNullable<NativeOverlayRequest["scene"]>["nodes"][number],
-  parentById: ReadonlyMap<string, string>,
-  nodesById: ReadonlyMap<string, NonNullable<NativeOverlayRequest["scene"]>["nodes"][number]>,
-  resolvedPlan: NativeOverlayPlan | null,
-): boolean {
-  if (node.props.kind !== "input" || node.props.multiline) return false;
-  const geometry = nativeOverlayGeometryForNode(resolvedPlan, node.id);
-  if (geometry === null) return false;
-  const parentId = parentById.get(node.id);
-  if (parentId === undefined) return false;
-  const relativeHeight =
-    node.style.layout.height.kind !== "auto" && node.style.layout.height.kind !== "cells";
-  if (
-    relativeHeight &&
-    (!nativeOverlayAxisIsResolved(parentId, "height", parentById, nodesById) ||
-      !nativeOverlayChildAxisIsResolved(node.id, "height", parentId, nodesById))
-  ) {
-    return false;
-  }
-  if (node.style.layout.width.kind === "auto") return false;
-  if (node.style.layout.width.kind !== "cells") {
-    if (
-      !nativeOverlayAxisIsResolved(parentId, "width", parentById, nodesById) ||
-      !nativeOverlayChildAxisIsResolved(node.id, "width", parentId, nodesById)
-    )
-      return false;
-    return true;
-  }
-  let ancestorId: string | undefined = parentId;
-  while (ancestorId !== undefined) {
-    const parent = nodesById.get(ancestorId);
-    if (parent === undefined) return false;
-    if (parent.kind === "Overlay") return true;
-    if (parent.style.layout.width.kind !== "cells" || parent.style.layout.height.kind !== "cells") {
-      return false;
-    }
-    ancestorId = parentById.get(parent.id);
-  }
-  return false;
-}
-
-function nativeOverlayAxisIsResolved(
-  nodeId: string,
-  axis: "width" | "height",
-  parentById: ReadonlyMap<string, string>,
-  nodesById: ReadonlyMap<string, NonNullable<NativeOverlayRequest["scene"]>["nodes"][number]>,
-): boolean {
-  const node = nodesById.get(nodeId);
-  if (node === undefined) return false;
-  const length = node.style.layout[axis];
-  if (length.kind === "cells") return true;
-  const parentId = parentById.get(nodeId);
-  if (length.kind === "auto") {
-    // A root view's automatic size is the viewport. An overlay's automatic
-    // size is intrinsic and can therefore change with its input content.
-    return parentId === undefined && node.kind !== "Overlay";
-  }
-  if (
-    length.kind === "fraction" &&
-    parentId !== undefined &&
-    !nativeOverlayChildAxisIsResolved(nodeId, axis, parentId, nodesById)
-  ) {
-    return false;
-  }
-  return parentId === undefined
-    ? node.kind !== "Overlay"
-    : nativeOverlayAxisIsResolved(parentId, axis, parentById, nodesById);
-}
-
-function nativeOverlayChildAxisIsResolved(
-  childId: string,
-  axis: "width" | "height",
-  parentId: string,
-  nodesById: ReadonlyMap<string, NonNullable<NativeOverlayRequest["scene"]>["nodes"][number]>,
-): boolean {
-  const child = nodesById.get(childId);
-  const parent = nodesById.get(parentId);
-  if (child === undefined || parent === undefined) return false;
-  const mainAxis = parent.style.layout.direction === "row" ? "width" : "height";
-  if (mainAxis !== axis || child.style.layout[axis].kind !== "fraction") return true;
-  return parent.children.every((siblingId) => {
-    if (siblingId === childId) return true;
-    const sibling = nodesById.get(siblingId);
-    if (sibling === undefined) return false;
-    const length = sibling.style.layout[axis];
-    return length.kind === "cells" || length.kind === "percent";
-  });
-}
-
-function nativeOverlayGeometryForNode(
-  plan: NativeOverlayPlan | null,
-  semanticNode: string,
-): NativeOverlayPlan["overlays"][number] | null {
-  if (plan === null) return null;
-  for (const descriptor of plan.overlays) {
-    if (plan.bindings.get(descriptor.id)?.semanticNode === semanticNode) return descriptor;
-  }
-  return null;
-}
-
-function nativeOverlayInputGeometryKey(
-  plan: NativeOverlayPlan | null,
-  inputNodeIds: ReadonlySet<string>,
-): Readonly<Record<string, unknown>> {
-  if (plan === null || inputNodeIds.size === 0) return {};
-  const geometry: Record<string, unknown> = {};
-  for (const nodeId of inputNodeIds) {
-    const descriptor = nativeOverlayGeometryForNode(plan, nodeId);
-    if (descriptor === null) continue;
-    geometry[nodeId] = {
-      x: descriptor.x,
-      y: descriptor.y,
-      width: descriptor.width,
-      height: descriptor.height,
-    };
-  }
-  return geometry;
 }
 
 function nativeOverlaySceneKeyNode(

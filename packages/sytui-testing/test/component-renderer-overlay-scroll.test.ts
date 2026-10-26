@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { VirtualizationController } from "@sytui/controllers";
-import { Dialog, ScrollArea, Stack, Text } from "@sytui/ui";
-import type { UIElement } from "@sytui/jsx";
+import { Dialog, Input, List, ScrollArea, Stack, Text } from "@sytui/ui";
+import { Fragment, type UIElement } from "@sytui/jsx";
 import { renderComponent } from "../src/index.ts";
 
 function required<Value>(value: Value | undefined): Value {
@@ -47,6 +47,58 @@ function scrollScene(modal: boolean, offset: number, nestedClip = false): UIElem
 }
 
 describe("retained overlay scrolling", () => {
+  it("keeps default-stacked fragment input and list reachable inside a modal", () => {
+    const renderer = renderComponent(
+      Dialog({
+        id: 33n,
+        style: {
+          layout: { width: { kind: "cells", value: 20 }, height: { kind: "cells", value: 8 } },
+        },
+        children: Fragment({
+          children: [
+            Input({
+              id: 41n,
+              value: "filter",
+              style: { layout: { height: { kind: "cells", value: 1 } } },
+            }),
+            List({
+              id: 44n,
+              items: [
+                { id: "a", label: "alpha" },
+                { id: "b", label: "beta" },
+                { id: "c", label: "gamma" },
+              ],
+              style: { layout: { height: { kind: "cells", value: 3 } } },
+            }),
+          ],
+        }),
+      }),
+      { viewport: { columns: 20, rows: 8 } },
+    );
+    try {
+      const input = required(
+        renderer.native.applied.geometry?.placements.find((entry) => entry.node === "41"),
+      );
+      const list = required(
+        renderer.native.applied.geometry?.placements.find((entry) => entry.node === "44"),
+      );
+      expect(input).toMatchObject({ visible: true, rect: { height: 1 } });
+      expect(list).toMatchObject({
+        visible: true,
+        rect: { height: 3 },
+        scrollExtent: { height: 3 },
+        scrollOffset: { rows: 0 },
+      });
+      expect(list.rect.row).toBeGreaterThanOrEqual(input.rect.row + input.rect.height);
+      expect(renderer.screen.text).toContain("filter");
+      expect(renderer.screen.text).toContain("alpha");
+      expect(renderer.screen.text).toContain("beta");
+      expect(renderer.screen.text).toContain("gamma");
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+
   it.each([
     { modal: false, offset: 0 },
     { modal: false, offset: 50 },

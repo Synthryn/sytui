@@ -603,17 +603,13 @@ fn nested_content_clips_intersect_without_exposing_a_hidden_surface() {
     let mut root = root(vec![owner], 4, 2);
     root.overflow = LayoutOverflow::Clip;
     let mut request = LayoutRequest::new(LayoutViewport { columns: 4, rows: 2 }, root);
-    request.overlays.push(LayoutOverlay {
-        id: 9,
-        owner_id: 3,
-        x: 3,
-        y: 0,
-        width: 1,
-        height: 1,
-        z_index: 1,
-        clip_to_owner: true,
-        retained_root_id: None,
-    });
+    request.overlays.push(LayoutOverlay::rectangle(
+        9,
+        3,
+        sytui_engine::LayoutRect { x: 3, y: 0, width: 1, height: 1 },
+        1,
+        true,
+    ));
 
     let result = LayoutAdapter::new().solve(&request).expect("nested clips should solve");
     assert_eq!(placement(&result, 3).clipped_rect, None);
@@ -765,17 +761,13 @@ fn conditions_and_owner_clipped_overlays_preserve_source_order() {
             max_rows: None,
         },
     ];
-    request.overlays.push(LayoutOverlay {
-        id: 9,
-        owner_id: 1,
-        x: -2,
-        y: 1,
-        width: 4,
-        height: 2,
-        z_index: 3,
-        clip_to_owner: true,
-        retained_root_id: None,
-    });
+    request.overlays.push(LayoutOverlay::rectangle(
+        9,
+        1,
+        sytui_engine::LayoutRect { x: -2, y: 1, width: 4, height: 2 },
+        3,
+        true,
+    ));
     let result = LayoutAdapter::new().solve(&request).expect("overlay contract should solve");
     assert_eq!(result.active_conditions, vec![String::from("compact")]);
     let overlay = placement(&result, 9);
@@ -815,17 +807,13 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
 
     let mut overlay_request =
         LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(1));
-    overlay_request.overlays.push(LayoutOverlay {
-        id: 1,
-        owner_id: 1,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        z_index: 0,
-        clip_to_owner: true,
-        retained_root_id: None,
-    });
+    overlay_request.overlays.push(LayoutOverlay::rectangle(
+        1,
+        1,
+        sytui_engine::LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+        0,
+        true,
+    ));
     let overlay_error = LayoutAdapter::new()
         .solve(&overlay_request)
         .expect_err("overlay IDs must not collide with nodes");
@@ -853,17 +841,13 @@ fn public_default_adapter_rejects_4097_ordinary_nodes() {
 fn standalone_layout_maximum_identity_is_not_reserved() {
     let mut request =
         LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(u64::MAX));
-    request.overlays.push(LayoutOverlay {
-        id: 9,
-        owner_id: u64::MAX,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        z_index: 0,
-        clip_to_owner: true,
-        retained_root_id: None,
-    });
+    request.overlays.push(LayoutOverlay::rectangle(
+        9,
+        u64::MAX,
+        sytui_engine::LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+        0,
+        true,
+    ));
 
     let result = LayoutAdapter::new()
         .solve(&request)

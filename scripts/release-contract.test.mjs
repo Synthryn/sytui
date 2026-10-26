@@ -39,8 +39,8 @@ function metadata(fixture) {
 
 function copyCurrentManifestAliases(fixture) {
   const root = join(import.meta.dirname, "..");
-  for (const file of ["manifest-0.12.json", "native-slice-manifest-0.10.json"]) {
-    const source = file === "native-slice-manifest-0.10.json" ? "native-slice-manifest.json" : file;
+  for (const file of ["manifest-0.12.json", "native-slice-manifest-0.11.json"]) {
+    const source = file === "native-slice-manifest-0.11.json" ? "native-slice-manifest.json" : file;
     writeFileSync(
       join(fixture, "spec/sytui", file),
       readFileSync(join(root, "spec/sytui", source)),
@@ -388,7 +388,7 @@ void test("accepts only byte-identical current manifest aliases", () => {
       mutate(fixture) {
         copyCurrentManifestAliases(fixture);
         writeFileSync(
-          join(fixture, "spec/sytui/native-slice-manifest-0.11.json"),
+          join(fixture, "spec/sytui/native-slice-manifest-0.12.json"),
           readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
         );
       },
@@ -473,7 +473,7 @@ void test("accepts only byte-identical current manifest aliases", () => {
       label: "modified native alias",
       mutate(fixture) {
         copyCurrentManifestAliases(fixture);
-        const path = join(fixture, "spec/sytui/native-slice-manifest-0.10.json");
+        const path = join(fixture, "spec/sytui/native-slice-manifest-0.11.json");
         writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
       },
       expected: /current manifest alias is not byte-identical/u,

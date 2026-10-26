@@ -109,14 +109,16 @@ pub struct NativeTargetBinding {
 #[derive(Debug, Clone)]
 #[cfg_attr(feature = "napi", napi(object))]
 pub struct NativeOverlay {
+    /// Rectangle commands supply extents; retained commands supply only their root origin.
+    pub kind: String,
     pub id: String,
     pub owner: String,
     pub x: i32,
     pub y: i32,
-    pub width: u32,
-    pub height: u32,
+    pub width: Option<u32>,
+    pub height: Option<u32>,
     pub z_index: i32,
-    pub clip_to_owner: bool,
+    pub clip_to_owner: Option<bool>,
     /// Retained overlay root whose descendant clipping and scroll geometry remain authoritative.
     pub retained_root: Option<String>,
     /// Explicit stacking evidence identifying a passive backdrop.

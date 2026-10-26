@@ -10,14 +10,12 @@ const OVERLAY_GAP = 1;
 
 /** Host-neutral explicit overlay placement admitted with a native commit. */
 export interface NativeOverlayDescriptor {
+  readonly kind: "retained";
   readonly id: string;
   readonly owner: string;
   readonly x: number;
   readonly y: number;
-  readonly width: number;
-  readonly height: number;
   readonly zIndex: number;
-  readonly clipToOwner: boolean;
   /** Native retained overlay root; Rust owns translated clipping and scroll geometry. */
   readonly retainedRoot: string;
   /** Explicit stacking evidence identifying a passive backdrop. */
@@ -184,24 +182,17 @@ export function buildNativeOverlayPlan(
   const bindings = new Map<string, NativeOverlayBinding>();
   const overlays: NativeOverlayDescriptor[] = [];
 
+  const origins = resolveNativeOverlayOrigins(
+    roots,
+    entriesBySemantic,
+    parentBySemantic,
+    placementsByNative,
+    columns,
+    rows,
+  );
   for (const root of roots) {
-    const rootPlacement = placementsByNative.get(root.handle.node.toString(10));
-    if (rootPlacement === undefined) {
-      throw new Error(`native overlay ${root.node.id} is missing natural geometry`);
-    }
-    const anchorPlacement = overlayAnchorPlacement(root, entriesBySemantic, placementsByNative);
-    const rootSize = rootPlacement.rect;
-    const rootOrigin =
-      relativeOverlayOrigin(
-        root,
-        parentBySemantic,
-        entriesBySemantic,
-        placementsByNative,
-        rootSize.width,
-        rootSize.height,
-        columns,
-        rows,
-      ) ?? overlayOrigin(anchorPlacement, rootSize.width, rootSize.height, columns, rows);
+    const rootOrigin = origins.get(root.identity);
+    if (rootOrigin === undefined) throw new Error("native overlay origin is unresolved");
     const layer = overlayLayer(
       root.node.props.kind === "overlay" ? root.node.props.layer : "popover",
     );
@@ -228,19 +219,13 @@ export function buildNativeOverlayPlan(
         nativeOwner,
         ownerGeneration: ownerPlacement?.generation ?? "1",
       });
-      const rootX = rootPlacement.rect.column;
-      const rootY = rootPlacement.rect.row;
-      const x = rootOrigin.x + placement.rect.column - rootX;
-      const y = rootOrigin.y + placement.rect.row - rootY;
       const descriptor = Object.freeze({
+        kind: "retained" as const,
         id: id.toString(10),
         owner: entry.handle.node.toString(10),
-        x: boundedCoordinate(x),
-        y: boundedCoordinate(y),
-        width: placement.rect.width,
-        height: placement.rect.height,
+        x: boundedCoordinate(rootOrigin.x),
+        y: boundedCoordinate(rootOrigin.y),
         zIndex: layer,
-        clipToOwner: false,
         retainedRoot,
         backdrop: isOverlayBackdrop(entry, root, parentBySemantic),
       });
@@ -390,18 +375,110 @@ function semanticParents(
   return parents;
 }
 
+type NativeOverlayOrigin = Readonly<{ readonly x: number; readonly y: number }>;
+type OverlayOriginPlacement = Pick<NativeOverlayGeometryPlacement, "rect">;
+type OverlayPlacementLookup = (entry: NativeOverlayEntry) => OverlayOriginPlacement | undefined;
+
+function resolveNativeOverlayOrigins(
+  roots: readonly NativeOverlayEntry[],
+  entries: ReadonlyMap<string, NativeOverlayEntry>,
+  parents: ReadonlyMap<string, string | null>,
+  placements: ReadonlyMap<string, NativeOverlayGeometryPlacement>,
+  columns: number,
+  rows: number,
+): ReadonlyMap<string, NativeOverlayOrigin> {
+  const byIdentity = new Map(roots.map((root) => [root.identity, root] as const));
+  const origins = new Map<string, NativeOverlayOrigin>();
+  const active = new Set<string>();
+  const placementFor: OverlayPlacementLookup = (entry) => {
+    const natural = placements.get(entry.handle.node.toString(10));
+    if (natural === undefined || entry.overlayRootIdentity === null) return natural;
+    const owner = byIdentity.get(entry.overlayRootIdentity);
+    const origin = origins.get(entry.overlayRootIdentity);
+    const ownerPlacement =
+      owner === undefined ? undefined : placements.get(owner.handle.node.toString(10));
+    if (origin === undefined || ownerPlacement === undefined)
+      throw new Error("native overlay origin dependency is unresolved");
+    return {
+      rect: {
+        ...natural.rect,
+        column: natural.rect.column + origin.x - ownerPlacement.rect.column,
+        row: natural.rect.row + origin.y - ownerPlacement.rect.row,
+      },
+    };
+  };
+  // Resolve dependencies without recursive calls or changing overlay paint order.
+  for (const root of roots) {
+    const pending = [{ root, finish: false }];
+    while (pending.length > 0) {
+      const step = pending.pop();
+      if (step === undefined || origins.has(step.root.identity)) continue;
+      if (step.finish) {
+        const natural = placements.get(step.root.handle.node.toString(10));
+        if (natural === undefined)
+          throw new Error(`native overlay ${step.root.node.id} is missing natural geometry`);
+        const origin =
+          relativeOverlayOrigin(
+            step.root,
+            parents,
+            entries,
+            placementFor,
+            natural.rect.width,
+            natural.rect.height,
+            columns,
+            rows,
+          ) ??
+          overlayOrigin(
+            overlayAnchorPlacement(step.root, entries, placementFor),
+            natural.rect.width,
+            natural.rect.height,
+            columns,
+            rows,
+          );
+        origins.set(step.root.identity, origin);
+        active.delete(step.root.identity);
+        continue;
+      }
+      if (active.has(step.root.identity))
+        throw new Error("native overlay origin dependencies contain a cycle");
+      active.add(step.root.identity);
+      pending.push({ root: step.root, finish: true });
+      const props = step.root.element.props;
+      const relative =
+        props.placementColumn !== undefined ||
+        props.placementRow !== undefined ||
+        props.placementRight !== undefined ||
+        props.placementBottom !== undefined;
+      const anchor =
+        relative || step.root.node.anchorId === undefined
+          ? undefined
+          : entries.get(step.root.node.anchorId);
+      const parentId = parents.get(step.root.node.id);
+      const parent =
+        relative && parentId !== undefined && parentId !== null ? entries.get(parentId) : undefined;
+      for (const dependency of [anchor, parent]) {
+        const identity = dependency?.overlayRootIdentity;
+        const dependencyRoot =
+          identity === undefined || identity === null ? undefined : byIdentity.get(identity);
+        if (dependencyRoot !== undefined) pending.push({ root: dependencyRoot, finish: false });
+      }
+    }
+  }
+  return origins;
+}
+
 function overlayAnchorPlacement(
   root: NativeOverlayEntry,
   entriesBySemantic: ReadonlyMap<string, NativeOverlayEntry>,
-  placementsByNative: ReadonlyMap<string, NativeOverlayGeometryPlacement>,
-): NativeOverlayGeometryPlacement | undefined {
+  placementFor: OverlayPlacementLookup,
+): OverlayOriginPlacement | undefined {
   const anchorId = root.node.anchorId;
   if (anchorId === undefined) return undefined;
   const anchor = entriesBySemantic.get(anchorId);
   if (anchor === undefined) {
     throw new Error(`native overlay ${root.node.id} references a missing anchor ${anchorId}`);
   }
-  const placement = placementsByNative.get(anchor.handle.node.toString(10));
+  const placement = placementFor(anchor);
   if (placement === undefined) {
     throw new Error(`native overlay anchor ${anchorId} is missing natural geometry`);
   }
@@ -409,7 +486,7 @@ function overlayAnchorPlacement(
 }
 
 function overlayOrigin(
-  anchor: NativeOverlayGeometryPlacement | undefined,
+  anchor: OverlayOriginPlacement | undefined,
   width: number,
   height: number,
   columns: number,
@@ -436,7 +513,7 @@ function relativeOverlayOrigin(
   root: NativeOverlayEntry,
   parentBySemantic: ReadonlyMap<string, string | null>,
   entriesBySemantic: ReadonlyMap<string, NativeOverlayEntry>,
-  placementsByNative: ReadonlyMap<string, NativeOverlayGeometryPlacement>,
+  placementFor: OverlayPlacementLookup,
   width: number,
   height: number,
   columns: number,
@@ -467,7 +544,7 @@ function relativeOverlayOrigin(
       ? { rect: { column: 0, row: 0, width: columns, height: rows } }
       : owner === undefined
         ? undefined
-        : placementsByNative.get(owner.handle.node.toString(10));
+        : placementFor(owner);
   if (placement === undefined) {
     throw new Error("native overlay relative placement requires retained owner geometry");
   }

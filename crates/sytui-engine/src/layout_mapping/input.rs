@@ -173,10 +173,19 @@ impl LayoutMapper {
             retained.dirty.layout_revision().max(retained.dirty.text_revision());
         let measured = self.measured_intrinsic(id, measurements, retained)?;
         node.intrinsic = measured.map(|measurement| measurement.size);
-        let mut style_context = StyleResolutionContext::with_sizes(
-            context.containing.unwrap_or_default(),
-            context.viewport,
-        );
+        let is_overlay = retained
+            .properties
+            .get(PROPERTY_OVERLAY)
+            .map(|value| parse_bool(value, PROPERTY_OVERLAY))
+            .transpose()?
+            .unwrap_or(false);
+        let containing = if is_overlay {
+            Some(LayoutSize { width: context.viewport.columns, height: context.viewport.rows })
+        } else {
+            context.containing
+        };
+        let mut style_context =
+            StyleResolutionContext::with_sizes(containing.unwrap_or_default(), context.viewport);
         if let Some(intrinsic) = node.intrinsic {
             style_context = style_context.with_intrinsic(intrinsic);
         }
@@ -188,15 +197,9 @@ impl LayoutMapper {
             &mut node,
             context.parent_axis,
             &style_context,
-            context.containing.is_some(),
+            containing.is_some(),
         )?;
-        if retained
-            .properties
-            .get(PROPERTY_OVERLAY)
-            .map(|value| parse_bool(value, PROPERTY_OVERLAY))
-            .transpose()?
-            .unwrap_or(false)
-        {
+        if is_overlay {
             node.align = LayoutAlign::Start;
             node.overlay = true;
         }
@@ -213,9 +216,8 @@ impl LayoutMapper {
             node.scrollbar_width,
         )?;
         Self::map_baseline(retained, &mut node, measured)?;
-        let child_containing = node_containing_size(&node, context.containing)?;
-        let child_container =
-            declared_content_size(&node, context.containing)?.or(context.container);
+        let child_containing = node_containing_size(&node, containing)?;
+        let child_container = declared_content_size(&node, containing)?.or(context.container);
         for child in &retained.children {
             node.children.push(self.map_node(
                 state,

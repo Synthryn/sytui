@@ -522,17 +522,13 @@ fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
 
     let mut request =
         LayoutRequest::new(LayoutViewport { columns: 4, rows: 1 }, LayoutNode::new(1));
-    request.overlays.push(LayoutOverlay {
-        id: 2,
-        owner_id: 1,
-        x: 0,
-        y: 0,
-        width: 1,
-        height: 1,
-        z_index: 1,
-        clip_to_owner: false,
-        retained_root_id: None,
-    });
+    request.overlays.push(LayoutOverlay::rectangle(
+        2,
+        1,
+        crate::LayoutRect { x: 0, y: 0, width: 1, height: 1 },
+        1,
+        false,
+    ));
     let with_overlay = LayoutAdapter::new().solve(&request).expect("overlay fixture should solve");
     ContainerQueryRuntime::new()
         .evaluate(&with_overlay, &[], &[], 1)

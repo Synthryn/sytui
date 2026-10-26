@@ -96,7 +96,7 @@ fn projected_retained_placements(
     layout: &LayoutResult,
     overlays: &[LayoutOverlay],
 ) -> BindingResult<BTreeMap<u64, LayoutPlacement>> {
-    if !overlays.iter().any(|overlay| overlay.retained_root_id.is_some()) {
+    if !overlays.iter().any(|overlay| overlay.retained_root_id().is_some()) {
         return Ok(BTreeMap::new());
     }
     let retained = layout
@@ -112,7 +112,7 @@ fn projected_retained_placements(
         .skip(layout.placements.len().saturating_sub(overlays.len()))
         .zip(overlays)
     {
-        if overlay.retained_root_id.is_none() {
+        if overlay.retained_root_id().is_none() {
             continue;
         }
         let owner = retained.get(&overlay.owner_id).copied().ok_or_else(|| {

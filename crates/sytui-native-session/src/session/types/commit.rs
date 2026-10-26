@@ -178,46 +178,23 @@ impl CommitContext {
         let mut overlay_backdrops = BTreeSet::new();
         let overlays = overlays
             .into_iter()
-            .map(|overlay| {
-                let id = parse_binding_id(&overlay.id, "overlay ID", false)?;
-                let owner_id = parse_binding_id(&overlay.owner, "overlay owner", false)?;
-                if !overlay_ids.insert(id) {
+            .map(|input| {
+                let backdrop = input.backdrop.unwrap_or(false);
+                let overlay = parse_layout_overlay(&input)?;
+                if !overlay_ids.insert(overlay.id) {
                     return Err(BindingError::invalid_input(
                         "commit context overlays contain duplicate IDs",
                     ));
                 }
-                if overlay.backdrop.unwrap_or(false) {
-                    overlay_backdrops.insert(id);
+                if backdrop {
+                    if overlay.z_index < 0 {
+                        return Err(BindingError::invalid_input(
+                            "commit context backdrop stacking z-index must be non-negative",
+                        ));
+                    }
+                    overlay_backdrops.insert(overlay.id);
                 }
-                let width = overlay.width;
-                let height = overlay.height;
-                if width > sytui_engine::MAX_LAYOUT_DIMENSION
-                    || height > sytui_engine::MAX_LAYOUT_DIMENSION
-                {
-                    return Err(BindingError::invalid_input(
-                        "commit context overlay dimensions exceed the native layout bound",
-                    ));
-                }
-                if overlay.backdrop.unwrap_or(false) && overlay.z_index < 0 {
-                    return Err(BindingError::invalid_input(
-                        "commit context backdrop stacking z-index must be non-negative",
-                    ));
-                }
-                Ok(LayoutOverlay {
-                    id,
-                    owner_id,
-                    x: overlay.x,
-                    y: overlay.y,
-                    width,
-                    height,
-                    z_index: overlay.z_index,
-                    clip_to_owner: overlay.clip_to_owner,
-                    retained_root_id: overlay
-                        .retained_root
-                        .as_deref()
-                        .map(|value| parse_binding_id(value, "retained overlay root", false))
-                        .transpose()?,
-                })
+                Ok(overlay)
             })
             .collect::<BindingResult<Vec<_>>>()?;
         let color_depth = context.color_depth.map(|value| parse_color_depth(&value)).transpose()?;
@@ -573,10 +550,116 @@ pub(crate) fn parse_binding_id(value: &str, label: &str, allow_zero: bool) -> Bi
     Ok(parsed)
 }
 
+fn parse_layout_overlay(value: &crate::NativeOverlay) -> BindingResult<LayoutOverlay> {
+    let id = parse_binding_id(&value.id, "overlay ID", false)?;
+    let owner = parse_binding_id(&value.owner, "overlay owner", false)?;
+    match (
+        value.kind.as_str(),
+        value.retained_root.as_deref(),
+        value.width,
+        value.height,
+        value.clip_to_owner,
+    ) {
+        ("rectangle", None, Some(width), Some(height), Some(clip)) => {
+            if width > sytui_engine::MAX_LAYOUT_DIMENSION
+                || height > sytui_engine::MAX_LAYOUT_DIMENSION
+            {
+                return Err(BindingError::invalid_input(
+                    "commit context overlay dimensions exceed the native layout bound",
+                ));
+            }
+            Ok(LayoutOverlay::rectangle(
+                id,
+                owner,
+                sytui_engine::LayoutRect { x: value.x, y: value.y, width, height },
+                value.z_index,
+                clip,
+            ))
+        }
+        ("retained", Some(root), None, None, None) => {
+            let root = parse_binding_id(root, "retained overlay root", false)?;
+            Ok(LayoutOverlay::retained(id, owner, root, value.x, value.y, value.z_index))
+        }
+        _ => Err(BindingError::invalid_input(
+            "overlay commands require either rectangle dimensions and clipping or a retained root origin",
+        )),
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::NativeTextSelectionPoint;
+
+    fn retained_overlay() -> crate::NativeOverlay {
+        crate::NativeOverlay {
+            kind: String::from("retained"),
+            id: String::from("90"),
+            owner: String::from("4"),
+            x: 3,
+            y: 1,
+            width: None,
+            height: None,
+            z_index: 2,
+            clip_to_owner: None,
+            retained_root: Some(String::from("2")),
+            backdrop: None,
+        }
+    }
+
+    #[test]
+    fn retained_overlay_commands_reject_rectangles_and_unknown_tags() {
+        assert_eq!(
+            parse_layout_overlay(&retained_overlay()).expect("retained command"),
+            LayoutOverlay::retained(90, 4, 2, 3, 1, 2)
+        );
+        let mut width = retained_overlay();
+        width.width = Some(0);
+        let mut height = retained_overlay();
+        height.height = Some(1);
+        let mut clip = retained_overlay();
+        clip.clip_to_owner = Some(false);
+        let mut unknown = retained_overlay();
+        unknown.kind = String::from("unknown");
+        let mut missing_root = retained_overlay();
+        missing_root.retained_root = None;
+        for invalid in [width, height, clip, unknown, missing_root] {
+            assert!(parse_layout_overlay(&invalid).is_err());
+        }
+    }
+
+    #[test]
+    fn rectangle_overlay_commands_keep_dimension_and_mode_bounds() {
+        let mut rectangle = retained_overlay();
+        rectangle.kind = String::from("rectangle");
+        rectangle.retained_root = None;
+        rectangle.width = Some(sytui_engine::MAX_LAYOUT_DIMENSION);
+        rectangle.height = Some(1);
+        rectangle.clip_to_owner = Some(true);
+        assert_eq!(
+            parse_layout_overlay(&rectangle).expect("rectangle command"),
+            LayoutOverlay::rectangle(
+                90,
+                4,
+                sytui_engine::LayoutRect {
+                    x: 3,
+                    y: 1,
+                    width: sytui_engine::MAX_LAYOUT_DIMENSION,
+                    height: 1,
+                },
+                2,
+                true
+            )
+        );
+        rectangle.clip_to_owner = None;
+        assert!(parse_layout_overlay(&rectangle).is_err());
+        rectangle.clip_to_owner = Some(true);
+        rectangle.retained_root = Some(String::from("2"));
+        assert!(parse_layout_overlay(&rectangle).is_err());
+        rectangle.retained_root = None;
+        rectangle.width = Some(sytui_engine::MAX_LAYOUT_DIMENSION + 1);
+        assert!(parse_layout_overlay(&rectangle).is_err());
+    }
 
     #[test]
     fn stale_selection_is_clamped_and_ordered_in_shrunken_commit_viewport() {
