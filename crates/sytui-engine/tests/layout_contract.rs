@@ -612,6 +612,7 @@ fn nested_content_clips_intersect_without_exposing_a_hidden_surface() {
         height: 1,
         z_index: 1,
         clip_to_owner: true,
+        retained_root_id: None,
     });
 
     let result = LayoutAdapter::new().solve(&request).expect("nested clips should solve");
@@ -773,6 +774,7 @@ fn conditions_and_owner_clipped_overlays_preserve_source_order() {
         height: 2,
         z_index: 3,
         clip_to_owner: true,
+        retained_root_id: None,
     });
     let result = LayoutAdapter::new().solve(&request).expect("overlay contract should solve");
     assert_eq!(result.active_conditions, vec![String::from("compact")]);
@@ -822,6 +824,7 @@ fn malformed_and_over_limit_requests_fail_before_layout() {
         height: 1,
         z_index: 0,
         clip_to_owner: true,
+        retained_root_id: None,
     });
     let overlay_error = LayoutAdapter::new()
         .solve(&overlay_request)
@@ -859,6 +862,7 @@ fn standalone_layout_maximum_identity_is_not_reserved() {
         height: 1,
         z_index: 0,
         clip_to_owner: true,
+        retained_root_id: None,
     });
 
     let result = LayoutAdapter::new()

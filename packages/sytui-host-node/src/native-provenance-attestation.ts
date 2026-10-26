@@ -1,3 +1,4 @@
+import { NATIVE_WIRE_MANIFEST_DIGEST, NATIVE_WIRE_CORE_MANIFEST_DIGEST } from "@sytui/spec";
 import { NATIVE_BUILD_CONFIGURATION } from "./native-artifact.ts";
 import { NATIVE_PROVENANCE_SCHEMA } from "./native-provenance-schema.ts";
 import {
@@ -57,6 +58,19 @@ function assertAttestationSpec(
     !validDigest(spec.specManifestDigest)
   ) {
     fail(failure, "native artifact attestation spec records are invalid", path);
+  }
+  if (
+    spec.contractId !== NATIVE_BUILD_CONFIGURATION.contractId ||
+    spec.contractRevision !== NATIVE_BUILD_CONFIGURATION.contractRevision ||
+    spec.specRevision !== NATIVE_BUILD_CONFIGURATION.specRevision ||
+    spec.nativeManifestDigest !== NATIVE_WIRE_MANIFEST_DIGEST ||
+    spec.specManifestDigest !== NATIVE_WIRE_CORE_MANIFEST_DIGEST
+  ) {
+    fail(
+      failure,
+      "native artifact attestation is incompatible with the compiled host; install a matching package cohort",
+      path,
+    );
   }
 }
 

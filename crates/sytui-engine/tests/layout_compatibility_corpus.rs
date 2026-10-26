@@ -138,6 +138,7 @@ fn overlay_fixture() -> LayoutRequest {
         height: 2,
         z_index: 3,
         clip_to_owner: true,
+        retained_root_id: None,
     });
     request
 }

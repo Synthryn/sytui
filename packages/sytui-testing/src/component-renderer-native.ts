@@ -39,7 +39,6 @@ import { cachedNativeCellFrame } from "./component-renderer-native-frame-cache.t
 import { createNativeSurfaceAdmission } from "./component-renderer-native-admission.ts";
 import {
   buildNativeOverlayPlan,
-  hideNativeOverlayRoots,
   normalizeNativeOverlayCommit,
   resolveNativeElement,
   type NativeOverlayPlan,
@@ -130,8 +129,7 @@ export class NativeComponentRenderer {
     const natural = this.#publishCommitWithRecovery(admitted);
     const plan = buildNativeOverlayPlan(request, admitted, natural);
     if (plan === null) return natural;
-    const hiddenElement = hideNativeOverlayRoots(resolveNativeElement(request));
-    const finalAdmission = this.#admitCommit(request, false, plan, hiddenElement);
+    const finalAdmission = this.#admitCommit(request, false, plan);
     waitForNativeCommit(this.#session, finalAdmission.acknowledgement.transaction);
     const final = this.#publishCommitWithRecovery(finalAdmission);
     return this.#publishOverlayCommit(natural, final);
@@ -148,8 +146,7 @@ export class NativeComponentRenderer {
     const natural = await this.#publishCommitWithRecoveryAsync(admitted);
     const plan = buildNativeOverlayPlan(request, admitted, natural);
     if (plan === null) return natural;
-    const hiddenElement = hideNativeOverlayRoots(resolveNativeElement(request));
-    const finalAdmission = this.#admitCommit(request, false, plan, hiddenElement);
+    const finalAdmission = this.#admitCommit(request, false, plan);
     await waitForNativeCommitAsync(this.#session, finalAdmission.acknowledgement.transaction);
     const final = await this.#publishCommitWithRecoveryAsync(finalAdmission);
     return this.#publishOverlayCommit(natural, final);
@@ -159,10 +156,9 @@ export class NativeComponentRenderer {
     request: NativeComponentRenderRequest,
     fullFrame = false,
     overlayPlan: NativeOverlayPlan | null = null,
-    elementOverride?: UIElement,
   ): NativeAdmittedComponentCommit {
     if (this.#disposed) throw new Error("native component renderer is disposed");
-    const element = elementOverride ?? resolveNativeElement(request);
+    const element = resolveNativeElement(request);
     const scene = request.scene;
     if (element === undefined || scene === undefined) {
       throw new Error("native component renderer requires a semantic element and scene");

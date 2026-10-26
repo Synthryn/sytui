@@ -501,6 +501,9 @@ pub struct LayoutOverlay {
     pub z_index: i32,
     /// Clip the overlay to the owner's visible rectangle when set.
     pub clip_to_owner: bool,
+    /// Reproject this retained owner inside the named overlay root, preserving scroll geometry.
+    /// None retains the generic authored rectangle contract.
+    pub retained_root_id: Option<u64>,
 }
 
 /// A named viewport condition evaluated during a solve.

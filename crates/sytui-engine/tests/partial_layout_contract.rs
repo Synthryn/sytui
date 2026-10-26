@@ -46,6 +46,7 @@ fn with_overlay(mut request: LayoutRequest, x: i32) -> LayoutRequest {
         height: 1,
         z_index: 1,
         clip_to_owner: true,
+        retained_root_id: None,
     });
     request
 }

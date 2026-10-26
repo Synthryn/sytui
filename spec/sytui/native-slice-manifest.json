@@ -1,6 +1,6 @@
 {
   "contractId": "sytui.native.slice",
-  "revision": "0.9",
+  "revision": "0.10",
   "hashAlgorithm": "sha256",
   "specRevision": "0.12",
   "protocolRevision": {
@@ -66,7 +66,13 @@
     "prepare": "commitWithContext emits an applied layout witness without terminal output; drain its event before deciding",
     "present": "presentCommit(transaction, false) presents the exact prepared transaction and resolves after native output and authority publication",
     "discard": "presentCommit(transaction, true) emits no terminal output and preserves presented input authority; retained mutations remain available to successor deltas, whose output repaints from a reset baseline",
-    "ordering": "One prepared transaction blocks successor work until its decision; stale or duplicate decisions fail closed; disposal releases a pending decision"
+    "ordering": "One prepared transaction blocks successor work until its decision; stale or duplicate decisions fail closed; disposal releases a pending decision",
+    "retainedOverlay": {
+      "selector": "Optional retainedRoot names the native retained overlay root; absence keeps generic rectangle overlay behavior.",
+      "geometry": "The owner must be the root or its descendant. Width and height must match natural owner geometry; clipToOwner must be false. Rust translates content geometry and retains scroll extent, offset and axes.",
+      "clipping": "Rust recomputes overflow clipping from ancestors through retainedRoot in the translated coordinate space, then clips to the final viewport. Ancestors outside retainedRoot do not constrain the overlay.",
+      "failure": "Invalid roots, ancestry, dimensions or coordinate overflow reject the commit without publishing partial geometry."
+    }
   },
   "vectors": [
     {
@@ -102,5 +108,5 @@
     "style-parameter-update",
     "custom-paint-update"
   ],
-  "manifestDigest": "93c2d670ba27bbc9c4c204829c5b0519cc81fc86a6ec4f3a19b57268bbefcd48"
+  "manifestDigest": "ca4ae40e493ab6f836dd46fa01333fe429873e40245ac8c425be8680169d04a3"
 }

@@ -2,7 +2,6 @@ import type { SceneSnapshot } from "@sytui/spec";
 
 import type { SliceHandle } from "./mutation-slice.ts";
 import { childIdentityFor } from "./child-identity.ts";
-import { copyElementLifecycleMetadata } from "./element-lifecycle.ts";
 import type { UIElement, UIPropValue } from "./types.ts";
 
 const MAX_NATIVE_OVERLAYS = 65_536;
@@ -19,6 +18,8 @@ export interface NativeOverlayDescriptor {
   readonly height: number;
   readonly zIndex: number;
   readonly clipToOwner: boolean;
+  /** Native retained overlay root; Rust owns translated clipping and scroll geometry. */
+  readonly retainedRoot: string;
   /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop: boolean;
 }
@@ -67,6 +68,11 @@ export interface NativeOverlayGeometryPlacement {
   readonly backdrop?: boolean;
   /** Generation-bound modal scope emitted by the native commit. */
   readonly modalScope?: NativeOverlayGeometryTarget | null;
+  readonly visibleChildAnchor?: Readonly<{
+    readonly child: NativeOverlayGeometryTarget;
+    readonly intraChildRow: number;
+    readonly viewportRow: number;
+  }> | null;
 }
 
 export interface NativeOverlayGeometryTarget {
@@ -200,6 +206,7 @@ export function buildNativeOverlayPlan(
       root.node.props.kind === "overlay" ? root.node.props.layer : "popover",
     );
     const rootEntries = entriesByOverlayRoot.get(root.identity) ?? [];
+    const retainedRoot = root.handle.node.toString(10);
     for (const entry of paintOrderedOverlayEntries(root, rootEntries, parentBySemantic)) {
       const placement = placementsByNative.get(entry.handle.node.toString(10));
       if (placement === undefined) {
@@ -234,6 +241,7 @@ export function buildNativeOverlayPlan(
         height: placement.rect.height,
         zIndex: layer,
         clipToOwner: false,
+        retainedRoot,
         backdrop: isOverlayBackdrop(entry, root, parentBySemantic),
       });
       bindings.set(descriptor.id, binding);
@@ -537,60 +545,27 @@ function boundedCoordinate(value: number): number {
   return value;
 }
 
-export function hideNativeOverlayRoots(root: UIElement): UIElement {
-  const visit = (element: UIElement): UIElement => {
-    const children = element.children.map(visit);
-    const props =
-      element.kind === "overlay"
-        ? Object.freeze({ ...element.props, style: hiddenNativeOverlayStyle(element.props.style) })
-        : element.props;
-    if (
-      props === element.props &&
-      children.every((child, index) => child === element.children[index])
-    ) {
-      return element;
-    }
-    const projected = Object.freeze({ ...element, props, children: Object.freeze(children) });
-    return copyElementLifecycleMetadata(element, projected);
-  };
-  return visit(root);
-}
-
-function hiddenNativeOverlayStyle(value: UIPropValue | undefined): UIPropValue {
-  const source = isUIPropRecord(value) ? value : {};
-  const layout = isUIPropRecord(source.layout) ? source.layout : {};
-  return Object.freeze({
-    ...source,
-    layout: Object.freeze({
-      ...layout,
-      width: Object.freeze({ kind: "cells", value: 0 }),
-      height: Object.freeze({ kind: "cells", value: 0 }),
-      overflow: "clip",
-      overflowX: "clip",
-      overflowY: "clip",
-      scrollbarWidth: 0,
-    }),
-  });
-}
-
-function isUIPropRecord(
-  value: UIPropValue | undefined,
-): value is Readonly<Record<string, UIPropValue>> {
-  return (
-    value !== undefined && typeof value === "object" && value !== null && !Array.isArray(value)
-  );
-}
-
 /** Replace natural overlay-source placements with the explicit solved entries. */
 export function normalizeNativeOverlayGeometry<T extends NativeOverlayGeometry>(
   source: T,
   plan: NativeOverlayPlan,
 ): T {
+  const anchors = new Map<
+    string,
+    NonNullable<NativeOverlayGeometryPlacement["visibleChildAnchor"]>
+  >();
+  for (const placement of source.placements) {
+    const anchor = placement.visibleChildAnchor;
+    if (!placement.isOverlay && anchor !== undefined && anchor !== null) {
+      anchors.set(placement.nativeNode, anchor);
+    }
+  }
   const placements = source.placements
     .filter((placement) => !plan.retainedNativeNodes.has(placement.nativeNode))
     .map((placement) => {
       const binding = plan.bindings.get(placement.nativeNode);
       if (binding === undefined) return placement;
+      const anchor = anchors.get(binding.nativeNode);
       return Object.freeze({
         ...placement,
         node: binding.semanticNode,
@@ -598,6 +573,7 @@ export function normalizeNativeOverlayGeometry<T extends NativeOverlayGeometry>(
         generation: binding.generation,
         owner: binding.semanticOwner,
         nativeOwner: binding.nativeOwner,
+        ...(anchor === undefined ? {} : { visibleChildAnchor: anchor }),
       });
     });
   return Object.freeze({

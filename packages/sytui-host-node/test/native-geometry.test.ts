@@ -87,6 +87,21 @@ describe("native geometry validation", () => {
       source_order: 1,
     };
     const parsed = parseNativeGeometry(geometry({ placements: [owner, child] }), "fixture", fail);
+    const projected = parseNativeGeometry(
+      geometry({
+        placements: [
+          { ...owner, is_overlay: true },
+          { ...child, is_overlay: true },
+        ],
+      }),
+      "fixture",
+      fail,
+    );
+    expect(projected?.placements[0]?.visibleChildAnchor).toEqual({
+      child: { node: "202", generation: "3", nativeNode: "22" },
+      intraChildRow: 4,
+      viewportRow: 7,
+    });
 
     expect(parsed?.placements[0]?.visibleChildAnchor).toEqual({
       child: { node: "202", generation: "3", nativeNode: "22" },

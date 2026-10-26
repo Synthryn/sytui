@@ -531,6 +531,7 @@ fn public_layout_validation_enforces_retained_overlay_and_preorder_contracts() {
         height: 1,
         z_index: 1,
         clip_to_owner: false,
+        retained_root_id: None,
     });
     let with_overlay = LayoutAdapter::new().solve(&request).expect("overlay fixture should solve");
     ContainerQueryRuntime::new()

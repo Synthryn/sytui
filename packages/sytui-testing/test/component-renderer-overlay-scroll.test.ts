@@ -1,0 +1,130 @@
+import { describe, expect, it } from "vitest";
+import { VirtualizationController } from "@sytui/controllers";
+import { Dialog, ScrollArea, Stack, Text } from "@sytui/ui";
+import type { UIElement } from "@sytui/jsx";
+import { renderComponent } from "../src/index.ts";
+
+function required<Value>(value: Value | undefined): Value {
+  if (value === undefined) throw new Error("required scroll placement is missing");
+  return value;
+}
+
+function scrollScene(modal: boolean, offset: number, nestedClip = false): UIElement {
+  const scroll = ScrollArea({
+    id: 44n,
+    offsetRow: offset,
+    style: { layout: { height: { kind: "cells", value: 4 } } },
+    children: Stack({
+      children: Array.from({ length: 100 }, (_, row) =>
+        Text({
+          text: `row-${String(row).padStart(2, "0")}`,
+          style: { layout: { height: { kind: "cells", value: 1 } } },
+        }),
+      ),
+    }),
+  });
+  const content = nestedClip
+    ? Stack({
+        style: { layout: { height: { kind: "cells", value: 2 }, overflow: "clip" } },
+        children: scroll,
+      })
+    : scroll;
+  const props = {
+    id: 33n,
+    style: {
+      layout: {
+        width: { kind: "cells" as const, value: 20 },
+        height: { kind: "cells" as const, value: 6 },
+      },
+    },
+    children: [
+      Text({ text: "HEADER", style: { layout: { height: { kind: "cells", value: 1 } } } }),
+      content,
+      Text({ text: "FOOTER", style: { layout: { height: { kind: "cells", value: 1 } } } }),
+    ],
+  };
+  return modal ? Dialog(props) : Stack(props);
+}
+
+describe("retained overlay scrolling", () => {
+  it.each([
+    { modal: false, offset: 0 },
+    { modal: false, offset: 50 },
+    { modal: true, offset: 0 },
+    { modal: true, offset: 50 },
+  ])(
+    "keeps modal=$modal offset=$offset chrome, paint and geometry coherent",
+    ({ modal, offset }) => {
+      const renderer = renderComponent(scrollScene(modal, offset), {
+        viewport: { columns: 20, rows: 8 },
+      });
+      try {
+        const placement = required(
+          renderer.native.applied.geometry?.placements.find((entry) => entry.node === "44"),
+        );
+        const measured = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+        expect(measured.syncMeasuredCommit(renderer.native.applied, placement, "44")).toMatchObject(
+          {
+            ok: true,
+            value: {
+              itemCount: 100,
+              viewportSize: 4,
+              offset,
+              visibleChildAnchor: { intraChildRow: offset, viewportRow: 0 },
+            },
+          },
+        );
+        expect(placement).toMatchObject({
+          scrollExtent: { height: 100 },
+          scrollOffset: { rows: offset },
+        });
+        expect(renderer.screen.text).toContain("HEADER");
+        expect(renderer.screen.text).toContain("FOOTER");
+        expect(renderer.screen.text.match(/row-\d{2}/gu)).toEqual(
+          Array.from({ length: 4 }, (_, row) => `row-${String(offset + row).padStart(2, "0")}`),
+        );
+        expect(renderer.output.interaction.focusScopes.some((scope) => scope.modal)).toBe(modal);
+      } finally {
+        expect(renderer.dispose().ok).toBe(true);
+      }
+    },
+  );
+
+  it("keeps nested ancestor clipping coherent after a public source offset update", async () => {
+    let offset = 0;
+    let notify: (() => void) | undefined;
+    const renderer = renderComponent(
+      {
+        getSnapshot: () => offset,
+        render: (value) => scrollScene(true, value, true),
+        subscribe: (listener) => {
+          notify = listener;
+          return () => {
+            notify = undefined;
+          };
+        },
+        dispose: () => undefined,
+      },
+      { viewport: { columns: 20, rows: 8 } },
+    );
+    try {
+      expect(renderer.screen.text.match(/row-\d{2}/gu)).toEqual(["row-00", "row-01"]);
+      offset = 50;
+      notify?.();
+      expect((await renderer.idle()).ok).toBe(true);
+      const placement = renderer.native.applied.geometry?.placements.find(
+        (entry) => entry.node === "44",
+      );
+      expect(placement).toMatchObject({
+        scrollExtent: { height: 100 },
+        scrollOffset: { rows: 50 },
+        clippedRect: { height: 2 },
+      });
+      expect(renderer.screen.text).toContain("HEADER");
+      expect(renderer.screen.text).toContain("FOOTER");
+      expect(renderer.screen.text.match(/row-\d{2}/gu)).toEqual(["row-50", "row-51"]);
+    } finally {
+      expect(renderer.dispose().ok).toBe(true);
+    }
+  });
+});

@@ -1,7 +1,7 @@
 import type { NativeAppliedCommit } from "@sytui/host-node";
 import { normalizeNativeOverlayGeometry, type NativeOverlayPlan } from "@sytui/jsx";
 
-export { buildNativeOverlayPlan, hideNativeOverlayRoots, resolveNativeElement } from "@sytui/jsx";
+export { buildNativeOverlayPlan, resolveNativeElement } from "@sytui/jsx";
 export type {
   NativeOverlayAdmission,
   NativeOverlayNaturalCommit,

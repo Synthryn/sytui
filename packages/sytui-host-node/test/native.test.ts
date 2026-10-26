@@ -1,3 +1,4 @@
+import { NATIVE_WIRE_METADATA } from "@sytui/spec";
 import * as fs from "node:fs";
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
@@ -352,11 +353,11 @@ function validAttestationFixture(): Record<string, unknown> {
       NATIVE_PROVENANCE_SCHEMA.paths.requiredNativeBuildInputs.map(provenanceDigest),
     source,
     spec: {
-      contractId: "sytui.native.slice",
-      contractRevision: "0.2",
-      specRevision: "0.11",
-      nativeManifestDigest: "a".repeat(64),
-      specManifestDigest: "a".repeat(64),
+      contractId: NATIVE_WIRE_METADATA.source.native.contractId,
+      contractRevision: NATIVE_WIRE_METADATA.source.native.revision,
+      specRevision: NATIVE_WIRE_METADATA.source.native.specRevision,
+      nativeManifestDigest: NATIVE_WIRE_METADATA.source.native.manifestDigest,
+      specManifestDigest: NATIVE_WIRE_METADATA.source.core.manifestDigest,
     },
     dependencyInventorySha256: "a".repeat(64),
     noticeSha256: "a".repeat(64),
@@ -742,7 +743,7 @@ describe("host native loader", () => {
       crate: "sytui-napi",
       packageName: "@sytui/host-node",
       contractId: "sytui.native.slice",
-      contractRevision: "0.2",
+      contractRevision: "0.10",
       specRevision: "0.12",
       napiVersion: 4,
     });
@@ -1358,6 +1359,20 @@ describe("host native loader", () => {
     expect(
       selectAttestedProvenanceCell({ ...aggregate, cells: [first, second, second] }, second.cell),
     ).toBeNull();
+  });
+
+  it("rejects an internally consistent pre-retained-projection native spec cohort", () => {
+    const old = validAttestationFixture();
+    old.spec = {
+      contractId: "sytui.native.slice",
+      contractRevision: "0.9",
+      specRevision: "0.12",
+      nativeManifestDigest: "93c2d670ba27bbc9c4c204829c5b0519cc81fc86a6ec4f3a19b57268bbefcd48",
+      specManifestDigest: "180d3d02870cfebcb4144eb1a42aa0df2ad52f53be1475f6f6c847ba4382cbe9",
+    };
+    expect(() => assertNativeAttestationShape(old, "fixture", testArtifactFailure)).toThrowError(
+      /incompatible with the compiled host/u,
+    );
   });
 
   it("rejects pack-side provenance mutations with the same structural envelope", () => {

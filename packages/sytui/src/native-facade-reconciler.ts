@@ -13,7 +13,6 @@ import type {
 } from "@sytui/host-node";
 import {
   buildNativeOverlayPlan,
-  hideNativeOverlayRoots,
   type IncrementalComponentReconciler,
   type NativeOverlayPlan,
   type NativeOverlayRequest,
@@ -361,15 +360,7 @@ function selectNativeOverlayReconciliation<State>(
   return Object.freeze({
     fullFrame,
     plan,
-    root:
-      plan === null
-        ? projectedRoot
-        : projectNativeRoot(
-            hideNativeOverlayRoots(projectedRoot),
-            options.theme,
-            options.styleEnvironment,
-            viewport,
-          ),
+    root: projectedRoot,
   });
 }
 
@@ -750,9 +741,8 @@ function createNativeOverlayFollowup(options: {
     if (plan === null) return null;
     const nativeRoot = options.nativeOverlayRequest.nativeRoot;
     if (nativeRoot === undefined) return null;
-    const hiddenRoot = hideNativeOverlayRoots(nativeRoot);
     const projectedRoot = projectNativeRoot(
-      hiddenRoot,
+      nativeRoot,
       options.theme,
       options.styleEnvironment,
       options.viewport,

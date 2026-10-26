@@ -1,6 +1,8 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use sytui_engine::{LayoutPlacement, LayoutRect, LayoutResult, LayoutVisibleChildAnchor};
+use sytui_engine::{
+    LayoutOverlay, LayoutPlacement, LayoutRect, LayoutResult, LayoutVisibleChildAnchor,
+};
 
 use crate::error::{BindingError, BindingResult};
 
@@ -18,16 +20,19 @@ impl NativeInteractionGeometry {
         session_generation: u64,
         scene_revision: u64,
         root_epoch: u64,
-        backdrop_ids: &BTreeSet<u64>,
+        overlay_context: (&BTreeSet<u64>, &[LayoutOverlay]),
     ) -> BindingResult<Self> {
-        let mut visible_anchors = visible_scroll_anchors_by_owner(layout, scroll_anchors)?;
+        let (backdrop_ids, overlays) = overlay_context;
+        let projected = projected_retained_placements(layout, overlays)?;
+        let mut visible_anchors =
+            visible_scroll_anchors_by_owner(layout, scroll_anchors, &projected)?;
         let modal_scopes = derive_modal_scopes(&layout.placements, backdrop_ids)?;
         let placements = layout
             .placements
             .iter()
             .map(|placement| {
                 native_geometry_placement(
-                    placement,
+                    projected.get(&placement.id).unwrap_or(placement),
                     backdrop_ids,
                     &modal_scopes,
                     &layout.placements,
@@ -87,9 +92,59 @@ impl NativeInteractionGeometry {
     }
 }
 
+fn projected_retained_placements(
+    layout: &LayoutResult,
+    overlays: &[LayoutOverlay],
+) -> BindingResult<BTreeMap<u64, LayoutPlacement>> {
+    if !overlays.iter().any(|overlay| overlay.retained_root_id.is_some()) {
+        return Ok(BTreeMap::new());
+    }
+    let retained = layout
+        .placements
+        .iter()
+        .filter(|placement| !placement.is_overlay)
+        .map(|placement| (placement.id, placement))
+        .collect::<BTreeMap<_, _>>();
+    let mut projected = BTreeMap::new();
+    for (placement, overlay) in layout
+        .placements
+        .iter()
+        .skip(layout.placements.len().saturating_sub(overlays.len()))
+        .zip(overlays)
+    {
+        if overlay.retained_root_id.is_none() {
+            continue;
+        }
+        let owner = retained.get(&overlay.owner_id).copied().ok_or_else(|| {
+            BindingError::invalid_input("retained geometry projection owner is missing")
+        })?;
+        if placement.id != overlay.id
+            || !placement.is_overlay
+            || placement.owner_id != Some(owner.id)
+            || placement.generation != owner.generation
+        {
+            return Err(BindingError::invalid_input(
+                "retained geometry projection identity is stale",
+            ));
+        }
+        projected.insert(
+            owner.id,
+            LayoutPlacement {
+                id: owner.id,
+                owner_id: owner.owner_id,
+                is_overlay: false,
+                source_order: owner.source_order,
+                ..*placement
+            },
+        );
+    }
+    Ok(projected)
+}
+
 fn visible_scroll_anchors_by_owner(
     layout: &LayoutResult,
     anchors: &[LayoutVisibleChildAnchor],
+    projected: &BTreeMap<u64, LayoutPlacement>,
 ) -> BindingResult<BTreeMap<(u64, u64), NativeGeometryVisibleChildAnchor>> {
     if anchors.is_empty() {
         return Ok(BTreeMap::new());
@@ -103,7 +158,7 @@ fn visible_scroll_anchors_by_owner(
         .placements
         .iter()
         .filter(|placement| !placement.is_overlay)
-        .map(|placement| (placement.id, placement))
+        .map(|placement| (placement.id, projected.get(&placement.id).unwrap_or(placement)))
         .collect::<BTreeMap<_, _>>();
     let mut visible_anchors = BTreeMap::new();
     for anchor in anchors {

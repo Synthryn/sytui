@@ -1153,6 +1153,7 @@ fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
                     height: 1,
                     z_index: 1,
                     clip_to_owner: false,
+                    retained_root_id: None,
                 },
                 LayoutOverlay {
                     id: 91,
@@ -1163,6 +1164,7 @@ fn native_pipeline_paints_explicit_overlay_source_with_solved_clip_and_order() {
                     height: 1,
                     z_index: 2,
                     clip_to_owner: true,
+                    retained_root_id: None,
                 },
             ],
         )
@@ -1230,6 +1232,7 @@ fn layout_with_overlays_rejects_nonretained_owner_before_cache_mutation() {
                     height: 1,
                     z_index: 0,
                     clip_to_owner: true,
+                    retained_root_id: None,
                 }],
             )
             .expect_err("an overlay owner must be a current retained node");
@@ -1272,6 +1275,7 @@ fn repeated_overlay_sources_are_cached_and_row_bounded() {
             height: 1,
             z_index: i32::try_from(index).expect("overlay z-index"),
             clip_to_owner: false,
+            retained_root_id: None,
         })
         .collect();
     engine
@@ -1317,6 +1321,7 @@ fn repeated_overlay_max_text_grapheme_does_not_amplify_payload() {
             height: 1,
             z_index: i32::try_from(index).expect("overlay z-index"),
             clip_to_owner: false,
+            retained_root_id: None,
         })
         .collect();
     engine
@@ -1370,6 +1375,7 @@ fn unique_overlay_frames_are_bounded_by_resident_bytes() {
             height: 1,
             z_index: i32::try_from(index).expect("overlay z-index"),
             clip_to_owner: false,
+            retained_root_id: None,
         })
         .collect();
     engine
@@ -1413,6 +1419,7 @@ fn overlay_surface_cell_budget_is_checked_before_materialization() {
             height: 20,
             z_index: i32::try_from(index).expect("overlay z-index"),
             clip_to_owner: false,
+            retained_root_id: None,
         })
         .collect();
     engine

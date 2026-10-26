@@ -12,6 +12,7 @@ use super::model::{
     LayoutCondition, LayoutPlacement, LayoutRect, LayoutRequest, LayoutResult, LayoutScrollIntent,
     LayoutViewport, MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES,
 };
+use super::overlay::presentation_result;
 use super::paths::{build_node_paths, build_placement_ranges};
 use super::rat::Rat;
 use super::types::{NodeBox, NodePlacement, SolveOutput};
@@ -182,7 +183,7 @@ impl LayoutAdapter {
         cache: &mut IntrinsicMeasurementCache,
     ) -> Result<LayoutResult, LayoutError> {
         self.solve_internal(request, cache, None, &BTreeSet::new(), &BTreeSet::new(), false)
-            .map(|output| output.result)
+            .map(|output| presentation_result(output.result, &request.overlays))
     }
 
     pub(crate) fn solve_incremental_with_cache(
@@ -257,7 +258,7 @@ impl LayoutAdapter {
             allow_reuse,
         )?;
         let visible_scroll_anchors =
-            committed_scroll_anchors(&request.root, &output.result.placements)?;
+            committed_scroll_anchors(&request.root, &output.result.placements, &request.overlays)?;
         output.work.validated_nodes = output.work.validated_nodes.saturating_add(validated_nodes);
         output.work.snapshot_nodes = validated_nodes;
         output.work.result_copy_nodes = output.result.placements.len();
@@ -317,7 +318,7 @@ impl LayoutAdapter {
         }
         *measurement_cache = measurement_candidate;
         layout_cache.stats.record(output.work);
-        Ok(output.result)
+        Ok(presentation_result(output.result, &request.overlays))
     }
 
     fn validate_dirty_ids(
@@ -485,7 +486,7 @@ impl LayoutAdapter {
             NodeBox { x: Rat::zero(), y: Rat::zero(), width, height },
             NodePlacement { owner_id: None, inherited_clip: viewport_clip, containing_block: None },
         )?;
-        context.place_overlays(&request.overlays, viewport_clip)?;
+        context.place_overlays(&request.overlays, viewport_clip, &request.root)?;
         let active_conditions = request
             .conditions
             .iter()

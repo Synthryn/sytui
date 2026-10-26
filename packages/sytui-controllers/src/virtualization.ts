@@ -540,8 +540,8 @@ function measuredVisibleChildAnchor(
   const childAnchorRow = child.rect.row + candidate.intraChildRow;
   const ownerAnchorRow = owner.contentRect.row + candidate.viewportRow;
   if (
-    owner.isOverlay !== false ||
-    child.isOverlay !== false ||
+    typeof owner.isOverlay !== "boolean" ||
+    owner.isOverlay !== child.isOverlay ||
     !owner.visible ||
     !child.visible ||
     child.owner !== owner.node ||

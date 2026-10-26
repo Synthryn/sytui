@@ -64,13 +64,12 @@ export function validateNativeGeometryVisibleChildAnchors(
     if (anchor === undefined || anchor === null) continue;
     const child = placementsByTarget.get(nativeGeometryTargetKey(anchor.child));
     if (
-      owner.isOverlay ||
+      owner.isOverlay !== child?.isOverlay ||
       !owner.visible ||
       child === undefined ||
       child.owner !== owner.node ||
       child.nativeOwner !== owner.nativeNode ||
       !child.visible ||
-      child.isOverlay ||
       anchor.intraChildRow >= child.rect.height ||
       anchor.viewportRow >= owner.contentRect.height ||
       child.rect.row + anchor.intraChildRow !== owner.contentRect.row + anchor.viewportRow

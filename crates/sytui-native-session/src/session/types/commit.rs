@@ -212,6 +212,11 @@ impl CommitContext {
                     height,
                     z_index: overlay.z_index,
                     clip_to_owner: overlay.clip_to_owner,
+                    retained_root_id: overlay
+                        .retained_root
+                        .as_deref()
+                        .map(|value| parse_binding_id(value, "retained overlay root", false))
+                        .transpose()?,
                 })
             })
             .collect::<BindingResult<Vec<_>>>()?;

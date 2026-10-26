@@ -144,6 +144,8 @@ export interface NativeOverlay {
   readonly height: number;
   readonly zIndex: number;
   readonly clipToOwner: boolean;
+  /** Preserve retained scroll geometry and clipping inside this native overlay root. */
+  readonly retainedRoot?: string;
   /** Explicit stacking evidence identifying a passive backdrop. */
   readonly backdrop?: boolean;
 }

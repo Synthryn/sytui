@@ -198,7 +198,7 @@ pub(in crate::session) fn apply_pending_commit(
         pending.context.session_generation,
         pending.context.scene_revision,
         pending.context.root_epoch,
-        &pending.context.overlay_backdrops,
+        (&pending.context.overlay_backdrops, &pending.context.overlays),
     )?;
     let modal_scope = topmost_modal_scope(candidate, &geometry)?;
     candidate.set_modal_scope(modal_scope).map_err(|error| {

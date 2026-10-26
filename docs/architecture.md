@@ -200,6 +200,15 @@ One native frame follows this sequence:
    provenance in order and routes them to the TypeScript interaction host and
    action handlers. A resulting state change starts the next cycle.
 
+Retained overlay projection identifies the native overlay root explicitly. Rust
+preserves each descendant's content box, scroll extent, offset and enabled axes,
+and recomputes translated overflow clips through that root before viewport
+clipping. Natural offscreen clipping is not reused after translation. Generic
+authored rectangle overlays retain their independent geometry contract.
+Natural geometry remains intact across two-pass admission and in the layout
+cache. Only presented results suppress the original source placements, keeping
+paint and hit testing on the projected entries without collapsing layout.
+
 Overlay geometry probes and their motion frames cannot publish terminal output
 or input authority. Motion is discarded while its matching overlay publication
 is pending; the final overlay must pass layout and awaited interaction

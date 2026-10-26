@@ -357,6 +357,7 @@ fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
                         height: 4,
                         z_index: 2,
                         clip_to_owner: false,
+                        retained_root: None,
                         backdrop: Some(false),
                     },
                     crate::NativeOverlay {
@@ -368,6 +369,7 @@ fn applied_geometry_binds_modal_scope_to_native_hit_targets() {
                         height: 4,
                         z_index: 2,
                         clip_to_owner: false,
+                        retained_root: None,
                         backdrop: Some(true),
                     },
                 ]),
@@ -459,14 +461,21 @@ fn bound_native_hit_geometry_keeps_layout_scroll_translation_single() {
         ],
         active_conditions: Vec::new(),
     };
-    let geometry =
-        crate::NativeInteractionGeometry::from_layout(&layout, &[], 1, 1, 1, 1, &BTreeSet::new())
-            .expect("layout geometry")
-            .bind_targets(&[
-                crate::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
-                crate::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
-            ])
-            .expect("bound geometry");
+    let geometry = crate::NativeInteractionGeometry::from_layout(
+        &layout,
+        &[],
+        1,
+        1,
+        1,
+        1,
+        (&BTreeSet::new(), &[]),
+    )
+    .expect("layout geometry")
+    .bind_targets(&[
+        crate::TargetBinding { public_node: 1, native_node: 1, generation: 1 },
+        crate::TargetBinding { public_node: 2, native_node: 2, generation: 1 },
+    ])
+    .expect("bound geometry");
 
     for hit in &geometry.hit_regions {
         assert_eq!(hit.scroll_offset.columns, 0);
@@ -541,7 +550,7 @@ fn applied_geometry_binds_visible_child_anchor_to_its_commit_witness() {
         9,
         4,
         2,
-        &BTreeSet::new(),
+        (&BTreeSet::new(), &[]),
     )
     .expect("geometry with visible anchor")
     .bind_targets(&[
@@ -592,7 +601,7 @@ fn native_geometry_rejects_visible_anchor_from_another_child_generation() {
             9,
             4,
             2,
-            &BTreeSet::new(),
+            (&BTreeSet::new(), &[]),
         )
         .is_err()
     );
@@ -816,4 +825,86 @@ fn applied_geometry_tracks_replacement_generation() {
         .expect("replacement public root geometry");
     assert_eq!(root.native_node, "1");
     assert_eq!(root.generation, "2");
+}
+
+#[test]
+fn projected_visible_anchor_uses_presented_geometry_and_retained_target_identity() {
+    let (mut layout, anchor) = visible_child_anchor_fixture();
+    let owner = layout.placements[0];
+    let child = layout.placements[1];
+    layout.placements[0].visible = false;
+    layout.placements[0].clipped_rect = None;
+    layout.placements[1].visible = false;
+    layout.placements[1].clipped_rect = None;
+    layout.placements.extend([
+        LayoutPlacement { id: 90, owner_id: Some(1), is_overlay: true, source_order: 2, ..owner },
+        LayoutPlacement { id: 91, owner_id: Some(2), is_overlay: true, source_order: 3, ..child },
+    ]);
+    let overlays = [
+        sytui_engine::LayoutOverlay {
+            id: 90,
+            owner_id: 1,
+            x: 0,
+            y: 0,
+            width: 4,
+            height: 2,
+            z_index: 0,
+            clip_to_owner: false,
+            retained_root_id: Some(1),
+        },
+        sytui_engine::LayoutOverlay {
+            id: 91,
+            owner_id: 2,
+            x: 0,
+            y: -1,
+            width: 4,
+            height: 3,
+            z_index: 0,
+            clip_to_owner: false,
+            retained_root_id: Some(1),
+        },
+    ];
+    let geometry = crate::NativeInteractionGeometry::from_layout(
+        &layout,
+        &[anchor],
+        7,
+        9,
+        4,
+        2,
+        (&BTreeSet::new(), &overlays),
+    )
+    .expect("projected anchor geometry")
+    .bind_targets(&[
+        crate::TargetBinding { public_node: 9001, native_node: 1, generation: 3 },
+        crate::TargetBinding { public_node: 9002, native_node: 2, generation: 5 },
+    ])
+    .expect("bound projected geometry");
+    let owner = geometry
+        .placements
+        .iter()
+        .find(|value| value.node == "9001")
+        .expect("retained scroll owner");
+    let child = geometry
+        .placements
+        .iter()
+        .find(|value| value.node == "9002")
+        .expect("retained scroll child");
+    assert!(owner.visible && child.visible);
+    let anchor = owner.visible_child_anchor.as_ref().expect("projected visible anchor");
+    assert_eq!(anchor.child.node, child.node);
+    assert_eq!(anchor.child.native_node, child.native_node);
+    assert_eq!(anchor.child.generation, child.generation);
+    assert_eq!(
+        i64::from(child.rect.row) + i64::from(anchor.intra_child_row),
+        i64::from(owner.content_rect.row) + i64::from(anchor.viewport_row)
+    );
+    assert!(
+        geometry
+            .placements
+            .iter()
+            .find(|value| value.node == "90")
+            .expect("synthetic projection")
+            .visible_child_anchor
+            .is_none()
+    );
 }

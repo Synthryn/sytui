@@ -267,6 +267,7 @@ export function writeMinimalReleaseFixture() {
     "native-slice-manifest-0.6.json",
     "native-slice-manifest-0.7.json",
     "native-slice-manifest-0.8.json",
+    "native-slice-manifest-0.9.json",
     "native-revision-ledger.json",
     "child-vt-surface-manifest.json",
   ]) {

@@ -4275,6 +4275,7 @@ mod retained_hybrid_scene_tests {
                     height: INITIAL_ROWS,
                     z_index: 2,
                     clip_to_owner: false,
+                    retained_root: None,
                     backdrop: Some(true),
                 },
                 NativeOverlay {
@@ -4286,6 +4287,7 @@ mod retained_hybrid_scene_tests {
                     height: 2,
                     z_index: 2,
                     clip_to_owner: true,
+                    retained_root: None,
                     backdrop: Some(false),
                 },
             ]

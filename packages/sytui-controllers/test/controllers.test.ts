@@ -301,6 +301,16 @@ describe("SyTUI headless controllers", () => {
       };
     };
     const controller = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    const projectedController = new VirtualizationController({ itemCount: 0, viewportSize: 1 });
+    expect(
+      requireSuccess(
+        projectedController.syncMeasuredCommit(
+          commit("10", anchor, {}, 3, true, true),
+          target,
+          "101",
+        ),
+      ),
+    ).toMatchObject({ itemCount: 120, viewportSize: 20, offset: 80, visibleChildAnchor: anchor });
     const firstCommit = commit("10");
     const measured = requireSuccess(controller.syncMeasuredCommit(firstCommit, target, "101"));
 

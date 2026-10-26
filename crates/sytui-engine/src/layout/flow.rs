@@ -432,29 +432,48 @@ impl SolveContext<'_, '_> {
             return Some(ScrollAnchor::End);
         }
 
-        visible_child_anchor(
-            previous_node,
-            previous_owner.content_rect.y,
-            previous_node.children.iter().filter_map(|old_child| {
-                previous_placement(previous, old_child).map(|placement| (old_child, placement))
-            }),
-        )
-        .map(ScrollAnchor::Child)
+        previous
+            .visible_scroll_anchors
+            .binary_search_by_key(&(node.id, node.generation), |anchor| {
+                (anchor.owner_id, anchor.owner_generation)
+            })
+            .ok()
+            .and_then(|index| previous.visible_scroll_anchors.get(index))
+            .copied()
+            .map(ScrollAnchor::Child)
     }
 }
 
 pub(super) fn committed_scroll_anchors(
     root: &LayoutNode,
     placements: &[LayoutPlacement],
+    overlays: &[super::model::LayoutOverlay],
 ) -> Result<Vec<LayoutVisibleChildAnchor>, LayoutError> {
     if !placements.iter().any(|placement| !placement.is_overlay && placement.scroll_axes.rows) {
         return Ok(Vec::new());
     }
-    let placements_by_id = placements
+    let mut placements_by_id = placements
         .iter()
         .filter(|placement| !placement.is_overlay)
         .map(|placement| (placement.id, *placement))
         .collect::<BTreeMap<_, _>>();
+    for (projected, overlay) in
+        placements.iter().skip(placements.len().saturating_sub(overlays.len())).zip(overlays)
+    {
+        if overlay.retained_root_id.is_none() {
+            continue;
+        }
+        let owner = placements_by_id
+            .get_mut(&overlay.owner_id)
+            .ok_or_else(|| LayoutError::invalid("retained scroll projection owner is missing"))?;
+        *owner = LayoutPlacement {
+            id: owner.id,
+            owner_id: owner.owner_id,
+            is_overlay: false,
+            source_order: owner.source_order,
+            ..*projected
+        };
+    }
     let mut anchors = Vec::new();
     let mut stack = vec![root];
     while let Some(node) = stack.pop() {
@@ -482,6 +501,8 @@ pub(super) fn committed_scroll_anchors(
         }
         stack.extend(node.children.iter().rev());
     }
+    // Keep prior-owner lookup logarithmic across independent scroll containers.
+    anchors.sort_unstable_by_key(|anchor| (anchor.owner_id, anchor.owner_generation));
     Ok(anchors)
 }
 

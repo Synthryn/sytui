@@ -117,6 +117,8 @@ pub struct NativeOverlay {
     pub height: u32,
     pub z_index: i32,
     pub clip_to_owner: bool,
+    /// Retained overlay root whose descendant clipping and scroll geometry remain authoritative.
+    pub retained_root: Option<String>,
     /// Explicit stacking evidence identifying a passive backdrop.
     pub backdrop: Option<bool>,
 }

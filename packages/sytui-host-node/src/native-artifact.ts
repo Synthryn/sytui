@@ -1,3 +1,8 @@
+import {
+  NATIVE_WIRE_CONTRACT_ID,
+  NATIVE_WIRE_REVISION,
+  NATIVE_WIRE_SPEC_REVISION,
+} from "@sytui/spec";
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, relative, resolve } from "node:path";
 import { sha256Hex } from "./native-hash.ts";
@@ -63,9 +68,9 @@ export interface NativeBuildConfiguration {
   readonly artifact: "dist/native/sytui-napi.node";
   readonly crate: "sytui-napi";
   readonly packageName: "@sytui/host-node";
-  readonly contractId: "sytui.native.slice";
-  readonly contractRevision: "0.2";
-  readonly specRevision: "0.12";
+  readonly contractId: typeof NATIVE_WIRE_CONTRACT_ID;
+  readonly contractRevision: typeof NATIVE_WIRE_REVISION;
+  readonly specRevision: typeof NATIVE_WIRE_SPEC_REVISION;
   readonly napiVersion: 4;
 }
 
@@ -73,9 +78,9 @@ export const NATIVE_BUILD_CONFIGURATION = Object.freeze({
   artifact: "dist/native/sytui-napi.node",
   crate: "sytui-napi",
   packageName: "@sytui/host-node",
-  contractId: "sytui.native.slice",
-  contractRevision: "0.2",
-  specRevision: "0.12",
+  contractId: NATIVE_WIRE_CONTRACT_ID,
+  contractRevision: NATIVE_WIRE_REVISION,
+  specRevision: NATIVE_WIRE_SPEC_REVISION,
   napiVersion: 4,
 } satisfies NativeBuildConfiguration);
 

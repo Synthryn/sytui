@@ -4,6 +4,7 @@ use std::sync::Arc;
 use super::model::{
     LayoutRect, LayoutRequest, LayoutResult, LayoutViewport, LayoutVisibleChildAnchor,
 };
+use super::overlay::{matches_presentation, presentation_result};
 use super::types::{NodeBox, SolveWork};
 
 /// Cumulative work counters for native layout solves.
@@ -85,7 +86,9 @@ impl LayoutCache {
         self.snapshot
             .as_ref()
             .filter(|snapshot| snapshot.result.viewport.columns == u32::from(columns))
-            .map(|snapshot| snapshot.result.clone())
+            .map(|snapshot| {
+                presentation_result(snapshot.result.clone(), &snapshot.request.overlays)
+            })
     }
 
     /// Remove the retained result while retaining cumulative counters.
@@ -103,7 +106,9 @@ impl LayoutCache {
             .filter(|snapshot| {
                 snapshot.request.viewport == viewport && snapshot.request.overlays.is_empty()
             })
-            .map(|snapshot| snapshot.result.clone())?;
+            .map(|snapshot| {
+                presentation_result(snapshot.result.clone(), &snapshot.request.overlays)
+            })?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         self.stats.result_copy_nodes =
@@ -116,11 +121,9 @@ impl LayoutCache {
         request: &LayoutRequest,
         validated_nodes: usize,
     ) -> Option<LayoutResult> {
-        let result = self
-            .snapshot
-            .as_ref()
-            .filter(|snapshot| snapshot.request == *request)
-            .map(|snapshot| snapshot.result.clone())?;
+        let result = self.snapshot.as_ref().filter(|snapshot| snapshot.request == *request).map(
+            |snapshot| presentation_result(snapshot.result.clone(), &snapshot.request.overlays),
+        )?;
         self.stats.solves = self.stats.solves.saturating_add(1);
         self.stats.no_op_solves = self.stats.no_op_solves.saturating_add(1);
         self.stats.validated_nodes = self.stats.validated_nodes.saturating_add(validated_nodes);
@@ -138,7 +141,8 @@ impl LayoutCache {
         result: &LayoutResult,
     ) -> Option<&[LayoutVisibleChildAnchor]> {
         let snapshot = self.snapshot.as_ref()?;
-        (snapshot.result == *result).then_some(snapshot.visible_scroll_anchors.as_slice())
+        matches_presentation(&snapshot.result, result, &snapshot.request.overlays)
+            .then_some(snapshot.visible_scroll_anchors.as_slice())
     }
 }
 

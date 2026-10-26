@@ -95,7 +95,6 @@ export { collectSceneNodeIds } from "./semantic-identifiers.ts";
 export { projectNativeTree } from "./semantic-native.ts";
 export {
   buildNativeOverlayPlan,
-  hideNativeOverlayRoots,
   normalizeNativeOverlayGeometry,
   resolveNativeElement,
 } from "./native-overlay.ts";

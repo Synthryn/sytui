@@ -71,9 +71,14 @@ Native facade commits use Rust-owned layout preparation before presentation.
 `deferPresentation()` selects this boundary before the first commit; after
 draining the prepared witness, `presentCommit(transaction, discard)` either
 writes the frame on the native worker or discards it without terminal output.
-Native slice revision `0.9` records this contract. A discarded geometry probe
+Native slice revision `0.9` introduced this contract. A discarded geometry probe
 retains mutations for successor deltas, but never replaces presented input
 authority; the successor repaints from a reset output baseline.
+Revision `0.10` adds optional `retainedRoot` overlay projection. The root must be
+a retained overlay ancestor of the owner; dimensions must match natural geometry
+and `clipToOwner` must be false. Rust preserves scroll state and applies translated
+ancestor clips inside that root. Omit `retainedRoot` for independent rectangle
+overlays. Invalid projection input fails before geometry publication.
 Pointer cancellation settles before that decision. Native failures and disposal
 reject pending layout publication rather than retaining its application lease.
 Renderer-owned `close()` requests are allowed, but awaiting their own teardown

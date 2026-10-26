@@ -9,7 +9,6 @@ import {
   clearCustomPaintReferences,
   customPaintReferenceFor,
   customPaintValueForReference,
-  hideNativeOverlayRoots,
   MAX_CUSTOM_PAINT_REFERENCES,
   releaseCustomPaintReference,
   jsx,
@@ -404,22 +403,6 @@ describe("JSX CustomPaint projection", () => {
     const reference = createCustomPaintReference(node());
     const element = createElement("custom-paint", { reference });
     const result = new HostIdentityReconciler().reconcile(rootWith(element));
-
-    expect(result.batch.operations.some((operation) => operation.kind === "set-custom-paint")).toBe(
-      true,
-    );
-  });
-
-  it("resolves paint after renderer-owned overlay hiding clones the tree", () => {
-    const source = View({
-      children: jsx(
-        "overlay",
-        { children: jsx(CustomPaint, { node: node() }, "paint") },
-        "overlay",
-      ),
-    });
-    const hidden = hideNativeOverlayRoots(source);
-    const result = new HostIdentityReconciler().reconcile(hidden);
 
     expect(result.batch.operations.some((operation) => operation.kind === "set-custom-paint")).toBe(
       true,
