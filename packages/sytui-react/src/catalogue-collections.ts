@@ -67,7 +67,7 @@ function collection<Props extends object>(
   references: readonly string[] = [],
 ): ReactCatalogueComponent<Props> {
   return (props: ReactCatalogueProps<Props>): ReactElement => {
-    const { children, onAction, key: _key, ...rest } = props;
+    const { children, onAction, ...rest } = props;
     const slots: ReactElement[] = [];
     const actions = new Map<
       string,

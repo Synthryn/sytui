@@ -237,7 +237,8 @@ is captured separately by identity and never serialized. `lowerCatalogueElement`
 clones each native node with `copyElementMetadata`, preserving controller,
 overlay-invoker, component, lifecycle, unmount and viewport side tables; paint
 references remain in native props. Viewport factories re-enter the same lowering
-path after resolution. The root receives the retained React host key, while
+path after resolution. React `key` is reconciler identity, not a component prop.
+The root receives the retained React host key, while
 native descendant keys remain intact. React-authored child boundaries keep their
 own action resolvers, including metadata-preserving style/FormField clones and
 viewport-resolved children. Rewritten bindings and their arrays are frozen.

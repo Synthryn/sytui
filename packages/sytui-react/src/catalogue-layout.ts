@@ -36,7 +36,7 @@ export const ResponsiveShell = bind<ResponsiveShellProps>(
 );
 
 export const Grid: ReactCatalogueComponent<GridProps> = (props: ReactCatalogueProps<GridProps>) => {
-  const { children, items, onAction, key: _key, ...rest } = props;
+  const { children, items, onAction, ...rest } = props;
   const slots: ReactNode[] = [];
   const descriptors = items?.map((item, index) => {
     const { children: itemChildren, child, content, element, ...descriptor } = item;

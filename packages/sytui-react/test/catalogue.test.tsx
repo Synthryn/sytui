@@ -36,6 +36,31 @@ function first(element: UIElement): UIElement {
 }
 
 describe("React catalogue bindings", () => {
+  it("renders keyed catalogue declarations without reserved-prop warnings", () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    const warn = vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const root = createRoot();
+    try {
+      root.render(
+        <Stack key="rows">
+          <Button key="first" label="first" />
+          <Button key="second" label="second" />
+        </Stack>,
+      );
+      expect(
+        project(root)
+          .nodes.filter((node) => node.semantics?.role === "button")
+          .map((node) => node.semantics?.name),
+      ).toEqual(["first", "second"]);
+      expect(error).not.toHaveBeenCalled();
+      expect(warn).not.toHaveBeenCalled();
+    } finally {
+      root.unmount();
+      error.mockRestore();
+      warn.mockRestore();
+    }
+  });
+
   it("lowers every migrated declaration through the native factory", () => {
     const cases: readonly [ReactElement, UIElement][] = [
       [<Box label="box" />, Native.Box({ label: "box" })],

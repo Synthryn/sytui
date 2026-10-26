@@ -116,7 +116,6 @@ export const DataGrid: ReactCatalogueComponent<DataGridProps> = (props) =>
     const {
       children,
       onAction: _onAction,
-      key: _key,
       renderCell,
       renderFilter,
       filterContent,
@@ -169,7 +168,7 @@ export function VirtualizedList<
     },
 ): ReactElement {
   return useCommittedCollection("VirtualizedList", props, (capture) => {
-    const { children, onAction: _onAction, key: _key, renderItem, ...rest } = props;
+    const { children, onAction: _onAction, renderItem, ...rest } = props;
     return Native.VirtualizedList<Item>({
       ...rest,
       renderItem: (item, context) =>

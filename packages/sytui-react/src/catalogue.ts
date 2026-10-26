@@ -145,7 +145,7 @@ export function bind<Props extends object>(
   referenceProps: readonly (keyof ReactCatalogueProps<Props> & string)[] = [],
 ): ReactCatalogueComponent<Props> {
   return (props: ReactCatalogueProps<Props>): ReactElement => {
-    const { children, onAction, key: _key, ...rest } = props;
+    const { children, onAction, ...rest } = props;
     const componentProps = Object.fromEntries(
       Object.entries(rest).filter(
         ([key]) =>
