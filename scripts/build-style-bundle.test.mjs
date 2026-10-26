@@ -1,6 +1,15 @@
 import { strict as assert } from "node:assert";
 import { createHash } from "node:crypto";
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import {
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  readdirSync,
+  realpathSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { extname, join } from "node:path";
 import { test } from "node:test";
@@ -20,38 +29,82 @@ import {
 
 registerStyleSourceScanContractTests();
 
-void test(
-  "style Cargo offline policy preserves arguments and fails without fallback",
-  { skip: process.platform === "win32" },
-  () => {
-    const root = mkdtempSync(join(tmpdir(), "sytui-style-offline-"));
-    const previous = { ...process.env };
-    const log = join(root, "cargo.jsonl");
-    const options = {
-      root,
-      output: join(root, "bundle.bin"),
-      scanManifest: join(root, "scan.json"),
-      metadata: join(root, "metadata.json"),
-      sourceGlobs: ["**/*.ts", "source with spaces.ts"],
-    };
-    writeFileSync(
-      join(root, "cargo"),
-      `#!${process.execPath}
+function isCargoFlagEnvironment(key) {
+  return (
+    key === "RUSTFLAGS" ||
+    key === "CARGO_ENCODED_RUSTFLAGS" ||
+    key === "CARGO_BUILD_RUSTFLAGS" ||
+    (key.startsWith("CARGO_TARGET_") && key.endsWith("_RUSTFLAGS"))
+  );
+}
+
+function clearCargoFlagEnvironment() {
+  for (const key of Object.keys(process.env)) {
+    if (isCargoFlagEnvironment(key)) Reflect.deleteProperty(process.env, key);
+  }
+}
+
+function restoreCargoFlagEnvironment(previous) {
+  for (const key of new Set([
+    ...Object.keys(previous).filter(isCargoFlagEnvironment),
+    ...Object.keys(process.env).filter(isCargoFlagEnvironment),
+  ])) {
+    if (previous[key] === undefined) Reflect.deleteProperty(process.env, key);
+    else process.env[key] = previous[key];
+  }
+}
+
+function restoreEnvironment(previous, keys) {
+  for (const key of keys) {
+    if (previous[key] === undefined) Reflect.deleteProperty(process.env, key);
+    else process.env[key] = previous[key];
+  }
+}
+
+function readJsonLines(path) {
+  return readFileSync(path, "utf8")
+    .trim()
+    .split("\n")
+    .map((line) => JSON.parse(line));
+}
+
+function createStyleCargoFixture() {
+  const root = mkdtempSync(join(tmpdir(), "sytui-style-offline-"));
+  const cargoRoot = join(root, "workspace with spaces");
+  const log = join(root, "cargo.jsonl");
+  const environmentLog = join(root, "environment.jsonl");
+  mkdirSync(cargoRoot);
+  const options = {
+    root: cargoRoot,
+    output: join(cargoRoot, "bundle.bin"),
+    scanManifest: join(cargoRoot, "scan.json"),
+    metadata: join(cargoRoot, "metadata.json"),
+    sourceGlobs: ["**/*.ts", "source with spaces.ts"],
+  };
+  writeFileSync(
+    join(root, "cargo"),
+    `#!${process.execPath}
 import("./cargo.mjs");
 `,
-      { mode: 0o755 },
-    );
-    writeFileSync(
-      join(root, "cargo.mjs"),
-      `import { appendFileSync, writeFileSync } from "node:fs";
+    { mode: 0o755 },
+  );
+  writeFileSync(
+    join(root, "cargo.mjs"),
+    `import { appendFileSync, writeFileSync } from "node:fs";
 const args = process.argv.slice(2);
-appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
-appendFileSync(${JSON.stringify(`${log}.resources`)}, JSON.stringify({
-  jobs: process.env.CARGO_BUILD_JOBS,
-  incremental: process.env.CARGO_INCREMENTAL,
+appendFileSync(${JSON.stringify(environmentLog)}, JSON.stringify({
   debug: process.env.CARGO_PROFILE_DEV_DEBUG,
+  incremental: process.env.CARGO_PROFILE_DEV_INCREMENTAL,
+  globalIncremental: process.env.CARGO_INCREMENTAL,
+  jobs: process.env.CARGO_BUILD_JOBS,
   codegenUnits: process.env.CARGO_PROFILE_DEV_CODEGEN_UNITS,
+  encodedFlags: process.env.CARGO_ENCODED_RUSTFLAGS,
+  legacyFlags: process.env.RUSTFLAGS,
+  buildFlags: process.env.CARGO_BUILD_RUSTFLAGS,
+  targetFlags: process.env.CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS,
+  cwd: process.cwd(),
 }) + "\\n");
+appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
 if (process.env.SYTUI_TEST_CARGO_FAIL === "1") process.exit(17);
 const scan = args.indexOf("--scan-manifest");
 if (scan !== -1) writeFileSync(args[scan + 1], ${JSON.stringify(JSON.stringify({ format: "sytui.style-scan", version: 1, inputIdentity: "0102030405060708", dependencyIdentity: "1112131415161718", files: [], candidates: 0, diagnostics: 0 }))});
@@ -60,24 +113,64 @@ if (output !== -1) writeFileSync(args[output + 1], Buffer.from(${JSON.stringify(
 const metadata = args.indexOf("--metadata");
 if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.stringify(fakeBundleMetadata()))});
 `,
-    );
-    const calls = () =>
-      readFileSync(log, "utf8")
-        .trim()
-        .split("\n")
-        .map((line) => JSON.parse(line));
+  );
+  return {
+    root,
+    cargoRoot,
+    options,
+    cargoHome: join(root, "cargo-home"),
+    remapFlag: `--remap-path-prefix=${realpathSync.native(cargoRoot)}=/sytui`,
+    calls: () => readJsonLines(log),
+    childEnvironments: () => readJsonLines(environmentLog),
+    cleanup: () => rmSync(root, { force: true, recursive: true }),
+  };
+}
+
+function assertLatestCargoEnvironment(fixture, select, expected) {
+  assert.deepEqual(
+    fixture.childEnvironments().slice(-3).map(select),
+    Array.from({ length: 3 }, () => expected),
+  );
+}
+
+void test(
+  "style Cargo offline policy preserves arguments and fails without fallback",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = createStyleCargoFixture();
+    const { root, cargoRoot, options, remapFlag, calls, childEnvironments, cargoHome, cleanup } =
+      fixture;
+    const previous = { ...process.env };
     const invoke = () => {
       runRustStyleScan(options);
       runRustStyleBundle(options);
       runRustStyleBundleValidator({ ...options, artifact: options.output });
     };
     try {
+      clearCargoFlagEnvironment();
+      process.env.CARGO_HOME = cargoHome;
       process.env.PATH = `${root}${process.platform === "win32" ? ";" : ":"}${previous.PATH ?? ""}`;
+      delete process.env.SYTUI_LOCAL_VALIDATION_LIMITS;
+      delete process.env.SYTUI_CI_RUST_DEV_LIMITS;
       delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
       delete process.env.SYTUI_TEST_CARGO_FAIL;
       invoke();
       const baseline = calls();
+      const baselineEnvironment = childEnvironments();
       assert.equal(baseline.length, 3);
+      assert.deepEqual(
+        baselineEnvironment.map(({ encodedFlags }) => encodedFlags),
+        [remapFlag, remapFlag, remapFlag],
+      );
+      assert.deepEqual(
+        baselineEnvironment.map(({ cwd }) => cwd),
+        [
+          realpathSync.native(cargoRoot),
+          realpathSync.native(cargoRoot),
+          realpathSync.native(cargoRoot),
+        ],
+      );
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
       const prefix = [
         "run",
         "--quiet",
@@ -92,7 +185,7 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
         [
           ...prefix,
           "--root",
-          root,
+          cargoRoot,
           "--scan-manifest",
           options.scanManifest,
           "--source-glob",
@@ -103,7 +196,7 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
         [
           ...prefix,
           "--root",
-          root,
+          cargoRoot,
           "--output",
           options.output,
           "--scan-manifest",
@@ -124,51 +217,56 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
         "source with spaces.ts",
       ]);
       process.env.SYTUI_STYLE_CARGO_OFFLINE = "0";
+      const beforeCargoNetOffline = calls().length;
       invoke();
-      assert.deepEqual(calls().slice(3), baseline);
+      assert.deepEqual(calls().slice(beforeCargoNetOffline), baseline);
       process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
+      const beforeOffline = calls().length;
       invoke();
       assert.deepEqual(
-        calls().slice(6),
+        calls().slice(beforeOffline),
         baseline.map((args) => ["--offline", ...args]),
       );
       assert.equal(process.env.CARGO_NET_OFFLINE, previous.CARGO_NET_OFFLINE);
       assert.equal(process.env.SYTUI_STYLE_CARGO_OFFLINE, "1");
       assert.doesNotThrow(() =>
-        assertHermeticBuildEnvironment({ SYTUI_STYLE_CARGO_OFFLINE: "1" }, root),
+        assertHermeticBuildEnvironment({ SYTUI_STYLE_CARGO_OFFLINE: "1" }, cargoRoot),
       );
       assert.throws(
         () =>
           assertHermeticBuildEnvironment(
             { SYTUI_STYLE_CARGO_OFFLINE: "1", CARGO_NET_OFFLINE: "1" },
-            root,
+            cargoRoot,
           ),
         /CARGO_NET_OFFLINE/u,
       );
+      const beforeInvalidOffline = calls().length;
       for (const value of ["", "true", "2", " 1"]) {
         process.env.SYTUI_STYLE_CARGO_OFFLINE = value;
         assert.throws(invoke, /SYTUI_STYLE_CARGO_OFFLINE must be 0 or 1/u);
-        assert.equal(calls().length, 9);
+        assert.equal(calls().length, beforeInvalidOffline);
       }
       process.env.SYTUI_STYLE_CARGO_OFFLINE = "1";
       process.env.SYTUI_TEST_CARGO_FAIL = "1";
+      const beforeFailure = calls().length;
       assert.throws(invoke, /Rust style scan failed \(17\)/u);
-      assert.equal(calls().length, 10);
+      assert.equal(calls().length, beforeFailure + 1);
       assert.throws(() => runRustStyleBundle(options), /Rust style bundle build failed \(17\)/u);
       assert.throws(
         () => runRustStyleBundleValidator({ ...options, artifact: options.output }),
         /Rust style bundle validation failed \(17\)/u,
       );
-      assert.equal(calls().length, 12);
+      assert.equal(calls().length, beforeFailure + 3);
       delete process.env.SYTUI_TEST_CARGO_FAIL;
       const buildOptions = {
-        root,
+        root: cargoRoot,
         output: options.output,
         metadata: options.metadata,
         manifest: join(root, "manifest.json"),
         sourceMap: join(root, "map.json"),
         cacheDirectory: join(root, "cache"),
       };
+      const beforeBuild = calls().length;
       assert.equal(buildStyleBundle(buildOptions).rebuilt, true);
       const beforeReuse = calls().length;
       assert.equal(buildStyleBundle(buildOptions).rebuilt, false);
@@ -176,33 +274,357 @@ if (metadata !== -1) writeFileSync(args[metadata + 1], ${JSON.stringify(JSON.str
       assert.ok(reusedCalls.some((args) => args.includes("--validate")));
       assert.ok(
         calls()
-          .slice(12)
+          .slice(beforeBuild)
           .every((args) => args[0] === "--offline"),
       );
       process.env.SYTUI_CI_RUST_DEV_LIMITS = "1";
+      process.env.CARGO_INCREMENTAL = "1";
       invoke();
-      const resourceCalls = readFileSync(`${log}.resources`, "utf8")
-        .trim()
-        .split("\n")
-        .slice(-3)
-        .map((line) => JSON.parse(line));
-      assert.deepEqual(resourceCalls, [
-        { jobs: "1", incremental: "0", debug: "0", codegenUnits: "16" },
-        { jobs: "1", incremental: "0", debug: "0", codegenUnits: "16" },
-        { jobs: "1", incremental: "0", debug: "0", codegenUnits: "16" },
-      ]);
+      const limitedEnvironments = childEnvironments().slice(-3);
+      assert.deepEqual(
+        limitedEnvironments.map(
+          ({ debug, globalIncremental, jobs, codegenUnits, encodedFlags, cwd }) => [
+            debug,
+            globalIncremental,
+            jobs,
+            codegenUnits,
+            encodedFlags,
+            cwd,
+          ],
+        ),
+        Array.from({ length: 3 }, () => [
+          "0",
+          "0",
+          "1",
+          "16",
+          remapFlag,
+          realpathSync.native(cargoRoot),
+        ]),
+      );
+      assert.equal(process.env.CARGO_INCREMENTAL, "1");
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+      assert.equal(process.env.CARGO_HOME, join(root, "cargo-home"));
+      assert.equal(process.env.CARGO_PROFILE_DEV_DEBUG, previous.CARGO_PROFILE_DEV_DEBUG);
+      assert.equal(
+        process.env.CARGO_PROFILE_DEV_INCREMENTAL,
+        previous.CARGO_PROFILE_DEV_INCREMENTAL,
+      );
+      assert.doesNotThrow(() =>
+        assertHermeticBuildEnvironment({ SYTUI_CI_RUST_DEV_LIMITS: "1" }, cargoRoot),
+      );
+      assert.throws(
+        () => assertHermeticBuildEnvironment({ CARGO_BUILD_JOBS: "1" }, cargoRoot),
+        /CARGO_BUILD_JOBS/u,
+      );
+      assert.throws(
+        () => assertHermeticBuildEnvironment({ CARGO_PROFILE_DEV_DEBUG: "0" }, cargoRoot),
+        /CARGO_PROFILE_DEV_DEBUG/u,
+      );
     } finally {
-      if (previous.PATH === undefined) delete process.env.PATH;
-      else process.env.PATH = previous.PATH;
-      if (previous.SYTUI_STYLE_CARGO_OFFLINE === undefined)
-        delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
-      else process.env.SYTUI_STYLE_CARGO_OFFLINE = previous.SYTUI_STYLE_CARGO_OFFLINE;
-      if (previous.SYTUI_TEST_CARGO_FAIL === undefined) delete process.env.SYTUI_TEST_CARGO_FAIL;
-      else process.env.SYTUI_TEST_CARGO_FAIL = previous.SYTUI_TEST_CARGO_FAIL;
-      if (previous.SYTUI_CI_RUST_DEV_LIMITS === undefined)
-        delete process.env.SYTUI_CI_RUST_DEV_LIMITS;
-      else process.env.SYTUI_CI_RUST_DEV_LIMITS = previous.SYTUI_CI_RUST_DEV_LIMITS;
-      rmSync(root, { force: true, recursive: true });
+      restoreCargoFlagEnvironment(previous);
+      restoreEnvironment(previous, [
+        "CARGO_HOME",
+        "CARGO_INCREMENTAL",
+        "SYTUI_LOCAL_VALIDATION_LIMITS",
+        "SYTUI_CI_RUST_DEV_LIMITS",
+        "PATH",
+        "SYTUI_STYLE_CARGO_OFFLINE",
+        "SYTUI_TEST_CARGO_FAIL",
+      ]);
+      cleanup();
+    }
+  },
+);
+
+void test(
+  "style Cargo local and CI limits change only child build resources",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = createStyleCargoFixture();
+    const { root, options, cargoHome, cleanup, childEnvironments } = fixture;
+    const previous = { ...process.env };
+    const invoke = () => {
+      runRustStyleScan(options);
+      runRustStyleBundle(options);
+      return runRustStyleBundleValidator({ ...options, artifact: options.output });
+    };
+    const cases = [
+      { limits: undefined, callerJobs: "8", childJobs: "8" },
+      { limits: "0", callerJobs: "8", childJobs: "8" },
+      { limits: "true", callerJobs: "8", childJobs: "8" },
+      { limits: "1", callerJobs: "8", childJobs: "1" },
+      { limits: undefined, callerJobs: undefined, childJobs: undefined },
+      { limits: "0", callerJobs: undefined, childJobs: undefined },
+      { limits: "true", callerJobs: undefined, childJobs: undefined },
+    ];
+    try {
+      clearCargoFlagEnvironment();
+      process.env.CARGO_HOME = cargoHome;
+      process.env.PATH = `${root}${process.platform === "win32" ? ";" : ":"}${previous.PATH ?? ""}`;
+      process.env.SYTUI_STYLE_CARGO_OFFLINE = "0";
+      Reflect.deleteProperty(process.env, "SYTUI_CI_RUST_DEV_LIMITS");
+      let environmentIndex = 0;
+      for (const { limits, callerJobs, childJobs } of cases) {
+        if (limits === undefined)
+          Reflect.deleteProperty(process.env, "SYTUI_LOCAL_VALIDATION_LIMITS");
+        else process.env.SYTUI_LOCAL_VALIDATION_LIMITS = limits;
+        if (callerJobs === undefined) Reflect.deleteProperty(process.env, "CARGO_BUILD_JOBS");
+        else process.env.CARGO_BUILD_JOBS = callerJobs;
+
+        assert.deepEqual(invoke(), fakeBundleMetadata());
+        assert.deepEqual(
+          childEnvironments()
+            .slice(environmentIndex, environmentIndex + 3)
+            .map(({ jobs }) => jobs),
+          [childJobs, childJobs, childJobs],
+        );
+        assert.equal(process.env.CARGO_BUILD_JOBS, callerJobs);
+        environmentIndex += 3;
+      }
+
+      process.env.SYTUI_LOCAL_VALIDATION_LIMITS = "1";
+      process.env.SYTUI_CI_RUST_DEV_LIMITS = "1";
+      process.env.CARGO_BUILD_JOBS = "8";
+      process.env.CARGO_INCREMENTAL = "9";
+      process.env.CARGO_PROFILE_DEV_DEBUG = "7";
+      process.env.CARGO_PROFILE_DEV_INCREMENTAL = "true";
+      assert.deepEqual(invoke(), fakeBundleMetadata());
+      assert.deepEqual(
+        childEnvironments()
+          .slice(environmentIndex)
+          .map(({ jobs, globalIncremental, debug, incremental, codegenUnits }) => [
+            jobs,
+            globalIncremental,
+            debug,
+            incremental,
+            codegenUnits,
+          ]),
+        Array.from({ length: 3 }, () => ["1", "0", "0", "true", "16"]),
+      );
+      assert.equal(process.env.CARGO_BUILD_JOBS, "8");
+      assert.equal(process.env.CARGO_INCREMENTAL, "9");
+      assert.equal(process.env.CARGO_PROFILE_DEV_DEBUG, "7");
+      assert.equal(process.env.CARGO_PROFILE_DEV_INCREMENTAL, "true");
+    } finally {
+      restoreCargoFlagEnvironment(previous);
+      restoreEnvironment(previous, [
+        "CARGO_HOME",
+        "CARGO_BUILD_JOBS",
+        "CARGO_INCREMENTAL",
+        "CARGO_PROFILE_DEV_DEBUG",
+        "CARGO_PROFILE_DEV_INCREMENTAL",
+        "SYTUI_CI_RUST_DEV_LIMITS",
+        "SYTUI_LOCAL_VALIDATION_LIMITS",
+        "SYTUI_STYLE_CARGO_OFFLINE",
+        "PATH",
+      ]);
+      cleanup();
+    }
+  },
+);
+
+void test(
+  "style Cargo root remap preserves explicit flags and passes through implicit configuration",
+  { skip: process.platform === "win32" },
+  () => {
+    const fixture = createStyleCargoFixture();
+    const { root, cargoRoot, options, remapFlag, calls, childEnvironments, cargoHome, cleanup } =
+      fixture;
+    const previous = { ...process.env };
+    const invoke = () => {
+      runRustStyleScan(options);
+      runRustStyleBundle(options);
+      runRustStyleBundleValidator({ ...options, artifact: options.output });
+    };
+    const latestEnvironment = () => childEnvironments().slice(-3);
+    try {
+      clearCargoFlagEnvironment();
+      process.env.CARGO_HOME = cargoHome;
+      process.env.PATH = `${root}${process.platform === "win32" ? ";" : ":"}${previous.PATH ?? ""}`;
+      delete process.env.SYTUI_LOCAL_VALIDATION_LIMITS;
+      delete process.env.SYTUI_CI_RUST_DEV_LIMITS;
+      delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
+      delete process.env.SYTUI_TEST_CARGO_FAIL;
+      invoke();
+      assertLatestCargoEnvironment(fixture, ({ encodedFlags }) => encodedFlags, remapFlag);
+      assert.deepEqual(
+        latestEnvironment().map(({ cwd }) => cwd),
+        [
+          realpathSync.native(cargoRoot),
+          realpathSync.native(cargoRoot),
+          realpathSync.native(cargoRoot),
+        ],
+      );
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+
+      process.env.CARGO_ENCODED_RUSTFLAGS = "--cfg=encoded-one\u001f--cfg=encoded-two";
+      process.env.RUSTFLAGS = "--cfg=legacy-ignored";
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags, legacyFlags }) => [encodedFlags, legacyFlags]),
+        Array.from({ length: 3 }, () => [
+          `--cfg=encoded-one\u001f--cfg=encoded-two\u001f${remapFlag}`,
+          "--cfg=legacy-ignored",
+        ]),
+      );
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, "--cfg=encoded-one\u001f--cfg=encoded-two");
+      assert.equal(process.env.RUSTFLAGS, "--cfg=legacy-ignored");
+
+      process.env.CARGO_ENCODED_RUSTFLAGS = "";
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags }) => encodedFlags),
+        [remapFlag, remapFlag, remapFlag],
+      );
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, "");
+
+      process.env.RUSTFLAGS =
+        "\u0085--cfg=leading\u0085 \u00a0--cfg=middle\u00a0 \uFEFF--cfg=feff\uFEFF --cfg=tab\tinside \u1680\t\u00a0";
+      Reflect.deleteProperty(process.env, "CARGO_ENCODED_RUSTFLAGS");
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags, legacyFlags }) => [encodedFlags, legacyFlags]),
+        Array.from({ length: 3 }, () => [
+          `--cfg=leading\u001f--cfg=middle\u001f\uFEFF--cfg=feff\uFEFF\u001f--cfg=tab\tinside\u001f${remapFlag}`,
+          "\u0085--cfg=leading\u0085 \u00a0--cfg=middle\u00a0 \uFEFF--cfg=feff\uFEFF --cfg=tab\tinside \u1680\t\u00a0",
+        ]),
+      );
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+      assert.equal(
+        process.env.RUSTFLAGS,
+        "\u0085--cfg=leading\u0085 \u00a0--cfg=middle\u00a0 \uFEFF--cfg=feff\uFEFF --cfg=tab\tinside \u1680\t\u00a0",
+      );
+      process.env.RUSTFLAGS = "--cfg=one\u001f--cfg=two";
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags, legacyFlags }) => [encodedFlags, legacyFlags]),
+        Array.from({ length: 3 }, () => [undefined, "--cfg=one\u001f--cfg=two"]),
+      );
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+      assert.equal(process.env.RUSTFLAGS, "--cfg=one\u001f--cfg=two");
+      Reflect.deleteProperty(process.env, "RUSTFLAGS");
+
+      mkdirSync(join(cargoRoot, ".cargo"), { recursive: true });
+      writeFileSync(join(cargoRoot, ".cargo", "config.toml"), "[build]\n");
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags }) => encodedFlags),
+        [undefined, undefined, undefined],
+      );
+      rmSync(join(cargoRoot, ".cargo"), { force: true, recursive: true });
+      mkdirSync(join(root, ".cargo"));
+      writeFileSync(join(root, ".cargo/config.toml"), "[build]\n");
+      invoke();
+      assertLatestCargoEnvironment(fixture, ({ encodedFlags }) => encodedFlags, undefined);
+      rmSync(join(root, ".cargo"), { recursive: true });
+      const physical = join(root, "physical/workspace");
+      const alias = join(root, "alias/workspace");
+      mkdirSync(physical, { recursive: true });
+      mkdirSync(join(root, "alias"));
+      symlinkSync(physical, alias, "dir");
+      const invokeAlias = () => {
+        runRustStyleScan({ ...options, root: alias });
+        runRustStyleBundle({ ...options, root: alias });
+        runRustStyleBundleValidator({ ...options, root: alias, artifact: options.output });
+      };
+      invokeAlias();
+      assertLatestCargoEnvironment(
+        fixture,
+        ({ encodedFlags }) => encodedFlags,
+        `--remap-path-prefix=${realpathSync.native(physical)}=/sytui`,
+      );
+      for (const parent of ["physical", "alias"]) {
+        const config = join(root, parent, ".cargo");
+        mkdirSync(config);
+        writeFileSync(join(config, "config.toml"), "[build]\n");
+        invokeAlias();
+        assertLatestCargoEnvironment(fixture, ({ encodedFlags }) => encodedFlags, undefined);
+        rmSync(config, { recursive: true });
+      }
+      mkdirSync(cargoHome, { recursive: true });
+      writeFileSync(join(cargoHome, "config"), "[build]\n");
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags }) => encodedFlags),
+        [undefined, undefined, undefined],
+      );
+      rmSync(join(cargoHome, "config"));
+      const userHome = join(root, "isolated-home");
+      mkdirSync(join(userHome, ".cargo"), { recursive: true });
+      writeFileSync(join(userHome, ".cargo/config.toml"), "[build]\n");
+      process.env.HOME = userHome;
+      process.env.CARGO_HOME = "";
+      invoke();
+      assertLatestCargoEnvironment(fixture, ({ encodedFlags }) => encodedFlags, undefined);
+      assert.equal(process.env.CARGO_HOME, "");
+      assert.equal(process.env.HOME, userHome);
+      restoreEnvironment(previous, ["HOME"]);
+      const physicalCargoHome = join(root, "physical/cargo-home");
+      mkdirSync(physicalCargoHome);
+      writeFileSync(join(physicalCargoHome, "config.toml"), "[build]\n");
+      process.env.CARGO_HOME = "../cargo-home";
+      invokeAlias();
+      assertLatestCargoEnvironment(fixture, ({ encodedFlags }) => encodedFlags, undefined);
+      assert.equal(process.env.CARGO_HOME, "../cargo-home");
+      process.env.CARGO_HOME = cargoHome;
+
+      const tabRoot = join(root, "workspace\twith tab");
+      mkdirSync(tabRoot);
+      process.env.CARGO_BUILD_RUSTFLAGS = "--cfg=build-env";
+      const beforeControlRoot = calls().length;
+      runRustStyleScan({ ...options, root: tabRoot });
+      runRustStyleBundle({ ...options, root: tabRoot });
+      runRustStyleBundleValidator({ ...options, root: tabRoot, artifact: options.output });
+      assert.equal(calls().length, beforeControlRoot + 3);
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags, buildFlags, cwd }) => [
+          encodedFlags,
+          buildFlags,
+          cwd,
+        ]),
+        Array.from({ length: 3 }, () => [
+          undefined,
+          "--cfg=build-env",
+          realpathSync.native(tabRoot),
+        ]),
+      );
+      assert.equal(process.env.CARGO_BUILD_RUSTFLAGS, "--cfg=build-env");
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+      Reflect.deleteProperty(process.env, "CARGO_BUILD_RUSTFLAGS");
+      rmSync(tabRoot, { force: true, recursive: true });
+      process.env.CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS = "--cfg=target-env";
+      invoke();
+      assert.deepEqual(
+        latestEnvironment().map(({ encodedFlags, targetFlags }) => [encodedFlags, targetFlags]),
+        Array.from({ length: 3 }, () => [undefined, "--cfg=target-env"]),
+      );
+      Reflect.deleteProperty(process.env, "CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS");
+
+      const beforeInvalidRoots = calls().length;
+      assert.throws(
+        () => runRustStyleScan({ ...options, root: `${cargoRoot}\u001funsafe` }),
+        /style Cargo root cannot contain control characters.*U\+001F/u,
+      );
+      assert.throws(
+        () => runRustStyleScan({ ...options, root: `${cargoRoot}\u0000unsafe` }),
+        /style Cargo root cannot contain control characters.*NUL/u,
+      );
+      assert.equal(calls().length, beforeInvalidRoots);
+      assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+      assert.equal(process.env.RUSTFLAGS, undefined);
+      assert.equal(process.env.CARGO_HOME, cargoHome);
+    } finally {
+      restoreCargoFlagEnvironment(previous);
+      restoreEnvironment(previous, [
+        "CARGO_HOME",
+        "HOME",
+        "PATH",
+        "SYTUI_LOCAL_VALIDATION_LIMITS",
+        "SYTUI_CI_RUST_DEV_LIMITS",
+        "SYTUI_STYLE_CARGO_OFFLINE",
+        "SYTUI_TEST_CARGO_FAIL",
+      ]);
+      cleanup();
     }
   },
 );

@@ -183,6 +183,12 @@ Explicit source/config overrides retain generic discovery unless they select a
 profile. Qualify the actual production build and decode, not just a successful
 scan or an injected test fixture.
 
+Style compiler builds normalize their actual workspace root to `/sytui` while
+preserving explicit Cargo flag precedence and tokenization. If implicit Cargo
+configuration or build/target flags may apply, the child retains the original
+flag handling instead; that configured lane is not claimed root-reproducible.
+Root normalization does not change the authenticated native producer policy.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
 protocol checks, Rust checks, native test helper, conformance C ABI library,
