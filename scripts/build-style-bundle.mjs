@@ -15,10 +15,11 @@ import {
   watch,
   writeFileSync,
 } from "node:fs";
-import { homedir, tmpdir } from "node:os";
+import { tmpdir } from "node:os";
 import { basename, dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { rustDevEnvironment } from "./cargo-dev.mjs";
+import { styleCargoEnvironment } from "./style-cargo-environment.mjs";
 
 import {
   SELECTED_PROFILE,
@@ -42,12 +43,6 @@ const MAX_WATCH_EVENTS = 256;
 const WATCH_DEBOUNCE_MS = 200;
 const SCAN_IDENTITY_PATTERN = /^[a-f0-9]{16}$/u;
 const BUNDLE_REVISION_PATTERN = /^\d+\.\d+$/u;
-const CARGO_RUSTFLAGS_SEPARATOR = "\u001f";
-const RUST_WHITESPACE = new Set([
-  0x0009, 0x000a, 0x000b, 0x000c, 0x000d, 0x0020, 0x0085, 0x00a0, 0x1680, 0x2000, 0x2001, 0x2002,
-  0x2003, 0x2004, 0x2005, 0x2006, 0x2007, 0x2008, 0x2009, 0x200a, 0x2028, 0x2029, 0x202f, 0x205f,
-  0x3000,
-]);
 const MAX_CONFIG_ENTRIES = 256;
 const MAX_CONFIG_ENTRY_BYTES = 512;
 const DEFAULT_IGNORE_GLOBS = Object.freeze([
@@ -175,7 +170,7 @@ function runCargo(root, argumentsList, label) {
     throw new Error("SYTUI_STYLE_CARGO_OFFLINE must be 0 or 1 when set");
   }
   const cargoArguments = offline === "1" ? ["--offline", ...argumentsList] : argumentsList;
-  const environment = cargoEnvironment(root);
+  const environment = styleCargoEnvironment(root);
   const result = spawnSync(process.platform === "win32" ? "cargo.exe" : "cargo", cargoArguments, {
     cwd: root,
     env: rustDevEnvironment(
@@ -189,89 +184,6 @@ function runCargo(root, argumentsList, label) {
   });
   if (result.error !== undefined) throw result.error;
   if (result.status !== 0) throw new Error(`${label} failed (${result.status ?? 1})`);
-}
-
-function cargoEnvironment(root) {
-  const env = { ...process.env };
-  if (Object.hasOwn(env, "CARGO_ENCODED_RUSTFLAGS")) {
-    const remap = cargoRootRemap(root);
-    env.CARGO_ENCODED_RUSTFLAGS = env.CARGO_ENCODED_RUSTFLAGS
-      ? `${env.CARGO_ENCODED_RUSTFLAGS}${CARGO_RUSTFLAGS_SEPARATOR}${remap}`
-      : remap;
-  } else if (Object.hasOwn(env, "RUSTFLAGS")) {
-    const flags = env.RUSTFLAGS.split(" ")
-      .map(trimRustWhitespace)
-      .filter((flag) => flag.length > 0);
-    if (flags.some((flag) => flag.includes(CARGO_RUSTFLAGS_SEPARATOR))) return env;
-    env.CARGO_ENCODED_RUSTFLAGS = [...flags, cargoRootRemap(root)].join(CARGO_RUSTFLAGS_SEPARATOR);
-  } else if (!implicitCargoRustflags(root, env)) {
-    env.CARGO_ENCODED_RUSTFLAGS = cargoRootRemap(root);
-  }
-  return env;
-}
-
-function cargoRootRemap(root) {
-  const lexicalRoot = resolve(root);
-  if (containsControlCharacter(lexicalRoot)) {
-    throw new Error("style Cargo root cannot contain control characters such as NUL or U+001F");
-  }
-  const compilationRoot = existsSync(lexicalRoot) ? realpathSync.native(lexicalRoot) : lexicalRoot;
-  if (containsControlCharacter(compilationRoot)) {
-    throw new Error("style Cargo root cannot contain control characters such as NUL or U+001F");
-  }
-  return `--remap-path-prefix=${compilationRoot}=/sytui`;
-}
-
-function trimRustWhitespace(value) {
-  const characters = [...value];
-  let start = 0;
-  let end = characters.length;
-  while (start < end && RUST_WHITESPACE.has(characters[start].codePointAt(0) ?? 0)) start += 1;
-  while (end > start && RUST_WHITESPACE.has(characters[end - 1].codePointAt(0) ?? 0)) end -= 1;
-  return characters.slice(start, end).join("");
-}
-
-function containsControlCharacter(value) {
-  return [...value].some((character) => {
-    const codePoint = character.codePointAt(0) ?? 0;
-    return codePoint < 0x20 || (codePoint >= 0x7f && codePoint <= 0x9f);
-  });
-}
-
-function implicitCargoRustflags(root, env) {
-  if (
-    Object.keys(env).some(
-      (key) =>
-        key === "CARGO_BUILD_RUSTFLAGS" ||
-        (key.startsWith("CARGO_TARGET_") && key.endsWith("_RUSTFLAGS")),
-    )
-  ) {
-    return true;
-  }
-  const lexicalRoot = resolve(root);
-  const compilationRoot = existsSync(lexicalRoot) ? realpathSync.native(lexicalRoot) : lexicalRoot;
-  const home = env.CARGO_HOME || homedir();
-  if (!home) return true;
-  const cargoHome = env.CARGO_HOME
-    ? resolve(compilationRoot, home)
-    : resolve(compilationRoot, home, ".cargo");
-  if (
-    [join(cargoHome, "config"), join(cargoHome, "config.toml")].some(existsSync) ||
-    cargoConfigDirectories(lexicalRoot).some(existsSync)
-  ) {
-    return true;
-  }
-  return cargoConfigDirectories(compilationRoot).some(existsSync);
-}
-
-function cargoConfigDirectories(root) {
-  const configurations = [];
-  for (let directory = root; ; directory = dirname(directory)) {
-    configurations.push(join(directory, ".cargo", "config"));
-    configurations.push(join(directory, ".cargo", "config.toml"));
-    const parent = dirname(directory);
-    if (parent === directory) return configurations;
-  }
 }
 
 function scannerArguments(sourceGlobs, ignoreGlobs, safelist, blocklist, sourceProfile) {
@@ -431,7 +343,10 @@ function resolveStyleInputs({
   );
   const snapshot =
     configPath === undefined
-      ? config === undefined && !directOverride && resolve(root) === ROOT
+      ? config === undefined &&
+        !directOverride &&
+        (resolve(root) === ROOT ||
+          (existsSync(root) && realpathSync.native(root) === realpathSync.native(ROOT)))
         ? readStyleConfig(join(ROOT, "style-bundle.config.json"))
         : config
       : readStyleConfig(resolve(root, configPath));

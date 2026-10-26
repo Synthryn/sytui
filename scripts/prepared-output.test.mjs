@@ -542,6 +542,7 @@ void test(
       for (const path of [
         "scripts/prepared-output.mjs",
         "scripts/build-style-bundle.mjs",
+        "scripts/style-cargo-environment.mjs",
         "scripts/cargo-dev.mjs",
         "scripts/style-source-scan.mjs",
         "spec/sytui/style-source-scan.json",

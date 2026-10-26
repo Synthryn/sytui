@@ -181,7 +181,10 @@ retain the admitted prefix and diagnostics; a partial scan is not a complete SDK
 style inventory.
 
 Repository builds use the `sdk-style-v1` production profile in
-`style-bundle.config.json`. Rust admits whole style candidates before retaining
+`style-bundle.config.json`. Ancestor-directory aliases preserve this profile;
+final-component symlink roots retain Rust's existing rejection. Other roots do
+not inherit this policy merely by containing a config file. Rust admits whole
+style candidates before retaining
 them; bounded ordinary non-style rejection counts remain distinct from lexical,
 resource and publication failures. Incomplete selected scans cannot become
 bundles. Constructor occurrences, including duplicates, remain in the reporting
@@ -194,9 +197,12 @@ Style compiler builds normalize their actual workspace root to `/sytui` while
 preserving explicit Cargo flag precedence and tokenization. If implicit Cargo
 configuration or build/target flags may apply, the child retains the original
 flag handling instead; that configured lane is not claimed root-reproducible.
-Root normalization does not change the authenticated native producer policy.
-Full compiler byte comparisons hold the external Cargo target pathname fixed;
-platform linker object locators are a separate input, not normalized source paths.
+Clean default Darwin builds also make linker object-file locators relative to
+the workspace root. This preserves UUIDs, signatures and debug records while
+allowing full compiler and style-output byte equality across separate default
+Cargo targets. Explicit flags or configured targets/linkers retain their prior
+handling. External target paths remain separate inputs and must match when
+comparing builds. None of this changes authenticated native producer policy.
 
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),

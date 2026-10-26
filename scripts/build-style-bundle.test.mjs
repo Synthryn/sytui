@@ -11,7 +11,7 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { extname, join } from "node:path";
+import { basename, dirname, extname, join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
 import {
@@ -34,7 +34,8 @@ function isCargoFlagEnvironment(key) {
     key === "RUSTFLAGS" ||
     key === "CARGO_ENCODED_RUSTFLAGS" ||
     key === "CARGO_BUILD_RUSTFLAGS" ||
-    (key.startsWith("CARGO_TARGET_") && key.endsWith("_RUSTFLAGS"))
+    key === "CARGO_BUILD_TARGET" ||
+    (key.startsWith("CARGO_TARGET_") && (key.endsWith("_RUSTFLAGS") || key.endsWith("_LINKER")))
   );
 }
 
@@ -66,6 +67,20 @@ function readJsonLines(path) {
     .trim()
     .split("\n")
     .map((line) => JSON.parse(line));
+}
+
+function defaultRootFlags(root) {
+  const physical = realpathSync.native(root);
+  const remap = `--remap-path-prefix=${physical}=/sytui`;
+  return process.platform === "darwin"
+    ? [
+        "-Clink-arg=-Xlinker",
+        "-Clink-arg=-oso_prefix",
+        "-Clink-arg=-Xlinker",
+        `-Clink-arg=${physical}/`,
+        remap,
+      ].join("\u001f")
+    : remap;
 }
 
 function createStyleCargoFixture() {
@@ -102,6 +117,8 @@ appendFileSync(${JSON.stringify(environmentLog)}, JSON.stringify({
   legacyFlags: process.env.RUSTFLAGS,
   buildFlags: process.env.CARGO_BUILD_RUSTFLAGS,
   targetFlags: process.env.CARGO_TARGET_X86_64_UNKNOWN_LINUX_GNU_RUSTFLAGS,
+  buildTarget: process.env.CARGO_BUILD_TARGET,
+  targetLinker: process.env.CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER,
   cwd: process.cwd(),
 }) + "\\n");
 appendFileSync(${JSON.stringify(log)}, JSON.stringify(args) + "\\n");
@@ -138,8 +155,7 @@ void test(
   { skip: process.platform === "win32" },
   () => {
     const fixture = createStyleCargoFixture();
-    const { root, cargoRoot, options, remapFlag, calls, childEnvironments, cargoHome, cleanup } =
-      fixture;
+    const { root, cargoRoot, options, calls, childEnvironments, cargoHome, cleanup } = fixture;
     const previous = { ...process.env };
     const invoke = () => {
       runRustStyleScan(options);
@@ -160,7 +176,7 @@ void test(
       assert.equal(baseline.length, 3);
       assert.deepEqual(
         baselineEnvironment.map(({ encodedFlags }) => encodedFlags),
-        [remapFlag, remapFlag, remapFlag],
+        Array.from({ length: 3 }, () => defaultRootFlags(cargoRoot)),
       );
       assert.deepEqual(
         baselineEnvironment.map(({ cwd }) => cwd),
@@ -297,7 +313,7 @@ void test(
           "0",
           "1",
           "16",
-          remapFlag,
+          defaultRootFlags(cargoRoot),
           realpathSync.native(cargoRoot),
         ]),
       );
@@ -446,7 +462,11 @@ void test(
       delete process.env.SYTUI_STYLE_CARGO_OFFLINE;
       delete process.env.SYTUI_TEST_CARGO_FAIL;
       invoke();
-      assertLatestCargoEnvironment(fixture, ({ encodedFlags }) => encodedFlags, remapFlag);
+      assertLatestCargoEnvironment(
+        fixture,
+        ({ encodedFlags }) => encodedFlags,
+        defaultRootFlags(cargoRoot),
+      );
       assert.deepEqual(
         latestEnvironment().map(({ cwd }) => cwd),
         [
@@ -456,6 +476,20 @@ void test(
         ],
       );
       assert.equal(process.env.CARGO_ENCODED_RUSTFLAGS, undefined);
+
+      for (const [key, value, field] of [
+        ["CARGO_BUILD_TARGET", "aarch64-apple-darwin", "buildTarget"],
+        ["CARGO_TARGET_AARCH64_APPLE_DARWIN_LINKER", "configured-linker", "targetLinker"],
+      ]) {
+        process.env[key] = value;
+        invoke();
+        assertLatestCargoEnvironment(fixture, (entry) => [entry.encodedFlags, entry[field]], [
+          remapFlag,
+          value,
+        ]);
+        assert.equal(process.env[key], value);
+        Reflect.deleteProperty(process.env, key);
+      }
 
       process.env.CARGO_ENCODED_RUSTFLAGS = "--cfg=encoded-one\u001f--cfg=encoded-two";
       process.env.RUSTFLAGS = "--cfg=legacy-ignored";
@@ -531,7 +565,7 @@ void test(
       assertLatestCargoEnvironment(
         fixture,
         ({ encodedFlags }) => encodedFlags,
-        `--remap-path-prefix=${realpathSync.native(physical)}=/sytui`,
+        defaultRootFlags(physical),
       );
       for (const parent of ["physical", "alias"]) {
         const config = join(root, parent, ".cargo");
@@ -799,6 +833,12 @@ void test("repository source profile is stable, shared with builds, and overrida
     assert.equal(first.rebuilt, true);
     assert.equal(second.rebuilt, false);
     assert.equal(first.inputDigest, second.inputDigest);
+    const alias = join(temporary, "repository-parent-alias");
+    const physicalRoot = realpathSync.native(root);
+    symlinkSync(dirname(physicalRoot), alias, process.platform === "win32" ? "junction" : "dir");
+    const aliased = buildStyleBundle({ ...options, root: join(alias, basename(physicalRoot)) });
+    assert.equal(aliased.rebuilt, false);
+    assert.equal(aliased.inputDigest, first.inputDigest);
     assert.ok(received.length >= 3);
     assert.ok(profiles.every((name) => name === "sdk-style-v1"));
     assert.ok(
