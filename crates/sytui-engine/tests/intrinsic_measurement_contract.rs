@@ -209,3 +209,75 @@ fn retained_measurement_properties_invalidate_layout_cache() {
         .expect("measurement property update");
     assert_eq!(engine.intrinsic_measurement_stats().entries, 0);
 }
+
+#[test]
+fn auto_parent_reserves_authored_child_sizes_before_following_sibling() {
+    for direction in [sytui_engine::LayoutAxis::Column, sytui_engine::LayoutAxis::Row] {
+        let mut root = LayoutNode::new(1);
+        root.direction = direction;
+        root.width = LayoutLength::fixed(80);
+        root.height = LayoutLength::fixed(24);
+        let mut group = LayoutNode::new(2);
+        group.direction = direction;
+        for (id, authored, measured) in [(3, 1, 4), (4, 3, 1)] {
+            let mut child = LayoutNode::new(id);
+            child.intrinsic = Some(LayoutSize { width: measured, height: measured });
+            match direction {
+                sytui_engine::LayoutAxis::Column => child.height = LayoutLength::fixed(authored),
+                sytui_engine::LayoutAxis::Row => child.width = LayoutLength::fixed(authored),
+            }
+            group.children.push(child);
+        }
+        let mut following = LayoutNode::new(5);
+        following.intrinsic = Some(LayoutSize { width: 1, height: 1 });
+        root.children = vec![group, following];
+        let solved = LayoutAdapter::new()
+            .solve(&LayoutRequest::new(LayoutViewport { columns: 80, rows: 24 }, root))
+            .expect("nested authored dimensions solve");
+        let group = solved.placements.iter().find(|p| p.id == 2).expect("group");
+        let stop = solved.placements.iter().find(|p| p.id == 4).expect("second control");
+        let following = solved.placements.iter().find(|p| p.id == 5).expect("following sibling");
+        match direction {
+            sytui_engine::LayoutAxis::Column => {
+                assert_eq!(group.rect.height, 4);
+                assert_eq!(stop.rect.y, 1);
+                assert_eq!(stop.rect.height, 3);
+                assert_eq!(following.rect.y, 4);
+            }
+            sytui_engine::LayoutAxis::Row => {
+                assert_eq!(group.rect.width, 4);
+                assert_eq!(stop.rect.x, 1);
+                assert_eq!(stop.rect.width, 3);
+                assert_eq!(following.rect.x, 4);
+            }
+        }
+    }
+}
+
+#[test]
+fn auto_parent_reserves_clamped_fixed_flex_basis() {
+    let mut root = LayoutNode::new(1);
+    root.width = LayoutLength::fixed(20);
+    root.height = LayoutLength::fixed(20);
+    let mut group = LayoutNode::new(2);
+    let mut child = LayoutNode::new(3);
+    child.intrinsic = Some(LayoutSize { width: 1, height: 1 });
+    child.height = LayoutLength::fixed(2);
+    child.flex_basis = LayoutLength::fixed(6);
+    child.max_height = Some(4);
+    let mut minimum = LayoutNode::new(4);
+    minimum.intrinsic = Some(LayoutSize { width: 1, height: 1 });
+    minimum.min_height = Some(3);
+    group.children = vec![child, minimum];
+    root.children.push(group);
+    let solved = LayoutAdapter::new()
+        .solve(&LayoutRequest::new(LayoutViewport { columns: 20, rows: 20 }, root))
+        .expect("bounded basis solve");
+    let group = solved.placements.iter().find(|p| p.id == 2).expect("group");
+    let child = solved.placements.iter().find(|p| p.id == 3).expect("basis child");
+    let minimum = solved.placements.iter().find(|p| p.id == 4).expect("minimum child");
+    assert_eq!(group.rect.height, 7);
+    assert_eq!(child.rect.height, 4);
+    assert_eq!(minimum.rect.y, 4);
+    assert_eq!(minimum.rect.height, 3);
+}

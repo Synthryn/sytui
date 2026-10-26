@@ -75,6 +75,7 @@ impl SolveContext<'_, '_> {
                 node.children.iter().filter(|child| child.is_in_flow()).enumerate()
             {
                 let child_size = self.intrinsic_size(child, constraints, depth + 1)?;
+                let child_size = intrinsic_child_contribution(child, node.direction, child_size);
                 let child_width = child_size
                     .width
                     .add(Rat::integer(child.margin.left))?
@@ -351,4 +352,32 @@ pub(crate) fn baseline_metric(node: &LayoutNode) -> Result<Option<Rat>, LayoutEr
         }
     };
     baseline.map(|baseline| baseline.add(Rat::integer(content_top))).transpose()
+}
+
+fn intrinsic_child_contribution(
+    child: &LayoutNode,
+    direction: LayoutAxis,
+    intrinsic: SizeRat,
+) -> SizeRat {
+    let mut width = child.width;
+    let mut height = child.height;
+    if child.flex_basis != LayoutLength::Auto {
+        match direction {
+            LayoutAxis::Row => width = child.flex_basis,
+            LayoutAxis::Column => height = child.flex_basis,
+        }
+    }
+    // Contextual lengths remain intrinsic until the containing box is resolved.
+    let width = match width {
+        LayoutLength::Fixed(value) => Rat::integer(value),
+        _ => intrinsic.width,
+    };
+    let height = match height {
+        LayoutLength::Fixed(value) => Rat::integer(value),
+        _ => intrinsic.height,
+    };
+    SizeRat {
+        width: clamp(width, child.min_width, child.max_width),
+        height: clamp(height, child.min_height, child.max_height),
+    }
 }
