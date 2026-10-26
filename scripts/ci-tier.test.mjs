@@ -421,6 +421,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
   for (const job of [
     "native-artifacts",
     "native-artifact-aggregate",
+    "runtime-partitions",
     "cross-platform-runtime",
     "production-native-hold",
   ]) {
@@ -432,6 +433,7 @@ void test("Forgejo keeps staging qualification and master/native protections whi
     assert.equal(
       runInNewContext(condition, {
         needs: { tier: { outputs: { tier: "master", qualification: "reuse" } } },
+        always: () => true,
       }),
       true,
       job,
@@ -466,7 +468,7 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
     assert.ok(options.includes("--pids-limit=256"));
     assert.ok(!options.includes("--privileged"));
     const conformance = name === "cross-language-conformance";
-    const runtime = name === "cross-platform-runtime";
+    const runtime = name === "runtime-partitions";
     assert.deepEqual(
       options.filter((option) => option.startsWith("--security-opt")),
       [],
@@ -528,10 +530,11 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
         /npm --prefix packages\/sytui-extension-host run pack:check:\$\{\{ matrix.runtime \}\}/u,
       );
       assert.equal((job.match(/pack:check:\$\{\{ matrix.runtime \}\}/gu) ?? []).length, 1);
-      const delegation = job.split("      - name: Run packed isolation consumer contracts\n")[1];
+      const delegation = job.match(
+        /- name: Run packed isolation consumer contracts\n        if: [^\n]+\n        run: \|\n((?:          [^\n]*\n)+)/u,
+      )?.[1];
       assert.ok(delegation);
       const shell = delegation
-        .replace(/^        run: \|\n/u, "")
         .replace(/^          /gmu, "")
         .replaceAll("${{ matrix.runtime }}", "node");
       const syntax = spawnSync("bash", ["-n"], { input: shell, encoding: "utf8" });
@@ -543,6 +546,7 @@ void test("Forgejo confines namespace and cgroup admissions to isolation consume
   }
   assert.ok(jobs.some(([, name]) => name === "rust-sanitizer"));
   assert.ok(jobs.some(([, name]) => name === "cross-language-conformance"));
+  assert.ok(jobs.some(([, name]) => name === "runtime-partitions"));
   assert.ok(jobs.some(([, name]) => name === "cross-platform-runtime"));
 });
 

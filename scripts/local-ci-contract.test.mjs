@@ -229,3 +229,218 @@ void test("inspects a hosted Act checkout without trusting a local Git store", (
     rmSync(fixture, { recursive: true, force: true });
   }
 });
+
+function runtimeWorkflowJob(name) {
+  const workflow = readFileSync(join(ROOT, ".forgejo/workflows/ci.yml"), "utf8");
+  const block = workflow.match(
+    new RegExp(`^  ${name}:\\n([\\s\\S]*?)(?=^  [a-z][a-z-]+:|(?![\\s\\S]))`, "mu"),
+  )?.[1];
+  assert.ok(block, `missing ${name}`);
+  return block;
+}
+
+const RUNTIME_PARTITIONS = {
+  host: ["runtime-host", "runtime-slice"],
+  examples: ["runtime-showcase", "runtime-console"],
+  authority: ["runtime-pty", "runtime-authority"],
+};
+
+void test("runtime matrix executes every required stage once per runtime inside serial partitions", () => {
+  const job = runtimeWorkflowJob("runtime-partitions");
+  const partitions = job.match(/^        partition: \[([^\]]+)\]$/mu)?.[1].split(", ");
+  const runtimes = job.match(/^        runtime: \[([^\]]+)\]$/mu)?.[1].split(", ");
+  assert.deepEqual(partitions, ["host", "examples", "authority"]);
+  assert.deepEqual(runtimes, ["node", "bun"]);
+  assert.match(job, /^      max-parallel: 1$/mu);
+  assert.match(job, /^    timeout-minutes: 20$/mu);
+  const stages = job.split("      - name: ").flatMap((block) => {
+    const command = block.match(/ci-stage-receipt\.mjs ([a-z-]+) -- ([^\n]+)/u);
+    if (command === null) return [];
+    const condition = block.match(/^        if: (.+)$/mu)?.[1];
+    assert.ok(condition, command[1]);
+    return [{ stage: command[1], command: command[2], condition }];
+  });
+  const commands = {
+    "runtime-host": "npm --prefix packages/sytui-host-node run runtime:smoke:RUNTIME",
+    "runtime-slice": "npm --prefix packages/sytui-host-node run runtime:smoke:packed-slice:RUNTIME",
+    "runtime-showcase": "npm --prefix examples/sytui-showcase run pack:install:RUNTIME",
+    "runtime-console": "npm --prefix examples/sytui-agent-console run pack:install:RUNTIME",
+    "runtime-pty": "npm --prefix examples/sytui-pty-smoke run pack:install:RUNTIME",
+    "runtime-authority": "unshare --mount --propagation private \\",
+  };
+  assert.equal(stages.length, 6);
+  for (const runtime of runtimes) {
+    for (const partition of partitions) {
+      const active = stages.filter((stage) =>
+        runInNewContext(stage.condition, { matrix: { partition, runtime } }),
+      );
+      assert.deepEqual(
+        active.map((stage) => stage.stage),
+        RUNTIME_PARTITIONS[partition],
+      );
+      for (const stage of active) {
+        assert.equal(
+          stage.command.replaceAll("${{ matrix.runtime }}", runtime),
+          commands[stage.stage].replaceAll("RUNTIME", runtime),
+        );
+      }
+    }
+  }
+  assert.match(
+    job,
+    /name: sytui-stage-runtime-\$\{\{ matrix.cell \}\}-\$\{\{ matrix.runtime \}\}-\$\{\{ matrix.partition \}\}/u,
+  );
+  assert.match(job, /if: \$\{\{ always\(\) \}\}/u);
+});
+
+function aggregateScript() {
+  const job = runtimeWorkflowJob("cross-platform-runtime");
+  const source = job.match(/node --input-type=module <<'NODE'\n([\s\S]*?)^          NODE$/mu)?.[1];
+  assert.ok(source);
+  assert.match(job, /^    needs: \[tier, runtime-partitions\]$/mu);
+  const condition = job.match(/^    if: (.+)$/mu)?.[1];
+  assert.ok(condition);
+  for (const tier of ["dev", "staging", "master"]) {
+    assert.equal(
+      runInNewContext(condition, { always: () => true, needs: { tier: { outputs: { tier } } } }),
+      tier !== "dev",
+    );
+  }
+  return source.replace(/^          /gmu, "");
+}
+
+function runtimeReceiptFixture(run) {
+  const root = mkdtempSync(join(tmpdir(), "sytui-runtime-receipts-"));
+  const directory = join(root, "dist/runtime-stage-receipts");
+  const memory = { currentBytes: "unavailable", peakBytes: 123, events: { oom: 0, oom_kill: 0 } };
+  for (const runtime of ["node", "bun"]) {
+    for (const [partition, stages] of Object.entries(RUNTIME_PARTITIONS)) {
+      const folder = join(directory, `sytui-stage-runtime-linux-x64-gnu-${runtime}-${partition}`);
+      mkdirSync(folder, { recursive: true });
+      for (const stage of stages) {
+        writeFileSync(
+          join(folder, `${stage}.jsonl`),
+          [
+            { stage, event: "start", elapsedMilliseconds: 0, memory },
+            {
+              stage,
+              event: "end",
+              elapsedMilliseconds: 1,
+              memory,
+              outcome: "passed",
+              status: 0,
+              signal: null,
+              error: null,
+            },
+          ]
+            .map((record) => JSON.stringify(record))
+            .join("\n") + "\n",
+        );
+      }
+    }
+  }
+  try {
+    run(root, directory);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+}
+
+function verifyRuntimeReceipts(source, root, result = "success") {
+  return spawnSync(process.execPath, ["--input-type=module"], {
+    input: source,
+    cwd: root,
+    encoding: "utf8",
+    timeout: 3000,
+    env: { ...process.env, RUNTIME_PARTITION_RESULT: result },
+  });
+}
+
+void test("runtime aggregate verifies all twelve completed stages, not just matrix success", () => {
+  const source = aggregateScript();
+  runtimeReceiptFixture((root) => {
+    const result = verifyRuntimeReceipts(source, root);
+    assert.equal(result.status, 0, result.stderr);
+    assert.deepEqual(JSON.parse(result.stdout), { completedStages: 12, partitions: 6 });
+    for (const status of ["failure", "cancelled", "skipped", ""]) {
+      const failed = verifyRuntimeReceipts(source, root, status);
+      assert.notEqual(failed.status, 0, status);
+      assert.equal(failed.stdout, "");
+    }
+  });
+});
+
+void test("runtime aggregate rejects missing, incomplete, failed and malformed partition receipts", () => {
+  const source = aggregateScript();
+  const alterations = {
+    missingPartition: (directory) =>
+      rmSync(join(directory, "sytui-stage-runtime-linux-x64-gnu-bun-authority"), {
+        recursive: true,
+      }),
+    missingStage: (_directory, path) => rmSync(path),
+    incomplete: (_directory, path, records) =>
+      writeFileSync(path, JSON.stringify(records[0]) + "\n"),
+    failed: (_directory, _path, records) => {
+      records[1].status = 7;
+      records[1].outcome = "failed";
+    },
+    signalled: (_directory, _path, records) => {
+      records[1].signal = "SIGTERM";
+    },
+    wrongIdentity: (_directory, _path, records) => {
+      records[1].stage = "runtime-pty";
+    },
+    extraRecord: (_directory, _path, records) => {
+      records.push(records[1]);
+    },
+    rawMetadata: (_directory, _path, records) => {
+      records[1].stderr = "private output";
+    },
+    invalidCounter: (_directory, _path, records) => {
+      records[1].memory.peakBytes = -1;
+    },
+    reversedClock: (_directory, _path, records) => {
+      records[0].elapsedMilliseconds = 2;
+    },
+    malformed: (_directory, path) => writeFileSync(path, "not-json\n"),
+    oversized: (_directory, path, records) =>
+      writeFileSync(
+        path,
+        (records.map((record) => JSON.stringify(record)).join("\n") + "\n").padEnd(8193, " "),
+      ),
+    extraFile: (directory) =>
+      writeFileSync(
+        join(directory, "sytui-stage-runtime-linux-x64-gnu-node-host", "extra.jsonl"),
+        "{}\n",
+      ),
+  };
+  const rewrites = new Set([
+    "failed",
+    "signalled",
+    "wrongIdentity",
+    "extraRecord",
+    "rawMetadata",
+    "invalidCounter",
+    "reversedClock",
+  ]);
+  for (const [name, alter] of Object.entries(alterations)) {
+    runtimeReceiptFixture((root, directory) => {
+      const path = join(
+        directory,
+        "sytui-stage-runtime-linux-x64-gnu-node-host",
+        "runtime-host.jsonl",
+      );
+      const records = readFileSync(path, "utf8")
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line));
+      alter(directory, path, records);
+      if (rewrites.has(name))
+        writeFileSync(path, records.map((record) => JSON.stringify(record)).join("\n") + "\n");
+      const result = verifyRuntimeReceipts(source, root);
+      assert.equal(result.error, undefined, name);
+      assert.notEqual(result.status, 0, name);
+      assert.equal(result.stdout, "", name);
+    });
+  }
+});

@@ -154,6 +154,12 @@ and one MiB per response, with no redirects or retries. Native artifacts, aggreg
 and runtime checks, and production/private-release holds are never replaced by this
 proof. A changed workflow first needs compatible master and staging revisions.
 
+Each Node/Bun runtime cell runs serial host, examples and authority partitions,
+with the existing per-job limits and the same verified native/package inputs.
+The `cross-platform-runtime` aggregate requires matrix success and all twelve
+completed stage receipts from the six partition artifacts. Missing, skipped,
+failed or incomplete proof cannot satisfy that runtime qualification status.
+
 Main, Rust and runtime jobs attempt to retain `sytui-stage-*` artifacts even
 when a qualification command fails. These contain fsynced stage start/end
 records, elapsed time, exit/signal outcomes and bounded numeric cgroup memory

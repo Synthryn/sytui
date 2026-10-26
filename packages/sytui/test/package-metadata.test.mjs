@@ -450,7 +450,7 @@ test("pins the local CI runner to the minimum Unicode Node cell", () => {
 
 test("requires both runtimes to consume the verified Linux package closure", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const runtime = workflowSection(workflow, "cross-platform-runtime", "production-native-hold");
+  const runtime = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
   assert.match(runtime, /cell: \[linux-x64-gnu\]/u);
   assert.match(runtime, /runtime: \[node, bun\]/u);
   assert.match(runtime, /SYTUI_PACKAGED_CLOSURE_DIR: dist\/packaged-closure/u);
@@ -555,7 +555,7 @@ test("unsets Cargo variables before the native reproducible build", () => {
 
 test("does not rebuild or repack the downloaded closure in runtime jobs", () => {
   const workflow = readFileSync(CI_WORKFLOW, "utf8");
-  const section = workflowSection(workflow, "cross-platform-runtime", "production-native-hold");
+  const section = workflowSection(workflow, "runtime-partitions", "cross-platform-runtime");
   assert.match(section, /^    needs: \[tier, native-artifact-aggregate\]$/mu);
   assert.match(section, /name: sytui-linux-native/u);
   assert.match(section, /name: sytui-packaged-closure/u);
