@@ -188,6 +188,8 @@ preserving explicit Cargo flag precedence and tokenization. If implicit Cargo
 configuration or build/target flags may apply, the child retains the original
 flag handling instead; that configured lane is not claimed root-reproducible.
 Root normalization does not change the authenticated native producer policy.
+Full compiler byte comparisons hold the external Cargo target pathname fixed;
+platform linker object locators are a separate input, not normalized source paths.
 
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
