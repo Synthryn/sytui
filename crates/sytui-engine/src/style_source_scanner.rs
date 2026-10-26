@@ -388,6 +388,95 @@ mod tests {
     }
 
     #[test]
+    fn literal_span_transitions_preserve_later_dynamic_attributes()
+    -> Result<(), Box<dyn std::error::Error>> {
+        let root = fixture_root("literal-span-transitions");
+        let source = r#"
+const fake = "className={fake}";
+const empty = "";
+const unicode = "é";
+const nested = `${"hidden"}`;
+const view = <Box className={styles} />;
+"#;
+        write(&root, "src/view.tsx", source.as_bytes());
+
+        let result = SourceScanner::default().scan(&root)?;
+        let fake_start = source
+            .find("className={fake}")
+            .ok_or_else(|| std::io::Error::other("missing fake attribute"))?;
+        let unicode_start =
+            source.find("é").ok_or_else(|| std::io::Error::other("missing unicode literal"))?;
+        let hidden_start = source
+            .find("\"hidden\"")
+            .ok_or_else(|| std::io::Error::other("missing nested string"))?;
+        let styles_start = source
+            .find("styles")
+            .ok_or_else(|| std::io::Error::other("missing dynamic attribute"))?;
+        let template_start =
+            source.find("`${").ok_or_else(|| std::io::Error::other("missing template literal"))?;
+        let template_end = source[template_start + 1..]
+            .find('`')
+            .map(|offset| offset + template_start + 2)
+            .ok_or_else(|| std::io::Error::other("missing template ending"))?;
+        let attribute_start = source
+            .rfind("className={styles}")
+            .ok_or_else(|| std::io::Error::other("missing real attribute"))?;
+
+        assert_eq!(
+            result
+                .candidates()
+                .iter()
+                .map(|candidate| {
+                    (
+                        candidate.source(),
+                        candidate.kind(),
+                        candidate.span().start(),
+                        candidate.span().end(),
+                    )
+                })
+                .collect::<Vec<_>>(),
+            [
+                (
+                    "className={fake}",
+                    super::SourceCandidateKind::String,
+                    fake_start,
+                    fake_start + "className={fake}".len(),
+                ),
+                ("é", super::SourceCandidateKind::String, unicode_start, unicode_start + "é".len(),),
+            ]
+        );
+        assert_eq!(
+            result
+                .dynamic_slots()
+                .iter()
+                .map(|slot| (slot.source(), slot.span().start(), slot.span().end()))
+                .collect::<Vec<_>>(),
+            [
+                ("\"hidden\"", hidden_start, hidden_start + "\"hidden\"".len()),
+                ("styles", styles_start, styles_start + "styles".len()),
+            ]
+        );
+        assert_eq!(
+            result
+                .diagnostics()
+                .iter()
+                .map(|diagnostic| {
+                    (diagnostic.kind(), diagnostic.span().map(|span| (span.start(), span.end())))
+                })
+                .collect::<Vec<_>>(),
+            [
+                (SourceDiagnosticKind::ConstructedFragment, Some((template_start, template_end)),),
+                (
+                    SourceDiagnosticKind::ConstructedFragment,
+                    Some((attribute_start, attribute_start + "className={styles}".len())),
+                ),
+            ]
+        );
+        cleanup(&root);
+        Ok(())
+    }
+
+    #[test]
     fn braced_static_string_attributes_remain_exact_literal_candidates() {
         let root = fixture_root("braced-static-strings");
         write(

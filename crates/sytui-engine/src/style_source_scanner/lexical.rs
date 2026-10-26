@@ -186,11 +186,15 @@ pub(super) fn extract_dynamic_attribute_slots(
     let bytes = source.as_bytes();
     let language = source_language(identity);
     let mut cursor = 0;
+    // Literal extraction emits ordered, disjoint spans.
+    let mut literal_index = 0;
     while cursor < source.len() {
-        if literals
-            .iter()
-            .any(|literal| literal.span().start() <= cursor && cursor < literal.span().end())
-        {
+        while literals.get(literal_index).is_some_and(|literal| literal.span().end() <= cursor) {
+            literal_index += 1;
+        }
+        if literals.get(literal_index).is_some_and(|literal| {
+            literal.span().start() <= cursor && cursor < literal.span().end()
+        }) {
             cursor += source[cursor..].chars().next().map_or(1, char::len_utf8);
             continue;
         }

@@ -168,6 +168,11 @@ not passing. Receipts exclude command arguments, environment, paths and raw
 output; use normal job logs for command output. Receipt collection does not
 replace the command's failure status or prove delivery after runner interruption.
 
+Generic source scanning advances through ordered literal spans rather than
+searching the whole literal list at each source position. Candidate limits still
+retain the admitted prefix and diagnostics; a partial scan is not a complete SDK
+style inventory.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
 protocol checks, Rust checks, native test helper, conformance C ABI library,
