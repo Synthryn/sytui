@@ -1,7 +1,7 @@
 {
   "schema": "sytui.dense-community-fixture",
   "id": "dense-community-feed",
-  "revision": 1,
+  "revision": 2,
   "viewports": {
     "widths": [20, 40, 80, 120],
     "rows": 24,
@@ -82,8 +82,8 @@
           "transaction": "1",
           "columns": 80,
           "rows": 24,
-          "frameHash": "6168308716629184441",
-          "geometryHash": "1881369935575876261"
+          "frameHash": "13550308656615741912",
+          "geometryHash": "3766182669684994343"
         }
       }
     },
@@ -103,8 +103,8 @@
           "transaction": "2",
           "columns": 80,
           "rows": 24,
-          "frameHash": "3763750783576666673",
-          "geometryHash": "1881369935575876261"
+          "frameHash": "18361391787259298902",
+          "geometryHash": "3766182669684994343"
         }
       }
     },
@@ -124,8 +124,8 @@
           "transaction": "3",
           "columns": 80,
           "rows": 24,
-          "frameHash": "13544953426736851011",
-          "geometryHash": "1720233735864855456"
+          "frameHash": "12018117321679609961",
+          "geometryHash": "5657173679131058932"
         }
       }
     },
@@ -147,7 +147,7 @@
           "columns": 20,
           "rows": 24,
           "frameHash": "6661820151442580961",
-          "geometryHash": "2947311016598310613"
+          "geometryHash": "1404806760802659766"
         }
       }
     },
@@ -168,8 +168,8 @@
           "transaction": "5",
           "columns": 40,
           "rows": 24,
-          "frameHash": "14247135963521473278",
-          "geometryHash": "2942275416230623183"
+          "frameHash": "11797869827433528654",
+          "geometryHash": "17775745261893220365"
         }
       }
     },
@@ -190,8 +190,8 @@
           "transaction": "6",
           "columns": 80,
           "rows": 24,
-          "frameHash": "5073389550447578854",
-          "geometryHash": "1208437812882639895"
+          "frameHash": "1983197163568293062",
+          "geometryHash": "3230108286023906133"
         }
       }
     },
@@ -212,8 +212,8 @@
           "transaction": "7",
           "columns": 120,
           "rows": 24,
-          "frameHash": "15114787356077436814",
-          "geometryHash": "15878070572058177791"
+          "frameHash": "2918956710577330526",
+          "geometryHash": "17029664343762717245"
         }
       }
     }

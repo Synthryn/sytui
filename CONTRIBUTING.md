@@ -71,6 +71,13 @@ routes rather than duplicating the manifest:
   `npm run publish:dry-run`, and `npm run ci:local`. Check the root manifest
   for the exact inputs and effects before using one.
 
+The portable dense-community fixture checks exact mutation bytes and Rust frame
+and geometry receipts across seven update, scroll and resize steps. Reference
+revision 2 reserves both authored media rows: dense cards occupy seven rows with
+media or five without it; the compact card occupies six. Reference changes need
+an independent sizing control and complete receipt agreement, not hashes copied
+from a failing run. Keep the canonical mutation bytes and resource bounds intact.
+
 The AppShell PTY probe prints its bounded child failure receipt when the child
 exits unsuccessfully, including the operation, public error summary, interaction
 state, and native diagnostics. It never prints arbitrary child exception text.
