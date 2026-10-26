@@ -167,9 +167,11 @@ export function runCommand(command, args, options) {
     const output = [result.stdout, result.stderr]
       .filter((value) => typeof value === "string" && value.length > 0)
       .join("\n");
-    throw new Error(
-      `${options.label} failed with code ${String(result.status)}${output ? `\n${output}` : ""}`,
-    );
+    const termination =
+      result.signal === null ? `code ${String(result.status)}` : `signal ${result.signal}`;
+    throw new Error(`${options.label} failed with ${termination}${output ? `\n${output}` : ""}`, {
+      cause: { pid: result.pid, status: result.status, signal: result.signal },
+    });
   }
   return result.stdout;
 }

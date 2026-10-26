@@ -217,12 +217,49 @@ void test("accepts the production packageEntries shape without a path field", ()
   }
 });
 
+async function settleBundleChildren(children) {
+  const outcomes = await Promise.allSettled(children);
+  const failures = outcomes.flatMap((outcome) =>
+    outcome.status === "rejected" ? [outcome.reason] : [],
+  );
+  if (failures.length > 0) throw new AggregateError(failures, "Concurrent bundle children failed");
+}
+
+void test("failed bundle children cannot release roots owned by a pending sibling", async () => {
+  const value = fixture();
+  let release;
+  const pending = new Promise((resolve) => {
+    release = resolve;
+  });
+  const failure = new Error("controlled child failure");
+  const operation = settleBundleChildren([Promise.reject(failure), pending]).finally(() => {
+    rmSync(value.root, { recursive: true, force: true });
+    rmSync(value.outputRoot, { recursive: true, force: true });
+  });
+  const observed = operation.then(
+    () => null,
+    (error) => error,
+  );
+  try {
+    await new Promise((resolve) => setImmediate(resolve));
+    assert.equal(existsSync(value.root), true);
+    assert.equal(existsSync(value.outputRoot), true);
+  } finally {
+    release();
+    const error = await observed;
+    assert.ok(error instanceof AggregateError);
+    assert.deepEqual(error.errors, [failure]);
+  }
+  assert.equal(existsSync(value.root), false);
+  assert.equal(existsSync(value.outputRoot), false);
+});
+
 void test("isolates concurrent bundle destinations", async () => {
   const value = fixture();
   const moduleUrl = pathToFileURL(join(repositoryRoot, "scripts/local-package-bundle.mjs")).href;
   const outputs = [join(value.outputRoot, "bundle-one"), join(value.outputRoot, "bundle-two")];
   try {
-    await Promise.all(
+    await settleBundleChildren(
       outputs.map(async (output) => {
         await execFileAsync(
           process.execPath,

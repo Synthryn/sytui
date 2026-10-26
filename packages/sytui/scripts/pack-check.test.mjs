@@ -730,3 +730,45 @@ test("packed lifecycle contract serializes trapped and restarted turns", () => {
     /const lifecycleSecondTurn = await lifecycleHost\.dispatch\(\s*serializeCanonicalJson\(\{\s*instanceId: "packed\.instance",\s*generation: "2"/u,
   );
 });
+
+test("command failures retain native exit and signal evidence", () => {
+  const options = { cwd: REPOSITORY_ROOT, env: process.env, label: "controlled command" };
+  assert.throws(
+    () => runCommand(process.execPath, ["--eval", "process.exit(17)"], options),
+    (error) => {
+      assert.ok(error instanceof Error);
+      assert.match(error.message, /failed with code 17/u);
+      assert.equal(error.cause.status, 17);
+      assert.equal(error.cause.signal, null);
+      assert.equal(Number.isInteger(error.cause.pid), true);
+      assert.ok(error.cause.pid > 0);
+      return true;
+    },
+  );
+  const args = ["--eval", "process.kill(process.pid, 'SIGTERM')"];
+  const reference = spawnSync(process.execPath, args, {
+    cwd: REPOSITORY_ROOT,
+    encoding: "utf8",
+    timeout: 3000,
+  });
+  assert.equal(reference.error, undefined);
+  assert.notEqual(reference.status, 0);
+  assert.equal(reference.stdout, "");
+  assert.equal(reference.stderr, "");
+  const termination = Object.entries({ signal: reference.signal, code: reference.status }).find(
+    ([, value]) => value !== null,
+  );
+  assert.ok(termination);
+  assert.throws(
+    () => runCommand(process.execPath, args, options),
+    (error) => {
+      assert.ok(error instanceof Error);
+      assert.equal(error.cause.status, reference.status);
+      assert.equal(error.cause.signal, reference.signal);
+      assert.equal(Number.isInteger(error.cause.pid), true);
+      assert.ok(error.cause.pid > 0);
+      assert.ok(error.message.includes(`failed with ${termination[0]} ${termination[1]}`));
+      return true;
+    },
+  );
+});
