@@ -131,6 +131,29 @@ retain 1536 MiB. ASan passed staging at its existing limit, so the check OOM
 does not justify raising every job. Equal memory and memory-swap values disable
 container swap. CPU and PID limits remain three CPUs and 256 PIDs per job.
 
+Superseded Forgejo push and pull-request runs targeting `dev` or `staging` are
+cancelled. Master-target runs and manual dispatches are not cancelled. Separate
+event groups prevent later pushes from cancelling an admitted manual run. Pull-request
+concurrency groups retain the base branch so retargeting cannot cancel qualification
+for a different target. The local Act full-check opt-in remains unchanged.
+
+Staging pushes retain heavy qualification. A same-repository staging-to-master PR
+may reuse only check, docs, Unicode, Rust, conformance and sanitizer proof from one
+successful staging-push run at its exact checked-out head. The trusted inline router
+requires the current master base to be an ancestor of that head, an unchanged
+workflow blob relative to master, and a still-current PR base/head identity. It does
+not use the post-merge `merge_commit_sha` field or assume a synthetic merge checkout.
+
+Every reused concrete job, including both Unicode cells, needs a generated,
+recognized successful completion status bound to that exact run. Forgejo's skipped
+jobs can report status success, so skipped, missing, user-created, unfamiliar or
+ambiguous completion records never authorize reuse. Unknown API formats or localized
+completion descriptions conservatively retain full qualification. API reads use the
+existing job token and permissions, at most nine same-origin requests, 1.5 seconds
+and one MiB per response, with no redirects or retries. Native artifacts, aggregate
+and runtime checks, and production/private-release holds are never replaced by this
+proof. A changed workflow first needs compatible master and staging revisions.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
 protocol checks, Rust checks, native test helper, conformance C ABI library,
