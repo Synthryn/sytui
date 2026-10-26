@@ -62,6 +62,7 @@ async function nativeInputUpdate(
 ): Promise<{
   readonly bytes: Uint8Array;
   readonly text: string;
+  readonly screenText: string;
   readonly commits: readonly NativeAppliedCommit[];
 }> {
   const renderRoot = createSytuiRenderRoot({ defaultViewport: viewport });
@@ -122,7 +123,13 @@ async function nativeInputUpdate(
   }
   expect(sessions).toHaveLength(1);
   expect(sessions[0]?.isDisposed()).toBe(true);
-  return { bytes, text: new TextDecoder().decode(bytes), commits };
+  const frame = commits.at(-1)?.nativeFrame;
+  if (frame === undefined) throw new Error("accepted native input frame is missing");
+  const screenText = frame.spans
+    .toSorted((left, right) => left.row - right.row || left.column - right.column)
+    .map((span) => span.text)
+    .join("");
+  return { bytes, text: new TextDecoder().decode(bytes), screenText, commits };
 }
 
 describe("native facade input overlay clearing", () => {
@@ -261,7 +268,7 @@ describe("native facade input overlay clearing", () => {
                 style: {
                   layout: {
                     width: { kind: "fraction", weight: 1 },
-                    height: { kind: "cells", value: 1 },
+                    height: { kind: "cells", value: 3 },
                   },
                 },
               }),
@@ -270,7 +277,7 @@ describe("native facade input overlay clearing", () => {
         }),
       );
       const escape = String.fromCodePoint(0x1b);
-      expect(patch.text).toContain("a");
+      expect(patch.screenText).toContain("a");
       expect(patch.text).not.toContain(`${escape}[2J`);
       expect(patch.text).not.toContain(`${escape}[3J`);
       expect(patch.text).not.toContain(`${escape}[?1049h`);
@@ -364,7 +371,7 @@ describe("native facade input overlay clearing", () => {
   ])("publishes fresh $name geometry without terminal resets", async ({ initial, next, scene }) => {
     const patch = await nativeInputUpdate(initial, next, scene);
     const escape = String.fromCodePoint(0x1b);
-    expect(patch.text).toContain(next);
+    expect(patch.screenText).toContain(next);
     expect(patch.text).not.toContain(`${escape}[2J`);
     expect(patch.text).not.toContain(`${escape}[3J`);
     expect(patch.text).not.toContain(`${escape}[?1049h`);
@@ -381,7 +388,7 @@ describe("native facade input overlay clearing", () => {
             layout: {
               width: { kind: "cells", value: 10 },
               height: { kind: "cells", value: 3 },
-              alignItems: "start",
+              align: "start",
             },
           },
           children: [
@@ -431,7 +438,7 @@ describe("native facade input overlay clearing", () => {
         }),
       }),
     );
-    expect(patch.text).toContain("b");
+    expect(patch.screenText).toContain("b");
     expect(patch.bytes.byteLength).toBeLessThan(2048);
   });
 });

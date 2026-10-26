@@ -59,7 +59,7 @@ describe("retained overlay scrolling", () => {
             Input({
               id: 41n,
               value: "filter",
-              style: { layout: { height: { kind: "cells", value: 1 } } },
+              style: { layout: { height: { kind: "cells", value: 3 } } },
             }),
             List({
               id: 44n,
@@ -82,7 +82,7 @@ describe("retained overlay scrolling", () => {
       const list = required(
         renderer.native.applied.geometry?.placements.find((entry) => entry.node === "44"),
       );
-      expect(input).toMatchObject({ visible: true, rect: { height: 1 } });
+      expect(input).toMatchObject({ visible: true, rect: { height: 3 } });
       expect(list).toMatchObject({
         visible: true,
         rect: { height: 3 },
