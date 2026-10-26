@@ -1,5 +1,13 @@
 # Responsive layout
 
+## Reserve space for fixed-size children
+
+Auto-sized rows and columns reserve their children's fixed dimensions before
+placing following siblings. A fixed flex basis takes precedence on the flow
+axis, and min/max constraints bound that contribution. Keep the parent
+unconstrained when it should grow with its controls; a fixed parent size is a
+separate constraint, not a substitute for automatic content sizing.
+
 ## Build a responsive navigation drawer
 
 `AppShell` keeps the sidebar visible from 40 columns up. Below 40 columns it

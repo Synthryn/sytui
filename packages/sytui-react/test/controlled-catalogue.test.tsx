@@ -109,7 +109,7 @@ describe("controlled React catalogue", () => {
       const root = createRoot();
       const field = (name: string, controller: TextInputController): ReactElement => {
         const props = { label: name, controller };
-        if (kind === "editor") return <Editor {...props} />;
+        if (kind === "editor") return <Editor {...props} height={6} />;
         if (kind === "secret") return <SecretInput {...props} />;
         if (kind === "composer") return <Composer {...props} />;
         return <Input {...props} />;
