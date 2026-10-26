@@ -7,7 +7,7 @@ import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 
 const DISTINCTIVE_THEME: StyleTheme = UI_THEME_PRESETS.distinctive;
 
-function surface(columns: number) {
+function surface(columns: number, drawerOpen: boolean) {
   return Panel({
     id: "painted-surface",
     className: "col gap-1 p-1 bg-raised border border-border",
@@ -22,7 +22,8 @@ function surface(columns: number) {
       Input({ id: "surface-input", label: "Query", value: "query" }),
       Drawer({
         id: "surface-drawer",
-        open: true,
+        open: drawerOpen,
+        transparent: true,
         columns,
         size: Math.min(8, columns),
         children: Text({ text: "Drawer" }),
@@ -31,9 +32,13 @@ function surface(columns: number) {
   });
 }
 
-function renderSurface(columns: number, styleState?: StyleStateSnapshot): NativeRendered {
+function renderSurface(
+  columns: number,
+  styleState?: StyleStateSnapshot,
+  drawerOpen = true,
+): NativeRendered {
   return requireRender(
-    renderNative(surface(columns), {
+    renderNative(surface(columns, drawerOpen), {
       baseRevision: null,
       revision: styleState === undefined ? 1n : 2n,
       sessionGeneration: 1n,
@@ -55,8 +60,13 @@ function required<Value>(value: Value | undefined, label: string): Value {
   return value;
 }
 
-function hasEmptyCellStyle(rendered: NativeRendered, styleId: string): boolean {
-  return rendered.cellFrame.cells.some((cell) => cell.kind === "empty" && cell.styleId === styleId);
+function hasEmptyCellBackground(rendered: NativeRendered, background: string): boolean {
+  const backgrounds = new Map(
+    rendered.cellFrame.styles.map((style) => [style.id, style.background] as const),
+  );
+  return rendered.cellFrame.cells.some(
+    (cell) => cell.kind === "empty" && backgrounds.get(cell.styleId) === background,
+  );
 }
 
 describe("themed interactive surfaces", () => {
@@ -89,7 +99,7 @@ describe("themed interactive surfaces", () => {
   );
 
   it("projects an active selection fill in the themed native frame", () => {
-    const baseline = renderSurface(20);
+    const baseline = renderSurface(20, undefined, false);
     const button = required(
       baseline.scene.nodes.find((node) => node.semantics?.name === "Action"),
       "Action button",
@@ -98,18 +108,14 @@ describe("themed interactive surfaces", () => {
       interaction: baseline.interaction,
       activeNodeIds: [BigInt(button.id)],
     });
-    const active = renderSurface(20, styleState);
+    const active = renderSurface(20, styleState, false);
     const activeButton = required(
       active.scene.nodes.find((node) => node.semantics?.name === "Action"),
       "active Action button",
     );
-    const activeSelection = required(
-      active.cellFrame.styles.find((style) => style.background === "truecolor:6f4bd8"),
-      "active selection style",
-    );
 
     expect(activeButton.style.paint.emphasis).toContain("inverse");
     expect(activeButton.style.paint.emphasis).toContain("underline");
-    expect(hasEmptyCellStyle(active, activeSelection.id)).toBe(true);
+    expect(hasEmptyCellBackground(active, "truecolor:6f4bd8")).toBe(true);
   });
 });

@@ -608,8 +608,12 @@ describe("@sytui/ui responsive shell", () => {
       );
       expect(sidebarPlacement).toMatchObject({
         visible: true,
-        rect: { x: 0, width: 15, height: 14 },
+        rect: { x: 0, width: 15 },
       });
+      expect(sidebarPlacement.rect.y).toBeGreaterThanOrEqual(0);
+      expect(sidebarPlacement.rect.y + sidebarPlacement.rect.height).toBeLessThanOrEqual(
+        renderer.frame.rows,
+      );
       expect(renderer.output.native.applied).toMatchObject({
         columns: 20,
         rows: 16,

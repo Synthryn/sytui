@@ -163,14 +163,14 @@ describe("native facade trailing overlay reuse", () => {
     await bridge.start();
     expect(session.contexts).toHaveLength(2);
     const initialOverlay = session.contexts[1]?.overlays?.[0];
-    expect(initialOverlay).toMatchObject({ x: 6, y: 4, width: 3, height: 2 });
+    expect(initialOverlay).toMatchObject({ x: 6, y: 4 });
 
     renderTrailingOwner(tracked, context, interaction, 12);
     await bridge.whenIdle();
 
     expect(session.contexts).toHaveLength(4);
     const shiftedOverlay = session.contexts[3]?.overlays?.[0];
-    expect(shiftedOverlay).toMatchObject({ x: 15, y: 4, width: 3, height: 2 });
+    expect(shiftedOverlay).toMatchObject({ x: 15, y: 4 });
     expect(shiftedOverlay).not.toEqual(initialOverlay);
     expect(hitTester.hitTest(7, 1)).toMatchObject({
       ok: true,

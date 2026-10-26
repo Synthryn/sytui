@@ -16,7 +16,8 @@ describe("component renderer native overlay output", () => {
       model.replay(renderer.native.output, requiredAnsiSpans(renderer.native.applied.ansiSpans));
 
       expect(model.rows()).toEqual(frameRows(nativeFrame));
-      expect(nativeOutputText(renderer.native.output)).toContain("natural base");
+      expect(model.rows().join("\n")).toContain("initial overlay");
+      expect(model.rows().join("\n")).toContain("portal content");
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }
@@ -37,7 +38,8 @@ describe("component renderer native overlay output", () => {
       model.replay(renderer.native.output, requiredAnsiSpans(renderer.native.applied.ansiSpans));
 
       expect(model.rows()).toEqual(frameRows(finalFrame));
-      expect(nativeOutputText(renderer.native.output)).toContain("natural next");
+      expect(model.rows().join("\n")).toContain("updated overlay");
+      expect(model.rows().join("\n")).not.toContain("initial overlay");
     } finally {
       expect(renderer.dispose().ok).toBe(true);
     }
@@ -202,22 +204,6 @@ function requiredAnsiSpans(
   return spans;
 }
 
-function nativeOutputText(output: Uint8Array): string {
-  const text = new TextDecoder().decode(output);
-  let plain = "";
-  let index = 0;
-  while (index < text.length) {
-    if (text.charCodeAt(index) === 0x1b) {
-      index = skipEscape(text, index + 1);
-      continue;
-    }
-    const code = text.charCodeAt(index);
-    if (code >= 0x20 && code !== 0x7f) plain += text[index];
-    index += 1;
-  }
-  return plain;
-}
-
 function ansiStyleForText(
   frame: NativeFrameSnapshot,
   ansiSpans: readonly NativeAnsiSpan[],
@@ -247,17 +233,6 @@ function ansiStyleForText(
   let styleStart = ansiSpan.start;
   while (styleStart > 0 && output[styleStart - 1] !== 0x1b) styleStart -= 1;
   return new TextDecoder().decode(output.subarray(styleStart, ansiSpan.end));
-}
-
-function skipEscape(text: string, index: number): number {
-  if (text[index] !== "[") return Math.min(text.length, index + 1);
-  let cursor = index + 1;
-  while (cursor < text.length) {
-    const code = text.charCodeAt(cursor);
-    cursor += 1;
-    if (code >= 0x40 && code <= 0x7e) return cursor;
-  }
-  return cursor;
 }
 
 function frameRows(frame: NativeFrameSnapshot): readonly string[] {
