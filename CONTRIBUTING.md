@@ -154,6 +154,14 @@ and one MiB per response, with no redirects or retries. Native artifacts, aggreg
 and runtime checks, and production/private-release holds are never replaced by this
 proof. A changed workflow first needs compatible master and staging revisions.
 
+Main, Rust and runtime jobs attempt to retain `sytui-stage-*` artifacts even
+when a qualification command fails. These contain fsynced stage start/end
+records, elapsed time, exit/signal outcomes and bounded numeric cgroup memory
+counters, or explicit `unavailable` values. A start without an end is incomplete,
+not passing. Receipts exclude command arguments, environment, paths and raw
+output; use normal job logs for command output. Receipt collection does not
+replace the command's failure status or prove delivery after runner interruption.
+
 Forgejo sets `SYTUI_CI_RUST_DEV_LIMITS=1` for non-artifact Rust development
 builds: the style scanner (including the Tailwind migration fixture tests),
 protocol checks, Rust checks, native test helper, conformance C ABI library,
