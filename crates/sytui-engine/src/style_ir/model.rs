@@ -14,9 +14,9 @@ use crate::{
 
 use super::{
     validation::{
-        align_text, apply_style_value, justify_text, retained_border_width, retained_color,
-        retained_extra_value, retained_length, retained_text, validate_insets, validate_length,
-        validate_stacking,
+        align_text, apply_style_value, justify_text, retained_background_color,
+        retained_border_width, retained_color, retained_extra_value, retained_length,
+        retained_text, validate_insets, validate_length, validate_stacking,
     },
     values::{CellFallback, StylePaint},
 };
@@ -437,7 +437,10 @@ impl StyleIR {
                     LayoutOverflow::Visible => "visible",
                 })?),
                 "color" => PropertyValue::Text(retained_color(self.paint.foreground)?),
-                "background-color" => PropertyValue::Text(retained_color(self.paint.background)?),
+                "background-color" => PropertyValue::Text(retained_background_color(
+                    self.paint.background,
+                    computed.value(*property),
+                )?),
                 "border-color" => PropertyValue::Text(retained_color(self.paint.border.color)?),
                 "border-width" => retained_border_width(computed.value(*property), entry.name())?,
                 "border-top-width" => {

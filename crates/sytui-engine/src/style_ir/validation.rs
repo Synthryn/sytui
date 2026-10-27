@@ -3,7 +3,7 @@ use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
     MAX_GRADIENT_POSITION, PaintColor, StackingMetadata, StyleCatalog, StyleLength,
-    StylePropertyId, StyleValue,
+    StylePropertyId, StyleSemanticColor, StyleValue,
 };
 
 use super::{
@@ -271,6 +271,19 @@ pub(super) fn retained_length(value: LayoutLength) -> Result<BoundedText, StyleE
         LayoutLength::Flex { grow, .. } => format!("fraction:{grow}"),
     };
     retained_text(&value)
+}
+
+pub(super) fn retained_background_color(
+    fallback: PaintColor,
+    value: Option<&StyleValue>,
+) -> Result<BoundedText, StyleError> {
+    match value {
+        Some(StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault)) => {
+            retained_text("default")
+        }
+        Some(StyleValue::Color(color)) if color.alpha == 0 => retained_text("transparent"),
+        _ => retained_color(fallback),
+    }
 }
 
 pub(super) fn retained_color(value: PaintColor) -> Result<BoundedText, StyleError> {

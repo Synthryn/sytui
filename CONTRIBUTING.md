@@ -193,6 +193,11 @@ Explicit source/config overrides retain generic discovery unless they select a
 profile. Qualify the actual production build and decode, not just a successful
 scan or an injected test fixture.
 
+Native background class lowering preserves transparent/no-paint, terminal-default
+paint and opaque RGB as distinct values. Inline backgrounds still override
+classes; removing an override restores the class background. This does not add
+partial-alpha blending or change the legacy `inherit` marker.
+
 Style compiler builds normalize their actual workspace root to `/sytui` while
 preserving explicit Cargo flag precedence and tokenization. If implicit Cargo
 configuration or build/target flags may apply, the child retains the original
@@ -497,8 +502,9 @@ all child outcomes before removing shared roots, including after a failure.
 
 ## Worktree and handoff flow
 
-Use a real worktree for an implementation branch. Do not reset, clean, or
-overwrite a checkout that contains another contributor's work.
+Use the existing checkout for nonconflicting work. Create a separate worktree
+when concurrent changes need isolation. Do not reset, clean, or overwrite
+another contributor's work.
 
 ```sh
 git status --short --branch
@@ -506,14 +512,14 @@ git worktree add -b work/<topic> ../sytui-<topic> dev
 cd ../sytui-<topic>
 ```
 
-Keep one ticket and one write scope per branch. Make a focused change, add
-deterministic tests, run the owner check, then run both repository gates.
-Commit only owned files with a Conventional Commit and leave the worktree
-clean. The coordinator rebases onto current `dev` and reruns the same checks
-before integration; do not push or publish from a task worktree.
+Keep one owner per write scope. Make a focused change and preserve meaningful
+behavioral tests. Run affected checks during development and the required
+combined gates at integration. Reuse passing evidence only while its inputs
+remain unchanged. Commit only owned files when authorized; do not push or
+publish from a task worktree.
 
-For a release-bound handoff, use this aggregate command after rebasing:
+The required TypeScript/package and Rust gates are:
 
 ```sh
-git rebase dev && npm run check && npm run check:rust && npm run pack:check --workspaces --if-present
+npm run check && npm run check:rust
 ```

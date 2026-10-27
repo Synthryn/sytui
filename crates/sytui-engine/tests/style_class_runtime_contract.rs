@@ -144,6 +144,33 @@ fn built_in_class_colors_are_lowered_to_native_color_values() {
 }
 
 #[test]
+fn background_class_values_preserve_transparency_and_terminal_default() {
+    for (source, expected) in [
+        ("bg-[#aa3300] bg-transparent", "transparent"),
+        ("bg-[#aa3300] bg-[#ff000000]", "transparent"),
+        ("bg-default", "default"),
+        ("bg-[#000000]", "truecolor:000000"),
+    ] {
+        let root = handle(1);
+        let mut engine = Engine::new();
+        engine
+            .apply_batch(&batch(
+                1,
+                vec![
+                    Mutation::CreateRoot { handle: root },
+                    Mutation::SetStyleClasses { handle: root, source: text(source) },
+                ],
+            ))
+            .expect("background class applies");
+        assert_eq!(
+            engine.node(root).expect("root snapshot").styles().get("background"),
+            Some(&sytui_protocol::PropertyValue::Text(text(expected))),
+            "background semantics changed for {source}",
+        );
+    }
+}
+
+#[test]
 fn monochrome_classes_are_inactive_in_truecolor_then_active_in_monochrome() {
     let root = handle(1);
     let source = "bold mono:bg-default mono:justify-center";
@@ -177,7 +204,7 @@ fn monochrome_classes_are_inactive_in_truecolor_then_active_in_monochrome() {
     let monochrome = engine.node(root).expect("monochrome root snapshot");
     assert_eq!(
         monochrome.styles().get("background"),
-        Some(&sytui_protocol::PropertyValue::Text(text("truecolor:000000"))),
+        Some(&sytui_protocol::PropertyValue::Text(text("default"))),
     );
     assert_eq!(
         monochrome.styles().get("emphasis"),
