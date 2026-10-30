@@ -29,7 +29,7 @@ function controlStyle(width: ReturnType<typeof fraction>): UIStyle {
       minWidth: 0,
       minHeight: 0,
     },
-    interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
+    interaction: { disabled: false, pointerEvents: "auto" },
   };
 }
 
