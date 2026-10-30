@@ -147,7 +147,7 @@ export function AnchoredEditorPopover({
             style={{
               layout: {
                 direction: "row",
-                width: { kind: "percent", basisPoints: 10000 },
+                width: { kind: "cells", value: columns < 40 ? 16 : 32 },
                 height: { kind: "percent", basisPoints: 10000 },
               },
             }}
@@ -206,7 +206,8 @@ void closeEditor;
 ```
 
 The child `Overlay` keeps the anchored editor controls in the modal focus
-scope; a bare Popover remains non-modal.
+scope; a bare Popover remains non-modal. Nested overlays size against the viewport,
+not the surrounding Popover, so give both surfaces the same bounded workspace width.
 
 Keep `open` in application state (or use the controller snapshot), call
 `controller.open("editor-invoker")` from the invoker command, and render again

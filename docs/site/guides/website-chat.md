@@ -81,10 +81,15 @@ export const chatSource = createAppSource({
   },
   render: (state, context) => {
     const measured = context?.measuredScrollFor?.(TIMELINE_ID) ?? null;
-    const wasAtEnd = timeline.snapshot.offset === timeline.snapshot.maxOffset;
+    const requestedOffset = timeline.snapshot.offset;
+    const wasAtEnd = requestedOffset === timeline.snapshot.maxOffset;
     if (measured !== null) {
       const synced = timeline.syncMeasuredCommit(measured.commit, measured.target, TIMELINE_ID);
-      if (synced.ok && state.followTail && wasAtEnd) timeline.end();
+      if (synced.ok) {
+        // The applied measurement can predate the command that requested this render.
+        if (state.followTail && wasAtEnd) timeline.end();
+        else timeline.scrollTo(requestedOffset);
+      }
     }
     return WebsiteChat({ columns: context?.viewport.columns ?? 80, state, measured });
   },
@@ -193,10 +198,10 @@ export function WebsiteChat({
                 label="threads"
               >
                 <Text className="fg-muted" text="Threads" />
-                <Button bindings={[productBinding]} label="Product thread">
+                <Button className="p-0" bindings={[productBinding]} label="Product thread">
                   Product
                 </Button>
-                <Button bindings={[supportBinding]} label="Support thread">
+                <Button className="p-0" bindings={[supportBinding]} label="Support thread">
                   Support
                 </Button>
               </Panel>
@@ -204,11 +209,12 @@ export function WebsiteChat({
                 <Text className="fg-accent bold" text={state.threadId} />
                 <Stack className={cx("row gap-1")} direction="row" label="message pages">
                   {timeline.snapshot.canScrollUp && (
-                    <Button bindings={[olderBinding]} label="older messages">
+                    <Button className="p-0" bindings={[olderBinding]} label="older messages">
                       Older
                     </Button>
                   )}
                   <Button
+                    className="p-0"
                     bindings={[latestBinding]}
                     label={state.pending > 0 ? `new messages ${state.pending}` : "latest messages"}
                   >
@@ -219,6 +225,9 @@ export function WebsiteChat({
                   id={TIMELINE_ID}
                   className={cx("col grow overflow-scroll")}
                   controller={timeline}
+                  style={{
+                    layout: { height: { kind: "cells", value: timeline.snapshot.viewportSize } },
+                  }}
                   label="messages"
                   {...(measured === null
                     ? {}
@@ -248,7 +257,7 @@ export function WebsiteChat({
       </Panel>
       <ToastStack
         columns={columns}
-        items={[{ id: "saved", message: "Draft saved", tone: "success" }]}
+        items={[{ id: "saved", message: "Draft saved", tone: "success", dismissible: false }]}
         label="notifications"
       />
     </AppShell>
@@ -256,7 +265,9 @@ export function WebsiteChat({
 }
 ```
 
-The timeline keeps at most 64 stable message children. `Older` scrolls one
+The timeline keeps at most 64 stable message children in an explicitly sized
+viewport. The controller tracks the page size and offset; it does not set the
+ScrollArea's layout height. `Older` scrolls one
 controller page without replacing those children, so the visible message
 anchor remains in the scene. `Latest` is always available to return to the
 tail. Off-tail appends keep the current messages and offset unchanged; the
@@ -274,6 +285,9 @@ The stage uses `w-72` only when the viewport has room. Below 80 columns the
 thread list stacks above its detail, so both remain reachable at 20 columns;
 `ScrollArea` keeps keyboard and wheel scrolling. `AppShell` owns the
 measured canvas, and `ToastStack` remains an independent notification surface.
+Compact navigation and page controls leave room for all eight message rows and
+the composer in 24 rows. The static status toast has no dismiss action; a
+controlled notification queue should register its dismissal command.
 
 ## Share commands across keyboard and pointer input
 
