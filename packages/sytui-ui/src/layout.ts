@@ -4,6 +4,7 @@ import {
   disableBindings,
   mergeInteraction,
   mergeLayout,
+  mergeLayoutDefaults,
   mergeUIStyle,
   withDisabled,
   withExpanded,
@@ -24,14 +25,17 @@ import { withResponsiveColumns } from "./responsive.ts";
 import { mergeUIClassName } from "./theme.ts";
 
 export const Stack: CatalogueComponent<StackProps> = (props: StackProps): UIElement => {
-  const { children, className, direction = "column", gap, partStyles, ...rest } = props;
+  const { children, className, direction, gap, partStyles, ...rest } = props;
   const rootStyle = mergeUIStyle(rest.style, partStyles?.root?.style);
   return NativeView(
     cleanProps({
       ...rest,
       children: applyPartStyleToChild(children, partStyles?.content),
       className: mergeUIClassName(className, partStyles?.root?.className),
-      style: mergeLayout(rootStyle, { direction, ...(gap === undefined ? {} : { gap }) }),
+      style: mergeLayout(mergeLayoutDefaults(rootStyle, { direction: "column" }), {
+        ...(direction === undefined ? {} : { direction }),
+        ...(gap === undefined ? {} : { gap }),
+      }),
     }),
   );
 };
@@ -40,12 +44,17 @@ export const Sidebar: CatalogueComponent<SidebarProps> = (props: SidebarProps): 
   const { children, label = "sidebar", width = 24, expanded, collapsedWidth = 3, ...rest } = props;
   const isExpanded = expanded ?? true;
   const effectiveWidth = isExpanded ? width : Math.min(width, collapsedWidth);
+  const defaults = mergeLayoutDefaults(rest.style, { direction: "column", width: cells(24) });
+  const style =
+    props.width !== undefined || !isExpanded
+      ? mergeLayout(defaults, { width: cells(effectiveWidth) })
+      : defaults;
   return NativeView(
     cleanProps({
       ...rest,
       children,
       label,
-      style: mergeLayout(rest.style, { direction: "column", width: cells(effectiveWidth) }),
+      style,
       semantics: withRole(
         expanded === undefined ? rest.semantics : withExpanded(rest.semantics, isExpanded),
         "list",
@@ -66,16 +75,16 @@ export const Navbar: CatalogueComponent<NavbarProps> = (props: NavbarProps): UIE
       ...rest,
       children,
       label,
-      style: mergeLayout(rest.style, {
+      style: mergeLayoutDefaults(rest.style, {
         direction: narrow ? "column" : "row",
         ...(narrow
           ? {
               width: { kind: "percent", basisPoints: 10_000 },
-              overflow: rest.style?.layout?.overflow ?? "clip",
+              overflow: "clip",
             }
           : {
               height: cells(1),
-              overflow: rest.style?.layout?.overflow ?? "scroll",
+              overflow: "scroll",
             }),
       }),
       semantics: withRole(rest.semantics, "application", label),
@@ -90,7 +99,7 @@ export const Panel: CatalogueComponent<PanelProps> = (props: PanelProps): UIElem
       ...rest,
       children,
       label,
-      style: mergeLayout(rest.style, { direction: "column" }),
+      style: mergeLayoutDefaults(rest.style, { direction: "column" }),
       semantics: withRole(rest.semantics, "region", label),
     }),
   );

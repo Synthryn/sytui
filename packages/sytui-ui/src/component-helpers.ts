@@ -27,6 +27,17 @@ export function mergeLayout(style: UIStyle | undefined, patch: UILayoutStyle): U
   };
 }
 
+/** Keep component defaults below utilities and caller-owned inline styles. */
+export function mergeLayoutDefaults(style: UIStyle | undefined, defaults: UILayoutStyle): UIStyle {
+  return {
+    ...style,
+    variant: {
+      ...style?.variant,
+      layout: { ...defaults, ...style?.variant?.layout },
+    },
+  };
+}
+
 /** Merge one caller-owned part style without dropping the component surface. */
 export function mergeUIStyle(
   source: UIStyle | undefined,

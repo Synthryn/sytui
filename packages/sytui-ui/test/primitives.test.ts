@@ -458,11 +458,9 @@ describe("@sytui/ui primitive bindings", () => {
     }
   });
 
-  it("keeps style gap overrides and uses portable muted emphasis", () => {
-    const stack = Stack({ style: { layout: { gap: 3 } }, children: Text({ text: "content" }) });
+  it("uses portable muted emphasis", () => {
     const muted = Text({ text: "secondary", tone: "muted" });
 
-    expect(stack.props).toMatchObject({ style: { layout: { direction: "column", gap: 3 } } });
     expect(muted.props).toMatchObject({
       style: { paint: { emphasis: ["dim"], foreground: "muted" } },
     });

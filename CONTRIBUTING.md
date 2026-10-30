@@ -441,6 +441,14 @@ host adapts process streams and writes physical output.
 - Preserve the separate MIT grants and inherited attribution in `LICENSE` and
   `THIRD-PARTY-NOTICES`.
 
+Component layout defaults must remain below utility and inline declarations.
+`Stack`, `Panel`, `Sidebar` and `Navbar` preserve those defaults through the
+component-variant channel. Supplied Stack direction/gap, supplied Sidebar width
+and controlled collapsed width remain inline; Row/Column keep their explicit
+orientation. Caller variants and part styles retain their existing precedence.
+Do not globally reclassify `mergeLayout` patches: controlled geometry and
+interaction constraints are not presentation defaults.
+
 Use the package-local scripts for focused validation:
 
 ```sh

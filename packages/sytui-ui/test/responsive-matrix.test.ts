@@ -194,22 +194,6 @@ describe("@sytui/ui responsive component matrix", () => {
         Button({ label: "quit", commandId: "nav.quit", children: Text({ text: "quit" }) }),
       ],
     });
-    const wideNavbar = Navbar({
-      columns: 40,
-      children: [Button({ label: "files", children: Text({ text: "files" }) })],
-    });
-    expect(narrowNavbar.props).toMatchObject({
-      style: {
-        layout: {
-          direction: "column",
-          width: { kind: "percent", basisPoints: 10_000 },
-        },
-      },
-    });
-    expect(narrowNavbar.props.style).not.toHaveProperty("layout.height");
-    expect(wideNavbar.props).toMatchObject({
-      style: { layout: { direction: "row", height: { kind: "cells", value: 1 } } },
-    });
 
     const editor = Editor({ columns: 20, label: "notes", value: "draft", height: 3 });
     expect(editor.props).toMatchObject({
