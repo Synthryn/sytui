@@ -156,6 +156,7 @@ pub(super) struct NativeTerminal {
     graphics_uploads_in_flight: usize,
     geometry_probe: Option<GeometryProbe>,
     kitty_probe: Option<KittyGraphicsProbe>,
+    kitty_static_probe: Option<sytui_terminal::KittyStaticProbe>,
     resize_generation: u64,
     graphics_evidence_closed: bool,
     #[cfg(test)]

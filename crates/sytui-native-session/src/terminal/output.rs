@@ -231,7 +231,9 @@ impl NativeTerminal {
             if self.test_graphics {
                 self.refresh_trusted_graphics_for_worker()?;
             }
-            if (self.geometry_probe.is_some() || self.kitty_probe.is_some())
+            if (self.geometry_probe.is_some()
+                || self.kitty_probe.is_some()
+                || self.kitty_static_probe.is_some())
                 && self.reset_graphics_probes_after_resize().is_err()
             {
                 self.disable_graphics_probes();
@@ -264,6 +266,7 @@ impl NativeTerminal {
         self.trusted_graphics = None;
         self.geometry_probe = None;
         self.kitty_probe = None;
+        self.release_static_probe();
         self.runtime_kitty_frames.clear();
         let cancel = AtomicBool::new(false);
         let maximum_writes = self.maximum_output()?.max(1);

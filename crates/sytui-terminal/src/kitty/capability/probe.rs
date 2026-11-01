@@ -6,6 +6,7 @@
 
 include!("probe_ids.rs");
 include!("probe_engine.rs");
+include!("static_probe.rs");
 
 #[cfg(test)]
 #[path = "probe_tests.rs"]

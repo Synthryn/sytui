@@ -1,0 +1,362 @@
+use crate::{
+    KittyAction, KittyCommand, KittyCursorMovement, KittyDeleteTarget, KittyField, KittyFormat,
+    KittyQuiet, KittyTransmission,
+};
+
+/// Ordered stages of the static-operation proof; each waits for one correlated reply.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum KittyStaticStage {
+    /// Transmit a one-pixel transparent RGBA image and place it with a source
+    /// crop, sub-cell offset and negative z below text, in one command.
+    Display,
+    /// Add a second placement of the same image above the first.
+    Compose,
+    /// Free the image and its placements, then prove a placement now fails.
+    Cleanup,
+}
+
+impl KittyStaticStage {
+    /// Placement id per stage so each reply has its own matcher.
+    const fn placement(self) -> u32 {
+        match self {
+            Self::Display => 1,
+            Self::Compose => 2,
+            Self::Cleanup => 3,
+        }
+    }
+}
+
+/// Probe name shared with the dispatcher so stale completions stay correlated.
+const KITTY_STATIC_PROBE_NAME: &str = "graphics.kitty.static";
+/// The transparent one-pixel RGBA payload; placing it never paints visible pixels.
+const KITTY_STATIC_PROBE_PAYLOAD: &[u8] = b"AAAAAA==";
+
+/// One bounded static-operation query prepared for the shared dispatcher.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct KittyStaticProbeRequest {
+    /// Exact KGP command bytes followed by a DA1 query.
+    pub query: Vec<u8>,
+    /// Matcher/specification to pass to [`crate::AsyncProbeCoordinator::start`].
+    pub spec: ProbeSpec,
+}
+
+/// Live proof of the static Kitty operations used by retained pixel placements.
+///
+/// The proof runs only after the RGBA query succeeded on the same generation.
+/// Each stage sends real KGP commands for a reserved, fully transparent image
+/// and records evidence only from the terminal's correlated reply. A terminal
+/// error, quiet deadline or malformed reply leaves the remaining features
+/// unknown, so the cell route stays authoritative.
+#[derive(Debug)]
+pub struct KittyStaticProbe {
+    generation: ProbeGeneration,
+    image: KittyQueryId,
+    stage: Option<KittyStaticStage>,
+    request: Option<KittyStaticProbeRequest>,
+    token: Option<ProbeToken>,
+    profile: KittyStaticProfile,
+    composition: CapabilityEvidenceRecord,
+    image_released: bool,
+}
+
+impl Drop for KittyStaticProbe {
+    fn drop(&mut self) {
+        release_active_kitty_probe_id(self.image);
+    }
+}
+
+impl KittyStaticProbe {
+    /// Reserve a process-unique image id for one generation's proof.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyProbeError::IdExhausted`] when no wire id is available.
+    pub fn new(generation: ProbeGeneration) -> Result<Self, KittyProbeError> {
+        let mut image = allocate_process_kitty_query_id()?;
+        while !retain_active_kitty_probe_id(image) {
+            image = allocate_process_kitty_query_id()?;
+        }
+        let session = generation.session();
+        Ok(Self {
+            profile: KittyStaticProfile::unknown(generation.clone()),
+            composition: CapabilityEvidenceRecord::unknown(session),
+            generation,
+            image,
+            stage: Some(KittyStaticStage::Display),
+            request: None,
+            token: None,
+            image_released: true,
+        })
+    }
+
+    /// Return the generation this proof belongs to.
+    #[must_use]
+    pub const fn generation(&self) -> &ProbeGeneration {
+        &self.generation
+    }
+
+    /// Return the reserved image id used by the proof commands.
+    #[must_use]
+    pub const fn image_id(&self) -> KittyQueryId {
+        self.image
+    }
+
+    /// Return whether every stage settled; no further query will be prepared.
+    #[must_use]
+    pub const fn is_finished(&self) -> bool {
+        self.stage.is_none()
+    }
+
+    /// Return whether a prepared or bound query is awaiting its reply.
+    #[must_use]
+    pub const fn is_pending(&self) -> bool {
+        self.request.is_some() || self.token.is_some()
+    }
+
+    /// Return the per-feature evidence observed so far.
+    #[must_use]
+    pub const fn profile(&self) -> &KittyStaticProfile {
+        &self.profile
+    }
+
+    /// Return the observed evidence that two placements coexist in one frame.
+    #[must_use]
+    pub const fn static_composition(&self) -> CapabilityEvidenceRecord {
+        self.composition
+    }
+
+    /// Return whether every static feature and static composition are proven.
+    #[must_use]
+    pub fn is_complete(&self) -> bool {
+        self.composition.is_current(self.generation.session())
+            && self.composition.enables()
+            && KittyStaticFeature::ALL
+                .into_iter()
+                .all(|feature| self.profile.supports(feature, &self.generation))
+    }
+
+    /// Return a silent delete for the proof image while it may still exist.
+    ///
+    /// Abandoned or failed proofs must send these bytes so a transmitted image
+    /// never outlives the proof; Kitty sends no reply for `q=2` deletes.
+    #[must_use]
+    pub fn cleanup_bytes(&self) -> Option<Vec<u8>> {
+        if self.image_released {
+            return None;
+        }
+        KittyCommand::new(KittyAction::Delete)
+            .with_field(KittyField::Delete(KittyDeleteTarget::FreeImage))
+            .with_field(KittyField::ImageId(self.image))
+            .with_field(KittyField::Quiet(KittyQuiet::SuppressFailure))
+            .encode()
+            .ok()
+    }
+
+    /// Record that the caller wrote [`Self::cleanup_bytes`].
+    pub fn cleanup_written(&mut self) {
+        self.image_released = true;
+    }
+
+    /// Prepare the next stage's query, if one is due.
+    ///
+    /// # Errors
+    ///
+    /// Returns a command-encoding or coordinator-specification error.
+    pub fn next_request(&mut self) -> Result<Option<KittyStaticProbeRequest>, KittyProbeError> {
+        let Some(stage) = self.stage else { return Ok(None) };
+        if self.is_pending() {
+            return Ok(None);
+        }
+        let mut query = self.stage_commands(stage)?;
+        query.extend_from_slice(KITTY_DEVICE_ATTRIBUTES_QUERY);
+        // The dispatcher keeps settled matchers per generation, so each stage
+        // replies under a distinct placement id (Kitty echoes `p` in replies).
+        let command = format!("Gi={},p={}", self.image.get(), stage.placement());
+        let matcher = ProbeMatcher::new(InputReplyKind::Apc, command)?;
+        let request = ProbeRequest {
+            query_bytes: query.len(),
+            deadline_ms: KITTY_STATIC_PROBE_DEADLINE_MS,
+            max_retries: 0,
+            image_query_bytes: if stage == KittyStaticStage::Display {
+                KITTY_STATIC_PROBE_PAYLOAD.len()
+            } else {
+                0
+            },
+        };
+        let spec = ProbeSpec::new(KITTY_STATIC_PROBE_NAME, request, matcher)?;
+        let prepared = KittyStaticProbeRequest { query, spec };
+        self.request = Some(prepared.clone());
+        if stage == KittyStaticStage::Display {
+            self.image_released = false;
+        }
+        Ok(Some(prepared))
+    }
+
+    fn stage_commands(&self, stage: KittyStaticStage) -> Result<Vec<u8>, KittyProbeError> {
+        let encode = |command: KittyCommand| command.encode().map_err(|_| KittyProbeError::InvalidId);
+        let image = KittyField::ImageId(self.image);
+        let stay = KittyField::CursorMovement(KittyCursorMovement::Stay);
+        let placement = KittyField::PlacementId(KittyQueryId::new(stage.placement())?);
+        let put = || {
+            KittyCommand::new(KittyAction::Put)
+                .with_field(image.clone())
+                .with_field(placement.clone())
+        };
+        match stage {
+            KittyStaticStage::Display => encode(
+                KittyCommand::new(KittyAction::TransmitAndDisplay)
+                    .with_field(KittyField::Format(KittyFormat::Rgba))
+                    .with_field(KittyField::Transmission(KittyTransmission::Direct))
+                    .with_field(KittyField::Width(1))
+                    .with_field(KittyField::Height(1))
+                    .with_field(image.clone())
+                    .with_field(placement.clone())
+                    .with_field(KittyField::SourceX(0))
+                    .with_field(KittyField::SourceY(0))
+                    .with_field(KittyField::SourceWidth(1))
+                    .with_field(KittyField::SourceHeight(1))
+                    .with_field(KittyField::OffsetX(1))
+                    .with_field(KittyField::OffsetY(1))
+                    .with_field(KittyField::Columns(1))
+                    .with_field(KittyField::Rows(1))
+                    .with_field(KittyField::ZIndex(-1))
+                    .with_field(stay)
+                    .with_payload(KITTY_STATIC_PROBE_PAYLOAD)
+                    .map_err(|_| KittyProbeError::InvalidId)?,
+            ),
+            KittyStaticStage::Compose => encode(
+                put()
+                    .with_field(KittyField::Columns(1))
+                    .with_field(KittyField::Rows(1))
+                    .with_field(KittyField::ZIndex(1))
+                    .with_field(stay),
+            ),
+            KittyStaticStage::Cleanup => {
+                let mut bytes = self.cleanup_bytes().ok_or(KittyProbeError::NotPrepared)?;
+                bytes.extend(encode(
+                    put()
+                        .with_field(KittyField::Columns(1))
+                        .with_field(KittyField::Rows(1))
+                        .with_field(stay),
+                )?);
+                Ok(bytes)
+            }
+        }
+    }
+
+    /// Associate a dispatcher-issued start with the prepared query.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`KittyProbeError::InvalidStart`] when the start does not match.
+    pub fn bind(&mut self, start: &ProbeStart) -> Result<(), KittyProbeError> {
+        let Some(request) = self.request.as_ref() else {
+            return Err(KittyProbeError::NotPrepared);
+        };
+        if self.token.is_some()
+            || start.generation != self.generation
+            || start.name != KITTY_STATIC_PROBE_NAME
+            || start.query != request.query
+        {
+            return Err(KittyProbeError::InvalidStart);
+        }
+        self.token = Some(start.token);
+        Ok(())
+    }
+
+    /// Apply one coordinator event; events for other probes are ignored.
+    pub fn apply_event(&mut self, event: &ProbeEvent) {
+        let Some(stage) = self.stage else { return };
+        let outcome = match event {
+            ProbeEvent::Completed { token, name, generation, payload }
+                if Some(*token) == self.token
+                    && name == KITTY_STATIC_PROBE_NAME
+                    && *generation == self.generation =>
+            {
+                Some(parse_payload(self.image, payload).ok())
+            }
+            ProbeEvent::TimedOut { token, name, generation }
+            | ProbeEvent::Cancelled { token, name, generation }
+            | ProbeEvent::Closed { token, name, generation }
+                if Some(*token) == self.token
+                    && name == KITTY_STATIC_PROBE_NAME
+                    && *generation == self.generation =>
+            {
+                Some(None)
+            }
+            ProbeEvent::Rejected { token, .. } if Some(*token) == self.token => Some(None),
+            _ => None,
+        };
+        let Some(reply) = outcome else { return };
+        self.request = None;
+        self.token = None;
+        self.settle(stage, reply);
+    }
+
+    fn settle(&mut self, stage: KittyStaticStage, reply: Option<KittyProbeReply>) {
+        let state = match reply {
+            Some(KittyProbeReply::Success { .. }) => Some(CapabilityEvidence::Supported),
+            Some(KittyProbeReply::Error { .. }) => Some(CapabilityEvidence::Unsupported),
+            None => None,
+        };
+        let session = self.generation.session();
+        let observed = |evidence| {
+            CapabilityEvidenceRecord::new(
+                evidence,
+                CapabilityEvidenceSource::ProbeReply,
+                CapabilityConfidence::Confirmed,
+                session,
+                1,
+            )
+        };
+        let record = |profile: KittyStaticProfile, features: &[KittyStaticFeature], evidence| {
+            features.iter().fold(profile, |profile, feature| {
+                profile.with_evidence(*feature, observed(evidence))
+            })
+        };
+        let profile = self.profile.clone();
+        self.stage = match (stage, state) {
+            (KittyStaticStage::Display, Some(evidence)) => {
+                let profile = record(profile, &TRANSMIT_FEATURES, evidence);
+                self.profile = record(profile, &PLACE_FEATURES, evidence);
+                // A refused display may still have stored the image; its silent
+                // delete stays owed through `cleanup_bytes`.
+                (evidence == CapabilityEvidence::Supported).then_some(KittyStaticStage::Compose)
+            }
+            (KittyStaticStage::Compose, Some(evidence)) => {
+                self.profile = record(profile, &[KittyStaticFeature::StaticComposition], evidence);
+                self.composition = observed(evidence);
+                Some(KittyStaticStage::Cleanup)
+            }
+            (KittyStaticStage::Cleanup, Some(evidence)) => {
+                // The image was freed exactly when the follow-up placement is refused.
+                let freed = evidence == CapabilityEvidence::Unsupported;
+                let cleanup = if freed {
+                    CapabilityEvidence::Supported
+                } else {
+                    CapabilityEvidence::Unsupported
+                };
+                self.profile = record(profile, &[KittyStaticFeature::Cleanup], cleanup);
+                self.image_released = freed;
+                None
+            }
+            // Quiet, malformed or cancelled: keep the remaining evidence unknown.
+            (_, None) => None,
+        };
+    }
+}
+
+/// Each stage waits briefly: the RGBA query already proved this terminal replies.
+const KITTY_STATIC_PROBE_DEADLINE_MS: u64 = 1_500;
+
+/// Features proven by an accepted transmit of the reserved RGBA image.
+const TRANSMIT_FEATURES: [KittyStaticFeature; 3] =
+    [KittyStaticFeature::RgbaFormat, KittyStaticFeature::Transfer, KittyStaticFeature::Resource];
+/// Features exercised by the cropped, offset, below-text placement.
+const PLACE_FEATURES: [KittyStaticFeature; 5] = [
+    KittyStaticFeature::Placement,
+    KittyStaticFeature::Crop,
+    KittyStaticFeature::Offset,
+    KittyStaticFeature::ZOrder,
+    KittyStaticFeature::TextCoexistence,
+];

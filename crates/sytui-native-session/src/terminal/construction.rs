@@ -2,10 +2,10 @@ use std::collections::VecDeque;
 use std::sync::{Arc, atomic::AtomicBool};
 
 use sytui_terminal::{
-    GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge, KittyFrameEnvelope,
-    KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration, ProbeStart,
-    ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession, TerminalSize,
-    TransferRouteEvidence,
+    CompositionFeature, GeometryProbe, GeometryProbeKind, GraphicsEncoding, KittyFrameBridge,
+    KittyFrameEnvelope, KittyGraphicsProbe, PhysicalTerminal, ProbeEventSink, ProbeGeneration,
+    ProbeStart, ProbeSubmission, TerminalCapabilities, TerminalInputEvent, TerminalSession,
+    TerminalSize, TransferRouteEvidence,
 };
 
 use super::io::{
@@ -123,6 +123,7 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
+            kitty_static_probe: None,
             resize_generation: 0,
             graphics_evidence_closed: false,
             #[cfg(test)]
@@ -165,6 +166,7 @@ impl NativeTerminal {
             graphics_uploads_in_flight: 0,
             geometry_probe: None,
             kitty_probe: None,
+            kitty_static_probe: None,
             resize_generation: 0,
             graphics_evidence_closed: false,
             #[cfg(test)]
@@ -191,6 +193,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.release_static_probe();
         self.start_next_graphics_probe()
     }
 
@@ -212,6 +215,7 @@ impl NativeTerminal {
         self.positioned_output_committed = None;
         self.geometry_probe = None;
         self.kitty_probe = None;
+        self.release_static_probe();
         self.runtime_kitty_frames.clear();
         if self.graphics_evidence_closed {
             return Ok(());
@@ -240,6 +244,7 @@ impl NativeTerminal {
         {
             self.geometry_probe = None;
             self.kitty_probe = None;
+            self.release_static_probe();
             return Ok(());
         }
 
@@ -255,6 +260,7 @@ impl NativeTerminal {
         };
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(kitty);
+        self.release_static_probe();
         if self.start_next_graphics_probe().is_err() {
             self.disable_graphics_probes();
         }
@@ -311,10 +317,11 @@ impl NativeTerminal {
             self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgba)?);
         }
         let Some(probe) = self.kitty_probe.as_mut() else { return Ok(()) };
-        if probe.token().is_some()
-            || !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending)
-        {
+        if probe.token().is_some() {
             return Ok(());
+        }
+        if !matches!(probe.status(), sytui_terminal::KittyProbeStatus::Pending) {
+            return self.start_next_static_probe(generation, at_ms);
         }
         let request = probe.start(generation).map_err(|error| {
             BindingError::invalid_state(format!("native Kitty probe setup failed: {error}"))
@@ -325,6 +332,73 @@ impl NativeTerminal {
             probe.probe_started(&start);
         }
         self.write_probe_query(&start)
+    }
+
+    /// After the RGBA query succeeds, prove the static operations that retained
+    /// pixel placements use, one correlated stage at a time.
+    fn start_next_static_probe(
+        &mut self,
+        generation: ProbeGeneration,
+        at_ms: u64,
+    ) -> BindingResult<()> {
+        let rgba_supported = self.kitty_probe.as_ref().is_some_and(|probe| {
+            probe.encoding() == GraphicsEncoding::RawRgba && probe.status().is_supported()
+        });
+        if !rgba_supported {
+            return Ok(());
+        }
+        if self.kitty_static_probe.as_ref().is_some_and(|probe| *probe.generation() != generation) {
+            self.release_static_probe();
+        }
+        if self.kitty_static_probe.is_none() {
+            self.kitty_static_probe =
+                Some(sytui_terminal::KittyStaticProbe::new(generation).map_err(|error| {
+                    BindingError::invalid_state(format!(
+                        "native Kitty static probe setup failed: {error}"
+                    ))
+                })?);
+        }
+        let Some(probe) = self.kitty_static_probe.as_mut() else { return Ok(()) };
+        if probe.is_finished() {
+            if let Some(bytes) = probe.cleanup_bytes() {
+                probe.cleanup_written();
+                return self.write_probe_bytes(bytes);
+            }
+            return Ok(());
+        }
+        let Some(request) = probe.next_request().map_err(|error| {
+            BindingError::invalid_state(format!("native Kitty static probe failed: {error}"))
+        })?
+        else {
+            return Ok(());
+        };
+        let start =
+            self.start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)?;
+        if let Some(probe) = self.kitty_static_probe.as_mut() {
+            probe.bind(&start).map_err(|error| {
+                BindingError::invalid_state(format!("native Kitty static probe failed: {error}"))
+            })?;
+        }
+        self.write_probe_query(&start)
+    }
+
+    /// Drop the static proof, deleting its image first when one may remain.
+    pub(crate) fn release_static_probe(&mut self) {
+        let Some(probe) = self.kitty_static_probe.take() else { return };
+        if let Some(bytes) = probe.cleanup_bytes() {
+            // Best effort: the route may already be gone, and Kitty never replies to q=2.
+            let _ = self.write_probe_bytes(bytes);
+        }
+    }
+
+    fn write_probe_bytes(&mut self, bytes: Vec<u8>) -> BindingResult<()> {
+        if !matches!(self.backend, NativeTerminalBackend::Physical { .. }) {
+            return Ok(());
+        }
+        let envelope = KittyFrameEnvelope::new(bytes);
+        let maximum_writes = envelope.len().max(1);
+        self.write_frame_envelope(&envelope, None, maximum_writes, &AtomicBool::new(false))
+            .map(|_| ())
     }
 
     pub(crate) fn start_probe_submission(
@@ -370,7 +444,10 @@ impl NativeTerminal {
         let timeout_error = self.poll_runtime_kitty_replies()?;
         let reply_error = self.observe_runtime_kitty_reply(record)?;
         let runtime_error = reply_error.or(timeout_error);
-        if self.geometry_probe.is_none() && self.kitty_probe.is_none() {
+        if self.geometry_probe.is_none()
+            && self.kitty_probe.is_none()
+            && self.kitty_static_probe.is_none()
+        {
             return runtime_error.map_or(Ok(()), Err);
         }
         let events = match &mut self.backend {
@@ -389,6 +466,9 @@ impl NativeTerminal {
             if let Some(probe) = self.kitty_probe.as_mut() {
                 probe.apply_event(event);
             }
+            if let Some(probe) = self.kitty_static_probe.as_mut() {
+                probe.apply_event(event);
+            }
         }
         if matches!(record.event, sytui_terminal::InputEvent::Resize(_)) {
             self.reset_graphics_probes_after_resize()?;
@@ -402,6 +482,7 @@ impl NativeTerminal {
     pub(crate) fn disable_graphics_probes(&mut self) {
         self.geometry_probe = None;
         self.kitty_probe = None;
+        self.release_static_probe();
         self.trusted_graphics = None;
         self.positioned_output_committed = None;
     }
@@ -412,6 +493,7 @@ impl NativeTerminal {
         if !self.vt_controls_allowed || !self.graphics_route.allows_graphics_probe() {
             self.geometry_probe = None;
             self.kitty_probe = None;
+            self.release_static_probe();
             return Ok(());
         }
         let generation = self.probe_generation();
@@ -422,6 +504,7 @@ impl NativeTerminal {
         let route = self.graphics_route.evidence(generation.session());
         self.geometry_probe = Some(geometry);
         self.kitty_probe = Some(Self::new_kitty_probe(route, GraphicsEncoding::RawRgb)?);
+        self.release_static_probe();
         self.start_next_graphics_probe()
     }
 
@@ -449,6 +532,20 @@ impl NativeTerminal {
             self.positioned_output_committed = None;
             return;
         }
+        let graphics = match self.kitty_static_probe.as_ref() {
+            Some(probe) if probe.is_complete() && *probe.generation() == graphics.generation => {
+                let mut graphics = graphics.with_static_profile(probe.profile().clone());
+                let composition = probe.static_composition();
+                let _ = graphics.composition.record(
+                    CompositionFeature::StaticComposition,
+                    composition.state,
+                    composition.source,
+                    composition.confidence,
+                );
+                graphics
+            }
+            _ => graphics,
+        };
         self.trusted_graphics = Some(TrustedGraphicsEvidence {
             geometry: geometry.capabilities().clone(),
             graphics,

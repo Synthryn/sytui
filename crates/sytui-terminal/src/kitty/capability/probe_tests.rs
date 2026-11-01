@@ -636,3 +636,149 @@ fn input_parser_emits_correlated_apc_reply_shape() {
             )
     ));
 }
+
+/// Drive one static stage through the real coordinator with a scripted reply payload.
+fn static_stage(
+    probe: &mut KittyStaticProbe,
+    coordinator: &mut AsyncProbeCoordinator,
+    at_ms: u64,
+    reply: Option<&str>,
+) -> String {
+    let request = probe.next_request().expect("encode stage").expect("stage due");
+    let start = coordinator.start(request.spec, &request.query, at_ms).expect("admit stage");
+    probe.bind(&start).expect("bind stage");
+    let query = String::from_utf8(request.query).expect("ascii query");
+    let placement = query
+        .rsplit("\x1b_G")
+        .next()
+        .and_then(|command| {
+            command.split([',', ';', '\x1b']).find_map(|field| field.strip_prefix("p="))
+        })
+        .expect("stage placement id")
+        .to_owned();
+    let events = match reply {
+        Some(payload) => coordinator
+            .receive(
+                record(
+                    0,
+                    "0",
+                    InputEvent::Reply {
+                        kind: InputReplyKind::Apc,
+                        command: format!("Gi={},p={placement}", probe.image_id().get()),
+                        payload: payload.to_owned(),
+                    },
+                ),
+                at_ms + 1,
+            )
+            .expect("dispatch reply"),
+        None => coordinator.poll(at_ms + 1_501).expect("timeout"),
+    };
+    for event in &events {
+        probe.apply_event(event);
+    }
+    query
+}
+
+fn static_coordinator() -> AsyncProbeCoordinator {
+    AsyncProbeCoordinator::new(ProbeLimits::DEFAULT).expect("coordinator")
+}
+
+fn state(probe: &KittyStaticProbe, feature: KittyStaticFeature) -> CapabilityEvidence {
+    probe.profile().evidence(feature).state
+}
+
+#[test]
+fn static_probe_proves_every_feature_only_from_observed_replies() {
+    let mut coordinator = static_coordinator();
+    let generation = ProbeGeneration::default();
+    let mut probe = KittyStaticProbe::new(generation.clone()).expect("static probe");
+    let id = probe.image_id().get();
+    let display = static_stage(&mut probe, &mut coordinator, 0, Some("OK"));
+    assert!(display.starts_with("\x1b_Ga=T,f=32,t=d,s=1,v=1,i="), "{display}");
+    for field in [
+        format!("i={id}"),
+        String::from("p=1"),
+        String::from("x=0"),
+        String::from("y=0"),
+        String::from("w=1"),
+        String::from("h=1"),
+        String::from("X=1"),
+        String::from("Y=1"),
+        String::from("c=1"),
+        String::from("r=1"),
+        String::from("z=-1"),
+        String::from("C=1"),
+    ] {
+        assert!(display.contains(&field), "{field} missing from {display}");
+    }
+    assert!(display.ends_with(";AAAAAA==\x1b\\\x1b[c"), "{display}");
+    assert!(probe.profile().supports_base(&generation));
+    assert!(!probe.is_complete(), "composition and cleanup remain unproven");
+    let compose = static_stage(&mut probe, &mut coordinator, 10, Some("OK"));
+    assert!(compose.contains("p=2") && compose.contains("z=1"), "{compose}");
+    assert!(!probe.is_complete(), "cleanup remains unproven");
+    let cleanup = static_stage(&mut probe, &mut coordinator, 20, Some("ENOENT:image not found"));
+    assert!(cleanup.starts_with(&format!("\x1b_Ga=d,q=2,i={id},d=I\x1b\\")), "{cleanup}");
+    assert!(cleanup.contains("p=3"), "{cleanup}");
+    assert!(probe.is_finished());
+    assert!(probe.is_complete());
+    assert_eq!(probe.cleanup_bytes(), None, "the verified delete released the image");
+}
+
+#[test]
+fn static_probe_failures_stay_unknown_or_unsupported_and_keep_cleanup_owed() {
+    let generation = ProbeGeneration::default();
+
+    // A refused display is unsupported and still owes the silent delete.
+    let mut coordinator = static_coordinator();
+    let mut refused = KittyStaticProbe::new(generation.clone()).expect("probe");
+    static_stage(&mut refused, &mut coordinator, 0, Some("EINVAL:bad placement"));
+    assert!(refused.is_finished() && !refused.is_complete());
+    assert_eq!(state(&refused, KittyStaticFeature::Placement), CapabilityEvidence::Unsupported);
+    assert!(refused.cleanup_bytes().is_some());
+
+    // Quiet after display: later features stay unknown and the image is still owed a delete.
+    let mut coordinator = static_coordinator();
+    let mut quiet = KittyStaticProbe::new(generation.clone()).expect("probe");
+    static_stage(&mut quiet, &mut coordinator, 0, Some("OK"));
+    static_stage(&mut quiet, &mut coordinator, 10, None);
+    assert!(quiet.is_finished() && !quiet.is_complete());
+    assert_eq!(state(&quiet, KittyStaticFeature::StaticComposition), CapabilityEvidence::Unknown);
+    assert_eq!(state(&quiet, KittyStaticFeature::Cleanup), CapabilityEvidence::Unknown);
+    assert!(quiet.cleanup_bytes().is_some());
+
+    // A placement that still succeeds after the delete proves cleanup did not work.
+    let mut coordinator = static_coordinator();
+    let mut sticky = KittyStaticProbe::new(generation).expect("probe");
+    for (at, reply) in [(0, "OK"), (10, "OK"), (20, "OK")] {
+        static_stage(&mut sticky, &mut coordinator, at, Some(reply));
+    }
+    assert!(sticky.is_finished() && !sticky.is_complete());
+    assert_eq!(state(&sticky, KittyStaticFeature::Cleanup), CapabilityEvidence::Unsupported);
+    assert!(sticky.cleanup_bytes().is_some(), "a surviving image must still be deleted");
+}
+
+#[test]
+fn static_probe_ignores_foreign_and_stale_events() {
+    let mut coordinator = static_coordinator();
+    let generation = ProbeGeneration::default();
+    let mut probe = KittyStaticProbe::new(generation.clone()).expect("probe");
+    let request = probe.next_request().expect("encode").expect("due");
+    let start = coordinator.start(request.spec, &request.query, 0).expect("admit");
+    probe.bind(&start).expect("bind");
+    assert!(probe.next_request().expect("encode").is_none(), "one stage at a time");
+    probe.apply_event(&ProbeEvent::Completed {
+        token: start.token,
+        name: String::from("graphics.kitty"),
+        generation,
+        payload: String::from("OK"),
+    });
+    probe.apply_event(&ProbeEvent::Completed {
+        token: start.token,
+        name: String::from("graphics.kitty.static"),
+        generation: ProbeGeneration::new(4, "route-b").expect("generation"),
+        payload: String::from("OK"),
+    });
+    assert!(probe.is_pending());
+    assert_eq!(state(&probe, KittyStaticFeature::RgbaFormat), CapabilityEvidence::Unknown);
+}
