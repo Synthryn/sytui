@@ -106,7 +106,7 @@ function reconcileFocus(
     (activeScope === undefined || activeScope.nodeIds.includes(nodeId));
   // Only a target that became focusable with this publication answers the press.
   const pressed = pressedFocusTarget(
-    pendingPointerFocus(registries.focus),
+    pendingPointerFocus(registries.focus, previousFocusedNodeId),
     artifacts,
     (nodeId) => eligible(nodeId) && !wasFocusable.has(nodeId),
   );

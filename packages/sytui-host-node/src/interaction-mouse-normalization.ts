@@ -11,7 +11,7 @@ import {
 import { failure, success } from "./interaction-dispatch-support.ts";
 import { dispatchPointerLifecycle, nextActivePointerState } from "./interaction-pointer-state.ts";
 import { pointerAncestry, pointerFocusTarget } from "./interaction-pointer-focus.ts";
-import { rememberPointerFocus } from "./interaction-pointer-focus-pending.ts";
+import { forgetPointerFocus, rememberPointerFocus } from "./interaction-pointer-focus-pending.ts";
 import { pointerInput, pointerMetadata } from "./interaction-event-normalization.ts";
 
 export function prepareMouseEvent<Receipt>(
@@ -130,6 +130,8 @@ function focusMouseTarget<Receipt>(
     rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
     return success(false);
   }
+  // A click on a focusable control supersedes any earlier unresolved row press.
+  forgetPointerFocus(options.focus);
   if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
   const beforeFocus = options.beforeFocus?.() ?? success(true);
   if (!beforeFocus.ok) return beforeFocus;
@@ -150,6 +152,8 @@ async function focusMouseTargetAsync<Receipt>(
     rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
     return success(false);
   }
+  // A click on a focusable control supersedes any earlier unresolved row press.
+  forgetPointerFocus(options.focus);
   if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
   const beforeFocus =
     options.beforeFocusAsync === undefined

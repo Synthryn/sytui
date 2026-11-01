@@ -190,4 +190,76 @@ describe("public List keyboard focus", () => {
     }
     expect(selections).toBe(1);
   });
+
+  it("keeps a newer header click when a clicked row activates late", async () => {
+    const controller = new ListController({ items: ITEMS.map(({ id, label }) => ({ id, label })) });
+    let refresh: (() => void) | undefined;
+    let pendingRow: UIActionContext | undefined;
+    const source: AppSource<null> = {
+      getSnapshot: () => null,
+      render: () => (
+        <view>
+          <Button id={11} label="header action">
+            header action
+          </Button>
+          <List
+            id="rows"
+            label="rows"
+            controller={controller}
+            maxVisibleItems={4}
+            items={ITEMS}
+            style={{ layout: { height: { kind: "cells", value: 4 } } }}
+          />
+        </view>
+      ),
+      subscribe: (listener) => {
+        refresh = listener;
+        return () => {
+          refresh = undefined;
+        };
+      },
+      dispose: () => undefined,
+    };
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      render: { defaultViewport: { columns: 30, rows: 8 } },
+      source,
+      actions: {
+        // The row's selection publishes only after the user has already moved on.
+        "rows.select": (context) => {
+          pendingRow = context;
+        },
+      },
+    });
+    const click = async (row: number) => {
+      for (const action of ["press", "release"] as const) {
+        await app.interaction.dispatchAsync({
+          type: "mouse",
+          action,
+          button: "primary",
+          column: 2,
+          row,
+          delta: 0,
+          modifiers: [],
+          routeGeneration: "1",
+        });
+      }
+      await app.whenIdle();
+    };
+    try {
+      await app.start();
+      const rowLine = visibleRowLine(app, "row 2");
+      const headerLine = visibleRowLine(app, "header action");
+      await click(rowLine);
+      await click(headerLine);
+      expect(focusedName(app)).toBe("header action");
+      selectRow(controller, pendingRow, refresh);
+      await app.whenIdle();
+      await app.invalidate();
+      expect(controller.snapshot.activeId).toBe("row-2");
+      expect(focusedName(app)).toBe("header action");
+    } finally {
+      await app.close();
+    }
+  });
 });
