@@ -18,6 +18,7 @@ import {
   adaptAppSnapshot,
   adaptCloseReport,
   adaptInteractionDispatchResult,
+  adaptInteractionFocusResult,
   adaptInteractionSnapshot,
   adaptPublicArray,
   adaptRunReceipt,
@@ -264,6 +265,13 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
         () => app.interaction.dispatchBatchAsync(events),
         (results) => adaptPublicArray(results, adaptInteractionDispatchResult, "dispatch results"),
       ),
+    focus: (nodeId: bigint) => {
+      try {
+        return adaptInteractionFocusResult(app.interaction.focus(nodeId));
+      } catch (cause: unknown) {
+        throw adaptThrownFailure(cause);
+      }
+    },
   } satisfies SytuiApp<State>["interaction"]);
 
   return Object.freeze({

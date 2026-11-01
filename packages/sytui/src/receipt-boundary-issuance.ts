@@ -33,6 +33,7 @@ import {
 
 type PublicAppSnapshot = SytuiApp<never>["snapshot"];
 type PublicInteractionSnapshot = SytuiApp<never>["interaction"]["snapshot"];
+type PublicInteractionFocusResult = ReturnType<SytuiApp<never>["interaction"]["focus"]>;
 
 export function adaptAppSnapshot(value: unknown): PublicAppSnapshot {
   const snapshot = readRecord(value, "app snapshot");
@@ -68,6 +69,20 @@ export function adaptInteractionDispatchResult(value: unknown): SytuiInteraction
     return Object.freeze({
       ok: true,
       value: adaptInteractionReceipt(requiredField(result, "value")),
+    });
+  }
+  return Object.freeze({
+    ok: false,
+    error: adaptInteractionError(requiredField(result, "error")),
+  });
+}
+
+export function adaptInteractionFocusResult(value: unknown): PublicInteractionFocusResult {
+  const result = readRecord(value, "interaction focus result");
+  if (requiredBoolean(requiredField(result, "ok"), "interaction focus status")) {
+    return Object.freeze({
+      ok: true,
+      value: nullableNodeId(requiredField(result, "value"), "focused node id"),
     });
   }
   return Object.freeze({

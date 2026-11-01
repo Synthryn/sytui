@@ -278,6 +278,12 @@ export interface SytuiInteraction {
   dispatchBatchAsync(
     events: readonly PublicTypes.SytuiInputEvent[],
   ): Promise<readonly SytuiInteractionDispatchResult[]>;
+  /**
+   * Moves keyboard focus to one target from the latest committed artifacts, such as the
+   * field a search result names. A target that is not visible, enabled and focusable is
+   * refused with `interaction-focus-invalid` and focus stays where it was.
+   */
+  focus(nodeId: bigint): PublicTypes.SytuiInteractionResult<bigint | null>;
 }
 
 /** Bounded Windows build evidence used to select the ConPTY route. */

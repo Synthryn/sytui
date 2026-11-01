@@ -164,6 +164,16 @@ logic should receive the richer `UIActionContext`. Use observers only for
 cross-cutting logging, integration notifications, or an embedding that owns
 the command behavior itself.
 
+### Moving focus
+
+`app.interaction.focus(nodeId)` moves keyboard focus to one target from the latest
+committed frame, for example the field a settings search result names or the
+editor an application wants focused when a workspace opens. It returns
+`{ ok: true, value: nodeId }`. A target that is not visible, enabled and
+focusable is refused with `interaction-focus-invalid`, and focus stays where it
+was. The call never queues: request focus after the frame that contains the
+target has committed, such as after `await app.whenIdle()`.
+
 ### Pointer and touch input
 
 `SytuiInputMouseEvent` is the compatibility spelling for all cell-based

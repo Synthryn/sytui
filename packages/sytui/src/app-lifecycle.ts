@@ -505,6 +505,7 @@ export function createSytuiInteractionSurface(
         () => host.dispatchBatchAsync(events),
         () => notifyInterrupt(events),
       ),
+    focus: (nodeId: bigint) => host.focusNode(nodeId),
   });
 }
 

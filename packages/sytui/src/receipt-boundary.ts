@@ -10,6 +10,7 @@ import {
   adaptAppSnapshot as adaptIssuedAppSnapshot,
   adaptCloseReport as adaptIssuedCloseReport,
   adaptInteractionDispatchResult as adaptIssuedInteractionDispatchResult,
+  adaptInteractionFocusResult as adaptIssuedInteractionFocusResult,
   adaptInteractionSnapshot as adaptIssuedInteractionSnapshot,
   adaptRunReceipt as adaptIssuedRunReceipt,
   adaptStepReceipt as adaptIssuedStepReceipt,
@@ -30,6 +31,12 @@ export function adaptInteractionSnapshot(value: unknown): PublicInteractionSnaps
 
 export function adaptInteractionDispatchResult(value: unknown): SytuiInteractionDispatchResult {
   return adaptIssuedInteractionDispatchResult(value);
+}
+
+export function adaptInteractionFocusResult(
+  value: unknown,
+): ReturnType<SytuiApp<never>["interaction"]["focus"]> {
+  return adaptIssuedInteractionFocusResult(value);
 }
 
 export function adaptRunReceipt(value: unknown): SytuiRunReceipt {
