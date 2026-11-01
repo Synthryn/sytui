@@ -21,6 +21,10 @@ export function applyArtifactRegistries(
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
+    const previousParentId =
+      previousFocusedNodeId === null
+        ? null
+        : (registries.dispatcher.getTarget(previousFocusedNodeId)?.parentId ?? null);
     const previousModalScopeIds = registries.focus.state.modalScopeIds;
     const enabled = new Set(
       artifacts.targets
@@ -60,6 +64,7 @@ export function applyArtifactRegistries(
       previousFocusedNodeId,
       enabled,
       modalStackChanged,
+      previousParentId,
     );
     if (!focus.ok) return focus;
     return success(true);
@@ -82,6 +87,7 @@ function reconcileFocus(
   previousFocusedNodeId: bigint | null,
   enabled: ReadonlySet<string>,
   modalStackChanged: boolean,
+  previousParentId: bigint | null,
 ): InteractionResult<boolean> {
   const activeScope = artifacts.focusScopes.find(
     (scope) => scope.id === registries.focus.state.activeScopeId,
@@ -109,12 +115,23 @@ function reconcileFocus(
     !previousTarget.focusable;
   if ((previousValid || modalStackChanged) && currentValid) return success(true);
   if (retainedRovingFocus) return success(true);
-  const candidate =
-    artifacts.focusOrder.find(
-      (nodeId) =>
-        enabled.has(nodeId.toString(10)) &&
-        (activeScope === undefined || activeScope.nodeIds.includes(nodeId)),
-    ) ?? null;
+  const eligible = (nodeId: bigint): boolean =>
+    enabled.has(nodeId.toString(10)) &&
+    (activeScope === undefined || activeScope.nodeIds.includes(nodeId));
+  // A virtual collection replaces its focused row when its window moves; keep focus in that
+  // collection instead of jumping to the first focusable node. Only a roving collection
+  // (one focusable row: the active one) names an unambiguous replacement.
+  const siblings =
+    previousParentId === null
+      ? []
+      : artifacts.focusOrder.filter(
+          (nodeId) =>
+            eligible(nodeId) &&
+            artifacts.targets.find((target) => target.nodeId === nodeId)?.parentId ===
+              previousParentId,
+        );
+  const sibling = siblings.length === 1 ? siblings[0] : undefined;
+  const candidate = sibling ?? artifacts.focusOrder.find(eligible) ?? null;
   const focused = registries.focus.focus(candidate);
   if (!focused.ok) return focused;
   return success(true);
