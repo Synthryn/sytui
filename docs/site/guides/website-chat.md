@@ -293,9 +293,6 @@ controlled notification queue should register its dismissal command.
 
 `Composer` publishes `chat.send` and its editor routes `Control+Enter` through
 the same command as pointer activation on the send control.
-The enabled Send button is also reachable with `Tab`; `Enter` and `Space`
-activate its registered submission command without rewriting the draft.
-Loading or disabled Send controls do not accept submission.
 Thread selection, timeline scrolling, and page actions use registered
 commands with keyboard and pointer routes. Register those IDs once in the app's
 public `actions` map (the recipe exports `CHAT_ACTIONS` as a starting point);

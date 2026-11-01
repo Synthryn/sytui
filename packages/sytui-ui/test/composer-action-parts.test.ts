@@ -110,7 +110,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
     const send = actionButton(ready, 0);
     expect(send.props.style).toMatchObject({
       layout: { width: { kind: "fraction", weight: 2 }, minWidth: 0 },
-      interaction: { disabled: false, pointerEvents: "auto" },
+      interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
     });
     expect(send.props.className).toContain("bg-red fg-white");
     expect(send.props.className).toContain("action-blocker");
@@ -130,7 +130,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
     const cancel = actionButton(loading, 1);
     expect(loadingSend.props.style).toMatchObject({
       layout: { minWidth: 0 },
-      interaction: { disabled: true, pointerEvents: "auto" },
+      interaction: { disabled: true, focusable: false, pointerEvents: "auto" },
     });
     expect(loadingSend.props.bindings).toMatchObject([
       { commandId: "message.send", disabled: true },
@@ -138,7 +138,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
     expect(cancel.props.style).toMatchObject({
       layout: { width: { kind: "fraction", weight: 1 } },
       paint: { foreground: "#ffff00", background: "#0000ff" },
-      interaction: { disabled: false },
+      interaction: { disabled: false, focusable: false },
     });
     expect(cancel.props.bindings).toMatchObject([
       {
@@ -157,7 +157,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
     );
     expect(targetForCommand(sendFrame, "message.send")).toMatchObject({
       disabled: false,
-      focusable: true,
+      focusable: false,
     });
     expect(
       sendFrame.interaction.hitRegions.some(
@@ -184,7 +184,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
     });
     expect(targetForCommand(cancelFrame, "message.cancel")).toMatchObject({
       disabled: false,
-      focusable: true,
+      focusable: false,
     });
     expect(
       cancelFrame.interaction.hitRegions.some(
