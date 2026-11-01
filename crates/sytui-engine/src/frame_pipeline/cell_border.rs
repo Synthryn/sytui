@@ -1,5 +1,9 @@
 use super::{FramePipelineError, empty_surface_frame};
-use crate::{EngineError, LayoutPlacement, LayoutRect, PaintSurface, UnicodeProfile, VisualLayer};
+use crate::{
+    EngineError, LayoutPlacement, LayoutRect, PaintSurface, TextLayoutOptions, TextRun,
+    TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer,
+};
+use sytui_protocol::PropertyValue;
 
 /// Paint the cell approximation after the node background and before its children.
 pub(super) fn append(
@@ -43,9 +47,37 @@ pub(super) fn append(
             height: middle,
         },
     ];
+    // One-cell sides are drawn as box-drawing lines over the underlay (rounded corners for a
+    // radius); wider sides keep the solid fill that reserves their full width.
+    let line = crate::render::compact_border_line_style_for_node(node);
+    let lines = [top == 1, bottom == 1, left == 1, right == 1];
+    if let Some(style) = line {
+        let corners = if rounded(node) { ROUNDED } else { SQUARE };
+        let horizontal = |left_corner: char, right_corner: char| {
+            (0..bounds.width)
+                .map(|column| match column {
+                    0 if left == 1 => left_corner,
+                    column if column + 1 == bounds.width && right == 1 => right_corner,
+                    _ => '─',
+                })
+                .collect::<String>()
+        };
+        let vertical = vec!["│"; usize::try_from(middle).unwrap_or(0)].join("\n");
+        let texts = [
+            horizontal(corners[0], corners[1]),
+            horizontal(corners[2], corners[3]),
+            vertical.clone(),
+            vertical,
+        ];
+        for ((edge, text), drawn) in edges.into_iter().zip(texts).zip(lines) {
+            if drawn && edge.width > 0 && edge.height > 0 {
+                surfaces.push(line_surface(&text, style, edge, clip, placement, layer, profile)?);
+            }
+        }
+    }
     let frame = empty_surface_frame(profile)?;
-    for edge in edges {
-        if edge.width == 0 || edge.height == 0 {
+    for (edge, drawn) in edges.into_iter().zip(lines) {
+        if edge.width == 0 || edge.height == 0 || (drawn && line.is_some()) {
             continue;
         }
         surfaces.push(
@@ -61,6 +93,39 @@ pub(super) fn append(
         );
     }
     Ok(())
+}
+
+const SQUARE: [char; 4] = ['┌', '┐', '└', '┘'];
+const ROUNDED: [char; 4] = ['╭', '╮', '╰', '╯'];
+
+fn rounded(node: &crate::node::RetainedNode) -> bool {
+    match node.styles.get("radius") {
+        Some(PropertyValue::Integer(radius)) => *radius > 0,
+        Some(PropertyValue::Text(radius)) => !matches!(radius.as_str(), "" | "0" | "none"),
+        _ => false,
+    }
+}
+
+fn line_surface(
+    text: &str,
+    style: TextStyle,
+    edge: LayoutRect,
+    clip: LayoutRect,
+    placement: &LayoutPlacement,
+    layer: VisualLayer,
+    profile: UnicodeProfile,
+) -> Result<PaintSurface, FramePipelineError> {
+    let run = TextRun::new(text, style)?;
+    let width = usize::try_from(edge.width).map_err(|_| {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "cell border width cannot be represented by the frame pipeline",
+        ))
+    })?;
+    let frame = TextRunBuffer::new(&[run], profile)?.layout(width, TextLayoutOptions::default())?;
+    Ok(PaintSurface::new(frame, layer, u64::try_from(placement.source_order).unwrap_or(u64::MAX))
+        .with_z_index(placement.z_index)
+        .with_origin(edge.x, edge.y)
+        .with_clip(clip.into()))
 }
 
 fn offset(origin: i32, distance: u32) -> Result<i32, FramePipelineError> {

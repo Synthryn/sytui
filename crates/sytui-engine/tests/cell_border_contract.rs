@@ -149,3 +149,57 @@ fn border_only_overlay_is_clipped_and_width_removal_erases_its_cells() {
         );
     }
 }
+
+fn bordered_card(radius: Option<i64>) -> sytui_engine::CommittedFrame {
+    let root = handle(1);
+    let card = handle(2);
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::CreateView { handle: card, parent: root },
+    ];
+    let mut styles = vec![
+        ("width", PropertyValue::Integer(6)),
+        ("height", PropertyValue::Integer(4)),
+        ("borderWidth", PropertyValue::Integer(1)),
+        ("border", PropertyValue::Text(text("white"))),
+        ("background", PropertyValue::Text(text("blue"))),
+    ];
+    if let Some(radius) = radius {
+        styles.push(("radius", PropertyValue::Integer(radius)));
+    }
+    for (name, value) in styles {
+        mutations.push(Mutation::SetStyle { handle: card, name: text(name), value });
+    }
+    mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, mutations).expect("batch"))
+        .expect("apply");
+    engine.layout(LayoutViewport { columns: 8, rows: 5 }).expect("layout");
+    engine.commit_frame(8).expect("frame")
+}
+
+#[test]
+fn one_cell_borders_draw_line_glyphs_with_rounded_corners_for_a_radius() {
+    for (radius, corners) in [(None, ["┌", "┐", "└", "┘"]), (Some(1), ["╭", "╮", "╰", "╯"])]
+    {
+        let frame = bordered_card(radius);
+        let screen = frame.screen();
+        let expected = [
+            ((0, 0), corners[0]),
+            ((0, 5), corners[1]),
+            ((3, 0), corners[2]),
+            ((3, 5), corners[3]),
+            ((0, 2), "─"),
+            ((3, 3), "─"),
+            ((1, 0), "│"),
+            ((2, 5), "│"),
+        ];
+        for ((row, column), glyph) in expected {
+            assert_eq!(screen.text_at(row, column), Some(glyph), "{radius:?} at {row},{column}");
+        }
+        let inner = screen.cell(1, 2).expect("inner").style();
+        assert_ne!(screen.cell(0, 0).expect("corner").style(), inner, "lines use the border color");
+        assert_eq!(screen.text_at(0, 6), None, "the top line stays inside the card");
+    }
+}

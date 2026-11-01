@@ -211,6 +211,19 @@ pub(crate) fn compact_border_style_for_node(node: &crate::node::RetainedNode) ->
     ))
 }
 
+/// The border color as a glyph foreground, for one-cell line borders drawn over the underlay.
+pub(crate) fn compact_border_line_style_for_node(
+    node: &crate::node::RetainedNode,
+) -> Option<TextStyle> {
+    let color = node.styles.get("border").and_then(property_text).and_then(compact_color)?;
+    if matches!(color, CompactColor::Default) {
+        return None;
+    }
+    Some(TextStyle::new(
+        COMPACT_STYLE_MARKER | (compact_color_field(color) << COMPACT_FOREGROUND_SHIFT),
+    ))
+}
+
 pub(crate) fn inherit_compact_background(style: TextStyle, underlay: TextStyle) -> TextStyle {
     let Some((background, underlay_new_layout)) = compact_background(underlay.id()) else {
         return style;
