@@ -170,9 +170,9 @@ the command behavior itself.
 committed frame, for example the field a settings search result names or the
 editor an application wants focused when a workspace opens. It returns
 `{ ok: true, value: nodeId }`. A target that is not visible, enabled and
-focusable, or a request before the app is active, is refused with
-`interaction-focus-invalid`, and focus stays where it was. The call never
-queues: request focus after the frame that contains the target has committed.
+focusable is refused with `interaction-focus-invalid`, and focus stays where it
+was. The call never queues: request focus after the frame that contains the
+target has committed, such as after `await app.whenIdle()`.
 
 ### Pointer and touch input
 

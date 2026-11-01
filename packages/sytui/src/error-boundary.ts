@@ -267,22 +267,6 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
       ),
     focus: (nodeId: bigint) => {
       try {
-        // Focus changes run interaction lifecycle steps that only an active app may take;
-        // during opening, the first frame can be published before the terminal is owned.
-        if (app.snapshot.state !== "active") {
-          return adaptInteractionFocusResult({
-            ok: false,
-            error: {
-              code: "interaction-focus-invalid",
-              operation: "interaction.focus.set",
-              expected: ["an active app"],
-              received: [app.snapshot.state],
-              remedy: "request focus after the app is active",
-              severity: "error",
-              redacted: true,
-            },
-          });
-        }
         return adaptInteractionFocusResult(app.interaction.focus(nodeId));
       } catch (cause: unknown) {
         throw adaptThrownFailure(cause);
