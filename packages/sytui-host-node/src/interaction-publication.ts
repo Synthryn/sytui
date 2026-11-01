@@ -7,6 +7,7 @@ import type {
   InteractionResult,
 } from "@sytui/core";
 import { artifactError, type InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
+import { forgetPointerFocus, pendingPointerFocus } from "./interaction-pointer-focus-pending.ts";
 
 export interface InputInteractionRegistries {
   readonly commands: CommandRegistry;
@@ -21,6 +22,11 @@ export function applyArtifactRegistries(
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
+    const wasFocusable = new Set(
+      artifacts.focusOrder.filter(
+        (nodeId) => registries.dispatcher.getTarget(nodeId)?.focusable === true,
+      ),
+    );
     const previousParentId =
       previousFocusedNodeId === null
         ? null
@@ -65,6 +71,7 @@ export function applyArtifactRegistries(
       enabled,
       modalStackChanged,
       previousParentId,
+      wasFocusable,
     );
     if (!focus.ok) return focus;
     return success(true);
@@ -88,10 +95,27 @@ function reconcileFocus(
   enabled: ReadonlySet<string>,
   modalStackChanged: boolean,
   previousParentId: bigint | null,
+  wasFocusable: ReadonlySet<bigint>,
 ): InteractionResult<boolean> {
   const activeScope = artifacts.focusScopes.find(
     (scope) => scope.id === registries.focus.state.activeScopeId,
   );
+  const eligible = (nodeId: bigint): boolean =>
+    enabled.has(nodeId.toString(10)) &&
+    artifacts.focusOrder.includes(nodeId) &&
+    (activeScope === undefined || activeScope.nodeIds.includes(nodeId));
+  // Only a target that became focusable with this publication answers the press.
+  const pressed = pressedFocusTarget(
+    pendingPointerFocus(registries.focus),
+    artifacts,
+    (nodeId) => eligible(nodeId) && !wasFocusable.has(nodeId),
+  );
+  if (pressed !== undefined) forgetPointerFocus(registries.focus);
+  if (pressed !== undefined && registries.focus.state.focusedNodeId !== pressed) {
+    const focusedPressed = registries.focus.focus(pressed);
+    if (!focusedPressed.ok) return focusedPressed;
+    return success(true);
+  }
   const previousValid =
     previousFocusedNodeId !== null &&
     enabled.has(previousFocusedNodeId.toString(10)) &&
@@ -115,9 +139,7 @@ function reconcileFocus(
     !previousTarget.focusable;
   if ((previousValid || modalStackChanged) && currentValid) return success(true);
   if (retainedRovingFocus) return success(true);
-  const eligible = (nodeId: bigint): boolean =>
-    enabled.has(nodeId.toString(10)) &&
-    (activeScope === undefined || activeScope.nodeIds.includes(nodeId));
+
   // A virtual collection replaces its focused row when its window moves; keep focus in that
   // collection instead of jumping to the first focusable node. Only a roving collection
   // (one focusable row: the active one) names an unambiguous replacement.
@@ -194,4 +216,33 @@ function success<Value>(value: Value): InteractionResult<Value> {
 
 function failure<Value>(error: InteractionError): InteractionResult<Value> {
   return Object.freeze({ ok: false as const, error });
+}
+
+// A press on an inactive roving row lands on content whose node the next render may replace,
+// so the press keeps the ancestry published when it happened. The nearest of those ancestors
+// that contains exactly one eligible focus target (the collection's now-active row) wins;
+// an ancestor containing several stops the search.
+function pressedFocusTarget(
+  ancestry: readonly bigint[] | undefined,
+  artifacts: InputInteractionArtifactSnapshot,
+  eligible: (nodeId: bigint) => boolean,
+): bigint | undefined {
+  if (ancestry === undefined) return undefined;
+  const parents = new Map(artifacts.targets.map((target) => [target.nodeId, target.parentId]));
+  const limit = artifacts.targets.length;
+  const candidates = artifacts.focusOrder.filter(eligible).map((nodeId) => {
+    const ancestors = new Set<bigint>();
+    let current: bigint | null = nodeId;
+    for (let depth = 0; current !== null && depth <= limit; depth += 1) {
+      ancestors.add(current);
+      current = parents.get(current) ?? null;
+    }
+    return { nodeId, ancestors };
+  });
+  for (const level of ancestry) {
+    const inside = candidates.filter((candidate) => candidate.ancestors.has(level));
+    if (inside.length === 1) return inside[0]?.nodeId;
+    if (inside.length > 1) return undefined;
+  }
+  return undefined;
 }

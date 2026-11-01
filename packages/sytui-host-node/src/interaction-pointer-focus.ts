@@ -23,3 +23,14 @@ export function pointerFocusTarget(
   }
   return null;
 }
+
+/** The pressed node followed by its published ancestors, nearest first. */
+export function pointerAncestry(dispatcher: EventDispatcher, targetId: bigint): readonly bigint[] {
+  const ancestry: bigint[] = [];
+  let candidateId: bigint | null = targetId;
+  while (candidateId !== null && !ancestry.includes(candidateId)) {
+    ancestry.push(candidateId);
+    candidateId = dispatcher.getTarget(candidateId)?.parentId ?? null;
+  }
+  return Object.freeze(ancestry);
+}

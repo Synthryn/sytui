@@ -10,7 +10,8 @@ import {
 } from "./interaction-mouse-model.ts";
 import { failure, success } from "./interaction-dispatch-support.ts";
 import { dispatchPointerLifecycle, nextActivePointerState } from "./interaction-pointer-state.ts";
-import { pointerFocusTarget } from "./interaction-pointer-focus.ts";
+import { pointerAncestry, pointerFocusTarget } from "./interaction-pointer-focus.ts";
+import { rememberPointerFocus } from "./interaction-pointer-focus-pending.ts";
 import { pointerInput, pointerMetadata } from "./interaction-event-normalization.ts";
 
 export function prepareMouseEvent<Receipt>(
@@ -126,6 +127,7 @@ function focusMouseTarget<Receipt>(
   }
   const focusTargetId = pointerFocusTarget(options.dispatcher, outcome.targetId, outcome.ownerId);
   if (focusTargetId === null) {
+    rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
     return success(false);
   }
   if (options.focus.state.focusedNodeId === focusTargetId) return success(false);
@@ -145,6 +147,7 @@ async function focusMouseTargetAsync<Receipt>(
   }
   const focusTargetId = pointerFocusTarget(options.dispatcher, outcome.targetId, outcome.ownerId);
   if (focusTargetId === null) {
+    rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
     return success(false);
   }
   if (options.focus.state.focusedNodeId === focusTargetId) return success(false);

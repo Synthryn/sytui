@@ -29,6 +29,25 @@ function moveToLast(
   refresh?.();
 }
 
+function visibleRowLine(app: ReturnType<typeof createApp>, name: string): number {
+  const artifacts = app.interaction.artifacts;
+  const nodeId = artifacts?.accessibility.nodes.find((node) => node.name === name)?.id;
+  const region = artifacts?.hitRegions.find((hit) => String(hit.targetId) === nodeId);
+  if (region === undefined || !region.visible) throw new Error(`${name} has no visible hit region`);
+  return region.rect.row;
+}
+
+function selectRow(
+  controller: ListController,
+  context: UIActionContext | undefined,
+  refresh: (() => void) | undefined,
+): void {
+  if (context !== undefined) {
+    dispatchControllerAction(controller, context, { commandId: "selection.select" });
+  }
+  refresh?.();
+}
+
 describe("public List keyboard focus", () => {
   it("keeps focus on the active row when End replaces the virtual window", async () => {
     const controller = new ListController({ items: ITEMS.map(({ id, label }) => ({ id, label })) });
@@ -93,5 +112,82 @@ describe("public List keyboard focus", () => {
     } finally {
       await app.close();
     }
+  });
+
+  it("focuses an inactive row the user clicks, so End and Enter stay in the list", async () => {
+    const controller = new ListController({ items: ITEMS.map(({ id, label }) => ({ id, label })) });
+    let refresh: (() => void) | undefined;
+    let selections = 0;
+    const source: AppSource<null> = {
+      getSnapshot: () => null,
+      render: () => (
+        <view>
+          <Button id={11} label="header action">
+            header action
+          </Button>
+          <List
+            id="rows"
+            label="rows"
+            controller={controller}
+            maxVisibleItems={4}
+            items={ITEMS}
+            style={{ layout: { height: { kind: "cells", value: 4 } } }}
+          />
+        </view>
+      ),
+      subscribe: (listener) => {
+        refresh = listener;
+        return () => {
+          refresh = undefined;
+        };
+      },
+      dispose: () => undefined,
+    };
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      render: { defaultViewport: { columns: 30, rows: 8 } },
+      source,
+      actions: {
+        "selection.last": (context) => moveToLast(controller, context, refresh),
+        "rows.select": (context) => {
+          selections += 1;
+          selectRow(controller, context, refresh);
+        },
+      },
+    });
+    const press = (action: "press" | "release", row: number) =>
+      app.interaction.dispatchAsync({
+        type: "mouse",
+        action,
+        button: "primary",
+        column: 2,
+        row,
+        delta: 0,
+        modifiers: [],
+        routeGeneration: "1",
+      });
+    try {
+      await app.start();
+      expect(focusedName(app)).toBe("header action");
+      // Row 2 is visible but not the active row, so it is not focusable before the press.
+      const line = visibleRowLine(app, "row 2");
+      await press("press", line);
+      await press("release", line);
+      await app.whenIdle();
+      await app.invalidate();
+      expect(focusedName(app)).toBe("row 2");
+      await app.interaction.dispatchAsync({
+        type: "key",
+        key: "End",
+        modifiers: [],
+        routeGeneration: "1",
+      });
+      await app.whenIdle();
+      await app.invalidate();
+      expect(focusedName(app)).toBe("row 29");
+    } finally {
+      await app.close();
+    }
+    expect(selections).toBe(1);
   });
 });
