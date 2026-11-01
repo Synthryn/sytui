@@ -88,11 +88,17 @@ pub(crate) struct EngineState {
     style_context_changed: bool,
     style_state_changed: bool,
     style_theme: StyleTheme,
+    authoring: crate::style_authoring::StyleAuthoringState,
     custom_paint_registry: crate::CustomPaintRegistry,
 }
 
+mod authoring;
+#[cfg(test)]
+mod authoring_tests;
 mod model;
 mod mutation;
+mod rich_residency;
 mod snapshot;
+mod style_rich;
 mod traversal;
 mod validation;

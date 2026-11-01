@@ -62,7 +62,7 @@ describe("minimal mutation protocol", () => {
     ).toThrow(/commit-invalid/u);
     expect(() =>
       encodeSliceMutationBatch({
-        revision: { major: 0, minor: 6 },
+        revision: { major: 0, minor: SLICE_PROTOCOL_REVISION.minor + 1 },
         operations: [{ kind: "commit", transaction: 1n }],
       }),
     ).toThrow(/invalid-revision/u);
@@ -150,7 +150,7 @@ describe("minimal mutation protocol", () => {
   it("round-trips typed style parameter updates with a stable lifetime identity", () => {
     const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
     const batch: SliceMutationBatch = {
-      revision: SLICE_PROTOCOL_REVISION,
+      revision: { major: 0, minor: 5 },
       operations: [
         {
           kind: "set-style-parameter",
@@ -240,7 +240,7 @@ describe("minimal mutation protocol", () => {
       },
     };
     const batch: SliceMutationBatch = {
-      revision: SLICE_PROTOCOL_REVISION,
+      revision: { major: 0, minor: 5 },
       operations: [
         { kind: "set-custom-paint", handle: view, value: customPaint },
         { kind: "commit", transaction: 1n },
@@ -363,7 +363,7 @@ describe("minimal mutation protocol", () => {
   it("matches the Rust empty-text vector and rejects empty enum or token vectors", () => {
     const parameter = { program: 1n, slotOwner: 2n, slotGeneration: 0, slotIndex: 0 };
     const batch: SliceMutationBatch = {
-      revision: SLICE_PROTOCOL_REVISION,
+      revision: { major: 0, minor: 5 },
       operations: [
         { kind: "set-style-parameter", parameter, value: { kind: "text", value: "" } },
         { kind: "commit", transaction: 1n },

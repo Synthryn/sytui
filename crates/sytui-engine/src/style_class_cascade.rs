@@ -259,7 +259,7 @@ impl<'a> StyleClassCascadeCompiler<'a> {
                     false,
                 )
             };
-            input.push_declaration(typed)?;
+            input.push_declaration(typed.with_priority(declaration.priority()))?;
         }
         for declaration in compilation.declarations() {
             input.push_declaration(StyleCascadeTypedDeclaration::with_token_provenance(
@@ -362,7 +362,9 @@ mod tests {
             .expect("classes");
         assert_eq!(
             classes.value(property("background-color")),
-            Some(&CompiledStyleValue::Static(StyleValue::Color(crate::PaintColor::rgb(0, 0, 128))))
+            Some(&CompiledStyleValue::Static(StyleValue::SemanticColor(
+                crate::StyleSemanticColor::Ansi16(4)
+            )))
         );
         assert_eq!(
             classes.provenance(property("background-color")).expect("provenance").order(),

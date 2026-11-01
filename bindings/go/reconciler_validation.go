@@ -69,6 +69,11 @@ func validateMutation(revision Version, operation Mutation) error {
 		if !ok {
 			return fmt.Errorf("%w: property and style values must use PropertyValue", ErrInvalidNode)
 		}
+		if value.Kind == PropertyValueGradient || value.Kind == PropertyValueShadow {
+			if operation.Kind != MutationTagSetStyle || revision.Minor < 6 {
+				return fmt.Errorf("%w: rich paint requires set-style at mutation revision 0.6", ErrInvalidNode)
+			}
+		}
 		return validatePropertyValue(value)
 	case MutationTagRemoveProperty, MutationTagRemoveStyle:
 		if err := validateHandle(operation.Handle); err != nil {
@@ -101,6 +106,9 @@ func validateMutation(revision Version, operation Mutation) error {
 		value, ok := operation.Value.(StyleParameterValue)
 		if !ok {
 			return fmt.Errorf("%w: style parameter values must use StyleParameterValue", ErrInvalidNode)
+		}
+		if value.Kind == StyleParameterValueSemanticColor && (value.SemanticColor.Kind == StyleParameterSemanticColorANSI16 || value.SemanticColor.Kind == StyleParameterSemanticColorANSI256) && revision.Minor < 6 {
+			return fmt.Errorf("%w: palette parameters require mutation revision 0.6", ErrInvalidNode)
 		}
 		return validateStyleParameterValue(value)
 	case MutationTagSetCustomPaint:
@@ -137,6 +145,10 @@ func validatePropertyValue(value PropertyValue) error {
 			return fmt.Errorf("%w: property bytes exceed %d bytes", ErrInvalidNode, NativeWireMaxTextBytes)
 		}
 		return nil
+	case PropertyValueGradient:
+		return validateStyleGradient(value.Gradient)
+	case PropertyValueShadow:
+		return validateStyleShadow(value.Shadow)
 	default:
 		return fmt.Errorf("%w: property value kind %d is invalid", ErrInvalidNode, value.Kind)
 	}
@@ -199,6 +211,13 @@ func validateStyleParameterValue(value StyleParameterValue) error {
 		return nil
 	case StyleParameterValueSemanticColor:
 		switch value.SemanticColor.Kind {
+		case StyleParameterSemanticColorANSI16:
+			if value.SemanticColor.Index > 15 {
+				return fmt.Errorf("%w: ANSI16 parameter index exceeds 15", ErrInvalidNode)
+			}
+			return nil
+		case StyleParameterSemanticColorANSI256:
+			return nil
 		case StyleParameterSemanticColorDefault:
 			return nil
 		case StyleParameterSemanticColorToken:

@@ -295,7 +295,7 @@ func TestEncodeMutationBatchGatesCustomPaintByProtocolRevision(t *testing.T) {
 
 func TestEncodeMutationOperationsElevenThroughSeventeen(t *testing.T) {
 	got, err := EncodeMutationBatch(MutationBatch{
-		Revision: Version{Major: ProtocolMajor, Minor: ProtocolMinor},
+		Revision: Version{Major: 0, Minor: 5},
 		Operations: []Mutation{
 			{Kind: MutationTagSetProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "enabled", Value: PropertyValue{Kind: PropertyValueBool, Bool: true}},
 			{Kind: MutationTagRemoveProperty, Handle: Handle{Session: 1, Node: 2, Generation: 3}, Name: "hidden"},

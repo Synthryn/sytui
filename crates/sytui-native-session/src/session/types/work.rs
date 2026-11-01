@@ -1,7 +1,7 @@
 use super::super::*;
 use super::*;
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct PendingCommit {
     pub(crate) batch: MutationBatch,
     pub(crate) context: CommitContext,
@@ -10,6 +10,7 @@ pub(crate) struct PendingCommit {
     pub(crate) recovery_for: Option<u64>,
     pub(crate) pixel_authority_epoch: u64,
     pub(crate) resident_bytes: usize,
+    pub(crate) rich_resident_bytes: usize,
 }
 
 #[derive(Debug, Clone)]

@@ -63,6 +63,12 @@ pub(super) fn read_style_parameter_value(
                 crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT => {
                     StyleParameterSemanticColor::TerminalDefault
                 }
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16 => {
+                    StyleParameterSemanticColor::Ansi16(take(bytes, cursor, 1)?[0])
+                }
+                crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256 => {
+                    StyleParameterSemanticColor::Ansi256(take(bytes, cursor, 1)?[0])
+                }
                 crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN => {
                     StyleParameterSemanticColor::Token(read_text(bytes, cursor, text_limit)?)
                 }
@@ -129,6 +135,8 @@ pub(super) fn read_property_value(
             )?;
             Ok(PropertyValue::Bytes(BoundedBytes::try_from_slice(payload, maximum_text_bytes)?))
         }
+        4 => Ok(PropertyValue::Gradient(super::paint_value::read_gradient(bytes, cursor)?)),
+        5 => Ok(PropertyValue::Shadow(super::paint_value::read_shadow(bytes, cursor)?)),
         _ => Err(CodecError::InvalidOperation { tag: kind }.into()),
     }
 }

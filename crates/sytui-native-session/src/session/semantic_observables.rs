@@ -22,7 +22,7 @@ use super::types::{CommitContext, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, PendingInpu
 use super::worker::{EmittedCommand, NativeInputDispatch, NativeInputDispatcher};
 
 pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
-    engine.node(handle).ok().is_some_and(|node| {
+    engine.node_ref(handle).ok().is_some_and(|node| {
         property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
     })
 }
@@ -30,7 +30,7 @@ pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
 pub(super) fn semantic_focusable_node(engine: &Engine, handle: HostHandle) -> bool {
     focusable_node(engine, handle)
         && engine
-            .node(handle)
+            .node_ref(handle)
             .ok()
             .is_some_and(|node| semantic_role_ref(node.properties()).is_some())
 }
@@ -51,16 +51,13 @@ pub(super) fn authority_snapshot(
     focused_node: Option<HostHandle>,
 ) -> BindingResult<NativeAuthoritySnapshot> {
     let semantic_handles = preflight_authority_snapshot(engine, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES)?;
-    let mut handles = Vec::new();
-    for root in engine.roots() {
-        collect_scene_handles(engine, root, &mut handles)?;
-    }
+    let handles = collect_scene_handles(engine)?;
     let root_id = engine.roots().first().map(|root| root.node().get().to_string());
     let mut nodes = Vec::with_capacity(handles.len());
     let mut classes = Vec::new();
     let mut focus_order = Vec::new();
     for handle in &handles {
-        let node = engine.node(*handle).map_err(|error| {
+        let node = engine.node_ref(*handle).map_err(|error| {
             BindingError::internal(format!("native scene snapshot failed: {error}"))
         })?;
         let kind = match node.kind() {
@@ -76,13 +73,13 @@ pub(super) fn authority_snapshot(
         nodes.push(NativeSceneNodeSnapshot {
             id: handle.node().get().to_string(),
             kind: String::from(kind),
-            children: node.children().iter().map(|child| child.node().get().to_string()).collect(),
+            children: node.children_ids().iter().map(|child| child.get().to_string()).collect(),
             text: node.text().map(String::from),
         });
     }
     let mut semantic_nodes = Vec::new();
     for handle in &handles {
-        let node = engine.node(*handle).map_err(|error| {
+        let node = engine.node_ref(*handle).map_err(|error| {
             BindingError::internal(format!("native semantic node failed: {error}"))
         })?;
         if let Some(snapshot) = semantic_node_snapshot(engine, &node, &semantic_handles)? {
@@ -285,7 +282,7 @@ fn semantic_role_ref(
 
 fn semantic_parent_id(
     engine: &Engine,
-    node: &sytui_engine::NodeSnapshot,
+    node: &NodeSnapshotRef<'_>,
     semantic_handles: &BTreeSet<u64>,
 ) -> BindingResult<Option<u64>> {
     let mut parent = node.parent();
@@ -295,7 +292,7 @@ fn semantic_parent_id(
             return Ok(Some(candidate.node().get()));
         }
         parent = engine
-            .node(candidate)
+            .node_ref(candidate)
             .map_err(|error| {
                 BindingError::internal(format!("native semantic parent failed: {error}"))
             })?
@@ -303,19 +300,17 @@ fn semantic_parent_id(
     }
 }
 
-pub(super) fn collect_scene_handles(
-    engine: &Engine,
-    handle: HostHandle,
-    output: &mut Vec<HostHandle>,
-) -> BindingResult<()> {
-    output.push(handle);
-    let node = engine.node(handle).map_err(|error| {
-        BindingError::internal(format!("native scene traversal failed: {error}"))
-    })?;
-    for child in node.children() {
-        collect_scene_handles(engine, *child, output)?;
-    }
-    Ok(())
+pub(super) fn collect_scene_handles(engine: &Engine) -> BindingResult<Vec<HostHandle>> {
+    let mut handles = Vec::new();
+    engine
+        .visit_scene(|node| {
+            handles.push(node.handle());
+            true
+        })
+        .map_err(|error| {
+            BindingError::internal(format!("native scene traversal failed: {error}"))
+        })?;
+    Ok(handles)
 }
 
 pub(super) fn property_text(
@@ -347,7 +342,7 @@ pub(super) fn property_bool(
 
 pub(super) fn semantic_node_snapshot(
     engine: &Engine,
-    node: &sytui_engine::NodeSnapshot,
+    node: &NodeSnapshotRef<'_>,
     semantic_handles: &BTreeSet<u64>,
 ) -> BindingResult<Option<NativeSemanticNodeSnapshot>> {
     let Some(role) = semantic_role_ref(node.properties()) else {
@@ -682,7 +677,9 @@ mod tests {
         let mut engine = Engine::new();
         apply(&mut engine, vec![Mutation::CreateRoot { handle: root }], 1);
 
-        let source = std::iter::repeat_n("p-1", 256).collect::<Vec<_>>().join(" ");
+        // `w-1` is a single declaration; shorthands such as `p-1` expand fivefold and would
+        // hit the declaration limit before the snapshot text budget under test.
+        let source = std::iter::repeat_n("w-1", 256).collect::<Vec<_>>().join(" ");
         let classes = bounded_text(&source);
         let ids = (2..2 + class_nodes as u64).collect::<Vec<_>>();
         for (batch_index, chunk) in ids.chunks(24).enumerate() {

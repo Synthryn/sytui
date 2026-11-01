@@ -354,6 +354,13 @@ pub struct GraphicsFramePlan {
 }
 
 impl GraphicsFramePlan {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        self.paint.as_ref().map_or(Some(0), |paint| paint.rich_style_bytes(measure))
+    }
+
     /// Return the configured graphics budget.
     #[must_use]
     pub const fn budget(&self) -> GraphicsBudget {

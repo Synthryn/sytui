@@ -1,12 +1,13 @@
 use crate::{
-    ByteSpan, LayoutLength, StyleCatalogEntry, StyleCatalogValuePolicy, StyleExtensionError,
-    StyleExtensionErrorKind, StyleLength, StylePropertyId, StyleValueType, UtilityParseError,
-    UtilityToken,
+    ByteSpan, LayoutLength, MAX_CLASS_NAME_LENGTH, StyleCatalogEntry, StyleCatalogValuePolicy,
+    StyleExtensionError, StyleExtensionErrorKind, StyleLength, StylePropertyId, StyleValueType,
+    UtilityParseError, UtilityToken,
 };
 
 use super::{
     compilation::StyleValueCompiler,
-    model::{StyleValueCompileError, StyleValueCompileErrorKind},
+    model::{MAX_STYLE_VALUE_FUNCTION_DEPTH, StyleValueCompileError, StyleValueCompileErrorKind},
+    parsing::function_nesting,
 };
 
 // These inventory spellings are canonical unsupported variants even though
@@ -14,7 +15,34 @@ use super::{
 const MAPPED_UNSUPPORTED_VARIANTS_WITHOUT_CATALOG_CONTRACT: &[&str] =
     &["first-letter", "first-line", "placeholder"];
 
-impl StyleValueCompiler<'_> {
+pub(super) fn validate_property_value_source(
+    raw: &str,
+    source: ByteSpan,
+    property: StylePropertyId,
+) -> Result<(), StyleValueCompileError> {
+    if raw.len() > MAX_CLASS_NAME_LENGTH {
+        return Err(compile_error(
+            StyleValueCompileErrorKind::LimitExceeded,
+            source,
+            Some(property),
+            raw.len().to_string(),
+            "style value source exceeds its byte limit",
+        ));
+    }
+    let nesting = function_nesting(raw);
+    if nesting > MAX_STYLE_VALUE_FUNCTION_DEPTH {
+        return Err(compile_error(
+            StyleValueCompileErrorKind::LimitExceeded,
+            source,
+            Some(property),
+            nesting.to_string(),
+            "style value function nesting exceeds its limit",
+        ));
+    }
+    Ok(())
+}
+
+impl<'a> StyleValueCompiler<'a> {
     pub(super) fn validate_extensions(&self, span: ByteSpan) -> Result<(), StyleValueCompileError> {
         if let Some(extensions) = self.extensions {
             extensions
@@ -27,11 +55,19 @@ impl StyleValueCompiler<'_> {
         &self,
         token: &UtilityToken,
         property: StylePropertyId,
-    ) -> Result<&StyleCatalogEntry, StyleValueCompileError> {
+    ) -> Result<&'a StyleCatalogEntry, StyleValueCompileError> {
+        self.entry_for_property(property, token.body_span())
+    }
+
+    pub(super) fn entry_for_property(
+        &self,
+        property: StylePropertyId,
+        source: ByteSpan,
+    ) -> Result<&'a StyleCatalogEntry, StyleValueCompileError> {
         let entry = self.catalog.get(property).ok_or_else(|| {
             compile_error(
                 StyleValueCompileErrorKind::UnknownProperty,
-                token.body_span(),
+                source,
                 None,
                 property.get().to_string(),
                 "utility property is absent from the style catalog",
@@ -40,7 +76,7 @@ impl StyleValueCompiler<'_> {
         if !entry.is_supported() {
             return Err(compile_error(
                 StyleValueCompileErrorKind::UnsupportedProperty,
-                token.body_span(),
+                source,
                 Some(entry.id()),
                 entry.name(),
                 "style catalog property is an explicit unsupported boundary",
@@ -49,7 +85,7 @@ impl StyleValueCompiler<'_> {
         if !entry.is_authorable() {
             return Err(compile_error(
                 StyleValueCompileErrorKind::ContextOnlyProperty,
-                token.body_span(),
+                source,
                 Some(entry.id()),
                 entry.name(),
                 "context-only style properties cannot be authored by utilities",

@@ -31,14 +31,14 @@
   },
   "nativeContract": {
     "id": "sytui.native.slice",
-    "revision": "0.11",
+    "revision": "0.13",
     "specRevision": "0.12",
     "protocolRevision": {
       "major": 0,
-      "minor": 5
+      "minor": 7
     },
     "manifest": "spec/sytui/native-slice-manifest.json",
-    "manifestDigest": "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6",
+    "manifestDigest": "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
     "migrationKey": "contract-major-minor"
   },
   "childVtSurfaceContract": {
@@ -79,9 +79,9 @@
   },
   "tailwindContract": {
     "id": "sytui.tailwind.compatibility",
-    "revision": "0.24",
+    "revision": "0.28",
     "manifest": "spec/tailwind-compatibility-contract.json",
-    "manifestDigest": "fbceb0e959fbf1e63150f2e349aee31fe2ff1f6215155ab1f5fc10336dbc34e1",
+    "manifestDigest": "116c85bbbbd218d5a604a891c3f731cb4165c31b0204dd4a57a61783fcd3d139",
     "migrationKey": "contract-major-minor"
   }
 }

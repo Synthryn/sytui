@@ -333,3 +333,40 @@ impl StyleTheme {
         }
     }
 }
+
+impl StyleTheme {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
+        let mut bytes = 0_usize;
+        for (key, value) in &self.tokens {
+            if let StyleTokenValue::Literal(value) = value {
+                if is_rich(value) {
+                    bytes = bytes
+                        .checked_add(btree_entry_bytes::<StyleTokenReference, StyleTokenValue>()?)?
+                        .checked_add(key.rich_storage_bytes(measure)?)?
+                        .checked_add(value_bytes(value, measure)?)?;
+                }
+            }
+        }
+        let rich_key = |key: &StyleTokenReference| {
+            self.tokens.get(key).and_then(StyleTokenValue::literal_value).is_some_and(is_rich)
+        };
+        let mut rich_changes = false;
+        for change in &self.changes {
+            for key in change.changed_tokens.iter().filter(|key| rich_key(key)) {
+                rich_changes = true;
+                bytes = bytes
+                    .checked_add(btree_entry_bytes::<StyleTokenReference, ()>()?)?
+                    .checked_add(key.rich_storage_bytes(measure)?)?;
+            }
+        }
+        if rich_changes {
+            bytes = bytes
+                .checked_add(crate::rich_style_budget::vector_bytes(&self.changes, measure)?)?;
+        }
+        Some(bytes)
+    }
+}

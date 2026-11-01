@@ -131,13 +131,13 @@ fn non_winning_slot_updates_do_not_invalidate_computed_properties() {
     assert!(invalidation.properties().is_empty());
     assert_eq!(
         program.value(property("background-color")),
-        Some(&StyleValue::Color(PaintColor::rgb(128, 0, 0)))
+        Some(&StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(1)))
     );
     assert_eq!(
         program.typed_value(property("background-color")),
-        Some(sytui_engine::CompiledStyleValue::Static(StyleValue::Color(PaintColor::rgb(
-            128, 0, 0
-        ),)))
+        Some(sytui_engine::CompiledStyleValue::Static(StyleValue::SemanticColor(
+            sytui_engine::StyleSemanticColor::Ansi16(1)
+        )))
     );
 }
 

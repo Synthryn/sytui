@@ -1,3 +1,5 @@
+mod rich;
+
 use std::collections::{BTreeMap, BTreeSet};
 
 use super::{
@@ -251,7 +253,7 @@ impl<'catalog> StyleCache<'catalog> {
     /// Returns an error when tokenization or typed value admission fails.
     pub fn compilation(&mut self, source: &str) -> Result<StyleValueCompilation, StyleCacheError> {
         let (interned, cacheable) = self.intern_source(source)?;
-        Ok(self.compilation_for(&interned, cacheable)?.0)
+        Ok(self.compilation_for(&interned, cacheable, &mut None)?.0)
     }
 
     /// Return or compile one theme-resolved style program.
@@ -265,22 +267,7 @@ impl<'catalog> StyleCache<'catalog> {
         theme: &StyleTheme,
         context: StyleCacheContext,
     ) -> Result<StyleProgram, StyleCacheError> {
-        let (interned, mut cacheable) = self.intern_source(source)?;
-        let key = self.key(&interned, context);
-        if cacheable {
-            if let Some(program) = self.get_program(&key, theme) {
-                return Ok(program);
-            }
-        }
-        self.stats.misses = self.stats.misses.saturating_add(1);
-        let (compilation, compilation_cacheable) =
-            self.compilation_for_context(&interned, context, cacheable)?;
-        cacheable = cacheable && compilation_cacheable;
-        let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
-        if cacheable {
-            self.insert(&key, program.clone(), None);
-        }
-        Ok(program)
+        self.program_inner(source, theme, context, &mut None)
     }
 
     /// Return or compile one theme-resolved style program from an interned list.
@@ -296,18 +283,18 @@ impl<'catalog> StyleCache<'catalog> {
     ) -> Result<StyleProgram, StyleCacheError> {
         let key = self.key(interned, context);
         if self.interned.contains_key(&interned.id()) {
-            if let Some(program) = self.get_program(&key, theme) {
+            if let Some(program) = self.get_program(&key, theme, &mut None)? {
                 return Ok(program);
             }
         }
         self.stats.misses = self.stats.misses.saturating_add(1);
         let cacheable = self.interned.contains_key(&interned.id());
         let (compilation, compilation_cacheable) =
-            self.compilation_for_context(interned, context, cacheable)?;
+            self.compilation_for_context(interned, context, cacheable, &mut None)?;
         let cacheable = cacheable && compilation_cacheable;
         let program = StyleProgram::compile(self.catalog, theme, &compilation)?;
         if cacheable {
-            self.insert(&key, program.clone(), None);
+            self.insert_program_copy(&key, &program, &mut None)?;
         }
         Ok(program)
     }
@@ -493,9 +480,10 @@ impl<'catalog> StyleCache<'catalog> {
         interned: &InternedUtilityList,
         context: StyleCacheContext,
         cacheable: bool,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<(StyleValueCompilation, bool), StyleCacheError> {
         if interned.parsed().iter().all(crate::UtilityToken::has_no_variants) {
-            return self.compilation_for(interned, cacheable);
+            return self.compilation_for(interned, cacheable, budget);
         }
 
         let active = interned
@@ -504,11 +492,16 @@ impl<'catalog> StyleCache<'catalog> {
             .map(|token| activate_token(self.catalog, token, context))
             .collect::<Vec<_>>();
         if active.iter().all(|active| *active) {
-            return self.compilation_for(interned, cacheable);
+            return self.compilation_for(interned, cacheable, budget);
         }
 
-        let compilation = StyleValueCompiler::new(self.catalog)
-            .compile_list_with_activation(interned.parsed(), &active)?;
+        let compilation =
+            match budget.as_mut() {
+                Some(owner) => StyleValueCompiler::new(self.catalog)
+                    .compile_list_with_rich_budget(interned.parsed(), Some(&active), *owner)?,
+                None => StyleValueCompiler::new(self.catalog)
+                    .compile_list_with_activation(interned.parsed(), &active)?,
+            };
         Ok((compilation, cacheable))
     }
 
@@ -516,30 +509,50 @@ impl<'catalog> StyleCache<'catalog> {
         &mut self,
         interned: &InternedUtilityList,
         cacheable: bool,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> Result<(StyleValueCompilation, bool), StyleCacheError> {
         let id = interned.id();
         if cacheable {
             if let Some(entry) = self.compilations.get(&id) {
+                if budget.is_some() {
+                    crate::rich_style_budget::reserve_rich(
+                        budget,
+                        entry
+                            .compilation
+                            .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Clone)
+                            .ok_or_else(rich::overflow)?,
+                    )
+                    .map_err(StyleCacheError::Resource)?;
+                }
                 let compilation = entry.compilation.clone();
                 self.touch_compilation(id);
                 self.touch_interned_if_resident(id);
                 return Ok((compilation, true));
             }
         }
-        let compilation =
-            match StyleValueCompiler::new(self.catalog).compile_list(interned.parsed()) {
-                Ok(compilation) => compilation,
-                Err(error) => {
-                    if cacheable {
-                        self.reset_residency();
-                    }
-                    return Err(error.into());
+        let result = match budget.as_mut() {
+            Some(owner) => StyleValueCompiler::new(self.catalog).compile_list_with_rich_budget(
+                interned.parsed(),
+                None,
+                *owner,
+            ),
+            None => StyleValueCompiler::new(self.catalog).compile_list(interned.parsed()),
+        };
+        let compilation = match result {
+            Ok(compilation) => compilation,
+            Err(error) => {
+                if cacheable {
+                    let before = self.resident_charge(budget)?;
+                    self.reset_residency();
+                    self.retire_changes(before, budget)?;
                 }
-            };
+                return Err(error.into());
+            }
+        };
         if !cacheable {
             return Ok((compilation, false));
         }
-        let inserted = self.insert_compilation(id, compilation.clone());
+        let inserted = self.insert_compilation(id, &compilation, budget)?;
         Ok((compilation, inserted && self.interned.contains_key(&id)))
     }
 
@@ -551,12 +564,19 @@ impl<'catalog> StyleCache<'catalog> {
     fn insert_compilation(
         &mut self,
         id: UtilityInternId,
-        compilation: StyleValueCompilation,
-    ) -> bool {
-        let weight = compilation_weight(&compilation);
-        if weight > self.max_weight || !self.ensure_room(weight) {
+        compilation: &StyleValueCompilation,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<bool, StyleCacheError> {
+        let weight = compilation_weight(compilation);
+        if weight > self.max_weight {
             self.stats.rejected = self.stats.rejected.saturating_add(1);
-            return false;
+            return Ok(false);
+        }
+        let before = self.resident_charge(budget)?;
+        if !self.ensure_room(weight) {
+            self.retire_changes(before, budget)?;
+            self.stats.rejected = self.stats.rejected.saturating_add(1);
+            return Ok(false);
         }
         self.remove_compilation(id);
         while self.compilations.len() >= self.max_entries {
@@ -567,29 +587,37 @@ impl<'catalog> StyleCache<'catalog> {
                 debug_assert_eq!(entry.stamp, stamp);
             }
         }
+        self.retire_changes(before, budget)?;
+        if budget.is_some() {
+            let bytes = compilation
+                .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Clone)
+                .ok_or_else(rich::overflow)?;
+            if bytes != 0 {
+                let bytes = bytes
+                    .checked_add(
+                        crate::style_value_residency::btree_entry_bytes::<
+                            UtilityInternId,
+                            CompilationEntry,
+                        >()
+                        .ok_or_else(rich::overflow)?,
+                    )
+                    .and_then(|bytes| {
+                        bytes.checked_add(crate::style_value_residency::btree_entry_bytes::<
+                            (u64, UtilityInternId),
+                            (),
+                        >()?)
+                    })
+                    .ok_or_else(rich::overflow)?;
+                crate::rich_style_budget::reserve_rich(budget, bytes)
+                    .map_err(StyleCacheError::Resource)?;
+            }
+        }
+        let compilation = compilation.clone();
         let stamp = self.allocate_stamp();
         self.compilation_lru.insert((stamp, id));
         self.resident_weight = self.resident_weight.saturating_add(weight);
         self.compilations.insert(id, CompilationEntry { compilation, weight, stamp });
-        true
-    }
-
-    fn get_program(
-        &mut self,
-        key: &(UtilityInternId, ContextKey),
-        theme: &StyleTheme,
-    ) -> Option<StyleProgram> {
-        let stale = self.entries.get(key).is_some_and(|entry| entry.program.is_stale(theme));
-        if stale {
-            self.remove(key);
-            return None;
-        }
-        let program = self.entries.get(key).map(|entry| entry.program.clone());
-        if program.is_some() {
-            self.stats.hits = self.stats.hits.saturating_add(1);
-            self.touch(key);
-        }
-        program
+        Ok(true)
     }
 
     fn touch_compilation(&mut self, id: UtilityInternId) {
@@ -616,6 +644,14 @@ impl<'catalog> StyleCache<'catalog> {
         style_ir: Option<StyleIR>,
     ) -> bool {
         let weight = style_weight(&program, style_ir.as_ref());
+        if !self.prepare_entry(key, weight) {
+            return false;
+        }
+        self.store_entry(key, program, style_ir, weight);
+        true
+    }
+
+    fn prepare_entry(&mut self, key: &(UtilityInternId, ContextKey), weight: usize) -> bool {
         if weight > self.max_weight {
             self.stats.rejected = self.stats.rejected.saturating_add(1);
             return false;
@@ -633,11 +669,20 @@ impl<'catalog> StyleCache<'catalog> {
                 debug_assert_eq!(entry.stamp, stamp);
             }
         }
+        true
+    }
+
+    fn store_entry(
+        &mut self,
+        key: &(UtilityInternId, ContextKey),
+        program: StyleProgram,
+        style_ir: Option<StyleIR>,
+        weight: usize,
+    ) {
         let stamp = self.allocate_stamp();
         self.lru.insert((stamp, key.0, key.1));
         self.resident_weight = self.resident_weight.saturating_add(weight);
         self.entries.insert(*key, CacheEntry { program, style_ir, weight, stamp });
-        true
     }
 
     fn touch(&mut self, key: &(UtilityInternId, ContextKey)) {
@@ -661,5 +706,36 @@ impl<'catalog> StyleCache<'catalog> {
         let stamp = self.next_stamp;
         self.next_stamp = self.next_stamp.wrapping_add(1);
         stamp
+    }
+}
+
+impl StyleCache<'_> {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        use crate::style_value_residency::btree_entry_bytes;
+        let mut bytes = 0_usize;
+        for entry in self.compilations.values() {
+            let owned = entry.compilation.rich_style_bytes(measure)?;
+            if owned != 0 {
+                bytes = bytes
+                    .checked_add(owned)?
+                    .checked_add(btree_entry_bytes::<UtilityInternId, CompilationEntry>()?)?
+                    .checked_add(btree_entry_bytes::<(u64, UtilityInternId), ()>()?)?;
+            }
+        }
+        for entry in self.entries.values() {
+            let owned = entry.program.rich_style_bytes(measure)?.checked_add(
+                entry.style_ir.as_ref().map_or(Some(0), |value| value.rich_style_bytes(measure))?,
+            )?;
+            if owned != 0 {
+                bytes = bytes
+                    .checked_add(owned)?
+                    .checked_add(btree_entry_bytes::<(UtilityInternId, ContextKey), CacheEntry>()?)?
+                    .checked_add(btree_entry_bytes::<(u64, UtilityInternId, ContextKey), ()>()?)?;
+            }
+        }
+        Some(bytes)
     }
 }

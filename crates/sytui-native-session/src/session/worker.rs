@@ -4,6 +4,7 @@ mod dispatch;
 mod input;
 mod lifecycle;
 mod outcome;
+mod rich_budget;
 mod runtime;
 mod scheduling;
 mod witness;

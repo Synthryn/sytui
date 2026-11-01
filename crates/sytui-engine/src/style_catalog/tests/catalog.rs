@@ -164,10 +164,10 @@
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
         let paint =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
-        assert_eq!(paint.capability(), StyleCapabilityRequirement::None);
-        assert_eq!(paint.degradation(), StyleFallbackCategory::Unsupported);
-        assert!(paint.is_unsupported());
-        assert!(!paint.degradation_reason().is_empty());
+        assert_eq!(paint.capability(), StyleCapabilityRequirement::CompositedMedia);
+        assert_eq!(paint.degradation(), StyleFallbackCategory::CompositedMedia);
+        assert!(paint.is_supported());
+        assert_eq!(paint.degradation_code(), "gradient-cell-background");
         let ring = catalog.get_by_name(STYLE_CORE_NAMESPACE, "outline-width").expect("focus ring");
         assert_eq!(ring.value_policy(), StyleCatalogValuePolicy::FixedLength);
         assert_eq!(ring.fallback(), StyleFallbackCategory::EnhancedCell);
@@ -254,7 +254,7 @@
             assert!(ids.insert(entry.id(), entry.name()).is_none(), "duplicate {}", entry.id());
             let coverage = entry.paint_degradation();
             assert!(!coverage.reason_code().is_empty(), "missing reason code for {}", entry.name());
-            if entry.is_supported() && style_ir_lowers_property(entry.name()) {
+            if entry.is_supported() && retained_style_lowers_property(entry.name()) {
                 assert_eq!(
                     coverage.capability(),
                     entry.capability(),
@@ -264,12 +264,12 @@
             } else {
                 assert_eq!(coverage.capability(), StyleCapabilityRequirement::None);
             }
-            if entry.is_unsupported() || !style_ir_lowers_property(entry.name()) {
+            if entry.is_unsupported() || !retained_style_lowers_property(entry.name()) {
                 assert_eq!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
                 assert_eq!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
             } else {
                 assert_ne!(coverage.rich(), StylePaintRichOutcome::Unsupported, "{}", entry.name());
-                if entry.name() != "opacity" {
+                if !matches!(entry.name(), "opacity" | "box-shadow") {
                     assert_ne!(coverage.cell(), StylePaintCellOutcome::Unsupported, "{}", entry.name());
                 }
             }
@@ -279,7 +279,7 @@
             catalog
                 .entries()
                 .iter()
-                .all(|entry| entry.name() == "opacity" || !entry.paint_degradation().rich().is_graphics())
+                .all(|entry| matches!(entry.name(), "opacity" | "background-gradient" | "box-shadow") || !entry.paint_degradation().rich().is_graphics())
         );
 
         let radius = catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-radius").expect("radius");
@@ -296,9 +296,16 @@
             .degradation_reason()
             .contains("ANSI cells reject opacity below 100%"));
 
+        let gradient = catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
+        assert_eq!(gradient.rich_outcome(), StylePaintRichOutcome::CompositedMedia);
+        assert_eq!(gradient.cell_outcome(), StylePaintCellOutcome::Approximation);
+        assert_eq!(gradient.degradation_code(), "gradient-cell-background");
+        let shadow = catalog.get_by_name(STYLE_CORE_NAMESPACE, "box-shadow").expect("shadow");
+        assert_eq!(shadow.rich_outcome(), StylePaintRichOutcome::CompositedMedia);
+        assert_eq!(shadow.capability(), StyleCapabilityRequirement::CompositedMedia);
+        assert_eq!(shadow.cell_outcome(), StylePaintCellOutcome::Unsupported);
+        assert_eq!(shadow.degradation_code(), "shadow-cell-omitted");
         for (name, code) in [
-            ("background-gradient", "gradient-unavailable"),
-            ("box-shadow", "shadow-unavailable"),
             ("transform", "transform-unavailable"),
             ("animation-name", "animation-unavailable"),
         ] {
@@ -343,6 +350,13 @@
                     entry.name()
                 );
                 crate::cell_lowering::lower_style(&style).expect("cell lowering");
+            } else if retained_style_lowers_property(entry.name()) {
+                let style = style.expect("retained property lowering");
+                let properties = std::collections::BTreeSet::from([entry.id()]);
+                let retained = style.retained_styles(&catalog,|property|cascade.value(property),properties.iter().copied(),crate::StyleColorDepth::TrueColor).expect("retained value");
+                let defaults = crate::StyleCascade::new(&catalog).resolve(&crate::StyleCascadeInput::new()).expect("defaults");
+                let initial = default_style.retained_styles(&catalog,|property|defaults.value(property),properties.iter().copied(),crate::StyleColorDepth::TrueColor).expect("initial retained value");
+                assert_ne!(retained,initial,"{} must affect retained output",entry.name());
             } else {
                 assert!(style.is_err(), "{} must reject without a StyleIR lowering", entry.name());
             }
@@ -351,6 +365,10 @@
 
     fn non_default_value(entry: &StyleCatalogEntry) -> StyleValue {
         match entry.initial_value() {
+            StyleValue::Gradient(_) => StyleValue::Gradient(Some(crate::StyleGradient::try_new(vec![
+                crate::StyleGradientStop::try_new(0, PaintColor::rgb(1, 2, 3).into()).expect("gradient stop"),
+            ]).expect("gradient"))),
+            StyleValue::Shadow(_) => StyleValue::Shadow(Some(crate::StyleShadow::try_new(crate::PaintPoint::new(1, 1), 0, 0, PaintColor::rgb(1, 2, 3).into()).expect("shadow"))),
             StyleValue::Boolean(value) => StyleValue::Boolean(!value),
             StyleValue::Integer(_) if entry.name() == "tab-size" => StyleValue::Integer(4),
             StyleValue::Integer(_) => StyleValue::Integer(1),
@@ -381,7 +399,10 @@
         let catalog = StyleCatalog::try_canonical().expect("canonical catalog");
         let gradient =
             catalog.get_by_name(STYLE_CORE_NAMESPACE, "background-gradient").expect("gradient");
-        assert!(gradient.validate_value(&StyleValue::text("linear-gradient(red, blue)")).is_ok());
+        assert!(gradient.validate_value(&StyleValue::text("linear-gradient(red, blue)")).is_err());
+        assert_eq!(gradient.value_type(), &StyleValueType::Gradient);
+        assert_eq!(gradient.initial_value(), &StyleValue::Gradient(None));
+        gradient.validate_authorable_value(&non_default_value(gradient)).expect("typed gradient");
         assert!(
             gradient
                 .validate_authorable_value(&StyleValue::text("linear-gradient(red, blue)"))
@@ -401,8 +422,11 @@
         assert!(transform.support_reason().is_some());
         assert!(transform.validate_value(&StyleValue::text("\\e[2J")).is_err());
         let shadow = catalog.get_by_name(STYLE_CORE_NAMESPACE, "box-shadow").expect("shadow");
-        assert!(shadow.is_unsupported());
-        assert!(shadow.support_reason().is_some());
+        assert!(shadow.is_supported());
+        assert_eq!(shadow.value_type(), &StyleValueType::Shadow);
+        assert_eq!(shadow.initial_value(), &StyleValue::Shadow(None));
+        shadow.validate_authorable_value(&non_default_value(shadow)).expect("typed shadow");
+        assert!(shadow.validate_value(&StyleValue::text("1px 1px red")).is_err());
     }
 
     #[test]
@@ -495,5 +519,33 @@
             assert_eq!(entry.fallback(), StyleFallbackCategory::Unsupported);
             assert_eq!(entry.invalidation(), StyleInvalidation::None);
             assert!(entry.unsupported_reason().is_some());
+        }
+    }
+
+    #[test]
+    fn retained_parity_properties_have_bounded_defaults_and_inheritance() {
+        let catalog = StyleCatalog::canonical().expect("catalog");
+        let scrollbar = catalog.get_by_name(STYLE_CORE_NAMESPACE, "scrollbar-width").expect("scrollbar");
+        assert_eq!(scrollbar.initial_value(), &StyleValue::Integer(0));
+        assert_eq!(scrollbar.inheritance(), StyleInheritance::NotInherited);
+        assert!(scrollbar.validate_value(&StyleValue::Integer(0)).is_ok());
+        assert!(scrollbar.validate_value(&StyleValue::Integer(i64::from(crate::style_ir::MAX_STYLE_DIMENSION))).is_ok());
+        assert!(scrollbar.validate_value(&StyleValue::Integer(-1)).is_err());
+        assert!(scrollbar.validate_value(&StyleValue::Integer(i64::from(crate::style_ir::MAX_STYLE_DIMENSION) + 1)).is_err());
+        for name in ["text-intensity", "text-inverse"] {
+            let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect("emphasis");
+            assert_eq!(entry.initial_value(), &StyleValue::enum_member("normal"));
+            assert_eq!(entry.inheritance(), StyleInheritance::Inherited);
+        }
+    }
+
+    #[test]
+    fn decoration_admission_refuses_attributes_without_a_terminal_carrier() {
+        let catalog = StyleCatalog::try_canonical().expect("catalogue");
+        let entry = catalog.get_by_name(STYLE_CORE_NAMESPACE,"text-decoration").expect("decoration");
+        assert_eq!(entry.value_type().enum_values().expect("vocabulary"),["none","underline"]);
+        for value in ["line-through","overline"] {
+            let error = entry.validate_authorable_value(&StyleValue::enum_member(value)).expect_err("unimplemented decoration");
+            assert_eq!(error.kind(),crate::StyleRegistryErrorKind::SchemaMismatch);
         }
     }

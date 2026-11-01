@@ -24,9 +24,15 @@ pub(super) fn write_value_type(writer: &mut Writer, value_type: &StyleValueType)
         StyleValueKind::Bytes => 7,
         StyleValueKind::Enum => 8,
         StyleValueKind::SemanticColor => 9,
+        StyleValueKind::Gradient => 10,
+        StyleValueKind::Shadow => 11,
     });
     match value_type {
-        StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {}
+        StyleValueType::Boolean
+        | StyleValueType::Color
+        | StyleValueType::SemanticColor
+        | StyleValueType::Gradient
+        | StyleValueType::Shadow => {}
         StyleValueType::Integer { min, max } => {
             writer.i64(*min);
             writer.i64(*max);
@@ -73,6 +79,8 @@ pub(super) fn read_value_type(
         }),
         5 => Ok(StyleValueType::Color),
         9 => Ok(StyleValueType::SemanticColor),
+        10 => Ok(StyleValueType::Gradient),
+        11 => Ok(StyleValueType::Shadow),
         6 => StyleValueType::text(usize::try_from(reader.u32()?).unwrap_or(usize::MAX)),
         7 => StyleValueType::bytes(usize::try_from(reader.u32()?).unwrap_or(usize::MAX)),
         8 => {
@@ -96,6 +104,12 @@ pub(super) fn write_value(
     value_type: &StyleValueType,
 ) -> Result<(), StyleRegistryError> {
     match (value, value_type) {
+        (StyleValue::Gradient(value), StyleValueType::Gradient) => {
+            super::rich_codec::write_gradient(|bytes| writer.bytes(bytes), value.as_ref());
+        }
+        (StyleValue::Shadow(value), StyleValueType::Shadow) => {
+            super::rich_codec::write_shadow(|bytes| writer.bytes(bytes), value.as_ref());
+        }
         (StyleValue::Boolean(value), StyleValueType::Boolean) => writer.u8(u8::from(*value)),
         (StyleValue::Integer(value), StyleValueType::Integer { .. }) => writer.i64(*value),
         (StyleValue::FixedPoint { raw, scale }, StyleValueType::FixedPoint { .. }) => {
@@ -133,6 +147,20 @@ pub(super) fn write_value(
             writer.u8(1);
             writer.string(token);
         }
+        (
+            StyleValue::SemanticColor(StyleSemanticColor::Ansi16(index)),
+            StyleValueType::SemanticColor,
+        ) => {
+            writer.u8(3);
+            writer.u8(*index);
+        }
+        (
+            StyleValue::SemanticColor(StyleSemanticColor::Ansi256(index)),
+            StyleValueType::SemanticColor,
+        ) => {
+            writer.u8(4);
+            writer.u8(*index);
+        }
         (StyleValue::Text(value), StyleValueType::Text { .. })
         | (StyleValue::Enum(value), StyleValueType::Enum { .. }) => writer.string(value),
         (StyleValue::Bytes(value), StyleValueType::Bytes { .. }) => {
@@ -149,6 +177,22 @@ pub(super) fn read_value(
     value_type: &StyleValueType,
 ) -> Result<StyleValue, StyleRegistryError> {
     Ok(match value_type {
+        StyleValueType::Gradient => {
+            let (value, used) = super::rich_codec::read_gradient(
+                reader.remaining(),
+                super::catalog::MAX_STYLE_REGISTRY_BYTES,
+            )?;
+            reader.take(used)?;
+            StyleValue::Gradient(value)
+        }
+        StyleValueType::Shadow => {
+            let (value, used) = super::rich_codec::read_shadow(
+                reader.remaining(),
+                super::catalog::MAX_STYLE_REGISTRY_BYTES,
+            )?;
+            reader.take(used)?;
+            StyleValue::Shadow(value)
+        }
         StyleValueType::Boolean => match reader.u8()? {
             0 => StyleValue::Boolean(false),
             1 => StyleValue::Boolean(true),
@@ -175,6 +219,8 @@ pub(super) fn read_value(
                 reader.u8()?,
                 reader.u8()?,
             )),
+            3 => StyleValue::SemanticColor(StyleSemanticColor::Ansi16(reader.u8()?)),
+            4 => StyleValue::SemanticColor(StyleSemanticColor::Ansi256(reader.u8()?)),
             _ => return Err(invalid_encoding("unknown semantic color tag")),
         },
         StyleValueType::Text { max_bytes } => {

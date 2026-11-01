@@ -6,7 +6,8 @@ use super::model::{
     MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
     MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
     MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT,
-    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES,
+    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_AUTHORING,
+    MUTATION_TAG_SET_STYLE_AUTHORING_THEME, MUTATION_TAG_SET_STYLE_CLASSES,
     MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch,
     PropertyValue, U64_BYTES,
 };
@@ -77,7 +78,10 @@ fn text_bytes(operations: &[Mutation]) -> Result<usize, ProtocolError> {
 
 fn property_value_bytes(value: &PropertyValue) -> usize {
     match value {
-        PropertyValue::Bool(_) | PropertyValue::Integer(_) => 0,
+        PropertyValue::Bool(_)
+        | PropertyValue::Integer(_)
+        | PropertyValue::Gradient(_)
+        | PropertyValue::Shadow(_) => 0,
         PropertyValue::Text(text) => text.len(),
         PropertyValue::Bytes(bytes) => bytes.len(),
     }
@@ -105,6 +109,12 @@ fn encoded_size(operations: &[Mutation]) -> Result<usize, ProtocolError> {
                 1 + style_parameter_id_size() + style_parameter_value_size(value)?
             }
             Mutation::SetStyleClasses { source, .. } => 1 + handle_size() + text_size(source),
+            Mutation::SetStyleAuthoring { source, .. } => {
+                1 + handle_size() + super::authoring::encoded_size(source.as_ref())
+            }
+            Mutation::SetStyleAuthoringTheme { source, .. } => {
+                1 + U64_BYTES + 1 + super::authoring::encoded_size(source.as_ref())
+            }
             Mutation::SetCustomPaint { value, .. } => {
                 1 + handle_size()
                     + 1
@@ -129,6 +139,8 @@ fn property_value_size(value: &PropertyValue) -> usize {
         PropertyValue::Integer(_) => core::mem::size_of::<i64>(),
         PropertyValue::Text(value) => text_size(value),
         PropertyValue::Bytes(value) => U32_BYTES + value.len(),
+        PropertyValue::Gradient(value) => super::paint_value::gradient_size(value.as_ref()),
+        PropertyValue::Shadow(value) => super::paint_value::shadow_size(*value),
     }
 }
 
@@ -148,6 +160,9 @@ fn style_parameter_value_size(value: &StyleParameterValue) -> Result<usize, Prot
         StyleParameterValue::Bool(_)
         | StyleParameterValue::Length(StyleParameterLength::Auto)
         | StyleParameterValue::SemanticColor(StyleParameterSemanticColor::TerminalDefault) => 1 + 1,
+        StyleParameterValue::SemanticColor(
+            StyleParameterSemanticColor::Ansi16(_) | StyleParameterSemanticColor::Ansi256(_),
+        ) => 3,
         StyleParameterValue::Integer(_) => 1 + U64_BYTES,
         StyleParameterValue::FixedPoint { .. } => 1 + U64_BYTES + 1,
         StyleParameterValue::Fraction { .. } => 1 + U64_BYTES + U64_BYTES,
@@ -263,6 +278,17 @@ fn encode_operation(bytes: &mut Vec<u8>, operation: &Mutation) -> Result<(), Pro
             put_handle(bytes, *handle);
             put_text(bytes, source)?;
         }
+        Mutation::SetStyleAuthoring { handle, source } => {
+            bytes.push(MUTATION_TAG_SET_STYLE_AUTHORING);
+            put_handle(bytes, *handle);
+            super::authoring::encode(bytes, source.as_ref())?;
+        }
+        Mutation::SetStyleAuthoringTheme { session, source, light, ascii } => {
+            bytes.push(MUTATION_TAG_SET_STYLE_AUTHORING_THEME);
+            put_u64(bytes, session.get());
+            bytes.push(u8::from(*light) | (u8::from(*ascii) << 1));
+            super::authoring::encode(bytes, source.as_ref())?;
+        }
         Mutation::SetCustomPaint { handle, value } => {
             bytes.push(MUTATION_TAG_SET_CUSTOM_PAINT);
             put_handle(bytes, *handle);
@@ -301,6 +327,14 @@ fn put_property_value(bytes: &mut Vec<u8>, value: &PropertyValue) -> Result<(), 
             let length = u32::try_from(value.len()).map_err(|_| CodecError::LengthOverflow)?;
             put_u32(bytes, length);
             bytes.extend_from_slice(value.as_bytes());
+        }
+        PropertyValue::Gradient(value) => {
+            bytes.push(4);
+            super::paint_value::put_gradient(bytes, value.as_ref())?;
+        }
+        PropertyValue::Shadow(value) => {
+            bytes.push(5);
+            super::paint_value::put_shadow(bytes, *value);
         }
     }
     Ok(())
@@ -353,6 +387,12 @@ fn put_style_parameter_value(
             StyleParameterSemanticColor::TerminalDefault => {
                 bytes.push(crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT);
             }
+            StyleParameterSemanticColor::Ansi16(index) => {
+                bytes
+                    .extend_from_slice(&[crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16, *index]);
+            }
+            StyleParameterSemanticColor::Ansi256(index) => bytes
+                .extend_from_slice(&[crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256, *index]),
             StyleParameterSemanticColor::Token(value) => {
                 bytes.push(crate::STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN);
                 put_text(bytes, value)?;

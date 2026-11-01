@@ -119,7 +119,11 @@ fn concrete_values_match(first: &StyleValue, value: &StyleValue) -> bool {
             length_families_match(*left, *right)
         }
         (left, right)
-            if left.kind() == right.kind() && !matches!(left, StyleValue::SemanticColor(_)) =>
+            if left.kind() == right.kind()
+                && !matches!(
+                    left,
+                    StyleValue::SemanticColor(_) | StyleValue::Gradient(_) | StyleValue::Shadow(_)
+                ) =>
         {
             true
         }

@@ -1,0 +1,63 @@
+{
+  "contractId": "sytui.style.authoring",
+  "revision": "0.1",
+  "hashAlgorithm": "sha256",
+  "magic": "SYSA",
+  "limits": {
+    "packetBytes": 262144,
+    "textBytes": 98304,
+    "keyBytes": 98304,
+    "entries": 8192,
+    "values": 8192,
+    "nesting": 32
+  },
+  "rootTags": {
+    "node": 1,
+    "theme": 2
+  },
+  "valueTags": {
+    "false": 1,
+    "true": 2,
+    "number": 3,
+    "text": 4,
+    "list": 5,
+    "record": 6
+  },
+  "rootFields": {
+    "node": {
+      "recipe": "text",
+      "componentVariant": "record",
+      "classUtilities": "text",
+      "utilities": "text-or-text-list",
+      "conditions": "text-list",
+      "style": "record"
+    },
+    "theme": {
+      "id": "text",
+      "mode": "text",
+      "colorDepth": "text",
+      "tokens": "record",
+      "tokenAliases": "record",
+      "utilityAliases": "record",
+      "glyphs": "record",
+      "branches": "record",
+      "recipes": "record"
+    }
+  },
+  "requiredFields": {
+    "node": [],
+    "theme": ["id", "mode", "colorDepth", "tokens", "glyphs"]
+  },
+  "encoding": {
+    "header": "ASCII SYSA[4], major:u16LE, minor:u16LE, canonical manifest SHA256[32], rootKind:u8, record value, exact EOF",
+    "value": "tag:u8; false/true no payload; number f64LE; text byteLength:u32LE plus UTF8; list/record payloadByteLength:u32LE,count:u32LE,exact payload",
+    "list": "ordered values; order is semantic and never sorted",
+    "record": "entries(key:text,value); keys strictly increasing by UTF16 code units; duplicates and unordered keys refuse",
+    "text": "Producer rejects ill-formed UTF16 strings and keys without replacement; native rejects invalid UTF8. Undefined optional record members are omitted; undefined list items refuse. No null, function, symbol, bigint or opaque resource values.",
+    "number": "Finite IEEE754 f64; producer normalizes negative zero to zero; decoder rejects negative zero and nonfinite values. CSS lexical numbers belong to the distinct lossless syntax contract, never this number tag.",
+    "limits": "Count every value including containers. Nesting counts simultaneously enclosing list/record containers. Format bounds do not relax source-field/compiler limits or native resident admission. Text bound covers three UTF8 bytes per existing32768UTF16-code-unit alias source; recipe collections remain subject to aggregate format ceilings rather than an invented256-entry source limit.",
+    "scope": "Raw node authoring and original theme data only, never computed colors, evaluated predicates, expanded recipes, defaults, matches, specificity or winners. Closed root keys/shapes are checked by the codec. Native semantic admission must additionally validate nested property/predicate/theme schemas before retaining/applying. This standalone format does not advertise a session mutation capability.",
+    "ownership": "Eager whole-envelope validation before borrowed views; no owned native value tree. Native queue/retained/candidate/scratch ownership must be reserved through the existing shared resident ledger before allocation. Producer snapshots bounded own data descriptors once and emits only from that snapshot."
+  },
+  "manifestDigest": "da41c33d57ccf4a611bd637b60e1366be2d93a45f8e0c1b15ce030c8534302fa"
+}

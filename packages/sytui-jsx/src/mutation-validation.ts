@@ -1,3 +1,4 @@
+import { validateAuthoringPacket, validateAuthoringPreferences } from "./style-authoring-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { validateCustomPaintNode } from "./custom-paint-slice.ts";
 import { validatePropertyValue } from "./mutation-value-slice.ts";
@@ -78,6 +79,15 @@ export function validateMutationOperation(operation: SliceMutation): void {
     case "set-style-classes":
       validateHandle(operation.handle);
       validateText(operation.source);
+      break;
+    case "set-style-authoring":
+      validateHandle(operation.handle);
+      validateAuthoringPacket(operation.source, "node");
+      break;
+    case "set-style-authoring-theme":
+      assertU64(operation.session, "session");
+      validateAuthoringPacket(operation.source, "theme");
+      validateAuthoringPreferences(operation.source, operation.light, operation.ascii);
       break;
     case "set-custom-paint":
       validateHandle(operation.handle);

@@ -1,3 +1,4 @@
+import type { SliceHandle } from "./mutation-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 
 const MAX_U64 = (1n << 64n) - 1n;
@@ -58,4 +59,29 @@ export function ensureAvailable(view: DataView, offset: number, length: number):
   if (offset < 0 || length < 0 || offset > view.byteLength - length) {
     throw new SliceMutationError("truncated", "mutation operation is truncated");
   }
+}
+
+export function assertU64(value: bigint, label: string): void {
+  if (typeof value !== "bigint" || value <= 0n || value > MAX_U64) {
+    throw new SliceMutationError("invalid-identifier", `${label} must be a non-zero uint64`);
+  }
+}
+
+export function writeHandle(bytes: Uint8Array, offset: number, handle: SliceHandle): void {
+  writeU64(bytes, offset, handle.session);
+  writeU64(bytes, offset + U64_BYTES, handle.node);
+  writeU64(bytes, offset + U64_BYTES * 2, handle.generation);
+}
+
+export function writeU64(bytes: Uint8Array, offset: number, value: bigint): void {
+  assertU64(value, "identifier");
+  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setBigUint64(offset, value, true);
+}
+
+export function readHandle(view: DataView, offset: number): SliceHandle {
+  return {
+    session: readU64(view, offset),
+    node: readU64(view, offset + U64_BYTES),
+    generation: readU64(view, offset + U64_BYTES * 2),
+  };
 }

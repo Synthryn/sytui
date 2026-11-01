@@ -14,6 +14,7 @@ pub enum LimitKind {
     PendingCommits,
     Bytes,
     StyleParameter,
+    StylePaint,
 }
 
 impl fmt::Display for LimitKind {
@@ -28,6 +29,7 @@ impl fmt::Display for LimitKind {
             Self::PendingCommits => "pending commits",
             Self::Bytes => "bytes",
             Self::StyleParameter => "style parameter",
+            Self::StylePaint => "style paint",
         };
         formatter.write_str(name)
     }
@@ -52,6 +54,10 @@ pub enum ValueKind {
     StyleSlotOwner,
     StyleParameterDenominator,
     StyleParameterToken,
+    StylePaintColor,
+    StyleGradient,
+    StyleGradientPosition,
+    StyleShadowGeometry,
 }
 
 impl fmt::Display for ValueKind {
@@ -73,6 +79,10 @@ impl fmt::Display for ValueKind {
             Self::StyleSlotOwner => "style slot owner",
             Self::StyleParameterDenominator => "style parameter denominator",
             Self::StyleParameterToken => "style parameter token",
+            Self::StylePaintColor => "style paint color",
+            Self::StyleGradient => "style gradient",
+            Self::StyleGradientPosition => "style gradient position",
+            Self::StyleShadowGeometry => "style shadow geometry",
         };
         formatter.write_str(name)
     }
@@ -157,6 +167,7 @@ pub enum ValueError {
     Zero { kind: ValueKind },
     OutOfRange { kind: ValueKind, actual: i64 },
     InvalidUtf8,
+    InvalidOrder { kind: ValueKind },
 }
 
 impl fmt::Display for ValueError {
@@ -168,6 +179,7 @@ impl fmt::Display for ValueError {
                 write!(formatter, "{kind} is out of range (was {actual})")
             }
             Self::InvalidUtf8 => formatter.write_str("text is not valid UTF-8"),
+            Self::InvalidOrder { kind } => write!(formatter, "{kind} is not ordered"),
         }
     }
 }
@@ -286,6 +298,7 @@ pub enum ProtocolError {
     Revision(RevisionError),
     Codec(CodecError),
     CellSurface(CellSurfaceError),
+    StyleAuthoring(crate::StyleAuthoringError),
 }
 
 impl fmt::Display for ProtocolError {
@@ -296,6 +309,7 @@ impl fmt::Display for ProtocolError {
             Self::Revision(error) => error.fmt(formatter),
             Self::Codec(error) => error.fmt(formatter),
             Self::CellSurface(error) => error.fmt(formatter),
+            Self::StyleAuthoring(error) => error.fmt(formatter),
         }
     }
 }
@@ -329,6 +343,12 @@ impl From<CodecError> for ProtocolError {
 impl From<CellSurfaceError> for ProtocolError {
     fn from(error: CellSurfaceError) -> Self {
         Self::CellSurface(error)
+    }
+}
+
+impl From<crate::StyleAuthoringError> for ProtocolError {
+    fn from(error: crate::StyleAuthoringError) -> Self {
+        Self::StyleAuthoring(error)
     }
 }
 

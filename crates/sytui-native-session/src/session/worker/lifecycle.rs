@@ -299,6 +299,18 @@ fn supervise_worker_loop(
         notifier.dispatch.clear_poison();
         publish_worker_panic(state, signal, notifier, BindingError::internal(WORKER_PANIC_MESSAGE));
     }
+    // worker_loop consumes the runtime, including presented/discarded engines.
+    // Only still-queued payloads can remain after normal return or unwind.
+    let mut guard = state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+    guard.rich_presented_bytes = 0;
+    guard.rich_discarded_bytes = 0;
+    guard.rich_execution_bytes = 0;
+    match super::super::types::queued_rich_bytes(&guard.work) {
+        Ok(bytes) => guard.rich_queued_bytes = bytes,
+        Err(error) => {
+            guard.worker_failure.get_or_insert(error);
+        }
+    }
 }
 
 pub(crate) fn initialize_physical_input_parser(
@@ -335,7 +347,9 @@ impl Drop for WorkerHandle {
             self.dispatch.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
         if let Ok(mut state) = self.state.lock() {
             state.disposed = true;
-            state.work.clear();
+            if let Err(error) = state.clear_queued_work() {
+                state.worker_failure.get_or_insert(error);
+            }
             state.completed_input.clear();
             state.pending_work_bytes = 0;
             state.last_applied_commit = None;

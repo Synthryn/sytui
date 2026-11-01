@@ -59,21 +59,21 @@ pub(crate) fn motion_start_request(
 }
 
 /// Project a native owner start into its stable Node-API record.
-pub(crate) fn project_motion_start(start: &MotionStart) -> NativeMotionStart {
+pub(crate) fn project_motion_start(start: &MotionStart) -> BindingResult<NativeMotionStart> {
     let handle = start.handle();
-    NativeMotionStart {
+    Ok(NativeMotionStart {
         identity: handle.id().to_string(),
         generation: handle.generation().to_string(),
-        frame: project_motion_frame(start.frame()),
+        frame: project_motion_frame(start.frame())?,
         active: false,
         next_wake_micros: None,
-    }
+    })
 }
 
 /// Project a sampled frame into its stable Node-API record.
-pub(crate) fn project_motion_frame(frame: &MotionFrame) -> NativeMotionFrame {
+pub(crate) fn project_motion_frame(frame: &MotionFrame) -> BindingResult<NativeMotionFrame> {
     let timing = frame.timing();
-    NativeMotionFrame {
+    Ok(NativeMotionFrame {
         identity: frame.handle().id().to_string(),
         generation: frame.handle().generation().to_string(),
         sequence: frame.sequence().to_string(),
@@ -85,12 +85,14 @@ pub(crate) fn project_motion_frame(frame: &MotionFrame) -> NativeMotionFrame {
         values: frame
             .values()
             .iter()
-            .map(|value| NativeMotionValue {
-                property: project_property(value.property()),
-                ..project_style_value(value.value())
+            .map(|value| {
+                Ok(NativeMotionValue {
+                    property: project_property(value.property()),
+                    ..project_style_value(value.value())?
+                })
             })
-            .collect(),
-    }
+            .collect::<BindingResult<_>>()?,
+    })
 }
 
 /// Project a frame commit result into its stable Node-API record.

@@ -137,9 +137,7 @@ pub(super) fn validate_programs(
                     "style bundle parameter schema differs from the catalog",
                 ));
             }
-            parameter
-                .value_type
-                .validate_value(&parameter.default)
+            crate::style_parameters::validate_value_type(&parameter.value_type, &parameter.default)
                 .map_err(|error| StyleBundleError::invalid_program(error.to_string()))?;
             validate_slot(
                 catalog,
@@ -211,9 +209,7 @@ pub(super) fn validate_programs_against_registry(
                     "style bundle parameter schema differs from the registry",
                 ));
             }
-            parameter
-                .value_type
-                .validate_value(&parameter.default)
+            crate::style_parameters::validate_value_type(&parameter.value_type, &parameter.default)
                 .map_err(|error| StyleBundleError::invalid_program(error.to_string()))?;
             validate_span(parameter.source, MAX_CLASS_NAME_LENGTH)
                 .map_err(StyleBundleError::invalid_program)?;
@@ -467,4 +463,59 @@ pub(super) fn bounded_count(value: u32, maximum: usize) -> Result<usize, StyleBu
     } else {
         Ok(value)
     }
+}
+
+pub(super) fn validate_palette_revision(
+    bundle: &super::StyleBundle,
+) -> Result<(), StyleBundleError> {
+    if bundle.catalog.registry_revision().minor() < 5
+        && (bundle.theme.tokens.iter().any(|token| {
+            matches!(
+                &token.value,
+                crate::StyleTokenValue::Literal(StyleValue::Gradient(_) | StyleValue::Shadow(_))
+            )
+        }) || bundle.programs.iter().any(|program| {
+            program.parameters.iter().any(|parameter| {
+                matches!(&parameter.default, StyleValue::Gradient(_) | StyleValue::Shadow(_))
+            }) || program.declarations.iter().any(|declaration| {
+                matches!(
+                    &declaration.value,
+                    StyleBundleValue::Static(StyleValue::Gradient(_) | StyleValue::Shadow(_))
+                )
+            })
+        }))
+    {
+        return Err(StyleBundleError::new(
+            StyleBundleErrorKind::IncompatibleRevision,
+            "rich values require registry revision 0.5",
+        ));
+    }
+    if bundle.catalog.registry_revision().minor() >= 4 {
+        return Ok(());
+    }
+    if bundle.theme.tokens.iter().any(|token| {
+        matches!(
+            &token.value, crate::StyleTokenValue::Literal(value) if has_palette_identity(value)
+        )
+    }) || bundle.programs.iter().any(|program| {
+        program.parameters.iter().any(|parameter| has_palette_identity(&parameter.default))
+            || program.declarations.iter().any(|declaration| matches!(
+                &declaration.value, StyleBundleValue::Static(value) if has_palette_identity(value)
+            ))
+    }) {
+        return Err(StyleBundleError::new(
+            StyleBundleErrorKind::IncompatibleRevision,
+            "terminal palette values require registry revision 0.4",
+        ));
+    }
+    Ok(())
+}
+
+fn has_palette_identity(value: &StyleValue) -> bool {
+    matches!(
+        value,
+        StyleValue::SemanticColor(
+            crate::StyleSemanticColor::Ansi16(_) | crate::StyleSemanticColor::Ansi256(_)
+        )
+    )
 }

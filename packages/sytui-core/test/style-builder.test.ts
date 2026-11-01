@@ -17,10 +17,16 @@ const validTypedStyle = {
   width: { kind: "cells", value: 4 },
   opacity: 0.5,
 } satisfies InlineStyle;
-// @ts-expect-error Context-only and unsupported catalog properties are not authorable.
-const invalidTypedStyle: InlineStyle = { hover: true, "background-gradient": "none" };
+// @ts-expect-error Context-only properties are not authorable.
+const invalidTypedStyle: InlineStyle = { hover: true };
+// @ts-expect-error Rich values have no scalar utility-source encoding.
+const richTypedStyle: InlineStyle = { "background-gradient": { kind: "gradient", value: null } };
+// @ts-expect-error Unsupported terminal decorations are not in the canonical vocabulary.
+const invalidDecoration: InlineStyle = { "text-decoration": "line-through" };
 void validTypedStyle;
 void invalidTypedStyle;
+void richTypedStyle;
+void invalidDecoration;
 function checkInvalidBuilderValue(): void {
   // @ts-expect-error Enum values come from the canonical registry.
   createInlineStyleBuilder().set("direction", "diagonal");
@@ -30,7 +36,10 @@ void checkInvalidBuilderValue;
 const EXPECTED_REGISTRY_CATALOG = catalog.entries
   .filter(
     (entry) =>
-      ownValue(entry, "access") === "authorable" && ownValue(entry, "support") === "accepted",
+      ownValue(entry, "access") === "authorable" &&
+      ownValue(entry, "support") === "accepted" &&
+      ownValue(entry, "valueKind") !== "gradient" &&
+      ownValue(entry, "valueKind") !== "shadow",
   )
   .map((entry) => registryMetadata(entry))
   .toSorted((left, right) => compareNames(left.name, right.name));
@@ -170,12 +179,22 @@ describe("typed inline style builder", () => {
   });
 
   it("rejects unsupported properties and malformed values at runtime", () => {
-    const unsupported: InlineStyle = {};
-    Object.defineProperty(unsupported, "background-gradient", { value: "none", enumerable: true });
-    expect(() => defineInlineStyle(unsupported)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
-
-    Object.defineProperty(unsupported, "display", { value: "grid", enumerable: true });
-    expect(() => defineInlineStyle(unsupported)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+    for (const [property, value] of [
+      ["background-gradient", { kind: "gradient", value: null }],
+      ["box-shadow", { kind: "shadow", value: null }],
+      ["display", "grid"],
+    ] as const) {
+      const unsupported: InlineStyle = {};
+      Object.defineProperty(unsupported, property, { value, enumerable: true });
+      expect(() => defineInlineStyle(unsupported)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
+    }
+    const decoration: InlineStyle = { "text-decoration": "underline" };
+    expect(defineInlineStyle(decoration)).toBe("[text-decoration:underline]");
+    Object.defineProperty(decoration, "text-decoration", {
+      value: "line-through",
+      enumerable: true,
+    });
+    expect(() => defineInlineStyle(decoration)).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
 
     const malformed: InlineStyle = {};
     Object.defineProperty(malformed, "opacity", { value: 2, enumerable: true });

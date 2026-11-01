@@ -371,7 +371,7 @@ impl NativeSession {
             .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?
             .start(request)
             .map_err(motion_owner_error)
-            .map(|start| start.as_ref().map(project_motion_start))
+            .and_then(|start| start.as_ref().map(project_motion_start).transpose())
     }
 
     #[cfg(feature = "napi")]
@@ -389,7 +389,7 @@ impl NativeSession {
             .ok_or_else(|| BindingError::internal("native motion owner was not initialized"))?
             .poll_with_limit(maximum)
             .map_err(motion_owner_error)?;
-        Ok(frames.into_iter().map(|frame| project_motion_frame(&frame)).collect())
+        frames.into_iter().map(|frame| project_motion_frame(&frame)).collect()
     }
 
     #[cfg(feature = "napi")]

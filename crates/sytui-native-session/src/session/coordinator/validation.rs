@@ -38,7 +38,7 @@ pub(in crate::session) fn native_hit_region(
     };
     hit.paint_order = u64::from(region.paint_order);
     hit.visible = region.visible;
-    let node = engine.node(target).map_err(|error| {
+    let node = engine.node_ref(target).map_err(|error| {
         BindingError::invalid_input(format!("native hit target style failed: {error}"))
     })?;
     hit.pointer_events =

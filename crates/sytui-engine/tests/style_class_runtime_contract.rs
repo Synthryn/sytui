@@ -139,7 +139,7 @@ fn built_in_class_colors_are_lowered_to_native_color_values() {
     let node = engine.node(root).expect("root snapshot");
     assert!(matches!(
         node.styles().get("background"),
-        Some(sytui_protocol::PropertyValue::Text(value)) if value.as_str().starts_with("truecolor:")
+        Some(sytui_protocol::PropertyValue::Text(value)) if value.as_str() == "red"
     ));
 }
 
@@ -459,7 +459,7 @@ fn generic_tree_keeps_environment_variants_inactive_without_evidence() {
     let node = engine.node(root).expect("root snapshot");
     assert_eq!(
         node.styles().get("background"),
-        Some(&sytui_protocol::PropertyValue::Text(text("truecolor:000080"))),
+        Some(&sytui_protocol::PropertyValue::Text(text("blue"))),
     );
 }
 
@@ -490,7 +490,7 @@ fn generic_tree_publishes_environment_variants_only_with_matching_evidence() {
     let node = engine.node(root).expect("root snapshot");
     assert_eq!(
         node.styles().get("background"),
-        Some(&sytui_protocol::PropertyValue::Text(text("truecolor:008000"))),
+        Some(&sytui_protocol::PropertyValue::Text(text("green"))),
     );
 }
 
@@ -707,4 +707,42 @@ fn relationship_class_programs_use_node_local_ancestor_and_peer_evidence() {
     let node = engine.node(target).expect("relationship target after transition");
     assert!(!node.styles().contains_key("background"));
     assert!(!node.styles().contains_key("foreground"));
+}
+
+#[test]
+fn native_parity_classes_keep_uniform_and_explicit_width_evidence() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch(1, vec![
+        Mutation::CreateRoot { handle: root },
+        Mutation::SetStyleClasses { handle: root, source: text("p-2 [padding-top:5] border-2 border-t-4 scrollbar-width-3 dim inverse [disabled:true] [focusable:true] fg-bright-blue bg-[ansi256:12]") },
+    ])).expect("classes");
+    let node = engine.node(root).expect("root");
+    for (key, value) in [
+        ("padding", 2),
+        ("padding-top", 5),
+        ("borderWidth", 2),
+        ("borderTopWidth", 4),
+        ("borderRightWidth", 2),
+        ("scrollbarWidth", 3),
+    ] {
+        assert_eq!(
+            node.styles().get(key),
+            Some(&sytui_protocol::PropertyValue::Integer(value)),
+            "{key}"
+        );
+    }
+    assert_eq!(
+        node.styles().get("borderWidthsExplicit"),
+        Some(&sytui_protocol::PropertyValue::Bool(true))
+    );
+    for (key, value) in
+        [("foreground", "bright-blue"), ("background", "ansi256:12"), ("emphasis", "dim inverse")]
+    {
+        assert_eq!(
+            node.styles().get(key),
+            Some(&sytui_protocol::PropertyValue::Text(text(value))),
+            "{key}"
+        );
+    }
 }

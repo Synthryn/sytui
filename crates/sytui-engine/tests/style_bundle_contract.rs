@@ -207,6 +207,31 @@ fn dynamic_parameters_theme_metadata_and_provenance_round_trip() {
 }
 
 #[test]
+fn palette_theme_values_and_program_defaults_round_trip() {
+    let theme = StyleTheme::from_tokens([
+        StyleToken::named(
+            "named",
+            StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(12)),
+        )
+        .expect("named"),
+        StyleToken::named(
+            "indexed",
+            StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi256(255)),
+        )
+        .expect("indexed"),
+    ])
+    .expect("theme");
+    let program =
+        compile_style_program_source(catalog(), &theme, "fg-bright-blue bg-[ansi256:255]")
+            .expect("program");
+    let bundle = StyleBundle::from_programs(catalog(), &theme, [program]).expect("bundle");
+    let bytes = bundle.canonical_bytes().expect("bytes");
+    let decoded = StyleBundle::from_bytes(&bytes).expect("decode");
+    assert_eq!(decoded, bundle);
+    assert_eq!(decoded.canonical_bytes().expect("canonical"), bytes);
+}
+
+#[test]
 fn programs_must_use_the_bundle_theme_identity() {
     let theme = StyleTheme::from_tokens([StyleToken::named(
         "accent",
@@ -237,7 +262,7 @@ fn checksum_and_bounds_fail_closed() {
     assert_eq!(error.kind(), StyleBundleErrorKind::InvalidProvenance);
 
     let mut incompatible = bundle.canonical_bytes().expect("canonical bytes");
-    incompatible[6..8].copy_from_slice(&4_u16.to_le_bytes());
+    incompatible[6..8].copy_from_slice(&u16::MAX.to_le_bytes());
     rechecksum(&mut incompatible);
     let error = StyleBundle::from_bytes(&incompatible).expect_err("revision mismatch");
     assert_eq!(error.kind(), StyleBundleErrorKind::IncompatibleRevision);
@@ -266,4 +291,212 @@ fn checksum_and_bounds_fail_closed() {
     rechecksum(&mut malformed);
     let error = StyleBundle::from_bytes(&malformed).expect_err("parameter name mismatch");
     assert_eq!(error.kind(), StyleBundleErrorKind::InvalidProgram);
+}
+
+fn historical_registry_catalog() -> sytui_engine::StyleCatalog {
+    sytui_engine::StyleCatalog::new_with_registry_revision(
+        catalog().revision(),
+        sytui_protocol::Revision::new(0, 3),
+        catalog()
+            .entries()
+            .iter()
+            .filter(|entry| {
+                !matches!(
+                    entry.value_type(),
+                    sytui_engine::StyleValueType::Gradient | sytui_engine::StyleValueType::Shadow
+                )
+            })
+            .cloned(),
+    )
+    .expect("historical registry catalog")
+}
+
+fn historical_bundle_bytes(bundle: &StyleBundle) -> Vec<u8> {
+    let historical = historical_registry_catalog();
+    let registry = historical.canonical_bytes().expect("historical registry bytes");
+    let mut bytes = bundle.canonical_bytes().expect("current bundle bytes");
+    let registry_len = u32::from_le_bytes(bytes[36..40].try_into().expect("registry length"));
+    let old_len = usize::try_from(registry_len).expect("registry length");
+    bytes[36..40].copy_from_slice(
+        &u32::try_from(registry.len()).expect("new registry length").to_le_bytes(),
+    );
+    bytes[14..16].copy_from_slice(&3_u16.to_le_bytes());
+    bytes[16..24].copy_from_slice(&historical.content_digest().to_le_bytes());
+    bytes.splice(88..88 + old_len, registry);
+    refresh_bundle_identities(&mut bytes);
+    bytes
+}
+
+fn refresh_bundle_identities(bytes: &mut [u8]) {
+    bytes[80..88].fill(0);
+    rechecksum(bytes);
+    let input_digest: [u8; 8] = bytes[bytes.len() - 8..].try_into().expect("input identity");
+    bytes[80..88].copy_from_slice(&input_digest);
+    rechecksum(bytes);
+}
+
+#[test]
+fn palette_revision_rejects_historical_bundle_construction() {
+    let historical = historical_registry_catalog();
+    let theme = StyleTheme::from_tokens([StyleToken::named(
+        "accent",
+        StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(12)),
+    )
+    .expect("palette token")])
+    .expect("theme");
+    let result = StyleBundleBuilder::new(&historical, &theme).finish();
+    assert!(result.is_err(), "registry0.3 bundle accepted new palette grammar");
+    assert_eq!(
+        result.expect_err("revision refusal").kind(),
+        StyleBundleErrorKind::IncompatibleRevision
+    );
+    let legacy = StyleBundleBuilder::new(&historical, &StyleTheme::new())
+        .finish()
+        .expect("legacy empty theme");
+    let bytes = legacy.canonical_bytes().expect("legacy bytes");
+    assert_eq!(StyleBundle::from_bytes(&bytes).expect("legacy decode"), legacy);
+}
+
+#[test]
+fn palette_revision_rejects_historical_bundle_theme_and_static_values() {
+    let theme = StyleTheme::from_tokens([StyleToken::named(
+        "accent",
+        StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(12)),
+    )
+    .expect("palette token")])
+    .expect("theme");
+    let bundles = [
+        StyleBundleBuilder::new(catalog(), &theme).finish().expect("current palette theme"),
+        StyleBundle::from_programs(catalog(), &StyleTheme::new(), [program("fg-bright-blue")])
+            .expect("current palette declaration"),
+    ];
+    for bundle in bundles {
+        assert_eq!(
+            StyleBundle::from_bytes(&bundle.canonical_bytes().expect("current bytes"))
+                .expect("current decode"),
+            bundle
+        );
+        let bytes = historical_bundle_bytes(&bundle);
+        let result = StyleBundle::from_bytes(&bytes);
+        assert!(result.is_err(), "historical registry header decoded new palette grammar");
+        assert_eq!(
+            result.expect_err("revision refusal").kind(),
+            StyleBundleErrorKind::IncompatibleRevision
+        );
+    }
+}
+
+#[test]
+fn palette_revision_rejects_historical_bundle_parameter_defaults() {
+    let theme = StyleTheme::from_tokens([StyleToken::named(
+        "accent",
+        StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(12)),
+    )
+    .expect("palette token")])
+    .expect("theme");
+    let compiled = compile_style_program_source(catalog(), &theme, "[color:theme(accent)]")
+        .expect("parameter program");
+    let bundle =
+        StyleBundle::from_programs(catalog(), &theme, [compiled]).expect("parameter bundle");
+    let mut bytes = historical_bundle_bytes(&bundle);
+    let registry_len =
+        usize::try_from(u32::from_le_bytes(bytes[36..40].try_into().expect("registry length")))
+            .expect("length");
+    let mut cursor = 88 + registry_len;
+    for _ in 0..2 {
+        let length = usize::try_from(u32::from_le_bytes(
+            bytes[cursor..cursor + 4].try_into().expect("token text length"),
+        ))
+        .expect("text length");
+        cursor += 4 + length;
+    }
+    assert_eq!(&bytes[cursor..cursor + 4], &[0, 6, 2, 12]);
+    bytes.splice(cursor + 1..cursor + 4, [5, 17, 23, 31, 255]);
+    let literal = StyleTheme::from_tokens([StyleToken::named(
+        "accent",
+        StyleValue::Color(sytui_engine::PaintColor::rgb(17, 23, 31)),
+    )
+    .expect("literal token")])
+    .expect("literal theme");
+    bytes[48..56].copy_from_slice(&literal.content_revision().to_le_bytes());
+    refresh_bundle_identities(&mut bytes);
+    let result = StyleBundle::from_bytes(&bytes);
+    assert!(result.is_err(), "historical registry header decoded a palette parameter default");
+    assert_eq!(
+        result.expect_err("revision refusal").kind(),
+        StyleBundleErrorKind::IncompatibleRevision
+    );
+}
+
+#[test]
+fn rich_theme_and_explicit_none_bundle_preserve_identity_and_revision_gate() {
+    use sytui_engine::{
+        PaintColor, PaintPoint, StyleGradient, StyleGradientStop, StylePaintColor,
+        StyleSemanticColor, StyleShadow, StyleTokenValue, StyleValueType,
+    };
+    let gradient = StyleValue::Gradient(Some(
+        StyleGradient::try_new(vec![
+            StyleGradientStop::try_new(
+                0,
+                StylePaintColor::Semantic(StyleSemanticColor::Ansi16(12)),
+            )
+            .expect("palette"),
+            StyleGradientStop::try_new(0, PaintColor::rgba(1, 2, 3, 128).into()).expect("alpha"),
+            StyleGradientStop::try_new(
+                10000,
+                StylePaintColor::Semantic(StyleSemanticColor::TerminalDefault),
+            )
+            .expect("default"),
+        ])
+        .expect("gradient"),
+    ));
+    let shadow = StyleValue::Shadow(Some(
+        StyleShadow::try_new(
+            PaintPoint::new(-32768, 32768),
+            32768,
+            0,
+            StylePaintColor::Semantic(StyleSemanticColor::Ansi256(200)),
+        )
+        .expect("shadow"),
+    ));
+    let theme = StyleTheme::from_tokens([
+        StyleToken::named("gradient", gradient.clone()).expect("gradient token"),
+        StyleToken::named("shadow", shadow.clone()).expect("shadow token"),
+    ])
+    .expect("theme");
+    let compiled = compile_style_program_source(
+        catalog(),
+        &theme,
+        "[background-gradient:none] [box-shadow:none]",
+    )
+    .expect("explicit none");
+    let bundle = StyleBundle::from_programs(catalog(), &theme, [compiled]).expect("bundle");
+    let bytes = bundle.canonical_bytes().expect("encoding");
+    let decoded = StyleBundle::from_bytes(&bytes).expect("decoding");
+    assert_eq!(decoded.theme().tokens()[0].value(), &StyleTokenValue::Literal(gradient));
+    assert_eq!(decoded.theme().tokens()[1].value(), &StyleTokenValue::Literal(shadow));
+    assert_eq!(decoded, bundle);
+    let mut old_header = bytes;
+    old_header[6..8].copy_from_slice(&3_u16.to_le_bytes());
+    rechecksum(&mut old_header);
+    assert_eq!(
+        StyleBundle::from_bytes(&old_header).expect_err("old bundle header").kind(),
+        StyleBundleErrorKind::IncompatibleRevision
+    );
+    let old_registry = sytui_engine::StyleCatalog::new_with_registry_revision(
+        catalog().revision(),
+        sytui_protocol::Revision::new(0, 4),
+        catalog()
+            .entries()
+            .iter()
+            .filter(|entry| {
+                !matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow)
+            })
+            .cloned(),
+    )
+    .expect("old registry");
+    assert_eq!(
+        StyleBundleBuilder::new(&old_registry, &theme).finish().expect_err("old rich theme").kind(),
+        StyleBundleErrorKind::IncompatibleRevision
+    );
 }

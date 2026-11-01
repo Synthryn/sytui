@@ -1,3 +1,5 @@
+import { snapshotNativeMotionIntents } from "../src/native-motion-intent-snapshot.ts";
+import { readFileSync } from "node:fs";
 import { describe, expect, it, vi } from "vitest";
 import {
   decodeSliceMutationBatch,
@@ -27,6 +29,37 @@ function property(id: number, name: string, valueKind: string) {
     valueKind,
     invalidation: "paint",
   });
+}
+
+function nativeCatalogProperty(name: string) {
+  const catalog: unknown = JSON.parse(
+    readFileSync(
+      new URL("../../../spec/sytui/styleir-layout-catalog.json", import.meta.url),
+      "utf8",
+    ),
+  );
+  if (
+    catalog === null ||
+    typeof catalog !== "object" ||
+    !("acceptedPropertyInventory" in catalog) ||
+    !Array.isArray(catalog.acceptedPropertyInventory)
+  )
+    throw new Error("invalid catalog fixture");
+  const entries: readonly unknown[] = catalog.acceptedPropertyInventory;
+  const entry = entries.find(
+    (value) =>
+      value !== null && typeof value === "object" && "name" in value && value.name === name,
+  );
+  if (
+    entry === null ||
+    typeof entry !== "object" ||
+    !("id" in entry) ||
+    typeof entry.id !== "number" ||
+    !("valueKind" in entry) ||
+    typeof entry.valueKind !== "string"
+  )
+    throw new Error("missing catalog property");
+  return property(entry.id, name, entry.valueKind);
 }
 
 function transitionFixture(
@@ -105,6 +138,33 @@ function adapter() {
 }
 
 describe("native motion transactions", () => {
+  it("retains concrete RGBA endpoints under the native semantic border schema", () => {
+    const border = nativeCatalogProperty("border-color");
+    const intent: NativeMotionStartIntent = {
+      kind: "start",
+      identity: "root",
+      handle: HANDLE,
+      from: new Map([["border", { kind: "text", value: "truecolor:000000" }]]),
+      to: new Map([["border", { kind: "text", value: "#ffffff80" }]]),
+      motion: {
+        policy: "full",
+        transitions: [transitionFixture([border])],
+        keyframes: [],
+        animations: [],
+        diagnostics: [],
+      },
+    };
+    const request = createNativeMotionStartRequest(intent);
+    expect(request.tracks[0]?.from).toMatchObject({
+      kind: "color",
+      color: { red: 0, green: 0, blue: 0, alpha: 255 },
+    });
+    expect(request.tracks[0]?.to).toMatchObject({
+      kind: "color",
+      color: { red: 255, green: 255, blue: 255, alpha: 128 },
+    });
+  });
+
   it("skips optional properties absent at both transition endpoints", () => {
     const intent: NativeMotionStartIntent = {
       kind: "start",
@@ -118,7 +178,7 @@ describe("native motion transactions", () => {
           {
             properties: [
               property(140, "opacity", "fixed-point"),
-              property(100, "border-color", "color"),
+              nativeCatalogProperty("border-color"),
             ],
             timing: {
               durationMs: 200,
@@ -168,7 +228,7 @@ describe("native motion transactions", () => {
       },
     });
     const opacity = property(140, "opacity", "fixed-point");
-    const border = property(100, "border-color", "color");
+    const border = nativeCatalogProperty("border-color");
     const outline = property(194, "outline-color", "color");
     const opacityFrom = new Map<string, SlicePropertyValue>([
       ["opacity", { kind: "integer", value: 0n }],
@@ -386,5 +446,42 @@ describe("native motion transactions", () => {
     expect(accepted).toHaveBeenCalledOnce();
     expect(staged.rejected()).toBe(staged.accepted());
     expect(rejected).not.toHaveBeenCalled();
+  });
+
+  it("rejects rich motion accessors before cloning and retains plain rich input", () => {
+    let reads = 0;
+    const shadow = {
+      offset: { x: -1, y: 2 },
+      get blurRadius() {
+        reads += 1;
+        return 3;
+      },
+      spread: 4,
+      color: { kind: "default" as const },
+    };
+    const styles = new Map<string, SlicePropertyValue>([
+      ["shadow", { kind: "shadow", value: shadow }],
+    ]);
+    const intent: NativeMotionStartIntent = {
+      kind: "start",
+      identity: "root",
+      handle: HANDLE,
+      from: styles,
+      to: styles,
+      motion: { policy: "full", transitions: [], keyframes: [], animations: [], diagnostics: [] },
+    };
+    expect(() => snapshotNativeMotionIntents([intent])).toThrow(/accessor/u);
+    expect(reads).toBe(0);
+    const plain = new Map<string, SlicePropertyValue>([
+      [
+        "shadow",
+        {
+          kind: "shadow",
+          value: { offset: { x: -1, y: 2 }, blurRadius: 3, spread: 4, color: { kind: "default" } },
+        },
+      ],
+    ]);
+    const snapshot = snapshotNativeMotionIntents([{ ...intent, from: plain, to: plain }]);
+    expect(snapshot).toEqual([{ ...intent, from: plain, to: plain }]);
   });
 });

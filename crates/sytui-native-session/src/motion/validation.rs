@@ -184,6 +184,22 @@ pub(super) fn style_value_from_native(value: &NativeMotionValue) -> BindingResul
                         .ok_or_else(|| motion_invalid("native semantic color token is missing"))?,
                 )
                 .map_err(|error| motion_invalid(error.to_string()))?,
+                "ansi16" | "ansi256" => {
+                    let index = channel_u8(
+                        color
+                            .index
+                            .ok_or_else(|| motion_invalid("native palette index is missing"))?,
+                        "palette index",
+                    )?;
+                    if color.kind == "ansi16" && index > 15 {
+                        return Err(motion_invalid("ansi16 color index is outside 0..=15"));
+                    }
+                    if color.kind == "ansi16" {
+                        StyleSemanticColor::Ansi16(index)
+                    } else {
+                        StyleSemanticColor::Ansi256(index)
+                    }
+                }
                 _ => return Err(motion_invalid("native semantic color kind is unsupported")),
             };
             Ok(StyleValue::SemanticColor(semantic))

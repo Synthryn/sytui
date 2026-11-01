@@ -363,8 +363,14 @@ impl StyleCatalogEntry {
                     "aspect ratio must be a positive fraction",
                 )),
             },
-            StyleCatalogValuePolicy::Gradient => validate_paint_text(value, "gradient"),
-            StyleCatalogValuePolicy::Shadow => validate_paint_text(value, "shadow"),
+            StyleCatalogValuePolicy::Gradient => match value {
+                StyleValue::Gradient(_) => Ok(()),
+                _ => validate_paint_text(value, "gradient"),
+            },
+            StyleCatalogValuePolicy::Shadow => match value {
+                StyleValue::Shadow(_) => Ok(()),
+                _ => validate_paint_text(value, "shadow"),
+            },
             StyleCatalogValuePolicy::Transform => validate_paint_text(value, "transform"),
             StyleCatalogValuePolicy::TransitionProperty => validate_transition_property(value),
             StyleCatalogValuePolicy::AnimationName => validate_animation_name(value),

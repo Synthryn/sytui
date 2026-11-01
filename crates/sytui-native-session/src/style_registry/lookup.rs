@@ -1,4 +1,4 @@
-use napi::bindgen_prelude::Buffer;
+use napi::bindgen_prelude::{Buffer, Either, Null};
 use sytui_engine::{
     LayoutLength, PaintColor, STYLE_EXTENSION_CONTRACT_ID, StyleCatalog, StyleExtensionProperty,
     StyleExtensionRange, StyleExtensionRegistry, StyleInheritance, StyleRegistryEntry,
@@ -8,11 +8,11 @@ use sytui_engine::{
 
 use super::admission::{MAX_STYLE_EXTENSION_INPUT_BYTES, MAX_STYLE_REGISTRY_INPUT_BYTES};
 use super::model::{
-    NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
-    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistryProvenance,
-    NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleUtility,
-    NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource, PropertyRecord,
-    RegistryState,
+    NativeStyleColor, NativeStyleExtensionRange, NativeStyleGradient, NativeStyleGradientStop,
+    NativeStyleInitialValue, NativeStyleLengthValue, NativeStylePoint, NativeStyleProperty,
+    NativeStylePropertyReference, NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot,
+    NativeStyleSemanticColor, NativeStyleShadow, NativeStyleUtility, NativeStyleValueType,
+    NativeStyleVariant, NativeStyleVariantSource, PropertyRecord, RegistryState,
 };
 use super::validation::{admit_state, extension_binding_error, extension_error, registry_error};
 use crate::{BindingError, BindingResult};
@@ -164,7 +164,11 @@ fn native_value_type(value_type: &StyleValueType) -> NativeStyleValueType {
             output.max_bytes = Some(*max_bytes);
         }
         StyleValueType::Enum { values } => output.values = Some(values.clone()),
-        StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {}
+        StyleValueType::Boolean
+        | StyleValueType::Color
+        | StyleValueType::SemanticColor
+        | StyleValueType::Gradient
+        | StyleValueType::Shadow => {}
     }
     output
 }
@@ -184,11 +188,41 @@ fn native_initial_value(
         length: None,
         color: None,
         semantic_color: None,
+        gradient: None,
+        shadow: None,
         text: None,
         bytes: None,
         enumeration: None,
     };
     match value {
+        StyleValue::Gradient(value) => NativeStyleInitialValue {
+            gradient: Some(match value {
+                Some(value) => Either::B(NativeStyleGradient {
+                    stops: value
+                        .stops()
+                        .iter()
+                        .map(|stop| NativeStyleGradientStop {
+                            position: u32::from(stop.position()),
+                            color: native_paint_color(stop.color()),
+                        })
+                        .collect(),
+                }),
+                None => Either::A(Null),
+            }),
+            ..empty
+        },
+        StyleValue::Shadow(value) => NativeStyleInitialValue {
+            shadow: Some(match value {
+                Some(value) => Either::B(NativeStyleShadow {
+                    offset: NativeStylePoint { x: value.offset().x, y: value.offset().y },
+                    blur_radius: value.blur_radius(),
+                    spread: value.spread(),
+                    color: native_paint_color(value.color()),
+                }),
+                None => Either::A(Null),
+            }),
+            ..empty
+        },
         StyleValue::Boolean(value) => NativeStyleInitialValue { boolean: Some(*value), ..empty },
         StyleValue::Integer(value) => {
             NativeStyleInitialValue { integer: Some(value.to_string()), ..empty }
@@ -272,6 +306,7 @@ fn native_semantic_color(value: &StyleSemanticColor) -> NativeStyleSemanticColor
         StyleSemanticColor::TerminalDefault => NativeStyleSemanticColor {
             kind: String::from("terminal-default"),
             name: None,
+            index: None,
             red: None,
             green: None,
             blue: None,
@@ -280,11 +315,28 @@ fn native_semantic_color(value: &StyleSemanticColor) -> NativeStyleSemanticColor
         StyleSemanticColor::Token(name) => NativeStyleSemanticColor {
             kind: String::from("token"),
             name: Some(name.clone()),
+            index: None,
             red: None,
             green: None,
             blue: None,
             alpha: None,
         },
+        StyleSemanticColor::Ansi16(index) | StyleSemanticColor::Ansi256(index) => {
+            NativeStyleSemanticColor {
+                kind: if matches!(value, StyleSemanticColor::Ansi16(_)) {
+                    "ansi16"
+                } else {
+                    "ansi256"
+                }
+                .to_owned(),
+                name: None,
+                index: Some(u32::from(*index)),
+                red: None,
+                green: None,
+                blue: None,
+                alpha: None,
+            }
+        }
     }
 }
 
@@ -376,6 +428,8 @@ fn value_type_for_value(value: &StyleValue) -> StyleValueType {
         StyleValue::Length(_) => StyleValueType::length(),
         StyleValue::Color(_) => StyleValueType::Color,
         StyleValue::SemanticColor(_) => StyleValueType::SemanticColor,
+        StyleValue::Gradient(_) => StyleValueType::Gradient,
+        StyleValue::Shadow(_) => StyleValueType::Shadow,
         StyleValue::Text(_) => StyleValueType::Text { max_bytes: 4_096 },
         StyleValue::Bytes(_) => StyleValueType::Bytes { max_bytes: 4_096 },
         StyleValue::Enum(_) => StyleValueType::Enum { values: vec![String::new()] },
@@ -389,4 +443,38 @@ fn digest(bytes: &[u8]) -> u64 {
         hash = hash.wrapping_mul(1_099_511_628_211);
     }
     hash
+}
+
+fn native_paint_color(value: &sytui_engine::StylePaintColor) -> NativeStyleSemanticColor {
+    match value {
+        sytui_engine::StylePaintColor::Semantic(value) => native_semantic_color(value),
+        sytui_engine::StylePaintColor::Rgba(value) => NativeStyleSemanticColor {
+            kind: "rgba".to_owned(),
+            name: None,
+            index: None,
+            red: Some(u32::from(value.red)),
+            green: Some(u32::from(value.green)),
+            blue: Some(u32::from(value.blue)),
+            alpha: Some(u32::from(value.alpha)),
+        },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn palette_defaults_project_as_typed_native_records() {
+        for (value, kind, index) in [
+            (StyleSemanticColor::Ansi16(12), "ansi16", 12),
+            (StyleSemanticColor::Ansi256(255), "ansi256", 255),
+        ] {
+            let projected = native_semantic_color(&value);
+            assert_eq!(projected.kind, kind);
+            assert_eq!(projected.index, Some(index));
+            assert!(projected.name.is_none());
+            assert!(projected.red.is_none());
+        }
+    }
 }

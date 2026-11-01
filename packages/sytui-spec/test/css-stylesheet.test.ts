@@ -17,7 +17,7 @@ function stylesheet(
   return result.value;
 }
 
-function styleRule(rule: CssStylesheet["rules"][number] | undefined): CssStyleRule {
+function styleRule(rule: CssStyleRule["block"]["rules"][number] | undefined): CssStyleRule {
   if (rule?.kind !== "style-rule") throw new Error("expected style rule");
   return rule;
 }
@@ -207,5 +207,91 @@ describe("bounded CSS stylesheet parser", () => {
         offset: utf8Offset(nestedLimit, nestedLimit.indexOf("{ second")),
       },
     });
+  });
+  it("retains balanced value syntax without pretending it has been interpreted", () => {
+    const source = ".panel { color: [future value]; }";
+    expect(parseCssStylesheet(source)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_INVALID_VALUE" },
+    });
+    const declaration = styleRule(stylesheet(source, { valueMode: "syntax" }).rules[0]).block
+      .declarations[0];
+    expect(declaration).toMatchObject({
+      property: "color",
+      rawValue: "[future value]",
+      parsed: { kind: "raw", raw: "[future value]", value: "[future value]" },
+    });
+  });
+
+  it("keeps declaration token ranges global after nested Unicode selectors", () => {
+    const source = "@media (width > 20ch) { .é { color: red; } }";
+    const start = utf8Offset(source, source.indexOf("red"));
+    for (const valueMode of ["typed", "syntax"] as const) {
+      const media = atRule(stylesheet(source, { valueMode }).rules[0]);
+      const declaration = styleRule(media.block?.rules[0]).block.declarations[0];
+      expect(declaration?.valueTokens).toEqual([
+        expect.objectContaining({ kind: "ident", value: "red", raw: "red", start, end: start + 3 }),
+      ]);
+      expect(declaration?.valueStart).toBe(start);
+      expect(declaration?.valueEnd).toBe(start + 3);
+    }
+  });
+
+  it("preserves value trivia while separating important and following rules", () => {
+    const source =
+      ".a { color: rgb(1, /*keep*/ 2, 3) ! /*flag*/ IMPORTANT; width: 2ch; } .b { height: 1lh }";
+    const result = stylesheet(source, { valueMode: "syntax" });
+    const declarations = styleRule(result.rules[0]).block.declarations;
+    const color = declarations[0];
+    expect(color?.important).toBe(true);
+    expect(color?.rawValue).toBe("rgb(1, /*keep*/ 2, 3)");
+    expect(color?.valueTokens.map((token) => token.raw).join("")).toBe("rgb(1, /*keep*/ 2, 3)");
+    expect(color?.valueTokens).toContainEqual(
+      expect.objectContaining({ kind: "comment", value: "keep" }),
+    );
+    expect(declarations[1]).toMatchObject({ property: "width", rawValue: "2ch", important: false });
+    expect(styleRule(result.rules[1]).block.declarations[0]).toMatchObject({
+      property: "height",
+      rawValue: "1lh",
+      important: false,
+    });
+  });
+
+  it("preserves numeric representations rather than using rounded lexical values", () => {
+    const source = ".é { --large: 9007199254740993; }";
+    const declaration = styleRule(stylesheet(source, { valueMode: "syntax" }).rules[0]).block
+      .declarations[0];
+    const start = utf8Offset(source, source.indexOf("9007199254740993"));
+    expect(declaration?.valueTokens).toEqual([
+      expect.objectContaining({
+        kind: "number",
+        raw: "9007199254740993",
+        representation: "9007199254740993",
+        start,
+        end: start + 16,
+      }),
+    ]);
+  });
+
+  it("keeps syntax mode bounded and rejects unsupported or incomplete input", () => {
+    const options = { valueMode: "syntax" } as const;
+    expect(stylesheet("", options).nodes).toEqual([]);
+    expect(parseCssStylesheet("@import url(theme.css);", options)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNSUPPORTED_SYNTAX" },
+    });
+    expect(parseCssStylesheet(".a { color: red;", options)).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_UNCLOSED_DELIMITER" },
+    });
+    expect(parseCssStylesheet(".a { color: red; }", { ...options, maxTokens: 4 })).toMatchObject({
+      ok: false,
+      error: { code: "SYTUI_STYLE_TOO_MANY_TOKENS" },
+    });
+  });
+  it.each([null, "other"])("rejects explicit invalid value mode %s", (valueMode): void => {
+    expect((): void => {
+      Reflect.apply(parseCssStylesheet, undefined, [".a { color: red }", { valueMode }]);
+    }).toThrow(RangeError);
   });
 });

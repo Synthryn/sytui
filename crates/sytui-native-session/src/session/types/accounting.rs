@@ -1,5 +1,6 @@
 use super::super::*;
 use super::*;
+use sytui_engine::BTREE_NODE_ALLOCATION_FLOOR;
 
 pub(crate) fn add_resident_bytes(total: &mut usize, additional: usize) -> BindingResult<()> {
     *total = total.checked_add(additional).ok_or_else(|| {
@@ -100,6 +101,7 @@ pub(crate) fn commit_context_allocated_bytes(context: &CommitContext) -> Binding
     Ok(total)
 }
 
+#[cfg(feature = "napi")]
 pub(crate) fn mutation_batch_allocated_bytes(batch: &MutationBatch) -> BindingResult<usize> {
     let mut total = 0;
     add_capacity::<Mutation>(&mut total, batch.operations().len())?;
@@ -226,12 +228,20 @@ pub(crate) fn pending_input_resident_bytes(pending: &PendingInput) -> BindingRes
     )
 }
 
+#[cfg(feature = "napi")]
 pub(crate) fn pending_commit_resident_bytes(
     batch: &MutationBatch,
     context: &CommitContext,
 ) -> BindingResult<usize> {
+    pending_commit_resident_bytes_for(mutation_batch_allocated_bytes(batch)?, context)
+}
+
+pub(crate) fn pending_commit_resident_bytes_for(
+    batch_bytes: usize,
+    context: &CommitContext,
+) -> BindingResult<usize> {
     let mut total = size_of::<PendingCommit>();
-    add_resident_bytes(&mut total, mutation_batch_allocated_bytes(batch)?)?;
+    add_resident_bytes(&mut total, batch_bytes)?;
     add_resident_bytes(&mut total, commit_context_allocated_bytes(context)?)?;
     Ok(total)
 }
@@ -303,4 +313,19 @@ pub(crate) fn native_interaction_geometry_resident_bytes(
         add_resident_bytes(&mut total, native_geometry_hit_region_resident_bytes(region)?)?;
     }
     Ok(total)
+}
+
+pub(crate) fn queued_rich_bytes(work: &VecDeque<PendingWork>) -> BindingResult<usize> {
+    work.iter().try_fold(0_usize, |total, work| {
+        let bytes = match work {
+            PendingWork::Commit(pending) => pending.rich_resident_bytes,
+            PendingWork::Input(_)
+            | PendingWork::Resize { .. }
+            | PendingWork::HostRouteBinding { .. }
+            | PendingWork::MouseModeLease { .. } => 0,
+        };
+        total
+            .checked_add(bytes)
+            .ok_or_else(|| BindingError::internal("native queued rich-byte accounting overflowed"))
+    })
 }

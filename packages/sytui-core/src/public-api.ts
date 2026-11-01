@@ -354,6 +354,8 @@ export type {
   StyleExtensionUtility,
   StyleExtensionVariant,
   StyleInitialValue,
+  StyleInitialGradient,
+  StyleInitialShadow,
   StyleLengthValue,
   StylePropertyMetadata,
   StylePropertyMetadataRecord,

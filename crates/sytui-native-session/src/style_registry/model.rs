@@ -1,4 +1,4 @@
-use napi::bindgen_prelude::Buffer;
+use napi::bindgen_prelude::{Buffer, Either, Null};
 use napi_derive::napi;
 use sytui_engine::{
     StyleExtensionRange, StyleInvalidation, StylePropertyFamily, StyleRegistryEntry, StyleSupport,
@@ -61,6 +61,7 @@ pub struct NativeStyleColor {
 pub struct NativeStyleSemanticColor {
     pub kind: String,
     pub name: Option<String>,
+    pub index: Option<u32>,
     pub red: Option<u32>,
     pub green: Option<u32>,
     pub blue: Option<u32>,
@@ -81,6 +82,8 @@ pub struct NativeStyleInitialValue {
     pub length: Option<NativeStyleLengthValue>,
     pub color: Option<NativeStyleColor>,
     pub semantic_color: Option<NativeStyleSemanticColor>,
+    pub gradient: Option<Either<Null, NativeStyleGradient>>,
+    pub shadow: Option<Either<Null, NativeStyleShadow>>,
     pub text: Option<String>,
     pub bytes: Option<Vec<u32>>,
     pub enumeration: Option<String>,
@@ -211,4 +214,33 @@ pub(super) struct ParsedRegistration {
     pub(super) properties: Vec<PropertyRecord>,
     pub(super) utilities: Vec<StyleUtilityDefinition>,
     pub(super) variants: Vec<StyleVariantDefinition>,
+}
+
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeStyleGradientStop {
+    pub position: u32,
+    pub color: NativeStyleSemanticColor,
+}
+
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeStyleGradient {
+    pub stops: Vec<NativeStyleGradientStop>,
+}
+
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeStylePoint {
+    pub x: i32,
+    pub y: i32,
+}
+
+#[derive(Debug, Clone)]
+#[cfg_attr(feature = "napi", napi(object))]
+pub struct NativeStyleShadow {
+    pub offset: NativeStylePoint,
+    pub blur_radius: u32,
+    pub spread: u32,
+    pub color: NativeStyleSemanticColor,
 }

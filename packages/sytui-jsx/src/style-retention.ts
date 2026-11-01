@@ -1,3 +1,4 @@
+import type { SlicePaintColor } from "./paint-value-slice.ts";
 import {
   createStyleCompiler,
   type StyleCompilation,
@@ -31,11 +32,7 @@ export interface StyleRetentionOptions {
   readonly motionAuthoring?: MotionAuthoringNativeAdapter;
 }
 
-/**
- * Retains the resolved authoring style used by the incremental host slice.
- * Theme recipes and terminal lowering stay on this side of the mutation
- * boundary; the native tree receives only bounded scalar style values.
- */
+/** Preserve resolved terminal identities until native paint projection. */
 export class StyleRetention {
   readonly #compiler: StyleCompiler;
   readonly #theme: StyleTheme | undefined;
@@ -248,8 +245,8 @@ function stylePropertyMap(
   }
   styles.set("radius", integerValue(paint.radius));
   styles.set("opacity", integerValue(Math.round(paint.opacity * 255)));
-  if (paint.gradient !== null) styles.set("gradient", textValue(gradientValue(paint.gradient)));
-  if (paint.shadow !== null) styles.set("shadow", textValue(shadowValue(paint.shadow)));
+  if (paint.gradient !== null) styles.set("gradient", gradientValue(paint.gradient));
+  if (paint.shadow !== null) styles.set("shadow", shadowValue(paint.shadow));
   styles.set("emphasis", textValue(paint.emphasis.join(" ")));
   styles.set("truncate", booleanValue(paint.truncate));
   styles.set("disabled", booleanValue(interaction.disabled));
@@ -274,16 +271,72 @@ function authoredBorderWidth(sourceStyle: UIPropValue | undefined): boolean {
   );
 }
 
-function gradientValue(value: StyleCompilation["richPaint"]["gradient"]): string {
-  if (value === null) throw new StyleRetentionError("gradient value was unexpectedly absent");
-  return value.stops.map((stop) => `${String(stop.position)}:${stop.color}`).join(";");
+const ANSI16_INDEX: Readonly<Record<string, number>> = Object.freeze({
+  black: 0,
+  red: 1,
+  green: 2,
+  yellow: 3,
+  blue: 4,
+  magenta: 5,
+  cyan: 6,
+  white: 7,
+  "bright-black": 8,
+  "bright-red": 9,
+  "bright-green": 10,
+  "bright-yellow": 11,
+  "bright-blue": 12,
+  "bright-magenta": 13,
+  "bright-cyan": 14,
+  "bright-white": 15,
+});
+
+// Decode the compiler's canonical terminal identities without choosing a palette or color depth.
+function resolvedPaintColor(value: string): SlicePaintColor {
+  if (value === "default") return Object.freeze({ kind: "default" });
+  const named = ANSI16_INDEX[value];
+  if (typeof named === "number") return Object.freeze({ kind: "ansi16", index: named });
+  if (value.startsWith("ansi256:")) {
+    const token = value.slice(8);
+    const index = Number(token);
+    if (Number.isInteger(index) && index >= 0 && index <= 255 && String(index) === token)
+      return Object.freeze({ kind: "ansi256", index });
+  }
+  if (/^truecolor:[0-9a-f]{6}$/u.test(value))
+    return Object.freeze({
+      kind: "rgba",
+      red: Number.parseInt(value.slice(10, 12), 16),
+      green: Number.parseInt(value.slice(12, 14), 16),
+      blue: Number.parseInt(value.slice(14, 16), 16),
+      alpha: 255,
+    });
+  throw new StyleRetentionError("resolved rich color is not a canonical terminal identity");
 }
 
-function shadowValue(value: StyleCompilation["richPaint"]["shadow"]): string {
+function gradientValue(value: StyleCompilation["richPaint"]["gradient"]): SlicePropertyValue {
+  if (value === null) throw new StyleRetentionError("gradient value was unexpectedly absent");
+  return Object.freeze({
+    kind: "gradient",
+    value: Object.freeze({
+      stops: Object.freeze(
+        value.stops.map((stop) =>
+          Object.freeze({ position: stop.position, color: resolvedPaintColor(stop.color) }),
+        ),
+      ),
+    }),
+  });
+}
+
+function shadowValue(value: StyleCompilation["richPaint"]["shadow"]): SlicePropertyValue {
   if (value === null) throw new StyleRetentionError("shadow value was unexpectedly absent");
-  return [value.offset.x, value.offset.y, value.blurRadius, value.spread, value.color]
-    .map(String)
-    .join(",");
+  return Object.freeze({
+    kind: "shadow",
+    value: Object.freeze({
+      offset: Object.freeze({ x: value.offset.x, y: value.offset.y }),
+      blurRadius: value.blurRadius,
+      spread: value.spread,
+      color: resolvedPaintColor(value.color),
+    }),
+  });
 }
 
 function lengthValue(value: LengthValue): SlicePropertyValue {

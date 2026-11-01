@@ -187,7 +187,7 @@ impl std::error::Error for UtilityParseError {}
 /// Lexical category assigned to one variant prefix.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum UtilityPrefixKind {
-    /// A regular ASCII variant such as `hover` or `ansi256`.
+    /// An ASCII variant identifier, optionally containing arbitrary argument payloads.
     Identifier,
     /// A named condition such as `@compact`.
     NamedCondition,
@@ -744,6 +744,7 @@ fn validate_identifier_segment(
     named: bool,
 ) -> Result<(), UtilityParseError> {
     let mut cursor = 0;
+    let mut depth = 0_usize;
     let mut first = true;
     let mut has_name = false;
     if named && value.starts_with('@') {
@@ -760,7 +761,9 @@ fn validate_identifier_segment(
                 ));
             }
             let (escaped, escaped_width) = next_char(value, cursor);
-            if escaped.is_control() || (!escaped.is_ascii() && !is_class_whitespace(escaped)) {
+            if escaped.is_control()
+                || (depth == 0 && !escaped.is_ascii() && !is_class_whitespace(escaped))
+            {
                 return Err(UtilityParseError::new(
                     UtilityParseErrorKind::InvalidCharacter,
                     ByteSpan::from_ordered(
@@ -772,6 +775,26 @@ fn validate_identifier_segment(
             cursor += escaped_width;
             first = false;
             has_name = true;
+            continue;
+        }
+        // The token scanner already checks delimiter pairing, depth and payload
+        // content. Identifier restrictions apply only outside those payloads.
+        if matches!(character, '[' | '(') {
+            depth += 1;
+            cursor += width;
+            first = false;
+            has_name = true;
+            continue;
+        }
+        if matches!(character, ']' | ')') {
+            depth = depth.checked_sub(1).ok_or_else(|| {
+                UtilityParseError::new(UtilityParseErrorKind::UnmatchedClosingDelimiter, span)
+            })?;
+            cursor += width;
+            continue;
+        }
+        if depth != 0 {
+            cursor += width;
             continue;
         }
         if !character.is_ascii() {
@@ -787,7 +810,7 @@ fn validate_identifier_segment(
                     ByteSpan::from_ordered(span.start() + cursor, span.start() + cursor + width),
                 ));
             }
-        } else if !is_utility_character(character) || character == ':' {
+        } else if !is_utility_character(character) || matches!(character, ':' | '%') {
             return Err(UtilityParseError::new(
                 UtilityParseErrorKind::InvalidCharacter,
                 ByteSpan::from_ordered(span.start() + cursor, span.start() + cursor + width),
@@ -796,6 +819,9 @@ fn validate_identifier_segment(
         cursor += width;
         first = false;
         has_name = true;
+    }
+    if depth != 0 {
+        return Err(UtilityParseError::new(UtilityParseErrorKind::UnclosedDelimiter, span));
     }
     if has_name {
         Ok(())
@@ -818,7 +844,7 @@ fn prefix_kind(value: &str) -> UtilityPrefixKind {
 
 fn is_utility_character(character: char) -> bool {
     character.is_ascii_alphanumeric()
-        || matches!(character, '@' | '*' | '.' | '_' | '/' | '+' | '-' | ':')
+        || matches!(character, '@' | '*' | '.' | '_' | '/' | '+' | '-' | ':' | '%')
 }
 
 fn is_class_whitespace(character: char) -> bool {
@@ -830,7 +856,7 @@ fn next_char(source: &str, offset: usize) -> (char, usize) {
     (character, character.len_utf8())
 }
 
-fn unescape(value: &str) -> String {
+pub(crate) fn unescape(value: &str) -> String {
     let mut output = String::with_capacity(value.len());
     let mut cursor = 0;
     while cursor < value.len() {
@@ -1046,3 +1072,31 @@ impl StyleUtilityInterner {
 
 /// Compatibility spelling for the bounded interner.
 pub type UtilityInterner = StyleUtilityInterner;
+
+impl UtilityTokenProvenance {
+    pub(crate) fn rich_storage_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        crate::rich_style_budget::vector_bytes(&self.prefixes, measure)
+    }
+}
+
+pub(crate) fn single_token_storage_bound(source_bytes: usize) -> Option<usize> {
+    let alignment = core::mem::align_of::<usize>();
+    let arc =
+        source_bytes.checked_add(2 * core::mem::size_of::<usize>())?.checked_add(alignment - 1)?
+            & !(alignment - 1);
+    // The list, token and prefix views may share a source allocation; keep
+    // conservative ownership charges for every view during this phase.
+    arc.checked_mul(MAX_VARIANT_PREFIXES.checked_add(2)?)?
+        .checked_add(4 * core::mem::size_of::<UtilityToken>())?
+        .checked_add(
+            MAX_VARIANT_PREFIXES.checked_mul(core::mem::size_of::<UtilityVariantPrefix>())?,
+        )?
+        .checked_add(
+            MAX_ARBITRARY_NESTING
+                .checked_mul(2)?
+                .checked_mul(core::mem::size_of::<DelimiterFrame>())?,
+        )
+}

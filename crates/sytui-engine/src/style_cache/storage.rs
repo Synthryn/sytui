@@ -130,8 +130,14 @@ fn style_value_weight(value: &StyleValue) -> usize {
         StyleValue::SemanticColor(color) => match color {
             crate::StyleSemanticColor::TerminalDefault => 1,
             crate::StyleSemanticColor::Token(token) => token.len(),
+            crate::StyleSemanticColor::Ansi16(_) | crate::StyleSemanticColor::Ansi256(_) => 2,
         },
         StyleValue::Text(value) | StyleValue::Enum(value) => value.len(),
         StyleValue::Bytes(value) => value.len(),
+        StyleValue::Gradient(value) => core::mem::size_of_val(value).saturating_add(
+            value.as_ref().map_or(0, |value| value.owned_capacity_bytes().unwrap_or(usize::MAX)),
+        ),
+        StyleValue::Shadow(value) => core::mem::size_of_val(value)
+            .saturating_add(value.as_ref().map_or(0, crate::StyleShadow::owned_capacity_bytes)),
     }
 }

@@ -178,3 +178,38 @@ fn interning_returns_stable_handles_without_reparsing_hits() {
     assert!(interner.get(stale_id).is_none());
     assert!(interner.get(replacement.id()).is_some());
 }
+
+#[test]
+fn structured_prefixes_preserve_payloads_and_identifier_guards() {
+    let token =
+        parse_utility_token("min-[640.5px]:data-[kind=menu]:p-2").expect("structured prefixes");
+    assert_eq!(token.body(), "p-2");
+    assert_eq!(
+        token.prefixes().iter().map(|prefix| prefix.as_str()).collect::<Vec<_>>(),
+        ["min-[640.5px]", "data-[kind=menu]"]
+    );
+    assert_eq!(
+        token.provenance().prefixes(),
+        &[
+            ByteSpan::new(0, 13).expect("responsive span"),
+            ByteSpan::new(14, 30).expect("attribute span"),
+        ]
+    );
+    let named = parse_utility_token("@min-[40rem]/main:p-2").expect("named structured prefix");
+    assert_eq!(named.prefixes()[0].as_str(), "@min-[40rem]/main");
+    assert_eq!(named.prefixes()[0].kind(), UtilityPrefixKind::NamedCondition);
+    let escaped = parse_utility_token(r"data-[label=\界]:p-1").expect("escaped arbitrary data");
+    assert_eq!(escaped.prefixes()[0].unescaped(), "data-[label=界]");
+    for (source, kind) in [
+        ("min-[]:p-1", UtilityParseErrorKind::EmptyArbitraryValue),
+        ("min-50%:p-1", UtilityParseErrorKind::InvalidCharacter),
+        ("min-[640px:p-1", UtilityParseErrorKind::UnclosedDelimiter),
+        ("data-[x=y]界:p-1", UtilityParseErrorKind::NonAsciiIdentifier),
+        ("data-[x=\n]:p-1", UtilityParseErrorKind::ControlCharacter),
+    ] {
+        assert_eq!(
+            parse_utility_token(source).expect_err("invalid structured prefix").kind(),
+            kind
+        );
+    }
+}

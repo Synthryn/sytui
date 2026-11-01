@@ -4,10 +4,12 @@
 )]
 
 use sytui_engine::{
-    CompiledStyleValue, LayoutLength, MAX_STYLE_VALUE_SLOTS, STYLE_UTILITY_INVENTORY, StyleLength,
-    StyleTokenReference, StyleValue, StyleValueCompileErrorKind, StyleValueCompiler,
-    StyleValueSlotExpression, canonical_style_catalog, compile_style_source, compile_style_utility,
-    parse_utility_token, tokenize_utility_list,
+    ByteSpan, CompiledStyleValue, LayoutLength, MAX_CLASS_NAME_LENGTH,
+    MAX_STYLE_VALUE_FUNCTION_DEPTH, MAX_STYLE_VALUE_SLOTS, STYLE_CORE_NAMESPACE,
+    STYLE_UTILITY_INVENTORY, StyleLength, StylePropertyId, StyleTokenReference, StyleValue,
+    StyleValueCompileErrorKind, StyleValueCompiler, StyleValueSlotExpression,
+    canonical_style_catalog, compile_style_source, compile_style_utility, parse_utility_token,
+    tokenize_utility_list,
 };
 
 fn catalog() -> &'static sytui_engine::StyleCatalog {
@@ -18,10 +20,18 @@ fn token(source: &str) -> sytui_engine::UtilityToken {
     parse_utility_token(source).expect("utility token")
 }
 
+fn property(name: &str) -> StylePropertyId {
+    catalog().get_by_name(STYLE_CORE_NAMESPACE, name).expect("catalog property").id()
+}
+
 fn inventory_sample(pattern: &str) -> String {
-    for (placeholder, value) in
-        [("<length>", "1"), ("<cells>", "1"), ("<percent>", "50"), ("<color>", "red")]
-    {
+    for (placeholder, value) in [
+        ("<length>", "1"),
+        ("<integer>", "1"),
+        ("<cells>", "1"),
+        ("<percent>", "50"),
+        ("<color>", "red"),
+    ] {
         if pattern.contains(placeholder) {
             return pattern.replace(placeholder, value);
         }
@@ -146,6 +156,116 @@ fn static_namespaces_compile_to_catalog_typed_values() {
     let opacity_percent =
         compile_style_utility(catalog(), &token("opacity-[50%]")).expect("opacity percentage");
     assert_eq!(opacity_percent.value().static_value(), Some(&StyleValue::fixed_point(500, 3)));
+}
+
+#[test]
+fn direct_property_values_preserve_canonical_types() {
+    let mut compiler = StyleValueCompiler::new(catalog());
+    for (name, raw, utility, expected) in [
+        ("width", "12.5%", "w-[12.5%]", StyleValue::Length(LayoutLength::percent(1_250))),
+        (
+            "color",
+            "#0a141e80",
+            "fg-[#0a141e80]",
+            StyleValue::Color(sytui_engine::PaintColor::rgba(10, 20, 30, 128)),
+        ),
+    ] {
+        let span = ByteSpan::new(40, 40 + raw.len()).expect("source span");
+        let direct = compiler.compile_property_value(property(name), raw, span).expect("value");
+        assert_eq!(direct.static_value(), Some(&expected));
+        let utility = compile_style_utility(catalog(), &token(utility)).expect("utility");
+        assert_eq!(utility.value().static_value(), Some(&expected));
+    }
+    let viewport = compiler
+        .compile_property_value(property("width"), "12vw", ByteSpan::new(90, 94).expect("span"))
+        .expect("viewport length");
+    assert_eq!(viewport.style_length(), Some(&StyleLength::viewport_width(1_200)));
+}
+
+#[test]
+fn direct_property_refusals_preserve_caller_source_coordinates() {
+    let mut compiler = StyleValueCompiler::new(catalog());
+    for (property, raw, kind) in [
+        (property("hover"), "true", StyleValueCompileErrorKind::ContextOnlyProperty),
+        (property("font-size"), "12c", StyleValueCompileErrorKind::UnsupportedProperty),
+        (
+            StylePropertyId::new(u32::MAX).expect("valid absent identifier"),
+            "1",
+            StyleValueCompileErrorKind::UnknownProperty,
+        ),
+        (property("width"), "not-a-length", StyleValueCompileErrorKind::InvalidValue),
+    ] {
+        let span = ByteSpan::new(200, 200 + raw.len()).expect("caller coordinates");
+        let error = compiler.compile_property_value(property, raw, span).expect_err("refusal");
+        assert_eq!(error.kind(), kind);
+        assert_eq!(error.span(), span);
+    }
+}
+
+#[test]
+fn direct_property_input_keeps_the_source_byte_boundary() {
+    let mut compiler = StyleValueCompiler::new(catalog());
+    let mut raw = " ".repeat(MAX_CLASS_NAME_LENGTH - 2);
+    raw.push_str("1c");
+    let span = ByteSpan::new(7, 7 + raw.len()).expect("span");
+    let value = compiler.compile_property_value(property("width"), &raw, span).expect("bound");
+    assert_eq!(value.static_value(), Some(&StyleValue::Length(LayoutLength::fixed(1))));
+    raw.push(' ');
+    let span = ByteSpan::new(7, 7 + raw.len()).expect("oversized span");
+    let error = compiler.compile_property_value(property("width"), &raw, span).expect_err("limit");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::LimitExceeded);
+    assert_eq!(error.span(), span);
+}
+
+#[test]
+fn direct_property_depth_cannot_bypass_function_admission() {
+    let mut raw = "1c".to_owned();
+    for _ in 0..=MAX_STYLE_VALUE_FUNCTION_DEPTH {
+        raw = format!("minmax(1c,{raw})");
+    }
+    let mut compiler = StyleValueCompiler::new(catalog());
+    let span = ByteSpan::new(20, 20 + raw.len()).expect("nested source span");
+    let error = compiler.compile_property_value(property("width"), &raw, span).expect_err("depth");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::LimitExceeded);
+    assert_eq!(error.span(), span);
+    let shallow = compiler
+        .compile_property_value(property("width"), "minmax(1c,2c)", span)
+        .expect_err("unsupported scalar function");
+    assert_eq!(shallow.kind(), StyleValueCompileErrorKind::UnsupportedFunction);
+    let length = compiler.compile_property_value(property("width"), "12c", span).expect("length");
+    assert_eq!(length.static_value(), Some(&StyleValue::Length(LayoutLength::fixed(12))));
+}
+
+#[test]
+fn rejected_direct_values_preserve_existing_dynamic_slots() {
+    let mut compiler = StyleValueCompiler::new(catalog());
+    let first = compiler
+        .compile_property_value(
+            property("width"),
+            "var(--first)",
+            ByteSpan::new(100, 112).expect("first span"),
+        )
+        .expect("first slot");
+    assert_eq!(first.slot().expect("slot").index(), 0);
+    let before = compiler.slots().to_vec();
+    let error = compiler
+        .compile_property_value(
+            property("width"),
+            "var(foo)",
+            ByteSpan::new(200, 208).expect("rejected span"),
+        )
+        .expect_err("invalid variable");
+    assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariable);
+    assert_eq!(compiler.slots(), before.as_slice());
+    let next = compiler
+        .compile_property_value(
+            property("width"),
+            "var(--second)",
+            ByteSpan::new(300, 313).expect("second span"),
+        )
+        .expect("second slot");
+    assert_eq!(next.slot().expect("slot").index(), 1);
+    assert_eq!(&compiler.slots()[0], &before[0]);
 }
 
 #[test]
@@ -439,4 +559,93 @@ fn invalid_prefixes_win_before_unsupported_layout_bodies() {
         let error = compile_style_utility(catalog(), &token(source)).expect_err("invalid prefix");
         assert_eq!(error.kind(), StyleValueCompileErrorKind::InvalidVariant, "{source}");
     }
+}
+
+#[test]
+fn retained_parity_properties_compile_utilities_and_raw_values() {
+    for (name, utility, raw, expected) in [
+        ("scrollbar-width", "scrollbar-width-3", "3", StyleValue::Integer(3)),
+        ("text-intensity", "dim", "dim", StyleValue::enum_member("dim")),
+        ("text-inverse", "inverse", "inverse", StyleValue::enum_member("inverse")),
+    ] {
+        let declaration = compile_style_utility(catalog(), &token(utility)).expect("utility");
+        assert_eq!(declaration.property(), property(name));
+        assert_eq!(declaration.value(), &CompiledStyleValue::Static(expected.clone()));
+        let mut compiler = StyleValueCompiler::new(catalog());
+        assert_eq!(
+            compiler
+                .compile_property_value(
+                    property(name),
+                    raw,
+                    ByteSpan::new(0, raw.len()).expect("span")
+                )
+                .expect("raw"),
+            CompiledStyleValue::Static(expected)
+        );
+    }
+}
+
+#[test]
+fn color_modifiers_remain_flat_theme_references() {
+    use sytui_engine::{
+        PaintColor, StyleCache, StyleCacheContext, StyleSemanticColor, StyleTheme, StyleToken,
+        StyleTokenValue,
+    };
+    for (source, name, target) in [
+        ("text-red-500/100", "red-500/100", "color"),
+        ("border-red-500/100%", "red-500/100%", "border-color"),
+        ("fg-brand/path", "brand/path", "color"),
+    ] {
+        let declaration =
+            compile_style_utility(catalog(), &token(source)).expect("reference compilation");
+        assert_eq!(
+            declaration.value().static_value(),
+            Some(&StyleValue::SemanticColor(StyleSemanticColor::Token(name.to_owned())))
+        );
+        let expected = StyleValue::Color(PaintColor::rgb(12, 34, 56));
+        let theme = StyleTheme::new()
+            .with_token(
+                StyleToken::named(name, StyleTokenValue::Literal(expected.clone()))
+                    .expect("flat token"),
+            )
+            .expect("theme");
+        let mut cache = StyleCache::new(catalog());
+        let program =
+            cache.program(source, &theme, StyleCacheContext::new()).expect("resolved reference");
+        assert_eq!(program.value(property(target)), Some(&expected));
+    }
+}
+
+#[test]
+fn pixel_alias_preserves_contextual_units_until_authoring_projection() {
+    let declaration = compile_style_utility(catalog(), &token("w-px")).expect("pixel alias");
+    assert_eq!(declaration.value(), &CompiledStyleValue::Length(StyleLength::PixelLogical(1)));
+}
+
+#[test]
+fn size_compounds_and_radius_resets_share_the_canonical_cascade() {
+    use sytui_engine::{StyleCache, StyleCacheContext, StyleTheme};
+    let theme = StyleTheme::new();
+    let mut cache = StyleCache::new(catalog());
+    let program = cache
+        .program("size-1/3 width-7 rounded-full rounded-none", &theme, StyleCacheContext::new())
+        .expect("compound and source-order overrides");
+    assert_eq!(program.value(property("width")), Some(&StyleValue::Length(LayoutLength::Fixed(7))));
+    assert_eq!(
+        program.value(property("height")),
+        Some(&StyleValue::Length(LayoutLength::Percent(3333)))
+    );
+    assert_eq!(program.value(property("border-radius")), Some(&StyleValue::Integer(0)));
+    let full = cache
+        .program("size-full rounded-full", &theme, StyleCacheContext::new())
+        .expect("full aliases");
+    assert_eq!(
+        full.value(property("width")),
+        Some(&StyleValue::Length(LayoutLength::Percent(10000)))
+    );
+    assert_eq!(
+        full.value(property("height")),
+        Some(&StyleValue::Length(LayoutLength::Percent(10000)))
+    );
+    assert_eq!(full.value(property("border-radius")), Some(&StyleValue::Integer(8)));
 }

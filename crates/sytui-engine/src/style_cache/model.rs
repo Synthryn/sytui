@@ -165,6 +165,19 @@ impl StyleCacheContext {
         self
     }
 
+    pub(crate) const fn without_relationship_states(mut self) -> Self {
+        self.relationship_state = [None; 18];
+        self
+    }
+
+    pub(crate) const fn relationship_state_evidence(
+        self,
+        kind: StyleRelationshipKind,
+        state: StyleLocalStateKey,
+    ) -> Option<bool> {
+        self.relationship_state[relationship_state_index(kind, state)]
+    }
+
     /// Return the local state identity, when supplied.
     pub const fn state_identity(self) -> Option<StyleCacheNodeIdentity> {
         self.state_identity
@@ -200,6 +213,18 @@ impl StyleCacheContext {
         self.environment
     }
 
+    pub(crate) const fn rich_color_depth(self) -> crate::StyleColorDepth {
+        match self.environment_evidence {
+            Some(evidence)
+                if evidence.capabilities().is_current(self.environment.profile())
+                    && evidence.capabilities().is_current(self.environment.route()) =>
+            {
+                evidence.capabilities().color_depth()
+            }
+            _ => crate::StyleColorDepth::Unknown,
+        }
+    }
+
     /// Return current capability, route, and motion evidence, when supplied.
     pub const fn environment_evidence(self) -> Option<StyleEnvironment> {
         self.environment_evidence
@@ -216,6 +241,10 @@ impl StyleCacheContext {
             Some((columns, rows)) => Some(LayoutViewport { columns, rows }),
             None => None,
         }
+    }
+
+    pub(crate) const fn local_state_evidence(self, state: StyleLocalStateKey) -> Option<bool> {
+        self.local_state[local_state_index(state)]
     }
 
     fn local_state(self, prefix: &str) -> Option<bool> {
@@ -254,7 +283,7 @@ impl StyleCacheContext {
             "expanded" => StyleLocalStateKey::Expanded,
             _ => return None,
         };
-        self.relationship_state[relationship_state_index(kind, state)]
+        self.relationship_state_evidence(kind, state)
     }
 
     pub(super) fn variant_state(self, prefix: &str) -> Option<bool> {
@@ -312,6 +341,8 @@ pub enum StyleCacheErrorKind {
     Parameter,
     /// A style program could not be bound to the cache catalog.
     Program,
+    /// Native rich ownership could not be admitted.
+    Resource,
     /// A context-dependent variant belongs to another runtime boundary.
     UnsupportedVariant,
 }
@@ -331,6 +362,8 @@ pub enum StyleCacheError {
     Parameter(StyleParameterError),
     /// A style program could not be bound to the cache catalog.
     Program(StyleProgramError),
+    /// Native rich ownership could not be admitted.
+    Resource(crate::EngineError),
     /// A context-dependent variant cannot be activated by the generic class
     /// compiler without its owning runtime evidence.
     UnsupportedVariant { span: ByteSpan, prefix: String },
@@ -346,6 +379,7 @@ impl StyleCacheError {
             Self::Style(_) => StyleCacheErrorKind::Style,
             Self::Parameter(_) => StyleCacheErrorKind::Parameter,
             Self::Program(_) => StyleCacheErrorKind::Program,
+            Self::Resource(_) => StyleCacheErrorKind::Resource,
             Self::UnsupportedVariant { .. } => StyleCacheErrorKind::UnsupportedVariant,
         }
     }
@@ -365,6 +399,7 @@ impl fmt::Display for StyleCacheError {
             Self::Style(message) => formatter.write_str(message),
             Self::Parameter(error) => error.fmt(formatter),
             Self::Program(error) => error.fmt(formatter),
+            Self::Resource(error) => error.fmt(formatter),
             Self::UnsupportedVariant { prefix, .. } => {
                 write!(formatter, "style variant {prefix:?} belongs to another runtime boundary")
             }

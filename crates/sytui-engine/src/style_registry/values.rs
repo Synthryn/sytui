@@ -1,5 +1,6 @@
 //! Typed registry value schemas and canonical initial values.
 
+use super::rich_values::{StyleGradient, StyleShadow};
 use crate::{LayoutLength, PaintColor};
 
 use super::catalog::{
@@ -28,6 +29,10 @@ pub enum StyleValueKind {
     Color,
     /// Semantic terminal default or theme token color.
     SemanticColor,
+    /// Nullable bounded gradient intent.
+    Gradient,
+    /// Nullable bounded shadow intent.
+    Shadow,
     /// Arbitrary user-facing text.
     Text,
     /// Opaque bounded bytes.
@@ -47,6 +52,8 @@ impl StyleValueKind {
             Self::Length => "length",
             Self::Color => "color",
             Self::SemanticColor => "semantic-color",
+            Self::Gradient => "gradient",
+            Self::Shadow => "shadow",
             Self::Text => "text",
             Self::Bytes => "bytes",
             Self::Enum => "enum",
@@ -71,6 +78,10 @@ pub enum StyleValueType {
     Color,
     /// A terminal default, bounded theme-token, or explicit RGBA color schema.
     SemanticColor,
+    /// A nullable bounded gradient.
+    Gradient,
+    /// A nullable bounded shadow.
+    Shadow,
     /// Text with a UTF-8 byte bound.
     Text { max_bytes: u32 },
     /// Opaque bytes with a byte bound.
@@ -216,6 +227,8 @@ impl StyleValueType {
             Self::Length { .. } => StyleValueKind::Length,
             Self::Color => StyleValueKind::Color,
             Self::SemanticColor => StyleValueKind::SemanticColor,
+            Self::Gradient => StyleValueKind::Gradient,
+            Self::Shadow => StyleValueKind::Shadow,
             Self::Text { .. } => StyleValueKind::Text,
             Self::Bytes { .. } => StyleValueKind::Bytes,
             Self::Enum { .. } => StyleValueKind::Enum,
@@ -241,7 +254,9 @@ impl StyleValueType {
 
     pub(super) fn validate(&self) -> Result<(), StyleRegistryError> {
         match self {
-            Self::Boolean | Self::Color | Self::SemanticColor => Ok(()),
+            Self::Boolean | Self::Color | Self::SemanticColor | Self::Gradient | Self::Shadow => {
+                Ok(())
+            }
             Self::Integer { min, max } if min <= max => Ok(()),
             Self::Integer { .. } => Err(invalid_schema("integer schema bounds are invalid")),
             Self::FixedPoint { min_raw, max_raw, .. } if min_raw <= max_raw => Ok(()),
@@ -317,6 +332,10 @@ pub enum StyleValue {
     Color(PaintColor),
     /// Semantic terminal default or theme token color.
     SemanticColor(StyleSemanticColor),
+    /// Explicit absence overrides lower gradient declarations.
+    Gradient(Option<StyleGradient>),
+    /// Explicit absence overrides lower shadow declarations.
+    Shadow(Option<StyleShadow>),
     /// UTF-8 text value.
     Text(String),
     /// Opaque bounded bytes.
@@ -361,6 +380,8 @@ impl StyleValue {
             Self::Length(_) => StyleValueKind::Length,
             Self::Color(_) => StyleValueKind::Color,
             Self::SemanticColor(_) => StyleValueKind::SemanticColor,
+            Self::Gradient(_) => StyleValueKind::Gradient,
+            Self::Shadow(_) => StyleValueKind::Shadow,
             Self::Text(_) => StyleValueKind::Text,
             Self::Bytes(_) => StyleValueKind::Bytes,
             Self::Enum(_) => StyleValueKind::Enum,
@@ -377,11 +398,16 @@ impl StyleValue {
             return Err(schema_mismatch("value kind does not match schema"));
         }
         match (self, schema) {
-            (Self::Boolean(_), StyleValueType::Boolean)
+            (Self::Gradient(_), StyleValueType::Gradient)
+            | (Self::Shadow(_), StyleValueType::Shadow)
+            | (Self::Boolean(_), StyleValueType::Boolean)
             | (Self::Color(_), StyleValueType::Color | StyleValueType::SemanticColor) => Ok(()),
             (Self::SemanticColor(value), StyleValueType::SemanticColor) => {
                 if let StyleSemanticColor::Token(token) = value {
                     validate_token_name(token)?;
+                }
+                if matches!(value, StyleSemanticColor::Ansi16(index) if *index > 15) {
+                    return Err(schema_mismatch("ansi16 color index is outside 0..=15"));
                 }
                 Ok(())
             }
@@ -445,4 +471,45 @@ impl StyleValue {
             _ => Err(schema_mismatch("value does not match schema")),
         }
     }
+}
+/// Keep terminal palette identity separate from its renderer-specific RGB fallback.
+pub(crate) fn terminal_color_identity(value: &str) -> Option<StyleSemanticColor> {
+    let normalized;
+    let value = if value.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        normalized = value.to_ascii_lowercase();
+        normalized.as_str()
+    } else {
+        value
+    };
+    if let Some(index) = value.strip_prefix("ansi256:").or_else(|| value.strip_prefix("ansi256-")) {
+        if index.is_empty()
+            || (index.len() > 1 && index.starts_with('0'))
+            || !index.bytes().all(|byte| byte.is_ascii_digit())
+        {
+            return None;
+        }
+        return index.parse::<u8>().ok().map(StyleSemanticColor::Ansi256);
+    }
+    let name =
+        value.strip_prefix("ansi16:").or_else(|| value.strip_prefix("ansi16-")).unwrap_or(value);
+    let index = match name {
+        "black" => 0,
+        "red" => 1,
+        "green" => 2,
+        "yellow" => 3,
+        "blue" => 4,
+        "magenta" | "purple" => 5,
+        "cyan" => 6,
+        "white" => 7,
+        "bright-black" | "gray" | "grey" => 8,
+        "bright-red" => 9,
+        "bright-green" => 10,
+        "bright-yellow" => 11,
+        "bright-blue" => 12,
+        "bright-magenta" => 13,
+        "bright-cyan" => 14,
+        "bright-white" => 15,
+        _ => return None,
+    };
+    Some(StyleSemanticColor::Ansi16(index))
 }

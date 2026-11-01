@@ -1,40 +1,31 @@
-use std::{
-    collections::{BTreeMap, BTreeSet},
-    fmt,
-};
+use std::{collections::BTreeMap, fmt};
 
 use sytui_protocol::PropertyValue;
 
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
-    MAX_PAINT_DIMENSION, MAX_PAINT_GRADIENT_STOPS, NativeTextPolicy, ResolvedStyleLength,
-    StackingMetadata, StyleCascadeProvenance, StyleCascadeResult, StyleCatalog, StyleComputedStyle,
-    StyleLength, StylePropertyId, StyleResolutionContext, StyleResolutionTarget, StyleValue,
+    MAX_PAINT_DIMENSION, NativeTextPolicy, ResolvedStyleLength, StackingMetadata,
+    StyleCascadeProvenance, StyleCascadeResult, StyleCatalog, StyleComputedStyle, StyleLength,
+    StylePropertyId, StyleResolutionContext, StyleResolutionTarget, StyleValue,
 };
 
 use super::{
     validation::{
         align_text, apply_style_value, justify_text, retained_background_color,
-        retained_border_width, retained_color, retained_extra_value, retained_length,
-        retained_text, validate_insets, validate_length, validate_stacking,
+        retained_border_width, retained_extra_value, retained_length, retained_text,
+        validate_insets, validate_length, validate_stacking,
     },
     values::{CellFallback, StylePaint},
 };
 
 /// Maximum coordinate, dimension, inset, radius, or paint effect extent.
 pub(crate) const MAX_STYLE_DIMENSION: u32 = MAX_PAINT_DIMENSION;
-/// Maximum gradient stops retained by one admitted style.
-pub(crate) const MAX_STYLE_GRADIENT_STOPS: usize = MAX_PAINT_GRADIENT_STOPS;
 /// Maximum percentage basis points accepted by a style length.
 pub(crate) const MAX_STYLE_PERCENT_BASIS_POINTS: u32 = 100_000;
 /// Maximum flex weight accepted by a style length.
 pub(crate) const MAX_STYLE_FLEX_WEIGHT: u32 = 1_000_000;
 /// Maximum radius before geometry-specific normalization.
 pub(crate) const MAX_STYLE_RADIUS: u32 = MAX_STYLE_DIMENSION;
-/// Maximum blur radius retained by one style shadow.
-pub(crate) const MAX_STYLE_SHADOW_BLUR_RADIUS: u32 = MAX_STYLE_DIMENSION;
-/// Maximum spread retained by one style shadow.
-pub(crate) const MAX_STYLE_SHADOW_SPREAD: u32 = MAX_STYLE_DIMENSION;
 /// Maximum signed z-index retained by one computed style.
 pub(crate) const MAX_STYLE_Z_INDEX: i32 = 1_000_000;
 
@@ -327,18 +318,7 @@ impl StyleIR {
         catalog: &StyleCatalog,
         cascade: &StyleCascadeResult,
     ) -> Result<Self, StyleError> {
-        let mut style = Self::default();
-        for (property, winner) in cascade.values() {
-            let entry = catalog.get(*property).ok_or_else(|| {
-                StyleError::invalid(format!("style property {property} is not registered"))
-            })?;
-            if winner.provenance().is_default()
-                && !crate::style_catalog::style_ir_lowers_property(entry.name())
-            {
-                continue;
-            }
-            apply_style_value(&mut style, catalog, *property, winner.value())?;
-        }
+        let mut style = Self::lower_cascade_values(catalog, cascade)?;
         style.cascade_provenance = Some(
             cascade
                 .values()
@@ -346,8 +326,46 @@ impl StyleIR {
                 .map(|(property, winner)| (*property, winner.provenance()))
                 .collect(),
         );
+        Ok(style)
+    }
+
+    pub(super) fn lower_cascade_values(
+        catalog: &StyleCatalog,
+        cascade: &StyleCascadeResult,
+    ) -> Result<Self, StyleError> {
+        let mut style = Self::default();
+        for (property, winner) in cascade.values() {
+            let entry = catalog.get(*property).ok_or_else(|| {
+                StyleError::invalid(format!("style property {property} is not registered"))
+            })?;
+            if !crate::style_catalog::style_ir_lowers_property(entry.name())
+                && (winner.provenance().is_default()
+                    || crate::style_catalog::retained_style_lowers_property(entry.name()))
+            {
+                continue;
+            }
+            apply_style_value(&mut style, catalog, *property, winner.value())?;
+        }
         style.validate()?;
         Ok(style)
+    }
+
+    pub(super) fn apply_authoring_growth(&mut self) -> Option<&'static str> {
+        let (length, typed, property) = match self.layout.direction {
+            LayoutAxis::Row => (&mut self.layout.width, &mut self.typed_width, "width"),
+            LayoutAxis::Column => (&mut self.layout.height, &mut self.typed_height, "height"),
+        };
+        if *length == LayoutLength::Auto
+            && typed
+                .as_ref()
+                .is_none_or(|value| matches!(value, StyleLength::Layout(LayoutLength::Auto)))
+        {
+            *length = LayoutLength::Flex { grow: 1, shrink: 1 };
+            *typed = Some(StyleLength::fraction(1));
+            Some(property)
+        } else {
+            None
+        }
     }
 
     /// Construct a computed style from theme-resolved values.
@@ -378,6 +396,42 @@ impl StyleIR {
         Ok(style)
     }
 
+    /// Return the executable retained host key, distinct from direct `StyleIR` support.
+    pub(crate) fn retained_property_name(name: &str) -> Option<&str> {
+        Some(match name {
+            "background-gradient" => "gradient",
+            "box-shadow" => "shadow",
+            "color" => "foreground",
+            "background-color" => "background",
+            "border-color" => "border",
+            "border-width" => "borderWidth",
+            "border-top-width" => "borderTopWidth",
+            "border-right-width" => "borderRightWidth",
+            "border-bottom-width" => "borderBottomWidth",
+            "border-left-width" => "borderLeftWidth",
+            "border-radius" => "radius",
+            "overflow-x" => "overflowX",
+            "overflow-y" => "overflowY",
+            "scrollbar-width" => "scrollbarWidth",
+            "min-width" => "minWidth",
+            "min-height" => "minHeight",
+            "pointer-events" => "pointerEvents",
+            "glyph-profile" => "glyphProfile",
+            "flex-grow" => "flex-grow",
+            "justify-content" => "justify",
+            "align-items" => "align",
+            "text-align" => "textAlign",
+            "text-overflow" => "truncate",
+            "direction" | "width" | "height" | "gap" | "padding" | "padding-top"
+            | "padding-right" | "padding-bottom" | "padding-left" | "padding-inline"
+            | "padding-block" | "overflow" | "opacity" | "font-weight" | "font-style"
+            | "text-decoration" | "text-intensity" | "text-inverse" | "disabled" | "focusable" => {
+                name
+            }
+            _ => return None,
+        })
+    }
+
     /// Lower selected canonical `StyleIR` properties to the retained host keys.
     ///
     /// This is the one bridge used by retained consumers. Callers must first
@@ -387,19 +441,35 @@ impl StyleIR {
         clippy::too_many_lines,
         reason = "The canonical retained-style mapping keeps all accepted property spellings together."
     )]
-    pub(crate) fn retained_styles(
+    pub(crate) fn retained_styles<'value>(
         &self,
         catalog: &StyleCatalog,
-        computed: &StyleComputedStyle,
-        properties: &BTreeSet<StylePropertyId>,
+        computed: impl Fn(StylePropertyId) -> Option<&'value StyleValue>,
+        mut properties: impl Clone + Iterator<Item = StylePropertyId>,
+        color_depth: crate::StyleColorDepth,
     ) -> Result<BTreeMap<String, PropertyValue>, StyleError> {
         let mut styles = BTreeMap::new();
         let mut emphasis = Vec::new();
-        for property in properties {
-            let entry = catalog.get(*property).ok_or_else(|| {
+        let mut has_emphasis = false;
+        for property in properties.clone() {
+            let entry = catalog.get(property).ok_or_else(|| {
                 StyleError::invalid(format!("style property {property} is not registered"))
             })?;
+            let retained_name = Self::retained_property_name(entry.name()).ok_or_else(|| {
+                StyleError::invalid(format!(
+                    "style property {} has no retained host representation",
+                    entry.name(),
+                ))
+            })?;
             let value = match entry.name() {
+                "background-gradient" => PropertyValue::Gradient(super::rich::retained_gradient(
+                    self.paint.gradient.as_ref(),
+                    color_depth,
+                )?),
+                "box-shadow" => PropertyValue::Shadow(super::rich::retained_shadow(
+                    self.paint.shadow,
+                    color_depth,
+                )?),
                 "direction" => PropertyValue::Text(retained_text(match self.layout.direction {
                     LayoutAxis::Column => "column",
                     LayoutAxis::Row => "row",
@@ -417,13 +487,9 @@ impl StyleIR {
                         .unwrap_or(self.layout.height),
                 )?),
                 "gap" => PropertyValue::Integer(i64::from(self.layout.gap)),
-                "padding" | "padding-top" | "padding-block" => {
-                    PropertyValue::Integer(i64::from(self.layout.padding.top))
-                }
-                "padding-right" => PropertyValue::Integer(i64::from(self.layout.padding.right)),
-                "padding-bottom" => PropertyValue::Integer(i64::from(self.layout.padding.bottom)),
-                "padding-left" | "padding-inline" => {
-                    PropertyValue::Integer(i64::from(self.layout.padding.left))
+                "padding" | "padding-top" | "padding-right" | "padding-bottom" | "padding-left"
+                | "padding-inline" | "padding-block" => {
+                    retained_border_width(computed(property), entry.name())?
                 }
                 "justify-content" => {
                     PropertyValue::Text(retained_text(justify_text(self.layout.justify))?)
@@ -436,13 +502,19 @@ impl StyleIR {
                     LayoutOverflow::Scroll => "scroll",
                     LayoutOverflow::Visible => "visible",
                 })?),
-                "color" => PropertyValue::Text(retained_color(self.paint.foreground)?),
+                "color" => PropertyValue::Text(retained_background_color(
+                    self.paint.foreground,
+                    computed(property),
+                )?),
                 "background-color" => PropertyValue::Text(retained_background_color(
                     self.paint.background,
-                    computed.value(*property),
+                    computed(property),
                 )?),
-                "border-color" => PropertyValue::Text(retained_color(self.paint.border.color)?),
-                "border-width" => retained_border_width(computed.value(*property), entry.name())?,
+                "border-color" => PropertyValue::Text(retained_background_color(
+                    self.paint.border.color,
+                    computed(property),
+                )?),
+                "border-width" => retained_border_width(computed(property), entry.name())?,
                 "border-top-width" => {
                     PropertyValue::Integer(i64::from(self.paint.border.widths.top))
                 }
@@ -459,17 +531,32 @@ impl StyleIR {
                 "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
                 "flex-grow" | "overflow-x" | "overflow-y" | "scrollbar-width" | "min-width"
                 | "min-height" | "pointer-events" | "glyph-profile" | "font-weight"
-                | "font-style" | "text-decoration" | "text-overflow" => {
-                    let value = computed.value(*property).ok_or_else(|| {
+                | "font-style" | "text-decoration" | "text-overflow" | "text-intensity"
+                | "text-inverse" | "disabled" | "focusable" => {
+                    let value = computed(property).ok_or_else(|| {
                         StyleError::invalid(format!(
                             "style property {} has no computed value",
                             entry.name()
                         ))
                     })?;
-                    if matches!(entry.name(), "font-weight" | "font-style" | "text-decoration") {
+                    if matches!(
+                        entry.name(),
+                        "font-weight"
+                            | "font-style"
+                            | "text-decoration"
+                            | "text-intensity"
+                            | "text-inverse"
+                    ) {
+                        has_emphasis = true;
                         let Some(value) = (match (entry.name(), value) {
                             ("font-weight", StyleValue::Enum(value)) if value == "bold" => {
                                 Some("bold")
+                            }
+                            ("text-intensity", StyleValue::Enum(value)) if value == "dim" => {
+                                Some("dim")
+                            }
+                            ("text-inverse", StyleValue::Enum(value)) if value == "inverse" => {
+                                Some("inverse")
                             }
                             ("font-style", StyleValue::Enum(value)) if value == "italic" => {
                                 Some("italic")
@@ -494,38 +581,51 @@ impl StyleIR {
                     )));
                 }
             };
-            let retained_name = match entry.name() {
-                "color" => "foreground",
-                "background-color" => "background",
-                "border-color" => "border",
-                "border-width" => "borderWidth",
-                "border-top-width" => "borderTopWidth",
-                "border-right-width" => "borderRightWidth",
-                "border-bottom-width" => "borderBottomWidth",
-                "border-left-width" => "borderLeftWidth",
-                "border-radius" => "radius",
-                "overflow-x" => "overflowX",
-                "overflow-y" => "overflowY",
-                "scrollbar-width" => "scrollbarWidth",
-                "min-width" => "minWidth",
-                "min-height" => "minHeight",
-                "pointer-events" => "pointerEvents",
-                "glyph-profile" => "glyphProfile",
-                "flex-grow" => "flex-grow",
-                "justify-content" => "justify",
-                "align-items" => "align",
-                "text-align" => "textAlign",
-                "text-overflow" => "truncate",
-                _ => entry.name(),
-            };
-            let truncates =
-                entry.name() == "text-overflow" && matches!(&value, PropertyValue::Bool(true));
             styles.insert(retained_name.to_owned(), value);
-            if truncates {
-                styles.insert("overflow".to_owned(), PropertyValue::Text(retained_text("clip")?));
+        }
+        if let Some(disabled) = catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, "disabled") {
+            if properties.clone().any(|property| property == disabled.id())
+                && matches!(computed(disabled.id()), Some(StyleValue::Boolean(true)))
+            {
+                styles.insert(
+                    "pointerEvents".to_owned(),
+                    PropertyValue::Text(retained_text("none")?),
+                );
             }
         }
-        if !emphasis.is_empty() {
+        let has_border_width = properties.any(|property| {
+            catalog.get(property).is_some_and(|entry| {
+                matches!(
+                    entry.name(),
+                    "border-width"
+                        | "border-top-width"
+                        | "border-right-width"
+                        | "border-bottom-width"
+                        | "border-left-width"
+                )
+            })
+        });
+        if has_border_width {
+            styles.insert("borderWidthsExplicit".to_owned(), PropertyValue::Bool(true));
+            let widths = self.paint().border().widths();
+            for (name, value) in [
+                ("borderTopWidth", widths.top),
+                ("borderRightWidth", widths.right),
+                ("borderBottomWidth", widths.bottom),
+                ("borderLeftWidth", widths.left),
+            ] {
+                styles.insert(name.to_owned(), PropertyValue::Integer(i64::from(value)));
+            }
+        }
+
+        if has_emphasis {
+            emphasis.sort_by_key(|value| match *value {
+                "bold" => 0,
+                "dim" => 1,
+                "inverse" => 2,
+                "italic" => 3,
+                _ => 4,
+            });
             styles.insert(
                 "emphasis".to_owned(),
                 PropertyValue::Text(retained_text(&emphasis.join(" "))?),
@@ -635,6 +735,26 @@ impl StyleIR {
             overflow: self.overflow,
             stacking: self.stacking,
             text: self.text,
+        }
+    }
+}
+
+impl StyleIR {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        match self.paint.gradient() {
+            Some(value) => match measure {
+                crate::rich_style_budget::RichStyleMeasure::Resident => {
+                    Some(value.owned_capacity_bytes())
+                }
+                crate::rich_style_budget::RichStyleMeasure::Clone => value
+                    .stops()
+                    .len()
+                    .checked_mul(core::mem::size_of::<sytui_protocol::StyleGradientStop>()),
+            },
+            None => Some(0),
         }
     }
 }

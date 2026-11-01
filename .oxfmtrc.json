@@ -59,6 +59,21 @@
     "spec/tailwind-terminal-mapping.json",
     "spec/tailwind-compatibility-contract-0.22.json",
     "spec/tailwind-compatibility-contract-0.23.json",
-    "spec/tailwind-terminal-mapping-0.22.json"
+    "spec/tailwind-compatibility-contract-0.24.json",
+    "spec/tailwind-terminal-mapping-0.22.json",
+    "spec/tailwind-terminal-mapping-0.24.json",
+    "spec/tailwind-compatibility-contract-0.25.json",
+    "spec/tailwind-terminal-mapping-0.25.json",
+    "spec/sytui/styleir-layout-catalog-0.12.json",
+    "spec/sytui/styleir-registry-0.4.json",
+    "spec/sytui/style-extensions-0.2.json",
+    "spec/sytui/style-bundle.json",
+    "spec/sytui/styleir-layout-catalog-0.13.json",
+    "spec/tailwind-compatibility-contract-0.26.json",
+    "spec/tailwind-terminal-mapping-0.26.json",
+    "spec/sytui/styleir-layout-catalog-0.14.json",
+    "spec/tailwind-compatibility-contract-0.27.json",
+    "spec/tailwind-terminal-mapping-0.27.json",
+    "spec/sytui/native-slice-manifest-0.12.json"
   ]
 }

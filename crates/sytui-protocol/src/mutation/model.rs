@@ -1,8 +1,9 @@
 use alloc::vec::Vec;
 
 use crate::{
-    BoundedBytes, BoundedText, CallbackToken, CustomPaintNodeValue, HostHandle, ProtocolRevision,
-    StyleParameterId, StyleParameterValue, TransactionId,
+    BoundedBytes, BoundedText, CallbackToken, CustomPaintNodeValue, HostHandle,
+    OwnedStyleAuthoring, ProtocolRevision, SessionId, StyleParameterId, StyleParameterValue,
+    TransactionId,
 };
 
 /// Magic bytes identifying a minimal mutation batch.
@@ -40,6 +41,10 @@ pub const MUTATION_TAG_SET_STYLE_PARAMETER: u8 = 17;
 pub const MUTATION_TAG_SET_STYLE_CLASSES: u8 = 18;
 /// Attach, replace, or remove one retained custom-paint node.
 pub const MUTATION_TAG_SET_CUSTOM_PAINT: u8 = 19;
+/// Replace or remove original node styling for native compilation.
+pub const MUTATION_TAG_SET_STYLE_AUTHORING: u8 = 20;
+/// Replace or remove the owning session's original authoring theme.
+pub const MUTATION_TAG_SET_STYLE_AUTHORING_THEME: u8 = 21;
 
 pub(super) const U64_BYTES: usize = 8;
 
@@ -50,30 +55,102 @@ pub enum PropertyValue {
     Integer(i64),
     Text(BoundedText),
     Bytes(BoundedBytes),
+    Gradient(Option<crate::StyleGradientValue>),
+    Shadow(Option<crate::StyleShadowValue>),
 }
 
 /// Every retained host change is represented by one bounded operation.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Mutation {
-    CreateRoot { handle: HostHandle },
-    CreateView { handle: HostHandle, parent: HostHandle },
-    CreateText { handle: HostHandle, parent: HostHandle, text: BoundedText },
-    SetText { handle: HostHandle, text: BoundedText },
-    Append { parent: HostHandle, child: HostHandle },
-    CallbackToken { handle: HostHandle, token: CallbackToken },
-    Remove { parent: HostHandle, child: HostHandle },
-    Delete { handle: HostHandle },
-    InsertBefore { parent: HostHandle, child: HostHandle, before: HostHandle },
-    SetProperty { handle: HostHandle, name: BoundedText, value: PropertyValue },
-    RemoveProperty { handle: HostHandle, name: BoundedText },
-    SetStyle { handle: HostHandle, name: BoundedText, value: PropertyValue },
-    RemoveStyle { handle: HostHandle, name: BoundedText },
-    InsertText { handle: HostHandle, offset: u32, text: BoundedText },
-    DeleteText { handle: HostHandle, offset: u32, length: u32 },
-    SetStyleParameter { parameter: StyleParameterId, value: StyleParameterValue },
-    SetStyleClasses { handle: HostHandle, source: BoundedText },
-    SetCustomPaint { handle: HostHandle, value: Option<CustomPaintNodeValue> },
-    Commit { transaction: TransactionId },
+    CreateRoot {
+        handle: HostHandle,
+    },
+    CreateView {
+        handle: HostHandle,
+        parent: HostHandle,
+    },
+    CreateText {
+        handle: HostHandle,
+        parent: HostHandle,
+        text: BoundedText,
+    },
+    SetText {
+        handle: HostHandle,
+        text: BoundedText,
+    },
+    Append {
+        parent: HostHandle,
+        child: HostHandle,
+    },
+    CallbackToken {
+        handle: HostHandle,
+        token: CallbackToken,
+    },
+    Remove {
+        parent: HostHandle,
+        child: HostHandle,
+    },
+    Delete {
+        handle: HostHandle,
+    },
+    InsertBefore {
+        parent: HostHandle,
+        child: HostHandle,
+        before: HostHandle,
+    },
+    SetProperty {
+        handle: HostHandle,
+        name: BoundedText,
+        value: PropertyValue,
+    },
+    RemoveProperty {
+        handle: HostHandle,
+        name: BoundedText,
+    },
+    SetStyle {
+        handle: HostHandle,
+        name: BoundedText,
+        value: PropertyValue,
+    },
+    RemoveStyle {
+        handle: HostHandle,
+        name: BoundedText,
+    },
+    InsertText {
+        handle: HostHandle,
+        offset: u32,
+        text: BoundedText,
+    },
+    DeleteText {
+        handle: HostHandle,
+        offset: u32,
+        length: u32,
+    },
+    SetStyleParameter {
+        parameter: StyleParameterId,
+        value: StyleParameterValue,
+    },
+    SetStyleClasses {
+        handle: HostHandle,
+        source: BoundedText,
+    },
+    SetCustomPaint {
+        handle: HostHandle,
+        value: Option<CustomPaintNodeValue>,
+    },
+    SetStyleAuthoring {
+        handle: HostHandle,
+        source: Option<OwnedStyleAuthoring>,
+    },
+    SetStyleAuthoringTheme {
+        session: SessionId,
+        source: Option<OwnedStyleAuthoring>,
+        light: bool,
+        ascii: bool,
+    },
+    Commit {
+        transaction: TransactionId,
+    },
 }
 
 /// A revisioned, atomic mutation batch.

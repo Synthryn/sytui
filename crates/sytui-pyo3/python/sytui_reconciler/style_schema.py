@@ -6,9 +6,9 @@ STYLE_SCHEMA: Final = {
   "artifactRevision": "0.1",
   "source": {
     "contractId": "sytui.style-catalog",
-    "revision": "0.11",
-    "registryRevision": "0.3",
-    "manifestDigest": "6705dfd5ee3f1dcc6611fea49cc5327bcab1a23503266ddaedf5db2659df1d6d",
+    "revision": "0.15",
+    "registryRevision": "0.5",
+    "manifestDigest": "e1f82bd1eba73db4dfc4500f2696e45cf6e28da338a79bbc8950f62dc908d233",
     "coreContractId": "sytui.core",
     "coreRevision": "0.12",
     "coreSchemaDigest": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",
@@ -229,7 +229,7 @@ STYLE_SCHEMA: Final = {
         "id": 100,
         "name": "border-color",
         "family": "border",
-        "valueKind": "color",
+        "valueKind": "semantic-color",
       },
       {
         "id": 97,
@@ -550,7 +550,7 @@ STYLE_SCHEMA: Final = {
       },
       "border": {
         "property": "border-color",
-        "valueKind": "color",
+        "valueKind": "semantic-color",
       },
       "borderBottomWidth": {
         "property": "border-bottom-width",

@@ -207,16 +207,20 @@ const (
 	PropertyValueInteger
 	PropertyValueText
 	PropertyValueBytes
+	PropertyValueGradient
+	PropertyValueShadow
 )
 
 // PropertyValue is the bounded typed value carried by property and style
 // mutations. Only the field selected by Kind is encoded.
 type PropertyValue struct {
-	Kind    PropertyValueKind
-	Bool    bool
-	Integer int64
-	Text    string
-	Bytes   []byte
+	Kind     PropertyValueKind
+	Bool     bool
+	Integer  int64
+	Text     string
+	Bytes    []byte
+	Gradient *StyleGradient
+	Shadow   *StyleShadow
 }
 
 // MutationValue is one of the protocol-native values accepted by Mutation.
@@ -282,6 +286,8 @@ type StyleParameterSemanticColorKind uint8
 const (
 	StyleParameterSemanticColorDefault StyleParameterSemanticColorKind = iota
 	StyleParameterSemanticColorToken
+	StyleParameterSemanticColorANSI16
+	StyleParameterSemanticColorANSI256
 )
 
 // StyleParameterSemanticColor is the semantic-color payload of a style
@@ -289,6 +295,7 @@ const (
 type StyleParameterSemanticColor struct {
 	Kind  StyleParameterSemanticColorKind
 	Token string
+	Index uint8
 }
 
 // StyleParameterValue is the complete typed value accepted by tag 17. Only

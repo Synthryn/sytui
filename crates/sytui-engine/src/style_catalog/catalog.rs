@@ -86,6 +86,17 @@ impl StyleCatalog {
             return Err(StyleRegistryError::new_for_catalog("style catalog entry limit exceeded"));
         }
         for entry in &entries {
+            if revision.major() == 0
+                && revision.minor() < 13
+                && matches!(
+                    entry.value_type(),
+                    crate::StyleValueType::Gradient | crate::StyleValueType::Shadow
+                )
+            {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "rich value schemas require catalogue revision 0.13",
+                ));
+            }
             validate_catalog_support(entry)?;
             validate_catalog_context(entry)?;
             validate_paint_degradation(entry)?;
@@ -260,6 +271,17 @@ impl StyleCatalog {
             ));
         }
         for entry in &self.entries {
+            if self.revision.major() == 0
+                && self.revision.minor() < 13
+                && matches!(
+                    entry.value_type(),
+                    crate::StyleValueType::Gradient | crate::StyleValueType::Shadow
+                )
+            {
+                return Err(StyleRegistryError::new_for_catalog(
+                    "rich value schemas require catalogue revision 0.13",
+                ));
+            }
             validate_catalog_support(entry)?;
             validate_catalog_context(entry)?;
             validate_paint_degradation(entry)?;
@@ -325,7 +347,11 @@ impl StyleCatalog {
         output.push_str("export type StyleCatalogDegradation = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogRichOutcome = \"cell\" | \"enhanced-cell\" | \"media\" | \"composited-media\" | \"interactive-graphics\" | \"unsupported\";\n");
         output.push_str("export type StyleCatalogCellOutcome = \"direct\" | \"approximation\" | \"unsupported\";\n");
-        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"opacity-cell-unsupported\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\";\n");
+        output.push_str("export type StyleCatalogDegradationCode = \"direct-cell\" | \"rounded-cell-approximation\" | \"opacity-cell-approximation\" | \"opacity-cell-unsupported\" | \"text-cell-approximation\" | \"focus-ring-cell-approximation\" | \"gradient-unavailable\" | \"shadow-unavailable\" | \"transform-unavailable\" | \"animation-unavailable\" | \"unsupported-property\"");
+        if self.revision.minor() >= 13 {
+            output.push_str(" | \"gradient-cell-background\" | \"shadow-cell-omitted\"");
+        }
+        output.push_str(";\n");
         output.push_str("export type StyleCatalogAccess = \"authorable\" | \"context-only\";\n");
         output.push_str("export type StyleCatalogDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
         output.push_str(

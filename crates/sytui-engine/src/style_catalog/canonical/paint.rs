@@ -1,13 +1,10 @@
 use super::super::{
     CatalogBuilder, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
-    StylePropertyFamily, StyleSemanticColor, StyleValue, push_fixed_point, push_semantic_color,
-    unsupported_text,
+    StylePropertyFamily, StyleSemanticColor, StyleSupport, StyleValue, StyleValueType, push_entry,
+    push_fixed_point, push_semantic_color, unsupported_text,
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
-    // Cross-backend visual paint intents.  Backend escape sequences are
-    // deliberately not values here; rich paint lowering owns its typed
-    // StyleIR/PaintIR representation in later phases.
     push_semantic_color(
         builder,
         "color",
@@ -26,12 +23,16 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
-    unsupported_text(
+    push_entry(
         builder,
         "background-gradient",
         StylePropertyFamily::Paint,
-        "none",
-        "linear-gradient syntax has no bounded typed PaintIR representation in the current StyleIR",
+        StyleInvalidation::Paint,
+        StyleValueType::Gradient,
+        StyleValue::Gradient(None),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::CompositedMedia,
+        StyleSupport::Accepted,
     );
     push_fixed_point(
         builder,
@@ -45,12 +46,16 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::CompositedMedia,
     );
-    unsupported_text(
+    push_entry(
         builder,
         "box-shadow",
         StylePropertyFamily::Paint,
-        "none",
-        "shadow values require a typed StyleIR shadow parser not present in the current runtime",
+        StyleInvalidation::Paint,
+        StyleValueType::Shadow,
+        StyleValue::Shadow(None),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::CompositedMedia,
+        StyleSupport::Accepted,
     );
     unsupported_text(
         builder,

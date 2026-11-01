@@ -6,6 +6,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   ENTRY_TOKEN_PROJECTIONS,
+  PROPERTY_ONLY_UTILITY_TARGETS,
   entryProjectionMetadataErrors,
   nonEntryProjectionMetadataErrors,
 } from "./tailwind-terminal-mapping-projections.mjs";
@@ -478,7 +479,14 @@ export function expectedCatalogMapping(entry) {
   if (entry.cellOutcome === "approximation") {
     return {
       classification: "approximated-cell-fallback",
-      route: routeForClassification("approximated-cell-fallback"),
+      route:
+        entry.richOutcome === "composited-media"
+          ? {
+              cell: "cell-fallback",
+              rich: "paintir",
+              reason: "The typed PaintIR intent retains its explicit cell fallback.",
+            }
+          : routeForClassification("approximated-cell-fallback"),
     };
   }
   if (entry.cellOutcome === "unsupported" && entry.richOutcome === "paintir") {
@@ -504,6 +512,10 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
   const label = source?.label;
   const utility = utilityName(source);
+  // Typed rich carriers do not add Tailwind gradient/shadow payload syntax.
+  if (mappedProperty === "background-gradient" || mappedProperty === "box-shadow") {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
+  }
   if (isConditionalMotionProperty(mappedProperty)) {
     return isConditionalMotionSource(source)
       ? conditionalMotionMapping()
@@ -540,6 +552,9 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   }
   if (typeof label === "string" && CANONICAL_MIN_CELL_ENTRY.test(label)) {
     return { classification: "exact-cell", route: routeForClassification("exact-cell") };
+  }
+  if (PROPERTY_ONLY_UTILITY_TARGETS.includes(mappedProperty)) {
+    return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
   if (canonicalOpacityPercent(source) === 100) {
     return {
@@ -1078,8 +1093,14 @@ function validateStyleProperties(errors, manifest, styleCatalog) {
     }
     requireRoute(errors, entry.route, `${path}.route`);
     requireDiagnostic(errors, entry.diagnostic, entry.classification, `${path}.diagnostic`);
-    validateRouteForClassification(errors, entry.classification, entry.route, path, entry.property);
     const catalogEntry = catalogEntries.get(entry.property);
+    validateRouteForClassification(
+      errors,
+      entry.classification,
+      entry.route,
+      path,
+      expectedCatalogMapping(catalogEntry).route,
+    );
     if (catalogEntry) {
       if (entry.catalogFallback !== catalogEntry.fallback) {
         errors.push(`${path}.catalogFallback disagrees with StyleIR catalog`);
@@ -1120,7 +1141,7 @@ export function validateMapping(manifest, inventory, styleCatalog, inventoryDige
   if (!isObject(styleCatalog)) return ["style catalog must be an object"];
   if (manifest.contractId !== "sytui.tailwind-terminal-mapping")
     errors.push("contractId is invalid");
-  if (manifest.revision !== "0.20") errors.push("revision must be 0.20");
+  if (manifest.revision !== "0.24") errors.push("revision must be 0.24");
   if (manifest.hashAlgorithm !== "sha256") errors.push('hashAlgorithm must be exactly "sha256"');
   if (!Array.isArray(manifest.capabilities) || manifest.capabilities.length === 0) {
     errors.push("capabilities must be a non-empty array");

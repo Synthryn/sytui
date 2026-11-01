@@ -23,9 +23,7 @@ func clonePropertyValues(values map[string]PropertyValue) map[string]PropertyVal
 	}
 	copyValues := make(map[string]PropertyValue, len(values))
 	for name, value := range values {
-		copyValue := value
-		copyValue.Bytes = append([]byte(nil), value.Bytes...)
-		copyValues[name] = copyValue
+		copyValues[name] = clonePropertyValue(value)
 	}
 	return copyValues
 }
@@ -62,6 +60,9 @@ func cloneCustomPaint(value *CustomPaintNode) *CustomPaintNode {
 
 func cloneMutation(operation Mutation) Mutation {
 	copyOperation := operation
+	if value, ok := operation.Value.(PropertyValue); ok {
+		copyOperation.Value = clonePropertyValue(value)
+	}
 	copyOperation.CustomPaint = cloneCustomPaint(operation.CustomPaint)
 	return copyOperation
 }

@@ -35,6 +35,13 @@ pub type PaintIr = PaintList;
 pub type PaintIR = PaintList;
 
 impl PaintList {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        rich_node_storage(&self.nodes, measure)
+    }
+
     /// Construct an empty list with default bounds.
     #[must_use]
     pub fn new() -> Self {
@@ -82,9 +89,10 @@ impl PaintList {
     /// Returns an error when a node or list budget is invalid.
     pub fn from_nodes(nodes: Vec<PaintNode>) -> Result<Self, PaintError> {
         let mut list = Self::new();
-        for node in nodes {
-            list.push(node)?;
+        for node in &nodes {
+            list.admit_metadata(node)?;
         }
+        list.nodes = nodes;
         Ok(list)
     }
 
@@ -264,4 +272,45 @@ impl<'a> IntoIterator for &'a PaintList {
     fn into_iter(self) -> Self::IntoIter {
         self.iter()
     }
+}
+
+fn rich_node_storage(
+    nodes: &Vec<PaintNode>,
+    measure: crate::rich_style_budget::RichStyleMeasure,
+) -> Option<usize> {
+    use crate::rich_style_budget::vector_bytes;
+    let mut rich = false;
+    let mut total = 0_usize;
+    for node in nodes {
+        let bytes = match node {
+            PaintNode::Gradient(value) => {
+                rich = true;
+                vector_bytes(&value.stops, measure)?
+            }
+            PaintNode::Shadow(_) => {
+                rich = true;
+                0
+            }
+            PaintNode::Clip(value) => rich_node_storage(&value.children, measure)?,
+            PaintNode::ClipChain(value) => {
+                let children = rich_node_storage(&value.children, measure)?;
+                if children == 0 {
+                    0
+                } else {
+                    children.checked_add(value.chain.owned_storage_bytes()?)?
+                }
+            }
+            PaintNode::Transform(value) => rich_node_storage(&value.children, measure)?,
+            PaintNode::OpacityGroup(value) => rich_node_storage(&value.children, measure)?,
+            PaintNode::Custom(_)
+            | PaintNode::NativeTextAnchor(_)
+            | PaintNode::CellSurface(_)
+            | PaintNode::Rect(_)
+            | PaintNode::RoundedRect(_)
+            | PaintNode::Image(_) => 0,
+        };
+        rich |= bytes != 0;
+        total = total.checked_add(bytes)?;
+    }
+    if rich { total.checked_add(vector_bytes(nodes, measure)?) } else { Some(0) }
 }

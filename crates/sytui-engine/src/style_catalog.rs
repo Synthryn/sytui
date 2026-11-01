@@ -28,6 +28,7 @@ mod contracts;
 mod entry;
 mod metadata;
 mod push_helpers;
+mod shorthands;
 mod utilities;
 mod value_validation;
 mod variants;
@@ -49,11 +50,11 @@ pub use metadata::{
 pub use utilities::STYLE_UTILITY_INVENTORY;
 pub use variants::STYLE_VARIANT_INVENTORY;
 
-pub(crate) use builder::style_ir_lowers_property;
 use builder::{
     CatalogBuilder, access_for, capability_for, degradation_reason_for, generation_for,
     paint_degradation_for, push_entry, utility_matches_pattern, value_policy_for,
 };
+pub(crate) use builder::{retained_style_lowers_property, style_ir_lowers_property};
 use catalog_validation::{
     catalog_content_digest, validate_catalog_context, validate_catalog_support,
     validate_paint_degradation, validate_utility_inventory, validate_variant_inventory,
@@ -67,6 +68,8 @@ use value_validation::{
     invalidation_flag, validate_animation_name, validate_grid_track_list, validate_paint_text,
     validate_transition_property,
 };
+
+pub(crate) use shorthands::shorthand_properties;
 
 #[cfg(test)]
 fn json_string(value: &str) -> String {

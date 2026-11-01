@@ -1,4 +1,9 @@
+mod budget;
 mod inheritance;
+#[cfg(test)]
+mod rich_budget_tests;
+mod rich_colors;
+mod rich_residency;
 mod theme_store;
 mod token_resolution;
 mod validation;
@@ -447,10 +452,6 @@ impl StyleDependencySet {
     pub fn is_invalidated_by(&self, theme: &StyleTheme, generation: u64) -> bool {
         theme.invalidates(self, generation)
     }
-
-    fn extend(&mut self, other: &Self) {
-        self.tokens.extend(other.tokens.iter().cloned());
-    }
 }
 
 /// A resolved style with inherited values, provenance, diagnostics, and its
@@ -542,13 +543,11 @@ impl StyleComputedStyle {
         self.provenance.insert(property, StyleValueProvenance::new(StyleValueOrigin::Parameter));
         self.property_dependencies.insert(property, StyleDependencySet::new());
         self.diagnostics.retain(|diagnostic| diagnostic.property != Some(property));
-        self.dependencies = self.property_dependencies.values().fold(
-            StyleDependencySet::new(),
-            |mut dependencies, property_dependencies| {
-                dependencies.extend(property_dependencies);
-                dependencies
-            },
-        );
+        self.dependencies.tokens.retain(|token| {
+            self.property_dependencies
+                .values()
+                .any(|dependencies| dependencies.tokens.contains(token))
+        });
     }
 }
 

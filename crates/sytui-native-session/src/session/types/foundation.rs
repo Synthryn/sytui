@@ -77,10 +77,6 @@ pub(crate) const MAX_PENDING_OUTPUT_RECORDS: usize = MAX_PENDING_COMMITS as usiz
 pub(crate) const DEFAULT_PENDING_WORK_BYTES: usize = DEFAULT_OUTPUT_BYTES;
 /// Maximum owned text retained by one native authority snapshot.
 pub(crate) const MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES: usize = DEFAULT_OUTPUT_BYTES;
-// A standard-library BTree node is allocated in partially filled chunks. A
-// per-entry floor keeps sparse maps conservative instead of charging only the
-// key/value pair and a few pointers.
-pub(crate) const BTREE_NODE_ALLOCATION_FLOOR: usize = 1_024;
 pub(crate) const MAX_TARGET_BINDINGS: usize = 65_536;
 pub(crate) const MAX_NATIVE_TEST_HIT_MASK_BYTES: usize = MAX_EVENT_BYTES as usize;
 pub(crate) const NATIVE_ENGINE_MAX_RECORDS: u32 = 8_192;

@@ -12,9 +12,10 @@ mod validation;
 
 pub use lifecycle::NativeStyleRegistry;
 pub use model::{
-    NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
-    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistryProvenance,
-    NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleUtility,
-    NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
+    NativeStyleColor, NativeStyleExtensionRange, NativeStyleGradient, NativeStyleGradientStop,
+    NativeStyleInitialValue, NativeStyleLengthValue, NativeStylePoint, NativeStyleProperty,
+    NativeStylePropertyReference, NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot,
+    NativeStyleSemanticColor, NativeStyleShadow, NativeStyleUtility, NativeStyleValueType,
+    NativeStyleVariant, NativeStyleVariantSource,
 };
 pub(crate) use validation::parse_style_value;

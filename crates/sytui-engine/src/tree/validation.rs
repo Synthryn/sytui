@@ -59,6 +59,7 @@ impl EngineState {
     pub(super) fn refresh_style_classes(
         &mut self,
         pending_dirty: &mut BTreeMap<(NodeId, NodeGeneration), DirtyFlags>,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
     ) -> EngineResult<()> {
         self.validate_style_state_evidence()?;
         let sources = self
@@ -68,17 +69,37 @@ impl EngineState {
             .map(|node| (node.handle, node.class_source.clone()))
             .collect::<Vec<_>>();
         let mut updates = Vec::with_capacity(sources.len());
+        let mut updates_charge = 0;
+        let mut updates_rich = false;
         for (handle, source) in sources {
             let context = self.style_context_for_node(handle.node())?;
             let source = self.style_source_for_node(handle.node(), &source)?;
             let compiler = self.style_compiler.as_mut().ok_or_else(|| {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
-            let program =
-                compiler.compile(&source, &self.style_theme, context).map_err(|error| {
-                    EngineError::invalid_input(format!("style class compilation failed: {error}"))
-                })?;
-            let styles = style_program_values(compiler.catalog(), &program)?;
+            let styles = super::style_rich::compile_values(
+                compiler,
+                &self.style_theme,
+                &source,
+                context,
+                budget,
+            )?;
+            let rich = budget.is_some()
+                && super::rich_residency::rich_map_bytes(
+                    &styles,
+                    crate::rich_style_budget::RichStyleMeasure::Resident,
+                )? != 0;
+            if rich || updates_rich {
+                if let Some(owner) = budget.as_mut() {
+                    crate::rich_style_budget::reserve_rich_vector(
+                        &mut updates,
+                        1,
+                        &mut updates_charge,
+                        *owner,
+                    )?;
+                }
+                updates_rich = true;
+            }
             updates.push((handle, styles));
         }
 
@@ -87,15 +108,35 @@ impl EngineState {
                 return Err(EngineError::internal("validated style node disappeared"));
             };
             if node.class_styles == styles {
+                let bytes = if budget.is_some() {
+                    super::rich_residency::rich_map_bytes(
+                        &styles,
+                        crate::rich_style_budget::RichStyleMeasure::Resident,
+                    )?
+                } else {
+                    0
+                };
+                drop(styles);
+                crate::rich_style_budget::release_rich(budget, bytes)?;
                 continue;
             }
+            let previous = if budget.is_some() {
+                super::rich_residency::rich_map_bytes(
+                    &node.class_styles,
+                    crate::rich_style_budget::RichStyleMeasure::Resident,
+                )?
+            } else {
+                0
+            };
             node.class_styles = styles;
-            rebuild_styles(node);
+            crate::rich_style_budget::release_rich(budget, previous)?;
+            rebuild_styles(node, budget)?;
             pending_dirty
                 .entry((handle.node(), handle.generation()))
                 .and_modify(|flags| *flags |= STYLE_CLASS_DIRTY_FLAGS)
                 .or_insert(STYLE_CLASS_DIRTY_FLAGS);
         }
+        crate::rich_style_budget::release_rich(budget, updates_charge)?;
         self.style_context_changed = false;
         self.style_state_changed = false;
         Ok(())
@@ -133,7 +174,8 @@ impl EngineState {
         let mut context = self
             .style_cache_context
             .with_state(identity, generation)
-            .with_relationship(relationship, generation);
+            .with_relationship(relationship, generation)
+            .without_relationship_states();
         if let Some((evidence_generation, evidence)) = self.style_state_evidence.get(&node_id.get())
         {
             if *evidence_generation != generation {
@@ -148,7 +190,12 @@ impl EngineState {
             }
         }
 
-        let ancestors = self.ancestor_ids(node.parent);
+        let ancestors = self.relationship_states(
+            core::iter::successors(node.parent, |id| {
+                self.nodes.get(id).and_then(|node| node.parent)
+            })
+            .take(self.nodes.len()),
+        );
         let peers = self
             .nodes
             .get(&node_id)
@@ -162,14 +209,54 @@ impl EngineState {
                     .map(|index| &parent.children[..index])
             })
             .unwrap_or(&[]);
-        for state in StyleLocalStateKey::ALL {
-            let group = ancestors.iter().any(|source| self.state_active(*source, state));
-            let peer = peers.iter().any(|source| self.state_active(*source, state));
-            context = context
-                .with_relationship_variant_state(StyleRelationshipKind::Group, state, group)
-                .with_relationship_variant_state(StyleRelationshipKind::Peer, state, peer);
+        let peers = self.relationship_states(peers.iter().copied());
+        for (index, state) in StyleLocalStateKey::ALL.into_iter().enumerate() {
+            if let Some(value) = ancestors[index] {
+                context = context.with_relationship_variant_state(
+                    StyleRelationshipKind::Group,
+                    state,
+                    value,
+                );
+            }
+            if let Some(value) = peers[index] {
+                context = context.with_relationship_variant_state(
+                    StyleRelationshipKind::Peer,
+                    state,
+                    value,
+                );
+            }
         }
         Ok(context)
+    }
+
+    fn relationship_states(
+        &self,
+        sources: impl Iterator<Item = NodeId>,
+    ) -> [Option<bool>; StyleLocalStateKey::ALL.len()] {
+        let mut states = [Some(false); StyleLocalStateKey::ALL.len()];
+        let mut present = false;
+        for source in sources {
+            present = true;
+            let evidence = self.style_state_evidence.get(&source.get()).map(|(_, value)| value);
+            for (index, state) in StyleLocalStateKey::ALL.into_iter().enumerate() {
+                let observed = evidence.and_then(|value| {
+                    if state == StyleLocalStateKey::Hover
+                        && value.mouse != Some(true)
+                        && self.style_cache_context.local_mouse() != Some(true)
+                    {
+                        None
+                    } else {
+                        value.state(state)
+                    }
+                });
+                states[index] = match (states[index], observed) {
+                    (Some(true), _) | (_, Some(true)) => Some(true),
+                    (Some(false), Some(false)) => Some(false),
+                    _ => None,
+                };
+            }
+        }
+        if present { states } else { [None; StyleLocalStateKey::ALL.len()] }
     }
 
     pub(super) fn state_active(&self, node_id: NodeId, state: StyleLocalStateKey) -> bool {
@@ -361,7 +448,10 @@ impl EngineState {
         value: &PropertyValue,
     ) -> EngineResult<()> {
         let value_bytes = match value {
-            PropertyValue::Bool(_) | PropertyValue::Integer(_) => 0,
+            PropertyValue::Bool(_)
+            | PropertyValue::Integer(_)
+            | PropertyValue::Gradient(_)
+            | PropertyValue::Shadow(_) => 0,
             PropertyValue::Text(text) => text.len(),
             PropertyValue::Bytes(bytes) => bytes.len(),
         };
@@ -569,41 +659,67 @@ pub(super) fn protocol_semantics(
 pub(super) fn style_program_values(
     catalog: &StyleCatalog,
     program: &StyleProgram,
+    color_depth: crate::StyleColorDepth,
+    budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> EngineResult<BTreeMap<String, PropertyValue>> {
+    super::style_rich::project_values(catalog, program, color_depth, budget)
+}
+
+pub(super) fn style_program_values_inner(
+    catalog: &StyleCatalog,
+    program: &StyleProgram,
+    color_depth: crate::StyleColorDepth,
+    budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> EngineResult<BTreeMap<String, PropertyValue>> {
     let mut properties = BTreeSet::new();
     for declaration in program.declarations() {
         let entry = catalog.get(declaration.property()).ok_or_else(|| {
             EngineError::internal("style program property is absent from its catalog")
         })?;
-        if !entry.is_supported() || !crate::style_ir::is_retained_property(entry.name()) {
+        if !entry.is_supported() || StyleIR::retained_property_name(entry.name()).is_none() {
             return Err(EngineError::invalid_input(format!(
                 "style property {} cannot be represented by the retained renderer",
                 entry.name()
             )));
         }
+        super::style_rich::reserve_selection(
+            &properties,
+            declaration.property(),
+            entry.name(),
+            budget,
+        )?;
         properties.insert(declaration.property());
     }
+    super::style_rich::reserve_ir(catalog, program, budget)?;
     let style = StyleIR::try_from_theme(catalog, program.computed()).map_err(|error| {
         EngineError::invalid_input(format!("style class lowering failed: {error}"))
     })?;
-    let mut styles =
-        style.retained_styles(catalog, program.computed(), &properties).map_err(|error| {
+    super::style_rich::reserve_projection(catalog, &properties, &style, budget)?;
+    let mut styles = style
+        .retained_styles(
+            catalog,
+            |property| {
+                let computed = program.computed();
+                let value = computed.value(property)?;
+                // A resolver-selected fallback is not an authored semantic token.
+                if matches!(
+                    value,
+                    crate::StyleValue::SemanticColor(crate::StyleSemanticColor::Token(_))
+                ) && computed
+                    .provenance(property)
+                    .is_some_and(crate::StyleValueProvenance::is_fallback)
+                {
+                    None
+                } else {
+                    Some(value)
+                }
+            },
+            properties.iter().copied(),
+            color_depth,
+        )
+        .map_err(|error| {
             EngineError::invalid_input(format!("style class lowering failed: {error}"))
         })?;
-    let has_border_width = properties.iter().any(|property| {
-        catalog.get(*property).is_some_and(|entry| entry.name().ends_with("border-width"))
-    });
-    if has_border_width {
-        let widths = style.paint().border().widths();
-        for (name, value) in [
-            ("borderTopWidth", widths.top),
-            ("borderRightWidth", widths.right),
-            ("borderBottomWidth", widths.bottom),
-            ("borderLeftWidth", widths.left),
-        ] {
-            styles.insert(name.to_owned(), PropertyValue::Integer(i64::from(value)));
-        }
-    }
     for (name, _, length) in program.retained_contextual_lengths(catalog) {
         styles.insert(name.to_owned(), PropertyValue::Text(retained_style_length(length)?));
     }
@@ -668,7 +784,8 @@ mod tests {
             crate::compile_style_program(catalog, &theme, &compilation)
                 .expect("ordinary style program")
         };
-        style_program_values(catalog, &program).expect("retained style values")
+        style_program_values(catalog, &program, crate::StyleColorDepth::TrueColor, &mut None)
+            .expect("retained style values")
     }
 
     #[test]

@@ -9,6 +9,7 @@ from functools import wraps
 from types import MappingProxyType
 from typing import Any, Callable, Dict, Mapping, Optional, Sequence, Tuple
 
+from .paint_wire import encode_gradient, encode_shadow
 from .semantic import is_semantic_role
 from .style_schema import (
     STYLE_GLYPH_KEYS as _PUBLIC_STYLE_GLYPH_KEYS,
@@ -995,6 +996,13 @@ def _property_value(value: Mapping[str, Any]) -> bytes:
         return bytes((1,)) + integer.to_bytes(8, "little", signed=True)
     if kind == "text":
         return bytes((2,)) + _text(value.get("value"))
+    if kind in ("gradient", "shadow"):
+        if "value" not in value:
+            raise ReconcilerError("rich property value is missing")
+        try:
+            return encode_gradient(value["value"]) if kind == "gradient" else encode_shadow(value["value"])
+        except ValueError as error:
+            raise ReconcilerError(str(error)) from error
     raise ReconcilerError("property value kind is unknown")
 
 
@@ -1102,6 +1110,8 @@ def _encode_operation(operation: Mapping[str, Any]) -> bytes:
     if kind == "set-style-classes":
         return bytes((tags["setStyleClasses"],)) + _handle(operation["handle"]) + _text(operation["source"])
     if kind in ("set-property", "set-style"):
+        if operation["value"].get("kind") in ("gradient", "shadow") and kind != "set-style":
+            raise ReconcilerError("rich paint values require set-style")
         tag = tags["setProperty"] if kind == "set-property" else tags["setStyle"]
         return bytes((tag,)) + _handle(operation["handle"]) + _text(operation["name"]) + _property_value(operation["value"])
     if kind in ("remove-property", "remove-style"):

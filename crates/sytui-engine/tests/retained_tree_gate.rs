@@ -45,3 +45,131 @@ fn ts_identity_frames_apply_incrementally_to_retained_storage() {
     assert_eq!(engine.last_transaction().map(TransactionId::get), Some(2));
     assert_eq!(engine.node(text).expect("updated snapshot").text(), Some("updated"));
 }
+
+#[test]
+fn borrowed_node_views_preserve_identity_and_reject_stale_or_foreign_handles() {
+    use sytui_engine::NodeKind;
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, CallbackToken, HostHandle, Mutation,
+        NodeGeneration, NodeId, PropertyValue, SessionId,
+    };
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::decode(&decode_hex(TS_INITIAL_FRAME)).expect("initial"))
+        .expect("apply");
+    let root = engine.roots()[0];
+    let child = HostHandle::new(
+        SessionId::new(1).expect("session"),
+        NodeId::new(2).expect("node"),
+        NodeGeneration::new(2).expect("generation"),
+    );
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::CallbackToken {
+                        handle: child,
+                        token: CallbackToken::new(9).expect("token"),
+                    },
+                    Mutation::SetStyle {
+                        handle: child,
+                        name: BoundedText::try_from_str("gradient", 100).expect("name"),
+                        value: PropertyValue::Gradient(None),
+                    },
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("batch"),
+        )
+        .expect("update");
+    let view = engine.node_ref(child).expect("borrowed child");
+    assert_eq!(view.kind(), NodeKind::Text);
+    assert_eq!(view.parent(), Some(root));
+    assert_eq!(view.text(), Some("ready"));
+    assert_eq!(view.callback_token().map(CallbackToken::get), Some(9));
+    assert_eq!(view.styles().get("gradient"), Some(&PropertyValue::Gradient(None)));
+    assert_eq!(engine.node_ref(root).expect("root").children_ids(), &[child.node()]);
+    let stale = HostHandle::new(
+        child.session(),
+        child.node(),
+        NodeGeneration::new(1).expect("old generation"),
+    );
+    let foreign = HostHandle::new(
+        SessionId::new(2).expect("foreign session"),
+        child.node(),
+        child.generation(),
+    );
+    assert!(engine.node_ref(stale).is_err());
+    assert!(engine.node_ref(foreign).is_err());
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::Delete { handle: child },
+                    Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") },
+                ],
+            )
+            .expect("delete batch"),
+        )
+        .expect("delete");
+    assert!(engine.node_ref(child).is_err());
+}
+
+#[test]
+fn rich_resident_measure_includes_inline_and_effective_map_owners() {
+    use sytui_protocol::{
+        BoundedText, CURRENT_PROTOCOL_REVISION, Mutation, PropertyValue, StyleGradientStop,
+        StyleGradientValue, StylePaintColor,
+    };
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::decode(&decode_hex(TS_INITIAL_FRAME)).expect("initial"))
+        .expect("apply");
+    assert_eq!(engine.rich_style_resident_bytes().expect("empty measure"), 0);
+    let root = engine.roots()[0];
+    let gradient = StyleGradientValue::new(vec![
+        StyleGradientStop::new(0, StylePaintColor::Ansi16(12)).expect("stop"),
+    ])
+    .expect("gradient");
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::SetStyle {
+                        handle: root,
+                        name: BoundedText::try_from_str("gradient", 100).expect("name"),
+                        value: PropertyValue::Gradient(Some(gradient)),
+                    },
+                    Mutation::Commit { transaction: TransactionId::new(2).expect("transaction") },
+                ],
+            )
+            .expect("batch"),
+        )
+        .expect("update");
+    let expected = 2
+        * (1024
+            + core::mem::size_of::<(String, PropertyValue)>()
+            + 8
+            + core::mem::size_of::<StyleGradientStop>());
+    assert_eq!(engine.rich_style_resident_bytes().expect("resident"), expected);
+    assert_eq!(engine.rich_style_clone_reservation().expect("clone"), expected);
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::RemoveStyle {
+                        handle: root,
+                        name: BoundedText::try_from_str("gradient", 100).expect("name"),
+                    },
+                    Mutation::Commit { transaction: TransactionId::new(3).expect("transaction") },
+                ],
+            )
+            .expect("batch"),
+        )
+        .expect("remove");
+    assert_eq!(engine.rich_style_resident_bytes().expect("released measure"), 0);
+}

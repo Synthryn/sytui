@@ -5,11 +5,15 @@
 //! catalog property and typed value. Values which need a later runtime
 //! binding are represented by bounded slots instead of rebuilt CSS strings.
 
+mod admission;
 mod color;
 mod compilation;
 mod model;
 mod parsing;
+mod residency;
 mod validation;
+
+pub(crate) use color::xterm_color;
 
 pub use compilation::{
     StyleValueCompiler, compile_style_source, compile_style_source_with_extensions,
@@ -22,3 +26,5 @@ pub use model::{
     StyleCatalogIdentity, StyleValueCompilation, StyleValueCompileError,
     StyleValueCompileErrorKind, StyleValueSlot, StyleValueSlotExpression, StyleValueSlotId,
 };
+
+pub(crate) use admission::{compile_single_admitted, compiled_bytes};

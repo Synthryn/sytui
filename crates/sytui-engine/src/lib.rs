@@ -41,8 +41,11 @@ mod renderer_backend;
 mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
+mod rich_style_budget;
 mod runtime;
 mod screen;
+mod style_authoring;
+mod style_authoring_data;
 mod style_bundle;
 mod style_cache;
 mod style_cascade;
@@ -58,11 +61,13 @@ mod style_program;
 mod style_provenance;
 mod style_registry;
 mod style_relationship_variants;
+mod style_responsive_threshold;
 mod style_source_scanner;
 mod style_theme;
 mod style_units;
 mod style_utility;
 mod style_value_compiler;
+mod style_value_residency;
 mod text_cache;
 mod text_delta;
 mod text_runs;
@@ -321,6 +326,7 @@ pub use rgba_surface::{
     RgbaSurfaceLayout, RgbaSurfaceLimit, RgbaSurfaceLimits, RgbaSurfaceRect, RgbaSurfaceView,
     RgbaSurfaceViewMut,
 };
+pub use rich_style_budget::{BTREE_NODE_ALLOCATION_FLOOR, RichStyleBudget};
 pub use runtime::{
     DEFAULT_RUNTIME_COLUMNS, DEFAULT_RUNTIME_ROWS, DomainHandle, MAX_RUNTIME_EVENT_MEMORY_BYTES,
     MAX_RUNTIME_OUTPUT_BYTES, Runtime, RuntimeCommitReceipt, RuntimeError, RuntimeErrorKind,
@@ -331,6 +337,9 @@ pub use screen::{
     Cell, CellBuffer, MAX_SCREEN_CELLS, MAX_SCREEN_COLUMNS, MAX_SCREEN_GLYPH_BYTES,
     MAX_SCREEN_GLYPHS, MAX_SCREEN_MEMORY_BYTES, MAX_SCREEN_ROWS, Screen, ScreenBuffer,
     ScreenBufferError, ScreenCell, ScreenGlyph, ScreenPoint, ScreenSelection,
+};
+pub use style_authoring::{
+    StyleAuthoringCompilation, StyleAuthoringContext, compile_style_authoring,
 };
 pub use style_bundle::{
     CURRENT_STYLE_BUNDLE_REVISION, MAX_STYLE_BUNDLE_BYTES, MAX_STYLE_BUNDLE_DIAGNOSTICS,
@@ -350,7 +359,7 @@ pub use style_cache::{
 pub use style_cascade::{
     ComputedStyle, MAX_STYLE_CASCADE_DECLARATIONS, StyleCascade, StyleCascadeDeclaration,
     StyleCascadeError, StyleCascadeErrorKind, StyleCascadeInput, StyleCascadeLayer,
-    StyleCascadeProvenance, StyleCascadeResult, StyleCascadeTypedDeclaration,
+    StyleCascadePriority, StyleCascadeProvenance, StyleCascadeResult, StyleCascadeTypedDeclaration,
     StyleCascadeTypedInput, StyleCascadeTypedResult, StyleCascadeTypedValue, StyleCascadeValue,
     StyleDeclaration, StyleLayer, StyleProvenance, TypedComputedStyle, resolve_style_cascade,
 };
@@ -422,9 +431,9 @@ pub use style_registry::{
     MAX_STYLE_REGISTRY_BYTES, MAX_STYLE_REGISTRY_ENTRIES, STYLE_CORE_NAMESPACE,
     STYLE_PROPERTY_ID_CORE_MAX, STYLE_PROPERTY_ID_EXTENSION_MIN, STYLE_PROPERTY_ID_MAX,
     STYLE_PROPERTY_ID_MIN, STYLE_REGISTRY_MAGIC, STYLE_REGISTRY_MANIFEST_DIGEST,
-    StyleExtensionRange, StyleFallbackCategory, StyleInheritance, StylePropertyId, StyleRegistry,
-    StyleRegistryEntry, StyleRegistryError, StyleRegistryErrorKind, StyleValue, StyleValueKind,
-    StyleValueType,
+    StyleExtensionRange, StyleFallbackCategory, StyleGradient, StyleGradientStop, StyleInheritance,
+    StylePaintColor, StylePropertyId, StyleRegistry, StyleRegistryEntry, StyleRegistryError,
+    StyleRegistryErrorKind, StyleShadow, StyleValue, StyleValueKind, StyleValueType,
 };
 pub use style_relationship_variants::{
     MAX_STYLE_RELATIONSHIP_DEPTH, MAX_STYLE_RELATIONSHIP_EDGES, MAX_STYLE_RELATIONSHIP_FANOUT,

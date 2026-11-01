@@ -4,7 +4,12 @@ import {
   MAX_MOTION_REPEAT,
   type MotionCompilation,
 } from "@sytui/core";
-import type { NativeMotionIntent, SliceHandle, SlicePropertyValue } from "@sytui/jsx";
+import {
+  validatePropertyValue,
+  type NativeMotionIntent,
+  type SliceHandle,
+  type SlicePropertyValue,
+} from "@sytui/jsx";
 
 import { isNativeUint8Array } from "./native-safe.ts";
 
@@ -18,13 +23,13 @@ const Uint8ArrayConstructor = Uint8Array;
 
 /** Detach and deeply validate reconciler-owned motion work. */
 export function snapshotNativeMotionIntents(value: unknown): readonly NativeMotionIntent[] {
+  assertPlainSnapshotGraph(value, new WeakSet(), new WeakSet());
   let snapshot: unknown;
   try {
     snapshot = clone(value);
   } catch (cause: unknown) {
     throw invalidMotionIntent("collection cannot be cloned", cause);
   }
-  assertPlainSnapshotGraph(snapshot, new WeakSet(), new WeakSet());
   assertNativeMotionIntentCollection(snapshot);
   return freezeMotionSnapshot(snapshot, new WeakSet());
 }
@@ -83,6 +88,14 @@ function assertSlicePropertyValue(
       return;
     case "text":
       stringValue(property.value, `${label} text`);
+      return;
+    case "gradient":
+    case "shadow":
+      try {
+        validatePropertyValue(property);
+      } catch (cause: unknown) {
+        throw invalidMotionIntent(`${label} rich paint is invalid`, cause);
+      }
       return;
     case "bytes":
       if (!isNativeUint8Array(property.value)) {
@@ -289,21 +302,23 @@ function assertPlainSnapshotGraph(
   seen.add(value);
   active.add(value);
   if (isUnknownMap(value)) {
-    for (const [key, entry] of value) {
+    const entries: IterableIterator<[unknown, unknown]> = Map.prototype.entries.call(value);
+    for (const [key, entry] of entries) {
       assertPlainSnapshotGraph(key, seen, active);
       assertPlainSnapshotGraph(entry, seen, active);
     }
-  } else if (Array.isArray(value)) {
-    for (const entry of value) assertPlainSnapshotGraph(entry, seen, active);
   } else {
-    const prototype: unknown = Object.getPrototypeOf(value);
-    if (prototype !== Object.prototype && prototype !== null) {
-      throw invalidMotionIntent("contains a non-plain object");
+    if (!Array.isArray(value)) {
+      const prototype: unknown = Object.getPrototypeOf(value);
+      if (prototype !== Object.prototype && prototype !== null)
+        throw invalidMotionIntent("contains a non-plain object");
     }
-    const record = unknownRecord(value);
-    for (const key of Reflect.ownKeys(record)) {
+    for (const key of Reflect.ownKeys(value)) {
       if (typeof key !== "string") throw invalidMotionIntent("contains a symbol property");
-      assertPlainSnapshotGraph(record[key], seen, active);
+      const descriptor = Object.getOwnPropertyDescriptor(value, key);
+      if (descriptor === undefined || !("value" in descriptor))
+        throw invalidMotionIntent("contains an accessor property");
+      assertPlainSnapshotGraph(descriptor.value as unknown, seen, active);
     }
   }
   active.delete(value);

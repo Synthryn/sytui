@@ -1,7 +1,7 @@
 use super::super::{
-    CatalogBuilder, LayoutLength, PaintColor, StyleFallbackCategory, StyleInheritance,
-    StyleInvalidation, StylePropertyFamily, StyleValue, push_color, push_enum, push_integer,
-    push_length,
+    CatalogBuilder, LayoutLength, StyleFallbackCategory, StyleInheritance, StyleInvalidation,
+    StylePropertyFamily, StyleSemanticColor, StyleValue, push_enum, push_integer, push_length,
+    push_semantic_color,
 };
 
 pub(super) fn add(builder: &mut CatalogBuilder) {
@@ -34,12 +34,12 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );
-    push_color(
+    push_semantic_color(
         builder,
         "border-color",
         StylePropertyFamily::Border,
         StyleInvalidation::Paint,
-        PaintColor::rgba(0, 0, 0, 0),
+        StyleSemanticColor::TerminalDefault,
         StyleInheritance::NotInherited,
         StyleFallbackCategory::Cell,
     );

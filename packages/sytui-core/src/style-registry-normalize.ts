@@ -1,3 +1,4 @@
+import { normalizeRichInitialValue } from "./style-registry-rich.ts";
 import { contractErrorContext, contractFailure, type ContractResult } from "@sytui/spec";
 
 import {
@@ -274,6 +275,8 @@ function normalizeValueType(value: unknown): StyleRegistryValueType {
     case "boolean":
     case "color":
     case "semantic-color":
+    case "gradient":
+    case "shadow":
       return freeze({ kind });
     case "integer":
       return freeze({
@@ -316,6 +319,9 @@ function normalizeInitialValue(value: unknown): StyleInitialValue {
   const source = record(value, "native style initial value");
   const kind = stringField(source, "kind");
   switch (kind) {
+    case "gradient":
+    case "shadow":
+      return normalizeRichInitialValue(kind, source, normalizeSemanticColor);
     case "boolean":
       return freeze({ kind, value: booleanValue(sourceValue(source, "value", "boolean")) });
     case "integer":
@@ -403,6 +409,12 @@ function normalizeSemanticColor(value: unknown): StyleSemanticColor {
   }
   const kind = stringField(source, "kind");
   if (kind === "terminal-default") return "terminal-default";
+  if (kind === "ansi16" || kind === "ansi256") {
+    const index = numberField(source, "index");
+    if (!Number.isInteger(index) || index < 0 || index > (kind === "ansi16" ? 15 : 255))
+      throw new TypeError("native semantic color index was out of range");
+    return freeze({ kind, index });
+  }
   if (kind === "token") return freeze({ kind, name: stringField(source, "name") });
   if (kind === "rgba") return freeze({ ...normalizeColor(source), kind });
   throw new TypeError(`native semantic color ${kind} was unsupported`);

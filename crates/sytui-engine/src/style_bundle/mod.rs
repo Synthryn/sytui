@@ -29,6 +29,8 @@ mod codec;
 mod compilation;
 mod io;
 mod model;
+#[cfg(test)]
+mod rich_tests;
 mod source_scan;
 mod validation;
 
@@ -44,10 +46,9 @@ pub use model::{
 pub const STYLE_BUNDLE_MAGIC: [u8; 4] = *b"SYTB";
 /// Bundle revision currently emitted and consumed by the engine.
 ///
-/// Revision `0.3` adds canonical catalog content and declarative extension
-/// identities to the payload; the decoder intentionally does not consume the
-/// incompatible `0.2` layout.
-pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 3);
+/// Revision `0.4` adds typed rich values. The decoder requires this revision;
+/// canonical catalog and declarative extension identities remain in the payload.
+pub const CURRENT_STYLE_BUNDLE_REVISION: Revision = Revision::new(0, 4);
 /// Maximum deduplicated programs retained by one bundle.
 pub const MAX_STYLE_BUNDLE_PROGRAMS: usize = 256;
 /// Maximum raw programs or semantically valid scanner candidates admitted before

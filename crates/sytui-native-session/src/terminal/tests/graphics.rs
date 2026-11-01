@@ -82,7 +82,16 @@ fn retained_engine_graphics_are_consumed_by_the_native_bridge() {
             Mutation::SetStyle {
                 handle: root,
                 name: text("shadow"),
-                value: PropertyValue::Text(text("0,0,1,0,black")),
+                value: PropertyValue::Shadow(Some(
+                    sytui_protocol::StyleShadowValue::new(
+                        0,
+                        0,
+                        1,
+                        0,
+                        sytui_protocol::StylePaintColor::Ansi16(0),
+                    )
+                    .expect("shadow"),
+                )),
             },
             Mutation::SetStyle {
                 handle: root,

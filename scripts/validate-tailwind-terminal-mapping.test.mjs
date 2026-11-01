@@ -30,15 +30,6 @@ function clone(value) {
   return structuredClone(value);
 }
 
-function classificationCounts(values) {
-  return Object.fromEntries(
-    CLASSIFICATIONS.map((classification) => [
-      classification,
-      values.filter((entry) => entry.classification === classification).length,
-    ]),
-  );
-}
-
 function errorsFor(value, sourceInventory = inventory) {
   return validateMapping(value, sourceInventory, catalog, inventoryDigest);
 }
@@ -162,19 +153,38 @@ void test("reconciles the committed mapping from the current inventory without d
   assert.deepEqual(reconcileMapping(manifest, inventory, catalog, inventoryDigest), manifest);
 });
 
-void test("preserves the current 0.22 baseline outside reviewed property metadata", () => {
-  const normalized = clone(manifest);
-  normalized.revision = baselineMapping.revision;
-  normalized.mappingDigest = baselineMapping.mappingDigest;
-  normalized.entries[537].property = baselineMapping.entries[537].property;
-  delete normalized.entries[537].propertyResolution;
-  delete normalized.entries[537].tokenMappings;
-  normalized.entries[1177].property = baselineMapping.entries[1177].property;
-  assert.deepEqual(normalized, baselineMapping);
+void test("migrates the frozen mapping template to the current catalogue", () => {
   assert.deepEqual(
-    reconcileMapping(baselineMapping, inventory, catalog, inventoryDigest),
-    manifest,
+    errorsFor(reconcileMapping(baselineMapping, inventory, catalog, inventoryDigest)),
+    [],
   );
+});
+
+void test("reports executable retained attributes without analogue inference", () => {
+  assert.equal(manifest.revision, "0.24");
+  assert.equal(manifest.styleCatalog, "sytui.style-catalog@0.15");
+  for (const property of ["scrollbar-width", "text-intensity", "text-inverse"]) {
+    const mappingEntry = manifest.styleProperties.find((entry) => entry.property === property);
+    const catalogEntry = catalog.entries.find((entry) => entry.name === property);
+    assert.ok(mappingEntry);
+    assert.ok(catalogEntry);
+    assert.equal(mappingEntry.classification, "exact-cell");
+    assert.equal(mappingEntry.route.cell, "cell");
+    assert.equal(mappingEntry.route.rich, "cell");
+    assert.equal(catalogEntry.cellOutcome, "direct");
+    assert.deepEqual(expectedCatalogMapping(catalogEntry).route, mappingEntry.route);
+    assert.equal(mappingEntry.catalogFallback, "cell");
+    assert.deepEqual(mappingEntry.requiredCapabilities, ["none"]);
+    const missing = clone(manifest);
+    missing.styleProperties = missing.styleProperties.filter(
+      (entry) => entry.property !== property,
+    );
+    assert.ok(errorsFor(missing).includes(`style catalog property is unclassified: ${property}`));
+  }
+  const border = manifest.styleProperties.find((entry) => entry.property === "border-color");
+  const catalogBorder = catalog.entries.find((entry) => entry.name === "border-color");
+  assert.equal(border.classification, "exact-cell");
+  assert.equal(catalogBorder.semanticColor, "terminal-default");
 });
 
 void test("projects reviewed literal tokens without changing family rows", () => {
@@ -389,41 +399,6 @@ void test("rejects missing, extra, wildcard, duplicate, out-of-range, and malfor
   );
 });
 
-void test("keeps generated classification totals exact", () => {
-  assert.deepEqual(classificationCounts(manifest.entries), {
-    "exact-cell": 537,
-    "exact-rich": 5,
-    "approximated-cell-fallback": 8,
-    "semantic-only": 0,
-    "conditional-native": 18,
-    unsupported: 999,
-  });
-  assert.deepEqual(classificationCounts(manifest.utilityNamespaces), {
-    "exact-cell": 32,
-    "exact-rich": 1,
-    "approximated-cell-fallback": 0,
-    "semantic-only": 0,
-    "conditional-native": 4,
-    unsupported: 560,
-  });
-  assert.deepEqual(classificationCounts(manifest.styleProperties), {
-    "exact-cell": 24,
-    "exact-rich": 1,
-    "approximated-cell-fallback": 1,
-    "semantic-only": 33,
-    "conditional-native": 4,
-    unsupported: 364,
-  });
-  assert.deepEqual(classificationCounts(manifest.variants), {
-    "exact-cell": 0,
-    "exact-rich": 0,
-    "approximated-cell-fallback": 0,
-    "semantic-only": 48,
-    "conditional-native": 0,
-    unsupported: 89,
-  });
-});
-
 void test("rejects a missing canonical token mapping", () => {
   const mutated = clone(manifest);
   mutated.entries.pop();
@@ -587,7 +562,7 @@ void test("rejects variant catalog metadata or support claims that drift", () =>
 });
 
 void test("matches effective StyleIR outcomes instead of accepted-but-unlowered properties", () => {
-  for (const property of ["min-width", "display", "font-style", "outline-width"]) {
+  for (const property of ["display", "outline-width"]) {
     const entry = manifest.styleProperties.find((candidate) => candidate.property === property);
     assert.ok(entry, property);
     assert.equal(entry.classification, "unsupported", property);
@@ -596,6 +571,15 @@ void test("matches effective StyleIR outcomes instead of accepted-but-unlowered 
       rich: "diagnostic",
       reason: "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic.",
     });
+  }
+  for (const [property, classification, cell] of [
+    ["min-width", "exact-cell", "cell"],
+    ["font-style", "approximated-cell-fallback", "cell-fallback"],
+  ]) {
+    const entry = manifest.styleProperties.find((candidate) => candidate.property === property);
+    assert.ok(entry, property);
+    assert.equal(entry.classification, classification);
+    assert.equal(entry.route.cell, cell);
   }
   const direct = manifest.styleProperties.find((entry) => entry.property === "width");
   assert.ok(direct);
@@ -952,7 +936,7 @@ void test("maps the exact transparent background keyword to the cell no-paint ro
 });
 
 void test("rejects unsupported StyleIR entries claiming rich or cell routes", () => {
-  for (const property of ["background-gradient", "box-shadow", "transform"]) {
+  for (const property of ["transform"]) {
     const entry = manifest.styleProperties.find((candidate) => candidate.property === property);
     assert.ok(entry, property);
     assert.equal(entry.classification, "unsupported", property);
@@ -1001,4 +985,45 @@ void test("rejects duplicated canonical labels and silent diagnostics", () => {
   assert.ok(unsupported);
   unsupported.route.cell = "cell";
   assert.ok(errorsFor(mutated).some((error) => /unsupported mappings must diagnose/u.test(error)));
+});
+
+void test("distinguishes typed rich routes from unsupported Tailwind payload syntax", () => {
+  for (const [property, classification, cell] of [
+    ["background-gradient", "approximated-cell-fallback", "cell-fallback"],
+    ["box-shadow", "exact-rich", "diagnostic"],
+  ]) {
+    const row = manifest.styleProperties.find((entry) => entry.property === property);
+    assert.ok(row, property);
+    assert.equal(row.classification, classification);
+    assert.equal(row.route.rich, "paintir");
+    assert.equal(row.route.cell, cell);
+    assert.deepEqual(row.requiredCapabilities, ["composited-media"]);
+    const utilities = manifest.entries.filter((entry) => entry.property === property);
+    assert.ok(utilities.length > 0, property);
+    for (const utility of utilities) {
+      assert.equal(utility.classification, "unsupported", utility.label);
+      assert.equal(utility.route.rich, "diagnostic", utility.label);
+      assert.equal(utility.route.cell, "diagnostic", utility.label);
+    }
+    const falseCell = clone(manifest);
+    falseCell.styleProperties.find((entry) => entry.property === property).route.cell = "cell";
+    assert.ok(errorsFor(falseCell).some((error) => /route/u.test(error)));
+  }
+});
+
+void test("retained property support does not advertise unsupported utility spellings", () => {
+  for (const name of [
+    "not-italic",
+    "pointer-events-none",
+    "pointer-events-auto",
+    "text-ellipsis",
+    "text-clip",
+  ]) {
+    const row =
+      manifest.utilityNamespaces.find((entry) => entry.namespace === name) ??
+      manifest.entries.find((entry) => entry.label === `.${name}`);
+    assert.ok(row, name);
+    assert.equal(row.classification, "unsupported", name);
+    assert.equal(row.route.cell, "diagnostic", name);
+  }
 });

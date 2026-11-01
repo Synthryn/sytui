@@ -54,8 +54,8 @@ function isJsonArray(value: JsonValue): value is readonly JsonValue[] {
   return Array.isArray(value);
 }
 
-function readManifest(): JsonObject {
-  const parsed = parseJsonStrict(readFileSync(manifestUrl, "utf8"));
+function readManifest(url: URL = manifestUrl): JsonObject {
+  const parsed = parseJsonStrict(readFileSync(url, "utf8"));
   if (!parsed.ok) throw new Error(`native slice manifest is invalid JSON: ${parsed.error.code}`);
   const value = parsed.value;
   if (!isJsonObject(value)) throw new Error("native slice manifest must be an object");
@@ -121,9 +121,9 @@ describe("native slice manifest", () => {
     const verified = requireVerifiedManifest(verifyNativeSliceManifest(readManifest()));
 
     expect(verified.manifestDigest).toBe(
-      "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6",
+      "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
     );
-    expect(verified.revision).toBe("0.11");
+    expect(verified.revision).toBe("0.13");
     expect(verified.inputDeadlineContract).toEqual({
       standaloneEscapeTimeoutMs: { default: 50, minimum: 1, maximum: 4294967295 },
       pendingInputDeadline: {
@@ -205,6 +205,8 @@ describe("native slice manifest", () => {
       setStyleParameter: 17,
       setStyleClasses: 18,
       setCustomPaint: 19,
+      setStyleAuthoring: 20,
+      setStyleAuthoringTheme: 21,
     });
     expect(manifest.eventTags).toEqual({
       key: 1,
@@ -223,28 +225,67 @@ describe("native slice manifest", () => {
       maxDiagnosticBytes: 16_384,
       maxPendingCommits: 256,
     });
-    expect(manifestDigest).toBe("f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6");
+    expect(manifestDigest).toBe("9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55");
     expect(sha256Text(serializeCanonicalJson(payload))).toBe(manifestDigest);
-    expect(manifest.vectors).toEqual([
-      { id: "mutation-commit", hex: "5359544d000005000100070100000000000000" },
-      { id: "event-resize", hex: "5359544500000500010003010000000000000050001800" },
+    const preservedVectors = [
+      {
+        id: "mutation-commit",
+        hex: "5359544d000006000100070100000000000000",
+      },
+      {
+        id: "event-resize",
+        hex: "5359544500000600010003010000000000000050001800",
+      },
       {
         id: "mutation-style-parameter",
-        hex: "5359544d0000050002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
+        hex: "5359544d0000060002001101000000000000000200000000000000000000000000000005010203ff070100000000000000",
       },
       {
         id: "mutation-style-classes",
-        hex: "5359544d0000050002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000",
+        hex: "5359544d0000060002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000",
       },
       {
         id: "mutation-custom-paint",
-        hex: "5359544d0000050002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
+        hex: "5359544d0000060002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000",
       },
       {
         id: "event-key-super-hyper",
-        hex: "535954450000050001000101000000000000000000010000006100300000",
+        hex: "535954450000060001000101000000000000000000010000006100300000",
       },
-    ]);
+      {
+        id: "mutation-gradient",
+        hex: "5359544d0000060002000d010000000000000001000000000000000100000000000000080000006772616469656e74040102000000010c102702c8070100000000000000",
+      },
+      {
+        id: "mutation-gradient-none",
+        hex: "5359544d0000060002000d010000000000000001000000000000000100000000000000080000006772616469656e740400070100000000000000",
+      },
+      {
+        id: "mutation-shadow",
+        hex: "5359544d0000060002000d01000000000000000100000000000000010000000000000006000000736861646f770501ffffffff0200000003000000040000000301020304070100000000000000",
+      },
+      {
+        id: "mutation-shadow-none",
+        hex: "5359544d0000060002000d01000000000000000100000000000000010000000000000006000000736861646f770500070100000000000000",
+      },
+      {
+        id: "mutation-parameter-ansi16",
+        hex: "5359544d0000060002001101000000000000000200000000000000000000000000000006020c070100000000000000",
+      },
+      {
+        id: "mutation-parameter-ansi256",
+        hex: "5359544d000006000200110100000000000000020000000000000000000000000000000603c8070100000000000000",
+      },
+    ];
+    const historical = readManifest(
+      new URL("../../../spec/sytui/native-slice-manifest-0.12.json", import.meta.url),
+    );
+    expect(historical["vectors"]).toEqual(preservedVectors);
+    const currentVectors = requireVerifiedManifest(verifyNativeSliceManifest(manifest)).vectors;
+    for (const expected of preservedVectors) {
+      const current = currentVectors.find((vector) => vector.id === expected.id);
+      expect(current?.hex).toBe(`${expected.hex.slice(0, 8)}00000700${expected.hex.slice(16)}`);
+    }
     expect(manifest.fuzzSeeds).toEqual([
       "mutation-commit",
       "event-resize",
@@ -292,6 +333,8 @@ describe("native slice manifest", () => {
       setStyleParameter: SLICE_MUTATION_TAGS[16],
       setStyleClasses: SLICE_MUTATION_TAGS[17],
       setCustomPaint: SLICE_MUTATION_TAGS[18],
+      setStyleAuthoring: SLICE_MUTATION_TAGS[19],
+      setStyleAuthoringTheme: SLICE_MUTATION_TAGS[20],
     });
     expect(manifest.eventTags).toEqual({
       key: EVENT_TAG_KEY,
@@ -412,7 +455,11 @@ describe("native slice manifest", () => {
     expect(eventBytes).toHaveLength(23);
 
     for (const [name, bytes, expected] of [
-      ["mutation future minor", withU16(mutationBytes, 6, 6), /invalid-revision/u],
+      [
+        "mutation future minor",
+        withU16(mutationBytes, 6, SLICE_PROTOCOL_REVISION.minor + 1),
+        /invalid-revision/u,
+      ],
       ["mutation major", withU16(mutationBytes, 4, 1), /invalid-revision/u],
       ["mutation tag", withByte(mutationBytes, 10, 0xff), /invalid-operation/u],
       ["mutation identifier", withZeroRange(mutationBytes, 11, 19), /invalid-identifier/u],
@@ -421,7 +468,11 @@ describe("native slice manifest", () => {
     }
 
     for (const [name, bytes, expected] of [
-      ["event future minor", withU16(eventBytes, 6, 6), /REVISION_UNSUPPORTED/u],
+      [
+        "event future minor",
+        withU16(eventBytes, 6, CURRENT_PROTOCOL_REVISION.minor + 1),
+        /REVISION_UNSUPPORTED/u,
+      ],
       ["event major", withU16(eventBytes, 4, 1), /REVISION_UNSUPPORTED/u],
       ["event tag", withByte(eventBytes, 10, 0xff), /UNKNOWN_EVENT/u],
       ["event viewport", withU16(eventBytes, 19, 0), /INVALID_VALUE/u],

@@ -1,3 +1,5 @@
+use super::rich_nodes::RichPaintNodes;
+use crate::paint::style_color::resolved_paint_color;
 use std::collections::BTreeMap;
 
 use sytui_protocol::{NodeId, PropertyValue};
@@ -21,7 +23,8 @@ pub(super) fn build_paint_nodes(
     records: &[PlacementPaint],
     children: &BTreeMap<u64, Vec<usize>>,
     index: usize,
-) -> Result<Vec<PaintNode>, FramePipelineError> {
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<RichPaintNodes, FramePipelineError> {
     let Some(record) = records.get(index) else {
         return Err(FramePipelineError::Engine(EngineError::internal(
             "retained graphics placement index disappeared",
@@ -40,21 +43,32 @@ pub(super) fn build_paint_nodes(
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
         false,
     );
-    let mut body = Vec::new();
+    let mut body = RichPaintNodes::new();
     if let Some(shadow) = style.paint().shadow() {
         body.push(
             PaintNode::shadow(
                 bounds,
-                shadow.offset(),
+                PaintPoint::new(shadow.offset_x(), shadow.offset_y()),
                 shadow.blur_radius(),
                 shadow.spread(),
-                shadow.color(),
+                resolved_paint_color(shadow.color()),
             )
             .with_stacking(stacking),
-        );
+            rich_budget,
+        )?;
     }
     if let Some(gradient) = style.paint().gradient() {
         let end = end_point(bounds, "gradient", "graphics paint")?;
+        let bytes =
+            gradient.stops().len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(
+                || {
+                    FramePipelineError::Engine(EngineError::invalid_input(
+                        "rich paint stop storage overflowed",
+                    ))
+                },
+            )?;
+        crate::rich_style_budget::reserve_rich(rich_budget, bytes)
+            .map_err(FramePipelineError::Engine)?;
         let gradient = PaintNode::gradient(
             bounds,
             PaintPoint::new(bounds.x, bounds.y),
@@ -62,27 +76,29 @@ pub(super) fn build_paint_nodes(
             gradient
                 .stops()
                 .iter()
-                .map(|stop| GradientStop::new(stop.position(), stop.color()))
+                .map(|stop| GradientStop::new(stop.position(), resolved_paint_color(stop.color())))
                 .collect(),
         )
         .with_stacking(stacking);
-        body.push(gradient);
+        body.push(gradient, rich_budget)?;
     } else if style.paint().background().alpha != 0 {
         let background = if style.paint().radius() == 0 {
             PaintNode::rect(bounds, style.paint().background())
         } else {
             PaintNode::rounded_rect(bounds, style.paint().radius(), style.paint().background())
         };
-        body.push(background.with_stacking(stacking));
+        body.push(background.with_stacking(stacking), rich_budget)?;
     }
-    body.extend(border_nodes(style, bounds, stacking));
+    for border in border_nodes(style, bounds, stacking) {
+        body.push(border, rich_budget)?;
+    }
     if let Some(custom) = &node.custom_paint {
         if !contains_rect(content_bounds, custom.bounds()) {
             return Err(FramePipelineError::Engine(EngineError::invalid_input(
                 "custom paint bounds exceed the assigned layout bounds",
             )));
         }
-        body.push(PaintNode::custom(custom.clone().with_stacking(stacking)));
+        body.push(PaintNode::custom(custom.clone().with_stacking(stacking)), rich_budget)?;
     }
     if let Some(text) = text_for_node(node) {
         if !text.is_empty() && content_bounds.width != 0 && content_bounds.height != 0 {
@@ -96,35 +112,57 @@ pub(super) fn build_paint_nodes(
                 PaintNode::native_text_with_source(resource, content_bounds, source)
                     .with_policy(style.text())
                     .with_stacking(stacking),
-            );
+                rich_budget,
+            )?;
         }
     }
     if let Some(child_indices) = children.get(&record.placement.id) {
         for child_index in child_indices {
-            body.extend(build_paint_nodes(nodes, records, children, *child_index)?);
+            body.extend(
+                build_paint_nodes(nodes, records, children, *child_index, rich_budget)?,
+                rich_budget,
+            )?;
         }
     }
-    if body.is_empty() {
-        return Ok(Vec::new());
+    if body.nodes.is_empty() {
+        return Ok(RichPaintNodes::new());
     }
     let body = if style.paint().opacity().value() == u8::MAX {
         body
     } else {
-        vec![
-            PaintNode::opacity_group(bounds, style.paint().opacity().value(), body)
-                .with_stacking(stacking),
-        ]
+        body.wrap(
+            |nodes| {
+                PaintNode::opacity_group(bounds, style.paint().opacity().value(), nodes)
+                    .with_stacking(stacking)
+            },
+            0,
+            rich_budget,
+        )?
     };
     let body = if style.paint().radius() == 0 {
         body
     } else {
+        let scratch = if body.rich {
+            // Single-clip validation's depth scratch dies before the immutable clip is allocated.
+            let bytes =
+                core::mem::size_of::<PaintClip>() + core::mem::size_of::<Option<PaintRect>>();
+            crate::rich_style_budget::reserve_rich(rich_budget, bytes)
+                .map_err(FramePipelineError::Engine)?;
+            core::mem::size_of::<Option<PaintRect>>() + core::mem::size_of::<usize>()
+        } else {
+            0
+        };
         let clip =
             PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, style.paint().radius()))
                 .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-        vec![PaintNode::clip_chain(clip, body).with_stacking(stacking)]
+        body.wrap(
+            |nodes| PaintNode::clip_chain(clip, nodes).with_stacking(stacking),
+            scratch,
+            rich_budget,
+        )?
     };
     if let Some(clip) = record.clip {
-        Ok(vec![PaintNode::clip(clip, body).with_stacking(stacking)])
+        body.wrap(|nodes| PaintNode::clip(clip, nodes).with_stacking(stacking), 0, rich_budget)
     } else {
         Ok(body)
     }
@@ -136,6 +174,7 @@ pub(super) fn raster_graphics_group(
     bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     budget.check_surface(bounds.width, bounds.height).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
@@ -161,11 +200,11 @@ pub(super) fn raster_graphics_group(
             .map_err(|error| {
                 FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
             })?;
-            raster_graphics_entry(&mut local, entry.node, entry_bounds, alpha)?;
+            raster_graphics_entry(&mut local, entry.node, entry_bounds, alpha, rich_budget)?;
             apply_clip(&mut local, &nested_clip, entry_bounds)?;
             blend_surface(&mut surface, &local);
         } else {
-            raster_graphics_entry(&mut surface, entry.node, bounds, alpha)?;
+            raster_graphics_entry(&mut surface, entry.node, bounds, alpha, rich_budget)?;
         }
     }
     if let Some(scope) = context_clip(order, context)? {
@@ -192,6 +231,7 @@ fn raster_graphics_entry(
     node: &PaintNode,
     surface_bounds: PaintRect,
     alpha: u8,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<(), FramePipelineError> {
     match node {
         PaintNode::Rect(rect) => {
@@ -206,35 +246,7 @@ fn raster_graphics_entry(
             );
         }
         PaintNode::Gradient(gradient_node) => {
-            let gradient = crate::raster_gradient::GradientRaster::linear(
-                gradient_node.start,
-                gradient_node.end,
-                gradient_node
-                    .stops
-                    .iter()
-                    .map(|stop| GradientStop::new(stop.position, scale_alpha(stop.color, alpha))),
-            )
-            .map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-            })?;
-            let Some(local) = surface.to_local_rect(gradient_node.bounds) else { return Ok(()) };
-            let clip = crate::RgbaSurfaceRect::new(
-                u32::try_from(local.x).map_err(|_| {
-                    FramePipelineError::Engine(EngineError::invalid_input(
-                        "direct gradient bounds are outside the raster surface",
-                    ))
-                })?,
-                u32::try_from(local.y).map_err(|_| {
-                    FramePipelineError::Engine(EngineError::invalid_input(
-                        "direct gradient bounds are outside the raster surface",
-                    ))
-                })?,
-                local.width,
-                local.height,
-            );
-            gradient.rasterize(surface, Some(clip)).map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-            })?;
+            raster_gradient_entry(surface, gradient_node, alpha, "direct", rich_budget)?;
         }
         PaintNode::Shadow(shadow) => {
             crate::raster_shadow::raster_shadow(
@@ -376,14 +388,11 @@ fn border_nodes(style: &StyleIR, bounds: PaintRect, stacking: StackingMetadata) 
         .collect()
 }
 
-#[expect(
-    clippy::too_many_lines,
-    reason = "One promotion surface keeps the primitive and clip pass atomic."
-)]
 pub(super) fn raster_promotion_context(
     context: &RasterPromotionContext,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     let bounds = context.bounds();
     budget.check_surface(bounds.width, bounds.height).map_err(|error| {
@@ -416,36 +425,7 @@ pub(super) fn raster_promotion_context(
                 );
             }
             PaintNode::Gradient(gradient) => {
-                let gradient = crate::raster_gradient::GradientRaster::linear(
-                    gradient.start,
-                    gradient.end,
-                    gradient.stops.iter().map(|stop| {
-                        GradientStop::new(stop.position, scale_alpha(stop.color, alpha))
-                    }),
-                )
-                .map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?;
-                let Some(local) = surface.to_local_rect(entry.node.bounds()) else {
-                    continue;
-                };
-                let clip = crate::RgbaSurfaceRect::new(
-                    u32::try_from(local.x).map_err(|_| {
-                        FramePipelineError::Engine(EngineError::invalid_input(
-                            "promoted gradient bounds are outside the raster surface",
-                        ))
-                    })?,
-                    u32::try_from(local.y).map_err(|_| {
-                        FramePipelineError::Engine(EngineError::invalid_input(
-                            "promoted gradient bounds are outside the raster surface",
-                        ))
-                    })?,
-                    local.width,
-                    local.height,
-                );
-                gradient.rasterize(&mut surface, Some(clip)).map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?;
+                raster_gradient_entry(&mut surface, gradient, alpha, "promoted", rich_budget)?;
             }
             PaintNode::Shadow(shadow) => {
                 crate::raster_shadow::raster_shadow(
@@ -675,4 +655,48 @@ pub(super) fn border_rects(style: &StyleIR, bounds: PaintRect) -> Vec<PaintRect>
     .into_iter()
     .filter(|edge| edge.width != 0 && edge.height != 0)
     .collect()
+}
+
+fn raster_gradient_entry(
+    surface: &mut RgbaSurface,
+    node: &crate::Gradient,
+    alpha: u8,
+    label: &str,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<(), FramePipelineError> {
+    let bytes =
+        node.stops.len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(|| {
+            FramePipelineError::Engine(EngineError::invalid_input(
+                "gradient raster scratch size overflowed",
+            ))
+        })?;
+    super::rich_nodes::with_rich_scratch(rich_budget, bytes, || {
+        let gradient = crate::raster_gradient::GradientRaster::linear(
+            node.start,
+            node.end,
+            node.stops
+                .iter()
+                .map(|stop| GradientStop::new(stop.position, scale_alpha(stop.color, alpha))),
+        )
+        .map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+        })?;
+        let Some(local) = surface.to_local_rect(node.bounds) else {
+            return Ok(());
+        };
+        let coordinate_error = || {
+            FramePipelineError::Engine(EngineError::invalid_input(format!(
+                "{label} gradient bounds are outside the raster surface"
+            )))
+        };
+        let clip = crate::RgbaSurfaceRect::new(
+            u32::try_from(local.x).map_err(|_| coordinate_error())?,
+            u32::try_from(local.y).map_err(|_| coordinate_error())?,
+            local.width,
+            local.height,
+        );
+        gradient.rasterize(surface, Some(clip)).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
+        })
+    })
 }

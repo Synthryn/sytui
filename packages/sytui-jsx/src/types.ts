@@ -1,3 +1,27 @@
-export * from "./types-style.ts";
+export {
+  UIStyleInputError,
+  compileUIStyle,
+  compileUIStyleCompilation,
+  type ComposedClassName,
+  type StyleClassName,
+  type StyleClassNameForTheme,
+  type StyleEnvironment,
+  type StyleGradient,
+  type StyleShadow,
+  type StyleTheme,
+  type StyleUtilityToken,
+  type ThemeGlyph,
+  type UIInteractionStyle,
+  type UILayoutStyle,
+  type UILength,
+  type UILifecycleMotion,
+  type UILifecycleMotionPhase,
+  type UIPaintStyle,
+  type UIStyle,
+  type UIStyleErrorCode,
+  type UIStyleForTheme,
+  type UIStylePatch,
+  type UIStyleTokenName,
+} from "./types-style.ts";
 export * from "./types-element.ts";
 export * from "./types-mount.ts";

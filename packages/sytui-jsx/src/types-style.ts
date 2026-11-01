@@ -268,14 +268,25 @@ export function compileUIStyle(
   return compileUIStyleCompilation(value, compiler, environment, state, classNameValue)?.style;
 }
 
-/** Compile JSX style authoring while retaining the renderer-only IR fields. */
-export function compileUIStyleCompilation(
+export type UIStyleAuthoringInput = Pick<
+  StyleCompileInput,
+  "recipe" | "componentVariant" | "classUtilities" | "utilities" | "conditions" | "style"
+>;
+
+/** Validate raw authoring channels without evaluating their style semantics. */
+export function uiStyleAuthoringInput(
   value: UIPropValue | undefined,
-  compiler: StyleCompiler,
+  classNameValue?: UIPropValue,
+): UIStyleAuthoringInput | undefined {
+  return validatedStyleInput(value, classNameValue);
+}
+
+function validatedStyleInput(
+  value: UIPropValue | undefined,
+  classNameValue?: UIPropValue,
   environment?: StyleEnvironment,
   state?: StyleState,
-  classNameValue?: UIPropValue,
-): StyleCompilation | undefined {
+): StyleCompileInput | undefined {
   const source = optionalRecord(value, "style");
   const className = optionalString(classNameValue, "className");
   if (source === undefined && className === undefined) return undefined;
@@ -284,11 +295,9 @@ export function compileUIStyleCompilation(
   const variant =
     source === undefined ? undefined : optionalRecord(source.variant, "style variant");
   const styleUtilities = source === undefined ? undefined : utilityInput(source.utilities);
-  const utilityPath =
-    className !== undefined && styleUtilities === undefined ? "className" : "style.utilities";
   const conditions =
     source === undefined ? undefined : stringArray(source.conditions, "style conditions");
-  const input: StyleCompileInput = {
+  return {
     ...(recipe === undefined ? {} : { recipe }),
     ...(variant === undefined
       ? {}
@@ -300,6 +309,22 @@ export function compileUIStyleCompilation(
     ...(state === undefined ? {} : { state }),
     ...(environment === undefined ? {} : { environment }),
   };
+}
+
+/** Compile JSX style authoring while retaining the renderer-only IR fields. */
+export function compileUIStyleCompilation(
+  value: UIPropValue | undefined,
+  compiler: StyleCompiler,
+  environment?: StyleEnvironment,
+  state?: StyleState,
+  classNameValue?: UIPropValue,
+): StyleCompilation | undefined {
+  const input = validatedStyleInput(value, classNameValue, environment, state);
+  if (input === undefined) return undefined;
+  const utilityPath =
+    input.classUtilities !== undefined && input.utilities === undefined
+      ? "className"
+      : "style.utilities";
   const compiled = compiler.compile(input);
   if (!compiled.ok) {
     const { error } = compiled;

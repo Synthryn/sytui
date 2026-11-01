@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 
 import {
@@ -14,6 +15,33 @@ import {
   type StylePropertyReferenceMetadata,
 } from "../src/index.ts";
 import type { ContractResult } from "@sytui/spec";
+import { normalizeSnapshot } from "../src/style-registry-normalize.ts";
+
+const catalog: unknown = JSON.parse(
+  readFileSync(new URL("../../../spec/sytui/styleir-layout-catalog.json", import.meta.url), "utf8"),
+);
+if (
+  catalog === null ||
+  typeof catalog !== "object" ||
+  !("revision" in catalog) ||
+  typeof catalog.revision !== "string" ||
+  !("registryRevision" in catalog) ||
+  typeof catalog.registryRevision !== "string"
+)
+  throw new Error("invalid native catalog");
+const nativeCatalogRevision = catalog.revision;
+const nativeRegistryRevision = catalog.registryRevision;
+const extensionManifest: unknown = JSON.parse(
+  readFileSync(new URL("../../../spec/sytui/style-extensions.json", import.meta.url), "utf8"),
+);
+if (
+  extensionManifest === null ||
+  typeof extensionManifest !== "object" ||
+  !("revision" in extensionManifest) ||
+  typeof extensionManifest.revision !== "string"
+)
+  throw new Error("invalid native extension contract");
+const nativeExtensionRevision = extensionManifest.revision;
 
 const validPropertyReferences: readonly StylePropertyReference[] = [
   1,
@@ -85,7 +113,7 @@ function nativeSnapshot(input: StyleRegistryRegistrationInput): Record<string, u
     valueType: entry.valueType,
   }));
   return {
-    catalogRevision: "0.11",
+    catalogRevision: nativeCatalogRevision,
     extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
     extensionBytes: new Uint8Array([2]),
     extensionIdentity: "b".repeat(16),
@@ -93,20 +121,20 @@ function nativeSnapshot(input: StyleRegistryRegistrationInput): Record<string, u
     namespace: input.namespace,
     properties,
     provenance: {
-      catalogRevision: "0.11",
+      catalogRevision: nativeCatalogRevision,
       extensionContractId: STYLE_EXTENSION_CONTRACT_ID,
-      extensionRevision: input.extensionRevision,
+      extensionRevision: nativeExtensionRevision,
       namespace: input.namespace,
       registryContractId: STYLE_REGISTRY_CONTRACT_ID,
-      registryRevision: input.revision,
+      registryRevision: nativeRegistryRevision,
     },
     registryBytes: new Uint8Array([1]),
     registryIdentity: "a".repeat(16),
-    registryRevision: input.revision,
+    registryRevision: nativeRegistryRevision,
     registryContractId: STYLE_REGISTRY_CONTRACT_ID,
     utilities: [],
     variants: [],
-    extensionRevision: input.extensionRevision,
+    extensionRevision: nativeExtensionRevision,
   };
 }
 
@@ -114,6 +142,45 @@ function resultValue<Value>(result: ContractResult<Value>): Value {
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
 }
+
+function paletteSnapshot(kind: "ansi16" | "ansi256", index: number): Record<string, unknown> {
+  return nativeSnapshot({
+    namespace: "plugin.styles",
+    revision: nativeRegistryRevision,
+    extensionRevision: CURRENT_STYLE_EXTENSION_REVISION,
+    properties: [
+      {
+        id: 2147483649,
+        name: "palette",
+        valueType: { kind: "semantic-color" },
+        initialValue: { kind: "semantic-color", value: { kind, index } },
+      },
+    ],
+  });
+}
+
+describe("native palette metadata admission", () => {
+  it.each(["ansi16", "ansi256"] as const)(
+    "preserves bounded %s identity at the current native revision",
+    (kind) => {
+      const result = normalizeSnapshot(paletteSnapshot(kind, 12), { namespace: "plugin.styles" });
+      expect(result.properties[0]?.initialValue).toEqual({
+        kind: "semantic-color",
+        value: { kind, index: 12 },
+      });
+    },
+  );
+  it.each([16, -1, 1.5, NaN])("refuses invalid ANSI16 index %s", (index) => {
+    expect(() =>
+      normalizeSnapshot(paletteSnapshot("ansi16", index), { namespace: "plugin.styles" }),
+    ).toThrow(TypeError);
+  });
+  it("refuses an out-of-range indexed colour", () => {
+    expect(() =>
+      normalizeSnapshot(paletteSnapshot("ansi256", 256), { namespace: "plugin.styles" }),
+    ).toThrow(TypeError);
+  });
+});
 
 describe("typed StyleIR registry facade", () => {
   it("forwards namespaced declarations and preserves decimal metadata", () => {

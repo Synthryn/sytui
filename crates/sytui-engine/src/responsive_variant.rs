@@ -74,26 +74,36 @@ impl ResponsiveRange {
     ///
     /// Returns a compile error when a bound is too large or inverted.
     pub fn validate(self) -> Result<(), ResponsiveVariantError> {
-        for value in
-            [self.min_width, self.max_width, self.min_height, self.max_height].into_iter().flatten()
-        {
-            if value > MAX_LAYOUT_DIMENSION {
-                return Err(ResponsiveVariantError::limit(
-                    "responsive range exceeds the layout dimension bound",
-                ));
-            }
+        if !self.bounds_within_limit() {
+            return Err(ResponsiveVariantError::limit(
+                "responsive range exceeds the layout dimension bound",
+            ));
         }
-        if self.min_width.zip(self.max_width).is_some_and(|(minimum, maximum)| minimum > maximum)
-            || self
-                .min_height
-                .zip(self.max_height)
-                .is_some_and(|(minimum, maximum)| minimum > maximum)
-        {
+        if !self.bounds_ordered() {
             return Err(ResponsiveVariantError::invalid(
                 "responsive range minimum cannot exceed its maximum",
             ));
         }
         Ok(())
+    }
+
+    pub(crate) fn is_valid(self) -> bool {
+        self.bounds_within_limit() && self.bounds_ordered()
+    }
+
+    fn bounds_within_limit(self) -> bool {
+        [self.min_width, self.max_width, self.min_height, self.max_height]
+            .into_iter()
+            .flatten()
+            .all(|value| value <= MAX_LAYOUT_DIMENSION)
+    }
+
+    fn bounds_ordered(self) -> bool {
+        self.min_width.zip(self.max_width).is_none_or(|(minimum, maximum)| minimum <= maximum)
+            && self
+                .min_height
+                .zip(self.max_height)
+                .is_none_or(|(minimum, maximum)| minimum <= maximum)
     }
 
     /// Return whether a logical viewport satisfies this range.
@@ -109,6 +119,16 @@ impl ResponsiveRange {
             && self.max_width.is_none_or(|maximum| size.width <= maximum)
             && self.min_height.is_none_or(|minimum| size.height >= minimum)
             && self.max_height.is_none_or(|maximum| size.height <= maximum)
+    }
+
+    pub(crate) fn matches_current_viewport(
+        self,
+        viewport: Option<LayoutViewport>,
+        generation: u64,
+    ) -> bool {
+        generation != 0
+            && viewport
+                .is_some_and(|viewport| valid_viewport(viewport) && self.matches_viewport(viewport))
     }
 
     fn predicates(self) -> Vec<crate::ContainerQueryPredicate> {
@@ -340,9 +360,7 @@ impl ResponsiveVariantProgram {
             context.generation != 0 && context.viewport.is_some_and(valid_viewport);
         for variant in &self.variants {
             let viewport_matches = variant.viewport.is_none_or(|range| {
-                context
-                    .viewport
-                    .is_some_and(|viewport| viewport_valid && range.matches_viewport(viewport))
+                range.matches_current_viewport(context.viewport, context.generation)
             });
             let container_matches = variant.container.as_ref().is_none_or(|condition| {
                 let Some(evaluation) = context.container_evaluation else { return false };

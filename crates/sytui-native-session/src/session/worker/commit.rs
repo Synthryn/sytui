@@ -1,3 +1,4 @@
+use super::rich_budget::RichExecutionBudget;
 use std::sync::{Arc, Condvar, Mutex, atomic::AtomicBool};
 
 use super::super::apply_pending_commit;
@@ -40,6 +41,7 @@ pub(crate) fn execute_commit(
     pending: PendingCommit,
     cancel: &Arc<AtomicBool>,
 ) {
+    let mut rich_budget = RichExecutionBudget::new(state, pending.rich_resident_bytes);
     let mut pending = pending;
     if runtime.terminal.needs_positioned_repaint() {
         pending.context.full_frame = true;
@@ -76,7 +78,30 @@ pub(crate) fn execute_commit(
     if let Some(trace) = completion.as_mut() {
         trace.start(NativeWorkerCompletionPhase::AcceptedMutation);
     }
-    let mut candidate = runtime.pending_engine.as_ref().unwrap_or(&runtime.engine).clone();
+    let mut candidate = match runtime
+        .pending_engine
+        .as_ref()
+        .unwrap_or(&runtime.engine)
+        .try_clone_rich(&mut rich_budget)
+    {
+        Ok(candidate) => candidate,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error: BindingError::invalid_input(format!(
+                        "native rich engine admission failed: {error}"
+                    )),
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
     if full_frame {
         candidate.reset_frame_baseline();
     }
@@ -85,6 +110,7 @@ pub(crate) fn execute_commit(
         &pending,
         &runtime.terminal,
         runtime.focused_node,
+        &mut rich_budget,
         #[cfg(feature = "standalone")]
         completion.as_mut(),
     );
@@ -98,6 +124,27 @@ pub(crate) fn execute_commit(
         cursor_requires_graphics_proof,
     ) = match applied {
         Ok(applied) => applied,
+        Err(error) => {
+            publish_worker_outcome(
+                state,
+                signal,
+                notifier,
+                WorkerOutcome::Commit {
+                    error,
+                    transaction,
+                    full_frame,
+                    resident_bytes: pending_resident_bytes,
+                },
+            );
+            return;
+        }
+    };
+    let candidate_charge = match state
+        .lock()
+        .map_err(|_| BindingError::internal("native session state lock is poisoned"))
+        .and_then(|guard| rich_budget.prepare_candidate(&guard, &candidate))
+    {
+        Ok(charge) => charge,
         Err(error) => {
             publish_worker_outcome(
                 state,
@@ -284,8 +331,21 @@ pub(crate) fn execute_commit(
     };
     if let Some(PresentationDecision { discard: true, completion }) = presentation {
         candidate.reset_frame_baseline();
-        runtime.pending_engine = Some(candidate);
-        let _ = completion.send(Ok(()));
+        let result = match state.lock() {
+            Ok(mut guard) if !guard.disposed => {
+                rich_budget.retain_candidate(
+                    &mut guard,
+                    runtime,
+                    candidate,
+                    candidate_charge,
+                    true,
+                );
+                Ok(())
+            }
+            Ok(_) => Err(BindingError::invalid_state("native session is already disposed")),
+            Err(_) => Err(BindingError::internal("native session state lock is poisoned")),
+        };
+        let _ = completion.send(result);
         return;
     }
     let reserved_bytes =
@@ -505,8 +565,7 @@ pub(crate) fn execute_commit(
         ) {
             guard.completed_input.push_back(CompletedInput::Error(error));
         }
-        runtime.engine = candidate;
-        runtime.pending_engine = None;
+        rich_budget.retain_candidate(&mut guard, runtime, candidate, candidate_charge, false);
         runtime.input_dispatcher = input_dispatcher;
         runtime.focused_node = focused_node;
         finish_in_flight(&mut guard, true, pending_resident_bytes, false);

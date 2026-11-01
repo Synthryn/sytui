@@ -28,7 +28,8 @@ fn rich_style_uses_kebab_class_padding_and_inline_native_precedence() {
     node.styles.extend(node.class_styles.clone());
     node.styles.extend(node.inline_styles.clone());
 
-    let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+    let style =
+        computed_style(&node, &crate::LayoutPlacement::default(), &mut None).expect("rich style");
     assert_eq!(style.layout().padding(), LayoutInsets { top: 7, right: 3, bottom: 4, left: 5 });
 }
 
@@ -57,7 +58,8 @@ fn rich_style_retains_physical_border_widths_and_inline_precedence() {
     node.styles.extend(node.class_styles.clone());
     node.styles.extend(node.inline_styles.clone());
 
-    let style = computed_style(&node, &crate::LayoutPlacement::default()).expect("rich style");
+    let style =
+        computed_style(&node, &crate::LayoutPlacement::default(), &mut None).expect("rich style");
     assert_eq!(
         style.paint().border().widths(),
         LayoutInsets { top: 5, right: 2, bottom: 3, left: 4 }

@@ -36,6 +36,8 @@ pub const STYLE_PARAMETER_LENGTH_TAG_FLEX: u8 = 3;
 /// Semantic-color discriminants.
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT: u8 = 0;
 pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN: u8 = 1;
+pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16: u8 = 2;
+pub const STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256: u8 = 3;
 
 /// Typed layout value carried by a style-parameter update.
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -57,6 +59,8 @@ pub enum StyleParameterSemanticColor {
     TerminalDefault,
     /// Resolve a bounded theme token at the style boundary.
     Token(BoundedText),
+    Ansi16(u8),
+    Ansi256(u8),
 }
 
 /// A complete typed value accepted by a runtime style parameter.
@@ -74,7 +78,7 @@ pub enum StyleParameterValue {
     Length(StyleParameterLength),
     /// RGBA color channels.
     Color { red: u8, green: u8, blue: u8, alpha: u8 },
-    /// Terminal default or bounded theme token.
+    /// Terminal default, palette identity or bounded theme token.
     SemanticColor(StyleParameterSemanticColor),
     /// Bounded UTF-8 text.
     Text(BoundedText),
@@ -93,6 +97,14 @@ impl StyleParameterValue {
     /// outside the protocol's fixed bounds.
     pub fn validate(&self) -> Result<(), ProtocolError> {
         match self {
+            Self::SemanticColor(StyleParameterSemanticColor::Ansi16(index)) if *index > 15 => {
+                Err(LimitError::Exceeded {
+                    kind: LimitKind::StyleParameter,
+                    actual: u64::from(*index),
+                    maximum: 15,
+                }
+                .into())
+            }
             Self::Fraction { denominator, .. } if *denominator == 0 => {
                 Err(ValueError::Zero { kind: ValueKind::StyleParameterDenominator }.into())
             }
@@ -199,7 +211,11 @@ impl StyleParameterValue {
             | Self::Fraction { .. }
             | Self::Length(_)
             | Self::Color { .. }
-            | Self::SemanticColor(StyleParameterSemanticColor::TerminalDefault) => 0,
+            | Self::SemanticColor(
+                StyleParameterSemanticColor::TerminalDefault
+                | StyleParameterSemanticColor::Ansi16(_)
+                | StyleParameterSemanticColor::Ansi256(_),
+            ) => 0,
         }
     }
 }

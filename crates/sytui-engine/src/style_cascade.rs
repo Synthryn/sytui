@@ -1,10 +1,9 @@
 //! Bounded, application-oriented style precedence.
 //!
-//! The cascade intentionally stops at the boundary useful to a terminal
-//! application.  It does not implement browser selectors or specificity;
-//! callers submit already-admitted declarations and preserve source order
-//! within each layer.  The canonical catalog remains the only source of
-//! property identity, value schemas, and defaults.
+//! Callers submit already-admitted declarations and selector priority. Matching
+//! remains outside this boundary; one resolver compares importance, application
+//! and stylesheet layers, specificity, and source order. The canonical catalog
+//! remains the source of property identity, value schemas, and defaults.
 
 use std::{collections::BTreeMap, fmt};
 
@@ -14,18 +13,21 @@ use crate::{
     StyleValue, StyleValueSlot, UtilityTokenProvenance,
 };
 
-const BORDER_WIDTH_LONGHANDS: [&str; 4] =
-    ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"];
+mod admission;
+mod resolution;
+mod transition;
+
+use resolution::{CascadeCandidate, resolve_candidates};
+pub use resolution::{StyleCascadePriority, StyleCascadeProvenance};
 
 /// Maximum number of authored declarations accepted by one cascade input.
 pub const MAX_STYLE_CASCADE_DECLARATIONS: usize = 512;
 
 /// The compact precedence layers, ordered from weakest to strongest.
 ///
-/// A layer's declarations are applied in their submitted order.  This is
-/// deliberately an application ordering rather than browser specificity:
-/// there is one deterministic winner for each property and no selector
-/// history to retain.
+/// These application source layers are distinct from named CSS layers. At
+/// equal importance they order the sources; optional selector priority then
+/// resolves declarations within each application layer.
 #[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub enum StyleCascadeLayer {
     /// Canonical property defaults and application defaults.
@@ -93,59 +95,6 @@ impl StyleCascadeLayer {
     }
 }
 
-/// Provenance retained for one winning property value.
-///
-/// `order` is the one-based declaration position within `layer`; zero is
-/// reserved for the catalog's implicit default.  Keeping only this compact
-/// pair avoids retaining selector strings, rule text, or frontend objects.
-#[derive(Clone, Copy, Debug, Default, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct StyleCascadeProvenance {
-    layer: StyleCascadeLayer,
-    order: u16,
-}
-
-impl StyleCascadeProvenance {
-    /// Return provenance for the catalog's implicit default value.
-    pub const fn default_value() -> Self {
-        Self { layer: StyleCascadeLayer::Defaults, order: 0 }
-    }
-
-    /// Construct provenance for an authored declaration.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `order` is zero or exceeds the cascade bound.
-    pub fn new(layer: StyleCascadeLayer, order: usize) -> Result<Self, StyleCascadeError> {
-        if order == 0 || order > MAX_STYLE_CASCADE_DECLARATIONS {
-            return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
-        }
-        let order = u16::try_from(order).map_err(|_| {
-            StyleCascadeError::limit("style declaration order cannot be represented")
-        })?;
-        Ok(Self { layer, order })
-    }
-
-    /// Return the winning layer.
-    pub const fn layer(self) -> StyleCascadeLayer {
-        self.layer
-    }
-
-    /// Alias for [`Self::layer`] used by source-oriented callers.
-    pub const fn source(self) -> StyleCascadeLayer {
-        self.layer()
-    }
-
-    /// Return the one-based declaration order within the layer.
-    pub const fn order(self) -> u16 {
-        self.order
-    }
-
-    /// Return whether this is the implicit catalog default.
-    pub const fn is_default(self) -> bool {
-        self.order == 0 && matches!(self.layer, StyleCascadeLayer::Defaults)
-    }
-}
-
 /// One already-admitted declaration submitted to the compact cascade.
 ///
 /// Predicate matching and utility/alias expansion happen at the frontend
@@ -158,12 +107,13 @@ pub struct StyleCascadeDeclaration {
     property: StylePropertyId,
     value: StyleValue,
     active: bool,
+    priority: StyleCascadePriority,
 }
 
 impl StyleCascadeDeclaration {
     /// Construct an active declaration in one precedence layer.
     pub fn new(layer: StyleCascadeLayer, property: StylePropertyId, value: StyleValue) -> Self {
-        Self { layer, property, value, active: true }
+        Self { layer, property, value, active: true, priority: StyleCascadePriority::default() }
     }
 
     /// Construct a declaration whose value is admitted but not applied.
@@ -173,7 +123,19 @@ impl StyleCascadeDeclaration {
         value: StyleValue,
         active: bool,
     ) -> Self {
-        Self { layer, property, value, active }
+        Self { layer, property, value, active, priority: StyleCascadePriority::default() }
+    }
+
+    /// Attach admitted importance, named-layer and selector priority.
+    #[must_use]
+    pub const fn with_priority(mut self, priority: StyleCascadePriority) -> Self {
+        self.priority = priority;
+        self
+    }
+
+    /// Return this declaration's priority metadata.
+    pub const fn priority(&self) -> StyleCascadePriority {
+        self.priority
     }
 
     /// Return the declaration's precedence layer.
@@ -310,6 +272,7 @@ impl StyleCascadeInput {
 pub struct StyleCascadeValue {
     value: StyleValue,
     provenance: StyleCascadeProvenance,
+    priority: StyleCascadePriority,
 }
 
 impl StyleCascadeValue {
@@ -318,7 +281,12 @@ impl StyleCascadeValue {
         &self.value
     }
 
-    /// Return the source that supplied the winning value.
+    /// Return the underlying authored declaration's priority metadata.
+    pub const fn priority(&self) -> StyleCascadePriority {
+        self.priority
+    }
+
+    /// Return authored provenance and any active native transition marker.
     pub const fn provenance(&self) -> StyleCascadeProvenance {
         self.provenance
     }
@@ -336,6 +304,7 @@ pub struct StyleCascadeTypedDeclaration {
     value: CompiledStyleValue,
     active: bool,
     token_provenance: Option<UtilityTokenProvenance>,
+    priority: StyleCascadePriority,
 }
 
 impl StyleCascadeTypedDeclaration {
@@ -345,7 +314,14 @@ impl StyleCascadeTypedDeclaration {
         property: StylePropertyId,
         value: CompiledStyleValue,
     ) -> Self {
-        Self { layer, property, value, active: true, token_provenance: None }
+        Self {
+            layer,
+            property,
+            value,
+            active: true,
+            token_provenance: None,
+            priority: StyleCascadePriority::default(),
+        }
     }
 
     /// Construct a typed declaration with an explicit active result.
@@ -355,7 +331,14 @@ impl StyleCascadeTypedDeclaration {
         value: CompiledStyleValue,
         active: bool,
     ) -> Self {
-        Self { layer, property, value, active, token_provenance: None }
+        Self {
+            layer,
+            property,
+            value,
+            active,
+            token_provenance: None,
+            priority: StyleCascadePriority::default(),
+        }
     }
 
     /// Construct an active typed declaration while retaining token metadata.
@@ -365,7 +348,26 @@ impl StyleCascadeTypedDeclaration {
         value: CompiledStyleValue,
         token_provenance: UtilityTokenProvenance,
     ) -> Self {
-        Self { layer, property, value, active: true, token_provenance: Some(token_provenance) }
+        Self {
+            layer,
+            property,
+            value,
+            active: true,
+            token_provenance: Some(token_provenance),
+            priority: StyleCascadePriority::default(),
+        }
+    }
+
+    /// Attach admitted importance, named-layer and selector priority.
+    #[must_use]
+    pub const fn with_priority(mut self, priority: StyleCascadePriority) -> Self {
+        self.priority = priority;
+        self
+    }
+
+    /// Return this declaration's priority metadata.
+    pub const fn priority(&self) -> StyleCascadePriority {
+        self.priority
     }
 
     /// Return the declaration's precedence layer.
@@ -517,12 +519,18 @@ pub struct StyleCascadeTypedValue {
     value: CompiledStyleValue,
     provenance: StyleCascadeProvenance,
     token_provenance: Option<UtilityTokenProvenance>,
+    priority: StyleCascadePriority,
 }
 
 impl StyleCascadeTypedValue {
     /// Return the winning typed value.
     pub const fn value(&self) -> &CompiledStyleValue {
         &self.value
+    }
+
+    /// Return the winning declaration's priority metadata.
+    pub const fn priority(&self) -> StyleCascadePriority {
+        self.priority
     }
 
     /// Return the winning layer and declaration order.
@@ -592,68 +600,6 @@ impl TypedComputedStyle {
 
 /// Alias emphasizing that typed computed style is a cascade result.
 pub type StyleCascadeTypedResult = TypedComputedStyle;
-
-#[derive(Clone)]
-struct CascadeCandidate<T, M> {
-    layer: StyleCascadeLayer,
-    property: StylePropertyId,
-    value: T,
-    active: bool,
-    metadata: M,
-    authored_order: usize,
-}
-
-struct CascadeWinner<T, M> {
-    value: T,
-    provenance: StyleCascadeProvenance,
-    metadata: M,
-}
-
-fn resolve_candidates<T, M, F>(
-    catalog: &StyleCatalog,
-    candidates: &[CascadeCandidate<T, M>],
-    initial: F,
-) -> Result<BTreeMap<StylePropertyId, CascadeWinner<T, M>>, StyleCascadeError>
-where
-    T: Clone,
-    M: Clone + Default,
-    F: Fn(&StyleCatalogEntry) -> T,
-{
-    let mut values = catalog
-        .entries()
-        .iter()
-        .map(|entry| {
-            (
-                entry.id(),
-                CascadeWinner {
-                    value: initial(entry),
-                    provenance: StyleCascadeProvenance::default_value(),
-                    metadata: M::default(),
-                },
-            )
-        })
-        .collect::<BTreeMap<_, _>>();
-    for layer in StyleCascadeLayer::ALL {
-        for candidate in candidates.iter().filter(|candidate| candidate.layer == layer) {
-            if candidate.authored_order == 0
-                || candidate.authored_order > MAX_STYLE_CASCADE_DECLARATIONS
-            {
-                return Err(StyleCascadeError::limit("style declaration order exceeds its bound"));
-            }
-            if candidate.active {
-                values.insert(
-                    candidate.property,
-                    CascadeWinner {
-                        value: candidate.value.clone(),
-                        provenance: StyleCascadeProvenance::new(layer, candidate.authored_order)?,
-                        metadata: candidate.metadata.clone(),
-                    },
-                );
-            }
-        }
-    }
-    Ok(values)
-}
 
 /// Deterministic computed style values keyed by canonical property identity.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -755,6 +701,31 @@ impl<'a> StyleCascade<'a> {
     /// context-only property, supplies a value outside its catalog schema, or
     /// exceeds the bounded source order.
     pub fn resolve(&self, input: &StyleCascadeInput) -> Result<ComputedStyle, StyleCascadeError> {
+        let values = self.resolve_borrowed(input)?;
+        Ok(ComputedStyle {
+            values: values
+                .into_iter()
+                .map(|(property, winner)| {
+                    (
+                        property,
+                        StyleCascadeValue {
+                            value: winner.value.clone(),
+                            provenance: winner.provenance,
+                            priority: winner.priority,
+                        },
+                    )
+                })
+                .collect(),
+        })
+    }
+
+    fn resolve_borrowed<'input>(
+        &'input self,
+        input: &'input StyleCascadeInput,
+    ) -> Result<
+        BTreeMap<StylePropertyId, resolution::CascadeWinner<&'input StyleValue, ()>>,
+        StyleCascadeError,
+    > {
         ensure_source_declaration_bound(input.len())?;
         let mut candidates = Vec::with_capacity(input.len());
         let mut layer_orders = [0_usize; StyleCascadeLayer::ALL.len()];
@@ -773,13 +744,14 @@ impl<'a> StyleCascade<'a> {
                 let detail = error.to_string();
                 StyleCascadeError::invalid_value(entry.name(), &detail)
             })?;
-            let properties = if entry.name() == "border-width" {
-                border_width_longhands(self.catalog, declaration.property())?
-            } else {
-                vec![declaration.property()]
-            };
+            let (properties, count) =
+                if !crate::style_catalog::shorthand_properties(entry.name()).is_empty() {
+                    expanded_properties(self.catalog, declaration.property(), entry.name())?
+                } else {
+                    ([declaration.property(); 5], 1)
+                };
             let authored_order = next_authored_order(&mut layer_orders, declaration.layer())?;
-            for property in properties {
+            for property in properties.into_iter().take(count) {
                 let entry = self
                     .catalog
                     .get(property)
@@ -797,26 +769,16 @@ impl<'a> StyleCascade<'a> {
                 candidates.push(CascadeCandidate {
                     layer: declaration.layer(),
                     property,
-                    value: declaration.value().clone(),
+                    value: declaration.value(),
                     active: declaration.is_active(),
+                    priority: declaration.priority(),
                     metadata: (),
                     authored_order,
                 });
             }
         }
-        let values =
-            resolve_candidates(self.catalog, &candidates, |entry| entry.initial_value().clone())?;
-        Ok(ComputedStyle {
-            values: values
-                .into_iter()
-                .map(|(property, winner)| {
-                    (
-                        property,
-                        StyleCascadeValue { value: winner.value, provenance: winner.provenance },
-                    )
-                })
-                .collect(),
-        })
+        let values = resolve_candidates(self.catalog, &candidates, |entry| entry.initial_value())?;
+        Ok(values)
     }
 
     /// Resolve typed compiled values through the same layer/order path as
@@ -872,17 +834,18 @@ impl<'a> StyleCascade<'a> {
                 && input.declarations().iter().any(|candidate| {
                     candidate.layer() == declaration.layer()
                         && candidate.token_provenance() == declaration.token_provenance()
-                        && is_border_width_longhand(self.catalog, candidate.property())
+                        && is_shorthand_longhand(self.catalog, candidate.property(), entry.name())
                 });
-            let properties = if entry.name() == "border-width"
+            let (properties, count) = if !crate::style_catalog::shorthand_properties(entry.name())
+                .is_empty()
                 && !matches!(declaration.value(), CompiledStyleValue::Slot(_))
                 && !compiler_emitted_edges
             {
-                border_width_longhands(self.catalog, declaration.property())?
+                expanded_properties(self.catalog, declaration.property(), entry.name())?
             } else {
-                vec![declaration.property()]
+                ([declaration.property(); 5], 1)
             };
-            for property in properties {
+            for property in properties.into_iter().take(count) {
                 let entry = self
                     .catalog
                     .get(property)
@@ -899,6 +862,7 @@ impl<'a> StyleCascade<'a> {
                     property,
                     value: declaration.value().clone(),
                     active: declaration.is_active(),
+                    priority: declaration.priority(),
                     metadata: declaration.token_provenance().cloned(),
                     authored_order,
                 });
@@ -917,6 +881,7 @@ impl<'a> StyleCascade<'a> {
                             value: winner.value,
                             provenance: winner.provenance,
                             token_provenance: winner.metadata,
+                            priority: winner.priority,
                         },
                     )
                 })
@@ -1068,23 +1033,25 @@ pub fn resolve_style_cascade(
     StyleCascade::new(catalog).resolve(input)
 }
 
-fn border_width_longhands(
+fn expanded_properties(
     catalog: &StyleCatalog,
     property: StylePropertyId,
-) -> Result<Vec<StylePropertyId>, StyleCascadeError> {
-    BORDER_WIDTH_LONGHANDS
-        .iter()
-        .map(|name| {
-            catalog
-                .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
-                .ok_or_else(|| StyleCascadeError::unknown_property(property))
-                .map(StyleCatalogEntry::id)
-        })
-        .collect()
+    name: &str,
+) -> Result<([StylePropertyId; 5], usize), StyleCascadeError> {
+    let targets = crate::style_catalog::shorthand_properties(name);
+    let mut properties = [property; 5];
+    for (slot, target) in properties.iter_mut().zip(targets) {
+        *slot = catalog
+            .get_by_name(crate::STYLE_CORE_NAMESPACE, target)
+            .ok_or_else(|| StyleCascadeError::unknown_property(property))?
+            .id();
+    }
+    Ok((properties, targets.len() + 1))
 }
-
-fn is_border_width_longhand(catalog: &StyleCatalog, property: StylePropertyId) -> bool {
-    catalog.get(property).is_some_and(|entry| BORDER_WIDTH_LONGHANDS.contains(&entry.name()))
+fn is_shorthand_longhand(catalog: &StyleCatalog, property: StylePropertyId, name: &str) -> bool {
+    catalog.get(property).is_some_and(|entry| {
+        crate::style_catalog::shorthand_properties(name).contains(&entry.name())
+    })
 }
 
 fn ensure_source_declaration_bound(len: usize) -> Result<(), StyleCascadeError> {

@@ -9,6 +9,7 @@ import {
 import {
   validateStyleParameterId,
   validateStyleParameterValue,
+  snapshotSemanticColor,
   type SliceStyleParameterSemanticColor,
 } from "./style-parameter-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
@@ -447,6 +448,14 @@ function validateSemanticColorValue(value: SliceStyleParameterValue): void {
     throw new SliceMutationError("invalid-value", "semantic color token is malformed");
   }
   if (
+    semanticColor !== null &&
+    typeof semanticColor === "object" &&
+    (semanticColor.kind === "ansi16" || semanticColor.kind === "ansi256")
+  ) {
+    validateStyleParameterValue(value);
+    return;
+  }
+  if (
     semanticColor === null ||
     typeof semanticColor !== "object" ||
     semanticColor.kind !== "token" ||
@@ -546,14 +555,16 @@ function cloneValue(value: SliceStyleParameterValue): SliceStyleParameterValue {
   if (value.kind === "length") {
     return Object.freeze({ kind: "length", value: Object.freeze({ ...value.value }) });
   }
-  if (
-    value.kind === "semantic-color" &&
-    value.value !== "terminal-default" &&
-    typeof value.value === "object"
-  ) {
+  if (value.kind === "semantic-color") {
+    const descriptor = Object.getOwnPropertyDescriptor(value, "value");
+    if (descriptor === undefined || !("value" in descriptor))
+      throw new SliceMutationError(
+        "invalid-value",
+        "semantic color payload must be an own data property",
+      );
     return Object.freeze({
       kind: "semantic-color",
-      value: Object.freeze({ ...value.value }),
+      value: snapshotSemanticColor(descriptor.value as unknown),
     });
   }
   if (value.kind === "bytes") {

@@ -3,11 +3,15 @@ use alloc::vec::Vec;
 use crate::{BoundedText, ClipRect, CodecError, LimitError, LimitKind, ProtocolError, Revision};
 
 use super::{
-    CUSTOM_PAINT_COLOR_BYTES, CUSTOM_PAINT_POINT_BYTES, CUSTOM_PAINT_RECT_BYTES,
-    CustomPaintCapability, CustomPaintCellFallback, CustomPaintColor, CustomPaintFallback,
-    CustomPaintNodeValue, CustomPaintPathCommand, CustomPaintPayload, CustomPaintPoint,
-    CustomPaintSemanticRole, CustomPaintSemantics, MAX_CUSTOM_PAINT_ID_BYTES,
+    CUSTOM_PAINT_COLOR_BYTES, CustomPaintCapability, CustomPaintCellFallback, CustomPaintColor,
+    CustomPaintFallback, CustomPaintNodeValue, CustomPaintPathCommand, CustomPaintPayload,
+    CustomPaintPoint, CustomPaintSemanticRole, CustomPaintSemantics, MAX_CUSTOM_PAINT_ID_BYTES,
     MAX_CUSTOM_PAINT_PATH_COMMANDS, MAX_CUSTOM_PAINT_TEXT_BYTES, usize_from_u32,
+};
+
+use super::validation::{
+    PathValidation, validate_damage, validate_identity, validate_path_count, validate_rect,
+    validate_text,
 };
 
 pub(crate) fn decode_value(
@@ -35,19 +39,28 @@ pub(crate) fn scan_value(
     maximum_text_bytes: u32,
 ) -> Result<usize, ProtocolError> {
     let text_limit = maximum_text_bytes.min(MAX_CUSTOM_PAINT_TEXT_BYTES);
-    let mut text_bytes = scan_text(bytes, cursor, text_limit)?;
-    read_u16(bytes, cursor)?;
-    read_u16(bytes, cursor)?;
-    text_bytes = text_bytes
-        .checked_add(scan_payload(bytes, cursor, text_limit)?)
-        .ok_or(CodecError::LengthOverflow)?;
-    scan_rect(bytes, cursor)?;
-    scan_option_rect(bytes, cursor)?;
-    scan_rect(bytes, cursor)?;
-    text_bytes = text_bytes
+    let id = read_borrowed_text(bytes, cursor, maximum_text_bytes.min(MAX_CUSTOM_PAINT_ID_BYTES))?;
+    validate_identity(id)?;
+    let revision = Revision::new(read_u16(bytes, cursor)?, read_u16(bytes, cursor)?);
+    crate::CURRENT_CUSTOM_PAINT_REVISION.require_compatible(revision)?;
+    let (payload_bytes, path) = scan_payload(bytes, cursor, text_limit)?;
+    let bounds = read_rect(bytes, cursor)?;
+    let clip = read_option_rect(bytes, cursor)?;
+    let damage = read_rect(bytes, cursor)?;
+    validate_rect(bounds)?;
+    if let Some(clip) = clip {
+        validate_rect(clip)?;
+    }
+    validate_rect(damage)?;
+    if let Some(path) = path {
+        path.finish(bounds)?;
+    }
+    validate_damage(bounds, clip, damage)?;
+    let text_bytes = id.len().checked_add(payload_bytes).ok_or(CodecError::LengthOverflow)?;
+    let text_bytes = text_bytes
         .checked_add(scan_semantics(bytes, cursor, text_limit)?)
         .ok_or(CodecError::LengthOverflow)?;
-    text_bytes = text_bytes
+    let text_bytes = text_bytes
         .checked_add(scan_option_fallback(bytes, cursor, text_limit)?)
         .ok_or(CodecError::LengthOverflow)?;
     if text_bytes > usize_from_u32(maximum_text_bytes)? {
@@ -95,31 +108,24 @@ fn scan_payload(
     bytes: &[u8],
     cursor: &mut usize,
     maximum_text_bytes: u32,
-) -> Result<usize, ProtocolError> {
-    let tag = take(bytes, cursor, 1)?[0];
-    match tag {
+) -> Result<(usize, Option<PathValidation>), ProtocolError> {
+    match take(bytes, cursor, 1)?[0] {
         0 => {
-            take(bytes, cursor, CUSTOM_PAINT_COLOR_BYTES)?;
-            Ok(0)
+            read_color(bytes, cursor)?;
+            Ok((0, None))
         }
-        1 => scan_text(bytes, cursor, maximum_text_bytes),
+        1 => Ok((scan_text(bytes, cursor, maximum_text_bytes)?, None)),
         2 => {
             let count = read_u32(bytes, cursor)?;
-            if count > MAX_CUSTOM_PAINT_PATH_COMMANDS {
-                return Err(LimitError::Exceeded {
-                    kind: LimitKind::Records,
-                    actual: u64::from(count),
-                    maximum: u64::from(MAX_CUSTOM_PAINT_PATH_COMMANDS),
-                }
-                .into());
-            }
+            validate_path_count(usize_from_u32(count)?)?;
+            let mut path = PathValidation::default();
             for _ in 0..count {
-                scan_path_command(bytes, cursor)?;
+                path.push(read_path_command(bytes, cursor)?)?;
             }
-            take(bytes, cursor, CUSTOM_PAINT_COLOR_BYTES)?;
-            Ok(0)
+            read_color(bytes, cursor)?;
+            Ok((0, Some(path)))
         }
-        _ => Err(CodecError::InvalidOperation { tag }.into()),
+        tag => Err(CodecError::InvalidOperation { tag }.into()),
     }
 }
 
@@ -142,23 +148,6 @@ fn read_path_command(
         4 => Ok(CustomPaintPathCommand::Close),
         tag => Err(CodecError::InvalidOperation { tag }.into()),
     }
-}
-
-fn scan_path_command(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
-    match take(bytes, cursor, 1)?[0] {
-        0 | 1 => {
-            take(bytes, cursor, CUSTOM_PAINT_POINT_BYTES)?;
-        }
-        2 => {
-            take(bytes, cursor, 2 * CUSTOM_PAINT_POINT_BYTES)?;
-        }
-        3 => {
-            take(bytes, cursor, 3 * CUSTOM_PAINT_POINT_BYTES)?;
-        }
-        4 => {}
-        tag => return Err(CodecError::InvalidOperation { tag }.into()),
-    }
-    Ok(())
 }
 
 fn read_semantics(
@@ -187,7 +176,7 @@ fn scan_semantics(
     cursor: &mut usize,
     maximum_text_bytes: u32,
 ) -> Result<usize, ProtocolError> {
-    take(bytes, cursor, 1)?;
+    CustomPaintSemanticRole::from_tag(take(bytes, cursor, 1)?[0])?;
     let mut size = scan_text(bytes, cursor, maximum_text_bytes)?;
     size = size
         .checked_add(scan_option_text(bytes, cursor, maximum_text_bytes)?)
@@ -195,6 +184,7 @@ fn scan_semantics(
     size = size
         .checked_add(scan_option_text(bytes, cursor, maximum_text_bytes)?)
         .ok_or(CodecError::LengthOverflow)?;
+    super::validation::validate_semantic_bytes(size)?;
     Ok(size)
 }
 
@@ -233,7 +223,7 @@ fn scan_option_fallback(
     maximum_text_bytes: u32,
 ) -> Result<usize, ProtocolError> {
     match take(bytes, cursor, 1)?[0] {
-        0 => Ok(0),
+        0 => Err(CodecError::InvalidOperation { tag: crate::MUTATION_TAG_SET_CUSTOM_PAINT }.into()),
         1 => match take(bytes, cursor, 1)?[0] {
             0 => {
                 take(bytes, cursor, CUSTOM_PAINT_COLOR_BYTES)?;
@@ -297,22 +287,10 @@ fn read_rect(bytes: &[u8], cursor: &mut usize) -> Result<ClipRect, ProtocolError
     ))
 }
 
-fn scan_rect(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
-    take(bytes, cursor, CUSTOM_PAINT_RECT_BYTES).map(|_| ())
-}
-
 fn read_option_rect(bytes: &[u8], cursor: &mut usize) -> Result<Option<ClipRect>, ProtocolError> {
     match take(bytes, cursor, 1)?[0] {
         0 => Ok(None),
         1 => Ok(Some(read_rect(bytes, cursor)?)),
-        tag => Err(CodecError::InvalidOperation { tag }.into()),
-    }
-}
-
-fn scan_option_rect(bytes: &[u8], cursor: &mut usize) -> Result<(), ProtocolError> {
-    match take(bytes, cursor, 1)?[0] {
-        0 => Ok(()),
-        1 => scan_rect(bytes, cursor),
         tag => Err(CodecError::InvalidOperation { tag }.into()),
     }
 }
@@ -332,6 +310,16 @@ fn read_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<BoundedTe
 }
 
 fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, ProtocolError> {
+    let text = read_borrowed_text(bytes, cursor, maximum)?;
+    validate_text(text, false)?;
+    Ok(text.len())
+}
+
+fn read_borrowed_text<'a>(
+    bytes: &'a [u8],
+    cursor: &mut usize,
+    maximum: u32,
+) -> Result<&'a str, ProtocolError> {
     let length = read_u32(bytes, cursor)?;
     if length > maximum {
         return Err(LimitError::Exceeded {
@@ -342,8 +330,7 @@ fn scan_text(bytes: &[u8], cursor: &mut usize, maximum: u32) -> Result<usize, Pr
         .into());
     }
     let payload = take(bytes, cursor, usize_from_u32(length)?)?;
-    core::str::from_utf8(payload).map_err(|_| crate::ValueError::InvalidUtf8)?;
-    usize_from_u32(length)
+    core::str::from_utf8(payload).map_err(|_| crate::ValueError::InvalidUtf8.into())
 }
 
 fn read_i32(bytes: &[u8], cursor: &mut usize) -> Result<i32, ProtocolError> {

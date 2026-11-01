@@ -107,6 +107,7 @@ pub struct NativeMotionColor {
 pub struct NativeMotionSemanticColor {
     pub kind: String,
     pub name: Option<String>,
+    pub index: Option<u32>,
 }
 
 /// Policy or compiler diagnostic retained in deterministic declaration order.

@@ -67,6 +67,10 @@ impl<'a> Reader<'a> {
         Self { bytes, cursor: 0 }
     }
 
+    pub(super) fn remaining(&self) -> &'a [u8] {
+        &self.bytes[self.cursor..]
+    }
+
     pub(super) fn take(&mut self, length: usize) -> Result<&'a [u8], StyleBundleError> {
         let end = self
             .cursor

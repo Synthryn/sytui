@@ -8,6 +8,7 @@
 
 mod commands;
 mod geometry;
+pub(crate) mod style_color;
 mod surfaces;
 mod text;
 mod types;

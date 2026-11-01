@@ -12,7 +12,7 @@ export type { MotionPolicy } from "./utility-motion.ts";
 export type MotionPropertyReference = StylePropertyReference;
 
 /** The canonical StyleIR value shape accepted by native motion admission. */
-export type MotionStyleValue = StyleInitialValue;
+export type MotionStyleValue = Exclude<StyleInitialValue, { readonly kind: "gradient" | "shadow" }>;
 
 export type MotionLengthValue = StyleLengthValue;
 
@@ -123,6 +123,7 @@ export interface MotionCompiledColor {
 export interface MotionCompiledSemanticColor {
   readonly kind: string;
   readonly name: string | null;
+  readonly index: number | null;
 }
 
 export interface MotionCompiledDiagnostic {

@@ -1,14 +1,12 @@
+use crate::paint::style_color::resolved_paint_color;
 use crate::{
-    LayoutInsets, LayoutOverflow, MAX_GRADIENT_POSITION, NativeTextPolicy, PaintColor, PaintPoint,
-    StackingMetadata,
+    LayoutInsets, LayoutOverflow, NativeTextPolicy, PaintColor, PaintPoint, StackingMetadata,
 };
+use sytui_protocol::{StyleGradientValue, StyleShadowValue};
 
 use super::{
-    model::{
-        MAX_STYLE_GRADIENT_STOPS, MAX_STYLE_RADIUS, MAX_STYLE_SHADOW_BLUR_RADIUS,
-        MAX_STYLE_SHADOW_SPREAD, StyleError, StyleLayout,
-    },
-    validation::{validate_gradient, validate_insets, validate_shadow, validate_stacking},
+    model::{MAX_STYLE_RADIUS, StyleError, StyleLayout},
+    validation::{validate_insets, validate_stacking},
 };
 
 /// A border intent shared by graphical and cell lowerers.
@@ -55,178 +53,6 @@ impl StyleBorder {
     /// Returns an error when an edge width exceeds the bounded cell domain.
     pub(crate) fn validate(self) -> Result<(), StyleError> {
         validate_insets(self.widths, "style border widths")
-    }
-}
-
-/// One bounded style gradient stop.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub(crate) struct StyleGradientStop {
-    pub(super) position: u16,
-    pub(super) color: PaintColor,
-}
-
-impl StyleGradientStop {
-    /// Construct a validated normalized stop.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when `position` is outside `0..=10_000`.
-    pub(crate) fn try_new(position: u16, color: PaintColor) -> Result<Self, StyleError> {
-        if position > MAX_GRADIENT_POSITION {
-            return Err(StyleError::invalid(format!(
-                "style gradient stop position {position} is outside 0..={MAX_GRADIENT_POSITION}"
-            )));
-        }
-        Ok(Self { position, color })
-    }
-
-    /// Return the normalized stop position.
-    pub(crate) const fn position(self) -> u16 {
-        self.position
-    }
-
-    /// Return the stop color.
-    pub(crate) const fn color(self) -> PaintColor {
-        self.color
-    }
-}
-
-/// Style-specific linear gradient intent.
-///
-/// Geometry is resolved from the owning layout later. The cell lowerer uses
-/// the owning solid background; no `PaintIR` bounds or stacking metadata are
-/// hidden in this style value.
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub(crate) struct StyleGradient {
-    pub(super) start: PaintPoint,
-    pub(super) end: PaintPoint,
-    pub(super) stops: Vec<StyleGradientStop>,
-}
-
-impl StyleGradient {
-    /// Construct a bounded gradient from a stop iterator.
-    ///
-    /// The iterator is consumed only through the hard bound. Its lower and
-    /// upper size hints are checked before allocation, and the retained vector
-    /// is never larger than [`MAX_STYLE_GRADIENT_STOPS`].
-    ///
-    /// # Errors
-    ///
-    /// Returns an error for invalid coordinates, empty or unordered stops, or
-    /// more than the bounded number of stops.
-    pub(crate) fn try_new<I>(
-        start: PaintPoint,
-        end: PaintPoint,
-        stops: I,
-    ) -> Result<Self, StyleError>
-    where
-        I: IntoIterator<Item = StyleGradientStop>,
-    {
-        start.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        end.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        let mut iterator = stops.into_iter();
-        let (lower, upper) = iterator.size_hint();
-        if lower > MAX_STYLE_GRADIENT_STOPS
-            || upper.is_some_and(|value| value > MAX_STYLE_GRADIENT_STOPS)
-        {
-            return Err(StyleError::limit(format!(
-                "style gradient stops exceed maximum {MAX_STYLE_GRADIENT_STOPS}"
-            )));
-        }
-        let mut retained = Vec::with_capacity(lower.min(MAX_STYLE_GRADIENT_STOPS));
-        let mut previous = None;
-        for _ in 0..MAX_STYLE_GRADIENT_STOPS {
-            let Some(stop) = iterator.next() else { break };
-            if previous.is_some_and(|position| stop.position < position) {
-                return Err(StyleError::invalid("style gradient stops must be ordered"));
-            }
-            previous = Some(stop.position);
-            retained.push(stop);
-        }
-        if iterator.next().is_some() {
-            return Err(StyleError::limit(format!(
-                "style gradient stops exceed maximum {MAX_STYLE_GRADIENT_STOPS}"
-            )));
-        }
-        if retained.is_empty() {
-            return Err(StyleError::invalid("style gradient must contain at least one stop"));
-        }
-        Ok(Self { start, end, stops: retained })
-    }
-
-    /// Return the gradient start point.
-    pub(crate) const fn start(&self) -> PaintPoint {
-        self.start
-    }
-
-    /// Return the gradient end point.
-    pub(crate) const fn end(&self) -> PaintPoint {
-        self.end
-    }
-
-    /// Return admitted stops in canonical order.
-    pub(crate) fn stops(&self) -> &[StyleGradientStop] {
-        &self.stops
-    }
-}
-
-/// Style-specific drop-shadow intent.
-///
-/// Bounds and stacking belong to the owning computed style and are therefore
-/// intentionally absent. A later painter derives effect bounds from layout.
-#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
-pub(crate) struct StyleShadow {
-    pub(super) offset: PaintPoint,
-    pub(super) blur_radius: u32,
-    pub(super) spread: u32,
-    pub(super) color: PaintColor,
-}
-
-impl StyleShadow {
-    /// Construct and validate a style shadow.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the offset, blur, or spread exceeds the bounded
-    /// POC domain.
-    pub(crate) fn try_new(
-        offset: PaintPoint,
-        blur_radius: u32,
-        spread: u32,
-        color: PaintColor,
-    ) -> Result<Self, StyleError> {
-        offset.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-        if blur_radius > MAX_STYLE_SHADOW_BLUR_RADIUS {
-            return Err(StyleError::limit(format!(
-                "style shadow blur radius {blur_radius} exceeds maximum {MAX_STYLE_SHADOW_BLUR_RADIUS}"
-            )));
-        }
-        if spread > MAX_STYLE_SHADOW_SPREAD {
-            return Err(StyleError::limit(format!(
-                "style shadow spread {spread} exceeds maximum {MAX_STYLE_SHADOW_SPREAD}"
-            )));
-        }
-        Ok(Self { offset, blur_radius, spread, color })
-    }
-
-    /// Return the signed shadow offset.
-    pub(crate) const fn offset(self) -> PaintPoint {
-        self.offset
-    }
-
-    /// Return the blur radius.
-    pub(crate) const fn blur_radius(self) -> u32 {
-        self.blur_radius
-    }
-
-    /// Return the spread.
-    pub(crate) const fn spread(self) -> u32 {
-        self.spread
-    }
-
-    /// Return the shadow color.
-    pub(crate) const fn color(self) -> PaintColor {
-        self.color
     }
 }
 
@@ -343,8 +169,8 @@ pub(crate) struct StylePaint {
     pub(super) background: PaintColor,
     pub(super) border: StyleBorder,
     pub(super) radius: u32,
-    pub(super) gradient: Option<StyleGradient>,
-    pub(super) shadow: Option<StyleShadow>,
+    pub(super) gradient: Option<StyleGradientValue>,
+    pub(super) shadow: Option<StyleShadowValue>,
     pub(super) opacity: OpacityIntent,
 }
 
@@ -360,8 +186,8 @@ impl StylePaint {
         background: PaintColor,
         border: StyleBorder,
         radius: u32,
-        gradient: Option<StyleGradient>,
-        shadow: Option<StyleShadow>,
+        gradient: Option<StyleGradientValue>,
+        shadow: Option<StyleShadowValue>,
         opacity: OpacityIntent,
     ) -> Result<Self, StyleError> {
         let value = Self {
@@ -398,12 +224,12 @@ impl StylePaint {
     }
 
     /// Return rich gradient intent.
-    pub(crate) fn gradient(&self) -> Option<&StyleGradient> {
+    pub(crate) fn gradient(&self) -> Option<&StyleGradientValue> {
         self.gradient.as_ref()
     }
 
     /// Return rich shadow intent.
-    pub(crate) const fn shadow(&self) -> Option<StyleShadow> {
+    pub(crate) const fn shadow(&self) -> Option<StyleShadowValue> {
         self.shadow
     }
 
@@ -426,12 +252,6 @@ impl StylePaint {
                 self.radius
             )));
         }
-        if let Some(gradient) = &self.gradient {
-            validate_gradient(gradient)?;
-        }
-        if let Some(shadow) = self.shadow {
-            validate_shadow(shadow)?;
-        }
         Ok(())
     }
 
@@ -442,8 +262,11 @@ impl StylePaint {
             .as_ref()
             .map_or(CellGradientFallback::None, |_| CellGradientFallback::Solid(self.background));
         let shadow = self.shadow.map_or(CellShadowFallback::None, |value| {
-            if value.blur_radius == 0 && value.spread == 0 {
-                CellShadowFallback::Hard { offset: value.offset, color: value.color }
+            if value.blur_radius() == 0 && value.spread() == 0 {
+                CellShadowFallback::Hard {
+                    offset: PaintPoint::new(value.offset_x(), value.offset_y()),
+                    color: resolved_paint_color(value.color()),
+                }
             } else {
                 CellShadowFallback::None
             }

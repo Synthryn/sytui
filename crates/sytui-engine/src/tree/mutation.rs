@@ -1,4 +1,5 @@
-use super::validation::{protocol_error, style_program_values};
+use super::rich_residency::{insert_style_value, remove_style_value, rich_map_bytes};
+use super::validation::protocol_error;
 use super::{
     BTreeMap, CURRENT_PROTOCOL_REVISION, CallbackToken, DirtyFlags, Engine, EngineError,
     EngineResult, EngineState, HostHandle, InvalidationRevision, LayoutScrollIntent, Mutation,
@@ -6,7 +7,9 @@ use super::{
     RetainedNode, StyleCacheContext, StyleCacheNodeIdentity, StyleCatalog,
     StyleLocalVariantContext, StyleProgram, StyleProgramId,
 };
+use crate::RichStyleBudget;
 use crate::layout_mapping::PROPERTY_OFFSET_ROW;
+use crate::rich_style_budget::{RichStyleMeasure, release_rich};
 use sytui_protocol::TransactionId;
 
 impl Engine {
@@ -28,12 +31,21 @@ impl Engine {
     ///
     /// Returns an error when the batch is invalid for the current retained tree.
     pub fn apply_batch(&mut self, batch: &MutationBatch) -> EngineResult<()> {
-        #[cfg(test)]
-        super::record_engine_state_clone_for_test();
-        let mut candidate = self.state.clone();
-        candidate.apply_batch(batch)?;
-        self.state = candidate;
-        Ok(())
+        self.update_rich_candidate(None, |candidate, budget| candidate.apply_batch(batch, budget))
+    }
+
+    /// Apply atomically with admission before every rich ownership allocation.
+    ///
+    /// # Errors
+    /// Refuses invalid mutations or insufficient rich residency without publishing the candidate.
+    pub fn apply_batch_with_rich_budget(
+        &mut self,
+        batch: &MutationBatch,
+        budget: &mut dyn RichStyleBudget,
+    ) -> EngineResult<()> {
+        self.update_rich_candidate(Some(budget), |candidate, budget| {
+            candidate.apply_batch(batch, budget)
+        })
     }
 
     /// Alias for [`Self::apply_batch`].
@@ -71,12 +83,23 @@ impl Engine {
         &mut self,
         evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
     ) -> EngineResult<()> {
-        #[cfg(test)]
-        super::record_engine_state_clone_for_test();
-        let mut candidate = self.state.clone();
-        candidate.replace_style_state_evidence(evidence)?;
-        self.state = candidate;
-        Ok(())
+        self.update_rich_candidate(None, |candidate, _| {
+            candidate.replace_style_state_evidence(evidence)
+        })
+    }
+
+    /// Replace evidence while reserving the cloned candidate's rich owners.
+    ///
+    /// # Errors
+    /// Refuses malformed evidence or insufficient rich residency before publishing state.
+    pub fn set_style_state_evidence_with_rich_budget(
+        &mut self,
+        evidence: &[(StyleCacheNodeIdentity, StyleLocalVariantContext)],
+        budget: &mut dyn RichStyleBudget,
+    ) -> EngineResult<()> {
+        self.update_rich_candidate(Some(budget), |candidate, _| {
+            candidate.replace_style_state_evidence(evidence)
+        })
     }
 
     /// Configure runtime style evidence while constructing an engine.
@@ -116,7 +139,11 @@ impl Engine {
 }
 
 impl EngineState {
-    pub(super) fn apply_batch(&mut self, batch: &MutationBatch) -> EngineResult<()> {
+    pub(super) fn apply_batch(
+        &mut self,
+        batch: &MutationBatch,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<()> {
         CURRENT_PROTOCOL_REVISION.require_compatible(batch.revision()).map_err(protocol_error)?;
         let operations = batch.operations();
         if operations.is_empty() {
@@ -161,7 +188,7 @@ impl EngineState {
                 }
                 _ => None,
             };
-            let changed = self.apply_operation(operation)?;
+            let changed = self.apply_operation(operation, budget)?;
             if let Some(intent) = scroll_intent {
                 self.pending_scroll_intents.insert(intent);
             }
@@ -180,8 +207,15 @@ impl EngineState {
         let Some(transaction) = commit else {
             return Err(EngineError::invalid_input("mutation batch is missing commit"));
         };
+        if self.authoring.changed
+            || self.authoring.theme_changed
+            || (self.authoring.theme.is_some()
+                && (self.style_context_changed || self.style_state_changed))
+        {
+            self.refresh_style_authoring(&mut pending_dirty, budget)?;
+        }
         if self.style_context_changed || self.style_state_changed {
-            self.refresh_style_classes(&mut pending_dirty)?;
+            self.refresh_style_classes(&mut pending_dirty, budget)?;
         }
         if !pending_dirty.is_empty() || style_parameter_changed {
             self.render_cache.clear();
@@ -265,6 +299,8 @@ impl EngineState {
             | Mutation::RemoveStyle { .. }
             | Mutation::SetStyleParameter { .. }
             | Mutation::SetStyleClasses { .. }
+            | Mutation::SetStyleAuthoring { .. }
+            | Mutation::SetStyleAuthoringTheme { .. }
             | Mutation::SetCustomPaint { .. }
             | Mutation::CallbackToken { .. }
             | Mutation::Commit { .. } => {}
@@ -280,7 +316,11 @@ impl EngineState {
         }
     }
 
-    pub(super) fn apply_operation(&mut self, operation: &Mutation) -> EngineResult<bool> {
+    pub(super) fn apply_operation(
+        &mut self,
+        operation: &Mutation,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<bool> {
         match operation {
             Mutation::CreateRoot { handle } => self.create_root(*handle),
             Mutation::CreateView { handle, parent } => {
@@ -293,7 +333,7 @@ impl EngineState {
             Mutation::Append { parent, child } => self.append(*parent, *child),
             Mutation::CallbackToken { handle, token } => self.set_callback(*handle, *token),
             Mutation::Remove { parent, child } => self.remove(*parent, *child),
-            Mutation::Delete { handle } => self.delete(*handle),
+            Mutation::Delete { handle } => self.delete(*handle, budget),
             Mutation::InsertBefore { parent, child, before } => {
                 self.insert_before(*parent, *child, *before)
             }
@@ -304,11 +344,19 @@ impl EngineState {
                 self.remove_property(*handle, name.as_str())
             }
             Mutation::SetStyle { handle, name, value } => {
-                self.set_style(*handle, name.as_str(), value)
+                self.set_style(*handle, name.as_str(), value, budget)
             }
-            Mutation::RemoveStyle { handle, name } => self.remove_style(*handle, name.as_str()),
+            Mutation::RemoveStyle { handle, name } => {
+                self.remove_style(*handle, name.as_str(), budget)
+            }
             Mutation::SetStyleClasses { handle, source } => {
-                self.set_style_classes(*handle, source.as_str())
+                self.set_style_classes(*handle, source.as_str(), budget)
+            }
+            Mutation::SetStyleAuthoring { handle, source } => {
+                self.set_style_authoring(*handle, source.as_ref(), budget)
+            }
+            Mutation::SetStyleAuthoringTheme { session, source, light, ascii } => {
+                self.set_style_authoring_theme(*session, source.as_ref(), *light, *ascii, budget)
             }
             Mutation::SetCustomPaint { handle, value } => {
                 self.set_custom_paint(*handle, value.as_ref())
@@ -350,6 +398,7 @@ impl EngineState {
             | Mutation::CreateView { handle, .. }
             | Mutation::CreateText { handle, .. }
             | Mutation::SetStyleClasses { handle, .. }
+            | Mutation::SetStyleAuthoring { handle, .. }
             | Mutation::SetCustomPaint { handle, .. } => {
                 push_target(&mut targets, *handle);
             }
@@ -380,7 +429,9 @@ impl EngineState {
                     }
                 }
             }
-            Mutation::SetStyleParameter { .. } | Mutation::Commit { .. } => {}
+            Mutation::SetStyleParameter { .. }
+            | Mutation::SetStyleAuthoringTheme { .. }
+            | Mutation::Commit { .. } => {}
         }
         targets
     }
@@ -485,32 +536,50 @@ impl EngineState {
         handle: HostHandle,
         name: &str,
         value: &PropertyValue,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
         self.ensure_property_limit(name, value)?;
+        if (name == "gradient" && !matches!(value, PropertyValue::Gradient(_)))
+            || (name == "shadow" && !matches!(value, PropertyValue::Shadow(_)))
+        {
+            return Err(EngineError::invalid_input("rich styles require their typed paint value"));
+        }
+
         let node = self
             .nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        if node.authoring.is_some() {
+            return Err(super::authoring::mixed_mode());
+        }
         if node.inline_styles.get(name) == Some(value) {
             return Ok(false);
         }
-        node.inline_styles.insert(name.to_owned(), value.clone());
-        rebuild_styles(node);
+        insert_style_value(&mut node.inline_styles, name, value, budget)?;
+        rebuild_styles(node, budget)?;
         Ok(true)
     }
 
-    pub(super) fn remove_style(&mut self, handle: HostHandle, name: &str) -> EngineResult<bool> {
+    pub(super) fn remove_style(
+        &mut self,
+        handle: HostHandle,
+        name: &str,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
         let node = self
             .nodes
             .get_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
-        let removed = node.inline_styles.remove(name).is_some();
+        if node.authoring.is_some() {
+            return Err(super::authoring::mixed_mode());
+        }
+        let removed = remove_style_value(&mut node.inline_styles, name, budget)?;
         if removed {
-            rebuild_styles(node);
+            rebuild_styles(node, budget)?;
         }
         Ok(removed)
     }
@@ -519,9 +588,13 @@ impl EngineState {
         &mut self,
         handle: HostHandle,
         source: &str,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(source)?;
+        if self.nodes.get(&id).is_some_and(|node| node.authoring.is_some()) {
+            return Err(super::authoring::mixed_mode());
+        }
         let context = self.style_context_for_node(id)?;
         let compiled_source =
             if source.is_empty() { String::new() } else { self.style_source_for_node(id, source)? };
@@ -531,12 +604,13 @@ impl EngineState {
             let compiler = self.style_compiler.as_mut().ok_or_else(|| {
                 EngineError::invalid_state("canonical style catalog is unavailable")
             })?;
-            let program = compiler.compile(&compiled_source, &self.style_theme, context).map_err(
-                |error| {
-                    EngineError::invalid_input(format!("style class compilation failed: {error}"))
-                },
-            )?;
-            style_program_values(compiler.catalog(), &program)?
+            super::style_rich::compile_values(
+                compiler,
+                &self.style_theme,
+                &compiled_source,
+                context,
+                budget,
+            )?
         };
         let node = self
             .nodes
@@ -544,11 +618,24 @@ impl EngineState {
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         let source_changed = node.class_source != source;
         if node.class_styles == styles && !source_changed {
+            let bytes = if budget.is_some() {
+                rich_map_bytes(&styles, RichStyleMeasure::Resident)?
+            } else {
+                0
+            };
+            drop(styles);
+            release_rich(budget, bytes)?;
             return Ok(false);
         }
+        let previous = if budget.is_some() {
+            rich_map_bytes(&node.class_styles, RichStyleMeasure::Resident)?
+        } else {
+            0
+        };
         node.class_source = String::from(source);
         node.class_styles = styles;
-        rebuild_styles(node);
+        release_rich(budget, previous)?;
+        rebuild_styles(node, budget)?;
         Ok(true)
     }
 
@@ -691,11 +778,13 @@ pub(super) fn dirty_flags(operation: &Mutation) -> DirtyFlags {
         Mutation::SetStyle { name, .. } | Mutation::RemoveStyle { name, .. } => {
             property_dirty_flags(name.as_str(), STYLE_IMPACT, STYLE_TEXT_IMPACT)
         }
-        Mutation::SetStyleParameter { .. } | Mutation::SetStyleClasses { .. } => STYLE_IMPACT,
+        Mutation::SetStyleParameter { .. }
+        | Mutation::SetStyleClasses { .. }
+        | Mutation::SetStyleAuthoring { .. } => STYLE_IMPACT,
         Mutation::SetCustomPaint { .. } => {
             DirtyFlags::PAINT.union(DirtyFlags::SEMANTICS).union(DirtyFlags::HIT_TEST)
         }
-        Mutation::Commit { .. } => DirtyFlags::NONE,
+        Mutation::Commit { .. } | Mutation::SetStyleAuthoringTheme { .. } => DirtyFlags::NONE,
     }
 }
 
@@ -713,9 +802,37 @@ pub(super) fn property_dirty_flags(
     default
 }
 
-pub(super) fn rebuild_styles(node: &mut RetainedNode) {
+pub(super) fn rebuild_styles(
+    node: &mut RetainedNode,
+    budget: &mut Option<&mut dyn RichStyleBudget>,
+) -> EngineResult<()> {
+    if budget.is_none()
+        || !node
+            .styles
+            .values()
+            .chain(node.class_styles.values())
+            .chain(node.inline_styles.values())
+            .any(|value| matches!(value, PropertyValue::Gradient(_) | PropertyValue::Shadow(_)))
+    {
+        node.styles.clear();
+        node.styles
+            .extend(node.class_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+        node.styles
+            .extend(node.inline_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+        return Ok(());
+    }
+    let previous = if budget.is_some() {
+        rich_map_bytes(&node.styles, RichStyleMeasure::Resident)?
+    } else {
+        0
+    };
     node.styles.clear();
-    node.styles.extend(node.class_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
-    node.styles
-        .extend(node.inline_styles.iter().map(|(name, value)| (name.clone(), value.clone())));
+    release_rich(budget, previous)?;
+    for (name, value) in &node.class_styles {
+        insert_style_value(&mut node.styles, name, value, budget)?;
+    }
+    for (name, value) in &node.inline_styles {
+        insert_style_value(&mut node.styles, name, value, budget)?;
+    }
+    Ok(())
 }

@@ -1,20 +1,47 @@
+use super::budget::{self, ThemeAccounting, Unaccounted, unaccounted};
+use super::token_resolution::ReferenceUse;
+use super::{
+    StyleComputedStyle, StyleDeclarations, StyleDependencySet, StyleTheme, StyleThemeResolver,
+    StyleTokenReference, StyleValue, StyleValueOrigin, StyleValueProvenance,
+};
+use crate::rich_style_budget::RichStyleMeasure;
+use crate::style_value_residency::{btree_entry_bytes, is_rich, value_bytes};
 use crate::{StyleInheritance, StyleRegistry, StyleSemanticColor};
 
-use super::validation::schema_diagnostic;
-use super::{
-    StyleComputedStyle, StyleDeclarations, StyleDependencySet, StyleTheme, StyleThemeDiagnostic,
-    StyleThemeDiagnosticCode, StyleThemeResolver, StyleTokenReference, StyleValue,
-    StyleValueOrigin, StyleValueProvenance,
-};
-
 impl StyleThemeResolver<'_> {
-    /// Resolve all registry properties with local declarations and an
-    /// optional already-computed parent.
+    /// Resolve all registry properties with local declarations and an optional parent.
     pub fn resolve_style(
         &self,
         local: &StyleDeclarations,
         parent: Option<&StyleComputedStyle>,
     ) -> StyleComputedStyle {
+        unaccounted(self.resolve_style_inner(local, parent, &mut Unaccounted))
+    }
+
+    pub(crate) fn resolve_style_with_rich_budget(
+        &self,
+        local: &StyleDeclarations,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> crate::EngineResult<StyleComputedStyle> {
+        let mut parent = Some(budget);
+        let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut parent);
+        let result = self.resolve_style_inner(local, None, &mut scope);
+        let retained = match &result {
+            Ok(value) => {
+                value.rich_style_bytes(RichStyleMeasure::Resident).ok_or_else(budget::overflow)?
+            }
+            Err(_) => 0,
+        };
+        scope.finish(retained)?;
+        result
+    }
+
+    fn resolve_style_inner<B: ThemeAccounting>(
+        &self,
+        local: &StyleDeclarations,
+        parent: Option<&StyleComputedStyle>,
+        account: &mut B,
+    ) -> Result<StyleComputedStyle, B::Error> {
         let mut computed = StyleComputedStyle {
             theme_generation: self.theme.generation(),
             theme_identity: self.theme.identity(),
@@ -23,148 +50,254 @@ impl StyleThemeResolver<'_> {
         if let Some(parent) = parent {
             computed.diagnostics.extend(parent.diagnostics().iter().cloned());
         }
-
         for entry in self.registry.entries() {
-            let property = entry.id();
-            let Some(source) = local.get(property) else {
-                let mut dependencies = StyleDependencySet::new();
-                self.inherit_or_initial(entry, parent, &mut computed, &mut dependencies);
-                computed.property_dependencies.insert(property, dependencies.clone());
-                computed.dependencies.extend(&dependencies);
-                continue;
+            let tracked = B::ACTIVE
+                && (budget::rich_property(self.registry, Some(entry.id()))
+                    || computed.diagnostics.iter().any(|diagnostic| {
+                        budget::rich_property(self.registry, diagnostic.property)
+                    }));
+            let checkpoint = account.checkpoint();
+            let before = if tracked {
+                computed.rich_style_bytes(RichStyleMeasure::Resident)
+            } else {
+                Some(0)
             };
+            self.resolve_property(entry, local, parent, &mut computed, account)?;
+            if tracked {
+                let retained = computed
+                    .rich_style_bytes(RichStyleMeasure::Resident)
+                    .and_then(|bytes| bytes.checked_sub(before?));
+                account.settle(checkpoint, retained)?;
+            }
+        }
+        for property in local.values().keys().filter(|id| self.registry.get(**id).is_none()) {
+            budget::unknown_property_diagnostic(
+                self.registry,
+                &mut computed.diagnostics,
+                *property,
+                account,
+            )?;
+        }
+        Ok(computed)
+    }
 
-            let mut dependencies = StyleDependencySet::new();
+    fn resolve_property<B: ThemeAccounting>(
+        &self,
+        entry: &crate::StyleRegistryEntry,
+        local: &StyleDeclarations,
+        parent: Option<&StyleComputedStyle>,
+        computed: &mut StyleComputedStyle,
+        account: &mut B,
+    ) -> Result<(), B::Error> {
+        let property = entry.id();
+        let rich = budget::rich_property(self.registry, Some(property));
+        let mut dependencies = StyleDependencySet::new();
+        if let Some(source) = local.get(property) {
             let resolved = self.resolve_source(
                 source,
                 Some(property),
                 &mut dependencies,
                 &mut computed.diagnostics,
-            );
+                account,
+            )?;
             if let Some((value, token_chain)) = resolved {
-                if entry.validate_value(&value).is_ok() {
-                    let origin = if token_chain.is_empty() {
-                        StyleValueOrigin::Local
-                    } else {
-                        StyleValueOrigin::ThemeToken
-                    };
-                    let mut provenance = StyleValueProvenance::new(origin);
-                    provenance.token_chain = token_chain;
-                    computed.values.insert(property, value);
-                    computed.provenance.insert(property, provenance);
-                    computed.property_dependencies.insert(property, dependencies.clone());
-                    computed.dependencies.extend(&dependencies);
+                let origin = if token_chain.is_empty() {
+                    StyleValueOrigin::Local
                 } else {
-                    computed.diagnostics.push(schema_diagnostic(property, &token_chain));
-                    self.inherit_or_initial_with_fallback(
-                        entry,
-                        parent,
-                        &mut computed,
-                        &mut dependencies,
-                    );
-                    computed.property_dependencies.insert(property, dependencies.clone());
-                    computed.dependencies.extend(&dependencies);
-                }
+                    StyleValueOrigin::ThemeToken
+                };
+                let mut provenance = StyleValueProvenance::new(origin);
+                provenance.token_chain = token_chain;
+                insert_value(computed, property, value, rich, account)?;
+                insert_provenance(computed, property, provenance, rich, account)?;
             } else {
-                self.inherit_or_initial_with_fallback(
-                    entry,
-                    parent,
-                    &mut computed,
-                    &mut dependencies,
-                );
-                computed.property_dependencies.insert(property, dependencies.clone());
-                computed.dependencies.extend(&dependencies);
+                let attempted = if let Some(diagnostic) = computed.diagnostics.last() {
+                    if B::ACTIVE && rich {
+                        account.charge(super::rich_residency::token_vector_bytes(
+                            &diagnostic.provenance,
+                            RichStyleMeasure::Clone,
+                        ))?;
+                    }
+                    Some(diagnostic.provenance.clone())
+                } else {
+                    None
+                };
+                self.inherit_or_initial(entry, parent, computed, &mut dependencies, account)?;
+                if let Some(provenance) = computed.provenance.get_mut(&property) {
+                    provenance.fallback = true;
+                    if let Some(chain) = attempted {
+                        let previous = core::mem::replace(&mut provenance.token_chain, chain);
+                        let bytes = if B::ACTIVE && rich {
+                            super::rich_residency::token_vector_bytes(
+                                &previous,
+                                RichStyleMeasure::Resident,
+                            )
+                        } else {
+                            Some(0)
+                        };
+                        drop(previous);
+                        if B::ACTIVE && rich {
+                            account.release(bytes)?;
+                        }
+                    }
+                }
             }
+        } else {
+            self.inherit_or_initial(entry, parent, computed, &mut dependencies, account)?;
         }
-
-        for property in local.values().keys().filter(|id| self.registry.get(**id).is_none()) {
-            computed.diagnostics.push(StyleThemeDiagnostic {
-                code: StyleThemeDiagnosticCode::UnknownProperty,
-                property: Some(*property),
-                token: None,
-                provenance: Vec::new(),
-                message: format!(
-                    "{}: property {} is absent from the style registry",
-                    StyleThemeDiagnosticCode::UnknownProperty.as_str(),
-                    property.get()
-                ),
-            });
-        }
-        computed
+        attach_dependencies(computed, property, &dependencies, rich, account)
     }
 
-    fn inherit_or_initial(
+    fn inherit_or_initial<B: ThemeAccounting>(
         &self,
         entry: &crate::StyleRegistryEntry,
         parent: Option<&StyleComputedStyle>,
         computed: &mut StyleComputedStyle,
         dependencies: &mut StyleDependencySet,
-    ) {
+        account: &mut B,
+    ) -> Result<(), B::Error> {
+        let property = entry.id();
+        let rich = budget::rich_property(self.registry, Some(property));
         if entry.inheritance() == StyleInheritance::Inherited {
             if let Some(parent) = parent {
                 if let (Some(value), Some(provenance)) =
-                    (parent.value(entry.id()), parent.provenance(entry.id()))
+                    (parent.value(property), parent.provenance(property))
                 {
-                    computed.values.insert(entry.id(), value.clone());
+                    let value = budget::clone_value(value, account)?;
+                    insert_value(computed, property, value, rich, account)?;
+                    if B::ACTIVE && rich {
+                        account.charge(super::rich_residency::token_vector_bytes(
+                            &provenance.token_chain,
+                            RichStyleMeasure::Clone,
+                        ))?;
+                    }
                     let mut inherited = provenance.clone();
                     inherited.origin = StyleValueOrigin::Inherited;
-                    computed.provenance.insert(entry.id(), inherited);
-                    if let Some(parent_dependencies) = parent.property_dependencies(entry.id()) {
-                        dependencies.extend(parent_dependencies);
+                    insert_provenance(computed, property, inherited, rich, account)?;
+                    if let Some(parent_dependencies) = parent.property_dependencies(property) {
+                        budget::extend_dependencies(
+                            dependencies,
+                            parent_dependencies,
+                            rich,
+                            account,
+                        )?;
                     }
-                    return;
+                    return Ok(());
                 }
             }
         }
         if let StyleValue::SemanticColor(StyleSemanticColor::Token(name)) = entry.initial_value() {
             if let Ok(reference) = StyleTokenReference::named(name.clone()) {
-                dependencies.tokens.insert(reference.clone());
+                budget::insert_dependency(dependencies, &reference, false, account)?;
                 if self.theme.token(&reference).is_some() {
-                    let mut diagnostics = Vec::new();
                     if let Some((value, token_chain)) = self.resolve_reference(
                         &reference,
-                        Some(entry.id()),
+                        Some(property),
+                        ReferenceUse::Initial,
                         dependencies,
-                        &mut diagnostics,
-                    ) {
-                        if entry.validate_value(&value).is_ok() {
-                            computed.values.insert(entry.id(), value);
-                            let mut provenance =
-                                StyleValueProvenance::new(StyleValueOrigin::ThemeToken);
-                            provenance.token_chain = token_chain;
-                            computed.provenance.insert(entry.id(), provenance);
-                            computed.diagnostics.extend(diagnostics);
-                            return;
-                        }
+                        &mut computed.diagnostics,
+                        account,
+                    )? {
+                        insert_value(computed, property, value, rich, account)?;
+                        let mut provenance =
+                            StyleValueProvenance::new(StyleValueOrigin::ThemeToken);
+                        provenance.token_chain = token_chain;
+                        insert_provenance(computed, property, provenance, rich, account)?;
+                        return Ok(());
                     }
-                    computed.diagnostics.extend(diagnostics);
                 }
             }
         }
-        computed.values.insert(entry.id(), entry.initial_value().clone());
-        computed
-            .provenance
-            .insert(entry.id(), StyleValueProvenance::new(StyleValueOrigin::Initial));
+        let mut initial = budget::clone_value(entry.initial_value(), account)?;
+        let resolved = self
+            .resolve_rich_colors(
+                &mut initial,
+                Some(property),
+                dependencies,
+                &mut computed.diagnostics,
+                account,
+            )?
+            .is_some();
+        if !resolved {
+            let bytes =
+                if B::ACTIVE { value_bytes(&initial, RichStyleMeasure::Resident) } else { Some(0) };
+            initial = match initial {
+                StyleValue::Gradient(_) => StyleValue::Gradient(None),
+                StyleValue::Shadow(_) => StyleValue::Shadow(None),
+                value => value,
+            };
+            if B::ACTIVE {
+                account.release(bytes)?;
+            }
+        }
+        insert_value(computed, property, initial, rich, account)?;
+        let mut provenance = StyleValueProvenance::new(StyleValueOrigin::Initial);
+        provenance.fallback = !resolved;
+        insert_provenance(computed, property, provenance, rich, account)
     }
+}
 
-    fn inherit_or_initial_with_fallback(
-        &self,
-        entry: &crate::StyleRegistryEntry,
-        parent: Option<&StyleComputedStyle>,
-        computed: &mut StyleComputedStyle,
-        dependencies: &mut StyleDependencySet,
-    ) {
-        let attempted_chain =
-            computed.diagnostics.last().map(|diagnostic| diagnostic.provenance.clone());
-        self.inherit_or_initial(entry, parent, computed, dependencies);
-        if let Some(provenance) = computed.provenance.get_mut(&entry.id()) {
-            provenance.fallback = true;
-            if let Some(chain) = attempted_chain {
-                provenance.token_chain = chain;
+fn insert_value<B: ThemeAccounting>(
+    computed: &mut StyleComputedStyle,
+    property: crate::StylePropertyId,
+    value: StyleValue,
+    rich: bool,
+    account: &mut B,
+) -> Result<(), B::Error> {
+    if B::ACTIVE && rich {
+        account.charge(btree_entry_bytes::<crate::StylePropertyId, StyleValue>())?;
+    }
+    computed.values.insert(property, value);
+    Ok(())
+}
+
+fn insert_provenance<B: ThemeAccounting>(
+    computed: &mut StyleComputedStyle,
+    property: crate::StylePropertyId,
+    value: StyleValueProvenance,
+    rich: bool,
+    account: &mut B,
+) -> Result<(), B::Error> {
+    if B::ACTIVE && rich {
+        account.charge(btree_entry_bytes::<crate::StylePropertyId, StyleValueProvenance>())?;
+    }
+    computed.provenance.insert(property, value);
+    Ok(())
+}
+
+fn attach_dependencies<B: ThemeAccounting>(
+    computed: &mut StyleComputedStyle,
+    property: crate::StylePropertyId,
+    dependencies: &StyleDependencySet,
+    rich: bool,
+    account: &mut B,
+) -> Result<(), B::Error> {
+    if B::ACTIVE && rich {
+        account.charge(
+            btree_entry_bytes::<crate::StylePropertyId, StyleDependencySet>().and_then(|bytes| {
+                bytes.checked_add(dependencies.rich_storage_bytes(RichStyleMeasure::Clone)?)
+            }),
+        )?;
+        for token in &dependencies.tokens {
+            let already_rich = computed.property_dependencies.iter().any(|(id, values)| {
+                computed.values.get(id).is_some_and(is_rich) && values.tokens.contains(token)
+            });
+            if !already_rich {
+                let key_bytes = match computed.dependencies.tokens.get(token) {
+                    Some(key) => key.rich_storage_bytes(RichStyleMeasure::Resident),
+                    None => token.rich_storage_bytes(RichStyleMeasure::Clone),
+                };
+                account.charge(
+                    btree_entry_bytes::<StyleTokenReference, ()>()
+                        .and_then(|bytes| bytes.checked_add(key_bytes?)),
+                )?;
             }
         }
     }
+    computed.property_dependencies.insert(property, dependencies.clone());
+    budget::extend_dependencies(&mut computed.dependencies, dependencies, false, account)
 }
+
 /// Resolve one node's style against a registry/theme pair.
 pub fn resolve_style(
     registry: &StyleRegistry,

@@ -9,28 +9,32 @@ pub(super) fn activate_token(
     let mut active = true;
     for prefix in token.prefixes() {
         let name = prefix.unescaped();
-        let Some(contract) = variant_contract(catalog, &name) else {
-            // The canonical typed compiler owns unknown-variant diagnostics.
-            continue;
-        };
-        if !contract.is_supported() {
-            // Preserve the compiler's stable unsupported-variant diagnostic.
-            continue;
-        }
-        let predicate_active = match contract.dependency() {
-            StyleCatalogDependency::Capability
-            | StyleCatalogDependency::Route
-            | StyleCatalogDependency::ReducedMotion => context
-                .environment_evidence
-                .is_some_and(|environment| environment.evaluate(&name).is_active()),
-            StyleCatalogDependency::State => variant_active(&name, context),
-            StyleCatalogDependency::Viewport => responsive_variant_active(&name, context),
-            StyleCatalogDependency::Container => false,
-            StyleCatalogDependency::None => true,
-        };
-        active &= predicate_active;
+        // The typed compiler owns unknown and unsupported variant diagnostics.
+        active &= activate_prefix(catalog, &name, context).unwrap_or(true);
     }
     active
+}
+
+pub(crate) fn activate_prefix(
+    catalog: &StyleCatalog,
+    name: &str,
+    context: StyleCacheContext,
+) -> Option<bool> {
+    let contract = variant_contract(catalog, name)?;
+    if !contract.is_supported() {
+        return None;
+    }
+    Some(match contract.dependency() {
+        StyleCatalogDependency::Capability
+        | StyleCatalogDependency::Route
+        | StyleCatalogDependency::ReducedMotion => context
+            .environment_evidence
+            .is_some_and(|environment| environment.evaluate(name).is_active()),
+        StyleCatalogDependency::State => variant_active(name, context),
+        StyleCatalogDependency::Viewport => responsive_variant_active(name, context),
+        StyleCatalogDependency::Container => false,
+        StyleCatalogDependency::None => true,
+    })
 }
 
 fn variant_active(prefix: &str, context: StyleCacheContext) -> bool {
@@ -41,36 +45,45 @@ fn variant_active(prefix: &str, context: StyleCacheContext) -> bool {
 }
 
 fn responsive_variant_active(prefix: &str, context: StyleCacheContext) -> bool {
-    let Some(viewport) = context.viewport() else { return false };
-    let Some(range) = responsive_range(prefix) else { return false };
-    let variant = crate::ResponsiveVariant::viewport(1, prefix, range);
-    let Ok(program) = crate::ResponsiveVariantProgram::compile(&[variant]) else { return false };
-    program
-        .evaluate(crate::ResponsiveVariantContext::new(viewport, context.viewport_generation))
-        .is_active(1)
+    if prefix.len() > crate::responsive_variant::MAX_RESPONSIVE_VARIANT_NAME_BYTES {
+        return false;
+    }
+    let Some(range) = crate::style_responsive_threshold::viewport_range(prefix) else {
+        return false;
+    };
+    range.is_valid()
+        && range.matches_current_viewport(context.viewport(), context.viewport_generation)
 }
 
-fn responsive_range(prefix: &str) -> Option<crate::ResponsiveRange> {
-    let breakpoints = [("sm", 640), ("md", 768), ("lg", 1024), ("xl", 1280), ("2xl", 1536)];
-    if let Some((_, width)) = breakpoints.iter().find(|(name, _)| *name == prefix) {
-        return Some(crate::ResponsiveRange::width(Some(*width), None));
+#[cfg(test)]
+mod tests {
+    use super::responsive_variant_active;
+    use crate::{LayoutViewport, MAX_LAYOUT_DIMENSION, StyleCacheContext};
+
+    #[test]
+    fn viewport_activation_requires_current_bounded_evidence() {
+        for (prefix, columns, generation, expected) in [
+            ("sm", 639, 1, false),
+            ("sm", 640, 1, true),
+            ("max-sm", 639, 1, true),
+            ("max-sm", 640, 1, false),
+            ("min-640", 640, 1, true),
+            ("sm", 640, 0, false),
+            ("sm", MAX_LAYOUT_DIMENSION + 1, 1, false),
+            ("max-0", 0, 1, false),
+            ("min-4294967295", 640, 1, false),
+        ] {
+            let context = StyleCacheContext::new()
+                .with_viewport(LayoutViewport { columns, rows: 24 }, generation);
+            assert_eq!(responsive_variant_active(prefix, context), expected, "{prefix}");
+        }
+        assert!(!responsive_variant_active("sm", StyleCacheContext::new()));
+        let context =
+            StyleCacheContext::new().with_viewport(LayoutViewport { columns: 640, rows: 24 }, 1);
+        let oversized = format!("min-{}640", "0".repeat(64));
+        assert!(!responsive_variant_active(&oversized, context));
+        let invalid_height = StyleCacheContext::new()
+            .with_viewport(LayoutViewport { columns: 640, rows: MAX_LAYOUT_DIMENSION + 1 }, 1);
+        assert!(!responsive_variant_active("sm", invalid_height));
     }
-    if let Some(name) = prefix.strip_prefix("max-") {
-        let width = breakpoints
-            .iter()
-            .find(|(candidate, _)| *candidate == name)
-            .map(|(_, width)| *width)
-            .or_else(|| name.parse::<u32>().ok())?;
-        let maximum = width.checked_sub(1)?;
-        return Some(crate::ResponsiveRange::width(None, Some(maximum)));
-    }
-    if let Some(name) = prefix.strip_prefix("min-") {
-        let width = breakpoints
-            .iter()
-            .find(|(candidate, _)| *candidate == name)
-            .map(|(_, width)| *width)
-            .or_else(|| name.parse::<u32>().ok())?;
-        return Some(crate::ResponsiveRange::width(Some(width), None));
-    }
-    None
 }

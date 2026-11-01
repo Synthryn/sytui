@@ -304,6 +304,24 @@
 
     fn value_json(value: &StyleValue) -> JsonValue {
         match value {
+            StyleValue::Gradient(value) => manifest_object_value([
+                ("kind", manifest_string_value("gradient")),
+                ("value", value.as_ref().map_or(JsonValue::Null, |value| manifest_object_value([
+                    ("stops", manifest_array(value.stops().iter().map(|stop| manifest_object_value([
+                        ("position", manifest_number(u64::from(stop.position()))),
+                        ("color", rich_color_json(stop.color())),
+                    ])))),
+                ]))),
+            ]),
+            StyleValue::Shadow(value) => manifest_object_value([
+                ("kind", manifest_string_value("shadow")),
+                ("value", value.as_ref().map_or(JsonValue::Null, |value| manifest_object_value([
+                    ("offset", manifest_object_value([("x", manifest_signed_number(i64::from(value.offset().x))), ("y", manifest_signed_number(i64::from(value.offset().y)))])),
+                    ("blurRadius", manifest_number(u64::from(value.blur_radius()))),
+                    ("spread", manifest_number(u64::from(value.spread()))),
+                    ("color", rich_color_json(value.color())),
+                ]))),
+            ]),
             StyleValue::Boolean(value) => manifest_object_value([
                 ("kind", manifest_string_value("boolean")),
                 ("value", JsonValue::Bool(*value)),
@@ -354,6 +372,20 @@
                     ]),
                 ),
             ]),
+            StyleValue::SemanticColor(color @ (StyleSemanticColor::Ansi16(_) | StyleSemanticColor::Ansi256(_))) => {
+                let (kind, index) = match color {
+                    StyleSemanticColor::Ansi16(index) => ("ansi16", *index),
+                    StyleSemanticColor::Ansi256(index) => ("ansi256", *index),
+                    _ => unreachable!(),
+                };
+                manifest_object_value([
+                    ("kind", manifest_string_value("semantic-color")),
+                    ("value", manifest_object_value([
+                        ("kind", manifest_string_value(kind)),
+                        ("index", manifest_number(u64::from(index))),
+                    ])),
+                ])
+            }
             StyleValue::Text(value) => manifest_object_value([
                 ("kind", manifest_string_value("text")),
                 ("value", manifest_string_value(value.clone())),
@@ -368,6 +400,26 @@
             StyleValue::Enum(value) => manifest_object_value([
                 ("kind", manifest_string_value("enum")),
                 ("value", manifest_string_value(value.clone())),
+            ]),
+        }
+    }
+
+    fn rich_color_json(value: &crate::StylePaintColor) -> JsonValue {
+        match value {
+            crate::StylePaintColor::Rgba(color) => manifest_object_value([
+                ("kind", manifest_string_value("rgba")),
+                ("red", manifest_number(u64::from(color.red))), ("green", manifest_number(u64::from(color.green))),
+                ("blue", manifest_number(u64::from(color.blue))), ("alpha", manifest_number(u64::from(color.alpha))),
+            ]),
+            crate::StylePaintColor::Semantic(StyleSemanticColor::TerminalDefault) => manifest_string_value("terminal-default"),
+            crate::StylePaintColor::Semantic(StyleSemanticColor::Token(name)) => manifest_object_value([
+                ("kind", manifest_string_value("token")), ("name", manifest_string_value(name)),
+            ]),
+            crate::StylePaintColor::Semantic(StyleSemanticColor::Ansi16(index)) => manifest_object_value([
+                ("kind", manifest_string_value("ansi16")), ("index", manifest_number(u64::from(*index))),
+            ]),
+            crate::StylePaintColor::Semantic(StyleSemanticColor::Ansi256(index)) => manifest_object_value([
+                ("kind", manifest_string_value("ansi256")), ("index", manifest_number(u64::from(*index))),
             ]),
         }
     }
@@ -393,7 +445,7 @@
 
     fn schema_json(value_type: &StyleValueType) -> JsonValue {
         match value_type {
-            StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {
+            StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor | StyleValueType::Gradient | StyleValueType::Shadow => {
                 manifest_object_value([])
             }
             StyleValueType::Integer { min, max } => manifest_object_value([

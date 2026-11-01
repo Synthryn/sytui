@@ -35,7 +35,8 @@ export type SliceStyleParameterLength =
 
 export type SliceStyleParameterSemanticColor =
   | string
-  | Readonly<{ readonly kind: "token"; readonly name: "terminal-default" }>;
+  | Readonly<{ readonly kind: "token"; readonly name: "terminal-default" }>
+  | Readonly<{ readonly kind: "ansi16" | "ansi256"; readonly index: number }>;
 
 export type SliceStyleParameterValue =
   | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
@@ -154,6 +155,20 @@ export function encodeStyleParameterOperation(operation: SliceStyleParameterOper
 }
 
 export function encodeStyleParameterValue(value: SliceStyleParameterValue): Uint8Array {
+  if (value.kind === "semantic-color") {
+    const snapshot = snapshotSemanticColor(ownColorField(value, "value"));
+    if (typeof snapshot === "object" && snapshot.kind !== "token")
+      return Uint8Array.from([6, snapshot.kind === "ansi16" ? 2 : 3, snapshot.index]);
+    const token =
+      typeof snapshot === "string"
+        ? snapshot === "terminal-default"
+          ? undefined
+          : snapshot
+        : snapshot.name;
+    return token === undefined
+      ? Uint8Array.from([6, 0])
+      : Uint8Array.from([6, 1, ...textBytes(token)]);
+  }
   validateStyleParameterValue(value);
   switch (value.kind) {
     case "bool":
@@ -180,12 +195,6 @@ export function encodeStyleParameterValue(value: SliceStyleParameterValue): Uint
       return encodeLength(value.value);
     case "color":
       return Uint8Array.from([5, value.red, value.green, value.blue, value.alpha]);
-    case "semantic-color": {
-      const token = semanticColorToken(value.value);
-      return token === undefined
-        ? Uint8Array.from([6, 0])
-        : Uint8Array.from([6, 1, ...textBytes(token)]);
-    }
     case "text":
       return Uint8Array.from([7, ...textBytes(value.value, true)]);
     case "bytes": {
@@ -451,24 +460,64 @@ function readSemanticColorValue(
       offset: text.offset,
     };
   }
+  if (kind === 2 || kind === 3) {
+    const color = {
+      kind: kind === 2 ? ("ansi16" as const) : ("ansi256" as const),
+      index: readU8(view, offset + 2),
+    };
+    semanticColorToken(color);
+    return { value: { kind: "semantic-color", value: color }, offset: offset + 3 };
+  }
   throw new SliceMutationError("invalid-value", "style parameter semantic color kind is unknown");
 }
 
-function semanticColorToken(value: SliceStyleParameterSemanticColor): string | undefined {
+function ownColorField(value: object, key: string): unknown {
+  const descriptor = Object.getOwnPropertyDescriptor(value, key);
+  if (descriptor === undefined || !("value" in descriptor))
+    throw new SliceMutationError(
+      "invalid-value",
+      "semantic color fields must be own data properties",
+    );
+  return descriptor.value as unknown;
+}
+
+export function snapshotSemanticColor(value: unknown): SliceStyleParameterSemanticColor {
   if (typeof value === "string") {
-    if (value === "terminal-default") return undefined;
-    encodeStyleParameterText(value);
+    if (value !== "terminal-default") encodeStyleParameterText(value);
     return value;
   }
-  if (
-    value === null ||
-    typeof value !== "object" ||
-    value.kind !== "token" ||
-    value.name !== "terminal-default"
-  ) {
-    throw new SliceMutationError("invalid-value", "style parameter semantic color is malformed");
+  if (value === null || typeof value !== "object" || Array.isArray(value))
+    throw new SliceMutationError("invalid-value", "semantic color must be a string or record");
+  const kind = ownColorField(value, "kind");
+  const field = kind === "token" ? "name" : "index";
+  const keys = Reflect.ownKeys(value);
+  if (keys.length !== 2 || !keys.includes("kind") || !keys.includes(field))
+    throw new SliceMutationError("invalid-value", "semantic color has unknown or missing fields");
+  if (kind === "token") {
+    if (ownColorField(value, "name") !== "terminal-default")
+      throw new SliceMutationError("invalid-value", "semantic color token is malformed");
+    return Object.freeze({ kind, name: "terminal-default" });
   }
-  return value.name;
+  if (kind !== "ansi16" && kind !== "ansi256")
+    throw new SliceMutationError("invalid-value", "semantic color kind is unknown");
+  const index = ownColorField(value, "index");
+  if (
+    typeof index !== "number" ||
+    !Number.isInteger(index) ||
+    index < 0 ||
+    index > (kind === "ansi16" ? 15 : 255)
+  )
+    throw new SliceMutationError(
+      "invalid-value",
+      "style parameter palette index is outside its bounds",
+    );
+  return Object.freeze({ kind, index });
+}
+
+function semanticColorToken(value: SliceStyleParameterSemanticColor): string | undefined {
+  const snapshot = snapshotSemanticColor(value);
+  if (typeof snapshot === "string") return snapshot === "terminal-default" ? undefined : snapshot;
+  return snapshot.kind === "token" ? snapshot.name : undefined;
 }
 
 function readStyleParameterText(

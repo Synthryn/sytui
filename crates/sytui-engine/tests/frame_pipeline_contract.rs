@@ -1632,7 +1632,11 @@ fn retained_commit_derives_graphics_from_the_current_layout() {
             style(root, "width", PropertyValue::Integer(4)),
             style(root, "height", PropertyValue::Integer(1)),
             style(root, "background", PropertyValue::Text(text("blue"))),
-            style(root, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+            style(
+                root,
+                "shadow",
+                typed_shadow(0, 0, 1, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
             style(root, "opacity", PropertyValue::Integer(128)),
             Mutation::Append { parent: root, child: text_node },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -1721,9 +1725,32 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
             style(
                 panel,
                 "gradient",
-                PropertyValue::Text(text("0:truecolor:ff000080;10000:truecolor:0000ff80")),
+                typed_gradient(&[
+                    (
+                        0,
+                        sytui_protocol::StylePaintColor::Rgba {
+                            red: 255,
+                            green: 0,
+                            blue: 0,
+                            alpha: 128,
+                        },
+                    ),
+                    (
+                        10000,
+                        sytui_protocol::StylePaintColor::Rgba {
+                            red: 0,
+                            green: 0,
+                            blue: 255,
+                            alpha: 128,
+                        },
+                    ),
+                ]),
             ),
-            style(panel, "shadow", PropertyValue::Text(text("1,1,1,0,black"))),
+            style(
+                panel,
+                "shadow",
+                typed_shadow(1, 1, 1, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
             style(panel, "opacity", PropertyValue::Integer(128)),
             Mutation::Append { parent: root, child: panel },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -1806,12 +1833,20 @@ fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() 
             style(left, "height", PropertyValue::Integer(1)),
             style(left, "background", PropertyValue::Text(text("red"))),
             style(left, "radius", PropertyValue::Integer(1)),
-            style(left, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+            style(
+                left,
+                "shadow",
+                typed_shadow(0, 0, 1, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
             style(right, "width", PropertyValue::Integer(8)),
             style(right, "height", PropertyValue::Integer(1)),
             style(right, "background", PropertyValue::Text(text("blue"))),
             style(right, "radius", PropertyValue::Integer(1)),
-            style(right, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+            style(
+                right,
+                "shadow",
+                typed_shadow(0, 0, 1, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
             Mutation::Append { parent: root, child: left },
             Mutation::Append { parent: root, child: right },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -1968,4 +2003,268 @@ fn graphics_budget_rejection_does_not_publish_cell_fallback_for_opacity() {
         )
         .expect_err("opacity cannot publish a cell fallback after raster budget rejection");
     assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
+}
+
+fn typed_rich_frame(engine: &mut Engine) -> Result<CommittedFrame, FramePipelineError> {
+    let geometry = typed_rich_geometry(engine);
+    engine.commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+}
+
+fn typed_rich_geometry(engine: &mut Engine) -> PixelGeometry {
+    let layout = engine.layout(LayoutViewport { columns: 4, rows: 3 }).expect("layout");
+    let generation = PixelGeometryGeneration::new(1, "typed-rich", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 16).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(32, 48).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("witness");
+    PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("projection")
+        .expect("geometry")
+}
+
+#[test]
+fn typed_rich_values_preserve_palette_geometry_and_removal_damage() {
+    use sytui_engine::{PaintColor, PaintPoint, PaintRect};
+    use sytui_protocol::StylePaintColor;
+    let root = handle(1);
+    let gradient = typed_gradient(&[
+        (0, StylePaintColor::Ansi16(12)),
+        (0, StylePaintColor::Rgba { red: 1, green: 2, blue: 3, alpha: 128 }),
+        (10000, StylePaintColor::Ansi256(200)),
+    ]);
+    let operations = vec![
+        Mutation::CreateRoot { handle: root },
+        style(root, "width", PropertyValue::Integer(4)),
+        style(root, "height", PropertyValue::Integer(3)),
+        style(root, "padding", PropertyValue::Integer(1)),
+        style(root, "background", PropertyValue::Text(text("black"))),
+        style(root, "gradient", gradient.clone()),
+        style(root, "shadow", typed_shadow(-1, 2, 3, 4, StylePaintColor::Ansi16(12))),
+        Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+    ];
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(&MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations).expect("batch"))
+        .expect("apply");
+    assert_eq!(engine.node(root).expect("root").styles().get("gradient"), Some(&gradient));
+    let first = typed_rich_frame(&mut engine).expect("rich frame");
+    let paint = first.graphics().paint().expect("rich paint");
+    let gradient_node = paint
+        .iter()
+        .find_map(|node| if let PaintNode::Gradient(value) = node { Some(value) } else { None })
+        .expect("gradient node");
+    assert_eq!(gradient_node.bounds, PaintRect::new(0, 0, 32, 48));
+    assert_eq!(gradient_node.start, PaintPoint::new(0, 0));
+    assert_eq!(gradient_node.end, PaintPoint::new(31, 47));
+    assert_eq!(
+        gradient_node.stops.iter().map(|stop| stop.position).collect::<Vec<_>>(),
+        vec![0, 0, 10000]
+    );
+    assert_eq!(gradient_node.stops[0].color, PaintColor::rgb(59, 142, 234));
+    assert_eq!(gradient_node.stops[1].color, PaintColor::rgba(1, 2, 3, 128));
+    assert_eq!(gradient_node.stops[2].color, PaintColor::rgb(255, 0, 215));
+    let shadow_node = paint
+        .iter()
+        .find_map(|node| if let PaintNode::Shadow(value) = node { Some(value) } else { None })
+        .expect("shadow node");
+    assert_eq!(shadow_node.offset, PaintPoint::new(-1, 2));
+    assert_eq!((shadow_node.blur_radius, shadow_node.spread), (3, 4));
+    assert_eq!(shadow_node.color, PaintColor::rgb(59, 142, 234));
+    for (transaction, update, has_gradient) in [
+        (2, style(root, "gradient", PropertyValue::Gradient(None)), false),
+        (3, style(root, "gradient", gradient), true),
+        (4, Mutation::RemoveStyle { handle: root, name: text("gradient") }, false),
+    ] {
+        engine
+            .apply_batch(
+                &MutationBatch::new(
+                    CURRENT_PROTOCOL_REVISION,
+                    vec![
+                        update,
+                        Mutation::Commit {
+                            transaction: TransactionId::new(transaction).expect("transaction"),
+                        },
+                    ],
+                )
+                .expect("update"),
+            )
+            .expect("apply update");
+        let frame = typed_rich_frame(&mut engine).expect("updated frame");
+        assert_eq!(
+            frame
+                .graphics()
+                .paint()
+                .expect("shadow paint retained")
+                .iter()
+                .any(|node| matches!(node, PaintNode::Gradient(_))),
+            has_gradient
+        );
+        assert!(!frame.graphics().damage().is_empty());
+    }
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    style(root, "gradient", PropertyValue::Text(text("0:red;10000:blue"))),
+                    Mutation::Commit { transaction: TransactionId::new(5).expect("transaction") },
+                ],
+            )
+            .expect("legacy value batch"),
+        )
+        .expect_err("legacy rich text refuses before retained mutation");
+    assert!(engine.node(root).expect("root").styles().get("gradient").is_none());
+}
+
+#[test]
+fn explicit_absent_rich_values_do_not_create_opacity_output() {
+    let root = handle(1);
+    let mut engine = Engine::new();
+    engine
+        .apply_batch(
+            &MutationBatch::new(
+                CURRENT_PROTOCOL_REVISION,
+                vec![
+                    Mutation::CreateRoot { handle: root },
+                    style(root, "gradient", PropertyValue::Gradient(None)),
+                    style(root, "shadow", PropertyValue::Shadow(None)),
+                    style(root, "opacity", PropertyValue::Integer(128)),
+                    Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+                ],
+            )
+            .expect("batch"),
+        )
+        .expect("apply");
+    let frame = engine.commit_frame(4).expect("empty opacity remains cell safe");
+    assert!(frame.graphics().paint().is_none());
+}
+
+fn typed_gradient(stops: &[(u16, sytui_protocol::StylePaintColor)]) -> PropertyValue {
+    let stops = stops
+        .iter()
+        .map(|(position, color)| {
+            sytui_protocol::StyleGradientStop::new(*position, *color).expect("stop")
+        })
+        .collect();
+    PropertyValue::Gradient(Some(sytui_protocol::StyleGradientValue::new(stops).expect("gradient")))
+}
+
+fn typed_shadow(
+    x: i32,
+    y: i32,
+    blur: u32,
+    spread: u32,
+    color: sytui_protocol::StylePaintColor,
+) -> PropertyValue {
+    PropertyValue::Shadow(Some(
+        sytui_protocol::StyleShadowValue::new(x, y, blur, spread, color).expect("shadow"),
+    ))
+}
+
+struct TightRichBudget {
+    used: usize,
+    limit: usize,
+}
+impl sytui_engine::RichStyleBudget for TightRichBudget {
+    fn reserve(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
+        if bytes > self.limit - self.used {
+            return Err(sytui_engine::EngineError::invalid_input("rich scratch limit"));
+        }
+        self.used += bytes;
+        Ok(())
+    }
+    fn release_after_drop(&mut self, bytes: usize) -> sytui_engine::EngineResult<()> {
+        self.used = self.used.checked_sub(bytes).expect("charged owner");
+        Ok(())
+    }
+}
+
+#[test]
+fn removing_rounded_rich_paint_reserves_previous_clip_validation_scratch() {
+    for replacement in [
+        Mutation::RemoveStyle { handle: handle(1), name: text("gradient") },
+        style(handle(1), "gradient", PropertyValue::Gradient(None)),
+    ] {
+        let mut engine = Engine::new();
+        let initial = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                style(handle(1), "width", PropertyValue::Integer(4)),
+                style(handle(1), "height", PropertyValue::Integer(3)),
+                style(handle(1), "radius", PropertyValue::Integer(1)),
+                style(
+                    handle(1),
+                    "gradient",
+                    typed_gradient(&[
+                        (0, sytui_protocol::StylePaintColor::TerminalDefault),
+                        (10_000, sytui_protocol::StylePaintColor::Ansi16(12)),
+                    ]),
+                ),
+                Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+            ],
+        )
+        .expect("initial");
+        engine.apply_batch(&initial).expect("initial");
+        let first = typed_rich_frame(&mut engine).expect("rounded frame");
+        assert!(
+            first
+                .graphics()
+                .paint()
+                .expect("paint")
+                .nodes()
+                .iter()
+                .any(|node| matches!(node, PaintNode::ClipChain(_)))
+        );
+        drop(first);
+        engine
+            .apply_batch(
+                &MutationBatch::new(
+                    CURRENT_PROTOCOL_REVISION,
+                    vec![
+                        replacement,
+                        Mutation::Commit {
+                            transaction: TransactionId::new(2).expect("transaction"),
+                        },
+                    ],
+                )
+                .expect("replacement"),
+            )
+            .expect("replacement");
+        let geometry = typed_rich_geometry(&mut engine);
+        let baseline = engine.rich_style_resident_bytes().expect("resident");
+        let scratch =
+            core::mem::size_of::<Option<sytui_engine::PaintRect>>() + core::mem::size_of::<usize>();
+        let mut budget = TightRichBudget { used: baseline, limit: baseline + scratch - 1 };
+        let error = engine
+            .commit_frame_with_rich_budget(
+                FramePipelineOptions::new(4),
+                Some(&geometry),
+                &mut budget,
+            )
+            .expect_err("previous rounded paint requires scratch before damage validation");
+        assert!(matches!(error, FramePipelineError::Engine(_)));
+        assert_eq!(budget.used, baseline);
+        assert_eq!(engine.rich_style_resident_bytes(), Ok(baseline));
+        budget.limit += 1;
+        let frame = engine
+            .commit_frame_with_rich_budget(
+                FramePipelineOptions::new(4),
+                Some(&geometry),
+                &mut budget,
+            )
+            .expect("exact scratch headroom");
+        assert_eq!(frame.revision(), 2);
+        assert_eq!(budget.used, engine.rich_style_resident_bytes().expect("resident"));
+        assert!(budget.used < baseline, "old rich paint retires after successful replacement");
+    }
 }

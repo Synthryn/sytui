@@ -5,7 +5,7 @@ use super::super::{
     StyleCacheContext, StyleCacheNodeIdentity, StyleCapabilityEvidence, StyleCapabilityTier,
     StyleColorDepth, StyleEnvironment, StyleEnvironmentGenerations, StyleLocalStateKey,
     StyleLocalVariantContext, StyleMotionEvidence, StyleMotionPreference, StyleRouteEvidence,
-    StyleRouteKind, authority_snapshot, capability_value, collect_scene_handles,
+    StyleRouteKind, authority_snapshot, capability_observed_value, collect_scene_handles,
     semantic_focusable_node,
 };
 #[cfg(feature = "standalone")]
@@ -38,17 +38,25 @@ pub(in crate::session) fn style_cache_context(
         .and_then(|snapshot| snapshot.route_generation.parse::<u64>().ok())
         .unwrap_or(context.session_generation);
     let color_depth = style_cache_color_depth(terminal, context);
-    let mouse = capability_value(snapshot, &["mouse", "mouse.cell"])
-        .or_else(|| context.modes.map(|modes| modes.mouse))
-        .or_else(|| (!terminal.is_headless()).then_some(terminal_capabilities.mouse));
-    let synchronized_output =
-        capability_value(snapshot, &["synchronized-output", "sync-output", "synchronized_output"])
-            .or_else(|| {
-                (!terminal.is_headless()).then_some(terminal_capabilities.synchronized_output)
-            });
-    let pixel_geometry = capability_value(snapshot, &["pixel-geometry", "mouse.pixel"])
-        .or_else(|| terminal.trusted_graphics_geometry().map(|_| true));
-    let media = capability_value(snapshot, &["media", "graphics", "kitty"]);
+    let mouse = capability_observed_value(
+        snapshot,
+        &["mouse", "mouse.cell"],
+        context
+            .modes
+            .map(|modes| modes.mouse)
+            .or_else(|| (!terminal.is_headless()).then_some(terminal_capabilities.mouse)),
+    );
+    let synchronized_output = capability_observed_value(
+        snapshot,
+        &["synchronized-output", "sync-output", "synchronized_output"],
+        (!terminal.is_headless()).then_some(terminal_capabilities.synchronized_output),
+    );
+    let pixel_geometry = capability_observed_value(
+        snapshot,
+        &["pixel-geometry", "mouse.pixel"],
+        terminal.trusted_graphics_geometry().map(|_| true),
+    );
+    let media = capability_observed_value(snapshot, &["media", "graphics", "kitty"], None);
     let tier = if media == Some(true) || pixel_geometry == Some(true) {
         StyleCapabilityTier::Media
     } else if color_depth != StyleColorDepth::Unknown
@@ -78,11 +86,13 @@ pub(in crate::session) fn style_cache_context(
         .or_else(|| (!terminal.is_headless()).then_some(StyleRouteKind::Local))
         .unwrap_or(StyleRouteKind::Unknown);
     let motion = if context.reduced_motion == Some(true)
-        || capability_value(snapshot, &["reduced-motion", "motion-reduce"]) == Some(true)
+        || capability_observed_value(snapshot, &["reduced-motion", "motion-reduce"], None)
+            == Some(true)
     {
         StyleMotionPreference::Reduced
     } else if context.reduced_motion == Some(false)
-        || capability_value(snapshot, &["motion-safe", "motion-standard"]) == Some(true)
+        || capability_observed_value(snapshot, &["motion-safe", "motion-standard"], None)
+            == Some(true)
     {
         StyleMotionPreference::Standard
     } else {
@@ -160,19 +170,19 @@ pub(in crate::session) fn apply_pending_commit(
     pending: &PendingCommit,
     terminal: &NativeTerminal,
     previous_focused_node: Option<HostHandle>,
+    rich_budget: &mut dyn sytui_engine::RichStyleBudget,
     #[cfg(feature = "standalone")] mut completion: Option<&mut NativeWorkerCompletionRecorder>,
 ) -> BindingResult<AppliedPendingCommit> {
     let transaction = commit_transaction(&pending.batch)?;
     candidate.set_style_cache_context(style_cache_context(terminal, pending));
-    candidate.set_style_state_evidence(&pending.context.style_states).map_err(|error| {
-        BindingError::invalid_input(format!("native style state evidence was rejected: {error}"))
-    })?;
-    #[cfg(feature = "standalone")]
-    candidate.apply_batch(&pending.batch).map_err(|error| {
-        BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
-    })?;
-    #[cfg(not(feature = "standalone"))]
-    candidate.apply_batch(&pending.batch).map_err(|error| {
+    candidate
+        .set_style_state_evidence_with_rich_budget(&pending.context.style_states, rich_budget)
+        .map_err(|error| {
+            BindingError::invalid_input(format!(
+                "native style state evidence was rejected: {error}"
+            ))
+        })?;
+    candidate.apply_batch_with_rich_budget(&pending.batch, rich_budget).map_err(|error| {
         BindingError::invalid_input(format!("mutation batch rejected during execution: {error}"))
     })?;
     #[cfg(feature = "standalone")]
@@ -225,13 +235,11 @@ pub(in crate::session) fn apply_pending_commit(
     let pixel_geometry = terminal
         .trusted_graphics_geometry()
         .and_then(|trusted| pixel_geometry_from_trusted(&layout, &trusted).ok().flatten());
-    let frame = match pixel_geometry {
-        Some(geometry) => candidate.commit_frame_with_pixel_geometry(options, geometry),
-        None => candidate.commit_frame_with_options(options),
-    }
-    .map_err(|error| {
-        BindingError::invalid_input(format!("native frame assembly failed: {error}"))
-    })?;
+    let frame = candidate
+        .commit_frame_with_rich_budget(options, pixel_geometry.as_ref(), rich_budget)
+        .map_err(|error| {
+            BindingError::invalid_input(format!("native frame assembly failed: {error}"))
+        })?;
     let native_frame =
         NativeFrameSnapshot::from_committed(&frame, pending.context.unicode_profile)?;
     let ansi_spans = frame.ansi().spans().to_vec();
@@ -306,10 +314,7 @@ pub(in crate::session) fn scene_handle(
     engine: &Engine,
     identity: StyleCacheNodeIdentity,
 ) -> Option<HostHandle> {
-    let mut handles = Vec::new();
-    for root in engine.roots() {
-        collect_scene_handles(engine, root, &mut handles).ok()?;
-    }
+    let handles = collect_scene_handles(engine).ok()?;
     handles.into_iter().find(|handle| {
         handle.node().get() == identity.id && handle.generation().get() == identity.generation
     })

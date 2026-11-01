@@ -1,0 +1,467 @@
+use super::{prelude::*, support::*};
+use sytui_protocol::{StyleGradientStop, StyleGradientValue, StylePaintColor};
+
+fn gradient(stops: usize) -> PropertyValue {
+    PropertyValue::Gradient(Some(
+        StyleGradientValue::new(vec![
+            StyleGradientStop::new(0, StylePaintColor::TerminalDefault)
+                .assert_value("stop");
+            stops
+        ])
+        .assert_value("gradient"),
+    ))
+}
+
+fn style(node: HostHandle, name: &str, value: PropertyValue) -> Mutation {
+    Mutation::SetStyle {
+        handle: node,
+        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).assert_value("name"),
+        value,
+    }
+}
+
+fn wire(transaction: u64, mut operations: Vec<Mutation>) -> Vec<u8> {
+    operations.push(Mutation::Commit {
+        transaction: TransactionId::new(transaction).assert_value("transaction"),
+    });
+    MutationBatch::new(CURRENT_PROTOCOL_REVISION, operations)
+        .assert_value("batch")
+        .encode()
+        .assert_value("wire")
+}
+
+fn root_gradient() -> Vec<u8> {
+    wire(
+        1,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(handle(1), "width", PropertyValue::Integer(4)),
+            style(handle(1), "height", PropertyValue::Integer(2)),
+            style(handle(1), "gradient", gradient(2)),
+        ],
+    )
+}
+
+fn map_charge(stops: usize) -> usize {
+    2 * (1024
+        + core::mem::size_of::<(String, PropertyValue)>()
+        + 8
+        + stops * core::mem::size_of::<StyleGradientStop>())
+}
+
+pub(super) fn settled(session: &NativeSession) {
+    let mut completed = false;
+    for _ in 0..MAX_WORKER_YIELDS {
+        let state = session.state.lock().assert_value("state");
+        if state.rich_execution_bytes == 0 && state.rich_queued_bytes == 0 {
+            completed = true;
+            break;
+        }
+        drop(state);
+        std::thread::yield_now();
+    }
+    assert!(completed, "rich execution ownership did not retire");
+}
+
+#[test]
+fn rendered_rich_owners_retire_on_none_removal_and_disposal() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    session.commit_handle(&root_gradient()).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    settled(&session);
+    // The viewport contains this gradient, so no clip wrapper is created.
+    let cached = core::mem::size_of::<sytui_engine::PaintNode>()
+        + 2 * core::mem::size_of::<sytui_engine::GradientStop>();
+    assert_eq!(
+        session.state.lock().assert_value("state").rich_presented_bytes,
+        map_charge(2) + cached
+    );
+    session
+        .commit_handle(&wire(2, vec![style(handle(1), "gradient", PropertyValue::Gradient(None))]))
+        .assert_value("none");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    settled(&session);
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(0));
+    session
+        .commit_handle(&wire(
+            3,
+            vec![Mutation::RemoveStyle {
+                handle: handle(1),
+                name: BoundedText::try_from_str("gradient", MAX_TEXT_BYTES).assert_value("name"),
+            }],
+        ))
+        .assert_value("remove");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
+    settled(&session);
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn live_presented_and_internal_clone_overlap_refuses_without_replacing_state() {
+    let session = NativeSession::with_event_limit(4);
+    let mut operations = vec![Mutation::CreateRoot { handle: handle(1) }];
+    for node in 2..=301 {
+        operations.push(Mutation::CreateView { handle: handle(node), parent: handle(1) });
+        operations.push(style(handle(node), "gradient", gradient(256)));
+    }
+    session.commit_handle(&wire(1, operations)).assert_value("initial admission");
+    assert_eq!(drain_ready_events(&session, 1)[0].node_count, 301);
+    settled(&session);
+    let expected = 300 * map_charge(256);
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, expected);
+    session.commit_handle(&batch(2)).assert_value("queue admission fits");
+    wait_for_ready_events(&session);
+    let error = session
+        .drain_events_handle(1)
+        .expect_err("simultaneous internal clone exceeds shared limit");
+    assert!(error.message().contains("resident byte limit"));
+    settled(&session);
+    assert_eq!(session.last_frame_revision_handle().assert_value("revision"), Some(1));
+    let state = session.state.lock().assert_value("state");
+    assert_eq!(state.rich_presented_bytes, expected);
+    assert_eq!(state.rich_discarded_bytes, 0);
+    assert_eq!(state.rich_execution_bytes, 0);
+    assert_eq!(state.rich_queued_bytes, 0);
+    drop(state);
+    session.dispose_handle().assert_value("dispose");
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
+}
+
+#[test]
+fn rich_conversion_quota_refusal_is_not_a_successful_cell_fallback() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    let bytes = root_gradient();
+    // Five operations; the rich property uses kind/presence/count plus two default stops.
+    let queued = core::mem::size_of::<crate::session::PendingCommit>()
+        + 5 * core::mem::size_of::<Mutation>()
+        + bytes.len()
+        - 10
+        + 2 * core::mem::size_of::<StyleGradientStop>();
+    let conversion = 2 * core::mem::size_of::<sytui_engine::GradientStop>();
+    session.state.lock().assert_value("state").maximum_pending_work_bytes =
+        queued + map_charge(2) + conversion - 1;
+    session.commit_handle(&bytes).assert_value("wire and retained maps fit");
+    wait_for_ready_events(&session);
+    let error = session.drain_events_handle(1).expect_err("conversion refuses before allocation");
+    assert!(error.message().contains("native frame assembly failed"));
+    assert!(error.message().contains("resident byte limit"));
+    settled(&session);
+    assert_eq!(session.last_frame_revision_handle().assert_value("revision"), None);
+    assert_eq!(session.pending_output_handle().assert_value("output"), 0);
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn discarded_rich_candidates_coexist_with_presented_ownership_until_replaced() {
+    let session = NativeSession::with_event_limit(4);
+    session.defer_presentation_handle().assert_value("defer");
+    session.commit_handle(&root_gradient()).assert_value("initial");
+    drain_ready_events(&session, 1);
+    session
+        .present_commit_handle("1", false)
+        .assert_value("present")
+        .wait_handle()
+        .assert_value("presented");
+    settled(&session);
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
+    for (transaction, value, expected) in
+        [(2, gradient(1), map_charge(1)), (3, PropertyValue::Gradient(None), map_charge(0))]
+    {
+        session
+            .commit_handle(&wire(transaction, vec![style(handle(1), "gradient", value)]))
+            .assert_value("update");
+        drain_ready_events(&session, 1);
+        session
+            .present_commit_handle(&transaction.to_string(), true)
+            .assert_value("discard")
+            .wait_handle()
+            .assert_value("discarded");
+        settled(&session);
+        let state = session.state.lock().assert_value("state");
+        assert_eq!(state.rich_presented_bytes, map_charge(2));
+        assert_eq!(state.rich_discarded_bytes, expected);
+    }
+    session
+        .commit_handle(&wire(
+            4,
+            vec![Mutation::RemoveStyle {
+                handle: handle(1),
+                name: BoundedText::try_from_str("gradient", MAX_TEXT_BYTES).assert_value("name"),
+            }],
+        ))
+        .assert_value("clear");
+    drain_ready_events(&session, 1);
+    session
+        .present_commit_handle("4", false)
+        .assert_value("present clear")
+        .wait_handle()
+        .assert_value("cleared");
+    settled(&session);
+    let state = session.state.lock().assert_value("state");
+    assert_eq!((state.rich_presented_bytes, state.rich_discarded_bytes), (0, 0));
+    drop(state);
+    session.dispose_handle().assert_value("dispose");
+}
+
+#[test]
+fn rounded_shadow_and_gradient_residency_includes_owned_clip_arrays() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    let bytes = wire(
+        1,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            style(handle(1), "width", PropertyValue::Integer(4)),
+            style(handle(1), "height", PropertyValue::Integer(2)),
+            style(handle(1), "radius", PropertyValue::Integer(2)),
+            style(handle(1), "gradient", gradient(2)),
+            style(
+                handle(1),
+                "shadow",
+                PropertyValue::Shadow(Some(
+                    sytui_protocol::StyleShadowValue::new(-1, 2, 3, 4, StylePaintColor::Ansi16(12))
+                        .assert_value("shadow"),
+                )),
+            ),
+        ],
+    );
+    session.commit_handle(&bytes).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    settled(&session);
+    let shadow_maps = 2 * (1024 + core::mem::size_of::<(String, PropertyValue)>() + 6);
+    // Viewport clip, rounded clip chain, shadow and gradient; cached vectors are exact clones.
+    let cached = 4 * core::mem::size_of::<sytui_engine::PaintNode>()
+        + 2 * core::mem::size_of::<sytui_engine::GradientStop>()
+        + core::mem::size_of::<sytui_engine::PaintClip>()
+        + core::mem::size_of::<Option<sytui_engine::PaintRect>>();
+    assert_eq!(
+        session.state.lock().assert_value("state").rich_presented_bytes,
+        map_charge(2) + shadow_maps + cached
+    );
+    session.dispose_handle().assert_value("dispose");
+    let state = session.state.lock().assert_value("state");
+    assert_eq!(
+        (
+            state.rich_presented_bytes,
+            state.rich_discarded_bytes,
+            state.rich_execution_bytes,
+            state.rich_queued_bytes
+        ),
+        (0, 0, 0, 0)
+    );
+}
+
+#[test]
+fn disposal_keeps_live_worker_owners_charged_until_the_worker_drops() {
+    let hook = crate::RenderDelayHook::new();
+    hook.armed.store(false, Ordering::Release);
+    let session = Arc::new(NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook)));
+    session.commit_handle(&root_gradient()).assert_value("initial");
+    drain_ready_events(&session, 1);
+    settled(&session);
+    hook.armed.store(true, Ordering::Release);
+    session
+        .commit_handle(&wire(2, vec![style(handle(1), "gradient", gradient(1))]))
+        .assert_value("active update");
+    hook.entered.wait();
+    session
+        .commit_handle(&wire(3, vec![style(handle(1), "gradient", gradient(256))]))
+        .assert_value("queued update");
+    let owner = Arc::clone(&session);
+    let disposer = std::thread::spawn(move || owner.dispose_handle());
+    let mut during = None;
+    for _ in 0..MAX_WORKER_YIELDS {
+        let state = session.state.lock().assert_value("state");
+        if state.disposed {
+            during = Some((
+                state.rich_presented_bytes,
+                state.rich_queued_bytes,
+                state.rich_execution_bytes,
+            ));
+            break;
+        }
+        drop(state);
+        std::thread::yield_now();
+    }
+    hook.release.wait();
+    let result = disposer.join().assert_value("disposer");
+    assert_eq!(during, Some((map_charge(2), core::mem::size_of::<StyleGradientStop>(), 0)));
+    result.assert_value("disposed after worker quiescence");
+    let state = session.state.lock().assert_value("state");
+    assert_eq!(
+        (
+            state.rich_presented_bytes,
+            state.rich_discarded_bytes,
+            state.rich_execution_bytes,
+            state.rich_queued_bytes
+        ),
+        (0, 0, 0, 0)
+    );
+}
+
+#[test]
+fn rich_owners_retire_across_worker_panics_before_and_after_publication() {
+    for point in
+        [crate::WorkerPanicPoint::BeforePublication, crate::WorkerPanicPoint::AfterPublication]
+    {
+        let hook = crate::WorkerPanicHook::new(crate::WorkerOperationKind::Commit, point);
+        let wake = Arc::new(crate::WakeDispatchHook {
+            armed: AtomicBool::new(false),
+            entered: Arc::new(Barrier::new(2)),
+            release: Arc::new(Barrier::new(2)),
+            worker_panic: Some(Arc::clone(&hook)),
+        });
+        let session = NativeSession::with_event_limit_and_wake_hook(4, wake);
+        session.commit_handle(&root_gradient()).assert_value("active");
+        hook.entered.wait();
+        session
+            .commit_handle(&wire(2, vec![style(handle(1), "gradient", gradient(256))]))
+            .assert_value("queued");
+        hook.release.wait();
+        let mut failed = false;
+        for _ in 0..MAX_WORKER_YIELDS {
+            let state = session.state.lock().unwrap_or_else(std::sync::PoisonError::into_inner);
+            if state.worker_failure.is_some() {
+                failed = true;
+                break;
+            }
+            drop(state);
+            std::thread::yield_now();
+        }
+        assert!(failed, "worker panic was not published");
+        session.dispose_handle().assert_value("dispose panicked worker");
+        let state = session.state.lock().assert_value("recovered state");
+        assert_eq!(
+            (
+                state.rich_presented_bytes,
+                state.rich_discarded_bytes,
+                state.rich_execution_bytes,
+                state.rich_queued_bytes
+            ),
+            (0, 0, 0, 0)
+        );
+    }
+}
+
+#[test]
+fn failed_output_preserves_presented_rich_ownership_until_recovery() {
+    let failure = Arc::new(crate::OutputFailureHook { armed: AtomicBool::new(false) });
+    let session = NativeSession::with_event_limit_and_output_failure_hook(4, Arc::clone(&failure));
+    session.commit_handle(&root_gradient()).assert_value("initial");
+    drain_ready_events(&session, 1);
+    settled(&session);
+    failure.armed.store(true, Ordering::Release);
+    session
+        .commit_handle(&wire(
+            2,
+            vec![
+                style(handle(1), "gradient", gradient(1)),
+                Mutation::SetText {
+                    handle: handle(1),
+                    text: BoundedText::try_from_str("two", MAX_TEXT_BYTES).assert_value("text"),
+                },
+            ],
+        ))
+        .assert_value("update");
+    wait_for_ready_events(&session);
+    session.drain_events_handle(1).expect_err("output failure");
+    settled(&session);
+    assert!(session.failed_commit_requires_recovery_handle().assert_value("recovery fence"));
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(2));
+    let context = full_frame_context("3", "0", 80, 24);
+    session
+        .commit_with_context_handle(
+            &wire(
+                3,
+                vec![
+                    style(handle(1), "gradient", gradient(1)),
+                    Mutation::SetText {
+                        handle: handle(1),
+                        text: BoundedText::try_from_str("ok", MAX_TEXT_BYTES).assert_value("text"),
+                    },
+                ],
+            ),
+            context,
+        )
+        .assert_value("recovery admission");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "3");
+    settled(&session);
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, map_charge(1));
+    session.dispose_handle().assert_value("dispose");
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
+}
+
+#[test]
+fn canonical_class_cache_stays_charged_after_class_removal_and_refuses_clone_overlap() {
+    let session = NativeSession::with_event_limit(4);
+    session
+        .commit_handle(&wire(
+            1,
+            vec![
+                Mutation::CreateRoot { handle: handle(1) },
+                Mutation::CreateText {
+                    handle: handle(2),
+                    parent: handle(1),
+                    text: BoundedText::try_from_str("canonical", MAX_TEXT_BYTES)
+                        .assert_value("text"),
+                },
+                Mutation::Append { parent: handle(1), child: handle(2) },
+                Mutation::SetStyleClasses {
+                    handle: handle(1),
+                    source: BoundedText::try_from_str("[background-gradient:none]", MAX_TEXT_BYTES)
+                        .assert_value("classes"),
+                },
+            ],
+        ))
+        .assert_value("class admission");
+    assert_eq!(drain_ready_events(&session, 1)[0].node_count, 2);
+    settled(&session);
+    let before = session.state.lock().assert_value("state").rich_presented_bytes;
+    session
+        .commit_handle(&wire(
+            2,
+            vec![Mutation::SetStyleClasses {
+                handle: handle(1),
+                source: BoundedText::try_from_str("", MAX_TEXT_BYTES).assert_value("clear"),
+            }],
+        ))
+        .assert_value("clear classes");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "2");
+    settled(&session);
+    let cached = session.state.lock().assert_value("state").rich_presented_bytes;
+    let removed = 2 * (1024 + core::mem::size_of::<(String, PropertyValue)>() + 8);
+    assert_eq!(before - cached, removed);
+    let computed = 2
+        * (3 * 1024
+            + 12 * (core::mem::size_of::<(sytui_engine::StylePropertyId, sytui_engine::StyleValue)>(
+            ) + core::mem::size_of::<(
+                sytui_engine::StylePropertyId,
+                sytui_engine::StyleValueProvenance,
+            )>() + core::mem::size_of::<(
+                sytui_engine::StylePropertyId,
+                sytui_engine::StyleDependencySet,
+            )>()));
+    assert!(
+        cached >= computed,
+        "both canonical rich defaults and their metadata remain resident in the cache"
+    );
+    let successor = batch(3);
+    let queued = core::mem::size_of::<crate::session::PendingCommit>()
+        + core::mem::size_of::<Mutation>()
+        + successor.len();
+    {
+        let mut state = session.state.lock().assert_value("state");
+        state.maximum_pending_work_bytes = state.pending_work_bytes + cached + queued;
+    }
+    session.commit_handle(&successor).assert_value("ordinary queue fits exactly");
+    wait_for_ready_events(&session);
+    let error =
+        session.drain_events_handle(1).assert_error("canonical cache clone must be admitted");
+    assert!(error.message().contains("resident byte limit"));
+    settled(&session);
+    assert_eq!(session.last_frame_revision_handle().assert_value("revision"), Some(2));
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, cached);
+    session.dispose_handle().assert_value("dispose");
+    assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
+}

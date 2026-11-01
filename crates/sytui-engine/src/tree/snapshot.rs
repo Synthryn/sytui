@@ -4,8 +4,8 @@ use super::{
     GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
     IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
-    LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot, PixelGeometry,
-    RasterPromotionProfile, RenderCacheKey, RenderCacheStats, render,
+    LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot, NodeSnapshotRef,
+    PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats, render,
 };
 
 impl Engine {
@@ -53,6 +53,30 @@ impl Engine {
     pub fn node(&self, handle: HostHandle) -> EngineResult<NodeSnapshot> {
         let id = self.state.require_handle(handle)?;
         self.state.snapshot(id)
+    }
+
+    /// Borrow current node data without copying retained style payloads.
+    ///
+    /// # Errors
+    /// Refuses stale/foreign handles or inconsistent retained parent identity.
+    pub fn node_ref(&self, handle: HostHandle) -> EngineResult<NodeSnapshotRef<'_>> {
+        let id = self.state.require_handle(handle)?;
+        let node = self
+            .state
+            .nodes
+            .get(&id)
+            .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
+        let parent = node
+            .parent
+            .map(|id| {
+                self.state
+                    .nodes
+                    .get(&id)
+                    .map(|parent| parent.handle)
+                    .ok_or_else(|| EngineError::internal("retained parent disappeared"))
+            })
+            .transpose()?;
+        Ok(NodeSnapshotRef::from_retained(node, parent))
     }
 
     /// Builds a bounded engine-owned layout request from visible retained roots.
@@ -369,6 +393,114 @@ impl Engine {
         profile: RasterPromotionProfile,
         budget: GraphicsBudget,
     ) -> Result<CommittedFrame, FramePipelineError> {
+        self.commit_graphics_with_rich_budget(&options, &geometry, profile, budget, None)
+    }
+
+    /// Assemble a native frame while admitting rich conversion and cache ownership.
+    ///
+    /// # Errors
+    /// Refuses quota exhaustion as an execution error, never a cell-fallback diagnostic.
+    pub fn commit_frame_with_rich_budget(
+        &mut self,
+        options: FramePipelineOptions,
+        geometry: Option<&PixelGeometry>,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        if let Some(geometry) = geometry {
+            return self.commit_graphics_with_rich_budget(
+                &options,
+                geometry,
+                RasterPromotionProfile::conservative(),
+                GraphicsBudget::default(),
+                Some(budget),
+            );
+        }
+        let previous = self
+            .state
+            .last_graphics
+            .as_ref()
+            .map_or(Some(0), |graphics| {
+                graphics.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+            })
+            .ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "rich frame storage overflowed",
+                ))
+            })?;
+        let frame = self.commit_frame_with_options(options)?;
+        budget.release_after_drop(previous).map_err(FramePipelineError::Engine)?;
+        Ok(frame)
+    }
+
+    fn commit_graphics_with_rich_budget(
+        &mut self,
+        options: &FramePipelineOptions,
+        geometry: &PixelGeometry,
+        profile: RasterPromotionProfile,
+        budget: GraphicsBudget,
+        mut rich_budget: Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<CommittedFrame, FramePipelineError> {
+        let previous = if rich_budget.is_some() {
+            self.state
+                .last_graphics
+                .as_ref()
+                .map_or(Some(0), |graphics| {
+                    graphics.rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+                })
+                .ok_or_else(|| {
+                    FramePipelineError::Engine(EngineError::invalid_input(
+                        "rich frame storage overflowed",
+                    ))
+                })?
+        } else {
+            0
+        };
+        let result = if rich_budget.is_some() {
+            let mut scope = crate::rich_style_budget::RichStyleScope::new(&mut rich_budget);
+            let result = self.build_graphics_frame(
+                options,
+                geometry,
+                profile,
+                budget,
+                &mut Some(&mut scope),
+            );
+            let retained = match &result {
+                Ok((frame, cached)) => frame
+                    .graphics()
+                    .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+                    .and_then(|bytes| {
+                        bytes.checked_add(cached.rich_style_bytes(
+                            crate::rich_style_budget::RichStyleMeasure::Resident,
+                        )?)
+                    })
+                    .ok_or_else(|| {
+                        FramePipelineError::Engine(EngineError::invalid_input(
+                            "rich frame storage overflowed",
+                        ))
+                    })?,
+                Err(_) => 0,
+            };
+            scope.finish(retained).map_err(FramePipelineError::Engine)?;
+            result
+        } else {
+            self.build_graphics_frame(options, geometry, profile, budget, &mut None)
+        };
+        let (frame, cached) = result?;
+        self.state.last_composite = Some(frame.composite().clone());
+        self.state.last_graphics = Some(cached);
+        crate::rich_style_budget::release_rich(&mut rich_budget, previous)
+            .map_err(FramePipelineError::Engine)?;
+        Ok(frame)
+    }
+
+    fn build_graphics_frame(
+        &mut self,
+        options: &FramePipelineOptions,
+        geometry: &PixelGeometry,
+        profile: RasterPromotionProfile,
+        budget: GraphicsBudget,
+        rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> Result<(CommittedFrame, GraphicsFramePlan), FramePipelineError> {
         let layout = self.state.current_layout_for_columns(options.columns).ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_state(
                 "graphics frame requires a current retained layout",
@@ -385,24 +517,24 @@ impl Engine {
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, &options)?;
+            let composite = crate::frame_pipeline::build_composite(&self.state, options)?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
         let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
             &self.state,
             &layout,
-            &geometry,
+            geometry,
             self.state.last_graphics.as_ref(),
             profile,
             self.state.revision,
-            budget,
+            (budget, rich_budget),
         ) {
             Ok(graphics) => graphics,
             Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
                 GraphicsFramePlan::cell_fallback_with_budget(
                     self.state.revision,
-                    Some(&geometry),
+                    Some(geometry),
                     error,
                     budget,
                 )
@@ -419,12 +551,23 @@ impl Engine {
             self.state.last_composite.as_ref(),
             self.state.revision,
             composite,
-            &options,
+            options,
         )?
         .with_graphics(graphics);
-        self.state.last_composite = Some(frame.composite().clone());
-        self.state.last_graphics = Some(frame.graphics().clone());
-        Ok(frame)
+        if rich_budget.is_some() {
+            let bytes = frame
+                .graphics()
+                .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Clone)
+                .ok_or_else(|| {
+                    FramePipelineError::Engine(EngineError::invalid_input(
+                        "rich frame clone storage overflowed",
+                    ))
+                })?;
+            crate::rich_style_budget::reserve_rich(rich_budget, bytes)
+                .map_err(FramePipelineError::Engine)?;
+        }
+        let cached = frame.graphics().clone();
+        Ok((frame, cached))
     }
 
     /// Compatibility spelling for [`Self::commit_frame_with_pixel_geometry`].

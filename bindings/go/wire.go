@@ -10,28 +10,30 @@ const (
 	OptionPresent       byte = 1
 
 	ProtocolMajor = 0
-	ProtocolMinor = 5
+	ProtocolMinor = 7
 
-	MutationTagCreateRoot        = 1
-	MutationTagCreateView        = 2
-	MutationTagCreateText        = 3
-	MutationTagSetText           = 4
-	MutationTagAppend            = 5
-	MutationTagCallback          = 6
-	MutationTagCallbackToken     = MutationTagCallback
-	MutationTagCommit            = 7
-	MutationTagRemove            = 8
-	MutationTagDelete            = 9
-	MutationTagInsertBefore      = 10
-	MutationTagSetProperty       = 11
-	MutationTagRemoveProperty    = 12
-	MutationTagSetStyle          = 13
-	MutationTagRemoveStyle       = 14
-	MutationTagInsertText        = 15
-	MutationTagDeleteText        = 16
-	MutationTagSetStyleParameter = 17
-	MutationTagSetStyleClasses   = 18
-	MutationTagSetCustomPaint    = 19
+	MutationTagCreateRoot             = 1
+	MutationTagCreateView             = 2
+	MutationTagCreateText             = 3
+	MutationTagSetText                = 4
+	MutationTagAppend                 = 5
+	MutationTagCallback               = 6
+	MutationTagCallbackToken          = MutationTagCallback
+	MutationTagCommit                 = 7
+	MutationTagRemove                 = 8
+	MutationTagDelete                 = 9
+	MutationTagInsertBefore           = 10
+	MutationTagSetProperty            = 11
+	MutationTagRemoveProperty         = 12
+	MutationTagSetStyle               = 13
+	MutationTagRemoveStyle            = 14
+	MutationTagInsertText             = 15
+	MutationTagDeleteText             = 16
+	MutationTagSetStyleParameter      = 17
+	MutationTagSetStyleClasses        = 18
+	MutationTagSetCustomPaint         = 19
+	MutationTagSetStyleAuthoring      = 20
+	MutationTagSetStyleAuthoringTheme = 21
 
 	NativeWireMaxBatchBytes      = 1048576
 	NativeWireMaxRecords         = 4096
@@ -51,9 +53,9 @@ const (
 	EventTagCommand          byte = 5
 	EventTagDiagnostic       byte = 6
 	EventTagLifecycle        byte = 7
-	NativeWireRevision            = "0.11"
+	NativeWireRevision            = "0.13"
 	NativeSpecRevision            = "0.12"
-	NativeWireManifestDigest      = "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6"
+	NativeWireManifestDigest      = "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55"
 )
 
 var NativeProtocolVersion = Version{Major: ProtocolMajor, Minor: ProtocolMinor}

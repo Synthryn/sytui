@@ -98,19 +98,45 @@ impl NodeSnapshot {
 #[derive(Clone, Copy)]
 pub struct NodeSnapshotRef<'a> {
     handle: HostHandle,
+    kind: NodeKind,
+    parent: Option<HostHandle>,
+    children: &'a [NodeId],
+    callback: Option<CallbackToken>,
+    styles: &'a BTreeMap<String, PropertyValue>,
     text: Option<&'a str>,
     properties: &'a BTreeMap<String, PropertyValue>,
     class_source: &'a str,
 }
 
 impl<'a> NodeSnapshotRef<'a> {
-    pub(crate) fn from_retained(node: &'a RetainedNode) -> Self {
+    pub(crate) fn from_retained(node: &'a RetainedNode, parent: Option<HostHandle>) -> Self {
         Self {
             handle: node.handle,
+            kind: node.kind,
+            parent,
+            children: &node.children,
+            callback: node.callback,
+            styles: &node.styles,
             text: node.text.as_deref(),
             properties: &node.properties,
             class_source: &node.class_source,
         }
+    }
+
+    pub const fn kind(self) -> NodeKind {
+        self.kind
+    }
+    pub const fn parent(self) -> Option<HostHandle> {
+        self.parent
+    }
+    pub const fn children_ids(self) -> &'a [NodeId] {
+        self.children
+    }
+    pub const fn callback_token(self) -> Option<CallbackToken> {
+        self.callback
+    }
+    pub const fn styles(self) -> &'a BTreeMap<String, PropertyValue> {
+        self.styles
     }
 
     /// Returns the generation-checked host handle.
@@ -148,6 +174,7 @@ pub(crate) struct RetainedNode {
     pub(crate) class_styles: BTreeMap<String, PropertyValue>,
     pub(crate) class_source: String,
     pub(crate) inline_styles: BTreeMap<String, PropertyValue>,
+    pub(crate) authoring: Option<Box<crate::style_authoring::StyleAuthoringNode>>,
     pub(crate) dirty: DirtyState,
 }
 
@@ -165,6 +192,7 @@ impl RetainedNode {
             class_styles: BTreeMap::new(),
             class_source: String::new(),
             inline_styles: BTreeMap::new(),
+            authoring: None,
             custom_paint: None,
             dirty: DirtyState::default(),
         }

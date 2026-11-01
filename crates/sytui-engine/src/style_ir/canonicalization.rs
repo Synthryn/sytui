@@ -2,8 +2,8 @@ use std::collections::BTreeMap;
 
 use crate::{
     LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
-    NativeTextPolicy, PaintColor, PaintPoint, StackingMetadata, StyleCascadeProvenance,
-    StyleLength, StylePropertyId,
+    NativeTextPolicy, PaintColor, StackingMetadata, StyleCascadeProvenance, StyleLength,
+    StylePropertyId,
 };
 
 use super::{
@@ -17,13 +17,13 @@ impl StyleIR {
     /// Multi-byte integers are little-endian, enum values carry explicit
     /// variant tags, and optional values carry a one-byte presence tag. Each
     /// scalar uses a fixed-width representation; the gradient stop count is
-    /// bounded by [`MAX_STYLE_GRADIENT_STOPS`].
+    /// bounded by [`sytui_protocol::MAX_STYLE_PAINT_STOPS`].
     pub(crate) fn canonical_bytes(&self) -> Vec<u8> {
         let mut writer = CanonicalWriter::new();
         writer.u8(b'S');
         writer.u8(b'I');
         writer.u8(b'R');
-        writer.u8(1);
+        writer.u8(2);
         write_layout(&mut writer, self.layout);
         writer.u8(match self.text_align {
             TextAlign::Start => 0,
@@ -93,9 +93,22 @@ impl CanonicalWriter {
         self.u8(value.alpha);
     }
 
-    fn point(&mut self, value: PaintPoint) {
-        self.i32(value.x);
-        self.i32(value.y);
+    fn rich_color(&mut self, value: sytui_protocol::StylePaintColor) {
+        match value {
+            sytui_protocol::StylePaintColor::TerminalDefault => self.u8(0),
+            sytui_protocol::StylePaintColor::Ansi16(index) => {
+                self.u8(1);
+                self.u8(index);
+            }
+            sytui_protocol::StylePaintColor::Ansi256(index) => {
+                self.u8(2);
+                self.u8(index);
+            }
+            sytui_protocol::StylePaintColor::Rgba { red, green, blue, alpha } => {
+                self.u8(3);
+                self.color(PaintColor::rgba(red, green, blue, alpha));
+            }
+        }
     }
 
     fn insets(&mut self, value: LayoutInsets) {
@@ -170,12 +183,10 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
     match &value.gradient {
         Some(gradient) => {
             writer.u8(1);
-            writer.point(gradient.start);
-            writer.point(gradient.end);
-            writer.u16(u16::try_from(gradient.stops.len()).unwrap_or(u16::MAX));
-            for stop in &gradient.stops {
-                writer.u16(stop.position);
-                writer.color(stop.color);
+            writer.u16(u16::try_from(gradient.stops().len()).unwrap_or(u16::MAX));
+            for stop in gradient.stops() {
+                writer.u16(stop.position());
+                writer.rich_color(stop.color());
             }
         }
         None => writer.u8(0),
@@ -183,10 +194,11 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
     match value.shadow {
         Some(shadow) => {
             writer.u8(1);
-            writer.point(shadow.offset);
-            writer.u32(shadow.blur_radius);
-            writer.u32(shadow.spread);
-            writer.color(shadow.color);
+            writer.i32(shadow.offset_x());
+            writer.i32(shadow.offset_y());
+            writer.u32(shadow.blur_radius());
+            writer.u32(shadow.spread());
+            writer.rich_color(shadow.color());
         }
         None => writer.u8(0),
     }

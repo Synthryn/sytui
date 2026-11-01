@@ -121,6 +121,7 @@ pub(crate) fn take_terminal_failure_outcomes(
             other => canceled_input.push(other),
         }
     }
+    let rich_bytes = super::super::types::queued_rich_bytes(&state.work)?;
     let work = std::mem::take(&mut state.work);
     let canceled_commit_bytes = work
         .iter()
@@ -135,7 +136,6 @@ pub(crate) fn take_terminal_failure_outcomes(
                 BindingError::internal("native pending work resident-byte accounting overflowed")
             })
         })?;
-    state.release_pending_work(canceled_commit_bytes)?;
     for work in work {
         match work {
             PendingWork::Commit(pending) => {
@@ -151,6 +151,8 @@ pub(crate) fn take_terminal_failure_outcomes(
             PendingWork::HostRouteBinding { .. } | PendingWork::MouseModeLease { .. } => {}
         }
     }
+    state.release_pending_work(canceled_commit_bytes)?;
+    state.release_rich_queued(rich_bytes)?;
     Ok((canceled_commits, canceled_input))
 }
 
@@ -432,6 +434,7 @@ fn take_queued_worker_panic_outcomes(
     state: &mut SessionState,
     error: &BindingError,
 ) -> BindingResult<(Vec<CompletedCommit>, Vec<CompletedInput>)> {
+    let rich_bytes = super::super::types::queued_rich_bytes(&state.work)?;
     let work = std::mem::take(&mut state.work);
     let canceled_commit_bytes = work
         .iter()
@@ -446,7 +449,6 @@ fn take_queued_worker_panic_outcomes(
                 BindingError::internal("native pending work resident-byte accounting overflowed")
             })
         })?;
-    state.release_pending_work(canceled_commit_bytes)?;
     let mut canceled_commits = Vec::new();
     let mut canceled_input = Vec::new();
     for work in work {
@@ -464,6 +466,8 @@ fn take_queued_worker_panic_outcomes(
             PendingWork::HostRouteBinding { .. } | PendingWork::MouseModeLease { .. } => {}
         }
     }
+    state.release_pending_work(canceled_commit_bytes)?;
+    state.release_rich_queued(rich_bytes)?;
     Ok((canceled_commits, canceled_input))
 }
 

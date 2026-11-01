@@ -27,7 +27,7 @@
     "catalogue:export": "node scripts/export-component-catalogue.mjs --write",
     "catalogue:test": "node --test scripts/component-catalogue-revision.test.mjs scripts/generate-component-catalogue.test.mjs scripts/check-react-catalogue.test.mjs",
     "catalogue:check": "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && node scripts/check-react-catalogue.mjs && npm run catalogue:test",
-    "check": "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
+    "check": "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
     "ci:local": "docker build -q -t sytui-local-ci - < scripts/local-ci-runner.Dockerfile && git_store=$(node scripts/local-ci-git-store.mjs) && trap 'status=$?; [ -z \"${stage:-}\" ] || docker rm -f \"$stage\" >/dev/null || status=$?; [ -z \"${git_volume:-}\" ] || docker volume rm \"$git_volume\" >/dev/null || status=$?; rm -rf -- \"$git_store\" || status=$?; exit \"$status\"' EXIT && git_volume=$(docker volume create) && stage=$(docker create --volume \"$git_volume:/isolated\" sytui-local-ci tail -f /dev/null) && docker cp \"$git_store/.\" \"$stage:/isolated/\" && docker rm \"$stage\" && stage= && printf '%s\\n' '{\"sytui_local_full_check\":true}' | act push -e /dev/stdin -W .github/workflows/ci.yml -j check --rm --env \"SYTUI_GIT_DIR=/sytui-act-git\" --container-options \"--user 1000:1000 --volume ${git_volume}:/sytui-act-git:ro\"",
     "check:retained-host-removal": "node scripts/check-retained-host-removal.mjs",
     "python:style-schema:check": "node scripts/generate-python-style-schema.mjs --check",
@@ -52,7 +52,8 @@
     "plan:check": "node scripts/plan-validator.mjs",
     "release:check": "node scripts/release-check.mjs",
     "publish:dry-run": "node scripts/release-check.mjs --publish-dry-run",
-    "knip": "knip"
+    "knip": "knip",
+    "native:authoring-data:check": "node scripts/generate-native-authoring-data.mjs --check"
   },
   "devDependencies": {
     "@types/node": "^26.1.1",

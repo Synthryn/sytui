@@ -2,7 +2,7 @@ use crate::PaintColor;
 
 use super::parsing::{function_parts, parse_decimal, parse_integer, parse_scaled};
 
-pub(super) fn parse_color(value: &str) -> Result<PaintColor, String> {
+pub(crate) fn parse_color(value: &str) -> Result<PaintColor, String> {
     for prefix in
         ["ansi16:", "ansi16-", "ansi256:", "ansi256-", "truecolor:", "truecolor-", "rgb:", "rgb-"]
     {
@@ -11,6 +11,12 @@ pub(super) fn parse_color(value: &str) -> Result<PaintColor, String> {
                 return parse_color(payload);
             }
             if prefix.starts_with("ansi256") {
+                if payload.is_empty()
+                    || (payload.len() > 1 && payload.starts_with('0'))
+                    || !payload.bytes().all(|byte| byte.is_ascii_digit())
+                {
+                    return Err("ansi256 color index is not canonical".to_owned());
+                }
                 let index = payload
                     .parse::<u16>()
                     .map_err(|_| "ansi256 color index is invalid".to_owned())?;
@@ -160,7 +166,7 @@ fn hex_pair(high: u8, low: u8) -> Option<u8> {
     Some(hex_digit(high)? * 16 + hex_digit(low)?)
 }
 
-fn xterm_color(index: u8) -> PaintColor {
+pub(crate) fn xterm_color(index: u8) -> PaintColor {
     match index {
         0 => PaintColor::rgb(0, 0, 0),
         1 => PaintColor::rgb(128, 0, 0),

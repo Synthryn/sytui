@@ -306,6 +306,10 @@ func putPropertyValue(buffer *bytes.Buffer, value PropertyValue) {
 		putU64(buffer, uint64(value.Integer))
 	case PropertyValueText:
 		putText(buffer, value.Text)
+	case PropertyValueGradient:
+		putStyleGradient(buffer, value.Gradient)
+	case PropertyValueShadow:
+		putStyleShadow(buffer, value.Shadow)
 	case PropertyValueBytes:
 		putU32(buffer, uint32(len(value.Bytes)))
 		_, _ = buffer.Write(value.Bytes)
@@ -354,6 +358,8 @@ func putStyleParameterValue(buffer *bytes.Buffer, value StyleParameterValue) {
 		_ = buffer.WriteByte(byte(value.SemanticColor.Kind))
 		if value.SemanticColor.Kind == StyleParameterSemanticColorToken {
 			putText(buffer, value.SemanticColor.Token)
+		} else if value.SemanticColor.Kind == StyleParameterSemanticColorANSI16 || value.SemanticColor.Kind == StyleParameterSemanticColorANSI256 {
+			_ = buffer.WriteByte(value.SemanticColor.Index)
 		}
 	case StyleParameterValueText:
 		putText(buffer, value.Text)

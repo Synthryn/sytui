@@ -94,11 +94,26 @@ impl NativeSession {
         bytes: &[u8],
         context: NativeCommitContext,
     ) -> BindingResult<CommitAck> {
-        let batch = MutationBatch::decode(bytes).map_err(|error| {
-            BindingError::invalid_input(format!("invalid mutation batch: {error}"))
-        })?;
+        let scan = MutationBatch::scan_with_limits(bytes, sytui_protocol::Limits::default())
+            .map_err(|error| {
+                BindingError::invalid_input(format!("invalid mutation batch: {error}"))
+            })?;
         let context = CommitContext::from_context(context)?;
-        self.commit_batch_with_context_handle(batch, context)
+        let transaction = scan.transaction().get();
+        let rich_resident_bytes = scan.rich_queue_bytes();
+        let resident_bytes =
+            pending_commit_resident_bytes_for(scan.legacy_queue_bytes(), &context)?;
+        self.commit_admitted_with_context_handle(
+            transaction,
+            resident_bytes,
+            rich_resident_bytes,
+            context,
+            || {
+                scan.decode().map_err(|error| {
+                    BindingError::invalid_input(format!("invalid mutation batch: {error}"))
+                })
+            },
+        )
     }
 
     #[cfg(feature = "napi")]
@@ -118,6 +133,7 @@ impl NativeSession {
         self.commit_batch_with_context_handle(batch, context)
     }
 
+    #[cfg(feature = "napi")]
     fn commit_batch_with_context_handle(
         &self,
         batch: MutationBatch,
@@ -132,7 +148,19 @@ impl NativeSession {
             })
             .ok_or_else(|| BindingError::invalid_input("mutation batch has no commit"))?;
         let resident_bytes = pending_commit_resident_bytes(&batch, &context)?;
+        self.commit_admitted_with_context_handle(transaction, resident_bytes, 0, context, || {
+            Ok(batch)
+        })
+    }
 
+    fn commit_admitted_with_context_handle(
+        &self,
+        transaction: u64,
+        resident_bytes: usize,
+        rich_resident_bytes: usize,
+        context: CommitContext,
+        decode: impl FnOnce() -> BindingResult<MutationBatch>,
+    ) -> BindingResult<CommitAck> {
         let _dispatch = self
             .wake_dispatch
             .lock()
@@ -179,7 +207,10 @@ impl NativeSession {
             if state.pending_work_len() >= queue_limit {
                 return Err(BindingError::invalid_state("native session event queue is full"));
             }
-            let next_pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            let (next_pending_work_bytes, next_rich_queued_bytes) =
+                state.checked_pending_work_with_rich(resident_bytes, rich_resident_bytes)?;
+            // The state lock excludes competing admissions until ownership is enqueued.
+            let batch = decode()?;
             let was_empty = !state.has_pending_work();
             let viewport = context.viewport();
             let pixel_authority_epoch = self.pixel_surfaces.invalidate_authority(1)?;
@@ -194,8 +225,10 @@ impl NativeSession {
                 recovery_for: recovery_transaction.filter(|_| recovery),
                 pixel_authority_epoch,
                 resident_bytes,
+                rich_resident_bytes,
             }));
             state.pending_work_bytes = next_pending_work_bytes;
+            state.rich_queued_bytes = next_rich_queued_bytes;
             // A recovery commit is the only work that can run while output is
             // desynchronized. It must publish a fresh wake edge even though
             // the failed completion or queued work keeps the session non-empty.
@@ -347,5 +380,53 @@ impl NativeSession {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
         Ok(state.recovery_transaction.map(|transaction| transaction.to_string()))
+    }
+}
+
+#[cfg(test)]
+mod admission_tests {
+    use super::*;
+    use std::cell::Cell;
+
+    #[test]
+    fn byte_refusal_precedes_owned_decode_and_exact_limit_admits() {
+        let session = NativeSession::with_event_limit(2);
+        let bytes = MutationBatch::new(
+            CURRENT_PROTOCOL_REVISION,
+            vec![Mutation::Commit {
+                transaction: sytui_protocol::TransactionId::new(1).expect("transaction"),
+            }],
+        )
+        .expect("batch")
+        .encode()
+        .expect("wire");
+        let charge = size_of::<PendingCommit>() + size_of::<Mutation>() + 19;
+        session.state.lock().expect("state").maximum_pending_work_bytes = charge - 1;
+        let decoded = Cell::new(false);
+        let scan = MutationBatch::scan_with_limits(&bytes, Limits::default()).expect("scan");
+        let error = session
+            .commit_admitted_with_context_handle(1, charge, 0, CommitContext::default(), || {
+                decoded.set(true);
+                scan.decode().map_err(|error| BindingError::invalid_input(error.to_string()))
+            })
+            .expect_err("one byte over must refuse");
+        assert_eq!(error.kind(), crate::BindingErrorKind::InvalidState);
+        assert!(!decoded.get(), "denied storage must not be constructed");
+        {
+            let mut state = session.state.lock().expect("state");
+            assert_eq!(state.pending_work_bytes, 0);
+            assert!(!state.has_pending_work());
+            state.maximum_pending_work_bytes = charge;
+        }
+        let scan = MutationBatch::scan_with_limits(&bytes, Limits::default()).expect("scan");
+        let receipt = session
+            .commit_admitted_with_context_handle(1, charge, 0, CommitContext::default(), || {
+                decoded.set(true);
+                scan.decode().map_err(|error| BindingError::invalid_input(error.to_string()))
+            })
+            .expect("exact limit admits");
+        assert!(decoded.get());
+        assert_eq!(receipt.transaction, "1");
+        session.dispose_handle().expect("dispose");
     }
 }

@@ -3,8 +3,7 @@ use std::collections::BTreeMap;
 use crate::{LayoutLength, StyleSemanticColor};
 
 use super::{
-    MAX_STYLE_THEME_BYTES_VALUE, MAX_STYLE_THEME_VALUE_BYTES, StylePropertyId,
-    StyleThemeDiagnostic, StyleThemeDiagnosticCode, StyleThemeError, StyleThemeErrorKind,
+    MAX_STYLE_THEME_BYTES_VALUE, MAX_STYLE_THEME_VALUE_BYTES, StyleThemeError, StyleThemeErrorKind,
     StyleTokenReference, StyleTokenValue, StyleValue,
 };
 
@@ -61,6 +60,28 @@ fn hash_token_value(hash: &mut u64, value: &StyleTokenValue) {
 
 fn hash_style_value(hash: &mut u64, value: &StyleValue) {
     match value {
+        StyleValue::Gradient(value) => {
+            hash_byte(hash, 10);
+            crate::style_registry::rich_codec::write_gradient(
+                |bytes| {
+                    for byte in bytes {
+                        hash_byte(hash, *byte);
+                    }
+                },
+                value.as_ref(),
+            );
+        }
+        StyleValue::Shadow(value) => {
+            hash_byte(hash, 11);
+            crate::style_registry::rich_codec::write_shadow(
+                |bytes| {
+                    for byte in bytes {
+                        hash_byte(hash, *byte);
+                    }
+                },
+                value.as_ref(),
+            );
+        }
         StyleValue::Boolean(value) => {
             hash_byte(hash, 0);
             hash_byte(hash, u8::from(*value));
@@ -112,6 +133,14 @@ fn hash_style_value(hash: &mut u64, value: &StyleValue) {
                 StyleSemanticColor::Token(token) => {
                     hash_byte(hash, 1);
                     hash_string(hash, token);
+                }
+                StyleSemanticColor::Ansi16(index) => {
+                    hash_byte(hash, 2);
+                    hash_byte(hash, *index);
+                }
+                StyleSemanticColor::Ansi256(index) => {
+                    hash_byte(hash, 3);
+                    hash_byte(hash, *index);
                 }
             }
         }
@@ -192,6 +221,12 @@ pub(super) fn validate_theme_value(value: &StyleValue) -> Result<(), StyleThemeE
         StyleValue::SemanticColor(StyleSemanticColor::Token(name)) => {
             StyleTokenReference::named(name.clone()).map(|_| ())
         }
+        StyleValue::SemanticColor(StyleSemanticColor::Ansi16(index)) if *index > 15 => {
+            Err(StyleThemeError::new(
+                StyleThemeErrorKind::InvalidValue,
+                "ansi16 color index is outside 0..=15",
+            ))
+        }
         StyleValue::Text(text)
             if text.len() <= MAX_STYLE_THEME_VALUE_BYTES && !text.chars().any(char::is_control) =>
         {
@@ -217,39 +252,5 @@ pub(super) fn validate_theme_value(value: &StyleValue) -> Result<(), StyleThemeE
             "theme enum value exceeds its bound or contains a control character",
         )),
         _ => Ok(()),
-    }
-}
-
-pub(super) fn schema_diagnostic(
-    property: StylePropertyId,
-    provenance: &[StyleTokenReference],
-) -> StyleThemeDiagnostic {
-    StyleThemeDiagnostic {
-        code: StyleThemeDiagnosticCode::SchemaMismatch,
-        property: Some(property),
-        token: provenance.first().cloned(),
-        provenance: provenance.to_vec(),
-        message: format!(
-            "{}: property {} rejected the resolved theme value",
-            StyleThemeDiagnosticCode::SchemaMismatch.as_str(),
-            property.get()
-        ),
-    }
-}
-
-pub(super) fn path_diagnostic(
-    code: StyleThemeDiagnosticCode,
-    property: Option<StylePropertyId>,
-    token: Option<StyleTokenReference>,
-    provenance: Vec<StyleTokenReference>,
-    reason: &str,
-) -> StyleThemeDiagnostic {
-    let path = provenance.iter().map(ToString::to_string).collect::<Vec<_>>().join(" -> ");
-    StyleThemeDiagnostic {
-        code,
-        property,
-        token,
-        provenance,
-        message: format!("{}: {reason} ({path})", code.as_str()),
     }
 }

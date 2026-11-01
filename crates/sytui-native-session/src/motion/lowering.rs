@@ -1,3 +1,4 @@
+use crate::{BindingError, BindingResult};
 use sytui_engine::{
     CompiledAnimation, CompiledKeyframes, CompiledMotionKeyframe, CompiledMotionProperty,
     CompiledMotionTimeline, CompiledMotionValue, CompiledTransition, LayoutLength,
@@ -12,14 +13,24 @@ use super::{
     NativeMotionTransition, NativeMotionValue,
 };
 
-pub(super) fn project_timeline(timeline: &CompiledMotionTimeline) -> NativeMotionTimeline {
-    NativeMotionTimeline {
+pub(super) fn project_timeline(
+    timeline: &CompiledMotionTimeline,
+) -> BindingResult<NativeMotionTimeline> {
+    Ok(NativeMotionTimeline {
         policy: timeline.policy().as_str().to_owned(),
         transitions: timeline.transitions().iter().map(project_transition).collect(),
-        keyframes: timeline.keyframes().iter().map(project_keyframes).collect(),
-        animations: timeline.animations().iter().map(project_animation).collect(),
+        keyframes: timeline
+            .keyframes()
+            .iter()
+            .map(project_keyframes)
+            .collect::<BindingResult<_>>()?,
+        animations: timeline
+            .animations()
+            .iter()
+            .map(project_animation)
+            .collect::<BindingResult<_>>()?,
         diagnostics: timeline.diagnostics().iter().map(project_diagnostic).collect(),
-    }
+    })
 }
 
 fn project_transition(value: &CompiledTransition) -> NativeMotionTransition {
@@ -31,30 +42,34 @@ fn project_transition(value: &CompiledTransition) -> NativeMotionTransition {
     }
 }
 
-fn project_keyframes(value: &CompiledKeyframes) -> NativeMotionKeyframes {
-    NativeMotionKeyframes {
+fn project_keyframes(value: &CompiledKeyframes) -> BindingResult<NativeMotionKeyframes> {
+    Ok(NativeMotionKeyframes {
         name: value.name().to_owned(),
-        frames: value.frames().iter().map(project_keyframe).collect(),
+        frames: value.frames().iter().map(project_keyframe).collect::<BindingResult<_>>()?,
         properties: value.properties().iter().map(project_property).collect(),
         diagnostics: value.diagnostics().iter().map(project_diagnostic).collect(),
-    }
+    })
 }
 
-fn project_keyframe(value: &CompiledMotionKeyframe) -> NativeMotionKeyframe {
-    NativeMotionKeyframe {
+fn project_keyframe(value: &CompiledMotionKeyframe) -> BindingResult<NativeMotionKeyframe> {
+    Ok(NativeMotionKeyframe {
         offset: u32::from(value.offset()),
-        declarations: value.declarations().iter().map(project_value).collect(),
-    }
+        declarations: value
+            .declarations()
+            .iter()
+            .map(project_value)
+            .collect::<BindingResult<_>>()?,
+    })
 }
 
-fn project_animation(value: &CompiledAnimation) -> NativeMotionAnimation {
-    NativeMotionAnimation {
+fn project_animation(value: &CompiledAnimation) -> BindingResult<NativeMotionAnimation> {
+    Ok(NativeMotionAnimation {
         name: value.name().to_owned(),
         timing: project_timing(value.timing()),
         status: status_name(value.status()).to_owned(),
-        keyframes: project_keyframes(value.keyframes()),
+        keyframes: project_keyframes(value.keyframes())?,
         diagnostics: value.diagnostics().iter().map(project_diagnostic).collect(),
-    }
+    })
 }
 
 pub(super) fn project_property(value: &CompiledMotionProperty) -> NativeMotionProperty {
@@ -67,12 +82,12 @@ pub(super) fn project_property(value: &CompiledMotionProperty) -> NativeMotionPr
     }
 }
 
-fn project_value(value: &CompiledMotionValue) -> NativeMotionValue {
-    let typed = project_style_value(value.value());
-    NativeMotionValue { property: project_property(value.property()), ..typed }
+fn project_value(value: &CompiledMotionValue) -> BindingResult<NativeMotionValue> {
+    let typed = project_style_value(value.value())?;
+    Ok(NativeMotionValue { property: project_property(value.property()), ..typed })
 }
 
-pub(super) fn project_style_value(value: &StyleValue) -> NativeMotionValue {
+pub(super) fn project_style_value(value: &StyleValue) -> BindingResult<NativeMotionValue> {
     let mut output = NativeMotionValue {
         property: NativeMotionProperty {
             id: 0,
@@ -96,6 +111,9 @@ pub(super) fn project_style_value(value: &StyleValue) -> NativeMotionValue {
         enumeration: None,
     };
     match value {
+        StyleValue::Gradient(_) | StyleValue::Shadow(_) => {
+            return Err(BindingError::invalid_input("rich motion values are unsupported"));
+        }
         StyleValue::Boolean(value) => output.boolean = Some(*value),
         StyleValue::Integer(value) => output.integer = Some(value.to_string()),
         StyleValue::FixedPoint { raw, scale } => {
@@ -117,7 +135,7 @@ pub(super) fn project_style_value(value: &StyleValue) -> NativeMotionValue {
         }
         StyleValue::Enum(value) => output.enumeration = Some(value.clone()),
     }
-    output
+    Ok(output)
 }
 
 fn project_length(value: LayoutLength) -> NativeMotionLength {
@@ -157,11 +175,27 @@ fn project_color(value: PaintColor) -> NativeMotionColor {
 
 fn project_semantic_color(value: &StyleSemanticColor) -> NativeMotionSemanticColor {
     match value {
-        StyleSemanticColor::TerminalDefault => {
-            NativeMotionSemanticColor { kind: "terminal-default".to_owned(), name: None }
-        }
-        StyleSemanticColor::Token(name) => {
-            NativeMotionSemanticColor { kind: "token".to_owned(), name: Some(name.clone()) }
+        StyleSemanticColor::TerminalDefault => NativeMotionSemanticColor {
+            kind: "terminal-default".to_owned(),
+            name: None,
+            index: None,
+        },
+        StyleSemanticColor::Token(name) => NativeMotionSemanticColor {
+            kind: "token".to_owned(),
+            name: Some(name.clone()),
+            index: None,
+        },
+        StyleSemanticColor::Ansi16(index) | StyleSemanticColor::Ansi256(index) => {
+            NativeMotionSemanticColor {
+                kind: if matches!(value, StyleSemanticColor::Ansi16(_)) {
+                    "ansi16"
+                } else {
+                    "ansi256"
+                }
+                .to_owned(),
+                name: None,
+                index: Some(u32::from(*index)),
+            }
         }
     }
 }
@@ -239,5 +273,33 @@ const fn play_state_name(value: MotionPlayState) -> &'static str {
     match value {
         MotionPlayState::Running => "running",
         MotionPlayState::Paused => "paused",
+    }
+}
+
+#[cfg(test)]
+mod color_tests {
+    use super::*;
+
+    #[test]
+    fn native_motion_palette_values_round_trip_and_reject_invalid_indices()
+    -> crate::BindingResult<()> {
+        for semantic in [StyleSemanticColor::Ansi16(12), StyleSemanticColor::Ansi256(255)] {
+            let value = StyleValue::SemanticColor(semantic);
+            let native = project_style_value(&value)?;
+            assert_eq!(super::super::validation::style_value_from_native(&native)?, value);
+        }
+        let native =
+            project_style_value(&StyleValue::SemanticColor(StyleSemanticColor::Ansi16(16)))?;
+        assert!(super::super::validation::style_value_from_native(&native).is_err());
+        Ok(())
+    }
+
+    #[test]
+    fn rich_motion_projection_refuses_instead_of_emitting_empty_values() {
+        for value in [StyleValue::Gradient(None), StyleValue::Shadow(None)] {
+            let error = project_style_value(&value).expect_err("rich motion has no carrier");
+            assert_eq!(error.kind(), crate::BindingErrorKind::InvalidInput);
+            assert!(error.message().contains("rich motion values are unsupported"));
+        }
     }
 }

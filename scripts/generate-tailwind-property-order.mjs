@@ -1,13 +1,14 @@
 #!/usr/bin/env node
 
 import { createHash } from "node:crypto";
-import { readFileSync, writeFileSync } from "node:fs";
-import { resolve } from "node:path";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, resolve } from "node:path";
 
 export const ROOT = resolve(new URL("..", import.meta.url).pathname);
 export const PROPERTY_ORDER_PATH = "spec/tailwind-property-order.json";
 export const PROPERTY_ORDER_LEDGER_PATH = "spec/tailwind-property-order-revision-ledger.json";
 export const RUNTIME_ORDER_PATH = "packages/sytui-core/src/tailwind-property-order.ts";
+const NATIVE_ORDER_PATH = "crates/sytui-engine/src/style_authoring/property_order_data.rs";
 export const SOURCE = Object.freeze({
   id: "tailwindcss.utilities",
   url: "https://raw.githubusercontent.com/tailwindlabs/tailwindcss/v4.3.0/packages/tailwindcss/src/utilities.ts",
@@ -886,9 +887,37 @@ export function tailwindPropertyOrder(utility: string): number | undefined {
 `;
 }
 
+function renderNativeOrder(artifact) {
+  const entries = propertyOrderEntries(artifact).map(({ index, root, pattern }) => {
+    if (!Number.isInteger(index) || index < 0 || index > 9999) {
+      throw new Error("native property-order rank is outside its four-digit contract");
+    }
+    const order = Buffer.from(String(index).padStart(4, "0"), "ascii").toString("hex");
+    return `    (${JSON.stringify(root)}, ${pattern}, 0x${order.slice(0, 4)}_${order.slice(4)}),`;
+  });
+  const aliases = Object.entries(artifact.aliases).map(
+    ([alias, target]) => `    (${JSON.stringify(alias)}, ${JSON.stringify(target)}),`,
+  );
+  return (
+    `// Generated from spec/tailwind-property-order.json.
+` +
+    `pub(super) const ENTRIES: &[(&str, bool, u32)] = &[
+${entries.join("\n")}
+];
+
+` +
+    `pub(super) const ALIASES: &[(&str, &str)] = &[
+${aliases.join("\n")}
+];
+`
+  );
+}
+
 export function writeArtifacts(artifact, { root = ROOT } = {}) {
   writeFileSync(resolve(root, PROPERTY_ORDER_PATH), `${JSON.stringify(artifact, null, 2)}\n`);
   writeFileSync(resolve(root, RUNTIME_ORDER_PATH), renderRuntime(artifact));
+  mkdirSync(dirname(resolve(root, NATIVE_ORDER_PATH)), { recursive: true });
+  writeFileSync(resolve(root, NATIVE_ORDER_PATH), renderNativeOrder(artifact));
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -907,6 +936,9 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     const runtime = readFileSync(resolve(ROOT, RUNTIME_ORDER_PATH), "utf8");
     if (runtime !== renderRuntime(artifact)) {
       throw new Error("tailwind property order: runtime artifact is stale");
+    }
+    if (readFileSync(resolve(ROOT, NATIVE_ORDER_PATH), "utf8") !== renderNativeOrder(artifact)) {
+      throw new Error("tailwind property order: native artifact is stale");
     }
     process.stdout.write("tailwind property order artifacts are clean\n");
   } else if (write) writeArtifacts(artifact);

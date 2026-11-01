@@ -1,0 +1,194 @@
+{
+  "contractId": "sytui.native.slice",
+  "revision": "0.12",
+  "hashAlgorithm": "sha256",
+  "specRevision": "0.12",
+  "protocolRevision": {
+    "major": 0,
+    "minor": 6
+  },
+  "mutationMagic": "5359544d",
+  "eventMagic": "53595445",
+  "mutationTags": {
+    "createRoot": 1,
+    "createView": 2,
+    "createText": 3,
+    "setText": 4,
+    "append": 5,
+    "callbackToken": 6,
+    "commit": 7,
+    "remove": 8,
+    "delete": 9,
+    "insertBefore": 10,
+    "setProperty": 11,
+    "removeProperty": 12,
+    "setStyle": 13,
+    "removeStyle": 14,
+    "insertText": 15,
+    "deleteText": 16,
+    "setStyleParameter": 17,
+    "setStyleClasses": 18,
+    "setCustomPaint": 19
+  },
+  "eventTags": {
+    "key": 1,
+    "pointer": 2,
+    "resize": 3,
+    "focus": 4,
+    "command": 5,
+    "diagnostic": 6,
+    "lifecycle": 7
+  },
+  "limits": {
+    "maxBatchBytes": 1048576,
+    "maxRecords": 4096,
+    "maxTextBytes": 65536,
+    "maxEventBytes": 262144,
+    "maxDiagnosticBytes": 16384,
+    "maxPendingCommits": 256
+  },
+  "inputDeadlineContract": {
+    "standaloneEscapeTimeoutMs": {
+      "default": 50,
+      "minimum": 1,
+      "maximum": 4294967295
+    },
+    "pendingInputDeadline": {
+      "pending": "boolean",
+      "generation": "decimal uint64 operation fence",
+      "origin": "decimal uint64 Rust parser timestamp of pending record start; zero when idle",
+      "timeoutMs": "positive uint32 Rust-selected timeout measured from origin"
+    },
+    "hostScheduling": "Anchor each new origin to its feed arrival time; retain the anchor only while origin is unchanged. Chain waits bounded by 2147483647ms."
+  },
+  "presentationContract": {
+    "selection": "deferPresentation must be selected before the first commit",
+    "prepare": "commitWithContext emits an applied layout witness without terminal output; drain its event before deciding",
+    "present": "presentCommit(transaction, false) presents the exact prepared transaction and resolves after native output and authority publication",
+    "discard": "presentCommit(transaction, true) emits no terminal output and preserves presented input authority; retained mutations remain available to successor deltas, whose output repaints from a reset baseline",
+    "ordering": "One prepared transaction blocks successor work until its decision; stale or duplicate decisions fail closed; disposal releases a pending decision",
+    "retainedOverlay": {
+      "selector": "kind=retained requires retainedRoot and uses x/y as the final root origin, without width, height or clipToOwner. kind=rectangle requires width, height and clipToOwner, without retainedRoot.",
+      "geometry": "Retained roots are outside normal flow and sized against the viewport. The owner must be the root or its descendant. Rust derives current descendant rectangles, content geometry, scroll extent, offset and axes on every commit. Each root has one final origin.",
+      "clipping": "Rust recomputes overflow clipping from ancestors through retainedRoot in the translated coordinate space, then clips to the final viewport. Ancestors outside retainedRoot do not constrain the overlay.",
+      "failure": "Unknown or conflicting command fields, invalid roots or ancestry, inconsistent root origins, invalid rectangle dimensions or coordinate overflow reject the commit without publishing partial geometry."
+    }
+  },
+  "vectors": [
+    {
+      "id": "mutation-commit",
+      "hex": "5359544d000006000100070100000000000000"
+    },
+    {
+      "id": "event-resize",
+      "hex": "5359544500000600010003010000000000000050001800"
+    },
+    {
+      "id": "mutation-style-parameter",
+      "hex": "5359544d0000060002001101000000000000000200000000000000000000000000000005010203ff070100000000000000"
+    },
+    {
+      "id": "mutation-style-classes",
+      "hex": "5359544d0000060002001201000000000000000200000000000000010000000000000009000000726f77206761702d32070100000000000000"
+    },
+    {
+      "id": "mutation-custom-paint",
+      "hex": "5359544d0000060002001301000000000000000200000000000000010000000000000001100000006368617274732e737061726b6c696e65000001000202000000000000000001000000010300000000000000010203ff000000000000000004000000020000000100000000000000000400000002000000000000000000000004000000020000000009000000737061726b6c696e6501020000003432000100010203ff070100000000000000"
+    },
+    {
+      "id": "event-key-super-hyper",
+      "hex": "535954450000060001000101000000000000000000010000006100300000"
+    },
+    {
+      "id": "mutation-gradient",
+      "hex": "5359544d0000060002000d010000000000000001000000000000000100000000000000080000006772616469656e74040102000000010c102702c8070100000000000000"
+    },
+    {
+      "id": "mutation-gradient-none",
+      "hex": "5359544d0000060002000d010000000000000001000000000000000100000000000000080000006772616469656e740400070100000000000000"
+    },
+    {
+      "id": "mutation-shadow",
+      "hex": "5359544d0000060002000d01000000000000000100000000000000010000000000000006000000736861646f770501ffffffff0200000003000000040000000301020304070100000000000000"
+    },
+    {
+      "id": "mutation-shadow-none",
+      "hex": "5359544d0000060002000d01000000000000000100000000000000010000000000000006000000736861646f770500070100000000000000"
+    },
+    {
+      "id": "mutation-parameter-ansi16",
+      "hex": "5359544d0000060002001101000000000000000200000000000000000000000000000006020c070100000000000000"
+    },
+    {
+      "id": "mutation-parameter-ansi256",
+      "hex": "5359544d000006000200110100000000000000020000000000000000000000000000000603c8070100000000000000"
+    }
+  ],
+  "fuzzSeeds": [
+    "mutation-commit",
+    "event-resize",
+    "operation-sequence-0",
+    "wake-close-0",
+    "style-parameter-update",
+    "custom-paint-update"
+  ],
+  "manifestDigest": "9c0426b88f3356a15c35e562904c6ad136bee3e3d8c4496521dce3209d0a3fef",
+  "richStyleContract": {
+    "minimumProtocolRevision": {
+      "major": 0,
+      "minor": 6
+    },
+    "propertyValueTags": {
+      "gradient": 4,
+      "shadow": 5
+    },
+    "admission": "Rich property values are valid only in SetStyle. All fields are validated before owned decode.",
+    "presenceTags": {
+      "none": 0,
+      "present": 1
+    },
+    "gradient": {
+      "fields": [
+        "presence:u8",
+        "when-present stopCount:u16le",
+        "stopCount repetitions of position:u16le,color"
+      ],
+      "minimumStops": 1,
+      "maximumStops": 256,
+      "minimumPosition": 0,
+      "maximumPosition": 10000,
+      "ordering": "nondecreasing; duplicates retain authored order",
+      "geometry": "resolved by the owning renderer, absent from the wire value"
+    },
+    "shadow": {
+      "fields": [
+        "presence:u8",
+        "when-present offsetX:i32le,offsetY:i32le,blurRadius:u32le,spread:u32le,color"
+      ],
+      "offsetMinimum": -32768,
+      "offsetMaximum": 32768,
+      "blurMaximum": 32768,
+      "spreadMaximum": 32768
+    },
+    "color": {
+      "tags": {
+        "terminalDefault": 0,
+        "ansi16": 1,
+        "ansi256": 2,
+        "rgba": 3
+      },
+      "fields": {
+        "terminalDefault": [],
+        "ansi16": ["index:u8 in 0..15"],
+        "ansi256": ["index:u8"],
+        "rgba": ["red:u8", "green:u8", "blue:u8", "alpha:u8"]
+      },
+      "resolution": "No tokens; terminal identity persists until renderer projection."
+    },
+    "parameterSemanticColorTags": {
+      "ansi16": 2,
+      "ansi256": 3
+    },
+    "resourceAdmission": "Stop backing capacities are charged separately from the legacy wire proxy under the existing shared pending-work limit. None and inline shadow have no stop backing allocation."
+  }
+}

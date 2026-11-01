@@ -39,13 +39,22 @@ function metadata(fixture) {
 
 function copyCurrentManifestAliases(fixture) {
   const root = join(import.meta.dirname, "..");
-  for (const file of ["manifest-0.12.json", "native-slice-manifest-0.11.json"]) {
-    const source = file === "native-slice-manifest-0.11.json" ? "native-slice-manifest.json" : file;
+  for (const file of ["manifest-0.12.json", "native-slice-manifest-0.13.json"]) {
+    const source = file === "native-slice-manifest-0.13.json" ? "native-slice-manifest.json" : file;
     writeFileSync(
       join(fixture, "spec/sytui", file),
       readFileSync(join(root, "spec/sytui", source)),
     );
   }
+}
+
+function futureManifestAlias(fixture, key) {
+  const contract = metadata(fixture)[key];
+  const [major, minor] = contract.revision.split(".");
+  return join(
+    fixture,
+    contract.manifest.replace(/\.json$/u, `-${major}.${Number(minor) + 1}.json`),
+  );
 }
 
 function canonicalJson(value) {
@@ -377,7 +386,7 @@ void test("accepts only byte-identical current manifest aliases", () => {
       mutate(fixture) {
         copyCurrentManifestAliases(fixture);
         writeFileSync(
-          join(fixture, "spec/sytui/manifest-0.13.json"),
+          futureManifestAlias(fixture, "contract"),
           readFileSync(join(fixture, "spec/sytui/manifest.json")),
         );
       },
@@ -388,7 +397,7 @@ void test("accepts only byte-identical current manifest aliases", () => {
       mutate(fixture) {
         copyCurrentManifestAliases(fixture);
         writeFileSync(
-          join(fixture, "spec/sytui/native-slice-manifest-0.12.json"),
+          futureManifestAlias(fixture, "nativeContract"),
           readFileSync(join(fixture, "spec/sytui/native-slice-manifest.json")),
         );
       },
@@ -473,7 +482,7 @@ void test("accepts only byte-identical current manifest aliases", () => {
       label: "modified native alias",
       mutate(fixture) {
         copyCurrentManifestAliases(fixture);
-        const path = join(fixture, "spec/sytui/native-slice-manifest-0.11.json");
+        const path = join(fixture, "spec/sytui/native-slice-manifest-0.13.json");
         writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
       },
       expected: /current manifest alias is not byte-identical/u,
@@ -579,6 +588,7 @@ void test("rejects no-op and partial critical release scripts", () => {
         "check:removal",
         "catalogue:check",
         "python:style-schema:check",
+        "native:authoring-data:check",
         "check",
       ]) {
         const original = rootManifest.scripts[name];

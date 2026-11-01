@@ -245,9 +245,15 @@ pub(super) fn write_value_type(
         StyleValueKind::Bytes => 7,
         StyleValueKind::Enum => 8,
         StyleValueKind::SemanticColor => 9,
+        StyleValueKind::Gradient => 10,
+        StyleValueKind::Shadow => 11,
     });
     match value_type {
-        StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => {}
+        StyleValueType::Boolean
+        | StyleValueType::Color
+        | StyleValueType::SemanticColor
+        | StyleValueType::Gradient
+        | StyleValueType::Shadow => {}
         StyleValueType::Integer { min, max } => {
             writer.i64(*min);
             writer.i64(*max);
@@ -312,6 +318,8 @@ pub(super) fn read_value_type(reader: &mut Reader<'_>) -> Result<StyleValueType,
                 .map_err(|error| StyleBundleError::invalid_encoding(error.to_string()))
         }
         9 => Ok(StyleValueType::SemanticColor),
+        10 => Ok(StyleValueType::Gradient),
+        11 => Ok(StyleValueType::Shadow),
         _ => Err(StyleBundleError::invalid_encoding("unknown style value-type tag")),
     }
 }
@@ -356,6 +364,20 @@ pub(super) fn write_style_value(
     value: &StyleValue,
 ) -> Result<(), StyleBundleError> {
     match value {
+        StyleValue::Gradient(value) => {
+            writer.u8(10);
+            crate::style_registry::rich_codec::write_gradient(
+                |bytes| writer.bytes(bytes),
+                value.as_ref(),
+            );
+        }
+        StyleValue::Shadow(value) => {
+            writer.u8(11);
+            crate::style_registry::rich_codec::write_shadow(
+                |bytes| writer.bytes(bytes),
+                value.as_ref(),
+            );
+        }
         StyleValue::Boolean(value) => {
             writer.u8(0);
             writer.u8(u8::from(*value));
@@ -389,6 +411,14 @@ pub(super) fn write_style_value(
                 StyleSemanticColor::Token(token) => {
                     writer.u8(1);
                     writer.string(token)?;
+                }
+                StyleSemanticColor::Ansi16(index) => {
+                    writer.u8(2);
+                    writer.u8(*index);
+                }
+                StyleSemanticColor::Ansi256(index) => {
+                    writer.u8(3);
+                    writer.u8(*index);
                 }
             }
         }
@@ -430,6 +460,8 @@ pub(super) fn read_style_value(reader: &mut Reader<'_>) -> Result<StyleValue, St
                 StyleSemanticColor::token(reader.string(MAX_STYLE_THEME_TOKEN_NAME_BYTES)?)
                     .map_err(|error| StyleBundleError::invalid_encoding(error.to_string()))?,
             )),
+            2 => Ok(StyleValue::SemanticColor(StyleSemanticColor::Ansi16(reader.u8()?))),
+            3 => Ok(StyleValue::SemanticColor(StyleSemanticColor::Ansi256(reader.u8()?))),
             _ => Err(StyleBundleError::invalid_encoding("semantic color tag is invalid")),
         },
         7 => Ok(StyleValue::Text(reader.string(MAX_STYLE_THEME_VALUE_BYTES)?)),
@@ -438,6 +470,24 @@ pub(super) fn read_style_value(reader: &mut Reader<'_>) -> Result<StyleValue, St
             Ok(StyleValue::Bytes(reader.take(length)?.to_vec()))
         }
         9 => Ok(StyleValue::Enum(reader.string(MAX_STYLE_THEME_VALUE_BYTES)?)),
+        10 => {
+            let (value, used) = crate::style_registry::rich_codec::read_gradient(
+                reader.remaining(),
+                super::MAX_STYLE_BUNDLE_BYTES,
+            )
+            .map_err(|error| registry_error(&error))?;
+            reader.take(used)?;
+            Ok(StyleValue::Gradient(value))
+        }
+        11 => {
+            let (value, used) = crate::style_registry::rich_codec::read_shadow(
+                reader.remaining(),
+                super::MAX_STYLE_BUNDLE_BYTES,
+            )
+            .map_err(|error| registry_error(&error))?;
+            reader.take(used)?;
+            Ok(StyleValue::Shadow(value))
+        }
         _ => Err(StyleBundleError::invalid_encoding("unknown style value tag")),
     }
 }

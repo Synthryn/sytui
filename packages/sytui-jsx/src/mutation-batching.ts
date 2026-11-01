@@ -1,3 +1,4 @@
+import { sameGradient, sameShadow } from "./paint-value-slice.ts";
 import {
   SLICE_MAX_RECORDS,
   type SliceHandle,
@@ -121,6 +122,10 @@ function samePropertyValue(first: SlicePropertyValue, second: SlicePropertyValue
       return first.value === second.value;
     case "text":
       return first.value === second.value;
+    case "gradient":
+      return second.kind === "gradient" && sameGradient(first.value, second.value);
+    case "shadow":
+      return second.kind === "shadow" && sameShadow(first.value, second.value);
     case "bytes":
       if (second.kind !== "bytes" || first.value.byteLength !== second.value.byteLength)
         return false;

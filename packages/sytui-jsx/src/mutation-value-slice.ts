@@ -1,3 +1,12 @@
+import {
+  encodeGradient,
+  encodeShadow,
+  readPaintValue,
+  snapshotGradient,
+  snapshotShadow,
+  type SliceGradient,
+  type SliceShadow,
+} from "./paint-value-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import { NATIVE_WIRE_LIMITS } from "@sytui/spec";
 
@@ -7,12 +16,25 @@ export type SlicePropertyValue =
   | Readonly<{ readonly kind: "bool"; readonly value: boolean }>
   | Readonly<{ readonly kind: "integer"; readonly value: bigint }>
   | Readonly<{ readonly kind: "text"; readonly value: string }>
-  | Readonly<{ readonly kind: "bytes"; readonly value: Uint8Array }>;
+  | Readonly<{ readonly kind: "bytes"; readonly value: Uint8Array }>
+  | Readonly<{ readonly kind: "gradient"; readonly value: SliceGradient | null }>
+  | Readonly<{ readonly kind: "shadow"; readonly value: SliceShadow | null }>;
 
 const textEncoder = new TextEncoder();
 const textDecoder = new TextDecoder("utf-8", { fatal: true });
 
-export function validatePropertyValue(value: SlicePropertyValue): void {
+function propertyEnvelope(input: unknown): { readonly kind: unknown; readonly value: unknown } {
+  if (input === null || typeof input !== "object" || Array.isArray(input))
+    throw new SliceMutationError("invalid-value", "property value must be a record");
+  const kind = Object.getOwnPropertyDescriptor(input, "kind");
+  const value = Object.getOwnPropertyDescriptor(input, "value");
+  if (kind === undefined || value === undefined || !("value" in kind) || !("value" in value))
+    throw new SliceMutationError("invalid-value", "property fields must be own data properties");
+  return { kind: kind.value as unknown, value: value.value as unknown };
+}
+
+export function validatePropertyValue(input: unknown): asserts input is SlicePropertyValue {
+  const value = propertyEnvelope(input);
   switch (value.kind) {
     case "bool":
       if (typeof value.value !== "boolean") {
@@ -29,6 +51,8 @@ export function validatePropertyValue(value: SlicePropertyValue): void {
       }
       return;
     case "text":
+      if (typeof value.value !== "string")
+        throw new SliceMutationError("invalid-text", "text must be a string");
       encodeText(value.value);
       return;
     case "bytes":
@@ -39,12 +63,19 @@ export function validatePropertyValue(value: SlicePropertyValue): void {
         throw new SliceMutationError("batch-limit", "byte property value exceeds its byte limit");
       }
       return;
+    case "gradient":
+      snapshotGradient(value.value);
+      return;
+    case "shadow":
+      snapshotShadow(value.value);
+      return;
     default:
       throw new SliceMutationError("invalid-value", "property value kind is unknown");
   }
 }
 
 export function propertyValueTextBytes(value: SlicePropertyValue): number {
+  if (value.kind === "gradient" || value.kind === "shadow") return 0;
   validatePropertyValue(value);
   return value.kind === "text" || value.kind === "bytes"
     ? value.kind === "text"
@@ -54,6 +85,9 @@ export function propertyValueTextBytes(value: SlicePropertyValue): number {
 }
 
 export function encodePropertyValue(value: SlicePropertyValue): Uint8Array {
+  const envelope = propertyEnvelope(value);
+  if (envelope.kind === "gradient") return encodeGradient(envelope.value);
+  if (envelope.kind === "shadow") return encodeShadow(envelope.value);
   validatePropertyValue(value);
   switch (value.kind) {
     case "bool":
@@ -79,6 +113,9 @@ export function encodePropertyValue(value: SlicePropertyValue): Uint8Array {
       bytes.set(value.value, 5);
       return bytes;
     }
+    case "gradient":
+    case "shadow":
+      throw new SliceMutationError("invalid-value", "property value changed during encoding");
     default:
       throw new SliceMutationError("invalid-value", "property value kind is unknown");
   }
@@ -116,6 +153,9 @@ export function readPropertyValue(
       const payload = new Uint8Array(view.buffer, view.byteOffset + payloadOffset, length).slice();
       return { value: { kind: "bytes", value: payload }, offset: payloadOffset + length };
     }
+    case 4:
+    case 5:
+      return readPaintValue(view, offset, kind);
     default:
       throw new SliceMutationError("invalid-value", `property value kind ${kind} is unknown`);
   }

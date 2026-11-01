@@ -19,7 +19,10 @@ mod event;
 mod mutation;
 mod revision;
 mod semantic;
+mod style_authoring;
+mod style_paint;
 mod style_parameter;
+mod stylesheet_syntax;
 mod value;
 
 pub use bounds::{
@@ -57,9 +60,10 @@ pub use mutation::{
     MUTATION_TAG_CREATE_VIEW, MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT,
     MUTATION_TAG_INSERT_BEFORE, MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE,
     MUTATION_TAG_REMOVE_PROPERTY, MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT,
-    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES,
+    MUTATION_TAG_SET_PROPERTY, MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_AUTHORING,
+    MUTATION_TAG_SET_STYLE_AUTHORING_THEME, MUTATION_TAG_SET_STYLE_CLASSES,
     MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Mutation, MutationBatch,
-    PropertyValue,
+    PropertyValue, ScannedMutationBatch,
 };
 pub use revision::{
     CURRENT_PROTOCOL_REVISION, CURRENT_SPEC_REVISION, ProtocolRevision, Revision, SpecRevision,
@@ -69,12 +73,22 @@ pub use semantic::{
     SemanticStateKey, SemanticStateSupport, semantic_property_bool,
     semantic_property_optional_bool, semantic_property_text, semantic_role,
 };
+pub use style_authoring::{
+    OwnedStyleAuthoring, StyleAuthoring, StyleAuthoringEntry, StyleAuthoringError,
+    StyleAuthoringErrorKind, StyleAuthoringKind, StyleAuthoringList, StyleAuthoringRecord,
+    StyleAuthoringValue, decode_style_authoring,
+};
+pub use style_paint::{
+    MAX_STYLE_PAINT_DIMENSION, MAX_STYLE_PAINT_POSITION, MAX_STYLE_PAINT_STOPS, StyleGradientStop,
+    StyleGradientValue, StylePaintColor, StyleShadowValue,
+};
 pub use style_parameter::{
     MAX_STYLE_PARAMETER_DIMENSION, MAX_STYLE_PARAMETER_FLEX_WEIGHT,
     MAX_STYLE_PARAMETER_PERCENT_BASIS_POINTS, MAX_STYLE_PARAMETER_SLOTS,
     MAX_STYLE_PARAMETER_VALUE_BYTES, STYLE_PARAMETER_LENGTH_TAG_AUTO,
     STYLE_PARAMETER_LENGTH_TAG_FIXED, STYLE_PARAMETER_LENGTH_TAG_FLEX,
-    STYLE_PARAMETER_LENGTH_TAG_PERCENT, STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT,
+    STYLE_PARAMETER_LENGTH_TAG_PERCENT, STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI16,
+    STYLE_PARAMETER_SEMANTIC_COLOR_TAG_ANSI256, STYLE_PARAMETER_SEMANTIC_COLOR_TAG_DEFAULT,
     STYLE_PARAMETER_SEMANTIC_COLOR_TAG_TOKEN, STYLE_PARAMETER_VALUE_TAG_BOOL,
     STYLE_PARAMETER_VALUE_TAG_BYTES, STYLE_PARAMETER_VALUE_TAG_COLOR,
     STYLE_PARAMETER_VALUE_TAG_ENUM, STYLE_PARAMETER_VALUE_TAG_FIXED_POINT,
@@ -82,6 +96,11 @@ pub use style_parameter::{
     STYLE_PARAMETER_VALUE_TAG_LENGTH, STYLE_PARAMETER_VALUE_TAG_SEMANTIC_COLOR,
     STYLE_PARAMETER_VALUE_TAG_TEXT, StyleParameterId, StyleParameterLength,
     StyleParameterSemanticColor, StyleParameterValue, parameter_text,
+};
+pub use stylesheet_syntax::{
+    StylesheetSyntax, StylesheetSyntaxError, StylesheetSyntaxErrorKind, StylesheetSyntaxStats,
+    SyntaxAtRule, SyntaxBlock, SyntaxNode, SyntaxNodes, SyntaxSelector, SyntaxSelectors,
+    SyntaxSpan, SyntaxToken, SyntaxTokenKind, SyntaxTokens, decode_stylesheet_syntax,
 };
 pub use value::{
     CallbackToken, EventSequence, HostHandle, NodeGeneration, NodeId, PointerId, SessionId,

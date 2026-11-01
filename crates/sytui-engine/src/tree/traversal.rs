@@ -27,7 +27,7 @@ impl Engine {
         mut visitor: impl FnMut(NodeSnapshotRef<'a>) -> bool,
     ) -> EngineResult<bool> {
         for root in &self.state.roots {
-            if !self.visit_scene_node(*root, &mut visitor)? {
+            if !self.visit_scene_node(*root, None, &mut visitor)? {
                 return Ok(false);
             }
         }
@@ -37,6 +37,7 @@ impl Engine {
     fn visit_scene_node<'a>(
         &'a self,
         id: NodeId,
+        parent: Option<HostHandle>,
         visitor: &mut impl FnMut(NodeSnapshotRef<'a>) -> bool,
     ) -> EngineResult<bool> {
         let node = self
@@ -44,11 +45,11 @@ impl Engine {
             .nodes
             .get(&id)
             .ok_or_else(|| EngineError::internal("retained scene node disappeared"))?;
-        if !visitor(NodeSnapshotRef::from_retained(node)) {
+        if !visitor(NodeSnapshotRef::from_retained(node, parent)) {
             return Ok(false);
         }
         for child in &node.children {
-            if !self.visit_scene_node(*child, visitor)? {
+            if !self.visit_scene_node(*child, Some(node.handle), visitor)? {
                 return Ok(false);
             }
         }
@@ -249,7 +250,11 @@ impl EngineState {
         Ok(true)
     }
 
-    pub(super) fn delete(&mut self, handle: HostHandle) -> EngineResult<bool> {
+    pub(super) fn delete(
+        &mut self,
+        handle: HostHandle,
+        budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+    ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         let parent = self
             .nodes
@@ -273,19 +278,33 @@ impl EngineState {
                 .nodes
                 .remove(child)
                 .ok_or_else(|| EngineError::internal("retained subtree node disappeared"))?;
-            self.pending_scroll_intents
-                .remove(&LayoutScrollIntent::new(child.get(), node.handle.generation().get()));
-            self.handles
-                .as_mut()
-                .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
-                .release(node.handle)?;
-            if self
-                .style_state_evidence
-                .get(&child.get())
-                .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
-            {
-                self.style_state_evidence.remove(&child.get());
-            }
+            let bytes = if budget.is_some() {
+                super::rich_residency::rich_node_bytes(
+                    &node,
+                    crate::rich_style_budget::RichStyleMeasure::Resident,
+                )?
+            } else {
+                0
+            };
+            let result: EngineResult<()> = (|| {
+                self.pending_scroll_intents
+                    .remove(&LayoutScrollIntent::new(child.get(), node.handle.generation().get()));
+                self.handles
+                    .as_mut()
+                    .ok_or_else(|| EngineError::internal("retained handle arena disappeared"))?
+                    .release(node.handle)?;
+                if self
+                    .style_state_evidence
+                    .get(&child.get())
+                    .is_some_and(|(generation, _)| *generation == node.handle.generation().get())
+                {
+                    self.style_state_evidence.remove(&child.get());
+                }
+                Ok(())
+            })();
+            drop(node);
+            crate::rich_style_budget::release_rich(budget, bytes)?;
+            result?;
         }
         Ok(true)
     }

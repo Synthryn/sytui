@@ -1,5 +1,7 @@
 //! One-shot retained frame assembly from tree state through ANSI bytes.
 
+mod cell_border;
+
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt,
@@ -428,8 +430,8 @@ fn flat_output_subtree(
 fn flat_graphics_contributes(node: &crate::node::RetainedNode) -> bool {
     node.custom_paint.is_some()
         || node_has_authored_background(node)
-        || node.styles.contains_key("gradient")
-        || node.styles.contains_key("shadow")
+        || matches!(node.styles.get("gradient"), Some(PropertyValue::Gradient(Some(_))))
+        || matches!(node.styles.get("shadow"), Some(PropertyValue::Shadow(Some(_))))
         || (node.styles.contains_key("border")
             && [
                 "borderWidth",
@@ -553,6 +555,7 @@ fn build_layout_composite(
             } else if background.is_some() {
                 empty_surface_frame(options.profile)?
             } else {
+                cell_border::append(&mut surfaces, node, placement, layer, options.profile)?;
                 continue;
             };
             surfaces.push(surface_for_frame(frame, placement, *visibility, layer, background));
@@ -561,6 +564,7 @@ fn build_layout_composite(
         {
             surfaces.push(surface);
         }
+        cell_border::append(&mut surfaces, node, placement, layer, options.profile)?;
     }
     Ok(compose(columns, rows, &surfaces)?)
 }

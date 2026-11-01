@@ -1,0 +1,50 @@
+// Generated from spec/sytui/stylesheet-syntax.json.
+pub(super) const MAGIC: &[u8; 4] = b"SYCS";
+pub(super) const DIGEST: [u8; 32] = [
+    242, 168, 4, 169, 76, 92, 144, 225, 1, 176, 33, 140, 156, 228, 101, 58, 69, 121, 248, 18, 178,
+    168, 43, 5, 169, 114, 193, 124, 206, 117, 200, 5,
+];
+pub(super) const MAJOR: u16 = 0;
+pub(super) const MINOR: u16 = 1;
+pub(super) const LIMIT_PACKET_BYTES: usize = 262_144;
+pub(super) const LIMIT_SOURCE_BYTES: usize = 65_536;
+pub(super) const LIMIT_TEXT_BYTES: usize = 4_096;
+pub(super) const LIMIT_NODES: usize = 8_192;
+pub(super) const LIMIT_TOKENS: usize = 4_096;
+pub(super) const LIMIT_RULES: usize = 2_048;
+pub(super) const LIMIT_SELECTORS: usize = 4_096;
+pub(super) const LIMIT_COMMENTS: usize = 4_096;
+pub(super) const LIMIT_NESTING: usize = 32;
+pub(super) const NODE_COMMENT: u8 = 1;
+pub(super) const NODE_STYLE_RULE: u8 = 2;
+pub(super) const NODE_DECLARATION: u8 = 3;
+pub(super) const NODE_AT_RULE: u8 = 4;
+pub(super) const NODE_KEYFRAME: u8 = 5;
+pub(super) const AT_RULE_MEDIA: u8 = 1;
+pub(super) const AT_RULE_CONTAINER: u8 = 2;
+pub(super) const AT_RULE_SUPPORTS: u8 = 3;
+pub(super) const AT_RULE_LAYER: u8 = 4;
+pub(super) const AT_RULE_THEME: u8 = 5;
+pub(super) const AT_RULE_UTILITY: u8 = 6;
+pub(super) const AT_RULE_KEYFRAMES: u8 = 7;
+pub(super) const TOKEN_WHITESPACE: u8 = 1;
+pub(super) const TOKEN_COMMENT: u8 = 2;
+pub(super) const TOKEN_IDENT: u8 = 3;
+pub(super) const TOKEN_AT_KEYWORD: u8 = 4;
+pub(super) const TOKEN_HASH: u8 = 5;
+pub(super) const TOKEN_STRING: u8 = 6;
+pub(super) const TOKEN_NUMBER: u8 = 7;
+pub(super) const TOKEN_PERCENTAGE: u8 = 8;
+pub(super) const TOKEN_DIMENSION: u8 = 9;
+pub(super) const TOKEN_FUNCTION: u8 = 10;
+pub(super) const TOKEN_URL: u8 = 11;
+pub(super) const TOKEN_COLON: u8 = 12;
+pub(super) const TOKEN_SEMICOLON: u8 = 13;
+pub(super) const TOKEN_COMMA: u8 = 14;
+pub(super) const TOKEN_OPEN_PAREN: u8 = 15;
+pub(super) const TOKEN_CLOSE_PAREN: u8 = 16;
+pub(super) const TOKEN_OPEN_BRACKET: u8 = 17;
+pub(super) const TOKEN_CLOSE_BRACKET: u8 = 18;
+pub(super) const TOKEN_OPEN_BRACE: u8 = 19;
+pub(super) const TOKEN_CLOSE_BRACE: u8 = 20;
+pub(super) const TOKEN_DELIM: u8 = 21;

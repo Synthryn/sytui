@@ -5,6 +5,7 @@ use std::fmt::Write as _;
 use crate::LayoutLength;
 
 use super::catalog::StyleSemanticColor;
+use super::rich_values::{StyleGradient, StylePaintColor, StyleShadow};
 use super::values::{StyleValue, StyleValueType};
 
 pub(super) fn schema_literal(value_type: &StyleValueType) -> String {
@@ -31,6 +32,8 @@ pub(super) fn schema_literal(value_type: &StyleValueType) -> String {
         ),
         StyleValueType::Color => String::from("{ kind: \"color\" }"),
         StyleValueType::SemanticColor => String::from("{ kind: \"semantic-color\" }"),
+        StyleValueType::Gradient => String::from("{ kind: \"gradient\" }"),
+        StyleValueType::Shadow => String::from("{ kind: \"shadow\" }"),
         StyleValueType::Text { max_bytes } => {
             format!("{{ kind: \"text\", maxBytes: {max_bytes} }}")
         }
@@ -77,7 +80,15 @@ pub(super) fn value_literal(value: &StyleValue, value_type: &StyleValueType) -> 
                 "{{ kind: \"semantic-color\", value: {{ kind: \"token\", name: {} }} }}",
                 json_string(token)
             ),
+            StyleSemanticColor::Ansi16(index) => format!(
+                "{{ kind: \"semantic-color\", value: {{ kind: \"ansi16\", index: {index} }} }}"
+            ),
+            StyleSemanticColor::Ansi256(index) => format!(
+                "{{ kind: \"semantic-color\", value: {{ kind: \"ansi256\", index: {index} }} }}"
+            ),
         },
+        StyleValue::Gradient(value) => gradient_literal(value.as_ref()),
+        StyleValue::Shadow(value) => shadow_literal(value.as_ref()),
         StyleValue::Text(value) => format!("{{ kind: \"text\", value: {} }}", json_string(value)),
         StyleValue::Bytes(value) => format!(
             "{{ kind: \"bytes\", value: [{}] }}",
@@ -116,4 +127,68 @@ pub(super) fn json_string(value: &str) -> String {
     }
     output.push('"');
     output
+}
+
+fn gradient_literal(value: Option<&StyleGradient>) -> String {
+    let mut output = String::from("{ kind: \"gradient\", value: ");
+    if let Some(value) = value {
+        output.push_str("{ stops: [");
+        for (index, stop) in value.stops().iter().enumerate() {
+            if index != 0 {
+                output.push_str(", ");
+            }
+            let _ = write!(output, "{{ position: {}, color: ", stop.position());
+            paint_color_literal(&mut output, stop.color());
+            output.push_str(" }");
+        }
+        output.push_str("] }");
+    } else {
+        output.push_str("null");
+    }
+    output.push_str(" }");
+    output
+}
+
+fn shadow_literal(value: Option<&StyleShadow>) -> String {
+    let mut output = String::from("{ kind: \"shadow\", value: ");
+    if let Some(value) = value {
+        let _ = write!(
+            output,
+            "{{ offset: {{ x: {}, y: {} }}, blurRadius: {}, spread: {}, color: ",
+            value.offset().x,
+            value.offset().y,
+            value.blur_radius(),
+            value.spread()
+        );
+        paint_color_literal(&mut output, value.color());
+        output.push_str(" }");
+    } else {
+        output.push_str("null");
+    }
+    output.push_str(" }");
+    output
+}
+
+fn paint_color_literal(output: &mut String, color: &StylePaintColor) {
+    match color {
+        StylePaintColor::Rgba(value) => {
+            let _ = write!(
+                output,
+                "{{ kind: \"rgba\", red: {}, green: {}, blue: {}, alpha: {} }}",
+                value.red, value.green, value.blue, value.alpha
+            );
+        }
+        StylePaintColor::Semantic(StyleSemanticColor::TerminalDefault) => {
+            output.push_str("\"terminal-default\"");
+        }
+        StylePaintColor::Semantic(StyleSemanticColor::Token(token)) => {
+            let _ = write!(output, "{{ kind: \"token\", name: {} }}", json_string(token));
+        }
+        StylePaintColor::Semantic(StyleSemanticColor::Ansi16(index)) => {
+            let _ = write!(output, "{{ kind: \"ansi16\", index: {index} }}");
+        }
+        StylePaintColor::Semantic(StyleSemanticColor::Ansi256(index)) => {
+            let _ = write!(output, "{{ kind: \"ansi256\", index: {index} }}");
+        }
+    }
 }

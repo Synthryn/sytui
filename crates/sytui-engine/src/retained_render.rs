@@ -8,9 +8,11 @@ mod damage;
 mod lowering;
 mod model;
 mod planning;
+mod rich_nodes;
 mod validation;
 
 #[cfg(test)]
 mod tests;
 
 pub(crate) use planning::derive_graphics_plan_with_budget;
+pub(crate) use validation::style_border_widths;

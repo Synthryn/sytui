@@ -20,7 +20,7 @@ pub(crate) use types::WorkerOperationKind;
 pub(super) use types::{
     AppliedCommit, AssembledInputRecord, DEFAULT_EVENT_LIMIT, DisposalGate, OutputProfileKind,
     ParsedOutputProfile, PendingCommit, SemanticEvent, SessionState, WORKER_SHUTDOWN_TIMEOUT,
-    WakeHandler, WakeHandlerInner, capability_value,
+    WakeHandler, WakeHandlerInner, capability_observed_value, capability_value,
 };
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
@@ -4171,7 +4171,20 @@ mod retained_hybrid_scene_tests {
                 style(content, "background", PropertyValue::Text(text("blue"))),
                 style(content, "radius", PropertyValue::Integer(2)),
                 style(content, "opacity", PropertyValue::Integer(128)),
-                style(content, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+                style(
+                    content,
+                    "shadow",
+                    PropertyValue::Shadow(Some(
+                        sytui_protocol::StyleShadowValue::new(
+                            0,
+                            0,
+                            1,
+                            0,
+                            sytui_protocol::StylePaintColor::Ansi16(0),
+                        )
+                        .expect("shadow"),
+                    )),
+                ),
                 style(content, "textPolicy", PropertyValue::Text(text("preferred"))),
                 style(label, "width", PropertyValue::Integer(14)),
                 style(label, "foreground", PropertyValue::Text(text("white"))),
@@ -4183,7 +4196,20 @@ mod retained_hybrid_scene_tests {
                 style(modal, "background", PropertyValue::Text(text("red"))),
                 style(modal, "radius", PropertyValue::Integer(2)),
                 style(modal, "opacity", PropertyValue::Integer(128)),
-                style(modal, "shadow", PropertyValue::Text(text("0,0,1,0,black"))),
+                style(
+                    modal,
+                    "shadow",
+                    PropertyValue::Shadow(Some(
+                        sytui_protocol::StyleShadowValue::new(
+                            0,
+                            0,
+                            1,
+                            0,
+                            sytui_protocol::StylePaintColor::Ansi16(0),
+                        )
+                        .expect("shadow"),
+                    )),
+                ),
                 style(modal_content, "width", PropertyValue::Integer(6)),
                 style(modal_content, "height", PropertyValue::Integer(2)),
                 style(modal_content, "background", PropertyValue::Text(text("red"))),

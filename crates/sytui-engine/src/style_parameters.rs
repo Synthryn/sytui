@@ -132,6 +132,12 @@ pub(crate) fn style_value_to_protocol(
         })
     };
     let value = match value {
+        StyleValue::Gradient(_) | StyleValue::Shadow(_) => {
+            return Err(StyleParameterError::new(
+                StyleParameterErrorKind::InvalidValue,
+                "rich styles have no dynamic parameter carrier",
+            ));
+        }
         StyleValue::Boolean(value) => StyleParameterValue::Bool(*value),
         StyleValue::Integer(value) => StyleParameterValue::Integer(*value),
         StyleValue::FixedPoint { raw, scale } => {
@@ -157,16 +163,17 @@ pub(crate) fn style_value_to_protocol(
             blue: value.blue,
             alpha: value.alpha,
         },
-        StyleValue::SemanticColor(value) => {
-            let value = match value {
-                crate::StyleSemanticColor::TerminalDefault => {
-                    StyleParameterSemanticColor::TerminalDefault
-                }
-                crate::StyleSemanticColor::Token(value) => {
-                    StyleParameterSemanticColor::Token(text(value)?)
-                }
-            };
-            StyleParameterValue::SemanticColor(value)
+        StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(index)) => {
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Ansi16(*index))
+        }
+        StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi256(index)) => {
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Ansi256(*index))
+        }
+        StyleValue::SemanticColor(crate::StyleSemanticColor::TerminalDefault) => {
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::TerminalDefault)
+        }
+        StyleValue::SemanticColor(crate::StyleSemanticColor::Token(value)) => {
+            StyleParameterValue::SemanticColor(StyleParameterSemanticColor::Token(text(value)?))
         }
         StyleValue::Text(value) => StyleParameterValue::Text(text(value)?),
         StyleValue::Bytes(value) => StyleParameterValue::Bytes(
@@ -215,6 +222,10 @@ pub(crate) fn style_value_from_protocol(
         StyleParameterValue::SemanticColor(value) => StyleValue::SemanticColor(match value {
             StyleParameterSemanticColor::TerminalDefault => {
                 crate::StyleSemanticColor::TerminalDefault
+            }
+            StyleParameterSemanticColor::Ansi16(index) => crate::StyleSemanticColor::Ansi16(*index),
+            StyleParameterSemanticColor::Ansi256(index) => {
+                crate::StyleSemanticColor::Ansi256(*index)
             }
             StyleParameterSemanticColor::Token(value) => {
                 crate::StyleSemanticColor::token(value.as_str()).map_err(|error| {
@@ -676,10 +687,16 @@ pub(crate) fn validate_parameter_name(name: &str) -> Result<(), StyleParameterEr
     Ok(())
 }
 
-fn validate_value_type(
+pub(crate) fn validate_value_type(
     schema: &StyleValueType,
     value: &StyleValue,
 ) -> Result<(), StyleParameterError> {
+    if matches!(schema, StyleValueType::Gradient | StyleValueType::Shadow) {
+        return Err(StyleParameterError::new(
+            StyleParameterErrorKind::InvalidValue,
+            "rich styles have no dynamic parameter carrier",
+        ));
+    }
     schema.validate_value(value).map_err(|error| {
         StyleParameterError::new(StyleParameterErrorKind::InvalidValue, error.to_string())
     })
@@ -735,4 +752,30 @@ pub(crate) fn parameters_for_program(
         store.winners.insert(property, id);
     }
     Ok(store)
+}
+
+#[cfg(test)]
+mod color_wire_tests {
+    use super::*;
+
+    #[test]
+    fn palette_parameters_retain_named_and_indexed_identity() -> Result<(), StyleParameterError> {
+        use sytui_protocol::{StyleParameterSemanticColor, StyleParameterValue};
+        for (semantic, expected) in [
+            (crate::StyleSemanticColor::Ansi16(12), StyleParameterSemanticColor::Ansi16(12)),
+            (crate::StyleSemanticColor::Ansi256(12), StyleParameterSemanticColor::Ansi256(12)),
+        ] {
+            let source = StyleValue::SemanticColor(semantic);
+            let wire = style_value_to_protocol(&source)?;
+            assert_eq!(wire, StyleParameterValue::SemanticColor(expected));
+            assert_eq!(style_value_from_protocol(&wire)?, source);
+        }
+        assert!(
+            style_value_to_protocol(&StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(
+                16
+            )))
+            .is_err()
+        );
+        Ok(())
+    }
 }

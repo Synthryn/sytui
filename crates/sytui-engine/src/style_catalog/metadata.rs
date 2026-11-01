@@ -437,11 +437,15 @@ pub enum StylePaintReasonCode {
     AnimationUnavailable,
     /// The property is not part of the executable `StyleIR` subset.
     UnsupportedProperty,
+    /// Cell output keeps the owning solid background instead of gradient samples.
+    GradientCellBackground,
+    /// Cell output omits the shadow; rich output retains its bounded effect.
+    ShadowCellOmitted,
 }
 
 impl StylePaintReasonCode {
     /// Every reason code in stable declaration order.
-    pub const ALL: [Self; 11] = [
+    pub const ALL: [Self; 13] = [
         Self::DirectCell,
         Self::RoundedCellApproximation,
         Self::OpacityCellApproximation,
@@ -453,6 +457,8 @@ impl StylePaintReasonCode {
         Self::TransformUnavailable,
         Self::AnimationUnavailable,
         Self::UnsupportedProperty,
+        Self::GradientCellBackground,
+        Self::ShadowCellOmitted,
     ];
 
     /// Return the stable machine-readable code.
@@ -469,12 +475,20 @@ impl StylePaintReasonCode {
             Self::TransformUnavailable => "transform-unavailable",
             Self::AnimationUnavailable => "animation-unavailable",
             Self::UnsupportedProperty => "unsupported-property",
+            Self::GradientCellBackground => "gradient-cell-background",
+            Self::ShadowCellOmitted => "shadow-cell-omitted",
         }
     }
 
     /// Return the bounded human-readable explanation for this code.
     pub const fn explanation(self) -> &'static str {
         match self {
+            Self::GradientCellBackground => {
+                "cell output uses the owning solid background instead of gradient samples"
+            }
+            Self::ShadowCellOmitted => {
+                "cell output omits the shadow; rich output retains its bounded effect"
+            }
             Self::DirectCell => "represented directly by terminal cells",
             Self::RoundedCellApproximation => {
                 "rounded geometry uses the deterministic cell approximation"

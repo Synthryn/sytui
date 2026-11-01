@@ -447,3 +447,30 @@ impl StyleValueCompilation {
         self.declarations.iter()
     }
 }
+
+impl StyleValueCompilation {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        let mut rich = false;
+        let mut bytes = 0_usize;
+        for declaration in &self.declarations {
+            if let CompiledStyleValue::Static(value) = &declaration.value {
+                if crate::style_value_residency::is_rich(value) {
+                    rich = true;
+                    bytes = bytes
+                        .checked_add(crate::style_value_residency::value_bytes(value, measure)?)?
+                        .checked_add(declaration.provenance.rich_storage_bytes(measure)?)?;
+                }
+            }
+        }
+        if rich {
+            bytes = bytes.checked_add(crate::rich_style_budget::vector_bytes(
+                &self.declarations,
+                measure,
+            )?)?;
+        }
+        Some(bytes)
+    }
+}

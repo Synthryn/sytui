@@ -1,13 +1,12 @@
 use super::model::contains_rect;
-use crate::style_ir::{
-    OpacityIntent, StyleBorder, StyleGradient, StyleGradientStop, StyleIR, StyleLayout, StylePaint,
-    StyleShadow,
-};
+use crate::paint::style_color::ansi256_rgb;
+use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 use crate::{
     EngineError, FramePipelineError, LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow,
     NativeTextPolicy, PaintColor, PaintPoint, PaintRect, StackingMetadata,
 };
 use sytui_protocol::PropertyValue;
+use sytui_protocol::{StyleGradientValue, StyleShadowValue};
 
 pub(super) const STYLE_DIRECTION: &str = "direction";
 pub(super) const STYLE_WIDTH: &str = "width";
@@ -42,6 +41,7 @@ pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
     placement: &crate::LayoutPlacement,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<StyleIR, FramePipelineError> {
     let layout = StyleLayout::try_new(
         style_axis(node, STYLE_DIRECTION)?,
@@ -58,19 +58,10 @@ pub(super) fn computed_style(
     .map_err(style_error)?;
     let background = style_color(node, "background")?;
     let foreground = style_color(node, "foreground")?;
-    let border_widths = LayoutInsets {
-        top: style_border_edge(node, STYLE_BORDER_TOP_WIDTH_CLASS, STYLE_BORDER_TOP_WIDTH)?,
-        right: style_border_edge(node, STYLE_BORDER_RIGHT_WIDTH_CLASS, STYLE_BORDER_RIGHT_WIDTH)?,
-        bottom: style_border_edge(
-            node,
-            STYLE_BORDER_BOTTOM_WIDTH_CLASS,
-            STYLE_BORDER_BOTTOM_WIDTH,
-        )?,
-        left: style_border_edge(node, STYLE_BORDER_LEFT_WIDTH_CLASS, STYLE_BORDER_LEFT_WIDTH)?,
-    };
+    let border_widths = style_border_widths(node, 1)?;
     let border =
         StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
-    let gradient = style_gradient(node, placement)?;
+    let gradient = style_gradient(node, rich_budget)?;
     let shadow = style_shadow(node)?;
     let opacity = match node.styles.get(STYLE_OPACITY) {
         None => OpacityIntent::default(),
@@ -145,7 +136,7 @@ pub(super) fn style_clip(
     let output_bounds = if let Some(shadow) = style.paint().shadow() {
         crate::raster_shadow::shadow_effect_bounds(
             bounds,
-            shadow.offset(),
+            PaintPoint::new(shadow.offset_x(), shadow.offset_y()),
             shadow.blur_radius(),
             shadow.spread(),
         )
@@ -238,10 +229,43 @@ fn style_padding_edge(
     }
 }
 
+pub(crate) fn style_border_widths(
+    node: &crate::node::RetainedNode,
+    implicit_width: u32,
+) -> Result<LayoutInsets, FramePipelineError> {
+    Ok(LayoutInsets {
+        top: style_border_edge(
+            node,
+            STYLE_BORDER_TOP_WIDTH_CLASS,
+            STYLE_BORDER_TOP_WIDTH,
+            implicit_width,
+        )?,
+        right: style_border_edge(
+            node,
+            STYLE_BORDER_RIGHT_WIDTH_CLASS,
+            STYLE_BORDER_RIGHT_WIDTH,
+            implicit_width,
+        )?,
+        bottom: style_border_edge(
+            node,
+            STYLE_BORDER_BOTTOM_WIDTH_CLASS,
+            STYLE_BORDER_BOTTOM_WIDTH,
+            implicit_width,
+        )?,
+        left: style_border_edge(
+            node,
+            STYLE_BORDER_LEFT_WIDTH_CLASS,
+            STYLE_BORDER_LEFT_WIDTH,
+            implicit_width,
+        )?,
+    })
+}
+
 fn style_border_edge(
     node: &crate::node::RetainedNode,
     class_key: &str,
     native_key: &str,
+    implicit_width: u32,
 ) -> Result<u32, FramePipelineError> {
     let value = node
         .inline_styles
@@ -258,7 +282,7 @@ fn style_border_edge(
         .or_else(|| node.styles.get(STYLE_BORDER_WIDTH))
         .or_else(|| node.styles.get(STYLE_BORDER_WIDTH_CLASS));
     match value {
-        None if node.styles.contains_key("border") => Ok(1),
+        None if node.styles.contains_key("border") => Ok(implicit_width),
         None => Ok(0),
         Some(PropertyValue::Integer(value)) => {
             u32::try_from(*value).map_err(|_| invalid_style(class_key, "a non-negative integer"))
@@ -324,41 +348,6 @@ fn parse_color(value: &str) -> Option<PaintColor> {
     Some(PaintColor::rgb(color.0, color.1, color.2))
 }
 
-fn ansi256_rgb(index: u8) -> (u8, u8, u8) {
-    const ANSI16: [(u8, u8, u8); 16] = [
-        (0, 0, 0),
-        (205, 49, 49),
-        (13, 188, 121),
-        (229, 229, 16),
-        (36, 114, 200),
-        (188, 63, 188),
-        (17, 168, 205),
-        (229, 229, 229),
-        (102, 102, 102),
-        (241, 76, 76),
-        (35, 209, 139),
-        (255, 255, 85),
-        (59, 142, 234),
-        (214, 112, 214),
-        (41, 184, 219),
-        (255, 255, 255),
-    ];
-    if let Some(color) = ANSI16.get(usize::from(index)) {
-        return *color;
-    }
-    if index >= 232 {
-        let value = 8_u16.saturating_add(u16::from(index - 232).saturating_mul(10));
-        let value = u8::try_from(value).unwrap_or(u8::MAX);
-        return (value, value, value);
-    }
-    let value = index - 16;
-    let red = value / 36;
-    let green = (value % 36) / 6;
-    let blue = value % 6;
-    let channel = |channel: u8| if channel == 0 { 0 } else { 55 + channel * 40 };
-    (channel(red), channel(green), channel(blue))
-}
-
 fn parse_hex_color(value: &str) -> Option<PaintColor> {
     let value = value.strip_prefix('#').unwrap_or(value);
     let (rgb, alpha) = match value.len() {
@@ -376,96 +365,36 @@ fn parse_hex_color(value: &str) -> Option<PaintColor> {
 
 fn style_gradient(
     node: &crate::node::RetainedNode,
-    placement: &crate::LayoutPlacement,
-) -> Result<Option<StyleGradient>, FramePipelineError> {
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<Option<StyleGradientValue>, FramePipelineError> {
     let value = match node.styles.get(STYLE_GRADIENT) {
-        None => return Ok(None),
-        Some(PropertyValue::Text(value)) => value,
-        Some(_) => return Err(invalid_style(STYLE_GRADIENT, "position:color stops")),
+        None | Some(PropertyValue::Gradient(None)) => return Ok(None),
+        Some(PropertyValue::Gradient(Some(value))) => value,
+        Some(_) => return Err(invalid_style(STYLE_GRADIENT, "a typed gradient")),
     };
-    let mut stops = Vec::new();
-    for (index, token) in value.as_str().split(';').enumerate() {
-        let (position, color) = token.split_once(':').ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(format!(
-                "gradient stop {index} must use position:color"
-            )))
-        })?;
-        let position = position.parse::<u16>().map_err(|_| {
+    let bytes = value
+        .stops()
+        .len()
+        .checked_mul(core::mem::size_of::<sytui_protocol::StyleGradientStop>())
+        .ok_or_else(|| {
             FramePipelineError::Engine(EngineError::invalid_input(
-                "gradient stop position must be an integer",
+                "rich style conversion size overflowed",
             ))
         })?;
-        let color = parse_color(color).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "gradient stop color is unsupported",
-            ))
-        })?;
-        stops.push(StyleGradientStop::try_new(position, color).map_err(style_error)?);
-    }
-    if stops.is_empty() {
-        return Err(invalid_style(STYLE_GRADIENT, "at least one position:color stop"));
-    }
-    let start = PaintPoint::new(placement.content_rect.x, placement.content_rect.y);
-    let end = PaintPoint::new(
-        placement
-            .content_rect
-            .x
-            .saturating_add(i32::try_from(placement.content_rect.width).unwrap_or(i32::MAX)),
-        placement
-            .content_rect
-            .y
-            .saturating_add(i32::try_from(placement.content_rect.height).unwrap_or(i32::MAX)),
-    );
-    StyleGradient::try_new(start, end, stops).map(Some).map_err(style_error)
+    crate::rich_style_budget::reserve_rich(rich_budget, bytes)
+        .map_err(FramePipelineError::Engine)?;
+    Ok(Some(value.clone()))
 }
 
 fn style_shadow(
     node: &crate::node::RetainedNode,
-) -> Result<Option<StyleShadow>, FramePipelineError> {
+) -> Result<Option<StyleShadowValue>, FramePipelineError> {
     let value = match node.styles.get(STYLE_SHADOW) {
-        None => return Ok(None),
-        Some(PropertyValue::Text(value)) => value,
-        Some(_) => return Err(invalid_style(STYLE_SHADOW, "x,y,blur,spread,color")),
+        None | Some(PropertyValue::Shadow(None)) => return Ok(None),
+        Some(PropertyValue::Shadow(Some(value))) => value,
+        Some(_) => return Err(invalid_style(STYLE_SHADOW, "a typed shadow")),
     };
-    let mut fields = value.as_str().split(',');
-    let x = parse_i32(fields.next(), "shadow x")?;
-    let y = parse_i32(fields.next(), "shadow y")?;
-    let blur = parse_u32(fields.next(), "shadow blur")?;
-    let spread = parse_u32(fields.next(), "shadow spread")?;
-    let color = parse_color(
-        fields.next().ok_or_else(|| invalid_style(STYLE_SHADOW, "x,y,blur,spread,color"))?,
-    )
-    .ok_or_else(|| {
-        FramePipelineError::Engine(EngineError::invalid_input("shadow color is unsupported"))
-    })?;
-    if fields.next().is_some() {
-        return Err(FramePipelineError::Engine(EngineError::invalid_input(
-            "shadow has too many fields",
-        )));
-    }
-    StyleShadow::try_new(PaintPoint::new(x, y), blur, spread, color).map(Some).map_err(style_error)
-}
-
-fn parse_i32(value: Option<&str>, label: &str) -> Result<i32, FramePipelineError> {
-    value
-        .ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is missing")))
-        })?
-        .parse::<i32>()
-        .map_err(|_| {
-            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is invalid")))
-        })
-}
-
-fn parse_u32(value: Option<&str>, label: &str) -> Result<u32, FramePipelineError> {
-    value
-        .ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is missing")))
-        })?
-        .parse::<u32>()
-        .map_err(|_| {
-            FramePipelineError::Engine(EngineError::invalid_input(format!("{label} is invalid")))
-        })
+    Ok(Some(*value))
 }
 
 fn style_text_policy(

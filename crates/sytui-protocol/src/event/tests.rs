@@ -106,7 +106,7 @@ fn event_codec_rejects_every_truncated_prefix() {
 #[test]
 fn event_codec_checks_little_endian_header_and_sequence() {
     let encoded = EventBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+        Revision::new(0, 5),
         vec![SemanticEvent::Resize { sequence: sequence(0x0102), columns: 0x0304, rows: 0x0506 }],
     )
     .expect("batch")
@@ -158,7 +158,7 @@ fn event_codec_rejects_unknown_tags_lengths_and_revisions() {
 #[test]
 fn future_revision_and_unknown_event_tag_fail_closed() {
     assert!(matches!(
-        EventBatch::new(Revision::new(0, 6), Vec::new()),
+        EventBatch::new(Revision::new(0, CURRENT_PROTOCOL_REVISION.minor() + 1), Vec::new()),
         Err(ProtocolError::Revision(_))
     ));
     assert!(matches!(

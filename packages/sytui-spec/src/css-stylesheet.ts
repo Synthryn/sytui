@@ -4,17 +4,18 @@ import {
   cssRawSlice,
   cssSuccess,
   isCssTrivia,
-  parseCssDeclarations,
   tokenizeCss,
+  type CssDeclaration,
   type CssParseError,
   type CssParseLimits,
   type CssToken,
   type CssResult,
 } from "./css-syntax.ts";
 import { createCssOffsetMap, type CssOffsetMap } from "./css-result.ts";
+import { parseCssDeclarationRange } from "./css-declarations.ts";
 import { createCssSourceMap } from "./css-source-map.ts";
 import {
-  parseCssDeclarationsWithValues,
+  parseCssValue,
   rebaseCssValue,
   type CssTypedDeclaration,
   type CssValue,
@@ -66,6 +67,8 @@ export const CSS_STYLESHEET_LIMITS: CssStylesheetParseLimits = Object.freeze({
 });
 export interface CssStylesheetParseOptions extends Partial<CssStylesheetParseLimits> {
   readonly limits?: Partial<CssStylesheetParseLimits>;
+  /** Retain raw value syntax and trivia without interpreting CSS values. */
+  readonly valueMode?: "typed" | "syntax";
 }
 type BlockMode = "stylesheet" | "rules" | "style" | "declarations" | "keyframes";
 
@@ -74,6 +77,7 @@ interface Parser {
   readonly tokens: readonly CssToken[];
   readonly offsets: CssOffsetMap;
   readonly limits: CssStylesheetParseLimits;
+  readonly valueMode: "typed" | "syntax";
   index: number;
   nodes: number;
   rules: number;
@@ -105,6 +109,11 @@ export function parseCssStylesheet(
   options: CssStylesheetParseOptions = {},
 ): CssResult<CssStylesheet> {
   const limits = normalizeLimits(options);
+  const requestedValueMode: unknown = options.valueMode;
+  const valueMode = requestedValueMode === undefined ? "typed" : requestedValueMode;
+  if (valueMode !== "typed" && valueMode !== "syntax") {
+    throw new RangeError("CSS stylesheet value mode must be typed or syntax");
+  }
   const tokenResult = tokenizeCss(source, limits);
   if (!tokenResult.ok) return tokenResult;
   const offsets = createCssOffsetMap(source);
@@ -114,6 +123,7 @@ export function parseCssStylesheet(
     tokens: tokenResult.value,
     offsets,
     limits,
+    valueMode,
     index: 0,
     nodes: 0,
     rules: 0,
@@ -433,22 +443,27 @@ function parseDeclaration(
   endIndex: number,
 ): CssResult<CssDeclarationNode> {
   const first = parser.tokens[startIndex];
-  const boundary = parser.tokens[endIndex];
   if (first === undefined)
-    return failureAt(parser, "SYTUI_STYLE_INVALID_VALUE", boundary, "a CSS declaration");
-  const rawStart = first.start;
-  const rawEnd = boundary?.start ?? parser.offsets.bytes;
-  const raw = cssRawSlice(parser.source, rawStart, rawEnd, parser.offsets);
-  const result = parseTypedDeclarations(raw, parser);
-  if (!result.ok) return rebaseFailure(result, rawStart);
-  if (result.value.length !== 1)
-    return failureAt(parser, "SYTUI_STYLE_INVALID_VALUE", first, "one CSS declaration");
-  const declaration = rebaseDeclaration(
-    result.value[0],
-    rawStart,
-    boundary?.kind === "semicolon" ? boundary.end : undefined,
+    return failureAt(parser, "SYTUI_STYLE_INVALID_VALUE", undefined, "a CSS declaration");
+  const result = parseCssDeclarationRange(
+    parser,
+    startIndex,
+    endIndex,
+    parser.valueMode === "syntax",
   );
+  if (!result.ok) return result;
+  const syntax = result.value[0];
+  if (result.value.length !== 1 || syntax === undefined)
+    return failureAt(parser, "SYTUI_STYLE_INVALID_VALUE", first, "one CSS declaration");
+  const value = declarationValue(parser, syntax);
+  if (!value.ok) return value;
   if (!accountNode(parser, first)) return limitFailure(parser, first);
+  const boundary = parser.tokens[endIndex];
+  const declaration: CssTypedDeclaration = Object.freeze({
+    ...syntax,
+    end: boundary?.kind === "semicolon" ? boundary.end : syntax.end,
+    parsed: value.value,
+  });
   return cssSuccess(
     Object.freeze({
       kind: "declaration",
@@ -459,38 +474,22 @@ function parseDeclaration(
   );
 }
 
-function parseTypedDeclarations(
-  source: string,
-  parser: Parser,
-): CssResult<readonly CssTypedDeclaration[]> {
-  const typed = parseCssDeclarationsWithValues(source, parser.limits);
-  if (typed.ok || typed.error.code !== "SYTUI_STYLE_INVALID_VALUE") return typed;
-  const raw = parseCssDeclarations(source, parser.limits);
-  if (!raw.ok || raw.value.length !== 1 || !raw.value[0]?.property.startsWith("--")) return typed;
-  const declaration = raw.value[0];
-  const parsed: CssValue = {
-    kind: "raw",
-    value: declaration.rawValue,
-    raw: declaration.rawValue,
-    start: declaration.valueStart,
-    end: declaration.valueEnd,
-  };
-  return cssSuccess(Object.freeze([Object.freeze({ ...declaration, parsed })]));
-}
-
-function rebaseDeclaration(
-  declaration: CssTypedDeclaration,
-  offset: number,
-  end: number | undefined,
-): CssTypedDeclaration {
-  return Object.freeze({
-    ...declaration,
-    start: declaration.start + offset,
-    end: end ?? declaration.end + offset,
-    valueStart: declaration.valueStart + offset,
-    valueEnd: declaration.valueEnd + offset,
-    parsed: rebaseCssValue(declaration.parsed, offset),
-  });
+function declarationValue(parser: Parser, declaration: CssDeclaration): CssResult<CssValue> {
+  if (parser.valueMode === "typed") {
+    const result = parseCssValue(declaration.rawValue, parser.limits);
+    if (result.ok) return cssSuccess(rebaseCssValue(result.value, declaration.valueStart));
+    if (result.error.code !== "SYTUI_STYLE_INVALID_VALUE" || !declaration.property.startsWith("--"))
+      return rebaseFailure(result, declaration.valueStart);
+  }
+  return cssSuccess(
+    Object.freeze({
+      kind: "raw",
+      value: declaration.rawValue,
+      raw: declaration.rawValue,
+      start: declaration.valueStart,
+      end: declaration.valueEnd,
+    }),
+  );
 }
 
 function parseComment(parser: Parser, token: CssToken): CssResult<CssCommentNode> {

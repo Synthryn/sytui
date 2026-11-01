@@ -62,6 +62,13 @@ impl PaintList {
     ///
     /// Returns an error when the node or resulting list exceeds a bound.
     pub fn push(&mut self, node: PaintNode) -> Result<usize, PaintError> {
+        self.admit_metadata(&node)?;
+        let index = self.nodes.len();
+        self.nodes.push(node);
+        Ok(index)
+    }
+
+    pub(super) fn admit_metadata(&mut self, node: &PaintNode) -> Result<(), PaintError> {
         let mut node_count = self.node_count;
         let mut clip_count = self.clip_count;
         let mut resources = BTreeMap::new();
@@ -70,7 +77,7 @@ impl PaintList {
         let mut custom_registrations = self.custom_registrations.clone();
         let mut custom_authorities = self.custom_authorities.clone();
         let output = admit_node(
-            &node,
+            node,
             &self.limits,
             1,
             &mut node_count,
@@ -90,8 +97,6 @@ impl PaintList {
         }
         let effective_bounds =
             union_bounds(self.effective_bounds, output, self.limits.max_dimension, "paint list")?;
-        let index = self.nodes.len();
-        self.nodes.push(node);
         self.node_count = node_count;
         self.clip_count = clip_count;
         self.effective_bounds = effective_bounds;
@@ -101,7 +106,7 @@ impl PaintList {
         self.custom_registrations = custom_registrations;
         self.custom_authorities = custom_authorities;
         self.resources.extend(resources);
-        Ok(index)
+        Ok(())
     }
 
     /// Validate every node and list budget without mutation.

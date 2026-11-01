@@ -25,6 +25,7 @@ use super::validation::{
     ranges_overlap, schema_frontend_size, string_size, value_frontend_size, value_size,
     value_type_size,
 };
+use super::values::{StyleValue, StyleValueType};
 
 /// Canonical collection of `StyleIR` property metadata.
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -230,8 +231,26 @@ impl StyleRegistry {
                     "core style properties must use the core namespace",
                 ));
             }
+            if self.revision.minor() < 5
+                && matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow)
+            {
+                return Err(invalid_encoding("rich values require registry revision 0.5"));
+            }
             entry.value_type().validate()?;
             entry.initial_value().validate_against(entry.value_type())?;
+            if self.revision.minor() < 4
+                && matches!(
+                    entry.initial_value(),
+                    StyleValue::SemanticColor(
+                        super::catalog::StyleSemanticColor::Ansi16(_)
+                            | super::catalog::StyleSemanticColor::Ansi256(_)
+                    )
+                )
+            {
+                return Err(invalid_encoding(
+                    "terminal palette colors require registry revision 0.4",
+                ));
+            }
             entry.validate_context()?;
         }
         for pair in self.extension_ranges.windows(2) {
@@ -364,6 +383,11 @@ impl StyleRegistry {
             let namespace = reader.string(MAX_STYLE_NAMESPACE_BYTES)?;
             let name = reader.string(MAX_STYLE_PROPERTY_NAME_BYTES)?;
             let value_type = read_value_type(&mut reader)?;
+            if revision.minor() < 5
+                && matches!(value_type, StyleValueType::Gradient | StyleValueType::Shadow)
+            {
+                return Err(invalid_encoding("rich values require registry revision 0.5"));
+            }
             let initial_value = read_value(&mut reader, &value_type)?;
             let inheritance = inheritance_from_tag(reader.u8()?)?;
             let fallback = fallback_from_tag(reader.u8()?)?;
@@ -424,9 +448,22 @@ impl StyleRegistry {
             self.revision.to_string()
         );
         output.push_str("export type StyleLengthValue =\n  | { readonly kind: \"fixed\"; readonly value: number }\n  | { readonly kind: \"percent\"; readonly value: number }\n  | { readonly kind: \"auto\" }\n  | { readonly kind: \"flex\"; readonly grow: number; readonly shrink: number };\n");
-        output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"semantic-color\" }\n  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
-        output.push_str("export type StyleSemanticColor = \"terminal-default\" | { readonly kind: \"token\"; readonly name: string } | { readonly kind: \"rgba\"; readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number };\n");
-        output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"semantic-color\"; readonly value: StyleSemanticColor }\n  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
+        output.push_str("export type StyleValueType =\n  | { readonly kind: \"boolean\" }\n  | { readonly kind: \"integer\"; readonly min: string; readonly max: string }\n  | { readonly kind: \"fixed-point\"; readonly scale: number; readonly minRaw: string; readonly maxRaw: string }\n  | { readonly kind: \"fraction\"; readonly maxDenominator: string; readonly minNumerator: string; readonly maxNumerator: string }\n  | { readonly kind: \"length\"; readonly maxFixed: number; readonly maxPercent: number; readonly maxFlexWeight: number }\n  | { readonly kind: \"color\" }\n  | { readonly kind: \"semantic-color\" }\n");
+        if self.revision.minor() >= 5 {
+            output.push_str(
+                "  | { readonly kind: \"gradient\" }\n  | { readonly kind: \"shadow\" }\n",
+            );
+        }
+        output.push_str("  | { readonly kind: \"text\"; readonly maxBytes: number }\n  | { readonly kind: \"bytes\"; readonly maxBytes: number }\n  | { readonly kind: \"enum\"; readonly values: readonly string[] };\n");
+        output.push_str("export type StyleSemanticColor = \"terminal-default\" | { readonly kind: \"token\"; readonly name: string } | { readonly kind: \"ansi16\" | \"ansi256\"; readonly index: number } | { readonly kind: \"rgba\"; readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number };\n");
+        if self.revision.minor() >= 5 {
+            output.push_str("export interface StyleInitialGradient { readonly stops: readonly { readonly position: number; readonly color: StyleSemanticColor }[] }\nexport interface StyleInitialShadow { readonly offset: { readonly x: number; readonly y: number }; readonly blurRadius: number; readonly spread: number; readonly color: StyleSemanticColor }\n");
+        }
+        output.push_str("export type StyleInitialValue =\n  | { readonly kind: \"boolean\"; readonly value: boolean }\n  | { readonly kind: \"integer\"; readonly value: string }\n  | { readonly kind: \"fixed-point\"; readonly raw: string; readonly scale: number }\n  | { readonly kind: \"fraction\"; readonly numerator: string; readonly denominator: string }\n  | { readonly kind: \"length\"; readonly value: StyleLengthValue }\n  | { readonly kind: \"color\"; readonly value: { readonly red: number; readonly green: number; readonly blue: number; readonly alpha: number } }\n  | { readonly kind: \"semantic-color\"; readonly value: StyleSemanticColor }\n");
+        if self.revision.minor() >= 5 {
+            output.push_str("  | { readonly kind: \"gradient\"; readonly value: StyleInitialGradient | null }\n  | { readonly kind: \"shadow\"; readonly value: StyleInitialShadow | null }\n");
+        }
+        output.push_str("  | { readonly kind: \"text\"; readonly value: string }\n  | { readonly kind: \"bytes\"; readonly value: readonly number[] }\n  | { readonly kind: \"enum\"; readonly value: string };\n");
         output.push_str("export type StyleRegistryAccess = \"authorable\" | \"context-only\";\n");
         output.push_str("export type StyleRegistryDependency = \"none\" | \"state\" | \"viewport\" | \"container\" | \"capability\" | \"route\" | \"reduced-motion\";\n");
         output.push_str(

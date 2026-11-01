@@ -93,6 +93,16 @@ impl<'catalog> StyleDynamicClassCompiler<'catalog> {
         self.cache.program(source, theme, context)
     }
 
+    pub(crate) fn compile_with_rich_budget(
+        &mut self,
+        source: &str,
+        theme: &StyleTheme,
+        context: StyleCacheContext,
+        budget: &mut dyn crate::RichStyleBudget,
+    ) -> Result<StyleProgram, StyleCacheError> {
+        self.cache.program_with_rich_budget(source, theme, context, budget)
+    }
+
     /// Alias for [`Self::compile`] using the source-oriented compiler naming
     /// used by the other style boundaries.
     ///
@@ -379,12 +389,14 @@ mod tests {
         let program = compiler
             .compile("  p-1   bg-(--accent)", &theme, StyleCacheContext::new())
             .expect("program");
+        // `p-1` is the padding shorthand plus its four longhands; all keep the token span.
+        let padding = crate::ByteSpan::new(2, 5).expect("declaration span");
+        assert_eq!(program.declarations().len(), 6);
+        for declaration in &program.declarations()[..5] {
+            assert_eq!(declaration.source_span(), padding);
+        }
         assert_eq!(
-            program.declarations()[0].source_span(),
-            crate::ByteSpan::new(2, 5).expect("declaration span")
-        );
-        assert_eq!(
-            program.declarations()[1].source_span(),
+            program.declarations()[5].source_span(),
             crate::ByteSpan::new(8, 21).expect("slot span")
         );
         assert_eq!(program.slots()[0].source(), crate::ByteSpan::new(8, 21).expect("slot source"));

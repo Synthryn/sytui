@@ -49,6 +49,7 @@ pub(super) fn validate_batch_session(
             | Mutation::InsertText { handle, .. }
             | Mutation::DeleteText { handle, .. }
             | Mutation::SetStyleClasses { handle, .. }
+            | Mutation::SetStyleAuthoring { handle, .. }
             | Mutation::SetCustomPaint { handle, .. } => validate(*handle)?,
             Mutation::CreateView { handle, parent }
             | Mutation::CreateText { handle, parent, .. } => {
@@ -63,6 +64,11 @@ pub(super) fn validate_batch_session(
                 validate(*parent)?;
                 validate(*child)?;
                 validate(*before)?;
+            }
+            Mutation::SetStyleAuthoringTheme { session, .. } => {
+                if *session != expected {
+                    return Err(RuntimeError::ForeignSession { expected, actual: *session });
+                }
             }
             Mutation::SetStyleParameter { .. } | Mutation::Commit { .. } => {}
         }

@@ -71,10 +71,11 @@ pub(crate) use session::{
 };
 #[cfg(feature = "napi")]
 pub use style_registry::{
-    NativeStyleColor, NativeStyleExtensionRange, NativeStyleInitialValue, NativeStyleLengthValue,
-    NativeStyleProperty, NativeStylePropertyReference, NativeStyleRegistry,
-    NativeStyleRegistryProvenance, NativeStyleRegistrySnapshot, NativeStyleSemanticColor,
-    NativeStyleUtility, NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
+    NativeStyleColor, NativeStyleExtensionRange, NativeStyleGradient, NativeStyleGradientStop,
+    NativeStyleInitialValue, NativeStyleLengthValue, NativeStylePoint, NativeStyleProperty,
+    NativeStylePropertyReference, NativeStyleRegistry, NativeStyleRegistryProvenance,
+    NativeStyleRegistrySnapshot, NativeStyleSemanticColor, NativeStyleShadow, NativeStyleUtility,
+    NativeStyleValueType, NativeStyleVariant, NativeStyleVariantSource,
 };
 pub use terminal::NativeMouseModeRestoreStatus;
 #[cfg(all(test, feature = "napi"))]

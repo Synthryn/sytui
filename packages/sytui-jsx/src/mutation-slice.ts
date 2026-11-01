@@ -1,3 +1,8 @@
+import {
+  encodeAuthoringOperation,
+  readAuthoringOperation,
+  requireAuthoringRevision,
+} from "./style-authoring-slice.ts";
 import { SliceMutationError } from "./mutation-slice-error.ts";
 import {
   NATIVE_WIRE_LIMITS,
@@ -14,7 +19,16 @@ import {
 } from "./custom-paint-slice.ts";
 import { readCustomPaintNode } from "./custom-paint-slice-decode.ts";
 import { validateMutationOperation } from "./mutation-validation.ts";
-import { readText as readBoundedText, readU32, readU64, readU8 } from "./slice-io.ts";
+import {
+  assertU64,
+  readHandle,
+  writeHandle,
+  writeU64,
+  readText as readBoundedText,
+  readU32,
+  readU64,
+  readU8,
+} from "./slice-io.ts";
 
 import {
   encodePropertyValue,
@@ -73,7 +87,6 @@ export const SLICE_MAX_TEXT_BYTES = NATIVE_WIRE_LIMITS.maxTextBytes;
 export const SLICE_MAX_BYTES = SLICE_MAX_TEXT_BYTES;
 export const SLICE_MUTATION_TAGS = NATIVE_WIRE_MUTATION_TAG_VALUES;
 
-const MAX_U64 = (1n << 64n) - 1n;
 const U64_BYTES = 8;
 const HANDLE_BYTES = 24;
 
@@ -156,6 +169,18 @@ export type SliceMutation =
       readonly handle: SliceHandle;
       readonly value: SliceCustomPaintNodeValue | null;
     }>
+  | Readonly<{
+      readonly kind: "set-style-authoring";
+      readonly handle: SliceHandle;
+      readonly source: Uint8Array | null;
+    }>
+  | Readonly<{
+      readonly kind: "set-style-authoring-theme";
+      readonly session: bigint;
+      readonly source: Uint8Array | null;
+      readonly light: boolean;
+      readonly ascii: boolean;
+    }>
   | Readonly<{ readonly kind: "commit"; readonly transaction: bigint }>;
 
 export interface SliceMutationBatch {
@@ -168,11 +193,12 @@ export type { SliceMutationErrorCode } from "./mutation-slice-error.ts";
 const textEncoder = new TextEncoder();
 
 export function encodeSliceMutationBatch(batch: SliceMutationBatch): Uint8Array {
-  validateBatch(batch);
+  const revision = Object.freeze({ major: batch.revision.major, minor: batch.revision.minor });
+  validateBatch({ revision, operations: batch.operations });
   const chunks: Uint8Array[] = [];
   let total = SLICE_MUTATION_HEADER_BYTES;
   for (const operation of batch.operations) {
-    const chunk = encodeOperation(operation);
+    const chunk = encodeOperation(operation, revision);
     total += chunk.byteLength;
     if (total > SLICE_MAX_BATCH_BYTES) {
       throw new SliceMutationError("batch-limit", "encoded mutation batch exceeds its byte limit");
@@ -183,8 +209,8 @@ export function encodeSliceMutationBatch(batch: SliceMutationBatch): Uint8Array 
   const encoded = new Uint8Array(total);
   encoded.set(SLICE_MUTATION_MAGIC, 0);
   const view = new DataView(encoded.buffer, encoded.byteOffset, encoded.byteLength);
-  view.setUint16(4, batch.revision.major, true);
-  view.setUint16(6, batch.revision.minor, true);
+  view.setUint16(4, revision.major, true);
+  view.setUint16(6, revision.minor, true);
   view.setUint16(8, batch.operations.length, true);
   let offset = SLICE_MUTATION_HEADER_BYTES;
   for (const chunk of chunks) {
@@ -249,6 +275,12 @@ function validateBatch(batch: SliceMutationBatch): void {
     }
     validateStyleClassRevision(batch.revision, operation);
     validateCustomPaintRevision(batch.revision, operation);
+    if (
+      operation.kind === "set-style-authoring" ||
+      operation.kind === "set-style-authoring-theme"
+    ) {
+      requireAuthoringRevision(batch.revision);
+    }
     aggregateTextBytes += operationTextBytes(operation);
     if (aggregateTextBytes > SLICE_MAX_TEXT_BYTES) {
       throw new SliceMutationError("batch-limit", "mutation text exceeds its aggregate byte limit");
@@ -286,6 +318,8 @@ function operationTextBytes(operation: SliceMutation): number {
       return encodeText(operation.source).byteLength;
     case "set-custom-paint":
       return operation.value === null ? 0 : customPaintTextBytes(operation.value);
+    case "set-style-authoring":
+    case "set-style-authoring-theme":
     case "append":
     case "callback-token":
     case "commit":
@@ -341,12 +375,6 @@ function validateCustomPaintRevision(revision: SliceRevision, operation: SliceMu
   }
 }
 
-function assertU64(value: bigint, label: string): void {
-  if (typeof value !== "bigint" || value <= 0n || value > MAX_U64) {
-    throw new SliceMutationError("invalid-identifier", `${label} must be a non-zero uint64`);
-  }
-}
-
 function encodeText(text: string): Uint8Array {
   if (typeof text !== "string") {
     throw new SliceMutationError("invalid-text", "text must be a string");
@@ -358,7 +386,7 @@ function encodeText(text: string): Uint8Array {
   return bytes;
 }
 
-function encodeOperation(operation: SliceMutation): Uint8Array {
+function encodeOperation(operation: SliceMutation, revision: SliceRevision): Uint8Array {
   switch (operation.kind) {
     case "create-root": {
       const bytes = new Uint8Array(1 + HANDLE_BYTES);
@@ -414,12 +442,20 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
     case "set-style":
     case "remove-property":
     case "remove-style":
-      return encodePropertyOperation(operation);
+      return encodePropertyOperation(operation, revision);
     case "insert-text":
     case "delete-text":
       return encodeTextOperation(operation);
-    case "set-style-parameter":
-      return encodeStyleParameterOperation(operation);
+    case "set-style-parameter": {
+      const bytes = encodeStyleParameterOperation(operation);
+      const valueOffset = 1 + U64_BYTES * 2 + 8;
+      if (
+        bytes[valueOffset] === 6 &&
+        (bytes[valueOffset + 1] === 2 || bytes[valueOffset + 1] === 3)
+      )
+        requireRichRevision(revision);
+      return bytes;
+    }
     case "set-style-classes": {
       const source = encodeText(operation.source);
       const bytes = new Uint8Array(1 + HANDLE_BYTES + 4 + source.byteLength);
@@ -429,6 +465,9 @@ function encodeOperation(operation: SliceMutation): Uint8Array {
       bytes.set(source, 1 + HANDLE_BYTES + 4);
       return bytes;
     }
+    case "set-style-authoring":
+    case "set-style-authoring-theme":
+      return encodeAuthoringOperation(operation);
     case "set-custom-paint": {
       if (operation.value === null) {
         const bytes = new Uint8Array(1 + HANDLE_BYTES + 1);
@@ -480,6 +519,7 @@ function encodePropertyOperation(
     SliceMutation,
     { readonly kind: "set-property" | "set-style" | "remove-property" | "remove-style" }
   >,
+  revision: SliceRevision,
 ): Uint8Array {
   const name = encodeText(operation.name);
   const value = "value" in operation ? encodePropertyValue(operation.value) : new Uint8Array();
@@ -492,6 +532,7 @@ function encodePropertyOperation(
         : operation.kind === "set-style"
           ? NATIVE_WIRE_MUTATION_TAGS.setStyle
           : NATIVE_WIRE_MUTATION_TAGS.removeStyle;
+  if (value[0] === 4 || value[0] === 5) validateRichProperty(revision, tag);
   bytes[0] = tag;
   writeHandle(bytes, 1, operation.handle);
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -522,17 +563,6 @@ function encodeTextOperation(
   view.setUint32(1 + HANDLE_BYTES + 4, text.byteLength, true);
   bytes.set(text, 1 + HANDLE_BYTES + 8);
   return bytes;
-}
-
-function writeHandle(bytes: Uint8Array, offset: number, handle: SliceHandle): void {
-  writeU64(bytes, offset, handle.session);
-  writeU64(bytes, offset + U64_BYTES, handle.node);
-  writeU64(bytes, offset + U64_BYTES * 2, handle.generation);
-}
-
-function writeU64(bytes: Uint8Array, offset: number, value: bigint): void {
-  assertU64(value, "identifier");
-  new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).setBigUint64(offset, value, true);
 }
 
 function decodeOperation(
@@ -598,7 +628,12 @@ function decodeOperation(
     case NATIVE_WIRE_MUTATION_TAGS.setStyleParameter: {
       validateStyleParameterRevision(revision);
       const parameter = readStyleParameterId(view, payloadOffset);
-      const value = readStyleParameterValue(view, payloadOffset + U64_BYTES * 2 + 8);
+      const valueOffset = payloadOffset + U64_BYTES * 2 + 8;
+      if (readU8(view, valueOffset) === 6) {
+        const colorTag = readU8(view, valueOffset + 1);
+        if (colorTag === 2 || colorTag === 3) requireRichRevision(revision);
+      }
+      const value = readStyleParameterValue(view, valueOffset);
       return {
         operation: { kind: "set-style-parameter", parameter: parameter.value, value: value.value },
         offset: value.offset,
@@ -612,6 +647,9 @@ function decodeOperation(
         offset: source.offset,
       };
     }
+    case NATIVE_WIRE_MUTATION_TAGS.setStyleAuthoring:
+    case NATIVE_WIRE_MUTATION_TAGS.setStyleAuthoringTheme:
+      return readAuthoringOperation(view, payloadOffset, tag, revision);
     case NATIVE_WIRE_MUTATION_TAGS.setCustomPaint: {
       if (revision.minor < 4) {
         throw new SliceMutationError(
@@ -639,7 +677,7 @@ function decodeOperation(
     }
     default:
       if (tag >= NATIVE_WIRE_MUTATION_TAGS.remove && tag <= NATIVE_WIRE_MUTATION_TAGS.deleteText) {
-        return decodeExtendedOperation(view, payloadOffset, tag);
+        return decodeExtendedOperation(view, payloadOffset, tag, revision);
       }
       throw new SliceMutationError("invalid-operation", `mutation operation tag ${tag} is unknown`);
   }
@@ -649,6 +687,7 @@ function decodeExtendedOperation(
   view: DataView,
   payloadOffset: number,
   tag: number,
+  revision: SliceRevision,
 ): { readonly operation: SliceMutation; readonly offset: number } {
   if (tag === NATIVE_WIRE_MUTATION_TAGS.remove) {
     return {
@@ -680,6 +719,8 @@ function decodeExtendedOperation(
   if (tag === NATIVE_WIRE_MUTATION_TAGS.setProperty || tag === NATIVE_WIRE_MUTATION_TAGS.setStyle) {
     const handle = readHandle(view, payloadOffset);
     const name = readText(view, payloadOffset + HANDLE_BYTES);
+    const valueTag = readU8(view, name.offset);
+    if (valueTag === 4 || valueTag === 5) validateRichProperty(revision, tag);
     const value = readPropertyValue(view, name.offset);
     return {
       operation: {
@@ -726,17 +767,23 @@ function decodeExtendedOperation(
   };
 }
 
-function readHandle(view: DataView, offset: number): SliceHandle {
-  return {
-    session: readU64(view, offset),
-    node: readU64(view, offset + U64_BYTES),
-    generation: readU64(view, offset + U64_BYTES * 2),
-  };
-}
-
 function readText(
   view: DataView,
   offset: number,
 ): { readonly value: string; readonly offset: number } {
   return readBoundedText(view, offset, SLICE_MAX_TEXT_BYTES);
+}
+
+function requireRichRevision(revision: SliceRevision): void {
+  if (revision.minor < 6)
+    throw new SliceMutationError(
+      "invalid-revision",
+      "rich paint values require mutation revision 0.6",
+    );
+}
+
+function validateRichProperty(revision: SliceRevision, operationTag: number): void {
+  if (operationTag !== NATIVE_WIRE_MUTATION_TAGS.setStyle)
+    throw new SliceMutationError("invalid-operation", "rich paint values require set-style");
+  requireRichRevision(revision);
 }

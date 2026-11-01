@@ -180,6 +180,7 @@ impl StyleExtensionRegistry {
         definition: StyleVariantDefinition,
     ) -> Result<(), StyleExtensionError> {
         definition.validate()?;
+        self.validate_variant_revision(&definition)?;
         if is_canonical_variant(&definition.name) {
             return Err(StyleExtensionError::invalid(
                 StyleExtensionErrorKind::ConflictingDefinition,
@@ -373,7 +374,7 @@ impl StyleExtensionRegistry {
                             error.to_string(),
                         )
                     })?,
-                    value: reader.style_value()?,
+                    value: reader.style_value(revision)?,
                 },
                 2 => StyleVariantSource::Capability(capability_from_tag(reader.u8()?).ok_or_else(
                     || {

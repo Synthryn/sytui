@@ -8,8 +8,8 @@ export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
 export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
 
 /**
- * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.11,
- * registry 0.3). Keep this list in lockstep with the Rust catalog: context
+ * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.12,
+ * registry 0.4). Keep this list in lockstep with the Rust catalog: context
  * predicates and explicitly unsupported properties are intentionally absent.
  */
 const LENGTH_PROPERTIES = [
@@ -81,6 +81,7 @@ const INTEGER_PROPERTIES = [
   "cell-min-height",
   "cell-max-height",
   "border-radius",
+  "scrollbar-width",
 ] as const;
 
 const BOOLEAN_PROPERTIES = [
@@ -101,8 +102,8 @@ const TEXT_PROPERTIES = [
   "container-name",
 ] as const;
 
-const COLOR_PROPERTIES = ["border-color", "caret-color", "cursor-color", "outline-color"] as const;
-const SEMANTIC_COLOR_PROPERTIES = ["color", "background-color"] as const;
+const COLOR_PROPERTIES = ["caret-color", "cursor-color", "outline-color"] as const;
+const SEMANTIC_COLOR_PROPERTIES = ["color", "background-color", "border-color"] as const;
 const FIXED_POINT_PROPERTIES = ["line-height", "opacity"] as const;
 
 const ENUM_VALUES = {
@@ -146,7 +147,7 @@ const ENUM_VALUES = {
   "white-space": ["normal", "nowrap", "pre", "pre-wrap"],
   "text-overflow": ["clip", "ellipsis"],
   "text-transform": ["lowercase", "none", "uppercase"],
-  "text-decoration": ["line-through", "none", "overline", "underline"],
+  "text-decoration": ["none", "underline"],
   "vertical-align": ["baseline", "bottom", "middle", "top"],
   "word-break": ["break-all", "normal"],
   "overflow-wrap": ["anywhere", "normal"],
@@ -157,6 +158,8 @@ const ENUM_VALUES = {
   "cursor-shape": ["bar", "block", "underline"],
   "pointer-events": ["auto", "none"],
   "container-type": ["inline-size", "normal", "size"],
+  "text-intensity": ["dim", "normal"],
+  "text-inverse": ["inverse", "normal"],
 } as const;
 
 const PROPERTY_SET = new Set<string>([
@@ -209,7 +212,7 @@ export type InlineStyleProperty =
   | PropertyOf<typeof FIXED_POINT_PROPERTIES>
   | keyof typeof ENUM_VALUES;
 
-/** Registry projection used by the consistency test and diagnostics. */
+/** Scalar registry projection for utility-source authoring. */
 export const INLINE_STYLE_CATALOG: readonly InlineStylePropertyMetadata[] = Object.freeze([
   ...LENGTH_PROPERTIES.map(
     (name): InlineStylePropertyMetadata => ({
@@ -261,7 +264,7 @@ type InlineStyleColorProperty = PropertyOf<typeof COLOR_PROPERTIES>;
 type InlineStyleSemanticColorProperty = PropertyOf<typeof SEMANTIC_COLOR_PROPERTIES>;
 type InlineStyleFixedPointProperty = PropertyOf<typeof FIXED_POINT_PROPERTIES>;
 
-/** The typed value accepted for one canonical authorable property. */
+/** The typed value accepted for one scalar utility-source property. */
 export type InlineStyleValue<Property extends InlineStyleProperty> = Property extends EnumProperty
   ? (typeof ENUM_VALUES)[Property][number]
   : Property extends InlineStyleLengthProperty
@@ -278,7 +281,7 @@ export type InlineStyleValue<Property extends InlineStyleProperty> = Property ex
               ? number
               : never;
 
-/** A flat, registry-derived inline style declaration object. */
+/** A flat scalar inline declaration; rich paint uses its typed value API. */
 export type InlineStyle = {
   readonly [Property in InlineStyleProperty]?: InlineStyleValue<Property>;
 };

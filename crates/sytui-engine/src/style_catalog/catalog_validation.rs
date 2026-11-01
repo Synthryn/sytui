@@ -8,6 +8,18 @@ use super::{
 pub(super) fn validate_catalog_support(
     entry: &StyleCatalogEntry,
 ) -> Result<(), StyleRegistryError> {
+    if entry.is_supported() && matches!(entry.name(), "background-gradient" | "box-shadow") {
+        let matches = matches!(
+            (entry.name(), entry.value_type()),
+            ("background-gradient", crate::StyleValueType::Gradient)
+                | ("box-shadow", crate::StyleValueType::Shadow)
+        );
+        if !matches {
+            return Err(StyleRegistryError::new_for_catalog(
+                "supported rich paint requires its typed value schema",
+            ));
+        }
+    }
     match entry.support() {
         StyleSupport::Accepted if entry.fallback() == StyleFallbackCategory::Unsupported => {
             Err(StyleRegistryError::new_for_catalog(

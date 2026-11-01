@@ -1,3 +1,4 @@
+use super::rich_nodes::{RichPaintNodes, validation_scratch, with_rich_scratch};
 use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::NodeId;
@@ -20,11 +21,7 @@ use crate::{
     RasterPromotionProfile,
 };
 
-/// Build a graphics artifact under an explicit renderer-neutral budget.
-#[expect(
-    clippy::too_many_lines,
-    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
-)]
+/// Retire conversion temporaries before the caller clones the returned paint.
 pub(crate) fn derive_graphics_plan_with_budget(
     state: &EngineState,
     layout: &LayoutResult,
@@ -32,8 +29,59 @@ pub(crate) fn derive_graphics_plan_with_budget(
     previous: Option<&GraphicsFramePlan>,
     profile: RasterPromotionProfile,
     revision: u64,
-    budget: GraphicsBudget,
+    budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
 ) -> Result<GraphicsFramePlan, FramePipelineError> {
+    let (budget, rich) = budgets;
+    if rich.is_none() {
+        return derive_graphics_plan(
+            state,
+            layout,
+            geometry,
+            previous,
+            profile,
+            revision,
+            (budget, rich),
+        );
+    }
+    let mut scope = crate::rich_style_budget::RichStyleScope::new(rich);
+    let result = derive_graphics_plan(
+        state,
+        layout,
+        geometry,
+        previous,
+        profile,
+        revision,
+        (budget, &mut Some(&mut scope)),
+    );
+    let retained = match &result {
+        Ok(plan) => plan
+            .rich_style_bytes(crate::rich_style_budget::RichStyleMeasure::Resident)
+            .ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "rich plan storage overflowed",
+                ))
+            })?,
+        Err(_) => 0,
+    };
+    scope.finish(retained).map_err(FramePipelineError::Engine)?;
+    result
+}
+
+/// Build a graphics artifact under an explicit renderer-neutral budget.
+#[expect(
+    clippy::too_many_lines,
+    reason = "Retained graphics admission keeps style, paint, raster, and placement order atomic."
+)]
+fn derive_graphics_plan(
+    state: &EngineState,
+    layout: &LayoutResult,
+    geometry: &PixelGeometry,
+    previous: Option<&GraphicsFramePlan>,
+    profile: RasterPromotionProfile,
+    revision: u64,
+    budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
+) -> Result<GraphicsFramePlan, FramePipelineError> {
+    let (budget, rich_budget) = budgets;
     budget.validate().map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
@@ -44,6 +92,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
     })?;
 
     let mut records = Vec::new();
+    let mut records_rich = false;
+    let mut records_charge = 0;
     for placement in &layout.placements {
         let Some(pixel_placement) = geometry.placements().get(placement.source_order) else {
             return Err(FramePipelineError::Engine(EngineError::internal(
@@ -66,8 +116,20 @@ pub(crate) fn derive_graphics_plan_with_budget(
         else {
             continue;
         };
-        let style = computed_style(node, placement)?;
+        let style = computed_style(node, placement, rich_budget)?;
         let clip = style_clip(&style, bounds, clip)?;
+        records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
+        if records_rich {
+            if let Some(owner) = rich_budget.as_mut() {
+                crate::rich_style_budget::reserve_rich_vector(
+                    &mut records,
+                    1,
+                    &mut records_charge,
+                    *owner,
+                )
+                .map_err(FramePipelineError::Engine)?;
+            }
+        }
         records.push(PlacementPaint {
             placement: *placement,
             node_id,
@@ -93,22 +155,32 @@ pub(crate) fn derive_graphics_plan_with_budget(
             }
         }
     }
-    let mut paint_nodes = Vec::new();
+    let mut paint_nodes = RichPaintNodes::new();
     for (index, record) in records.iter().enumerate() {
         let is_child =
             record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
         if !is_child || record.placement.is_overlay {
-            paint_nodes.extend(build_paint_nodes(&state.nodes, &records, &children, index)?);
+            paint_nodes.extend(
+                build_paint_nodes(&state.nodes, &records, &children, index, rich_budget)?,
+                rich_budget,
+            )?;
         }
     }
 
-    let paint = crate::PaintIR::from_nodes(paint_nodes)
-        .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-    let promotion = paint.plan_raster_promotions_with_profile(profile).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::promotion(&error))
+    let scratch = paint_nodes.validation_scratch;
+    let paint = with_rich_scratch(rich_budget, scratch, || {
+        crate::PaintIR::from_nodes(paint_nodes.nodes)
+            .map_err(|error| FramePipelineError::Graphics(error.into()))
     })?;
-    let order = paint.analyze_stacking().map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
+    let promotion = with_rich_scratch(rich_budget, scratch, || {
+        paint.plan_raster_promotions_with_profile(profile).map_err(|error| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::promotion(&error))
+        })
+    })?;
+    let order = with_rich_scratch(rich_budget, scratch, || {
+        paint.analyze_stacking().map_err(|error| {
+            FramePipelineError::Graphics(crate::GraphicsFramePlanError::invalid(error.to_string()))
+        })
     })?;
     let promoted_source_orders = promotion
         .promotions()
@@ -163,7 +235,8 @@ pub(crate) fn derive_graphics_plan_with_budget(
             if !context_has_raster_output(context, &order) {
                 continue;
             }
-            let Some(surface) = raster_promotion_context(context, &order, budget)? else {
+            let Some(surface) = raster_promotion_context(context, &order, budget, rich_budget)?
+            else {
                 continue;
             };
             let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
@@ -182,8 +255,14 @@ pub(crate) fn derive_graphics_plan_with_budget(
             });
         }
         for group in direct_graphics {
-            let Some(surface) =
-                raster_graphics_group(&group.entries, group.context, group.bounds, &order, budget)?
+            let Some(surface) = raster_graphics_group(
+                &group.entries,
+                group.context,
+                group.bounds,
+                &order,
+                budget,
+                rich_budget,
+            )?
             else {
                 continue;
             };
@@ -205,10 +284,12 @@ pub(crate) fn derive_graphics_plan_with_budget(
     }
     raster_items.sort_by_key(|item| item.source_order);
 
-    let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
-        geometry, paint, profile, budget,
-    )
-    .map_err(FramePipelineError::Graphics)?
+    let mut plan = with_rich_scratch(rich_budget, scratch, || {
+        GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
+            geometry, paint, profile, budget,
+        )
+        .map_err(FramePipelineError::Graphics)
+    })?
     .with_revision(revision);
 
     for item in raster_items {
@@ -243,11 +324,14 @@ pub(crate) fn derive_graphics_plan_with_budget(
         }
     }
 
-    let scene_damage = crate::plan_cross_plane_damage(
-        previous.and_then(GraphicsFramePlan::paint),
-        plan.paint(),
-    )
-    .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
+    let previous_paint = previous.and_then(GraphicsFramePlan::paint);
+    let damage_scratch =
+        if rich_budget.is_some() { scratch.max(validation_scratch(previous_paint)?) } else { 0 };
+    let scene_damage = with_rich_scratch(rich_budget, damage_scratch, || {
+        crate::plan_cross_plane_damage(previous_paint, plan.paint()).map_err(|error| {
+            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
+        })
+    })?;
     let mut damage = damage_regions(previous, &plan);
     let viewport = paint_rect(geometry.device_bounds());
     let placement_bounds = placement_damage_bounds(previous, &plan);
@@ -268,7 +352,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
     let damage = coalesce_damage(damage);
     plan.set_damage(damage).map_err(FramePipelineError::Graphics)?;
     plan = plan.with_damage_plan(scene_damage);
-    plan.validate().map_err(FramePipelineError::Graphics)?;
+    with_rich_scratch(rich_budget, scratch, || {
+        plan.validate().map_err(FramePipelineError::Graphics)
+    })?;
     Ok(plan)
 }
 

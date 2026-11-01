@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::*;
-use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint, StyleShadow};
+use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
 use crate::{
     CellSurface, Engine, FramePipelineOptions, GraphicsBudget, GraphicsBudgetLimit, LayoutResult,
     LayoutViewport, NativeTextSource, PaintClip, PaintClipChain, PaintColor, PaintIR, PaintNode,
@@ -53,7 +53,7 @@ fn reference_style() -> StyleIR {
     )
     .expect("style layout");
     let shadow =
-        StyleShadow::try_new(crate::PaintPoint::new(1, 1), 0, 0, PaintColor::rgba(0, 0, 0, 128))
+        sytui_protocol::StyleShadowValue::new(1, 1, 0, 0, PaintColor::rgba(0, 0, 0, 128).into())
             .expect("style shadow");
     let paint = StylePaint::try_new(
         PaintColor::rgb(220, 230, 240),

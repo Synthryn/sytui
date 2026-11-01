@@ -20,7 +20,6 @@ use super::{
         PaintColor, PaintPoint, PaintRect,
     },
     rgba_surface::{RGBA_BYTES_PER_PIXEL, RgbaSurface, RgbaSurfaceError, RgbaSurfaceRect},
-    style_ir::StyleGradient,
 };
 
 /// Maximum number of stops admitted by one gradient raster.
@@ -225,17 +224,6 @@ impl GradientRaster {
         Self::new(GradientGeometry::Radial { center, radius }, stops)
     }
 
-    /// Construct a raster from the existing style-level linear intent.
-    pub(crate) fn from_style_gradient(
-        gradient: &StyleGradient,
-    ) -> Result<Self, GradientRasterError> {
-        Self::linear(
-            gradient.start(),
-            gradient.end(),
-            gradient.stops().iter().map(|stop| GradientStop::new(stop.position(), stop.color())),
-        )
-    }
-
     /// Rasterize into `surface`, optionally restricting writes to `clip`.
     pub(crate) fn rasterize(
         &self,
@@ -345,15 +333,6 @@ impl GradientRaster {
         let amount = (position - f64::from(lower.position)) / span;
         interpolate_color(lower.color, upper.color, amount)
     }
-}
-
-/// Rasterize one style-level linear gradient into an existing surface.
-pub(crate) fn rasterize_style_gradient(
-    surface: &mut RgbaSurface,
-    gradient: &StyleGradient,
-    clip: Option<RgbaSurfaceRect>,
-) -> Result<(), GradientRasterError> {
-    GradientRaster::from_style_gradient(gradient)?.rasterize(surface, clip)
 }
 
 fn validate_geometry(geometry: GradientGeometry) -> Result<(), GradientRasterError> {
@@ -698,12 +677,10 @@ mod tests {
             super::super::style_ir::StyleBorder::default(),
             0,
             Some(
-                super::super::style_ir::StyleGradient::try_new(
-                    PaintPoint::new(0, 0),
-                    PaintPoint::new(1, 0),
-                    [super::super::style_ir::StyleGradientStop::try_new(0, PaintColor::default())
-                        .expect("stop")],
-                )
+                sytui_protocol::StyleGradientValue::new(vec![
+                    sytui_protocol::StyleGradientStop::new(0, PaintColor::default().into())
+                        .expect("stop"),
+                ])
                 .expect("gradient"),
             ),
             None,
@@ -715,8 +692,16 @@ mod tests {
             super::super::style_ir::CellGradientFallback::Solid(PaintColor::rgb(20, 21, 22))
         );
         let mut surface = RgbaSurface::new(1, 1).expect("surface");
-        rasterize_style_gradient(&mut surface, style.gradient().expect("gradient intent"), None)
-            .expect("raster");
+        let stops = style.gradient().expect("gradient intent").stops().iter().map(|stop| {
+            GradientStop::new(
+                stop.position(),
+                crate::paint::style_color::resolved_paint_color(stop.color()),
+            )
+        });
+        GradientRaster::linear(PaintPoint::new(0, 0), PaintPoint::new(1, 0), stops)
+            .expect("raster")
+            .rasterize(&mut surface, None)
+            .expect("rasterize");
         assert_eq!(surface.pixel(0, 0), Some([0, 0, 0, 0]));
     }
 }

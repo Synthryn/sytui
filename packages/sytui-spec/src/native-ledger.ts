@@ -37,13 +37,15 @@ export type NativeSliceRevision =
   | "0.8"
   | "0.9"
   | "0.10"
-  | "0.11";
+  | "0.11"
+  | "0.12"
+  | "0.13";
 export type NativeSliceSpecRevision = "0.8" | "0.9" | "0.10" | "0.11" | "0.12";
 export const SYTUI_NATIVE_SLICE_PROTOCOL_REVISION = NATIVE_WIRE_PROTOCOL_REVISION;
 
 export interface NativeSliceProtocolRevision extends Readonly<Record<string, JsonValue>> {
   readonly major: 0;
-  readonly minor: 1 | 2 | 3 | 4 | 5;
+  readonly minor: 1 | 2 | 3 | 4 | 5 | 6 | 7;
 }
 
 export interface NativeSliceMutationTags extends Readonly<Record<string, JsonValue>> {
@@ -66,6 +68,8 @@ export interface NativeSliceMutationTags extends Readonly<Record<string, JsonVal
   readonly setStyleParameter: 17;
   readonly setStyleClasses: 18;
   readonly setCustomPaint: 19;
+  readonly setStyleAuthoring: 20;
+  readonly setStyleAuthoringTheme: 21;
 }
 
 export interface NativeSliceEventTags extends Readonly<Record<string, JsonValue>> {
@@ -94,7 +98,17 @@ export interface NativeSliceVector extends Readonly<Record<string, JsonValue>> {
     | "mutation-style-parameter"
     | "mutation-style-classes"
     | "mutation-custom-paint"
-    | "event-key-super-hyper";
+    | "event-key-super-hyper"
+    | "mutation-gradient"
+    | "mutation-gradient-none"
+    | "mutation-shadow"
+    | "mutation-shadow-none"
+    | "mutation-parameter-ansi16"
+    | "mutation-parameter-ansi256"
+    | "mutation-style-authoring"
+    | "mutation-style-authoring-none"
+    | "mutation-style-authoring-theme"
+    | "mutation-style-authoring-theme-none";
   readonly hex: string;
 }
 
@@ -111,6 +125,8 @@ export interface NativeSliceManifest extends Readonly<Record<string, JsonValue>>
   readonly limits: NativeSliceLimits;
   readonly inputDeadlineContract: JsonValue;
   readonly presentationContract: JsonValue;
+  readonly richStyleContract: JsonValue;
+  readonly authoringContract: JsonValue;
   readonly vectors: readonly NativeSliceVector[];
   readonly fuzzSeeds: readonly [
     "mutation-commit",
@@ -213,10 +229,24 @@ export const TRUSTED_NATIVE_SLICE_REVISION_LEDGER: NativeSliceRevisionLedger = O
     }),
     Object.freeze({
       contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.11",
+      specRevision: "0.12",
+      protocolRevision: Object.freeze({ major: 0, minor: 5 }),
+      manifestDigest: "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
+      revision: "0.12",
+      specRevision: "0.12",
+      protocolRevision: Object.freeze({ major: 0, minor: 6 }),
+      manifestDigest: "9c0426b88f3356a15c35e562904c6ad136bee3e3d8c4496521dce3209d0a3fef",
+    }),
+    Object.freeze({
+      contractId: SYTUI_NATIVE_SLICE_CONTRACT_ID,
       revision: SYTUI_NATIVE_SLICE_REVISION,
       specRevision: SYTUI_NATIVE_SLICE_SPEC_REVISION,
       protocolRevision: SYTUI_NATIVE_SLICE_PROTOCOL_REVISION,
-      manifestDigest: "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6",
+      manifestDigest: "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
     }),
   ]),
 });
@@ -236,6 +266,8 @@ const MANIFEST_KEYS = Object.freeze([
   "fuzzSeeds",
   "inputDeadlineContract",
   "presentationContract",
+  "richStyleContract",
+  "authoringContract",
   "manifestDigest",
 ]);
 const PROTOCOL_REVISION_KEYS = Object.freeze(["major", "minor"]);
@@ -259,6 +291,8 @@ const MUTATION_TAG_KEYS = Object.freeze([
   "setStyleParameter",
   "setStyleClasses",
   "setCustomPaint",
+  "setStyleAuthoring",
+  "setStyleAuthoringTheme",
 ]);
 const EVENT_TAG_KEYS = Object.freeze([
   "key",
@@ -340,6 +374,8 @@ export function verifyNativeSliceManifest(value: unknown): ContractResult<Native
     limits,
     inputDeadlineContract: candidate.inputDeadlineContract,
     presentationContract: candidate.presentationContract,
+    richStyleContract: candidate.richStyleContract,
+    authoringContract: candidate.authoringContract,
     vectors,
     fuzzSeeds,
     manifestDigest: candidate.manifestDigest,

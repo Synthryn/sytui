@@ -1,3 +1,5 @@
+use super::residency::{DeclarationBuffer, budget_error};
+use crate::RichStyleBudget;
 use std::sync::atomic::{AtomicU64, Ordering};
 
 use crate::{
@@ -7,17 +9,17 @@ use crate::{
 
 use super::{
     model::{
-        CompiledStyleDeclaration, StyleCatalogIdentity, StyleValueCompilation,
+        CompiledStyleDeclaration, CompiledStyleValue, StyleCatalogIdentity, StyleValueCompilation,
         StyleValueCompileError, StyleValueCompileErrorKind, StyleValueSlot,
     },
     parsing::{looks_like_color, looks_like_length, split_type_hint},
-    validation::{compile_error, extension_error, tokenizer_error, unsupported_utility_property},
+    validation::{
+        compile_error, extension_error, tokenizer_error, unsupported_utility_property,
+        validate_property_value_source,
+    },
 };
 
 static NEXT_STYLE_VALUE_COMPILER_ID: AtomicU64 = AtomicU64::new(1);
-
-const BORDER_WIDTH_LONGHANDS: [&str; 4] =
-    ["border-top-width", "border-right-width", "border-bottom-width", "border-left-width"];
 
 pub(super) fn next_style_value_compiler_id() -> u64 {
     NEXT_STYLE_VALUE_COMPILER_ID.fetch_add(1, Ordering::Relaxed)
@@ -76,6 +78,33 @@ impl<'a> StyleValueCompiler<'a> {
         self.generation
     }
 
+    /// Compile one canonical property value without constructing a utility token.
+    ///
+    /// `source` locates the value in the caller's source; its offsets do not index
+    /// `raw`. This accepts the canonical value grammar, not CSS declarations.
+    /// Failed values leave previously allocated slots unchanged.
+    ///
+    /// # Errors
+    ///
+    /// Rejects oversized or excessively nested input, invalid extensions,
+    /// unsupported or context-only properties, invalid values, and exhausted slots.
+    pub fn compile_property_value(
+        &mut self,
+        property: StylePropertyId,
+        raw: &str,
+        source: ByteSpan,
+    ) -> Result<CompiledStyleValue, StyleValueCompileError> {
+        validate_property_value_source(raw, source, property)?;
+        self.validate_extensions(source)?;
+        let entry = self.entry_for_property(property, source)?;
+        let slot_start = self.slots.len();
+        let result = self.parse_value(entry, raw, source);
+        if result.is_err() {
+            self.slots.truncate(slot_start);
+        }
+        result
+    }
+
     /// Compile one already-tokenized utility token.
     ///
     /// # Errors
@@ -88,12 +117,18 @@ impl<'a> StyleValueCompiler<'a> {
     ) -> Result<CompiledStyleDeclaration, StyleValueCompileError> {
         self.validate_extensions(token.body_span())?;
         let slot_start = self.slots.len();
-        let mut declarations = Vec::new();
-        let result =
-            self.compile_token_expanded(token, &mut Vec::new(), None, &mut declarations, false);
+        let mut declarations = DeclarationBuffer::new(0);
+        let result = self.compile_token_expanded(
+            token,
+            &mut Vec::new(),
+            None,
+            &mut declarations,
+            false,
+            &mut None,
+        );
         let result = result.and_then(|()| {
-            if declarations.len() == 1 {
-                Ok(declarations.remove(0))
+            if declarations.values.len() == 1 {
+                Ok(declarations.values.remove(0))
             } else {
                 Err(compile_error(
                     StyleValueCompileErrorKind::InvalidValue,
@@ -120,8 +155,7 @@ impl<'a> StyleValueCompiler<'a> {
         &mut self,
         parsed: &ParsedUtilityList,
     ) -> Result<StyleValueCompilation, StyleValueCompileError> {
-        let active = vec![true; parsed.len()];
-        self.compile_list_with_activation(parsed, &active)
+        self.compile_list_inner(parsed, None, &mut None)
     }
 
     /// Compile an already-tokenized utility list while omitting declarations
@@ -135,25 +169,49 @@ impl<'a> StyleValueCompiler<'a> {
         parsed: &ParsedUtilityList,
         active: &[bool],
     ) -> Result<StyleValueCompilation, StyleValueCompileError> {
-        debug_assert_eq!(parsed.len(), active.len());
+        self.compile_list_inner(parsed, Some(active), &mut None)
+    }
+
+    pub(super) fn compile_list_inner(
+        &mut self,
+        parsed: &ParsedUtilityList,
+        active: Option<&[bool]>,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
+    ) -> Result<StyleValueCompilation, StyleValueCompileError> {
+        if active.is_some_and(|active| active.len() != parsed.len()) {
+            return Err(compile_error(
+                StyleValueCompileErrorKind::InvalidValue,
+                parsed.span(),
+                None,
+                "activation",
+                "utility activation length does not match its parsed source",
+            ));
+        }
         let slot_start = self.slots.len();
-        let mut declarations = Vec::with_capacity(parsed.len());
-        for (token, is_active) in parsed.iter().zip(active.iter().copied()) {
+        let mut declarations = DeclarationBuffer::new(parsed.len());
+        for (index, token) in parsed.iter().enumerate() {
+            let is_active = active.is_none_or(|active| active[index]);
             if let Err(error) = self.validate_extensions(token.body_span()) {
                 self.slots.truncate(slot_start);
                 return Err(error);
             }
-            let declaration_start = declarations.len();
+            let declaration_start = declarations.values.len();
             let token_slot_start = self.slots.len();
-            match self.compile_token_expanded(token, &mut Vec::new(), None, &mut declarations, true)
-            {
+            match self.compile_token_expanded(
+                token,
+                &mut Vec::new(),
+                None,
+                &mut declarations,
+                true,
+                budget,
+            ) {
                 Ok(()) => {}
                 Err(error) => {
                     self.slots.truncate(slot_start);
                     return Err(error);
                 }
             }
-            if declarations.len() > crate::MAX_CLASS_NAME_TOKENS {
+            if declarations.values.len() > crate::MAX_CLASS_NAME_TOKENS {
                 self.slots.truncate(slot_start);
                 return Err(compile_error(
                     StyleValueCompileErrorKind::LimitExceeded,
@@ -164,12 +222,14 @@ impl<'a> StyleValueCompiler<'a> {
                 ));
             }
             if !is_active {
-                declarations.truncate(declaration_start);
+                declarations
+                    .truncate(declaration_start, budget)
+                    .map_err(|error| budget_error(error, token.span(), None))?;
                 self.slots.truncate(token_slot_start);
             }
         }
         Ok(StyleValueCompilation {
-            declarations,
+            declarations: declarations.values,
             slots: self.slots[slot_start..].to_vec(),
             catalog: StyleCatalogIdentity::from_catalog(self.catalog),
             extensions: self
@@ -194,17 +254,18 @@ impl<'a> StyleValueCompiler<'a> {
 
     #[expect(
         clippy::too_many_lines,
-        reason = "Utility aliases, arbitrary properties, and canonical border expansion share one admission path."
+        reason = "Utility aliases, arbitrary properties, and canonical compound expansion share one admission path."
     )]
     fn compile_token_expanded(
         &mut self,
         token: &UtilityToken,
         stack: &mut Vec<String>,
         alias_origin_span: Option<ByteSpan>,
-        declarations: &mut Vec<CompiledStyleDeclaration>,
+        declarations: &mut DeclarationBuffer,
         // Single-token callers retain their one-declaration API; list
-        // compilation expands uniform borders for cascade consumers.
-        expand_uniform_border_width: bool,
+        // compilation expands compound effects for cascade consumers.
+        expand_compounds: bool,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), StyleValueCompileError> {
         let body = token.unescaped_body();
         if let Some(extensions) = self.extensions {
@@ -253,7 +314,8 @@ impl<'a> StyleValueCompiler<'a> {
                             stack,
                             Some(alias_origin_span),
                             declarations,
-                            expand_uniform_border_width,
+                            expand_compounds,
+                            budget,
                         )?;
                     }
                     stack.pop();
@@ -281,8 +343,9 @@ impl<'a> StyleValueCompiler<'a> {
                     token,
                     property,
                     &value,
-                    expand_uniform_border_width,
+                    expand_compounds,
                     declarations,
+                    budget,
                 )?;
                 return Ok(());
             }
@@ -308,36 +371,52 @@ impl<'a> StyleValueCompiler<'a> {
                         "visibility has no retained terminal-cell semantics",
                     ));
                 }
-                if let Some(entry) =
-                    self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property).cloned()
+                if let Some(entry) = self.catalog.get_by_name(crate::STYLE_CORE_NAMESPACE, property)
                 {
                     self.push_property_declarations(
                         token,
                         entry.id(),
                         value,
-                        expand_uniform_border_width,
+                        expand_compounds,
                         declarations,
+                        budget,
                     )?;
                     return Ok(());
                 }
             }
         }
-        if let Some(contract) = self
-            .catalog
-            .utility_contracts()
-            .iter()
-            .copied()
-            .find(|contract| contract.utility() == body && contract.properties().len() > 1)
-        {
-            let value = contract.values().first().copied().ok_or_else(|| {
-                compile_error(
-                    StyleValueCompileErrorKind::InvalidValue,
-                    token.body_span(),
-                    None,
-                    body.clone(),
-                    "compound utility contract must include one fixed value",
-                )
-            })?;
+        let mut compound_contract = None;
+        for contract in self.catalog.utility_contracts().iter().copied() {
+            if contract.properties().len() <= 1 {
+                continue;
+            }
+            if contract.utility() == body {
+                compound_contract = Some(contract);
+                break;
+            }
+            if compound_contract.is_none()
+                && utility_pattern_value(contract.utility(), &body).is_some()
+            {
+                compound_contract = Some(contract);
+            }
+        }
+        if let Some(contract) = compound_contract {
+            let raw = if contract.utility() == body {
+                contract.values().first().copied()
+            } else {
+                utility_pattern_value(contract.utility(), &body).map(|(_, raw)| raw)
+            };
+            let value = raw
+                .and_then(|raw| utility_value(contract.properties()[0], raw))
+                .ok_or_else(|| {
+                    compile_error(
+                        StyleValueCompileErrorKind::InvalidValue,
+                        token.body_span(),
+                        None,
+                        body.clone(),
+                        "compound utility requires one bounded value",
+                    )
+                })?;
             let expected_properties = contract
                 .properties()
                 .iter()
@@ -356,18 +435,17 @@ impl<'a> StyleValueCompiler<'a> {
                         "compound utility property is absent from the style catalog",
                     )
                 })?;
-            let mut compound = Vec::with_capacity(contract.properties().len());
+            let mut compound = DeclarationBuffer::new(contract.properties().len());
             for property in expected_properties.iter().copied() {
-                let entry = self.entry(token, property)?.clone();
-                let value = self.parse_value(&entry, value, token.body_span())?;
-                compound.push(CompiledStyleDeclaration {
-                    property: entry.id(),
-                    value,
-                    provenance: token.provenance(),
-                });
+                let entry = self.entry(token, property)?;
+                let value = self.parse_value(entry, &value, token.body_span())?;
+                compound
+                    .push(entry.id(), value, token, budget)
+                    .map_err(|error| budget_error(error, token.span(), Some(entry.id())))?;
             }
-            if compound.len() != expected_properties.len()
+            if compound.values.len() != expected_properties.len()
                 || compound
+                    .values
                     .iter()
                     .map(CompiledStyleDeclaration::property)
                     .ne(expected_properties.iter().copied())
@@ -380,9 +458,36 @@ impl<'a> StyleValueCompiler<'a> {
                     "compound utility emitted properties outside its catalog contract",
                 ));
             }
-            declarations.extend(compound);
+            declarations
+                .extend(compound, budget)
+                .map_err(|error| budget_error(error, token.span(), None))?;
             return Ok(());
         }
+        if expand_compounds && body == "truncate" {
+            self.validate_variants(token, alias_origin_span)?;
+            for (name, raw) in [
+                ("overflow", "clip"),
+                ("overflow-x", "clip"),
+                ("overflow-y", "clip"),
+                ("text-overflow", "ellipsis"),
+            ] {
+                let entry = self
+                    .catalog
+                    .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
+                    .ok_or_else(|| {
+                        compile_error(
+                            StyleValueCompileErrorKind::UnknownProperty,
+                            token.body_span(),
+                            None,
+                            name,
+                            "truncate target is absent from the style catalog",
+                        )
+                    })?;
+                self.push_compiled_declaration(entry, raw, token, declarations, budget)?;
+            }
+            return Ok(());
+        }
+
         let spec = utility_spec(self.catalog, &body).ok_or_else(|| {
             let (kind, detail) = if body.starts_with('[') && body.ends_with(']') {
                 (
@@ -402,8 +507,9 @@ impl<'a> StyleValueCompiler<'a> {
             token,
             spec.property,
             &spec.value,
-            expand_uniform_border_width,
+            expand_compounds,
             declarations,
+            budget,
         )?;
         Ok(())
     }
@@ -413,13 +519,14 @@ impl<'a> StyleValueCompiler<'a> {
         token: &UtilityToken,
         property: StylePropertyId,
         raw: &str,
-        expand_uniform_border_width: bool,
-        declarations: &mut Vec<CompiledStyleDeclaration>,
+        expand_compounds: bool,
+        declarations: &mut DeclarationBuffer,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), StyleValueCompileError> {
-        let entry = self.entry(token, property)?.clone();
-        self.push_compiled_declaration(&entry, raw, token, declarations)?;
-        if expand_uniform_border_width && entry.name() == "border-width" {
-            for name in BORDER_WIDTH_LONGHANDS {
+        let entry = self.entry(token, property)?;
+        self.push_compiled_declaration(entry, raw, token, declarations, budget)?;
+        if expand_compounds {
+            for &name in crate::style_catalog::shorthand_properties(entry.name()) {
                 let property = self
                     .catalog
                     .get_by_name(crate::STYLE_CORE_NAMESPACE, name)
@@ -429,12 +536,12 @@ impl<'a> StyleValueCompiler<'a> {
                             token.body_span(),
                             None,
                             name,
-                            "uniform border width longhand is absent from the style catalog",
+                            "shorthand longhand is absent from the style catalog",
                         )
                     })?
                     .id();
-                let entry = self.entry(token, property)?.clone();
-                self.push_compiled_declaration(&entry, raw, token, declarations)?;
+                let entry = self.entry(token, property)?;
+                self.push_compiled_declaration(entry, raw, token, declarations, budget)?;
             }
         }
         Ok(())
@@ -445,14 +552,13 @@ impl<'a> StyleValueCompiler<'a> {
         entry: &StyleCatalogEntry,
         raw: &str,
         token: &UtilityToken,
-        declarations: &mut Vec<CompiledStyleDeclaration>,
+        declarations: &mut DeclarationBuffer,
+        budget: &mut Option<&mut dyn RichStyleBudget>,
     ) -> Result<(), StyleValueCompileError> {
         let value = self.parse_value(entry, raw, token.body_span())?;
-        declarations.push(CompiledStyleDeclaration {
-            property: entry.id(),
-            value,
-            provenance: token.provenance(),
-        });
+        declarations
+            .push(entry.id(), value, token, budget)
+            .map_err(|error| budget_error(error, token.span(), Some(entry.id())))?;
         Ok(())
     }
 }
@@ -572,7 +678,7 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
         let Some((kind, raw)) = utility_pattern_value(contract.utility(), body) else {
             continue;
         };
-        let value = unwrap_arbitrary(raw)?;
+        let value = utility_value(contract.property(), raw)?.into_owned();
         let (_, value_without_hint) = split_type_hint(&value);
         if value.is_empty() || (kind == "color" && !looks_like_color(value_without_hint)) {
             continue;
@@ -615,15 +721,25 @@ fn utility_pattern_value<'a>(pattern: &'a str, body: &'a str) -> Option<(&'a str
     (!value.is_empty()).then_some((&pattern[open + 1..close], value))
 }
 
-fn unwrap_arbitrary(value: &str) -> Option<String> {
+fn utility_value<'a>(property: &str, raw: &'a str) -> Option<std::borrow::Cow<'a, str>> {
+    let value = unwrap_arbitrary(raw)?;
+    if matches!(property, "width" | "height") {
+        if let Some(percent) = fraction_percent(value) {
+            return Some(std::borrow::Cow::Owned(percent));
+        }
+    }
+    Some(std::borrow::Cow::Borrowed(value))
+}
+
+fn unwrap_arbitrary(value: &str) -> Option<&str> {
     if value.starts_with('[') || value.starts_with('(') {
         let close = if value.starts_with('[') { ']' } else { ')' };
         if !value.ends_with(close) || value.len() < 3 {
             return None;
         }
-        return Some(value[1..value.len() - 1].to_owned());
+        return Some(&value[1..value.len() - 1]);
     }
-    Some(value.to_owned())
+    Some(value)
 }
 
 fn split_property_pair(value: &str) -> Option<(&str, &str)> {
@@ -657,4 +773,24 @@ fn prefixed_source(parent: &UtilityToken, child: &UtilityToken) -> String {
         .chain(child.prefixes().iter().map(crate::UtilityVariantPrefix::raw))
         .collect::<Vec<_>>();
     format!("{}:{}", prefixes.join(":"), child.body())
+}
+
+fn fraction_percent(value: &str) -> Option<String> {
+    let (numerator, denominator) = value.split_once('/')?;
+    if numerator.is_empty()
+        || denominator.is_empty()
+        || !numerator.bytes().chain(denominator.bytes()).all(|byte| byte.is_ascii_digit())
+    {
+        return None;
+    }
+    let numerator = numerator.parse::<u64>().ok()?;
+    let denominator = denominator.parse::<u64>().ok()?;
+    if numerator > 1_000_000 || denominator == 0 || denominator > 1_000_000 {
+        return None;
+    }
+    let basis = (numerator * 10_000 + denominator / 2) / denominator;
+    if basis > 100_000 {
+        return None;
+    }
+    Some(format!("{}.{:02}%", basis / 100, basis % 100))
 }

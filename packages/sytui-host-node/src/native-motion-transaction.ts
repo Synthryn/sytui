@@ -344,6 +344,13 @@ function nativeMotionValue(
       });
     case "semantic-color":
       if (value.kind !== "text") throw incompatibleMotionValue(property, value);
+      if (value.value.startsWith("truecolor:") || value.value.startsWith("#")) {
+        return Object.freeze({
+          property: nativeMotionProperty(property),
+          kind: "color",
+          color: parseMotionColor(value, property),
+        });
+      }
       return Object.freeze({
         property: nativeMotionProperty(property),
         kind: "semantic-color",

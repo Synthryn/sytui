@@ -49,6 +49,7 @@ impl StyleCatalog {
         capability::add(&mut builder);
         route::add(&mut builder);
         motion::add(&mut builder);
+        push_retained_parity(&mut builder);
 
         let entries = builder.finish()?;
         validate_id_name_lock(&entries)?;
@@ -70,6 +71,38 @@ impl StyleCatalog {
             Ok(catalog) => Ok(catalog),
             Err(error) => Err(error.clone()),
         }
+    }
+}
+
+fn push_retained_parity(builder: &mut CatalogBuilder) {
+    use super::{
+        StyleFallbackCategory, StyleInheritance, StyleInvalidation, StylePropertyFamily,
+        StyleValue, push_enum, push_integer,
+    };
+    push_integer(
+        builder,
+        "scrollbar-width",
+        StylePropertyFamily::Overflow,
+        StyleInvalidation::LayoutPaint,
+        0,
+        i64::from(crate::style_ir::MAX_STYLE_DIMENSION),
+        StyleValue::Integer(0),
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::Cell,
+    );
+    for (name, values) in
+        [("text-intensity", ["dim", "normal"]), ("text-inverse", ["inverse", "normal"])]
+    {
+        push_enum(
+            builder,
+            name,
+            StylePropertyFamily::Typography,
+            StyleInvalidation::Paint,
+            &values,
+            "normal",
+            StyleInheritance::Inherited,
+            StyleFallbackCategory::Cell,
+        );
     }
 }
 

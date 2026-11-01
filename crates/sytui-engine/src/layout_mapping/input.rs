@@ -423,6 +423,7 @@ impl LayoutMapper {
                 STYLE_REVERSE => node.reverse = parse_bool(value, key)?,
                 "background"
                 | "border"
+                | "borderWidthsExplicit"
                 | "emphasis"
                 | "foreground"
                 | "truncate"

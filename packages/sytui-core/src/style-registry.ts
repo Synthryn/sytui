@@ -1,9 +1,9 @@
+import { snapshotRegistration } from "./style-registry-input.ts";
 import { contractSuccess, type ContractResult } from "@sytui/spec";
 
 import { normalizeSnapshot, styleRegistryFailure } from "./style-registry-normalize.ts";
 
 const freeze = Object.freeze;
-const TEXT_ENCODER = new TextEncoder();
 export const MAX_STYLE_REGISTRY_BYTES = 256 * 1024;
 export const MAX_STYLE_EXTENSION_BYTES = 512 * 1024;
 export const MAX_STYLE_REGISTRY_ENTRIES = 512;
@@ -11,17 +11,26 @@ export const MAX_STYLE_EXTENSION_RANGES = 64;
 export const MAX_STYLE_EXTENSION_UTILITIES = 128;
 export const MAX_STYLE_EXTENSION_VARIANTS = 64;
 const MAX_STYLE_NESTING = 16;
+const REGISTRATION_LIMITS = Object.freeze({
+  registry: MAX_STYLE_REGISTRY_BYTES,
+  extension: MAX_STYLE_EXTENSION_BYTES,
+  properties: MAX_STYLE_REGISTRY_ENTRIES,
+  ranges: MAX_STYLE_EXTENSION_RANGES,
+  utilities: MAX_STYLE_EXTENSION_UTILITIES,
+  variants: MAX_STYLE_EXTENSION_VARIANTS,
+  nesting: MAX_STYLE_NESTING,
+});
 
 /** Stable identity for canonical StyleRegistry metadata and bytes. */
 export const STYLE_REGISTRY_CONTRACT_ID = "sytui.style-registry" as const;
 /** Stable identity for declarative utility and variant bytes. */
 export const STYLE_EXTENSION_CONTRACT_ID = "sytui.style-extensions" as const;
 /** Current canonical `StyleRegistry` wire revision consumed by the engine. */
-export const CURRENT_STYLE_REGISTRY_REVISION = "0.3" as const;
+export const CURRENT_STYLE_REGISTRY_REVISION = "0.5" as const;
 /** Current canonical StyleIR catalog revision used for admission metadata. */
-export const CURRENT_STYLE_CATALOG_REVISION = "0.11" as const;
+export const CURRENT_STYLE_CATALOG_REVISION = "0.15" as const;
 /** Current declarative utility/variant revision consumed by the engine. */
-export const CURRENT_STYLE_EXTENSION_REVISION = "0.1" as const;
+export const CURRENT_STYLE_EXTENSION_REVISION = "0.3" as const;
 export const CURRENT_STYLE_EXTENSIONS_REVISION = CURRENT_STYLE_EXTENSION_REVISION;
 export const STYLE_EXTENSIONS_CONTRACT_ID = STYLE_EXTENSION_CONTRACT_ID;
 
@@ -114,6 +123,7 @@ export type StyleRegistryValueType =
     }>
   | Readonly<{ readonly kind: "color" }>
   | Readonly<{ readonly kind: "semantic-color" }>
+  | Readonly<{ readonly kind: "gradient" | "shadow" }>
   | Readonly<{ readonly kind: "text"; readonly maxBytes: number }>
   | Readonly<{ readonly kind: "bytes"; readonly maxBytes: number }>
   | Readonly<{ readonly kind: "enum"; readonly values: readonly string[] }>;
@@ -128,6 +138,7 @@ export type StyleLengthValue =
 
 export type StyleSemanticColor =
   | "terminal-default"
+  | Readonly<{ readonly kind: "ansi16" | "ansi256"; readonly index: number }>
   | Readonly<{ readonly kind: "token"; readonly name: string }>
   | Readonly<{
       readonly kind: "rgba";
@@ -136,6 +147,19 @@ export type StyleSemanticColor =
       readonly blue: number;
       readonly alpha?: number;
     }>;
+
+export interface StyleInitialGradient {
+  readonly stops: readonly Readonly<{
+    readonly position: number;
+    readonly color: StyleSemanticColor;
+  }>[];
+}
+export interface StyleInitialShadow {
+  readonly offset: Readonly<{ readonly x: number; readonly y: number }>;
+  readonly blurRadius: number;
+  readonly spread: number;
+  readonly color: StyleSemanticColor;
+}
 
 export type StyleInitialValue =
   | Readonly<{ readonly kind: "boolean"; readonly value: boolean }>
@@ -157,6 +181,8 @@ export type StyleInitialValue =
       }>;
     }>
   | Readonly<{ readonly kind: "semantic-color"; readonly value: StyleSemanticColor }>
+  | Readonly<{ readonly kind: "gradient"; readonly value: StyleInitialGradient | null }>
+  | Readonly<{ readonly kind: "shadow"; readonly value: StyleInitialShadow | null }>
   | Readonly<{ readonly kind: "text"; readonly value: string }>
   | Readonly<{ readonly kind: "bytes"; readonly value: readonly number[] | Uint8Array }>
   | Readonly<{ readonly kind: "enum"; readonly value: string }>;
@@ -365,8 +391,8 @@ export function createStyleRegistry(
     registration: StyleRegistryRegistrationInput,
   ): ContractResult<StyleRegistrySnapshot> => {
     try {
-      preflightRegistration(registration, defaults);
-      const input = nativeRegistrationInput(registration, defaults);
+      const captured = snapshotRegistration(registration, defaults, REGISTRATION_LIMITS);
+      const input = nativeRegistrationInput(captured, defaults);
       const value = normalizeSnapshot(adapter.register(input), input);
       return contractSuccess(value);
     } catch (cause: unknown) {
@@ -381,167 +407,6 @@ export const createStyleRegistryExtension = createStyleRegistry;
 
 function isRecord(value: unknown): value is Readonly<Record<string, unknown>> {
   return value !== null && typeof value === "object" && !Array.isArray(value);
-}
-
-interface RegistrationBudget {
-  registry: number;
-  extension: number;
-}
-
-function preflightRegistration(
-  input: unknown,
-  defaults: Readonly<{
-    readonly namespace: string;
-    readonly revision: string;
-    readonly extensionRevision: string;
-  }>,
-): void {
-  if (!isRecord(input)) throw new TypeError("style registry registration must be an object");
-  const budget: RegistrationBudget = { extension: 0, registry: 0 };
-  const source = input;
-  preflightText(sourceValue(source, "namespace") ?? defaults.namespace, budget, "both");
-  preflightText(sourceValue(source, "revision") ?? defaults.revision, budget, "both");
-  preflightText(
-    sourceValue(source, "extensionRevision") ?? defaults.extensionRevision,
-    budget,
-    "extension",
-  );
-  const properties = preflightCollection(
-    sourceValue(source, "properties") ?? sourceValue(source, "entries"),
-    MAX_STYLE_REGISTRY_ENTRIES,
-    "style registry properties",
-  );
-  const ranges = preflightCollection(
-    sourceValue(source, "extensionRanges") ?? sourceValue(source, "ranges"),
-    MAX_STYLE_EXTENSION_RANGES,
-    "style registry extension ranges",
-  );
-  const utilities = preflightCollection(
-    sourceValue(source, "utilities"),
-    MAX_STYLE_EXTENSION_UTILITIES,
-    "style registry utilities",
-  );
-  const variants = preflightCollection(
-    sourceValue(source, "variants"),
-    MAX_STYLE_EXTENSION_VARIANTS,
-    "style registry variants",
-  );
-  preflightValues(properties, budget, "registry");
-  preflightValues(ranges, budget, "registry");
-  preflightValues(utilities, budget, "extension");
-  preflightValues(variants, budget, "extension");
-  preflightValues([sourceValue(source, "property")], budget, "registry");
-  preflightValues(
-    [sourceValue(source, "utility"), sourceValue(source, "variant")],
-    budget,
-    "extension",
-  );
-  if (budget.registry > MAX_STYLE_REGISTRY_BYTES) {
-    throw new RangeError("style registry declaration exceeds its byte budget");
-  }
-  if (budget.extension > MAX_STYLE_EXTENSION_BYTES) {
-    throw new RangeError("style extension declaration exceeds its byte budget");
-  }
-}
-
-function preflightCollection(
-  value: unknown,
-  maximum: number,
-  label: string,
-): readonly unknown[] | undefined {
-  if (value === undefined || value === null) return undefined;
-  if (!isUnknownArray(value)) throw new TypeError(`${label} must be an array`);
-  if (value.length > maximum) throw new RangeError(`${label} exceeds its limit`);
-  return value;
-}
-
-function isUnknownArray(value: unknown): value is readonly unknown[] {
-  return Array.isArray(value);
-}
-
-function preflightValues(
-  values: readonly unknown[] | undefined,
-  budget: RegistrationBudget,
-  target: "registry" | "extension" | "both",
-): void {
-  if (values === undefined) return;
-  for (const value of values) preflightValue(value, budget, target, 0);
-}
-
-function preflightValue(
-  value: unknown,
-  budget: RegistrationBudget,
-  target: "registry" | "extension" | "both",
-  depth: number,
-): void {
-  if (
-    value === undefined ||
-    value === null ||
-    typeof value === "boolean" ||
-    typeof value === "number"
-  ) {
-    return;
-  }
-  if (depth > MAX_STYLE_NESTING)
-    throw new RangeError("style registry declaration nesting exceeds its limit");
-  if (typeof value === "string") {
-    addBudget(budget, TEXT_ENCODER.encode(value).byteLength + 4, target);
-    return;
-  }
-  if (value instanceof Uint8Array) {
-    addBudget(budget, value.byteLength + 4, target);
-    return;
-  }
-  if (Array.isArray(value)) {
-    addBudget(budget, 16, target);
-    for (const entry of value) preflightValue(entry, budget, target, depth + 1);
-    return;
-  }
-  if (!isRecord(value))
-    throw new TypeError("style registry declaration contains an unsupported value");
-  addBudget(budget, 32, target);
-  for (const entry of Object.values(value)) preflightValue(entry, budget, target, depth + 1);
-}
-
-function preflightText(
-  value: unknown,
-  budget: RegistrationBudget,
-  target: "registry" | "extension" | "both",
-): void {
-  if (typeof value !== "string") throw new TypeError("style registry text field was malformed");
-  preflightValue(value, budget, target, 0);
-}
-
-function addBudget(
-  budget: RegistrationBudget,
-  amount: number,
-  target: "registry" | "extension" | "both",
-): void {
-  if (target === "registry" || target === "both") {
-    budget.registry = boundedBudgetSum(
-      budget.registry,
-      amount,
-      MAX_STYLE_REGISTRY_BYTES,
-      "style registry declaration",
-    );
-  }
-  if (target === "extension" || target === "both") {
-    budget.extension = boundedBudgetSum(
-      budget.extension,
-      amount,
-      MAX_STYLE_EXTENSION_BYTES,
-      "style extension declaration",
-    );
-  }
-}
-
-function boundedBudgetSum(current: number, amount: number, maximum: number, label: string): number {
-  if (amount > maximum - current) throw new RangeError(`${label} exceeds its byte budget`);
-  return current + amount;
-}
-
-function sourceValue(source: Readonly<Record<string, unknown>>, key: string): unknown {
-  return Object.entries(source).find(([entryKey]) => entryKey === key)?.[1];
 }
 
 function nativeRegistrationInput(
@@ -585,16 +450,14 @@ function nativeRegistrationInput(
     ...(registration.utilities === undefined
       ? {}
       : { utilities: freeze(registration.utilities.map(cloneUtility)) }),
-    ...(registration.variants === undefined
-      ? {}
-      : { variants: freeze(registration.variants.map(cloneVariant)) }),
+    ...(registration.variants === undefined ? {} : { variants: registration.variants }),
     ...(singularProperty === undefined ? {} : { property: singularProperty }),
     ...(registration.utility === undefined || registration.utility === null
       ? {}
       : { utility: cloneUtility(registration.utility) }),
     ...(registration.variant === undefined || registration.variant === null
       ? {}
-      : { variant: cloneVariant(registration.variant) }),
+      : { variant: registration.variant }),
   });
 }
 
@@ -605,11 +468,17 @@ function nativePropertyInput(
   if (!isRecord(property) || Array.isArray(property)) {
     throw new TypeError("style registry property must be an object");
   }
+  if (!isRecord(property.valueType) || !isRecord(property.initialValue)) {
+    throw new TypeError("style registry property requires object schema and value records");
+  }
+  if (property.valueType.kind === "enum" && !Array.isArray(property.valueType.values)) {
+    throw new TypeError("style registry enum vocabulary must be an array");
+  }
   return freeze({
     ...property,
     ...(property.namespace === undefined ? { namespace } : {}),
-    valueType: cloneValueType(property.valueType),
-    initialValue: cloneInitialValue(property.initialValue),
+    valueType: property.valueType,
+    initialValue: property.initialValue,
   });
 }
 
@@ -621,59 +490,6 @@ function cloneUtility(utility: StyleUtilityRegistration): StyleUtilityRegistrati
   return freeze({
     ...utility,
     ...(value === undefined ? {} : { value }),
-    ...(utility.values === undefined ? {} : { values: freeze([...utility.values]) }),
+    ...(utility.values === undefined ? {} : { values: utility.values }),
   });
-}
-
-function cloneVariant(variant: StyleVariantRegistration): StyleVariantRegistration {
-  if (!isRecord(variant) || Array.isArray(variant)) {
-    throw new TypeError("style registry variant must be an object");
-  }
-  return freeze({ ...variant, source: cloneVariantSource(variant.source) });
-}
-
-function cloneVariantSource(source: StyleVariantSource): StyleVariantSource {
-  if (!isRecord(source) || Array.isArray(source)) {
-    throw new TypeError("style registry variant source must be an object");
-  }
-  if (source.kind === "context") {
-    return freeze({ ...source, value: cloneInitialValue(source.value) });
-  }
-  return freeze({ ...source });
-}
-
-function cloneValueType(valueType: StyleRegistryValueType): StyleRegistryValueType {
-  if (!isRecord(valueType) || Array.isArray(valueType)) {
-    throw new TypeError("style registry value type must be an object");
-  }
-  return freeze({
-    ...valueType,
-    ...(valueType.kind === "enum" ? { values: freeze([...valueType.values]) } : {}),
-  });
-}
-
-function cloneInitialValue(value: StyleInitialValue): StyleInitialValue {
-  if (!isRecord(value) || Array.isArray(value)) {
-    throw new TypeError("style registry initial value must be an object");
-  }
-  switch (value.kind) {
-    case "boolean":
-    case "integer":
-    case "fixed-point":
-    case "fraction":
-    case "text":
-    case "enum":
-      return freeze({ ...value });
-    case "length":
-      return freeze({ ...value, value: freeze({ ...value.value }) });
-    case "color":
-      return freeze({ ...value, value: freeze({ ...value.value }) });
-    case "semantic-color":
-      return freeze({
-        ...value,
-        value: typeof value.value === "string" ? value.value : freeze({ ...value.value }),
-      });
-    case "bytes":
-      return freeze({ ...value, value: freeze([...value.value]) });
-  }
 }

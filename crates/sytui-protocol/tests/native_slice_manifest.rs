@@ -17,9 +17,11 @@ use sytui_protocol::{
     MUTATION_TAG_DELETE, MUTATION_TAG_DELETE_TEXT, MUTATION_TAG_INSERT_BEFORE,
     MUTATION_TAG_INSERT_TEXT, MUTATION_TAG_REMOVE, MUTATION_TAG_REMOVE_PROPERTY,
     MUTATION_TAG_REMOVE_STYLE, MUTATION_TAG_SET_CUSTOM_PAINT, MUTATION_TAG_SET_PROPERTY,
-    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_CLASSES, MUTATION_TAG_SET_STYLE_PARAMETER,
-    MUTATION_TAG_SET_TEXT, Modifiers, Mutation, MutationBatch, ProtocolError, SemanticEvent,
-    StyleParameterId, StyleParameterValue, TransactionId, ValueError, ValueKind,
+    MUTATION_TAG_SET_STYLE, MUTATION_TAG_SET_STYLE_AUTHORING,
+    MUTATION_TAG_SET_STYLE_AUTHORING_THEME, MUTATION_TAG_SET_STYLE_CLASSES,
+    MUTATION_TAG_SET_STYLE_PARAMETER, MUTATION_TAG_SET_TEXT, Modifiers, Mutation, MutationBatch,
+    ProtocolError, SemanticEvent, StyleParameterId, StyleParameterValue, TransactionId, ValueError,
+    ValueKind,
 };
 
 const MANIFEST: &str = include_str!("../../../spec/sytui/native-slice-manifest.json");
@@ -186,7 +188,7 @@ fn set_u16(bytes: &mut [u8], offset: usize, value: u16) {
 fn every_manifest_field_matches_protocol_exports_and_vectors() {
     let manifest = manifest();
     assert_eq!(manifest["contractId"], "sytui.native.slice");
-    assert_eq!(manifest["revision"], "0.11");
+    assert_eq!(manifest["revision"], "0.13");
     assert_eq!(manifest["specRevision"], CURRENT_SPEC_REVISION.to_string());
     assert_eq!(
         manifest["protocolRevision"],
@@ -220,6 +222,8 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
             "setStyleParameter": MUTATION_TAG_SET_STYLE_PARAMETER,
             "setStyleClasses": MUTATION_TAG_SET_STYLE_CLASSES,
             "setCustomPaint": MUTATION_TAG_SET_CUSTOM_PAINT,
+            "setStyleAuthoring": MUTATION_TAG_SET_STYLE_AUTHORING,
+            "setStyleAuthoringTheme": MUTATION_TAG_SET_STYLE_AUTHORING_THEME,
         })
     );
     assert_eq!(
@@ -278,7 +282,7 @@ fn every_manifest_field_matches_protocol_exports_and_vectors() {
 #[test]
 fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     let mut mutation = mutation_vector();
-    set_u16(&mut mutation, 6, 6);
+    set_u16(&mut mutation, 6, CURRENT_PROTOCOL_REVISION.minor() + 1);
     assert!(matches!(MutationBatch::decode(&mutation), Err(ProtocolError::Revision(_))));
 
     let mut mutation = mutation_vector();
@@ -300,7 +304,7 @@ fn protocol_vectors_reject_future_revisions_and_malformed_values() {
     ));
 
     let mut event = event_vector();
-    set_u16(&mut event, 6, 6);
+    set_u16(&mut event, 6, CURRENT_PROTOCOL_REVISION.minor() + 1);
     assert!(matches!(EventBatch::decode(&event), Err(ProtocolError::Revision(_))));
 
     let extended = key_super_hyper_vector();

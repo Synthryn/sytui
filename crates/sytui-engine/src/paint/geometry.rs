@@ -567,6 +567,12 @@ pub struct PaintClipChain {
 }
 
 impl PaintClipChain {
+    pub(crate) fn owned_storage_bytes(&self) -> Option<usize> {
+        self.clips.len().checked_mul(core::mem::size_of::<PaintClip>())?.checked_add(
+            self.effective_per_clip.len().checked_mul(core::mem::size_of::<Option<PaintRect>>())?,
+        )
+    }
+
     /// Construct an unconstrained empty chain.
     #[must_use]
     pub fn new() -> Self {
@@ -615,7 +621,17 @@ impl PaintClipChain {
     ///
     /// Returns an error when the clip is invalid.
     pub fn from_clip(clip: PaintClip) -> Result<Self, PaintError> {
-        Self::from_clips([clip])
+        let limits = PaintLimits::default();
+        limits.validate()?;
+        let (effective_per_clip, effective_bounds, depth) =
+            admit_clip_entries(core::slice::from_ref(&clip), &limits)?;
+        Ok(Self {
+            clips: Box::new([clip]),
+            effective_per_clip: effective_per_clip.into_boxed_slice(),
+            effective_bounds,
+            depth,
+            limits,
+        })
     }
 
     /// Construct an empty chain with explicit limits.

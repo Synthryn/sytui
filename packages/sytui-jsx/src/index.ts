@@ -1,3 +1,4 @@
+export { validatePropertyValue } from "./mutation-value-slice.ts";
 export * from "./types.ts";
 export { MountedApp, NodeHandle, mount, tryMount } from "./mount.ts";
 export type {

@@ -16,7 +16,7 @@ pub const STYLE_EXTENSION_CONTRACT_ID: &str = "sytui.style-extensions";
 /// Compatibility spelling for callers using the plural contract name.
 pub const STYLE_EXTENSIONS_CONTRACT_ID: &str = STYLE_EXTENSION_CONTRACT_ID;
 /// Revision currently consumed by the engine.
-pub const CURRENT_STYLE_EXTENSION_REVISION: Revision = Revision::new(0, 1);
+pub const CURRENT_STYLE_EXTENSION_REVISION: Revision = Revision::new(0, 3);
 /// Compatibility spelling for callers using the plural revision name.
 pub const CURRENT_STYLE_EXTENSIONS_REVISION: Revision = CURRENT_STYLE_EXTENSION_REVISION;
 
@@ -612,8 +612,17 @@ pub(super) fn style_value_size(value: &StyleValue) -> usize {
         StyleValue::SemanticColor(crate::StyleSemanticColor::Token(token)) => {
             1 + 1 + string_size(token)
         }
+        StyleValue::SemanticColor(
+            crate::StyleSemanticColor::Ansi16(_) | crate::StyleSemanticColor::Ansi256(_),
+        ) => 1 + 1 + 1,
         StyleValue::Text(value) | StyleValue::Enum(value) => 1 + string_size(value),
         StyleValue::Bytes(value) => 1 + 4 + value.len(),
+        StyleValue::Gradient(value) => {
+            1 + crate::style_registry::rich_codec::gradient_size(value.as_ref())
+        }
+        StyleValue::Shadow(value) => {
+            1 + crate::style_registry::rich_codec::shadow_size(value.as_ref())
+        }
     }
 }
 

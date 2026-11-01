@@ -1,3 +1,5 @@
+import { emitPropertyMap } from "../src/mutation-batching.ts";
+import type { SliceMutation } from "../src/mutation-slice.ts";
 import { describe, expect, it } from "vitest";
 
 import { DEFAULT_THEME, compileStyle, type StyleTheme } from "@sytui/core";
@@ -379,7 +381,7 @@ describe("resolved JSX style retention", () => {
     expect(styleValue(retention.resolveForHost(element, state), "background")).toBe("default");
   });
 
-  it("retains rich paint values in the native scalar transport", () => {
+  it("retains rich paint values in typed native transport", () => {
     const retention = new StyleRetention();
     const element = createElement("text", {
       text: "rich",
@@ -406,11 +408,32 @@ describe("resolved JSX style retention", () => {
     const resolved = retention.resolveForHost(element);
     expect(styleValue(resolved, "radius")).toBe(3n);
     expect(styleValue(resolved, "opacity")).toBe(128n);
-    expect(styleValue(resolved, "gradient")).toBe("0:black;10000:cyan");
-    expect(styleValue(resolved, "shadow")).toBe("1,-2,0,0,cyan");
+    expect(resolved.get("gradient")).toEqual({
+      kind: "gradient",
+      value: {
+        stops: [
+          { position: 0, color: { kind: "ansi16", index: 0 } },
+          { position: 10000, color: { kind: "ansi16", index: 6 } },
+        ],
+      },
+    });
+    expect(resolved.get("shadow")).toEqual({
+      kind: "shadow",
+      value: {
+        offset: { x: 1, y: -2 },
+        blurRadius: 0,
+        spread: 0,
+        color: { kind: "ansi16", index: 6 },
+      },
+    });
 
     const ansi16 = new StyleRetention({ styleEnvironment: { colorDepth: "ansi16" } });
-    expect(styleValue(ansi16.resolve(element), "gradient")).toBe("0:black;10000:cyan");
+    expect(styleValue(ansi16.resolve(element), "gradient")).toEqual({
+      stops: [
+        { position: 0, color: { kind: "ansi16", index: 0 } },
+        { position: 10000, color: { kind: "ansi16", index: 6 } },
+      ],
+    });
   });
 
   it("retains canonical border widths as physical native style edges", () => {
@@ -466,4 +489,108 @@ describe("resolved JSX style retention", () => {
 
     expect(() => retention.resolve(element)).toThrow("style retention failed");
   });
+  it("preserves resolved rich identities, duplicate stops and signed shadow geometry", () => {
+    const element = createElement("text", {
+      text: "rich",
+      style: {
+        paint: {
+          gradient: {
+            stops: [
+              { position: 0, color: "bright-blue" },
+              { position: 0, color: "ansi256:200" },
+              { position: 10000, color: "#123456" },
+            ],
+          },
+          shadow: { offset: { x: -2, y: 1 }, blurRadius: 3, spread: 4, color: "#123456" },
+        },
+      },
+    });
+    const retention = new StyleRetention({ styleEnvironment: { colorDepth: "truecolor" } });
+    const initial = retention.resolveForHost(element);
+    expect(initial.get("gradient")).toEqual({
+      kind: "gradient",
+      value: {
+        stops: [
+          { position: 0, color: { kind: "ansi16", index: 12 } },
+          { position: 0, color: { kind: "ansi256", index: 200 } },
+          { position: 10000, color: { kind: "rgba", red: 18, green: 52, blue: 86, alpha: 255 } },
+        ],
+      },
+    });
+    expect(initial.get("shadow")).toEqual({
+      kind: "shadow",
+      value: {
+        offset: { x: -2, y: 1 },
+        blurRadius: 3,
+        spread: 4,
+        color: { kind: "rgba", red: 18, green: 52, blue: 86, alpha: 255 },
+      },
+    });
+    const lowered = new StyleRetention({
+      styleEnvironment: { colorDepth: "ansi16" },
+    }).resolveForHost(element);
+    expect(lowered.get("gradient")).toEqual({
+      kind: "gradient",
+      value: {
+        stops: [
+          { position: 0, color: { kind: "ansi16", index: 12 } },
+          { position: 0, color: { kind: "ansi16", index: 13 } },
+          { position: 10000, color: { kind: "ansi16", index: 4 } },
+        ],
+      },
+    });
+    const operations: SliceMutation[] = [];
+    const handle = { session: 1n, node: 1n, generation: 1n };
+    emitPropertyMap(handle, retention.resolveForHost(element), initial, "style", operations);
+    expect(operations).toEqual([]);
+    const replacement = retention.resolveForHost(
+      createElement("text", {
+        text: "rich",
+        style: { paint: { gradient: { stops: [{ position: 0, color: "red" }] } } },
+      }),
+    );
+    emitPropertyMap(handle, replacement, initial, "style", operations);
+    expect(operations).toContainEqual({
+      kind: "set-style",
+      handle,
+      name: "gradient",
+      value: {
+        kind: "gradient",
+        value: { stops: [{ position: 0, color: { kind: "ansi16", index: 1 } }] },
+      },
+    });
+    operations.length = 0;
+    emitPropertyMap(
+      handle,
+      retention.resolveForHost(createElement("text", { text: "rich" })),
+      replacement,
+      "style",
+      operations,
+    );
+    expect(operations).toContainEqual({ kind: "remove-style", handle, name: "gradient" });
+  });
+
+  it.each([{ noColor: true }, { colorDepth: "monochrome" as const }])(
+    "retains rich declarations as default identities under %j",
+    (environment) => {
+      const element = createElement("text", {
+        text: "rich",
+        style: {
+          paint: {
+            gradient: { stops: [{ position: 0, color: "bright-blue" }] },
+            shadow: { offset: { x: -2, y: 1 }, blurRadius: 3, spread: 4, color: "#123456" },
+          },
+        },
+      });
+      const styles = new StyleRetention({ styleEnvironment: environment }).resolveForHost(element);
+      expect(styles.get("gradient")).toEqual({
+        kind: "gradient",
+        value: { stops: [{ position: 0, color: { kind: "default" } }] },
+      });
+      expect(styles.get("shadow")).toEqual({
+        kind: "shadow",
+        value: { offset: { x: -2, y: 1 }, blurRadius: 3, spread: 4, color: { kind: "default" } },
+      });
+    },
+  );
 });

@@ -1,5 +1,6 @@
 use super::super::*;
 use super::*;
+use sytui_terminal::CapabilityEvidence;
 
 #[derive(Debug, Clone, Copy)]
 pub struct InputDeadlineMetadata {
@@ -51,7 +52,7 @@ pub(crate) struct ParsedOutputProfile {
 
 #[derive(Debug, Clone)]
 pub(crate) struct ParsedCapabilitySnapshot {
-    pub(crate) features: std::collections::BTreeMap<String, bool>,
+    pub(crate) features: std::collections::BTreeMap<String, CapabilityEvidence>,
     pub(crate) route: Option<String>,
     pub(crate) route_generation: String,
 }
@@ -434,10 +435,13 @@ pub(crate) fn parse_capability_snapshot(
                 "capability evidence recognition is not recognized",
             ));
         }
-        let supported = evidence.state == "observed"
-            && evidence.recognition == "confirmed"
-            && !evidence.conflict;
-        if features.insert(evidence.feature, supported).is_some() {
+        let observation =
+            match (evidence.state.as_str(), evidence.recognition.as_str(), evidence.conflict) {
+                ("observed", "confirmed", false) => CapabilityEvidence::Supported,
+                ("disabled" | "unsupported", "confirmed", false) => CapabilityEvidence::Unsupported,
+                _ => CapabilityEvidence::Unknown,
+            };
+        if features.insert(evidence.feature, observation).is_some() {
             return Err(BindingError::invalid_input(
                 "capability snapshot contains duplicate feature evidence",
             ));
@@ -512,6 +516,28 @@ pub(crate) fn capability_value(
     snapshot: Option<&ParsedCapabilitySnapshot>,
     names: &[&str],
 ) -> Option<bool> {
+    capability_evidence(snapshot, names).map(CapabilityEvidence::is_supported)
+}
+
+pub(crate) fn capability_observed_value(
+    snapshot: Option<&ParsedCapabilitySnapshot>,
+    names: &[&str],
+    fallback: Option<bool>,
+) -> Option<bool> {
+    match capability_evidence(snapshot, names) {
+        None => fallback,
+        Some(CapabilityEvidence::Supported) => Some(true),
+        Some(CapabilityEvidence::Unsupported) => Some(false),
+        Some(CapabilityEvidence::Unknown) => None,
+    }
+}
+
+fn capability_evidence(
+    snapshot: Option<&ParsedCapabilitySnapshot>,
+    names: &[&str],
+) -> Option<CapabilityEvidence> {
+    // A supplied unknown observation masks lower-priority aliases and fallback.
+    // Output authorization still maps it to false through capability_value.
     names.iter().find_map(|name| snapshot.and_then(|value| value.features.get(*name)).copied())
 }
 

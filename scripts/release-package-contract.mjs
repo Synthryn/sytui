@@ -25,6 +25,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "catalogue:check":
     "node scripts/export-component-catalogue.mjs --check && node scripts/generate-component-catalogue.mjs --check && node scripts/check-react-catalogue.mjs && npm run catalogue:test",
   "python:style-schema:check": "node scripts/generate-python-style-schema.mjs --check",
+  "native:authoring-data:check": "node scripts/generate-native-authoring-data.mjs --check",
   "tailwind:property-order:check": "node scripts/generate-tailwind-property-order.mjs --check",
   "tailwind:property-order:validate": "node scripts/tailwind-property-order-validate.mjs",
   "test:release":
@@ -36,7 +37,7 @@ const REQUIRED_ROOT_RELEASE_SCRIPTS = Object.freeze({
   "check:rust": "node scripts/check-rust.mjs",
   "check:removal": "node scripts/check-removal.mjs",
   check:
-    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
+    "npm run check:dependencies && npm run check:retained-host-removal && npm run catalogue:check && npm run protocol:check --workspace=@sytui/spec && npm run python:style-schema:check && npm run native:authoring-data:check && npm run build && npm run typecheck && npm run lint && npm run lint:tests && npm run format:check && npm run tailwind:property-order:check && npm run tailwind:property-order:validate && npm run test:prepared && npm run check:removal && npm run pack",
 });
 const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
   "@sytui/controllers": Object.freeze({

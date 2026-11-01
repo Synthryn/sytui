@@ -1,0 +1,131 @@
+{
+  "contractId": "sytui.style-extensions",
+  "revision": "0.3",
+  "hashAlgorithm": "sha256",
+  "digestScope": "canonical-json-with-manifestDigest-omitted",
+  "magic": "SYEX",
+  "compatibility": {
+    "major": 0,
+    "maximumMinor": 3,
+    "paletteMinimumMinor": 2,
+    "richMinimumMinor": 3
+  },
+  "limits": {
+    "namespaceBytes": 64,
+    "nameBytes": 128,
+    "valueBytes": 4096,
+    "expansionBytes": 16384,
+    "values": 128,
+    "utilities": 128,
+    "variants": 64,
+    "recursion": 32,
+    "selectorDepth": 8,
+    "packetBytes": 524288
+  },
+  "encoding": {
+    "integers": "Little endian. Revisions use u16; lengths, counts, property IDs and length components use u32; tags use u8.",
+    "text": "byteLength:u32 followed by UTF8 bytes",
+    "optionalText": "tag0 absent; tag1 followed by text",
+    "property": "tag0 followed by ID:u32; tag1 followed by name:text; tag2 absent",
+    "header": "magic[4],major:u16,minor:u16,namespace:text",
+    "utilities": "count:u32, name-ordered entries(name:text,property,optionalValue:optionalText,optionalExpansion:optionalText,valueCount:u32,sortedValues:text[])",
+    "variants": "count:u32, name-ordered entries(name:text,sourceTag:u8,sourcePayload)",
+    "sourcePayload": "catalog:text; context:propertyID:u32,value; capability:capabilityTag:u8; selector:text",
+    "valuePayload": "boolean:u8(0/1); integer:i64; fixed-point:raw:i64,scale:u8; fraction:numerator:i64,denominator:u64; length:lengthTag:u8 and components; color:RGBA u8[4]; semantic-color:semanticTag:u8 and payload; text/enum:text; bytes:length:u32 and bytes",
+    "lengthPayload": "fixed/percent:u32; auto:none; flex:grow:u32,shrink:u32",
+    "semanticPayload": "terminal-default:none; token:text; ansi16:index:u8 in0..15; ansi256:index:u8 in0..255",
+    "revisionGate": "ANSI16/ANSI256 context values require extension revision0.2 on registration, encoding and decoding. Earlier revisions retain their existing non-palette grammar. This standalone container has no nested registry/catalog identity to supply that gate. Gradient/shadow context values, including explicit none, require revision0.3. Nested rich colors use richColorTags, not semanticTags.",
+    "scope": "Declarative extension data only. Schema, catalogue support, alias cycles and predicate evaluation remain native admission responsibilities. Unknown tags, malformed ordering, invalid UTF8 and trailing bytes refuse. Mutation/native-slice grammar is unchanged.",
+    "ordering": "Utility/variant names and utility vocabulary values use lexicographic UTF8 byte order.",
+    "gradientPayload": "presence:u8; when present stopCount:u16 followed by ordered stops(position:u16,richColorTag:u8,payload). Duplicate positions are retained.",
+    "shadowPayload": "presence:u8; when present offsetX:i32,offsetY:i32,blurRadius:u32,spread:u32,richColorTag:u8,payload",
+    "richColorPayload": "terminal-default:none; token:text; rgba:u8[4]; ansi16:index:u8 in0..15; ansi256:index:u8"
+  },
+  "sourceTags": {
+    "catalog": 0,
+    "context": 1,
+    "capability": 2,
+    "selector": 3
+  },
+  "valueTags": {
+    "boolean": 0,
+    "integer": 1,
+    "fixed-point": 2,
+    "fraction": 3,
+    "length": 4,
+    "color": 5,
+    "semantic-color": 6,
+    "text": 7,
+    "bytes": 8,
+    "enum": 9,
+    "gradient": 10,
+    "shadow": 11
+  },
+  "lengthTags": {
+    "fixed": 0,
+    "percent": 1,
+    "auto": 2,
+    "flex": 3
+  },
+  "semanticTags": {
+    "terminal-default": 0,
+    "token": 1,
+    "ansi16": 2,
+    "ansi256": 3
+  },
+  "capabilityTags": {
+    "none": 0,
+    "truecolor": 1,
+    "mouse": 2,
+    "pixel-geometry": 3,
+    "synchronized-output": 4,
+    "media": 5,
+    "composited-media": 6,
+    "interactive-graphics": 7,
+    "remote-session": 8
+  },
+  "vectors": [
+    {
+      "id": "legacy-alias",
+      "revision": "0.1",
+      "hex": "53594558000001000e000000706c7567696e2e70616c65747465010000000500000070616e656c02000103000000702d320000000000000000"
+    },
+    {
+      "id": "ansi16-context",
+      "revision": "0.2",
+      "hex": "53594558000002000e000000706c7567696e2e70616c6574746500000000010000000700000070616c65747465018900000006020c"
+    },
+    {
+      "id": "ansi256-context",
+      "revision": "0.2",
+      "hex": "53594558000002000e000000706c7567696e2e70616c6574746500000000010000000700000070616c6574746501890000000603ff"
+    },
+    {
+      "id": "gradient-context",
+      "revision": "0.3",
+      "hex": "53594558000003000e000000706c7567696e2e70616c6574746500000000010000000700000070616c65747465018b0000000a0103000000030c000001050000006272616e6410270201020380"
+    },
+    {
+      "id": "shadow-context",
+      "revision": "0.3",
+      "hex": "53594558000003000e000000706c7567696e2e70616c6574746500000000010000000700000070616c65747465018d0000000b010080ffff00800000008000000000000004c8"
+    }
+  ],
+  "richColorTags": {
+    "ansi16": 3,
+    "ansi256": 4,
+    "rgba": 2,
+    "terminal-default": 0,
+    "token": 1
+  },
+  "richLimits": {
+    "maxDimension": 32768,
+    "maxPosition": 10000,
+    "maxStops": 256
+  },
+  "richPresenceTags": {
+    "none": 0,
+    "some": 1
+  },
+  "manifestDigest": "144efce461c324621ff51f3afee09a3dba4954a29a0155e6cb0d98a50af0ed76"
+}

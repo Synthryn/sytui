@@ -14,6 +14,8 @@ mod storage;
 mod validation;
 
 #[cfg(test)]
+mod rich_tests;
+#[cfg(test)]
 #[path = "style_cache/tests.rs"]
 mod tests;
 
@@ -22,3 +24,4 @@ pub use model::{
     DEFAULT_STYLE_CACHE_ENTRIES, DEFAULT_STYLE_CACHE_WEIGHT, StyleCacheContext, StyleCacheError,
     StyleCacheErrorKind, StyleCacheGenerations, StyleCacheNodeIdentity, StyleCacheStats,
 };
+pub(crate) use validation::activate_prefix;

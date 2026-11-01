@@ -160,7 +160,11 @@ pub(super) fn string_size(value: &str) -> Result<usize, StyleRegistryError> {
 
 pub(super) fn value_type_size(value_type: &StyleValueType) -> Result<usize, StyleRegistryError> {
     let size = match value_type {
-        StyleValueType::Boolean | StyleValueType::Color | StyleValueType::SemanticColor => 1,
+        StyleValueType::Boolean
+        | StyleValueType::Color
+        | StyleValueType::SemanticColor
+        | StyleValueType::Gradient
+        | StyleValueType::Shadow => 1,
         StyleValueType::Integer { .. } => 1 + 16,
         StyleValueType::FixedPoint { .. } => 1 + 1 + 16,
         StyleValueType::Fraction { .. } => 1 + 8 + 16,
@@ -182,6 +186,12 @@ pub(super) fn value_size(
     value_type: &StyleValueType,
 ) -> Result<usize, StyleRegistryError> {
     Ok(match (value, value_type) {
+        (StyleValue::Gradient(value), StyleValueType::Gradient) => {
+            super::rich_codec::gradient_size(value.as_ref())
+        }
+        (StyleValue::Shadow(value), StyleValueType::Shadow) => {
+            super::rich_codec::shadow_size(value.as_ref())
+        }
         (
             StyleValue::Boolean(_) | StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
             _,
@@ -197,6 +207,12 @@ pub(super) fn value_size(
         (StyleValue::Color(_), StyleValueType::Color) => 4,
         (StyleValue::Color(_), StyleValueType::SemanticColor) => 5,
         (StyleValue::SemanticColor(StyleSemanticColor::Token(token)), _) => 1 + string_size(token)?,
+        (
+            StyleValue::SemanticColor(
+                StyleSemanticColor::Ansi16(_) | StyleSemanticColor::Ansi256(_),
+            ),
+            _,
+        ) => 2,
         (StyleValue::Text(value) | StyleValue::Enum(value), _) => string_size(value)?,
         (StyleValue::Bytes(value), _) => 4_usize
             .checked_add(value.len())
@@ -220,6 +236,15 @@ pub(super) fn schema_frontend_size(
 pub(super) fn value_frontend_size(value: &StyleValue) -> Result<usize, StyleRegistryError> {
     let mut size = 48_usize;
     match value {
+        StyleValue::Gradient(Some(value)) => {
+            add_size(&mut size, 32)?;
+            for stop in value.stops() {
+                add_size(&mut size, 36 + rich_color_frontend_size(stop.color()))?;
+            }
+        }
+        StyleValue::Shadow(Some(value)) => {
+            add_size(&mut size, 128 + rich_color_frontend_size(value.color()))?;
+        }
         StyleValue::Text(value) | StyleValue::Enum(value) => {
             add_size(&mut size, value.len().saturating_mul(2) + 8)?;
         }
@@ -230,4 +255,13 @@ pub(super) fn value_frontend_size(value: &StyleValue) -> Result<usize, StyleRegi
         _ => {}
     }
     Ok(size)
+}
+
+fn rich_color_frontend_size(color: &super::rich_values::StylePaintColor) -> usize {
+    96 + match color {
+        super::rich_values::StylePaintColor::Semantic(StyleSemanticColor::Token(token)) => {
+            2 * token.len()
+        }
+        _ => 0,
+    }
 }

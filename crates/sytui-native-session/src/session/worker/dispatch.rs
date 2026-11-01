@@ -135,12 +135,9 @@ impl NativeInputDispatcher {
         target_bindings: &[TargetBinding],
     ) -> BindingResult<Self> {
         let mut native = Self::new();
-        let mut handles = Vec::new();
-        for root in engine.roots() {
-            collect_scene_handles(engine, root, &mut handles)?;
-        }
+        let handles = collect_scene_handles(engine)?;
         for handle in handles {
-            let node = engine.node(handle).map_err(|error| {
+            let node = engine.node_ref(handle).map_err(|error| {
                 BindingError::internal(format!("native callback registration failed: {error}"))
             })?;
             let Some(token) = node.callback_token() else { continue };

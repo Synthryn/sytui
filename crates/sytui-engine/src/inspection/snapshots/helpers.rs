@@ -52,6 +52,10 @@ pub(in crate::inspection) fn inspect_static_value(value: &StyleValue) -> StyleVa
         StyleValue::SemanticColor(value) => StyleValueInspection::SemanticColor {
             token: matches!(value, crate::StyleSemanticColor::Token(_)),
         },
+        StyleValue::Gradient(value) => StyleValueInspection::Gradient {
+            stops: value.as_ref().map_or(0, |value| value.stops().len()),
+        },
+        StyleValue::Shadow(value) => StyleValueInspection::Shadow { present: value.is_some() },
         StyleValue::Text(value) => StyleValueInspection::Text { bytes: value.len() },
         StyleValue::Bytes(value) => StyleValueInspection::Bytes { bytes: value.len() },
         StyleValue::Enum(_) => StyleValueInspection::Enum,

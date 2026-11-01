@@ -13,8 +13,8 @@ use super::codec::{
 use super::io::{Reader, Writer, stable_digest};
 use super::model::{registry_error, revision_error};
 use super::validation::{
-    bounded_count, validate_program_records, validate_programs_against_registry,
-    validate_provenance_map, validate_theme_metadata,
+    bounded_count, validate_palette_revision, validate_program_records,
+    validate_programs_against_registry, validate_provenance_map, validate_theme_metadata,
 };
 use super::{
     CURRENT_STYLE_BUNDLE_REVISION, MAX_CLASS_NAME_LENGTH, MAX_STYLE_BUNDLE_BYTES,
@@ -261,6 +261,7 @@ pub(super) fn encode_payload(
     bundle: &StyleBundle,
     input_digest: u64,
 ) -> Result<Vec<u8>, StyleBundleError> {
+    validate_palette_revision(bundle)?;
     validate_theme_metadata(&bundle.theme)?;
     validate_program_records(&bundle.programs)?;
     validate_provenance_map(&bundle.programs, &bundle.provenance)?;

@@ -287,6 +287,7 @@ fn style_parameter_length_scanner_rejects_out_of_range_values_before_decode() {
                 truncated_value,
                 &mut cursor,
                 crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+                CURRENT_PROTOCOL_REVISION,
             ),
             Err(ProtocolError::Codec(CodecError::Truncated { .. }))
         ));
@@ -318,6 +319,7 @@ fn style_parameter_length_scanner_rejects_out_of_range_values_before_decode() {
                 &encoded[value_offset..],
                 &mut cursor,
                 crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+                CURRENT_PROTOCOL_REVISION,
             ),
             Err(expected),
         );
@@ -343,7 +345,7 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
         }))
     );
     let batch = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
+        Revision::new(0, 5),
         vec![
             Mutation::SetStyleParameter { parameter, value: StyleParameterValue::Text(empty_text) },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -375,6 +377,7 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
             &enum_vector[value_offset..value_offset + 5],
             &mut cursor,
             crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            CURRENT_PROTOCOL_REVISION,
         ),
         Err(ProtocolError::Value(crate::ValueError::Empty { kind: crate::ValueKind::Text }))
     );
@@ -394,6 +397,7 @@ fn style_parameter_empty_text_vector_rejects_empty_enum_and_token() {
             &token_vector[value_offset..value_offset + 6],
             &mut cursor,
             crate::MAX_STYLE_PARAMETER_VALUE_BYTES,
+            CURRENT_PROTOCOL_REVISION,
         ),
         Err(ProtocolError::Value(crate::ValueError::Empty {
             kind: crate::ValueKind::StyleParameterToken,
@@ -509,7 +513,7 @@ fn future_and_major_revisions_are_rejected() {
     let mut bytes = vec![0; MUTATION_HEADER_BYTES];
     bytes[..4].copy_from_slice(&MUTATION_MAGIC);
     bytes[4..6].copy_from_slice(&0_u16.to_le_bytes());
-    bytes[6..8].copy_from_slice(&6_u16.to_le_bytes());
+    bytes[6..8].copy_from_slice(&(CURRENT_PROTOCOL_REVISION.minor() + 1).to_le_bytes());
     assert!(matches!(MutationBatch::decode(&bytes), Err(ProtocolError::Revision(_))));
     bytes[4..6].copy_from_slice(&1_u16.to_le_bytes());
     bytes[6..8].copy_from_slice(&0_u16.to_le_bytes());
@@ -626,5 +630,33 @@ fn mutation_codec_rejects_unknown_tags_property_kinds_and_lengths() {
             kind: crate::LimitKind::TextBytes,
             ..
         }))
+    ));
+}
+
+#[test]
+fn borrowed_scan_bounds_charge_before_decoding_and_refuses_trailing_data() {
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: handle(1, 1) },
+            Mutation::SetText { handle: handle(1, 1), text: text("ready") },
+            Mutation::Commit { transaction: TransactionId::new(7).expect("transaction") },
+        ],
+    )
+    .expect("valid batch");
+    let mut bytes = batch.encode().expect("encode");
+    let scan = MutationBatch::scan_with_limits(&bytes, Limits::default()).expect("scan");
+    // Header + root handle + text handle/length/payload + commit transaction.
+    assert_eq!(scan.legacy_queue_bytes(), 10 + 25 + 34 + 9 + 3 * core::mem::size_of::<Mutation>());
+    assert_eq!(scan.decode().expect("decode admitted bytes"), batch);
+    bytes.push(0);
+    assert!(matches!(
+        MutationBatch::scan_with_limits(&bytes, Limits::default()),
+        Err(ProtocolError::Codec(CodecError::TrailingBytes { .. }))
+    ));
+    bytes.truncate(bytes.len() - 2);
+    assert!(matches!(
+        MutationBatch::scan_with_limits(&bytes, Limits::default()),
+        Err(ProtocolError::Codec(CodecError::Truncated { .. }))
     ));
 }

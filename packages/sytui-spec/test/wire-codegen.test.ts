@@ -24,7 +24,7 @@ describe("native wire code generation", () => {
   });
 
   it("publishes the wire revisions, bounds, tags, and compatibility vectors", () => {
-    expect(NATIVE_WIRE_PROTOCOL_REVISION).toEqual({ major: 0, minor: 5 });
+    expect(NATIVE_WIRE_PROTOCOL_REVISION).toEqual({ major: 0, minor: 7 });
     expect(NATIVE_WIRE_MUTATION_MAGIC).toEqual([83, 89, 84, 77]);
     expect(NATIVE_WIRE_EVENT_MAGIC).toEqual([83, 89, 84, 69]);
     expect(NATIVE_WIRE_MUTATION_TAGS.commit).toBe(7);
@@ -32,7 +32,6 @@ describe("native wire code generation", () => {
     expect(NATIVE_WIRE_EVENT_TAGS.resize).toBe(3);
     expect(NATIVE_WIRE_LIMITS.maxBatchBytes).toBe(1_048_576);
     expect(NATIVE_WIRE_LIMITS.maxEventBytes).toBe(262_144);
-    expect(NATIVE_WIRE_COMPATIBILITY_VECTORS).toHaveLength(6);
     expect(NATIVE_WIRE_COMPATIBILITY_VECTORS.every(({ hex }) => /^[0-9a-f]+$/u.test(hex))).toBe(
       true,
     );
@@ -43,8 +42,32 @@ describe("native wire code generation", () => {
       id.startsWith("mutation-"),
     );
     const events = NATIVE_WIRE_COMPATIBILITY_VECTORS.filter(({ id }) => id.startsWith("event-"));
-    expect(mutations.map(({ hex }) => decodeSliceMutationBatch(fromHex(hex)))).toHaveLength(4);
-    expect(events.map(({ hex }) => decodeSemanticEventBatch(fromHex(hex)))).toHaveLength(2);
+    expect(mutations.map(({ id }) => id)).toEqual([
+      "mutation-commit",
+      "mutation-style-parameter",
+      "mutation-style-classes",
+      "mutation-custom-paint",
+      "mutation-gradient",
+      "mutation-gradient-none",
+      "mutation-shadow",
+      "mutation-shadow-none",
+      "mutation-parameter-ansi16",
+      "mutation-parameter-ansi256",
+      "mutation-style-authoring",
+      "mutation-style-authoring-none",
+      "mutation-style-authoring-theme",
+      "mutation-style-authoring-theme-none",
+    ]);
+    for (const { hex } of mutations) {
+      expect(decodeSliceMutationBatch(fromHex(hex)).operations.at(-1)).toEqual({
+        kind: "commit",
+        transaction: 1n,
+      });
+    }
+    expect(events.map(({ hex }) => decodeSemanticEventBatch(fromHex(hex)).events)).toMatchObject([
+      [{ kind: "resize", sequence: 1n, columns: 80, rows: 24 }],
+      [{ kind: "key", sequence: 1n, key: "a", modifiers: ["super", "hyper"] }],
+    ]);
   });
 });
 

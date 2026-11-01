@@ -5,6 +5,8 @@
 //! existing [`StyleThemeResolver`] remains the only token resolver; this
 //! module only adapts compiled utility values to its declaration boundary.
 
+mod rich;
+
 use std::collections::BTreeMap;
 
 use crate::style_parameters::StyleParameterStore;
@@ -36,6 +38,8 @@ pub enum StyleProgramError {
     Extensions(StyleExtensionError),
     /// A compiled slot could not become a typed parameter declaration.
     Parameters(StyleParameterError),
+    /// Native rich ownership could not be admitted.
+    Resource(crate::EngineError),
 }
 
 impl std::fmt::Display for StyleProgramError {
@@ -53,6 +57,7 @@ impl std::fmt::Display for StyleProgramError {
             Self::InvalidCompilation(message) => formatter.write_str(message),
             Self::Extensions(error) => error.fmt(formatter),
             Self::Parameters(error) => error.fmt(formatter),
+            Self::Resource(error) => error.fmt(formatter),
         }
     }
 }
@@ -435,7 +440,7 @@ pub fn compile_style_program(
     theme: &StyleTheme,
     compilation: &StyleValueCompilation,
 ) -> Result<StyleProgram, StyleProgramError> {
-    compile_style_program_inner(catalog, None, theme, compilation, false)
+    compile_style_program_inner(catalog, None, theme, compilation, false, &mut None)
 }
 
 /// Compile a style program while retaining bounded declaration winner indices
@@ -451,7 +456,7 @@ pub fn compile_style_program_with_inspection(
     theme: &StyleTheme,
     compilation: &StyleValueCompilation,
 ) -> Result<StyleProgram, StyleProgramError> {
-    compile_style_program_inner(catalog, None, theme, compilation, true)
+    compile_style_program_inner(catalog, None, theme, compilation, true, &mut None)
 }
 
 /// Compile one typed utility list against a declarative extension set.
@@ -467,7 +472,7 @@ pub fn compile_style_program_with_extensions(
     compilation: &StyleValueCompilation,
 ) -> Result<StyleProgram, StyleProgramError> {
     extensions.validate_against(catalog)?;
-    compile_style_program_inner(catalog, Some(extensions), theme, compilation, false)
+    compile_style_program_inner(catalog, Some(extensions), theme, compilation, false, &mut None)
 }
 
 /// Compile a style program against extensions while retaining bounded
@@ -484,7 +489,7 @@ pub fn compile_style_program_with_extensions_and_inspection(
     compilation: &StyleValueCompilation,
 ) -> Result<StyleProgram, StyleProgramError> {
     extensions.validate_against(catalog)?;
-    compile_style_program_inner(catalog, Some(extensions), theme, compilation, true)
+    compile_style_program_inner(catalog, Some(extensions), theme, compilation, true, &mut None)
 }
 
 fn compile_style_program_inner(
@@ -493,6 +498,7 @@ fn compile_style_program_inner(
     theme: &StyleTheme,
     compilation: &StyleValueCompilation,
     capture_winners: bool,
+    budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<StyleProgram, StyleProgramError> {
     debug_assert!(compilation.len() <= MAX_STYLE_PROGRAM_DECLARATIONS);
     let expected_catalog = StyleCatalogIdentity::from_catalog(catalog);
@@ -515,11 +521,15 @@ fn compile_style_program_inner(
     let mut winner_capture = capture_winners.then(StyleProgramWinnerCapture::default);
     let resolver = crate::StyleThemeResolver::new(catalog.registry(), theme);
     for (index, declaration) in compilation.declarations().iter().enumerate() {
-        let source = source_for(declaration.value());
-        let has_source = source.is_some();
-        if let Some(source) = source {
-            local.set(declaration.property(), source);
+        let has_source = rich::set_local_source(
+            &mut local,
+            declaration.property(),
+            declaration.value(),
+            budget,
+        )?;
+        if has_source {
             if let Some(capture) = &mut winner_capture {
+                rich::reserve_winner(declaration.property(), declaration.value(), capture, budget)?;
                 capture.local.insert(declaration.property(), index);
             }
         }
@@ -537,7 +547,12 @@ fn compile_style_program_inner(
             }
         }
     }
-    let computed = resolver.resolve_style(&local, None);
+    let computed = match budget.as_mut() {
+        Some(owner) => resolver
+            .resolve_style_with_rich_budget(&local, *owner)
+            .map_err(StyleProgramError::Resource)?,
+        None => resolver.resolve_style(&local, None),
+    };
     let id = crate::style_parameters::next_style_program_id();
     let parameters = StyleParameterStore::try_from_compilation(
         id,
@@ -558,6 +573,7 @@ fn compile_style_program_inner(
             parameters.value(parameter).cloned().map(|value| (declaration.property(), value))
         })
         .collect();
+    rich::reserve_compilation_clone(compilation, budget)?;
     Ok(StyleProgram {
         id,
         compilation: compilation.clone(),
@@ -612,6 +628,14 @@ fn validate_compilation_against_catalog(
         ));
     }
     for slot in compilation.slots() {
+        if matches!(
+            slot.value_type(),
+            crate::StyleValueType::Gradient | crate::StyleValueType::Shadow
+        ) {
+            return Err(StyleProgramError::InvalidCompilation(
+                "rich styles have no dynamic parameter carrier".to_owned(),
+            ));
+        }
         let entry = catalog.get(slot.property()).ok_or_else(|| {
             StyleProgramError::InvalidCompilation(
                 "style compilation slot property is absent from the catalog".to_owned(),
@@ -682,6 +706,46 @@ fn source_for(value: &CompiledStyleValue) -> Option<StyleValueSource> {
     }
 }
 
+impl StyleProgram {
+    pub(crate) fn rich_style_bytes(
+        &self,
+        measure: crate::rich_style_budget::RichStyleMeasure,
+    ) -> Option<usize> {
+        let mut bytes = self
+            .compilation
+            .rich_style_bytes(measure)?
+            .checked_add(self.computed.rich_style_bytes(measure)?)?
+            .checked_add(crate::style_value_residency::property_map_bytes(
+                &self.parameter_values,
+                measure,
+            )?)?;
+        if let Some(capture) = &self.winner_capture {
+            for map in [
+                &capture.local,
+                &capture.parameter,
+                &capture.contextual_length,
+                &capture.unresolved,
+            ] {
+                for property in map.keys() {
+                    if self
+                        .computed
+                        .value(*property)
+                        .is_some_and(crate::style_value_residency::is_rich)
+                    {
+                        bytes = bytes.checked_add(
+                            crate::style_value_residency::btree_entry_bytes::<
+                                StylePropertyId,
+                                usize,
+                            >()?,
+                        )?;
+                    }
+                }
+            }
+        }
+        Some(bytes)
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -726,13 +790,26 @@ mod tests {
 
         let width = catalog.get_by_name(STYLE_CORE_NAMESPACE, "width").expect("width").id();
         let height = catalog.get_by_name(STYLE_CORE_NAMESPACE, "height").expect("height").id();
-        let padding = catalog.get_by_name(STYLE_CORE_NAMESPACE, "padding").expect("padding").id();
+        let property = |name| catalog.get_by_name(STYLE_CORE_NAMESPACE, name).expect(name).id();
         assert_eq!(program.catalog_identity(), StyleCatalogIdentity::from_catalog(catalog));
-        assert_eq!(program.declarations().len(), 3);
         assert_eq!(program.slots().len(), 1);
-        assert_eq!(program.declarations()[0].property(), width);
-        assert_eq!(program.declarations()[1].property(), height);
-        assert_eq!(program.declarations()[2].property(), padding);
+        // The padding shorthand is followed by its longhands in top/right/bottom/left order.
+        assert_eq!(
+            program
+                .declarations()
+                .iter()
+                .map(|declaration| declaration.property())
+                .collect::<Vec<_>>(),
+            [
+                width,
+                height,
+                property("padding"),
+                property("padding-top"),
+                property("padding-right"),
+                property("padding-bottom"),
+                property("padding-left"),
+            ]
+        );
         assert_eq!(program.slots()[0].property(), height);
         assert_eq!(
             program.declarations()[0].value().style_length(),

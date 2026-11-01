@@ -608,12 +608,15 @@ impl<'a> StyleLocalVariantCompiler<'a> {
     ) -> Result<StyleLocalVariantResult, StyleLocalVariantError> {
         let mut typed_layers = StyleCascadeTypedInput::new();
         for declaration in layers.declarations() {
-            typed_layers.push_declaration(StyleCascadeTypedDeclaration::conditional(
-                declaration.layer(),
-                declaration.property(),
-                CompiledStyleValue::Static(declaration.value().clone()),
-                declaration.is_active(),
-            ))?;
+            typed_layers.push_declaration(
+                StyleCascadeTypedDeclaration::conditional(
+                    declaration.layer(),
+                    declaration.property(),
+                    CompiledStyleValue::Static(declaration.value().clone()),
+                    declaration.is_active(),
+                )
+                .with_priority(declaration.priority()),
+            )?;
         }
         self.compile_typed(classes, &typed_layers, context)
     }
@@ -935,9 +938,9 @@ mod tests {
             assert_eq!(result.token_is_active(0), Some(true), "{}", key.as_str());
             assert_eq!(
                 result.value(property("background-color")),
-                Some(&CompiledStyleValue::Static(StyleValue::Color(crate::PaintColor::rgb(
-                    128, 0, 0
-                )),))
+                Some(&CompiledStyleValue::Static(StyleValue::SemanticColor(
+                    crate::StyleSemanticColor::Ansi16(1)
+                )))
             );
             let inactive = compiler()
                 .compile_class_source(&source, &StyleLocalVariantContext::new())

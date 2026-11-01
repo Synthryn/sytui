@@ -132,6 +132,10 @@ pub enum StyleValueInspection {
     Color { alpha: u8 },
     /// Semantic color summary; token names are intentionally absent.
     SemanticColor { token: bool },
+    /// Gradient summary; zero stops represents explicit absence.
+    Gradient { stops: usize },
+    /// Shadow presence; colors and geometry are omitted.
+    Shadow { present: bool },
     /// Text summary retaining only its UTF-8 byte length.
     Text { bytes: usize },
     /// Opaque-byte summary retaining only its byte length.
@@ -153,6 +157,8 @@ impl StyleValueInspection {
             Self::Length(_) => StyleValueKind::Length,
             Self::Color { .. } => StyleValueKind::Color,
             Self::SemanticColor { .. } => StyleValueKind::SemanticColor,
+            Self::Gradient { .. } => StyleValueKind::Gradient,
+            Self::Shadow { .. } => StyleValueKind::Shadow,
             Self::Text { .. } => StyleValueKind::Text,
             Self::Bytes { .. } => StyleValueKind::Bytes,
             Self::Enum => StyleValueKind::Enum,
@@ -170,6 +176,8 @@ impl StyleValueInspection {
         matches!(
             self,
             Self::SemanticColor { token: true }
+                | Self::Gradient { .. }
+                | Self::Shadow { .. }
                 | Self::Text { .. }
                 | Self::Bytes { .. }
                 | Self::Enum

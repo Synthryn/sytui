@@ -1,3 +1,4 @@
+import { sameGradient, sameShadow } from "./paint-value-slice.ts";
 import type { MotionCompilation } from "@sytui/core";
 
 import type { HostRecord, ResolvedLifecycleMotionPhase } from "./host-identity.ts";
@@ -194,6 +195,10 @@ function samePropertyValue(first: SlicePropertyValue, second: SlicePropertyValue
     case "integer":
     case "text":
       return first.value === second.value;
+    case "gradient":
+      return second.kind === "gradient" && sameGradient(first.value, second.value);
+    case "shadow":
+      return second.kind === "shadow" && sameShadow(first.value, second.value);
     case "bytes":
       return (
         second.kind === "bytes" &&

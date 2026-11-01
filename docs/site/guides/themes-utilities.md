@@ -109,6 +109,14 @@ above. An undeclared name is an input error, not a request to read an
 environment variable: the exact remedy is **declare the paint value in the
 active theme and retry**.
 
+For a visible cell border, author both its width and color, for example
+`className={cx("border border-brand")}`. The cell route paints solid colored
+edge cells within the solved border box, respects ancestor/viewport clipping,
+and clears the edge cells when the width becomes zero. A width without a color
+reserves layout space but stays transparent; a color alone does not add a cell
+outline. This fallback does not claim box-drawing glyphs or pixel-rounded
+corners. Those graphics capabilities require a separately qualified rich route.
+
 Use the same semantic roles on distinct surfaces instead of duplicating a
 palette in each component:
 

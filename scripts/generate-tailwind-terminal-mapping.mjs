@@ -67,6 +67,18 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
   const namespaces = new Map(
     (template.utilityNamespaces ?? []).map((entry) => [entry.namespace, entry]),
   );
+  const properties = new Set(template.styleProperties.map((entry) => entry.property));
+  const styleProperties = [
+    ...template.styleProperties,
+    ...styleCatalog.entries
+      .filter((entry) => !properties.has(entry.name))
+      .map((entry) => ({
+        property: entry.name,
+        namespace: entry.name,
+        family: `tailwind-${entry.family}`,
+        source: `styleir-layout-catalog@${styleCatalog.revision}`,
+      })),
+  ];
   const classifications = {
     ...template.classifications,
     "exact-rich": {
@@ -82,7 +94,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
     capabilities: [
       ...new Set([...(template.capabilities ?? []), NATIVE_MOTION_AUTHORING_CAPABILITY]),
     ],
-    revision: "0.20",
+    revision: "0.24",
     styleCatalog: `${styleCatalog.contractId}@${styleCatalog.revision}`,
     inventory: {
       path: "spec/tailwind-compat.json",
@@ -144,7 +156,7 @@ export function reconcileMapping(template, inventory, styleCatalog, inventoryDig
         diagnostic: diagnostic(classifications, expected.classification),
       };
     }),
-    styleProperties: template.styleProperties.map((entry) => {
+    styleProperties: styleProperties.map((entry) => {
       const catalogEntry = catalogEntries.get(entry.property);
       const expected = expectedCatalogMapping(catalogEntry ?? null);
       return {

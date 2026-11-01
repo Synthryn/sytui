@@ -53,6 +53,10 @@ pub(crate) struct SessionState {
     pub(crate) completed_event_bytes: usize,
     pub(crate) maximum_pending_work_bytes: usize,
     pub(crate) pending_work_bytes: usize,
+    pub(crate) rich_queued_bytes: usize,
+    pub(crate) rich_presented_bytes: usize,
+    pub(crate) rich_discarded_bytes: usize,
+    pub(crate) rich_execution_bytes: usize,
 }
 
 impl Default for SessionState {
@@ -113,18 +117,28 @@ impl SessionState {
             completed_event_bytes: 0,
             maximum_pending_work_bytes: DEFAULT_PENDING_WORK_BYTES,
             pending_work_bytes: 0,
+            rich_queued_bytes: 0,
+            rich_presented_bytes: 0,
+            rich_discarded_bytes: 0,
+            rich_execution_bytes: 0,
         }
     }
 }
 
 impl SessionState {
+    pub(crate) fn clear_queued_work(&mut self) -> BindingResult<()> {
+        let rich = queued_rich_bytes(&self.work)?;
+        self.work.clear();
+        self.release_rich_queued(rich)
+    }
+
     pub(crate) fn dispose(&mut self) -> BindingResult<()> {
         if self.disposed {
             return Err(BindingError::invalid_state("native session is already disposed"));
         }
 
         self.disposed = true;
-        self.work.clear();
+        self.clear_queued_work()?;
         self.prepared_presentation = None;
         self.last_applied_commit = None;
         self.retained_observable_text_bytes = 0;
@@ -238,16 +252,69 @@ impl SessionState {
     }
 
     pub(crate) fn checked_pending_work_total(&self, additional: usize) -> BindingResult<usize> {
-        let next = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
+        self.checked_pending_work_with_rich(additional, 0).map(|(pending, _)| pending)
+    }
+
+    pub(crate) fn checked_pending_work_with_rich(
+        &self,
+        additional: usize,
+        rich: usize,
+    ) -> BindingResult<(usize, usize)> {
+        let pending = self.pending_work_bytes.checked_add(additional).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
-        if next > self.maximum_pending_work_bytes {
+        let queued = self.rich_queued_bytes.checked_add(rich).ok_or_else(|| {
+            BindingError::internal("native rich queued-byte accounting overflowed")
+        })?;
+        self.ensure_pending_residency(pending, queued, self.rich_execution_bytes)?;
+        Ok((pending, queued))
+    }
+
+    fn ensure_pending_residency(
+        &self,
+        pending: usize,
+        queued: usize,
+        execution: usize,
+    ) -> BindingResult<()> {
+        let total = pending
+            .checked_add(queued)
+            .and_then(|bytes| bytes.checked_add(self.rich_presented_bytes))
+            .and_then(|bytes| bytes.checked_add(self.rich_discarded_bytes))
+            .and_then(|bytes| bytes.checked_add(execution))
+            .ok_or_else(|| {
+                BindingError::internal("native shared resident-byte accounting overflowed")
+            })?;
+        if total > self.maximum_pending_work_bytes {
             return Err(BindingError::invalid_state(format!(
-                "native pending work exceeds resident byte limit ({} > {})",
-                next, self.maximum_pending_work_bytes
+                "native pending work exceeds resident byte limit ({total} > {})",
+                self.maximum_pending_work_bytes
             )));
         }
-        Ok(next)
+        Ok(())
+    }
+
+    pub(crate) fn reserve_rich_execution(&mut self, bytes: usize) -> BindingResult<()> {
+        let execution = self.rich_execution_bytes.checked_add(bytes).ok_or_else(|| {
+            BindingError::internal("native rich execution-byte accounting overflowed")
+        })?;
+        self.ensure_pending_residency(self.pending_work_bytes, self.rich_queued_bytes, execution)?;
+        self.rich_execution_bytes = execution;
+        Ok(())
+    }
+
+    pub(crate) fn release_rich_execution(&mut self, bytes: usize) -> BindingResult<()> {
+        self.rich_execution_bytes =
+            self.rich_execution_bytes.checked_sub(bytes).ok_or_else(|| {
+                BindingError::internal("native rich execution-byte accounting underflowed")
+            })?;
+        Ok(())
+    }
+
+    pub(crate) fn release_rich_queued(&mut self, bytes: usize) -> BindingResult<()> {
+        self.rich_queued_bytes = self.rich_queued_bytes.checked_sub(bytes).ok_or_else(|| {
+            BindingError::internal("native rich queued-byte accounting underflowed")
+        })?;
+        Ok(())
     }
 
     pub(crate) fn release_pending_work(&mut self, resident_bytes: usize) -> BindingResult<()> {
@@ -270,12 +337,7 @@ impl SessionState {
         let next = without_previous.checked_add(next_bytes).ok_or_else(|| {
             BindingError::internal("native pending work resident-byte accounting overflowed")
         })?;
-        if next > self.maximum_pending_work_bytes {
-            return Err(BindingError::invalid_state(format!(
-                "native pending work exceeds resident byte limit ({} > {})",
-                next, self.maximum_pending_work_bytes
-            )));
-        }
+        self.ensure_pending_residency(next, self.rich_queued_bytes, self.rich_execution_bytes)?;
         self.pending_work_bytes = next;
         Ok(())
     }
@@ -462,5 +524,23 @@ mod pending_work_accounting_tests {
         assert_eq!(state.pending_work_bytes, previous_bytes);
         assert_eq!(pending.resident_bytes, previous_bytes);
         assert_eq!(pending.context.frame, previous_context.frame);
+    }
+    #[test]
+    fn rich_owners_share_the_existing_four_mib_admission_limit() {
+        let mut state = SessionState::default();
+        let quarter = 1024 * 1024;
+        state.pending_work_bytes = quarter - 1;
+        state.rich_queued_bytes = quarter;
+        state.rich_presented_bytes = quarter;
+        state.rich_discarded_bytes = quarter;
+        state.reserve_rich_execution(1).expect("exact shared limit");
+        assert!(state.reserve_rich_execution(1).is_err());
+        assert_eq!(state.rich_execution_bytes, 1);
+        assert!(state.checked_pending_work_total(1).is_err());
+        assert!(state.checked_pending_work_with_rich(0, 1).is_err());
+        assert!(state.replace_pending_work_resident(0, 1).is_err());
+        assert_eq!(state.pending_work_bytes, quarter - 1);
+        state.release_rich_execution(1).expect("dropped execution");
+        assert_eq!(state.checked_pending_work_total(1).expect("reusable capacity"), quarter);
     }
 }

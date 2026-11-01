@@ -97,6 +97,7 @@ export {
   type CssValueLocation,
   type CssVariableValue,
 } from "./css-values.ts";
+export { encodeCssStylesheetSyntax } from "./css-syntax-packet.ts";
 export {
   CSS_STYLESHEET_LIMITS,
   parseCssStylesheet,

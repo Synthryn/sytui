@@ -1,3 +1,18 @@
+// Property admission does not imply that every corresponding utility spelling
+// executes. Concrete supported literals are classified before this fallback.
+export const PROPERTY_ONLY_UTILITY_TARGETS = Object.freeze([
+  "font-weight",
+  "font-style",
+  "text-decoration",
+  "text-overflow",
+  "overflow-x",
+  "overflow-y",
+  "pointer-events",
+  "min-width",
+  "min-height",
+  "flex-grow",
+]);
+
 export const ENTRY_TOKEN_PROJECTIONS = Object.freeze({
   407: Object.freeze({
     label: ".items-stretch / .items-*",

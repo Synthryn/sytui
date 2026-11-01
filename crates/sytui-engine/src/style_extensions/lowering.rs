@@ -286,6 +286,20 @@ fn write_property(bytes: &mut Vec<u8>, property: Option<&StyleExtensionProperty>
 
 fn write_style_value(bytes: &mut Vec<u8>, value: &StyleValue) {
     match value {
+        StyleValue::Gradient(value) => {
+            bytes.push(10);
+            crate::style_registry::rich_codec::write_gradient(
+                |part| bytes.extend_from_slice(part),
+                value.as_ref(),
+            );
+        }
+        StyleValue::Shadow(value) => {
+            bytes.push(11);
+            crate::style_registry::rich_codec::write_shadow(
+                |part| bytes.extend_from_slice(part),
+                value.as_ref(),
+            );
+        }
         StyleValue::Boolean(value) => {
             bytes.push(0);
             bytes.push(u8::from(*value));
@@ -320,6 +334,8 @@ fn write_style_value(bytes: &mut Vec<u8>, value: &StyleValue) {
                     bytes.push(1);
                     write_string(bytes, token);
                 }
+                crate::StyleSemanticColor::Ansi16(index) => bytes.extend_from_slice(&[2, *index]),
+                crate::StyleSemanticColor::Ansi256(index) => bytes.extend_from_slice(&[3, *index]),
             }
         }
         StyleValue::Text(value) => {
@@ -499,8 +515,18 @@ impl<'a> Reader<'a> {
         }
     }
 
-    pub(super) fn style_value(&mut self) -> Result<StyleValue, StyleExtensionError> {
-        match self.u8()? {
+    pub(super) fn style_value(
+        &mut self,
+        revision: sytui_protocol::Revision,
+    ) -> Result<StyleValue, StyleExtensionError> {
+        let tag = self.u8()?;
+        if revision.minor() < 3 && matches!(tag, 10 | 11) {
+            return Err(StyleExtensionError::new(
+                StyleExtensionErrorKind::IncompatibleRevision,
+                "rich context values require extension revision 0.3",
+            ));
+        }
+        match tag {
             0 => match self.u8()? {
                 0 => Ok(StyleValue::Boolean(false)),
                 1 => Ok(StyleValue::Boolean(true)),
@@ -530,6 +556,8 @@ impl<'a> Reader<'a> {
                             )
                         })?,
                 )),
+                2 => Ok(StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi16(self.u8()?))),
+                3 => Ok(StyleValue::SemanticColor(crate::StyleSemanticColor::Ansi256(self.u8()?))),
                 _ => Err(StyleExtensionError::invalid(
                     StyleExtensionErrorKind::InvalidEncoding,
                     "style extension semantic color tag is invalid",
@@ -541,6 +569,24 @@ impl<'a> Reader<'a> {
                 Ok(StyleValue::Bytes(self.take(length)?.to_vec()))
             }
             9 => Ok(StyleValue::Enum(self.string(MAX_STYLE_EXTENSION_VALUE_BYTES)?)),
+            10 => {
+                let (value, used) = crate::style_registry::rich_codec::read_gradient(
+                    &self.bytes[self.cursor..],
+                    MAX_STYLE_EXTENSION_VALUE_BYTES,
+                )
+                .map_err(rich_encoding_error)?;
+                self.take(used)?;
+                Ok(StyleValue::Gradient(value))
+            }
+            11 => {
+                let (value, used) = crate::style_registry::rich_codec::read_shadow(
+                    &self.bytes[self.cursor..],
+                    MAX_STYLE_EXTENSION_VALUE_BYTES,
+                )
+                .map_err(rich_encoding_error)?;
+                self.take(used)?;
+                Ok(StyleValue::Shadow(value))
+            }
             _ => Err(StyleExtensionError::invalid(
                 StyleExtensionErrorKind::InvalidEncoding,
                 "unknown style extension style-value tag",
@@ -572,4 +618,12 @@ pub(super) fn stable_digest(bytes: &[u8]) -> u64 {
         hash = (hash ^ u64::from(*byte)).wrapping_mul(1_099_511_628_211);
     }
     hash
+}
+
+fn rich_encoding_error(error: crate::StyleRegistryError) -> StyleExtensionError {
+    if error.kind() == crate::StyleRegistryErrorKind::LimitExceeded {
+        StyleExtensionError::limit(error.to_string())
+    } else {
+        StyleExtensionError::invalid(StyleExtensionErrorKind::InvalidEncoding, error.to_string())
+    }
 }

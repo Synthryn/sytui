@@ -340,7 +340,7 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     );
     let root = object(&parsed, "StyleIR registry manifest");
     assert_eq!(string_field(root, "contractId"), "sytui.style-registry");
-    assert_eq!(string_field(root, "revision"), "0.3");
+    assert_eq!(string_field(root, "revision"), "0.5");
     assert_eq!(string_field(root, "hashAlgorithm"), "sha256");
     assert_eq!(string_field(root, "digestScope"), "canonical-json-with-manifestDigest-omitted");
     assert_eq!(string_field(root, "manifestDigest"), STYLE_REGISTRY_MANIFEST_DIGEST);
@@ -367,6 +367,8 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
             "ordering",
             "rangeOrder",
             "semanticColorTags",
+            "richPresenceTags",
+            "richLimits",
             "unknownPolicyTags",
             "valueTypeOrder",
             "valueTypeTags",
@@ -413,6 +415,8 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
             "integer",
             "length",
             "semantic-color",
+            "gradient",
+            "shadow",
             "text",
         ],
         "value type tags",
@@ -429,6 +433,8 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         ("bytes", 7),
         ("enum", 8),
         ("semantic-color", 9),
+        ("gradient", 10),
+        ("shadow", 11),
     ] {
         assert_eq!(number_field(tag_object, name), expected);
     }
@@ -439,10 +445,26 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         assert_eq!(number_field(length_tag_object, name), expected);
     }
     let semantic_color_tags = binary_object.get("semanticColorTags").expect("semantic color tags");
-    exact_keys(semantic_color_tags, &["terminal-default", "token"], "semantic color tags");
+    exact_keys(
+        semantic_color_tags,
+        &["terminal-default", "token", "rgba", "ansi16", "ansi256"],
+        "semantic color tags",
+    );
     let semantic_color_tag_object = object(semantic_color_tags, "semantic color tags");
     assert_eq!(number_field(semantic_color_tag_object, "terminal-default"), 0);
     assert_eq!(number_field(semantic_color_tag_object, "token"), 1);
+    assert_eq!(number_field(semantic_color_tag_object, "rgba"), 2);
+    assert_eq!(number_field(semantic_color_tag_object, "ansi16"), 3);
+    assert_eq!(number_field(semantic_color_tag_object, "ansi256"), 4);
+    let presence = binary_object.get("richPresenceTags").expect("rich presence tags");
+    exact_keys(presence, &["none", "some"], "rich presence tags");
+    assert_eq!(number_field(object(presence, "rich presence"), "none"), 0);
+    assert_eq!(number_field(object(presence, "rich presence"), "some"), 1);
+    let limits = binary_object.get("richLimits").expect("rich limits");
+    exact_keys(limits, &["maxStops", "maxPosition", "maxDimension"], "rich limits");
+    for (name, bound) in [("maxStops", 256), ("maxPosition", 10_000), ("maxDimension", 32_768)] {
+        assert_eq!(number_field(object(limits, "rich limits"), name), bound);
+    }
     let access_tags = binary_object.get("accessTags").expect("access tags");
     exact_keys(access_tags, &["authorable", "context-only"], "access tags");
     let access_tag_object = object(access_tags, "access tags");
@@ -522,6 +544,8 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
             "integer",
             "length",
             "semantic-color",
+            "gradient",
+            "shadow",
             "text",
         ],
         "value type order",
@@ -535,6 +559,8 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         ("length", vec!["maxFixed:u32", "maxPercent:u32", "maxFlexWeight:u32"]),
         ("color", vec![]),
         ("semantic-color", vec![]),
+        ("gradient", vec![]),
+        ("shadow", vec![]),
         ("text", vec!["maxBytes:u32"]),
         ("bytes", vec!["maxBytes:u32"]),
         ("enum", vec!["count:u16", "values:utf8[]"]),
@@ -554,6 +580,8 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
             "integer",
             "length",
             "semantic-color",
+            "gradient",
+            "shadow",
             "text",
         ],
         "initial value order",
@@ -566,7 +594,35 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
         ("fraction", vec!["numerator:i64", "denominator:u64"]),
         ("length", vec!["lengthTag:u8", "tag-payload"]),
         ("color", vec!["red:u8", "green:u8", "blue:u8", "alpha:u8"]),
-        ("semantic-color", vec!["semanticColorTag:u8", "token:utf8 when tag=token"]),
+        (
+            "semantic-color",
+            vec![
+                "semanticColorTag:u8",
+                "token:utf8 when tag=token",
+                "rgba:u8[4] when tag=rgba",
+                "index:u8 when tag=ansi16 or ansi256",
+            ],
+        ),
+        (
+            "gradient",
+            vec![
+                "presence:u8",
+                "stopCount:u16 when present",
+                "stops:(position:u16,semanticColorTag:u8,tag-payload)[] when present",
+            ],
+        ),
+        (
+            "shadow",
+            vec![
+                "presence:u8",
+                "offsetX:i32 when present",
+                "offsetY:i32 when present",
+                "blurRadius:u32 when present",
+                "spread:u32 when present",
+                "semanticColorTag:u8 when present",
+                "tag-payload when present",
+            ],
+        ),
         ("text", vec!["length:u32", "bytes:utf8"]),
         ("bytes", vec!["length:u32", "bytes:u8[]"]),
         ("enum", vec!["length:u32", "bytes:utf8"]),
@@ -617,7 +673,7 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     );
     let vector_object = object(vector, "StyleIR registry vector");
     assert_eq!(string_field(vector_object, "id"), "all-value-kinds");
-    assert_eq!(string_field(vector_object, "revision"), "0.3");
+    assert_eq!(string_field(vector_object, "revision"), "0.5");
     let binary_bytes = decode_hex(string_field(vector_object, "canonicalBytesHex"));
     let frontend_bytes = decode_hex(string_field(vector_object, "frontendMetadataUtf8Hex"));
     assert_eq!(hex(&binary_bytes), string_field(vector_object, "canonicalBytesHex"));
@@ -627,4 +683,162 @@ fn frontend_metadata_is_deterministic_and_manifest_bound() {
     assert_eq!(binary_bytes, registry.canonical_bytes().expect("golden bytes"));
     assert_eq!(frontend_bytes, metadata.as_bytes());
     assert_eq!(StyleRegistry::from_bytes(&binary_bytes).expect("golden decode"), registry);
+}
+
+#[test]
+fn terminal_palette_extension_defaults_round_trip_without_text_overloads() {
+    let start = STYLE_PROPERTY_ID_EXTENSION_MIN;
+    let entries = [StyleSemanticColor::Ansi16(12), StyleSemanticColor::Ansi256(255)]
+        .into_iter()
+        .zip(start..)
+        .map(|(color, id)| {
+            StyleRegistryEntry::new(
+                StylePropertyId::new(id).expect("id"),
+                "plugin.colors",
+                format!("color-{id}"),
+                StyleValueType::SemanticColor,
+                StyleValue::SemanticColor(color),
+                StyleInheritance::Inherited,
+                StyleFallbackCategory::Cell,
+            )
+            .expect("entry")
+        })
+        .collect::<Vec<_>>();
+    let ranges = [StyleExtensionRange::new("plugin.colors", start, start + 1).expect("range")];
+    let registry =
+        StyleRegistry::new(CURRENT_STYLE_REGISTRY_REVISION, entries.clone(), ranges.clone())
+            .expect("registry");
+    let bytes = registry.canonical_bytes().expect("bytes");
+    for entry in registry.entries() {
+        assert_eq!(
+            validation::value_size(entry.initial_value(), entry.value_type()).expect("size"),
+            2
+        );
+    }
+    assert_eq!(StyleRegistry::from_bytes(&bytes).expect("decode"), registry);
+    assert!(
+        registry.frontend_metadata().expect("metadata").contains("kind: \"ansi16\", index: 12")
+    );
+    assert!(StyleRegistry::new(sytui_protocol::Revision::new(0, 3), entries, ranges).is_err());
+    let mut mislabeled = bytes;
+    mislabeled[6..8].copy_from_slice(&3_u16.to_le_bytes());
+    assert!(StyleRegistry::from_bytes(&mislabeled).is_err());
+    for text in ["red", "ansi256:12", "ANSI256:12", "ansi256:00012"] {
+        assert!(StyleValueType::SemanticColor.validate_value(&StyleValue::text(text)).is_err());
+    }
+    assert!(
+        StyleValueType::SemanticColor
+            .validate_value(&StyleValue::SemanticColor(StyleSemanticColor::Ansi16(16)))
+            .is_err()
+    );
+}
+
+#[test]
+fn historical_registry_revisions_keep_their_original_encoding() {
+    for minor in 0..=3 {
+        let registry = StyleRegistry::new(
+            sytui_protocol::Revision::new(0, minor),
+            [core_entry(
+                1,
+                "color",
+                StyleValueType::SemanticColor,
+                StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault),
+            )],
+            [],
+        )
+        .expect("historical registry");
+        let bytes = registry.canonical_bytes().expect("historical bytes");
+        assert_eq!(&bytes[4..8], &[0, 0, u8::try_from(minor).expect("minor"), 0]);
+        assert_eq!(StyleRegistry::from_bytes(&bytes).expect("historical decode"), registry);
+    }
+    let current = golden_registry();
+    let historical = StyleRegistry::new(
+        sytui_protocol::Revision::new(0, 3),
+        current
+            .entries()
+            .iter()
+            .filter(|entry| {
+                !matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow)
+            })
+            .cloned(),
+        current.extension_ranges().iter().cloned(),
+    )
+    .expect("historical all-value-kinds registry");
+    let bytes = historical.canonical_bytes().expect("historical golden bytes");
+    assert_eq!(
+        sha256_hex(&bytes),
+        "68b4c50b5198d71d4902b17ccf2a8c5ae48bd39deedd251ccc83c54234bdc922"
+    );
+    assert_eq!(StyleRegistry::from_bytes(&bytes).expect("historical golden decode"), historical);
+}
+
+#[test]
+#[ignore = "artifact generator; run explicitly after a registry revision"]
+fn regenerate_registry_artifacts() {
+    let registry = golden_registry();
+    let bytes = registry.canonical_bytes().expect("bytes");
+    let metadata = registry.frontend_metadata().expect("metadata");
+    let mut document = JsonParser::new(MANIFEST).parse().expect("manifest");
+    let string = |value: String| JsonValue::String(value);
+    let root = document.as_object_mut().expect("root");
+    root.insert("revision".to_owned(), string(CURRENT_STYLE_REGISTRY_REVISION.to_string()));
+    root.insert(
+        "vectors".to_owned(),
+        JsonValue::Array(vec![JsonValue::Object(
+            [
+                ("id".to_owned(), string("all-value-kinds".to_owned())),
+                ("revision".to_owned(), string(CURRENT_STYLE_REGISTRY_REVISION.to_string())),
+                ("canonicalBytesHex".to_owned(), string(hex(&bytes))),
+                ("canonicalBytesSha256".to_owned(), string(sha256_hex(&bytes))),
+                ("frontendMetadataUtf8Hex".to_owned(), string(hex(metadata.as_bytes()))),
+                ("frontendMetadataSha256".to_owned(), string(sha256_hex(metadata.as_bytes()))),
+            ]
+            .into_iter()
+            .collect(),
+        )]),
+    );
+    let digest = sha256_hex(canonical_json(&without_manifest_digest(&document)).as_bytes());
+    document
+        .as_object_mut()
+        .expect("root")
+        .insert("manifestDigest".to_owned(), string(digest.clone()));
+    let root = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
+    std::fs::write(
+        root.join("spec/sytui/styleir-registry.json"),
+        format!("{}\n", canonical_json(&document)),
+    )
+    .expect("manifest write");
+    let constants = root.join("crates/sytui-engine/src/style_registry/catalog.rs");
+    let source = std::fs::read_to_string(&constants).expect("constants");
+    std::fs::write(constants, source.replace(STYLE_REGISTRY_MANIFEST_DIGEST, &digest))
+        .expect("digest write");
+}
+
+#[test]
+fn revision_four_registry_and_frontend_artifacts_remain_byte_identical() {
+    let historical =
+        JsonParser::new(include_str!("../../../../../spec/sytui/styleir-registry-0.4.json"))
+            .parse()
+            .expect("historical manifest");
+    let root = object(&historical, "historical registry");
+    assert_eq!(
+        string_field(root, "manifestDigest"),
+        "de6d4cf8c2c0ca3ba1aaac1862becf7e7f709180e2f0452fb764d5c9b0ec2d4e"
+    );
+    assert_eq!(
+        sha256_hex(canonical_json(&without_manifest_digest(&historical)).as_bytes()),
+        string_field(root, "manifestDigest")
+    );
+    let vectors = root["vectors"].as_array().expect("vectors");
+    assert_eq!(vectors.len(), 1);
+    for value in vectors {
+        let vector = object(value, "vector");
+        let bytes = decode_hex(string_field(vector, "canonicalBytesHex"));
+        let registry = StyleRegistry::from_bytes(&bytes).expect("old decode");
+        assert_eq!(registry.canonical_bytes().expect("old encode"), bytes);
+        assert_eq!(
+            registry.frontend_metadata().expect("old frontend").as_bytes(),
+            decode_hex(string_field(vector, "frontendMetadataUtf8Hex"))
+        );
+    }
 }

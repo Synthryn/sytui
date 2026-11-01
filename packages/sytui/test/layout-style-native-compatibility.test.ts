@@ -204,12 +204,28 @@ describe("TS mutation to native layout compatibility", () => {
           expect.objectContaining({
             kind: "set-style",
             name: "gradient",
-            value: { kind: "text", value: "0:black;10000:cyan" },
+            value: {
+              kind: "gradient",
+              value: {
+                stops: [
+                  { position: 0, color: { kind: "ansi16", index: 0 } },
+                  { position: 10000, color: { kind: "ansi16", index: 6 } },
+                ],
+              },
+            },
           }),
           expect.objectContaining({
             kind: "set-style",
             name: "shadow",
-            value: { kind: "text", value: "1,-1,0,0,cyan" },
+            value: {
+              kind: "shadow",
+              value: {
+                offset: { x: 1, y: -1 },
+                blurRadius: 0,
+                spread: 0,
+                color: { kind: "ansi16", index: 6 },
+              },
+            },
           }),
         ]),
       );

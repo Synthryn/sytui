@@ -1,7 +1,7 @@
 use super::*;
 use crate::style_ir::{
     CellGradientFallback, CellOpacityFallback, CellShadowFallback, OpacityIntent, StyleBorder,
-    StyleGradient, StyleGradientStop, StyleIR, StyleLayout, StylePaint,
+    StyleIR, StyleLayout, StylePaint,
 };
 use crate::{
     CompositeClip, NativeTextPolicy, NativeTextSource, PaintColor, PaintIR, PaintNode,
@@ -14,6 +14,7 @@ use crate::{
     compose, default_unicode_profile,
 };
 use std::collections::BTreeMap;
+use sytui_protocol::{StyleGradientStop, StyleGradientValue, StyleShadowValue};
 
 fn rect() -> PaintRect {
     PaintRect::new(0, 0, 4, 2)
@@ -45,22 +46,13 @@ fn valid_style() -> StyleIR {
         PaintColor::rgb(5, 6, 7),
     )
     .expect("border");
-    let gradient = StyleGradient::try_new(
-        PaintPoint::new(0, 0),
-        PaintPoint::new(4, 0),
-        [
-            StyleGradientStop::try_new(0, PaintColor::rgb(8, 9, 10)).expect("stop"),
-            StyleGradientStop::try_new(10_000, PaintColor::rgb(11, 12, 13)).expect("stop"),
-        ],
-    )
+    let gradient = StyleGradientValue::new(vec![
+        StyleGradientStop::new(0, PaintColor::rgb(8, 9, 10).into()).expect("stop"),
+        StyleGradientStop::new(10_000, PaintColor::rgb(11, 12, 13).into()).expect("stop"),
+    ])
     .expect("gradient");
-    let shadow = crate::style_ir::StyleShadow::try_new(
-        PaintPoint::new(1, 1),
-        0,
-        0,
-        PaintColor::rgba(20, 21, 22, 128),
-    )
-    .expect("shadow");
+    let shadow = StyleShadowValue::new(1, 1, 0, 0, PaintColor::rgba(20, 21, 22, 128).into())
+        .expect("shadow");
     let paint = StylePaint::try_new(
         PaintColor::rgb(1, 2, 3),
         PaintColor::rgb(4, 5, 6),
@@ -111,13 +103,8 @@ fn style_shadow_omission_does_not_conflate_with_no_shadow() {
         NativeTextPolicy::Preferred,
     )
     .expect("style");
-    let shadow = crate::style_ir::StyleShadow::try_new(
-        PaintPoint::new(0, 0),
-        1,
-        0,
-        PaintColor::rgb(1, 2, 3),
-    )
-    .expect("shadow");
+    let shadow =
+        StyleShadowValue::new(0, 0, 1, 0, PaintColor::rgb(1, 2, 3).into()).expect("shadow");
     let paint = StylePaint::try_new(
         PaintColor::default(),
         PaintColor::default(),

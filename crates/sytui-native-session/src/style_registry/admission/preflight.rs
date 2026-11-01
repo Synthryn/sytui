@@ -10,7 +10,7 @@ use sytui_engine::{
 
 use super::super::validation::{
     array_object, bounded_count, ensure_record, optional_array, optional_object, optional_raw,
-    present_key, raw_error, required_object,
+    present_key, raw_error, required_object, rich_fields, rich_payload,
 };
 use super::{MAX_STYLE_EXTENSION_INPUT_BYTES, MAX_STYLE_REGISTRY_INPUT_BYTES};
 use crate::{BindingError, BindingResult};
@@ -382,10 +382,63 @@ fn preflight_style_value(
                 preflight_style_value_object(&value, budget, target)?;
             }
         }
+        "gradient" => {
+            if let Some(value) = rich_payload(object)? {
+                rich_fields(&value, &["stops"])?;
+                let stops = optional_array(&value, &["stops"])?
+                    .ok_or_else(|| BindingError::invalid_input("gradient stops are required"))?;
+                let count = stops.len();
+                bounded_count(count, sytui_protocol::MAX_STYLE_PAINT_STOPS, "gradient stops")?;
+                if count == 0 {
+                    return Err(BindingError::invalid_input("gradient requires stops"));
+                }
+                budget.add(
+                    count as usize * core::mem::size_of::<sytui_engine::StyleGradientStop>(),
+                    target,
+                    "gradient stops",
+                )?;
+                for index in 0..count {
+                    let stop = array_object(&stops, index, "gradient stop")?;
+                    rich_fields(&stop, &["position", "color"])?;
+                    preflight_rich_color(&stop, budget, target)?;
+                }
+            }
+        }
+        "shadow" => {
+            if let Some(value) = rich_payload(object)? {
+                rich_fields(&value, &["offset", "blurRadius", "spread", "color"])?;
+                rich_fields(&required_object(&value, &["offset"], "shadow offset")?, &["x", "y"])?;
+                budget.add(
+                    core::mem::size_of::<sytui_engine::StyleShadow>(),
+                    target,
+                    "shadow value",
+                )?;
+                preflight_rich_color(&value, budget, target)?;
+            }
+        }
         "bytes" => {
             preflight_bytes_field(object, &["value"], budget, target)?;
         }
         _ => {}
+    }
+    Ok(())
+}
+
+fn preflight_rich_color(
+    object: &Object<'_>,
+    budget: &mut InputBudget,
+    target: BudgetTarget,
+) -> BindingResult<()> {
+    let value = optional_raw(object, &["color"])?
+        .ok_or_else(|| BindingError::invalid_input("rich paint color is required"))?;
+    if value.get_type().map_err(|_| raw_error("rich paint color"))? == ValueType::String {
+        preflight_text_field(object, &["color"], 16, target, budget, "rich paint color")?;
+    } else {
+        preflight_style_value_object(
+            &required_object(object, &["color"], "rich paint color")?,
+            budget,
+            target,
+        )?;
     }
     Ok(())
 }

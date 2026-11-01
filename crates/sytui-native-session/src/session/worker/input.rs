@@ -176,7 +176,8 @@ pub(crate) fn resolve_input_target(
             bound_target_handle(focused, target_bindings)?
         };
         *target = Some(public_target);
-        *token = engine.node(focused).ok().and_then(|node| node.callback_token());
+        *token =
+            engine.node_ref(focused).ok().and_then(sytui_engine::NodeSnapshotRef::callback_token);
         return Ok(Some(InputTarget {
             session: public_target.session().get(),
             node: public_target.node().get(),
@@ -185,7 +186,7 @@ pub(crate) fn resolve_input_target(
     }
     if let ProtocolSemanticEvent::Focus { target, focused, .. } = event {
         let Some(native_target) = *target else { return Ok(None) };
-        if engine.node(native_target).is_err() {
+        if engine.node_ref(native_target).is_err() {
             return Err(BindingError::invalid_input("focus target is stale"));
         }
         if *focused && !semantic_focusable_node(engine, native_target) {

@@ -51,6 +51,15 @@ impl StyleValueCompiler<'_> {
             }
         }
         if is_dynamic_value(value) {
+            if matches!(entry.value_type(), StyleValueType::Gradient | StyleValueType::Shadow) {
+                return Err(compile_error(
+                    StyleValueCompileErrorKind::UnsupportedProperty,
+                    source,
+                    Some(entry.id()),
+                    value,
+                    "rich dynamic values have no parameter carrier",
+                ));
+            }
             if !dynamic_value_allowed(entry) {
                 return Err(compile_error(
                     StyleValueCompileErrorKind::UnsupportedFunction,
@@ -81,6 +90,17 @@ impl StyleValueCompiler<'_> {
         }
 
         let parsed = match entry.value_type() {
+            StyleValueType::Gradient if value == "none" => StyleValue::Gradient(None),
+            StyleValueType::Shadow if value == "none" => StyleValue::Shadow(None),
+            StyleValueType::Gradient | StyleValueType::Shadow => {
+                return Err(compile_error(
+                    StyleValueCompileErrorKind::UnsupportedProperty,
+                    source,
+                    Some(entry.id()),
+                    value,
+                    "rich style values require typed authoring; rich function syntax is unsupported",
+                ));
+            }
             StyleValueType::Boolean => match value {
                 "true" => StyleValue::Boolean(true),
                 "false" => StyleValue::Boolean(false),
@@ -158,9 +178,24 @@ impl StyleValueCompiler<'_> {
             StyleValueType::SemanticColor => {
                 if value.eq_ignore_ascii_case("default") {
                     StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault)
+                } else if let Some(identity) = crate::style_registry::terminal_color_identity(value)
+                {
+                    StyleValue::SemanticColor(identity)
+                } else if ["ansi16:", "ansi16-", "ansi256:", "ansi256-"].iter().any(|prefix| {
+                    value
+                        .get(..prefix.len())
+                        .is_some_and(|start| start.eq_ignore_ascii_case(prefix))
+                }) {
+                    return Err(compile_error(
+                        StyleValueCompileErrorKind::InvalidValue,
+                        source,
+                        Some(entry.id()),
+                        value,
+                        "terminal palette color must use a named ansi16 slot or canonical index in 0..=255",
+                    ));
                 } else if let Ok(color) = parse_color(value) {
                     StyleValue::Color(color)
-                } else if is_identifier(value) {
+                } else if is_color_reference(value) {
                     StyleValue::SemanticColor(StyleSemanticColor::Token(value.to_owned()))
                 } else {
                     return Err(compile_error(
@@ -391,7 +426,7 @@ pub(super) fn function_parts(value: &str) -> Option<(&str, Vec<String>)> {
     Some((name, arguments))
 }
 
-fn function_nesting(value: &str) -> usize {
+pub(super) fn function_nesting(value: &str) -> usize {
     let mut depth: usize = 0;
     let mut maximum: usize = 0;
     for character in value.chars() {
@@ -635,13 +670,33 @@ fn is_identifier(value: &str) -> bool {
             .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'-' | b'_' | b'.'))
 }
 
+fn is_color_reference(value: &str) -> bool {
+    if value.is_empty() || value.starts_with('/') {
+        return false;
+    }
+    let mut modifier = false;
+    value.bytes().all(|byte| match byte {
+        b'/' => {
+            modifier = true;
+            true
+        }
+        b'+' | b'%' => modifier,
+        b'-' | b'_' | b'.' | b'@' => true,
+        _ => byte.is_ascii_alphanumeric(),
+    })
+}
+
 fn is_unsigned_decimal(value: &str) -> bool {
     !value.is_empty() && value.bytes().all(|byte| byte.is_ascii_digit())
 }
 
 pub(super) fn looks_like_length(value: &str) -> bool {
     is_unsigned_decimal(value)
-        || value.ends_with('%')
+        || (value.ends_with('%')
+            && value
+                .as_bytes()
+                .first()
+                .is_some_and(|byte| byte.is_ascii_digit() || matches!(*byte, b'+' | b'-' | b'.')))
         || ["c", "fr", "px", "vw", "vh", "cqw", "cqh"]
             .iter()
             .any(|suffix| value.strip_suffix(suffix).is_some_and(is_unsigned_decimal))
@@ -660,28 +715,5 @@ pub(super) fn looks_like_color(value: &str) -> bool {
         || value.starts_with("truecolor-")
         || value.starts_with("rgb:")
         || value.starts_with("rgb-")
-        || matches!(
-            value.to_ascii_lowercase().as_str(),
-            "black"
-                | "red"
-                | "green"
-                | "yellow"
-                | "blue"
-                | "magenta"
-                | "purple"
-                | "cyan"
-                | "white"
-                | "gray"
-                | "grey"
-                | "transparent"
-                | "bright-black"
-                | "bright-red"
-                | "bright-green"
-                | "bright-yellow"
-                | "bright-blue"
-                | "bright-magenta"
-                | "bright-cyan"
-                | "bright-white"
-        )
-        || (!is_unsigned_decimal(value) && is_identifier(value))
+        || (!is_unsigned_decimal(value) && is_color_reference(value))
 }

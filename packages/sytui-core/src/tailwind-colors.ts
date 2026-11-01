@@ -221,7 +221,7 @@ const MAX_COLOR_INPUT_LENGTH = 1_024;
 const MAX_FUNCTION_DEPTH = 8;
 const ALPHA_PATTERN =
   /^(?:[+-]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?%?|var\(--[A-Za-z0-9_-]+(?:\s*,\s*[^)]*)?\))$/iu;
-const CSS_NAMED_COLORS: Readonly<Record<string, string>> = Object.freeze({
+export const CSS_NAMED_COLORS: Readonly<Record<string, string>> = Object.freeze({
   black: "#000000",
   blue: "#0000ff",
   cyan: "#00ffff",

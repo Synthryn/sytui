@@ -110,6 +110,14 @@ impl<'a> Reader<'a> {
             .map_err(|_| invalid_encoding("style registry string is not UTF-8"))
     }
 
+    pub(super) const fn position(&self) -> usize {
+        self.cursor
+    }
+
+    pub(super) fn remaining(&self) -> &'a [u8] {
+        &self.bytes[self.cursor..]
+    }
+
     pub(super) fn is_empty(&self) -> bool {
         self.cursor == self.bytes.len()
     }

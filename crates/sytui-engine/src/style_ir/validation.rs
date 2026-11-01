@@ -1,18 +1,16 @@
 use sytui_protocol::{BoundedText, MAX_TEXT_BYTES, PropertyValue};
 
 use crate::{
-    LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow,
-    MAX_GRADIENT_POSITION, PaintColor, StackingMetadata, StyleCatalog, StyleLength,
-    StylePropertyId, StyleSemanticColor, StyleValue,
+    LayoutAlign, LayoutAxis, LayoutInsets, LayoutJustify, LayoutLength, LayoutOverflow, PaintColor,
+    StackingMetadata, StyleCatalog, StyleLength, StylePropertyId, StyleSemanticColor, StyleValue,
 };
 
 use super::{
     model::{
-        MAX_STYLE_DIMENSION, MAX_STYLE_FLEX_WEIGHT, MAX_STYLE_GRADIENT_STOPS,
-        MAX_STYLE_PERCENT_BASIS_POINTS, MAX_STYLE_SHADOW_BLUR_RADIUS, MAX_STYLE_SHADOW_SPREAD,
+        MAX_STYLE_DIMENSION, MAX_STYLE_FLEX_WEIGHT, MAX_STYLE_PERCENT_BASIS_POINTS,
         MAX_STYLE_Z_INDEX, StyleError, StyleIR, TextAlign,
     },
-    values::{OpacityIntent, StyleBorder, StyleGradient, StyleShadow},
+    values::{OpacityIntent, StyleBorder},
 };
 
 pub(super) fn validate_length(value: LayoutLength, label: &str) -> Result<(), StyleError> {
@@ -58,6 +56,18 @@ pub(super) fn apply_style_value(
     }
 
     match entry.name() {
+        "background-gradient" => match value {
+            StyleValue::Gradient(value) => {
+                style.paint.gradient = super::rich::canonical_gradient(value.as_ref())?;
+            }
+            _ => return Err(StyleError::invalid("background-gradient expects a typed gradient")),
+        },
+        "box-shadow" => match value {
+            StyleValue::Shadow(value) => {
+                style.paint.shadow = super::rich::canonical_shadow(value.as_ref())?;
+            }
+            _ => return Err(StyleError::invalid("box-shadow expects a typed shadow")),
+        },
         "direction" => {
             style.layout.direction = match enum_value(value, entry.name())? {
                 "row" => LayoutAxis::Row,
@@ -123,19 +133,23 @@ pub(super) fn apply_style_value(
                 _ => return Err(StyleError::invalid("overflow has an unknown value")),
             };
         }
-        "color" => {
-            if let StyleValue::Color(color) = value {
-                style.paint.foreground = *color;
-            }
-        }
-        "background-color" => {
-            if let StyleValue::Color(color) = value {
-                style.paint.background = *color;
-            }
-        }
-        "border-color" => {
-            if let StyleValue::Color(color) = value {
-                style.paint.border = StyleBorder::try_new(style.paint.border.widths, *color)?;
+        "color" | "background-color" | "border-color" => {
+            let color = match value {
+                StyleValue::Color(color) => Some(*color),
+                StyleValue::SemanticColor(
+                    StyleSemanticColor::Ansi16(index) | StyleSemanticColor::Ansi256(index),
+                ) => Some(crate::style_value_compiler::xterm_color(*index)),
+                _ => None,
+            };
+            if let Some(color) = color {
+                match entry.name() {
+                    "color" => style.paint.foreground = color,
+                    "background-color" => style.paint.background = color,
+                    _ => {
+                        style.paint.border =
+                            StyleBorder::try_new(style.paint.border.widths, color)?;
+                    }
+                }
             }
         }
         "border-width" => {
@@ -211,30 +225,15 @@ pub(super) fn retained_border_width(
     }
 }
 
-pub(crate) fn is_retained_property(name: &str) -> bool {
-    crate::style_catalog::style_ir_lowers_property(name)
-        || matches!(
-            name,
-            "flex-grow"
-                | "overflow-x"
-                | "overflow-y"
-                | "scrollbar-width"
-                | "min-width"
-                | "min-height"
-                | "pointer-events"
-                | "glyph-profile"
-                | "font-weight"
-                | "font-style"
-                | "text-decoration"
-                | "text-overflow"
-        )
-}
-
 pub(super) fn retained_extra_value(
     name: &str,
     value: &StyleValue,
 ) -> Result<PropertyValue, StyleError> {
     match name {
+        "disabled" | "focusable" => match value {
+            StyleValue::Boolean(value) => Ok(PropertyValue::Bool(*value)),
+            _ => Err(StyleError::invalid(format!("style property {name} expects a boolean"))),
+        },
         "flex-grow" | "scrollbar-width" => match value {
             StyleValue::Integer(value) => Ok(PropertyValue::Integer(*value)),
             _ => Err(StyleError::invalid(format!("style property {name} expects an integer"))),
@@ -281,8 +280,43 @@ pub(super) fn retained_background_color(
         Some(StyleValue::SemanticColor(StyleSemanticColor::TerminalDefault)) => {
             retained_text("default")
         }
+        Some(StyleValue::SemanticColor(StyleSemanticColor::Token(name))) => retained_text(name),
         Some(StyleValue::Color(color)) if color.alpha == 0 => retained_text("transparent"),
+        Some(StyleValue::SemanticColor(
+            identity @ (StyleSemanticColor::Ansi16(_) | StyleSemanticColor::Ansi256(_)),
+        )) => retained_terminal_color(identity),
         _ => retained_color(fallback),
+    }
+}
+
+fn retained_terminal_color(value: &StyleSemanticColor) -> Result<BoundedText, StyleError> {
+    match value {
+        StyleSemanticColor::Ansi16(index) => {
+            const NAMES: [&str; 16] = [
+                "black",
+                "red",
+                "green",
+                "yellow",
+                "blue",
+                "magenta",
+                "cyan",
+                "white",
+                "bright-black",
+                "bright-red",
+                "bright-green",
+                "bright-yellow",
+                "bright-blue",
+                "bright-magenta",
+                "bright-cyan",
+                "bright-white",
+            ];
+            let name = NAMES
+                .get(usize::from(*index))
+                .ok_or_else(|| StyleError::invalid("ansi16 color index is outside 0..=15"))?;
+            retained_text(name)
+        }
+        StyleSemanticColor::Ansi256(index) => retained_text(&format!("ansi256:{index}")),
+        _ => Err(StyleError::invalid("expected terminal palette color")),
     }
 }
 
@@ -405,50 +439,6 @@ pub(super) fn validate_insets(value: LayoutInsets, label: &str) -> Result<(), St
                 "{label} {side} {amount} exceeds maximum {MAX_STYLE_DIMENSION}"
             )));
         }
-    }
-    Ok(())
-}
-
-pub(super) fn validate_gradient(value: &StyleGradient) -> Result<(), StyleError> {
-    value.start.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-    value.end.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-    if value.stops.is_empty() {
-        return Err(StyleError::invalid("style gradient must contain at least one stop"));
-    }
-    if value.stops.len() > MAX_STYLE_GRADIENT_STOPS {
-        return Err(StyleError::limit(format!(
-            "style gradient stops exceed maximum {MAX_STYLE_GRADIENT_STOPS}"
-        )));
-    }
-    let mut previous = 0;
-    for (index, stop) in value.stops.iter().enumerate() {
-        if stop.position > MAX_GRADIENT_POSITION {
-            return Err(StyleError::invalid(format!(
-                "style gradient stop {index} has position {} outside 0..={MAX_GRADIENT_POSITION}",
-                stop.position
-            )));
-        }
-        if index > 0 && stop.position < previous {
-            return Err(StyleError::invalid("style gradient stops must be ordered"));
-        }
-        previous = stop.position;
-    }
-    Ok(())
-}
-
-pub(super) fn validate_shadow(value: StyleShadow) -> Result<(), StyleError> {
-    value.offset.validate().map_err(|error| StyleError::invalid(error.to_string()))?;
-    if value.blur_radius > MAX_STYLE_SHADOW_BLUR_RADIUS {
-        return Err(StyleError::limit(format!(
-            "style shadow blur radius {} exceeds maximum {MAX_STYLE_SHADOW_BLUR_RADIUS}",
-            value.blur_radius
-        )));
-    }
-    if value.spread > MAX_STYLE_SHADOW_SPREAD {
-        return Err(StyleError::limit(format!(
-            "style shadow spread {} exceeds maximum {MAX_STYLE_SHADOW_SPREAD}",
-            value.spread
-        )));
     }
     Ok(())
 }

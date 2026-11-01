@@ -161,6 +161,14 @@ pub(super) fn parse_value_type(object: &Object<'_>) -> BindingResult<StyleValueT
         }),
         "color" => Ok(StyleValueType::Color),
         "semantic-color" => Ok(StyleValueType::SemanticColor),
+        "gradient" => {
+            rich::rich_fields(object, &["kind"])?;
+            Ok(StyleValueType::Gradient)
+        }
+        "shadow" => {
+            rich::rich_fields(object, &["kind"])?;
+            Ok(StyleValueType::Shadow)
+        }
         "text" => StyleValueType::text(number_value(
             object,
             &["maxBytes", "max_bytes"],
@@ -223,6 +231,8 @@ pub(crate) fn parse_style_value(object: &Object<'_>) -> BindingResult<StyleValue
             "style color value",
         )?)?)),
         "semantic-color" => parse_semantic_color(object, &["value"]),
+        "gradient" => rich::parse_gradient(object),
+        "shadow" => rich::parse_shadow(object),
         "text" => Ok(StyleValue::text(string_value(
             object,
             &["value"],
@@ -304,6 +314,21 @@ fn parse_semantic_color(object: &Object<'_>, keys: &[&str]) -> BindingResult<Sty
                     .map_err(|error| registry_binding_error(&error))?,
                 )),
                 "rgba" => Ok(StyleValue::Color(parse_color(&value_object)?)),
+                "ansi16" | "ansi256" => {
+                    let index =
+                        number_value(&value_object, &["index"], "style palette color index")?;
+                    let index = channel(index, "palette index")?;
+                    if kind == "ansi16" && index > 15 {
+                        return Err(BindingError::invalid_input(
+                            "ansi16 color index is outside 0..=15",
+                        ));
+                    }
+                    Ok(StyleValue::SemanticColor(if kind == "ansi16" {
+                        StyleSemanticColor::Ansi16(index)
+                    } else {
+                        StyleSemanticColor::Ansi256(index)
+                    }))
+                }
                 _ => Err(BindingError::invalid_input(format!(
                     "style semantic color kind {kind} is unsupported"
                 ))),
@@ -544,6 +569,8 @@ pub(super) fn parse_capability(value: &str) -> BindingResult<StyleCapabilityRequ
 }
 
 mod fields;
+mod rich;
+pub(super) use rich::{rich_fields, rich_payload};
 
 use fields::channel;
 

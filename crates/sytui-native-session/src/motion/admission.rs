@@ -52,7 +52,7 @@ impl NativeMotionAuthoring {
                     .with_policy(policy)
                     .compile(&input)
                     .map_err(motion_error)?;
-                Ok(project_timeline(&timeline))
+                project_timeline(&timeline).map_err(napi::Error::from)
             },
         )
     }

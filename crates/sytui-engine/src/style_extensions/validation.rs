@@ -12,6 +12,44 @@ use crate::{
 };
 
 impl StyleExtensionRegistry {
+    pub(super) fn validate_variant_revision(
+        &self,
+        definition: &StyleVariantDefinition,
+    ) -> Result<(), StyleExtensionError> {
+        if self.revision.minor() < 3
+            && matches!(
+                &definition.source,
+                StyleVariantSource::Context {
+                    value: StyleValue::Gradient(_) | StyleValue::Shadow(_),
+                    ..
+                }
+            )
+        {
+            return Err(StyleExtensionError::new(
+                StyleExtensionErrorKind::IncompatibleRevision,
+                "rich context values require extension revision 0.3",
+            ));
+        }
+        if self.revision.minor() < 2
+            && matches!(
+                &definition.source,
+                StyleVariantSource::Context {
+                    value: StyleValue::SemanticColor(
+                        crate::StyleSemanticColor::Ansi16(_)
+                            | crate::StyleSemanticColor::Ansi256(_)
+                    ),
+                    ..
+                }
+            )
+        {
+            return Err(StyleExtensionError::new(
+                StyleExtensionErrorKind::IncompatibleRevision,
+                "terminal palette context values require extension revision 0.2",
+            ));
+        }
+        Ok(())
+    }
+
     /// Validate declarations and their alias graph without a catalog.
     ///
     /// # Errors
@@ -41,6 +79,7 @@ impl StyleExtensionRegistry {
         }
         for definition in self.variants.values() {
             definition.validate()?;
+            self.validate_variant_revision(definition)?;
         }
         self.validate_alias_cycles()?;
         self.validate_variant_cycles()?;
@@ -417,6 +456,26 @@ pub(super) fn validate_context_value(value: &StyleValue) -> Result<(), StyleExte
                     error.to_string(),
                 )
             }),
+        StyleValue::Gradient(value) => {
+            if crate::style_registry::rich_codec::gradient_size(value.as_ref())
+                > MAX_STYLE_EXTENSION_VALUE_BYTES
+            {
+                return Err(StyleExtensionError::limit(
+                    "rich context value exceeds its byte limit",
+                ));
+            }
+            Ok(())
+        }
+        StyleValue::Shadow(value) => {
+            if crate::style_registry::rich_codec::shadow_size(value.as_ref())
+                > MAX_STYLE_EXTENSION_VALUE_BYTES
+            {
+                return Err(StyleExtensionError::limit(
+                    "rich context value exceeds its byte limit",
+                ));
+            }
+            Ok(())
+        }
         StyleValue::Boolean(_)
         | StyleValue::Integer(_)
         | StyleValue::FixedPoint { .. }

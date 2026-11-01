@@ -11,7 +11,7 @@ import {
   type CssResult,
   type CssToken,
 } from "./css-syntax.ts";
-import { createCssOffsetMap } from "./css-result.ts";
+import { createCssOffsetMap, type CssOffsetMap } from "./css-result.ts";
 
 export interface CssDeclaration {
   readonly property: string;
@@ -28,6 +28,13 @@ export interface CssDeclaration {
 
 type Delimiter = "(" | "[" | "{";
 
+interface DeclarationTokenContext {
+  readonly source: string;
+  readonly tokens: readonly CssToken[];
+  readonly offsets: CssOffsetMap;
+  readonly limits: CssParseLimits;
+}
+
 export function parseCssDeclarations(
   source: string,
   options: CssParseOptions = {},
@@ -37,18 +44,31 @@ export function parseCssDeclarations(
   if (!tokenResult.ok) return tokenResult;
   const tokens = tokenResult.value;
   const offsets = createCssOffsetMap(source);
+  return parseCssDeclarationRange({ source, tokens, offsets, limits }, 0, tokens.length);
+}
+
+/** Parse a trusted token range without tokenizing a substring again. */
+export function parseCssDeclarationRange(
+  context: DeclarationTokenContext,
+  startIndex: number,
+  endIndex: number,
+  retainValueTrivia = false,
+): CssResult<readonly CssDeclaration[]> {
+  const { source, tokens, offsets, limits } = context;
+  validateDeclarationRange(startIndex, endIndex, tokens.length);
   const declarations: CssDeclaration[] = [];
-  let index = 0;
+  let index = startIndex;
   while (true) {
-    while (index < tokens.length && isCssTrivia(tokens[index])) index += 1;
-    if (index >= tokens.length) break;
+    while (index < endIndex && isCssTrivia(tokens[index])) index += 1;
+    if (index >= endIndex) break;
     const declarationStart = index;
     const property: CssToken[] = [];
-    const propertyScan = scanUntil(tokens, index, "colon", source, limits, property);
+    const propertyScan = scanUntil(context, index, endIndex, "colon", property, false);
     if (!propertyScan.ok) return propertyScan;
     index = propertyScan.value;
     const colon = tokens[index];
-    if (colon?.kind !== "colon" || property.length !== 1 || property[0]?.kind !== "ident")
+    const propertyToken = singlePropertyToken(property);
+    if (colon?.kind !== "colon" || propertyToken === undefined)
       return failure(
         "SYTUI_STYLE_INVALID_VALUE",
         tokens[declarationStart]?.start ?? 0,
@@ -57,49 +77,73 @@ export function parseCssDeclarations(
       );
     index += 1;
     const value: CssToken[] = [];
-    const valueScan = scanUntil(tokens, index, "semicolon", source, limits, value);
+    const valueScan = scanUntil(context, index, endIndex, "semicolon", value, retainValueTrivia);
     if (!valueScan.ok) return valueScan;
     index = valueScan.value;
+    trimTrailingTrivia(value);
     if (value.length === 0)
       return failure("SYTUI_STYLE_INVALID_VALUE", colon.end, colon.end, "a non-empty CSS value");
-    const important = isImportant(value);
-    const effective = important ? value.slice(0, -2) : value;
-    if (effective.length === 0)
+    const marker = importantMarkerIndex(value);
+    const important = marker !== null;
+    if (marker !== null) {
+      value.length = marker;
+      trimTrailingTrivia(value);
+    }
+    if (value.length === 0)
       return failure(
         "SYTUI_STYLE_INVALID_VALUE",
         colon.end,
         colon.end,
         "a CSS value before !important",
       );
-    const first = effective[0];
-    const last = effective.at(-1);
-    if (last === undefined)
+    const first = value[0];
+    const last = value.at(-1);
+    if (first === undefined || last === undefined)
       return failure("SYTUI_STYLE_INVALID_VALUE", colon.end, colon.end, "a CSS value");
+    if (declarations.length >= limits.maxNodes)
+      return failure(
+        "SYTUI_STYLE_LIMIT_EXCEEDED",
+        first.start,
+        first.end,
+        "a bounded declaration list",
+      );
     const rawValue = cssRawSlice(source, first.start, last.end, offsets);
     declarations.push(
       Object.freeze({
-        property: property[0].kind === "ident" ? property[0].value : "",
-        rawProperty: property[0].raw,
+        property: propertyToken.value,
+        rawProperty: propertyToken.raw,
         value: rawValue,
         rawValue,
-        valueTokens: Object.freeze(effective),
+        valueTokens: Object.freeze(value),
         important,
-        start: property[0].start,
-        end: index < tokens.length ? tokens[index].start : last.end,
+        start: propertyToken.start,
+        end: index < endIndex ? (tokens[index]?.start ?? last.end) : last.end,
         valueStart: first.start,
         valueEnd: last.end,
       }),
     );
-    if (declarations.length > limits.maxNodes)
-      return failure(
-        "SYTUI_STYLE_LIMIT_EXCEEDED",
-        first.start,
-        last.end,
-        "a bounded declaration list",
-      );
-    if (tokens[index]?.kind === "semicolon") index += 1;
+    if (index < endIndex && tokens[index]?.kind === "semicolon") index += 1;
   }
   return cssSuccess(Object.freeze(declarations));
+}
+
+function singlePropertyToken(
+  tokens: readonly CssToken[],
+): Extract<CssToken, { readonly kind: "ident" }> | undefined {
+  const token = tokens[0];
+  return tokens.length === 1 && token?.kind === "ident" ? token : undefined;
+}
+
+function validateDeclarationRange(start: number, end: number, length: number): void {
+  if (
+    !Number.isSafeInteger(start) ||
+    !Number.isSafeInteger(end) ||
+    start < 0 ||
+    end < start ||
+    end > length
+  ) {
+    throw new RangeError("CSS declaration token range is outside its source");
+  }
 }
 
 export function parseCssDeclarationsOrThrow(
@@ -112,16 +156,19 @@ export function parseCssDeclarationsOrThrow(
 }
 
 function scanUntil(
-  tokens: readonly CssToken[],
+  context: DeclarationTokenContext,
   start: number,
+  end: number,
   terminator: "colon" | "semicolon",
-  source: string,
-  limits: CssParseLimits,
   output: CssToken[],
+  retainTrivia: boolean,
 ): CssResult<number> {
+  const { source, tokens, limits, offsets } = context;
   const stack: Delimiter[] = [];
-  for (let index = start; index < tokens.length; index += 1) {
+  for (let index = start; index < end; index += 1) {
     const token = tokens[index];
+    if (token === undefined)
+      return failure("SYTUI_STYLE_INVALID_VALUE", offsets.bytes, offsets.bytes, "a CSS token");
     if (token.kind === terminator && stack.length === 0) return cssSuccess(index);
     if (token.kind === "semicolon" && terminator === "colon" && stack.length === 0)
       return failure(
@@ -133,14 +180,14 @@ function scanUntil(
       );
     const error = updateStack(stack, token, source, limits);
     if (error !== null) return { ok: false, error };
-    if (!isCssTrivia(token)) output.push(token);
+    if (!isCssTrivia(token) || (retainTrivia && output.length > 0)) output.push(token);
   }
-  if (terminator === "semicolon") return cssSuccess(tokens.length);
+  if (terminator === "semicolon") return cssSuccess(end);
   return failure(
     "SYTUI_STYLE_INVALID_VALUE",
-    tokens[start]?.start ?? 0,
-    byteLength(source),
-    terminator === "colon" ? "property: value" : "a terminating semicolon or end of source",
+    tokens[start]?.start ?? tokens[end]?.start ?? offsets.bytes,
+    tokens[end]?.start ?? offsets.bytes,
+    "property: value",
   );
 }
 
@@ -183,15 +230,21 @@ function updateStack(
   return null;
 }
 
-function isImportant(tokens: readonly CssToken[]): boolean {
-  const marker = tokens.at(-2);
+function trimTrailingTrivia(tokens: CssToken[]): void {
+  let last = tokens.at(-1);
+  while (last !== undefined && isCssTrivia(last)) {
+    tokens.pop();
+    last = tokens.at(-1);
+  }
+}
+
+function importantMarkerIndex(tokens: readonly CssToken[]): number | null {
   const name = tokens.at(-1);
-  return (
-    marker?.kind === "delim" &&
-    marker.value === "!" &&
-    name?.kind === "ident" &&
-    name.value.toLowerCase() === "important"
-  );
+  if (name?.kind !== "ident" || name.value.toLowerCase() !== "important") return null;
+  let index = tokens.length - 2;
+  while (index >= 0 && isCssTrivia(tokens[index])) index -= 1;
+  const marker = tokens[index];
+  return marker?.kind === "delim" && marker.value === "!" ? index : null;
 }
 
 function normalizeLimits(options: CssParseOptions): CssParseLimits {
@@ -225,8 +278,4 @@ function failureError(
   const result = failure(code, start, end, expected);
   if (!result.ok) return result.error;
   throw new Error("unreachable CSS declaration failure");
-}
-
-function byteLength(value: string): number {
-  return new TextEncoder().encode(value).byteLength;
 }

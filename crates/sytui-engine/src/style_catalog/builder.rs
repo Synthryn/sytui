@@ -49,6 +49,8 @@ const STYLE_IR_LOWERED_PROPERTIES: &[&str] = &[
     "overflow",
     "color",
     "background-color",
+    "background-gradient",
+    "box-shadow",
     "border-color",
     "border-width",
     "border-top-width",
@@ -291,7 +293,9 @@ pub(super) fn capability_for(name: &str) -> StyleCapabilityRequirement {
         "color" | "background-color" | "border-color" | "outline-color" | "caret-color"
         | "cursor-color" => StyleCapabilityRequirement::TrueColor,
         "hover" => StyleCapabilityRequirement::Mouse,
-        "opacity" => StyleCapabilityRequirement::CompositedMedia,
+        "opacity" | "background-gradient" | "box-shadow" => {
+            StyleCapabilityRequirement::CompositedMedia
+        }
         _ => StyleCapabilityRequirement::None,
     }
 }
@@ -302,7 +306,7 @@ pub(super) fn paint_degradation_for(
     fallback: StyleFallbackCategory,
     capability: StyleCapabilityRequirement,
 ) -> StylePaintDegradation {
-    if matches!(support, StyleSupport::Unsupported(_)) || !style_ir_lowers_property(name) {
+    if matches!(support, StyleSupport::Unsupported(_)) || !retained_style_lowers_property(name) {
         return StylePaintDegradation::new(
             StylePaintRichOutcome::Unsupported,
             StylePaintCellOutcome::Unsupported,
@@ -318,12 +322,17 @@ pub(super) fn paint_degradation_for(
         StyleFallbackCategory::CompositedMedia => StylePaintRichOutcome::CompositedMedia,
         StyleFallbackCategory::Unsupported => StylePaintRichOutcome::Unsupported,
     };
-    let cell = match fallback {
-        StyleFallbackCategory::Cell => StylePaintCellOutcome::Direct,
-        StyleFallbackCategory::EnhancedCell => StylePaintCellOutcome::Approximation,
-        StyleFallbackCategory::Media
-        | StyleFallbackCategory::CompositedMedia
-        | StyleFallbackCategory::Unsupported => StylePaintCellOutcome::Unsupported,
+    let cell = match (name, fallback) {
+        ("background-gradient", _) => StylePaintCellOutcome::Approximation,
+        ("box-shadow", _)
+        | (
+            _,
+            StyleFallbackCategory::Media
+            | StyleFallbackCategory::CompositedMedia
+            | StyleFallbackCategory::Unsupported,
+        ) => StylePaintCellOutcome::Unsupported,
+        (_, StyleFallbackCategory::Cell) => StylePaintCellOutcome::Direct,
+        (_, StyleFallbackCategory::EnhancedCell) => StylePaintCellOutcome::Approximation,
     };
     StylePaintDegradation::new(rich, cell, capability, supported_reason_code(name, fallback))
 }
@@ -333,6 +342,8 @@ pub(super) fn supported_reason_code(
     fallback: StyleFallbackCategory,
 ) -> StylePaintReasonCode {
     match (name, fallback) {
+        ("background-gradient", _) => StylePaintReasonCode::GradientCellBackground,
+        ("box-shadow", _) => StylePaintReasonCode::ShadowCellOmitted,
         ("border-radius", StyleFallbackCategory::EnhancedCell) => {
             StylePaintReasonCode::RoundedCellApproximation
         }
@@ -366,7 +377,13 @@ pub(super) fn unsupported_reason_code(name: &str) -> StylePaintReasonCode {
 
 pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory) -> &'static str {
     let specific = match name {
+        "background-gradient" if fallback != StyleFallbackCategory::Unsupported => {
+            Some("uses the owning solid background in cell output")
+        }
         "background-gradient" => Some("samples or quantizes the gradient to cell colors"),
+        "box-shadow" if fallback != StyleFallbackCategory::Unsupported => {
+            Some("omits shadows in cell output; rich paint retains the bounded geometry and color")
+        }
         "box-shadow" => Some("uses a hard or stepped shadow and omits unsupported blur"),
         "opacity" => Some(
             "requires a PaintIR compositor; ANSI cells reject opacity below 100% because the terminal-owned default backdrop may be unknown",
@@ -394,4 +411,27 @@ pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory
         }
         StyleFallbackCategory::Unsupported => "no lower-tier representation is available",
     }
+}
+
+pub(crate) fn retained_style_lowers_property(name: &str) -> bool {
+    style_ir_lowers_property(name)
+        || matches!(
+            name,
+            "flex-grow"
+                | "overflow-x"
+                | "overflow-y"
+                | "scrollbar-width"
+                | "min-width"
+                | "min-height"
+                | "pointer-events"
+                | "glyph-profile"
+                | "font-weight"
+                | "font-style"
+                | "text-decoration"
+                | "text-overflow"
+                | "text-intensity"
+                | "text-inverse"
+                | "disabled"
+                | "focusable"
+        )
 }

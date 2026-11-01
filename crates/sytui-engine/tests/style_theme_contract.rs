@@ -239,3 +239,169 @@ fn inherited_dependencies_exclude_non_inherited_parent_properties() {
     assert!(!child.is_stale(&theme));
     assert!(!child.is_property_stale(&theme, id(1)));
 }
+
+fn rich_theme_registry(initial: StyleValue) -> StyleRegistry {
+    StyleRegistry::new(
+        Revision::new(0, 5),
+        [
+            StyleRegistryEntry::new(
+                id(139),
+                "sytui.core",
+                "gradient",
+                StyleValueType::Gradient,
+                initial,
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::CompositedMedia,
+            )
+            .expect("gradient entry"),
+            StyleRegistryEntry::new(
+                id(141),
+                "sytui.core",
+                "shadow",
+                StyleValueType::Shadow,
+                StyleValue::Shadow(None),
+                StyleInheritance::NotInherited,
+                StyleFallbackCategory::CompositedMedia,
+            )
+            .expect("shadow entry"),
+        ],
+        [],
+    )
+    .expect("rich registry")
+}
+
+fn token_gradient(name: &str) -> sytui_engine::StyleGradient {
+    sytui_engine::StyleGradient::try_new(vec![
+        sytui_engine::StyleGradientStop::try_new(0, StyleSemanticColor::TerminalDefault.into())
+            .expect("default"),
+        sytui_engine::StyleGradientStop::try_new(
+            0,
+            StyleSemanticColor::token(name).expect("token").into(),
+        )
+        .expect("themed"),
+        sytui_engine::StyleGradientStop::try_new(10_000, PaintColor::rgba(1, 2, 3, 4).into())
+            .expect("rgba"),
+    ])
+    .expect("gradient")
+}
+
+#[test]
+fn nested_rich_theme_colors_preserve_identity_geometry_and_all_dependencies() {
+    use sytui_engine::{PaintPoint, StyleGradient, StyleGradientStop, StyleShadow};
+    let registry = rich_theme_registry(StyleValue::Gradient(None));
+    let theme = StyleTheme::from_tokens([
+        StyleToken::named("surface", StyleValue::Gradient(Some(token_gradient("accent"))))
+            .expect("surface"),
+        StyleToken::named("accent", StyleTokenValue::reference(token("palette"))).expect("accent"),
+        StyleToken::named("palette", StyleValue::SemanticColor(StyleSemanticColor::Ansi256(200)))
+            .expect("palette"),
+        StyleToken::named("shade", StyleValue::Color(PaintColor::rgba(9, 8, 7, 6))).expect("shade"),
+    ])
+    .expect("theme");
+    let mut local = StyleDeclarations::new();
+    local.set(id(139), StyleValueSource::token(token("surface")));
+    local.set(
+        id(141),
+        StyleValue::Shadow(Some(
+            StyleShadow::try_new(
+                PaintPoint::new(-2, 1),
+                3,
+                4,
+                StyleSemanticColor::token("shade").expect("token").into(),
+            )
+            .expect("shadow"),
+        )),
+    );
+    let computed = resolve_style(&registry, &theme, &local, None);
+    let gradient = StyleValue::Gradient(Some(
+        StyleGradient::try_new(vec![
+            StyleGradientStop::try_new(0, StyleSemanticColor::TerminalDefault.into())
+                .expect("default"),
+            StyleGradientStop::try_new(0, StyleSemanticColor::Ansi256(200).into())
+                .expect("palette"),
+            StyleGradientStop::try_new(10_000, PaintColor::rgba(1, 2, 3, 4).into()).expect("rgba"),
+        ])
+        .expect("gradient"),
+    ));
+    assert_eq!(computed.value(id(139)), Some(&gradient));
+    assert_eq!(
+        computed.value(id(141)),
+        Some(&StyleValue::Shadow(Some(
+            StyleShadow::try_new(PaintPoint::new(-2, 1), 3, 4, PaintColor::rgba(9, 8, 7, 6).into())
+                .expect("resolved shadow")
+        )))
+    );
+    assert!(computed.diagnostics().is_empty());
+    for name in ["surface", "accent", "palette", "shade"] {
+        assert!(computed.dependencies().contains(&token(name)), "missing {name}");
+    }
+    assert_eq!(computed.provenance(id(139)).expect("origin").token_chain(), &[token("surface")]);
+    let direct = StyleThemeResolver::new(&registry, &theme).resolve_token(&token("surface"));
+    assert_eq!(direct.value(), Some(&gradient));
+    assert!(direct.dependencies().contains(&token("palette")));
+}
+
+#[test]
+fn explicit_none_overrides_rich_initial_theme_and_unresolved_initial_never_leaks_tokens() {
+    let registry = rich_theme_registry(StyleValue::Gradient(Some(token_gradient("accent"))));
+    let theme = StyleTheme::from_tokens([StyleToken::named(
+        "accent",
+        StyleValue::SemanticColor(StyleSemanticColor::Ansi16(12)),
+    )
+    .expect("accent")])
+    .expect("theme");
+    let inherited = resolve_style(&registry, &theme, &StyleDeclarations::new(), None);
+    let Some(StyleValue::Gradient(Some(gradient))) = inherited.value(id(139)) else {
+        panic!("resolved gradient");
+    };
+    assert_eq!(
+        gradient.stops()[1].color(),
+        &sytui_engine::StylePaintColor::Semantic(StyleSemanticColor::Ansi16(12))
+    );
+    let mut local = StyleDeclarations::new();
+    local.set(id(139), StyleValue::Gradient(None));
+    let absent = resolve_style(&registry, &theme, &local, None);
+    assert_eq!(absent.value(id(139)), Some(&StyleValue::Gradient(None)));
+    assert!(!absent.dependencies().contains(&token("accent")));
+    let empty = StyleTheme::from_tokens([]).expect("empty theme");
+    let fallback = resolve_style(&registry, &empty, &StyleDeclarations::new(), None);
+    assert_eq!(fallback.value(id(139)), Some(&StyleValue::Gradient(None)));
+    assert!(fallback.provenance(id(139)).expect("provenance").is_fallback());
+    assert_eq!(fallback.diagnostics()[0].code(), StyleThemeDiagnosticCode::Unresolved);
+    assert!(fallback.dependencies().contains(&token("accent")));
+}
+
+#[test]
+fn nested_rich_tokens_reject_non_colors_cycles_and_missing_values() {
+    let registry = rich_theme_registry(StyleValue::Gradient(None));
+    let themes = [
+        (StyleTheme::from_tokens([]).expect("empty"), StyleThemeDiagnosticCode::Unresolved),
+        (
+            StyleTheme::from_tokens([StyleToken::named(
+                "accent",
+                StyleValue::Gradient(Some(token_gradient("accent"))),
+            )
+            .expect("noncolor")])
+            .expect("noncolor theme"),
+            StyleThemeDiagnosticCode::SchemaMismatch,
+        ),
+        (
+            StyleTheme::from_tokens([StyleToken::named(
+                "accent",
+                StyleTokenValue::reference(token("accent")),
+            )
+            .expect("cycle")])
+            .expect("cycle theme"),
+            StyleThemeDiagnosticCode::Cycle,
+        ),
+    ];
+    let mut local = StyleDeclarations::new();
+    local.set(id(139), StyleValue::Gradient(Some(token_gradient("accent"))));
+    for (theme, diagnostic) in themes {
+        let computed = resolve_style(&registry, &theme, &local, None);
+        assert_eq!(computed.value(id(139)), Some(&StyleValue::Gradient(None)));
+        assert_eq!(computed.diagnostics()[0].code(), diagnostic);
+        assert!(computed.provenance(id(139)).expect("fallback").is_fallback());
+        assert!(computed.dependencies().contains(&token("accent")));
+    }
+}

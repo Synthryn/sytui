@@ -20,84 +20,14 @@ impl CustomPaintPayload {
         validate_rect(bounds)?;
         match self {
             Self::Solid { .. } => Ok(()),
-            Self::Text { text } => validate_text(text, false),
+            Self::Text { text } => validate_text(text.as_str(), false),
             Self::Path { commands, .. } => {
-                if commands.is_empty() {
-                    return Err(CodecError::InvalidOperation {
-                        tag: MUTATION_TAG_SET_CUSTOM_PAINT,
-                    }
-                    .into());
-                }
-                if commands.len() > usize_from_u32(MAX_CUSTOM_PAINT_PATH_COMMANDS)? {
-                    return Err(LimitError::Exceeded {
-                        kind: LimitKind::Records,
-                        actual: u64::try_from(commands.len()).unwrap_or(u64::MAX),
-                        maximum: u64::from(MAX_CUSTOM_PAINT_PATH_COMMANDS),
-                    }
-                    .into());
-                }
-                let mut has_segment = false;
-                let mut has_cursor = false;
+                validate_path_count(commands.len())?;
+                let mut path = PathValidation::default();
                 for command in commands {
-                    let points: &[CustomPaintPoint] = match command {
-                        CustomPaintPathCommand::MoveTo(point)
-                        | CustomPaintPathCommand::LineTo(point) => core::slice::from_ref(point),
-                        CustomPaintPathCommand::QuadTo { control, to } => {
-                            has_segment = true;
-                            &[*control, *to]
-                        }
-                        CustomPaintPathCommand::CubicTo { control_a, control_b, to } => {
-                            has_segment = true;
-                            &[*control_a, *control_b, *to]
-                        }
-                        CustomPaintPathCommand::Close => &[],
-                    };
-                    if matches!(
-                        command,
-                        CustomPaintPathCommand::LineTo(_)
-                            | CustomPaintPathCommand::QuadTo { .. }
-                            | CustomPaintPathCommand::CubicTo { .. }
-                    ) && !has_cursor
-                    {
-                        return Err(CodecError::InvalidOperation {
-                            tag: MUTATION_TAG_SET_CUSTOM_PAINT,
-                        }
-                        .into());
-                    }
-                    if matches!(command, CustomPaintPathCommand::Close) && !has_cursor {
-                        return Err(CodecError::InvalidOperation {
-                            tag: MUTATION_TAG_SET_CUSTOM_PAINT,
-                        }
-                        .into());
-                    }
-                    if matches!(command, CustomPaintPathCommand::LineTo(_)) {
-                        has_segment = true;
-                    }
-                    match command {
-                        CustomPaintPathCommand::MoveTo(_) => has_cursor = true,
-                        CustomPaintPathCommand::Close => has_cursor = false,
-                        CustomPaintPathCommand::LineTo(_)
-                        | CustomPaintPathCommand::QuadTo { .. }
-                        | CustomPaintPathCommand::CubicTo { .. } => {}
-                    }
-                    for point in points {
-                        validate_coordinate(i64::from(point.x))?;
-                        validate_coordinate(i64::from(point.y))?;
-                    }
-                    if points.iter().any(|point| !point_in_rect(*point, bounds)) {
-                        return Err(CodecError::InvalidOperation {
-                            tag: MUTATION_TAG_SET_CUSTOM_PAINT,
-                        }
-                        .into());
-                    }
+                    path.push(*command)?;
                 }
-                if !has_segment {
-                    return Err(CodecError::InvalidOperation {
-                        tag: MUTATION_TAG_SET_CUSTOM_PAINT,
-                    }
-                    .into());
-                }
-                Ok(())
+                path.finish(bounds)
             }
         }
     }
@@ -107,7 +37,7 @@ impl CustomPaintCellFallback {
     fn validate(&self) -> Result<(), ProtocolError> {
         match self {
             Self::Solid { .. } => Ok(()),
-            Self::Text { text, .. } => validate_text(text, false),
+            Self::Text { text, .. } => validate_text(text.as_str(), false),
         }
     }
 }
@@ -128,12 +58,12 @@ impl CustomPaintSemantics {
     ///
     /// Returns an error when a field is empty, malformed, or oversized.
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        validate_text(&self.label, false)?;
+        validate_text(self.label.as_str(), false)?;
         if let Some(value) = &self.value {
-            validate_text(value, false)?;
+            validate_text(value.as_str(), false)?;
         }
         if let Some(description) = &self.description {
-            validate_text(description, false)?;
+            validate_text(description.as_str(), false)?;
         }
         let bytes = self
             .label
@@ -143,15 +73,7 @@ impl CustomPaintSemantics {
                 bytes.checked_add(self.description.as_ref().map_or(0, BoundedText::len))
             })
             .ok_or(CodecError::LengthOverflow)?;
-        if bytes > usize_from_u32(MAX_CUSTOM_PAINT_SEMANTIC_BYTES)? {
-            return Err(LimitError::Exceeded {
-                kind: LimitKind::TextBytes,
-                actual: u64::try_from(bytes).unwrap_or(u64::MAX),
-                maximum: u64::from(MAX_CUSTOM_PAINT_SEMANTIC_BYTES),
-            }
-            .into());
-        }
-        Ok(())
+        validate_semantic_bytes(bytes)
     }
 }
 
@@ -162,22 +84,7 @@ impl CustomPaintNodeValue {
     ///
     /// Returns an error when any field is malformed, incompatible, or out of bounds.
     pub fn validate(&self) -> Result<(), ProtocolError> {
-        if self.id.is_empty() {
-            return Err(crate::ValueError::Empty { kind: crate::ValueKind::Text }.into());
-        }
-        if self.id.len() > usize_from_u32(MAX_CUSTOM_PAINT_ID_BYTES)? {
-            return Err(LimitError::Exceeded {
-                kind: LimitKind::Bytes,
-                actual: u64::try_from(self.id.len()).unwrap_or(u64::MAX),
-                maximum: u64::from(MAX_CUSTOM_PAINT_ID_BYTES),
-            }
-            .into());
-        }
-        if !self.id.as_bytes().iter().all(|byte| {
-            byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':' | b'/')
-        }) {
-            return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
-        }
+        validate_identity(self.id.as_str())?;
         CURRENT_CUSTOM_PAINT_REVISION.require_compatible(self.revision)?;
         validate_rect(self.bounds)?;
         if let Some(clip) = self.clip {
@@ -186,14 +93,7 @@ impl CustomPaintNodeValue {
         validate_rect(self.damage)?;
         self.payload.validate(self.bounds)?;
         self.semantics.validate()?;
-        let visible = self.clip.map_or(Some(self.bounds), |clip| self.bounds.intersect(clip));
-        if let Some(visible) = visible {
-            if !contains(self.damage, visible) {
-                return Err(
-                    CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into()
-                );
-            }
-        }
+        validate_damage(self.bounds, self.clip, self.damage)?;
         let Some(fallback) = &self.fallback else {
             return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
         };
@@ -202,7 +102,7 @@ impl CustomPaintNodeValue {
     }
 }
 
-fn validate_text(text: &BoundedText, allow_empty: bool) -> Result<(), ProtocolError> {
+pub(super) fn validate_text(text: &str, allow_empty: bool) -> Result<(), ProtocolError> {
     if !allow_empty && text.is_empty() {
         return Err(crate::ValueError::Empty { kind: crate::ValueKind::Text }.into());
     }
@@ -214,13 +114,13 @@ fn validate_text(text: &BoundedText, allow_empty: bool) -> Result<(), ProtocolEr
         }
         .into());
     }
-    if text.as_str().chars().any(char::is_control) {
+    if text.chars().any(char::is_control) {
         return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
     }
     Ok(())
 }
 
-fn validate_rect(rect: ClipRect) -> Result<(), ProtocolError> {
+pub(super) fn validate_rect(rect: ClipRect) -> Result<(), ProtocolError> {
     rect.validate().map_err(|_| {
         ProtocolError::from(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT })
     })?;
@@ -267,4 +167,129 @@ fn contains(outer: ClipRect, inner: ClipRect) -> bool {
         && i64::from(outer.y) <= i64::from(inner.y)
         && outer_right >= inner_right
         && outer_bottom >= inner_bottom
+}
+
+pub(super) fn validate_identity(id: &str) -> Result<(), ProtocolError> {
+    if id.is_empty() {
+        return Err(crate::ValueError::Empty { kind: crate::ValueKind::Text }.into());
+    }
+    if id.len() > usize_from_u32(MAX_CUSTOM_PAINT_ID_BYTES)? {
+        return Err(LimitError::Exceeded {
+            kind: LimitKind::Bytes,
+            actual: u64::try_from(id.len()).unwrap_or(u64::MAX),
+            maximum: u64::from(MAX_CUSTOM_PAINT_ID_BYTES),
+        }
+        .into());
+    }
+    if !id.as_bytes().iter().all(|byte| {
+        byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-' | b'_' | b':' | b'/')
+    }) {
+        return Err(CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into());
+    }
+    Ok(())
+}
+
+pub(super) fn validate_damage(
+    bounds: ClipRect,
+    clip: Option<ClipRect>,
+    damage: ClipRect,
+) -> Result<(), ProtocolError> {
+    let visible = clip.map_or(Some(bounds), |clip| bounds.intersect(clip));
+    if visible.is_some_and(|visible| !contains(damage, visible)) {
+        return Err(invalid_paint());
+    }
+    Ok(())
+}
+
+fn invalid_paint() -> ProtocolError {
+    CodecError::InvalidOperation { tag: MUTATION_TAG_SET_CUSTOM_PAINT }.into()
+}
+
+pub(super) fn validate_path_count(count: usize) -> Result<(), ProtocolError> {
+    if count == 0 {
+        return Err(invalid_paint());
+    }
+    if count > usize_from_u32(MAX_CUSTOM_PAINT_PATH_COMMANDS)? {
+        return Err(LimitError::Exceeded {
+            kind: LimitKind::Records,
+            actual: u64::try_from(count).unwrap_or(u64::MAX),
+            maximum: u64::from(MAX_CUSTOM_PAINT_PATH_COMMANDS),
+        }
+        .into());
+    }
+    Ok(())
+}
+
+#[derive(Default)]
+pub(super) struct PathValidation {
+    has_cursor: bool,
+    has_segment: bool,
+    extent: Option<(CustomPaintPoint, CustomPaintPoint)>,
+}
+
+impl PathValidation {
+    pub(super) fn push(&mut self, command: CustomPaintPathCommand) -> Result<(), ProtocolError> {
+        if !matches!(command, CustomPaintPathCommand::MoveTo(_)) && !self.has_cursor {
+            return Err(invalid_paint());
+        }
+        let points: &[CustomPaintPoint] = match command {
+            CustomPaintPathCommand::MoveTo(point) => {
+                self.has_cursor = true;
+                &[point]
+            }
+            CustomPaintPathCommand::LineTo(point) => {
+                self.has_segment = true;
+                &[point]
+            }
+            CustomPaintPathCommand::QuadTo { control, to } => {
+                self.has_segment = true;
+                &[control, to]
+            }
+            CustomPaintPathCommand::CubicTo { control_a, control_b, to } => {
+                self.has_segment = true;
+                &[control_a, control_b, to]
+            }
+            CustomPaintPathCommand::Close => {
+                self.has_cursor = false;
+                &[]
+            }
+        };
+        for point in points {
+            validate_coordinate(i64::from(point.x))?;
+            validate_coordinate(i64::from(point.y))?;
+            match &mut self.extent {
+                None => self.extent = Some((*point, *point)),
+                Some((minimum, maximum)) => {
+                    minimum.x = minimum.x.min(point.x);
+                    minimum.y = minimum.y.min(point.y);
+                    maximum.x = maximum.x.max(point.x);
+                    maximum.y = maximum.y.max(point.y);
+                }
+            }
+        }
+        Ok(())
+    }
+
+    pub(super) fn finish(self, bounds: ClipRect) -> Result<(), ProtocolError> {
+        if !self.has_segment
+            || self.extent.is_none_or(|(minimum, maximum)| {
+                !point_in_rect(minimum, bounds) || !point_in_rect(maximum, bounds)
+            })
+        {
+            return Err(invalid_paint());
+        }
+        Ok(())
+    }
+}
+
+pub(super) fn validate_semantic_bytes(bytes: usize) -> Result<(), ProtocolError> {
+    if bytes > usize_from_u32(MAX_CUSTOM_PAINT_SEMANTIC_BYTES)? {
+        return Err(LimitError::Exceeded {
+            kind: LimitKind::TextBytes,
+            actual: u64::try_from(bytes).unwrap_or(u64::MAX),
+            maximum: u64::from(MAX_CUSTOM_PAINT_SEMANTIC_BYTES),
+        }
+        .into());
+    }
+    Ok(())
 }

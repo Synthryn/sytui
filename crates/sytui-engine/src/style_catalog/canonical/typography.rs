@@ -107,7 +107,7 @@ pub(super) fn add(builder: &mut CatalogBuilder) {
         "text-decoration",
         StylePropertyFamily::Typography,
         StyleInvalidation::Paint,
-        &["line-through", "none", "overline", "underline"],
+        &["none", "underline"],
         "none",
         StyleInheritance::Inherited,
         StyleFallbackCategory::EnhancedCell,

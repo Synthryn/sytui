@@ -10,6 +10,8 @@ mod entry;
 mod io;
 mod metadata;
 mod registry;
+pub(crate) mod rich_codec;
+mod rich_values;
 mod validation;
 mod values;
 
@@ -29,4 +31,6 @@ pub use catalog::{
 };
 pub use entry::{StyleFallbackCategory, StyleInheritance, StyleRegistryEntry};
 pub use registry::StyleRegistry;
+pub use rich_values::{StyleGradient, StyleGradientStop, StylePaintColor, StyleShadow};
+pub(crate) use values::terminal_color_identity;
 pub use values::{StyleValue, StyleValueKind, StyleValueType};

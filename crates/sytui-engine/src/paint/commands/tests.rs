@@ -707,3 +707,41 @@ fn translucent_image_keeps_intrinsic_opacity_without_a_synthetic_group() {
     assert!(order.linearized().is_ok());
     assert!(list.validate().is_ok());
 }
+
+#[test]
+fn rich_residency_counts_nested_backing_capacity_and_clone_storage() {
+    use crate::rich_style_budget::RichStyleMeasure;
+    let mut stops = Vec::with_capacity(256);
+    stops.push(GradientStop::new(0, PaintColor::rgb(1, 2, 3)));
+    stops.push(GradientStop::new(10000, PaintColor::rgb(4, 5, 6)));
+    let stop_capacity = stops.capacity();
+    let mut children = Vec::with_capacity(8);
+    children.push(PaintNode::gradient(rect(), PaintPoint::new(0, 0), PaintPoint::new(7, 3), stops));
+    let child_capacity = children.capacity();
+    let paint = PaintList::from_nodes(vec![PaintNode::clip(rect(), children)]).expect("paint");
+    let expected = (paint.nodes.capacity() + child_capacity) * core::mem::size_of::<PaintNode>()
+        + stop_capacity * core::mem::size_of::<GradientStop>();
+    let expected_clone =
+        2 * core::mem::size_of::<PaintNode>() + 2 * core::mem::size_of::<GradientStop>();
+    let mut cloned = paint.clone();
+    assert_eq!(paint.rich_style_bytes(RichStyleMeasure::Clone), Some(expected_clone));
+    assert_eq!(cloned.rich_style_bytes(RichStyleMeasure::Resident), Some(expected_clone));
+    cloned.nodes.clear();
+    assert_eq!(cloned.rich_style_bytes(RichStyleMeasure::Resident), Some(0));
+    assert_eq!(paint.rich_style_bytes(RichStyleMeasure::Resident), Some(expected));
+    let shadow = PaintList::from_nodes(vec![PaintNode::shadow(
+        rect(),
+        PaintPoint::new(1, 1),
+        0,
+        0,
+        PaintColor::rgb(1, 2, 3),
+    )])
+    .expect("shadow");
+    assert_eq!(
+        shadow.rich_style_bytes(RichStyleMeasure::Resident),
+        Some(shadow.nodes.capacity() * core::mem::size_of::<PaintNode>())
+    );
+    let plain = PaintList::from_nodes(vec![PaintNode::rect(rect(), PaintColor::rgb(1, 2, 3))])
+        .expect("plain");
+    assert_eq!(plain.rich_style_bytes(RichStyleMeasure::Resident), Some(0));
+}

@@ -376,6 +376,17 @@ impl MotionCompiler<'_> {
                 "motion property is absent from the canonical style catalog",
             )
         })?;
+        if matches!(
+            entry.value_type(),
+            crate::StyleValueType::Gradient | crate::StyleValueType::Shadow
+        ) {
+            return Err(MotionCompileError::new(
+                MotionCompileErrorKind::UnsupportedProperty,
+                Some(entry.id()),
+                Some(entry.name().to_owned()),
+                "rich style motion has no executable interpolation or parameter carrier",
+            ));
+        }
         let mode = if entry.is_supported()
             && is_interpolable_schema(entry.name(), entry.value_type().kind())
         {

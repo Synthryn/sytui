@@ -1,3 +1,4 @@
+mod authoring;
 mod basic;
 mod input;
 mod input_caret;
@@ -5,6 +6,7 @@ mod queue;
 mod recovery_output;
 mod recovery_state;
 mod rendering;
+mod rich_residency;
 pub(super) mod support;
 
 mod prelude {

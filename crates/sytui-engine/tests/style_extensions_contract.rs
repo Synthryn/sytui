@@ -43,15 +43,18 @@ fn custom_utilities_and_variants_use_the_canonical_compiler() {
     let compilation =
         compile_style_source_with_extensions(catalog(), &extensions, "card touch:brand-red")
             .expect("extension compilation");
-    assert_eq!(compilation.len(), 3);
+    // `p-2` contributes the padding shorthand and its four longhands, all fixed(2).
+    assert_eq!(compilation.len(), 7);
     assert_eq!(compilation.extension_identity(), extensions.identity());
+    for declaration in &compilation.declarations()[..5] {
+        assert_eq!(
+            declaration.value().static_value(),
+            Some(&StyleValue::Length(sytui_engine::LayoutLength::fixed(2)))
+        );
+    }
     assert_eq!(
-        compilation.declarations()[0].value().static_value(),
-        Some(&StyleValue::Length(sytui_engine::LayoutLength::fixed(2)))
-    );
-    assert_eq!(
-        compilation.declarations()[2].value().static_value(),
-        Some(&StyleValue::Color(sytui_engine::PaintColor::rgb(128, 0, 0)))
+        compilation.declarations()[6].value().static_value(),
+        Some(&StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(1)))
     );
 }
 
@@ -84,14 +87,16 @@ fn custom_utilities_and_nested_aliases_validate_variant_prefixes() {
     let prefix_span = parsed.tokens()[0].prefixes()[0].span();
     let compilation = compile_style_source_with_extensions(catalog(), &extensions, source)
         .expect("valid custom prefix on alias");
-    assert_eq!(compilation.len(), 2);
+    assert_eq!(compilation.len(), 6);
+    for declaration in &compilation.declarations()[..5] {
+        assert_eq!(
+            declaration.value().static_value(),
+            Some(&StyleValue::Length(sytui_engine::LayoutLength::fixed(2)))
+        );
+    }
     assert_eq!(
-        compilation.declarations()[0].value().static_value(),
-        Some(&StyleValue::Length(sytui_engine::LayoutLength::fixed(2)))
-    );
-    assert_eq!(
-        compilation.declarations()[1].value().static_value(),
-        Some(&StyleValue::Color(sytui_engine::PaintColor::rgb(128, 0, 0)))
+        compilation.declarations()[5].value().static_value(),
+        Some(&StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(1)))
     );
     assert!(
         compilation
@@ -306,6 +311,32 @@ fn context_value_tags_round_trip_and_validate_against_catalog() {
     decoded.validate_against(&catalog).expect("catalog validation");
 }
 
+#[test]
+fn palette_context_values_round_trip_with_typed_identity() {
+    for color in [
+        sytui_engine::StyleSemanticColor::Ansi16(12),
+        sytui_engine::StyleSemanticColor::Ansi256(255),
+    ] {
+        let mut metadata = context_metadata();
+        metadata[6].4 = StyleValue::SemanticColor(color);
+        let first = metadata[0].0;
+        let catalog = context_catalog(&metadata, first);
+        let mut extensions =
+            StyleExtensionRegistry::with_namespace("plugin.values").expect("registry");
+        extensions
+            .register_variant(StyleVariantDefinition::context(
+                "palette",
+                StylePropertyId::new(metadata[6].0).expect("id"),
+                metadata[6].4.clone(),
+            ))
+            .expect("variant");
+        let bytes = extensions.canonical_bytes().expect("bytes");
+        let decoded = StyleExtensionRegistry::from_bytes(&bytes).expect("decode");
+        assert_eq!(decoded, extensions);
+        decoded.validate_against(&catalog).expect("catalog validation");
+    }
+}
+
 type ContextMetadata = (u32, &'static str, StyleValueType, StyleValue, StyleValue);
 
 fn context_row(
@@ -428,4 +459,53 @@ fn context_catalog(metadata: &[ContextMetadata], first: u32) -> sytui_engine::St
             [StyleExtensionRange::new("plugin.values", first, first + 9).expect("range")],
         )
         .expect("catalog")
+}
+
+#[test]
+fn palette_revision_rejects_historical_extension_admission() {
+    let mut legacy =
+        StyleExtensionRegistry::new("plugin.palette", sytui_protocol::Revision::new(0, 1))
+            .expect("legacy registry");
+    let result = legacy.register_variant(StyleVariantDefinition::context(
+        "palette",
+        StylePropertyId::new(137).expect("color id"),
+        StyleValue::SemanticColor(sytui_engine::StyleSemanticColor::Ansi16(12)),
+    ));
+    assert!(result.is_err(), "extension0.1 accepted a new palette value");
+    assert_eq!(
+        result.expect_err("revision refusal").kind(),
+        StyleExtensionErrorKind::IncompatibleRevision
+    );
+    assert_eq!(legacy.variant_count(), 0);
+    legacy.register_utility(StyleUtilityDefinition::alias("panel", "p-2")).expect("legacy utility");
+    let bytes = legacy.canonical_bytes().expect("legacy encoding");
+    assert_eq!(&bytes[4..8], &[0, 0, 1, 0]);
+    assert_eq!(StyleExtensionRegistry::from_bytes(&bytes).expect("legacy decode"), legacy);
+}
+
+#[test]
+fn palette_revision_rejects_historical_extension_payloads() {
+    for color in [
+        sytui_engine::StyleSemanticColor::Ansi16(12),
+        sytui_engine::StyleSemanticColor::Ansi256(255),
+    ] {
+        let mut current =
+            StyleExtensionRegistry::with_namespace("plugin.palette").expect("current registry");
+        current
+            .register_variant(StyleVariantDefinition::context(
+                "palette",
+                StylePropertyId::new(137).expect("color id"),
+                StyleValue::SemanticColor(color),
+            ))
+            .expect("current palette");
+        let mut bytes = current.canonical_bytes().expect("current encoding");
+        assert_eq!(StyleExtensionRegistry::from_bytes(&bytes).expect("current decode"), current);
+        bytes[6..8].copy_from_slice(&1_u16.to_le_bytes());
+        let result = StyleExtensionRegistry::from_bytes(&bytes);
+        assert!(result.is_err(), "extension0.1 decoded a new palette subtag");
+        assert_eq!(
+            result.expect_err("revision refusal").kind(),
+            StyleExtensionErrorKind::IncompatibleRevision
+        );
+    }
 }

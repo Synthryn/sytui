@@ -9,10 +9,10 @@ use super::validation::{validate_namespace, validate_token_name};
 /// Magic bytes at the start of a canonical `StyleIR` registry payload.
 pub const STYLE_REGISTRY_MAGIC: [u8; 4] = *b"SYRG";
 /// Registry revision currently emitted by the engine.
-pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 3);
+pub const CURRENT_STYLE_REGISTRY_REVISION: Revision = Revision::new(0, 5);
 /// SHA-256 digest of the checked-in registry manifest's canonical contents.
 pub const STYLE_REGISTRY_MANIFEST_DIGEST: &str =
-    "1e2758bed7554f24926668055f5c03ff3188f81d4efae559fbad3cf379932197";
+    "bf3782d36951e744a64bc768cf45e765ce27f2d3b749bd6157f2c9aaa9ed7744";
 /// Namespace reserved for core properties.
 pub const STYLE_CORE_NAMESPACE: &str = "sytui.core";
 
@@ -162,6 +162,10 @@ pub enum StyleSemanticColor {
     TerminalDefault,
     /// Resolve a bounded theme token through the Rust style resolver.
     Token(String),
+    /// Preserve a named terminal palette slot (0 through 15).
+    Ansi16(u8),
+    /// Preserve an indexed terminal palette slot.
+    Ansi256(u8),
 }
 
 impl Default for StyleSemanticColor {
@@ -188,6 +192,8 @@ impl StyleSemanticColor {
         match self {
             Self::TerminalDefault => String::from("terminal-default"),
             Self::Token(token) => format!("token:{token}"),
+            Self::Ansi16(index) => format!("ansi16:{index}"),
+            Self::Ansi256(index) => format!("ansi256:{index}"),
         }
     }
 }
