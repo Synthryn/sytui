@@ -688,6 +688,10 @@ export class InputInteractionHost {
   }
 
   dispatch(event: InputParserEvent): InteractionResult<InputInteractionReceipt> {
+    return this.synchronously(() => dispatchHostEvent(this.dispatchContext(), event));
+  }
+
+  private synchronously<Value>(run: () => InteractionResult<Value>): InteractionResult<Value> {
     const denied = this.admissionFailure();
     if (denied !== null) return denied;
     if (this.#dispatchQueue.closed || this.#lifecycle.signal.aborted) {
@@ -696,7 +700,7 @@ export class InputInteractionHost {
     if (!this.#dispatchQueue.beginSynchronous(this.#lifecycle.signal.aborted))
       return failure(SYNCHRONOUS_DISPATCH_BUSY_ERROR);
     try {
-      return dispatchHostEvent(this.dispatchContext(), event);
+      return run();
     } finally {
       this.#dispatchQueue.endSynchronous();
     }
@@ -809,6 +813,11 @@ export class InputInteractionHost {
   /** Apply a host-owned focus transition supplied by native focus evidence. */
   focusNode(nodeId: bigint | null): InteractionResult<bigint | null> {
     return this.admissionFailure() ?? this.#operations.focusNode(nodeId);
+  }
+
+  /** Apply an application focus request, refused while a dispatch owns input state. */
+  requestFocus(nodeId: bigint): InteractionResult<bigint | null> {
+    return this.synchronously(() => this.#operations.focusNode(nodeId));
   }
 
   cancelPointer(): InteractionResult<PointerOutcome> {

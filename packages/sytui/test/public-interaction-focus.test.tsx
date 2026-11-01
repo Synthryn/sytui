@@ -65,4 +65,36 @@ describe("public interaction focus", () => {
       await app.close();
     }
   });
+
+  it("refuses focus while an asynchronous dispatch still owns input state", async () => {
+    const held = Promise.withResolvers<void>();
+    const app = createApp({
+      ...appOptions(new TestInput(), new TestOutput()),
+      source: source(),
+      interactionOptions: {
+        onKeyAsync: async () => {
+          await held.promise;
+          return true;
+        },
+      },
+    });
+    try {
+      await app.start();
+      const pending = app.interaction.dispatchAsync({
+        type: "key",
+        key: "h",
+        modifiers: [],
+        routeGeneration: "1",
+      });
+      await new Promise((resolve) => setImmediate(resolve));
+      expect(app.interaction.focus(22n)).toMatchObject({ ok: false });
+      expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
+      held.resolve();
+      await pending;
+      expect(app.interaction.focus(22n)).toEqual({ ok: true, value: 22n });
+    } finally {
+      held.resolve();
+      await app.close();
+    }
+  });
 });
