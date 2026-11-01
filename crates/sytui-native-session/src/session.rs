@@ -3222,6 +3222,8 @@ mod viewport_tests {
             .env(CHILD_MARKER, "1")
             .env(CONTROL_SOCKET_ENV, &control_path)
             .env("MOSH_CONNECTION", "test")
+            // A VT terminal type lets the physical owner take the alternate screen.
+            .env("TERM", "xterm-256color")
             .stdin(Stdio::from(slave))
             .stdout(Stdio::from(child_stdout))
             .stderr(Stdio::piped())
@@ -3371,6 +3373,11 @@ mod viewport_tests {
         let sgr_enable_offsets = offsets(sgr_enable);
         let track_disable_offsets = offsets(track_disable);
         let sgr_disable_offsets = offsets(sgr_disable);
+        // Writes after the injected hang-up fail, so primary-screen restoration is outside
+        // this transcript; entry must precede the first mode lease.
+        let alternate_enter = offsets(b"\x1b[?1049h");
+        assert_eq!(alternate_enter.len(), 1, "the physical owner enters the alternate screen once");
+        assert!(alternate_enter[0] < track_enable_at);
         assert_eq!(track_enable_offsets.len(), 2);
         assert_eq!(sgr_enable_offsets.len(), 2);
         assert_eq!(track_disable_offsets.len(), 1);

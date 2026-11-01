@@ -87,7 +87,8 @@ impl NativeTerminal {
     ) -> BindingResult<Self> {
         let runtime_kitty_clock = RuntimeKittyClock::new();
         let (_, platform) = physical.split();
-        let session_platform = PhysicalSessionPlatform::new(platform.clone());
+        let vt_controls_allowed = process_vt_controls_allowed();
+        let session_platform = PhysicalSessionPlatform::new(platform.clone(), vt_controls_allowed);
         let restoration_owner =
             NativeTerminalRestorationOwner::physical(platform, session_platform.clone());
         let io = DirectPhysicalIo::new().map_err(|error| {
@@ -111,7 +112,7 @@ impl NativeTerminal {
         let mut terminal = Self {
             backend: NativeTerminalBackend::Physical { session, maximum_output },
             graphics_route,
-            vt_controls_allowed: process_vt_controls_allowed(),
+            vt_controls_allowed,
             host_route_witness: None,
             restoration_owner,
             graphics: KittyFrameBridge::new(),

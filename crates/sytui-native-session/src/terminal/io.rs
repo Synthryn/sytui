@@ -426,11 +426,12 @@ impl TerminalIo for DirectPhysicalIo {
 #[derive(Clone)]
 pub(super) struct PhysicalSessionPlatform {
     platform: Arc<Mutex<Option<PhysicalTerminalPlatform>>>,
+    vt_controls_allowed: bool,
 }
 
 impl PhysicalSessionPlatform {
-    pub(super) fn new(platform: PhysicalTerminalPlatform) -> Self {
-        Self { platform: Arc::new(Mutex::new(Some(platform))) }
+    pub(super) fn new(platform: PhysicalTerminalPlatform, vt_controls_allowed: bool) -> Self {
+        Self { platform: Arc::new(Mutex::new(Some(platform))), vt_controls_allowed }
     }
 
     pub(super) fn release(&self) {
@@ -453,14 +454,22 @@ impl PhysicalSessionPlatform {
 
 impl TerminalPlatform for PhysicalSessionPlatform {
     fn capabilities(&self) -> TerminalCapabilities {
-        self.platform.lock().map_or_else(
+        let mut capabilities = self.platform.lock().map_or_else(
             |_| TerminalCapabilities::unavailable(),
             |platform| {
                 platform
                     .as_ref()
                     .map_or_else(TerminalCapabilities::unavailable, TerminalPlatform::capabilities)
             },
-        )
+        );
+        // Environment evidence leaves the alternate screen unknown. A native owner that
+        // already writes VT cursor and graphics controls to this terminal owns the screen
+        // too, so it takes the alternate screen and restores the primary one on release,
+        // as the host-owned writer does for the same interactive TTY.
+        if self.vt_controls_allowed && capabilities.raw_mode {
+            capabilities.alternate_screen = true;
+        }
+        capabilities
     }
 
     fn size(&self) -> Result<TerminalSize, PlatformError> {
