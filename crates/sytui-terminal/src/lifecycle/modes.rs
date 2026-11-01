@@ -474,7 +474,9 @@ where
         }
         let mut offset = 0;
         let mut writes = 0;
-        let retry_deadline = retry_deadline(policy.retry_deadline_ms);
+        // The deadline bounds one stall; progress renews it so a large graphics
+        // upload that the terminal keeps draining is not cut off mid-transfer.
+        let mut retry_deadline = retry_deadline(policy.retry_deadline_ms);
         while offset < bytes.len() {
             if cancelled() {
                 self.abort_interrupted_output(offset > 0);
@@ -524,6 +526,7 @@ where
             self.output.observe(&bytes[offset..offset + written]);
             offset += written;
             progress(offset);
+            retry_deadline = super::model::retry_deadline(policy.retry_deadline_ms);
         }
         if cancelled() {
             self.abort_interrupted_output(offset > 0);

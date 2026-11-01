@@ -463,6 +463,24 @@ fn bounded_writer_handles_short_writes_and_reports_budget_exhaustion() {
 }
 
 #[test]
+fn bounded_writer_renews_its_stall_deadline_after_progress() {
+    // Eight separate ~1 ms stalls exceed the 3 ms deadline in total but none alone does;
+    // a terminal that keeps draining a large upload must not be cut off mid-transfer.
+    let mut io = FakeTerminalIo::default();
+    for _ in 0..8 {
+        io.queue_write_result(Ok(0));
+        io.queue_write_result(Ok(1));
+    }
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    let receipt = session
+        .write_frame_with_policy(b"abcdefgh", WritePolicy::new(8, 32).with_retry_deadline_ms(3))
+        .expect("each stall stays within the renewed deadline");
+    assert_eq!(receipt, WriteReceipt { bytes: 8, writes: 16 });
+    session.close().expect("close after draining write");
+}
+
+#[test]
 #[expect(
     clippy::disallowed_methods,
     reason = "The physical-output retry contract must yield real execution time to its external reader."
