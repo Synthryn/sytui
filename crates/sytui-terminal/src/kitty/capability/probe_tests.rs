@@ -694,7 +694,7 @@ fn static_probe_proves_every_feature_only_from_observed_replies() {
     let mut probe = KittyStaticProbe::new(generation.clone()).expect("static probe");
     let id = probe.image_id().get();
     let display = static_stage(&mut probe, &mut coordinator, 0, Some("OK"));
-    assert!(display.starts_with("\x1b_Ga=T,f=32,t=d,s=1,v=1,i="), "{display}");
+    assert!(display.starts_with("\x1b_Ga=T,q=1,f=32,t=d,s=1,v=1,i="), "{display}");
     for field in [
         format!("i={id}"),
         String::from("p=1"),
@@ -711,11 +711,9 @@ fn static_probe_proves_every_feature_only_from_observed_replies() {
     ] {
         assert!(display.contains(&field), "{field} missing from {display}");
     }
-    assert!(display.ends_with(";AAAAAA==\x1b\\\x1b[c"), "{display}");
+    assert!(display.contains(";AAAAAA==\x1b\\\x1b_Ga=p,"), "{display}");
+    assert!(display.contains("p=2") && display.contains("z=1"), "{display}");
     assert!(probe.profile().supports_base(&generation));
-    assert!(!probe.is_complete(), "composition and cleanup remain unproven");
-    let compose = static_stage(&mut probe, &mut coordinator, 10, Some("OK"));
-    assert!(compose.contains("p=2") && compose.contains("z=1"), "{compose}");
     assert!(!probe.is_complete(), "cleanup remains unproven");
     let cleanup = static_stage(&mut probe, &mut coordinator, 20, Some("ENOENT:image not found"));
     assert!(cleanup.starts_with(&format!("\x1b_Ga=d,q=2,i={id},d=I\x1b\\")), "{cleanup}");
@@ -737,20 +735,19 @@ fn static_probe_failures_stay_unknown_or_unsupported_and_keep_cleanup_owed() {
     assert_eq!(state(&refused, KittyStaticFeature::Placement), CapabilityEvidence::Unsupported);
     assert!(refused.cleanup_bytes().is_some());
 
-    // Quiet after display: later features stay unknown and the image is still owed a delete.
+    // Quiet terminal: every feature stays unknown and the image is still owed a delete.
     let mut coordinator = static_coordinator();
     let mut quiet = KittyStaticProbe::new(generation.clone()).expect("probe");
-    static_stage(&mut quiet, &mut coordinator, 0, Some("OK"));
-    static_stage(&mut quiet, &mut coordinator, 10, None);
+    static_stage(&mut quiet, &mut coordinator, 0, None);
     assert!(quiet.is_finished() && !quiet.is_complete());
-    assert_eq!(state(&quiet, KittyStaticFeature::StaticComposition), CapabilityEvidence::Unknown);
+    assert_eq!(state(&quiet, KittyStaticFeature::Placement), CapabilityEvidence::Unknown);
     assert_eq!(state(&quiet, KittyStaticFeature::Cleanup), CapabilityEvidence::Unknown);
     assert!(quiet.cleanup_bytes().is_some());
 
     // A placement that still succeeds after the delete proves cleanup did not work.
     let mut coordinator = static_coordinator();
     let mut sticky = KittyStaticProbe::new(generation).expect("probe");
-    for (at, reply) in [(0, "OK"), (10, "OK"), (20, "OK")] {
+    for (at, reply) in [(0, "OK"), (10, "OK")] {
         static_stage(&mut sticky, &mut coordinator, at, Some(reply));
     }
     assert!(sticky.is_finished() && !sticky.is_complete());

@@ -372,8 +372,20 @@ impl NativeTerminal {
         else {
             return Ok(());
         };
-        let start =
-            self.start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)?;
+        // A refused admission (for example an exhausted startup budget) only
+        // forgoes the pixel route; query and geometry evidence stay intact.
+        let Ok(start) =
+            self.start_probe_submission(ProbeSubmission::new(request.spec, request.query), at_ms)
+        else {
+            if let Some(probe) = self.kitty_static_probe.as_mut() {
+                probe.abandon();
+                if let Some(bytes) = probe.cleanup_bytes() {
+                    probe.cleanup_written();
+                    return self.write_probe_bytes(bytes);
+                }
+            }
+            return Ok(());
+        };
         if let Some(probe) = self.kitty_static_probe.as_mut() {
             probe.bind(&start).map_err(|error| {
                 BindingError::invalid_state(format!("native Kitty static probe failed: {error}"))
