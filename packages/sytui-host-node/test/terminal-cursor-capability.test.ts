@@ -39,8 +39,12 @@ class TestOutput extends EventEmitter implements StdioOutputStream {
   }
 }
 
-function app(capabilities: NodeTerminalEnvironment["capabilities"]) {
+function app(
+  capabilities: NodeTerminalEnvironment["capabilities"],
+  terminalOwnership: "host" | "native" = "host",
+) {
   return createNodeTerminalApp({
+    terminalOwnership,
     environment: {
       capabilities,
       inputIsTTY: true,
@@ -100,6 +104,26 @@ describe("physical cursor capability configuration", () => {
       source: "fallback",
       state: "unknown",
     });
+    runtime.app.dispose();
+  });
+
+  it("seeds cursor evidence for native-owned output on the same interactive selection", () => {
+    const runtime = app(undefined, "native");
+
+    expect(runtime.capabilities.get("cursor")).toMatchObject({
+      conflict: false,
+      recognition: "confirmed",
+      route: runtime.host.snapshot.capabilities.route,
+      source: "environment",
+      state: "observed",
+    });
+    runtime.app.dispose();
+  });
+
+  it("does not seed native cursor evidence when cursor mode is configured off", () => {
+    const runtime = app({ cursor: false, route: "direct" }, "native");
+
+    expect(runtime.capabilities.get("cursor")).toMatchObject({ state: "unknown" });
     runtime.app.dispose();
   });
 

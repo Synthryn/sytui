@@ -21,7 +21,7 @@ import {
   type trackNativeRoot,
 } from "./native-facade.ts";
 import type * as PublicTypes from "./public-types.ts";
-import type { SytuiApp } from "./facade-types.ts";
+import type { SytuiAdvancedAppOptions, SytuiApp } from "./facade-types.ts";
 import { SytuiAppError } from "./errors.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type { createNativeVectorGraphicsEvidenceSource } from "./capabilities.ts";
@@ -77,6 +77,40 @@ export function publicNativeTerminalOwnership(injection: unknown): NodeTerminalO
     if (isLoadedNativeSession(injection)) validateNativeSession(injection);
   }
   return "native";
+}
+
+/**
+ * Default an interactive app on the process terminal to native-owned output,
+ * the only route that can prove and use Kitty graphics. Injected streams,
+ * custom environments, explicit sessions and non-TTY processes keep their
+ * existing route; a native session that cannot be created degrades to the
+ * host-writer path.
+ */
+export function withDefaultNativeSession(
+  advanced: SytuiAdvancedAppOptions | undefined,
+): SytuiAdvancedAppOptions | undefined {
+  if (
+    advanced?.nativeSession !== undefined ||
+    advanced?.input !== undefined ||
+    advanced?.output !== undefined ||
+    advanced?.environment !== undefined ||
+    !process.stdin.isTTY ||
+    !process.stdout.isTTY ||
+    (process.env["TERM"] ?? "").trim().toLowerCase() === "dumb"
+  ) {
+    return advanced;
+  }
+  let session: NativeSessionHandle;
+  try {
+    session = createNativeSession();
+  } catch {
+    return advanced;
+  }
+  if (session.headless !== false) {
+    session.dispose();
+    return advanced;
+  }
+  return { ...advanced, nativeSession: () => session };
 }
 
 /** Resolve one bounded native-session boundary for a public app. */

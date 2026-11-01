@@ -67,6 +67,7 @@ import {
   preparePublicViewport,
   resolvePublicTerminalPolicy,
 } from "./app-assembly.ts";
+import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
@@ -570,7 +571,7 @@ function createSytuiAppInternal<State>(
       source: configuredSource,
       theme,
     } = options;
-    const advanced = options.advanced;
+    const advanced = withDefaultNativeSession(options.advanced);
     const jobControlOptions = resolvePublicTerminalPolicy(
       advanced,
       runOwnedJobControl,

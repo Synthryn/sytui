@@ -271,7 +271,7 @@ export function assembleNodeTerminalApp<State, Root>(
     route: route.routeId,
     routeGeneration: route.routeGeneration,
   });
-  seedExplicitCapabilities(capabilities, route, selection, environment);
+  seedExplicitCapabilities(capabilities, route, selection, environment, terminalOwnership);
   const parser = createAssemblyParser(route.routeGeneration, options.parserLimits);
   const writer = new SerializedWriter(stdio.sink);
   const session = new TerminalSession({
@@ -588,13 +588,31 @@ function seedExplicitCapabilities(
   route: RouteEvidence,
   selection: PlatformProfileSelection,
   environment: NodeTerminalEnvironment,
+  terminalOwnership: NodeTerminalOutputOwnership,
 ): void {
   const declared = environment.capabilities;
-  if (
-    selection.kind === "plain" ||
-    declared === undefined ||
-    !capabilityRouteMatches(declared.route, selection.route)
-  ) {
+  if (selection.kind === "plain") return;
+  if (declared === undefined) {
+    // Native-owned output repaints with the cursor controls the host writer
+    // would use for this same interactive selection; record that basis for
+    // the native route instead of refusing to paint.
+    if (
+      terminalOwnership === "native" &&
+      selection.modes.cursor &&
+      environment.outputIsTTY === true
+    ) {
+      capabilities.observe({
+        feature: "cursor",
+        state: "observed",
+        route: route.routeId,
+        routeGeneration: route.routeGeneration,
+        source: "environment",
+        observedAt: "0",
+      });
+    }
+    return;
+  }
+  if (!capabilityRouteMatches(declared.route, selection.route)) {
     return;
   }
   if (declared.cursor === true) {
