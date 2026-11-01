@@ -186,7 +186,12 @@ test("packed facade handles a large valid cell-frame viewport", async () => {
     viewport: { columns: 100, rows: 100 },
   });
   assert.equal(frame.cells.length, 10_000);
-  assert.equal(frame.spans.length, 100);
+  // Each `row` panel lays its 30 texts out horizontally: 30 rows of 30 single-cell spans.
+  assert.equal(frame.spans.length, 900);
+  assert.deepEqual(
+    new Set(frame.spans.map((span) => span.row)),
+    new Set(Array.from({ length: 30 }, (_, row) => row)),
+  );
 });
 
 test("packed facade preserves clipped overlap ownership", async () => {

@@ -3,13 +3,13 @@
     "contractId": "sytui.native.slice",
     "coreRevision": "0.12",
     "language": "rust",
-    "manifestDigest": "f2ebe1e8a2d895895ecaa14262a518d77232d9ea17a2ffb8dd04fff70fed74d6",
+    "manifestDigest": "9c0cae42694d4e7a69db3060ec247e9027aea802851b722f963388c5ce492b55",
     "protocolRevision": {
       "major": 0,
-      "minor": 5
+      "minor": 7
     },
     "specRevision": "0.12",
-    "wireRevision": "0.11"
+    "wireRevision": "0.13"
   },
   "defaults": {
     "cancel": {
@@ -189,10 +189,10 @@
       "classes": ["col", "gap-1", "fg-text", "bg-canvas"]
     },
     "version": {
-      "nativeWire": "0.11",
+      "nativeWire": "0.13",
       "protocol": {
         "major": 0,
-        "minor": 5
+        "minor": 7
       },
       "specRevision": "0.12"
     }

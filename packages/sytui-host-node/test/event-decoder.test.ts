@@ -3,6 +3,7 @@ import { Buffer } from "node:buffer";
 import { describe, expect, it } from "vitest";
 
 import {
+  CURRENT_PROTOCOL_REVISION,
   decodeSemanticEventBatch,
   EVENT_HEADER_BYTES,
   SemanticEventDecoderError,
@@ -156,7 +157,7 @@ describe("semantic event decoder", () => {
     expect(() => decodeSemanticEventBatch(trailing)).toThrowError(/TRAILING_BYTES/);
 
     const future = oneResizeBatch();
-    u16(future, 6, 6);
+    u16(future, 6, CURRENT_PROTOCOL_REVISION.minor + 1);
     expect(() => decodeSemanticEventBatch(future)).toThrowError(/REVISION_UNSUPPORTED/);
 
     const invalidModifier = oneResizeBatch();
