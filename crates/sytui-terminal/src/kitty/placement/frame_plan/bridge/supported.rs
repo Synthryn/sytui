@@ -50,6 +50,9 @@ impl KittyFrameBridge {
         self.resize_generation = plan.geometry.resize_generation;
         let allow_in_place_update = supports_in_place_update(plan, graphics);
         let cells_changed = self.last_cell_bytes.as_deref() != Some(cell_bytes);
+        // Kitty drops visible placements when the screen is erased, so a
+        // clearing cell repaint goes first and every placement is re-sent.
+        let clears_screen = cells_changed && clears_screen(cell_bytes);
         let mut envelope = KittyFrameEnvelope::new(Vec::new());
         let mut desired_resources = BTreeMap::<(u64, u64), &KittyFrameResource>::new();
         let mut desired_resource_ids = std::collections::BTreeSet::new();
@@ -176,7 +179,7 @@ impl KittyFrameBridge {
             })?
             .with_field(KittyField::CursorMovement(KittyCursorMovement::Stay));
             self.placement_geometry.insert(placement.id, result);
-            if changed {
+            if changed || clears_screen {
                 let cursor = absolute_cursor_position(result.footprint)?;
                 placement_commands.push((entry.key(), cursor, command));
             }
@@ -221,6 +224,10 @@ impl KittyFrameBridge {
         }
         placement_commands.sort_by_key(|(key, _, _)| *key);
         let has_placements = !placement_commands.is_empty();
+        if clears_screen {
+            envelope.push_cells_after_graphics(cell_bytes);
+            self.last_cell_bytes = Some(cell_bytes.to_vec());
+        }
         if has_placements {
             // Absolute CSI positioning changes the cursor.  DECSC/DECRC
             // brackets the batch while C=1 suppresses Kitty's own movement.
@@ -240,7 +247,7 @@ impl KittyFrameBridge {
             .map(|image| resource_identity(image.resource()))
             .collect::<BTreeSet<_>>();
         self.cleanup_unreferenced_images(&desired_resource_keys, &mut envelope)?;
-        if cells_changed {
+        if cells_changed && !clears_screen {
             envelope.push_cells_after_graphics(cell_bytes);
             self.last_cell_bytes = Some(cell_bytes.to_vec());
         }
@@ -591,4 +598,9 @@ impl KittyFrameBridge {
         }
         Ok(())
     }
+}
+
+/// Whether cell bytes erase the whole screen (ED 2 or ED 3), which removes Kitty placements.
+fn clears_screen(cell_bytes: &[u8]) -> bool {
+    cell_bytes.windows(4).any(|window| window == b"\x1b[2J" || window == b"\x1b[3J")
 }
