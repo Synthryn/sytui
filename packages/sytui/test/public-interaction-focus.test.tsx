@@ -46,6 +46,20 @@ describe("public interaction focus", () => {
     }
   });
 
+  it("refuses focus until the app is active", async () => {
+    const app = createApp({ ...appOptions(new TestInput(), new TestOutput()), source: source() });
+    try {
+      expect(app.interaction.focus(22n)).toMatchObject({
+        ok: false,
+        error: { code: "interaction-focus-invalid" },
+      });
+      await app.start();
+      expect(app.interaction.focus(22n)).toEqual({ ok: true, value: 22n });
+    } finally {
+      await app.close();
+    }
+  });
+
   it.each([
     ["disabled", 23n],
     ["not focusable", 24n],
