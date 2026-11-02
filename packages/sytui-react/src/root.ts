@@ -1,4 +1,7 @@
-import { StrictMode, createElement as reactElement, isValidElement, type ReactNode } from "react";
+// Namespace import: the compatibility check must run before a missing export
+// in an unsupported React could fail module linking.
+import * as React from "react";
+import type { ReactNode } from "react";
 import {
   createActionRegistry,
   createElement,
@@ -571,12 +574,15 @@ function failure<Value>(error: UIActionError): UIActionResult<Value> {
  * so React keeps applying its development checks to the whole tree.
  */
 function withRenderContext(store: RenderContextStore, element: ReactNode): ReactNode {
-  if (isValidElement<{ children?: ReactNode }>(element) && element.type === StrictMode) {
-    return reactElement(
-      StrictMode,
+  if (
+    React.isValidElement<{ children?: ReactNode }>(element) &&
+    element.type === React.StrictMode
+  ) {
+    return React.createElement(
+      React.StrictMode,
       null,
-      reactElement(RenderContextProvider, { store }, element.props.children),
+      React.createElement(RenderContextProvider, { store }, element.props.children),
     );
   }
-  return reactElement(RenderContextProvider, { store }, element);
+  return React.createElement(RenderContextProvider, { store }, element);
 }
