@@ -7,7 +7,6 @@
 //! this crate. The optional [`ChildPty`] owner is the explicit POSIX child
 //! process boundary and remains isolated from the parent terminal stream.
 
-mod animation_playback;
 mod capabilities;
 mod capability_composition;
 mod capability_encoding;
@@ -30,8 +29,6 @@ mod io;
 mod iterm2_media;
 mod key;
 mod kitty;
-use kitty::animation as kitty_animation;
-use kitty::animation::protocol as kitty_animation_protocol;
 use kitty::capability::probe as kitty_probe;
 use kitty::capability::profile as kitty_profile;
 use kitty::command as kitty_command;
@@ -41,7 +38,6 @@ use kitty::placement::frame as kitty_frame;
 use kitty::placement::frame_plan as kitty_frame_plan;
 use kitty::placement::geometry as kitty_geometry;
 use kitty::placement::stacking as kitty_stacking;
-use kitty::recovery as kitty_recovery;
 use kitty::transfer::framing as kitty_framing;
 use kitty::transfer::payload as kitty_payload;
 mod lifecycle;
@@ -59,12 +55,6 @@ mod synchronized_output_probe;
 mod terminal_placement;
 mod terminal_residency;
 
-pub use animation_playback::{
-    AnimationCacheEvidence, AnimationPlaybackBridge, AnimationPlaybackCacheEvidence,
-    AnimationPlaybackDecision, AnimationPlaybackMode, AnimationPlaybackOptions,
-    AnimationPlaybackPolicy, AnimationPlaybackReason, KittyAnimationPlaybackBridge,
-    KittyAnimationPlaybackFrame, TerminalAnimationPolicy,
-};
 pub use capabilities::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
     CapabilityLedger, CapabilitySource, CapabilityState, TerminalCapabilities,
@@ -162,11 +152,6 @@ pub use child_vt_surface::{
     DEFAULT_CHILD_VT_SURFACE_INPUT_BYTES, DEFAULT_CHILD_VT_SURFACE_REGION_CELLS,
     MAX_CHILD_VT_SURFACE_INPUT_BYTES, MAX_CHILD_VT_SURFACE_REGION_CELLS,
 };
-pub use clock::animation::{
-    AnimationError, AnimationFrame, AnimationFrameRequest, AnimationHandle, AnimationScheduler,
-    AnimationStartRequest, AnimationTime, CONSTRAINED_ROUTE_FRAME_INTERVAL_MS,
-    DEFAULT_ANIMATION_DEADLINE_ENTRIES,
-};
 pub use clock::{Deadline, DeadlineError, DeadlineKind, DeadlineScheduler, MonotonicClock};
 pub use enhanced_keyboard_probe::{
     DEFAULT_ENHANCED_KEYBOARD_PROBE_DEADLINE_MS, DEFAULT_KEYBOARD_PROBE_DEADLINE_MS,
@@ -228,13 +213,6 @@ pub use key::{
     InputParserLimits, InputParserState, InputReplyKind, InputStringKind, Key, KeyEvent,
     KeyParseError, MAX_INPUT_BUFFER_BYTES, TerminalInputEvent, parse_key,
 };
-pub use kitty_animation::{
-    KittyAnimationBridge, KittyAnimationComposition, KittyAnimationError, KittyAnimationErrorKind,
-    KittyAnimationFallback, KittyAnimationFrameInput, KittyAnimationFramePlan,
-    KittyAnimationFrameResult, KittyAnimationLowerer, KittyAnimationRect,
-    KittyAnimationResidencyErrorKind, KittyAnimationResourceErrorKind, KittyAnimationTerminalError,
-    MAX_KITTY_ANIMATION_FRAME_BYTES, MAX_KITTY_ANIMATION_OUTPUT_BYTES,
-};
 pub use kitty_command::{
     KITTY_APC_PREFIX, KITTY_APC_TERMINATOR, KittyAction, KittyCommand, KittyCommandAction,
     KittyCommandBuilder, KittyCommandError, KittyCommandField, KittyCommandQuiet,
@@ -278,15 +256,6 @@ pub use kitty_probe::{
     parse_kitty_reply, parse_kitty_reply_payload,
 };
 pub use kitty_profile::{KittyStaticFeature, KittyStaticProfile};
-pub use kitty_recovery::{
-    DEFAULT_KITTY_RECOVERY_ACTIONS, DEFAULT_KITTY_RECOVERY_RESETS, KittyRecovery,
-    KittyRecoveryCloseOutcome, KittyRecoveryCoordinator, KittyRecoveryError,
-    KittyRecoveryErrorKind, KittyRecoveryLimit, KittyRecoveryLimits, KittyRecoveryOperation,
-    KittyRecoveryPlacement, KittyRecoveryPlacementId, KittyRecoveryPlacementIntent,
-    KittyRecoveryPlacementSpec, KittyRecoveryState, KittyRecoveryStats, MAX_KITTY_RECOVERY_ACTIONS,
-    MAX_KITTY_RECOVERY_FRAMES, MAX_KITTY_RECOVERY_RESETS, RecoveryPlacementId,
-    TerminalGraphicsRecovery,
-};
 pub use kitty_stacking::{
     CellBackgroundDecision, CellBackgroundIntent, CellBackgroundProfile,
     CellBackgroundProfileError, CellBackgroundSafeAction, KITTY_Z_INDEX_CELL_BACKGROUND_THRESHOLD,

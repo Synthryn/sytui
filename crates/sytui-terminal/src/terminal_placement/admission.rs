@@ -1,4 +1,4 @@
-use crate::{KittyPlacementId, TerminalImageResidencyLedger};
+use crate::TerminalImageResidencyLedger;
 
 use super::ledger::{PlacementEntry, TerminalPlacementLedger};
 use super::validation::{validate_crop, validate_geometry, validate_image};
@@ -41,31 +41,5 @@ impl TerminalPlacementLedger {
         };
         self.entries.insert(id, entry);
         Ok(self.snapshot(id, entry))
-    }
-
-    /// Validate that a bounded sequence of placement creations can reserve
-    /// terminal identifiers without mutating this ledger.
-    pub(crate) fn validate_ids_available(
-        &self,
-        count: usize,
-    ) -> Result<(), TerminalPlacementError> {
-        let mut next_id = self.next_id;
-        let mut id_exhausted = self.id_exhausted;
-        for _ in 0..count {
-            if id_exhausted {
-                return Err(TerminalPlacementError::IdExhausted);
-            }
-            let placement_id =
-                KittyPlacementId::new(next_id).map_err(|_| TerminalPlacementError::IdExhausted)?;
-            if self.entries.contains_key(&placement_id) {
-                return Err(TerminalPlacementError::IdentityCollision { placement_id });
-            }
-            if next_id == self.limits.max_id {
-                id_exhausted = true;
-            } else {
-                next_id += 1;
-            }
-        }
-        Ok(())
     }
 }

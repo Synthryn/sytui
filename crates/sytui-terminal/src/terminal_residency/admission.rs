@@ -1,7 +1,6 @@
 use std::collections::BTreeMap;
 
-use crate::kitty_probe::kitty_runtime_image_id_available;
-use crate::{GraphicsEncoding, GraphicsResourceKey, KittyFormat, KittyImageId};
+use crate::{GraphicsEncoding, GraphicsResourceKey, KittyFormat};
 
 use super::{
     ids::TerminalImageResidencyKey,
@@ -134,50 +133,6 @@ impl TerminalImageResidencyLedger {
         self.entries.insert(key, entry);
         self.by_id.insert(image_id, key);
         Ok(self.snapshot(key, entry))
-    }
-
-    pub(crate) fn validate_upload(
-        &self,
-        resource: GraphicsResourceKey,
-        format: KittyFormat,
-    ) -> Result<(), TerminalImageResidencyError> {
-        let key = TerminalImageResidencyKey::new(resource, format);
-        self.check_upload_generation(resource)?;
-        if self.entries.get(&key).is_some_and(|entry| !entry.state.is_lost()) {
-            return Ok(());
-        }
-        let stale_count = self.stale_key_count(resource);
-        let replaces_lost = self.entries.get(&key).is_some_and(|entry| entry.state.is_lost());
-        let retained_after = self
-            .entries
-            .len()
-            .saturating_sub(stale_count)
-            .saturating_sub(usize::from(replaces_lost));
-        let projected = retained_after.saturating_add(1);
-        if projected > self.limits.max_residencies {
-            return Err(TerminalImageResidencyError::ResidencyLimitExceeded {
-                actual: projected,
-                maximum: self.limits.max_residencies,
-            });
-        }
-        let mut next_id = self.next_id;
-        loop {
-            if self.id_exhausted {
-                return Err(TerminalImageResidencyError::IdExhausted);
-            }
-            let image_id =
-                KittyImageId::new(next_id).map_err(|_| TerminalImageResidencyError::IdExhausted)?;
-            if self.by_id.contains_key(&image_id) {
-                return Err(TerminalImageResidencyError::IdCollision { image_id });
-            }
-            if kitty_runtime_image_id_available(image_id) {
-                return Ok(());
-            }
-            if next_id == self.limits.max_id {
-                return Err(TerminalImageResidencyError::IdExhausted);
-            }
-            next_id += 1;
-        }
     }
 
     /// Admit or reuse a residency from an application graphics encoding.

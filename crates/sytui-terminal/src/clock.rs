@@ -1,10 +1,7 @@
-//! Injected monotonic deadlines for parser, writer and animation work.
+//! Injected monotonic deadlines for parser and writer work.
 
 use std::collections::BTreeMap;
 use std::fmt;
-
-#[path = "animation.rs"]
-pub(crate) mod animation;
 
 /// Monotonic clock boundary owned by the caller or deterministic test.
 pub trait MonotonicClock {

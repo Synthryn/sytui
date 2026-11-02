@@ -211,13 +211,6 @@ fn allocate_process_kitty_query_id() -> Result<KittyQueryId, KittyProbeError> {
     }
 }
 
-/// Return whether a runtime image id is still available in the process-wide
-/// Kitty wire namespace.
-pub(crate) fn kitty_runtime_image_id_available(id: KittyQueryId) -> bool {
-    let namespace = process_kitty_wire_ids();
-    !namespace.probe_ids.contains(&id.get()) && !namespace.active_probe_ids.contains_key(&id.get())
-}
-
 /// Reserve a runtime image id after its local ledger checks pass.
 pub(crate) fn reserve_kitty_runtime_image_id(id: KittyQueryId) -> bool {
     let mut namespace = process_kitty_wire_ids();
