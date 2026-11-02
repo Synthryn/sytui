@@ -15,6 +15,8 @@ const TIMEOUT_MS = 15_000;
 // repaint that follows proof time to land before judging the route.
 const SETTLE_MS = 3_000;
 const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
+const PHASES_CHILD = fileURLToPath(new URL("./kitty-graphics-phases-child.mjs", import.meta.url));
+const PHASE_PREFIX = "\u001b]9;sytui-phase:";
 
 const supported =
   supportsCanonicalNodeVersion(process.versions.node) &&
@@ -49,6 +51,21 @@ test(
   },
 );
 
+test(
+  "unchanged and moved frames upload nothing; one changed surface uploads once",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty({}, { child: PHASES_CHILD, until: "end" });
+    const phase = (name) => phaseOf(run, name);
+    assert.ok(frameUploads(phase("start")).length > 0, run.summary());
+    assert.deepEqual(frameUploads(phase("unchanged")), [], "an unchanged repaint uploads nothing");
+    assert.equal(phase("unchanged").placements.length, 0, "an unchanged repaint re-places nothing");
+    assert.deepEqual(frameUploads(phase("moved")), [], "a move re-places without uploading");
+    assert.ok(phase("moved").placements.length > 0, "moved surfaces are placed again");
+    assert.equal(frameUploads(phase("changed")).length, 1, "only the changed surface uploads");
+  },
+);
+
 test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, async () => {
   const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
   assert.equal(run.graphicsCommands, 0, run.summary());
@@ -64,19 +81,22 @@ test("a multiplexer route renders cells without probing graphics", testOptions, 
  * cell pixel geometry, primary device attributes, mode reports, and graphics
  * transfers, placements and deletes.
  */
-async function runAgainstKitty(environment) {
+async function runAgainstKitty(environment, { child = CHILD, until = null } = {}) {
   assert.ok(nodePty, "node-pty is required");
-  const terminal = nodePty.spawn(process.execPath, [CHILD], {
+  const terminal = nodePty.spawn(process.execPath, [child], {
     cols: COLUMNS,
     rows: ROWS,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
     env: { ...process.env, ...environment, COLORTERM: "truecolor", TERM: "xterm-kitty" },
     name: "xterm-kitty",
   });
+  // Graphics observed since each phase marker; "start" precedes the first.
+  let current = { uploads: [], placements: [] };
   const run = {
     graphicsCommands: 0,
     uploads: [],
     placements: [],
+    phases: new Map([["start", current]]),
     output: "",
     summary() {
       return JSON.stringify({
@@ -127,7 +147,11 @@ async function runAgainstKitty(environment) {
       };
       images.set(first.i, upload);
       run.uploads.push(upload);
-      if (first.a === "T") run.placements.push(placementOf(first));
+      current.uploads.push(upload);
+      if (first.a === "T") {
+        run.placements.push(placementOf(first));
+        current.placements.push(placementOf(first));
+      }
       if (Number(first.q ?? "0") < 1) reply(`\u001b_G${identity(first)};OK\u001b\\`);
       return;
     }
@@ -137,12 +161,18 @@ async function runAgainstKitty(environment) {
         return;
       }
       run.placements.push(placementOf(keys));
+      current.placements.push(placementOf(keys));
       if (quiet < 1) reply(`\u001b_G${identity(keys)};OK\u001b\\`);
       return;
     }
     if (action === "d" && (keys.d === "I" || keys.d === "A")) images.delete(keys.i);
   };
   const queries = (text) => {
+    for (const name of phaseMarkers(text)) {
+      current = { uploads: [], placements: [] };
+      run.phases.set(name, current);
+      if (name === until) finish?.();
+    }
     for (const { prefix, params, dollar, final } of csiSequences(text)) {
       if (final === "t" && params === "14") {
         reply(`\u001b[4;${ROWS * CELL.height};${COLUMNS * CELL.width}t`);
@@ -160,8 +190,15 @@ async function runAgainstKitty(environment) {
     }
   };
 
+  let finish = null;
   await new Promise((resolve, reject) => {
     let settleTimer = null;
+    finish = () => {
+      clearTimeout(settleTimer);
+      clearTimeout(deadline);
+      terminal.kill();
+      resolve();
+    };
     const deadline = setTimeout(() => {
       terminal.kill();
       reject(new Error(`no frame within ${TIMEOUT_MS}ms: ${run.summary()}`));
@@ -187,7 +224,7 @@ async function runAgainstKitty(environment) {
         graphics(buffer.slice(start + 3, end));
         buffer = buffer.slice(end + 2);
       }
-      if (settleTimer === null) {
+      if (settleTimer === null && until === null) {
         settleTimer = setTimeout(() => {
           clearTimeout(deadline);
           terminal.kill();
@@ -196,13 +233,32 @@ async function runAgainstKitty(environment) {
       }
     });
     terminal.onExit(() => {
-      if (settleTimer === null) {
+      if (settleTimer === null && until === null) {
         clearTimeout(deadline);
         reject(new Error(`child exited before any output: ${run.summary()}`));
       }
     });
   });
   return run;
+}
+
+/** Graphics observed after one phase marker. */
+function phaseOf(run, name) {
+  const phase = run.phases.get(name);
+  assert.ok(phase, `no ${name} phase: ${run.summary()}`);
+  return phase;
+}
+
+/** Phase names the child announced in `text` with OSC 9 markers. */
+function* phaseMarkers(text) {
+  let index = text.indexOf(PHASE_PREFIX);
+  while (index >= 0) {
+    const start = index + PHASE_PREFIX.length;
+    const end = text.indexOf("\u0007", start);
+    if (end < 0) return;
+    yield text.slice(start, end);
+    index = text.indexOf(PHASE_PREFIX, end);
+  }
 }
 
 function frameUploads(run) {
