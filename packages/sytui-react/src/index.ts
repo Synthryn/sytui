@@ -4,6 +4,12 @@ import * as React from "react";
 assertReactCompatibility();
 
 export { createRoot, ReactAdapterError } from "./root.ts";
+export {
+  NativeElement,
+  NativeSource,
+  type NativeElementProps,
+  type NativeSourceProps,
+} from "./native-embed.ts";
 export type {
   ReactAdapterErrorCode,
   ReactAppSource,

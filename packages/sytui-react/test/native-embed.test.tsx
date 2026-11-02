@@ -1,0 +1,125 @@
+import { EventEmitter } from "node:events";
+import type { ReactElement } from "react";
+import { expect, it, vi } from "vitest";
+import { createElement, type AppSource, type UIActionContext } from "@sytui/jsx";
+import { Button, Text } from "@sytui/ui";
+import { createRoot, NativeElement, NativeSource } from "@sytui/react";
+import { createApp } from "../../sytui/src/index.ts";
+
+function terminal(columns: number) {
+  const input = Object.assign(new EventEmitter(), {
+    isTTY: false,
+    pause: (): void => undefined,
+    resume: (): void => undefined,
+  });
+  let written = "";
+  const output = Object.assign(new EventEmitter(), {
+    isTTY: false,
+    columns,
+    rows: 4,
+    write: (bytes: Uint8Array | string): boolean => {
+      written += typeof bytes === "string" ? bytes : Buffer.from(bytes).toString("utf8");
+      return true;
+    },
+  });
+  // Visible text only: drop CSI sequences.
+  // oxlint-disable-next-line no-control-regex
+  const screen = (): string => written.replaceAll(/\u001b\[[0-9;?]*[ -/]*[@-~]/gu, "");
+  return { input, output, screen };
+}
+
+it("keeps a native element's own action handler when placed in React", async () => {
+  vi.stubEnv("TERM", "xterm-256color");
+  vi.stubEnv("NO_COLOR", "");
+  const { input, output } = terminal(20);
+  const calls: UIActionContext[] = [];
+  // Native elements route commands by id; the app's action registry owns the handler.
+  const nativeButton = Button({
+    id: 7n,
+    label: "Native",
+    commandId: "native.press",
+    children: [Text({ text: "native" })],
+  });
+  function Shell(): ReactElement {
+    return (
+      <view>
+        <NativeElement element={nativeButton} />
+      </view>
+    );
+  }
+  const root = createRoot();
+  root.registerAction("native.press", (context) => {
+    calls.push(context);
+  });
+  root.render(<Shell />);
+  const app = createApp({
+    source: root.source,
+    actions: root.actionRegistry,
+    advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+  });
+  try {
+    await app.start();
+    await app.whenIdle();
+    await app.interaction.dispatchAsync({
+      key: "enter",
+      modifiers: [],
+      routeGeneration: "1",
+      type: "key",
+    });
+    expect(calls.map((context) => context.commandId)).toEqual(["native.press"]);
+  } finally {
+    await app.close();
+    root.unmount();
+  }
+});
+
+it("renders a native source with the live viewport and follows its updates", async () => {
+  vi.stubEnv("TERM", "xterm-256color");
+  vi.stubEnv("NO_COLOR", "");
+  const { input, output, screen } = terminal(30);
+  let count = 0;
+  let disposed = false;
+  const listeners = new Set<() => void>();
+  const source: AppSource<number> = {
+    getSnapshot: () => count,
+    subscribe: (listener) => {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    render: (value, context) =>
+      createElement("text", { text: `cols=${context?.viewport.columns} count=${value}` }),
+    dispose: () => {
+      disposed = true;
+    },
+  };
+  const root = createRoot();
+  root.render(
+    <view>
+      <NativeSource source={source} />
+    </view>,
+  );
+  const app = createApp({
+    source: root.source,
+    actions: root.actionRegistry,
+    render: { defaultViewport: { columns: 30, rows: 4 } },
+    advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+  });
+  try {
+    await app.start();
+    await app.whenIdle();
+    expect(screen()).toContain("cols=30 count=0");
+    count = 1;
+    for (const listener of listeners) listener();
+    // React schedules the re-render; the next frame carries the new snapshot.
+    await vi.waitFor(async () => {
+      await app.whenIdle();
+      expect(screen()).toContain("cols=30 count=1");
+    });
+  } finally {
+    await app.close();
+    root.unmount();
+  }
+  // The embedder owns the source: the component unsubscribed but did not dispose it.
+  expect(listeners.size).toBe(0);
+  expect(disposed).toBe(false);
+});

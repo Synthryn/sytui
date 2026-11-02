@@ -308,3 +308,11 @@ do not implement, subclass or extend an AppSource for React. AppSource retiremen
 is a separate change. `@sytui/ui` factories return semantic elements, not React
 components; do not render them as React components. Import catalogue bindings
 from `@sytui/react`; use supported intrinsics for other React-authored surfaces.
+
+While an application moves to React, `<NativeElement element={...} />` places
+a native element tree inside a React tree by identity, keeping its controllers,
+viewport factories and overlay invokers. `<NativeSource source={...} />`
+renders a native `AppSource` there with the live viewport after React commits
+and re-renders it when the source notifies; it subscribes while mounted and
+never disposes the source. Native elements route commands by id, so register
+their handlers with the root (`registerAction` or a shared `actionRegistry`).
