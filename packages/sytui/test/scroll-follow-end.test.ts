@@ -1,4 +1,4 @@
-import { expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { testRender } from "@sytui/testing";
 import { ScrollArea, Text } from "sytui/ui";
 
@@ -32,10 +32,12 @@ async function firstVisibleRowAfterGrowth(followEnd: boolean | undefined): Promi
   }
 }
 
-it("follows the end of grown content by default", async () => {
-  expect(await firstVisibleRowAfterGrowth(undefined)).toBe("row 3");
-});
+describe("ScrollArea followEnd", () => {
+  it("follows the end of grown content by default", async () => {
+    expect(await firstVisibleRowAfterGrowth(undefined)).toBe("row 3");
+  });
 
-it("holds the authored offset when followEnd is false", async () => {
-  expect(await firstVisibleRowAfterGrowth(false)).toBe("row 0");
+  it("holds the authored offset when followEnd is false", async () => {
+    expect(await firstVisibleRowAfterGrowth(false)).toBe("row 0");
+  });
 });
