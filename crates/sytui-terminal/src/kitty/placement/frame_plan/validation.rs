@@ -13,10 +13,9 @@ use super::model::{
 use crate::kitty_crop::{KittyCropRequest, KittyCropResult, KittyPixelGeometry, lower_crop};
 use crate::kitty_delete::KittyDeletePlan;
 use crate::{
-    GraphicsDimensions, GraphicsResourceKey, KittyCommand, KittyFormat, KittyFrameEnvelope,
-    KittyFramingError, KittyGraphicsCapabilities, KittyStaticFeature, TerminalImageResidency,
-    TerminalImageResidencyKey, TerminalPlacement, TerminalPlacementGeometry,
-    TerminalTextGeometryCapabilities, TransferMedia,
+    GraphicsDimensions, GraphicsResourceKey, KittyCommand, KittyFrameEnvelope, KittyFramingError,
+    KittyGraphicsCapabilities, KittyStaticFeature, TerminalImageResidency, TerminalPlacement,
+    TerminalPlacementGeometry, TerminalTextGeometryCapabilities, TransferMedia,
 };
 
 /// Stable classifications for frame-plan lowering failures.
@@ -164,48 +163,15 @@ pub(super) fn preflight_output_budget(
     cell_bytes: &[u8],
     plan: &KittyFramePlan,
     maximum_output: usize,
-    maximum_encoded_bytes: usize,
 ) -> Result<(), KittyFramePlanError> {
     let maximum_output = bounded_output_budget(maximum_output);
-    // Base64 plus APC framing is bounded below by the raw payload and below
-    // the conservative two-byte-per-input estimate. Account for command
-    // headers before any resource bytes are cloned into a terminal ledger.
+    // Uploads are measured exactly once they are compressed and framed on the
+    // candidate bridge; a raw-size estimate here rejected surfaces that
+    // compress to a small fraction of their pixels. Only cells and command
+    // framing are bounded up front.
     let mut estimate =
         if bridge.last_cell_bytes.as_deref() == Some(cell_bytes) { 0 } else { cell_bytes.len() };
     let resident_resource_keys = plan.resident_resource_keys();
-    for resource in &plan.resources {
-        if !resident_resource_keys.contains(&(resource.id, resource.generation)) {
-            continue;
-        }
-        let confirmed = bridge
-            .resource_keys
-            .get(&(resource.id, resource.generation))
-            .and_then(|key| {
-                bridge.images.lookup(TerminalImageResidencyKey::new(*key, KittyFormat::Rgba)).ok()
-            })
-            .is_some_and(TerminalImageResidency::is_confirmed);
-        if confirmed {
-            continue;
-        }
-        let encoded = resource
-            .rgba
-            .len()
-            .checked_mul(2)
-            .and_then(|bytes| bytes.checked_add(128))
-            .ok_or_else(|| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::LimitExceeded,
-                "Kitty frame output byte estimate overflowed",
-            )
-        })?;
-        check_encoded_budget(encoded, maximum_encoded_bytes)?;
-        estimate = estimate.checked_add(encoded).ok_or_else(|| {
-            KittyFramePlanError::new(
-                KittyFramePlanErrorKind::LimitExceeded,
-                "Kitty frame output byte estimate overflowed",
-            )
-        })?;
-    }
     let visible_placements =
         plan.placements.iter().filter(|placement| placement.visible_destination.is_some()).count();
     let same_route = bridge

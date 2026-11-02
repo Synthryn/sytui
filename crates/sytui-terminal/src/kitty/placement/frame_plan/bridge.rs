@@ -203,7 +203,7 @@ impl KittyFrameBridge {
         if !proof_matches(plan, geometry, graphics) {
             return Ok(self.prepare_without_proof(cell_bytes, plan));
         }
-        preflight_output_budget(self, cell_bytes, plan, maximum_output, maximum_encoded_bytes)?;
+        preflight_output_budget(self, cell_bytes, plan, maximum_output)?;
         let stale_cleanup = self
             .generation
             .as_ref()
