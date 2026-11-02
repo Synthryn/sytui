@@ -3,10 +3,10 @@ use super::super::types::{
 };
 use super::super::{
     AssembledInput, AssembledInputRecord, BindingError, BindingResult, NativeHostRouteWitness,
-    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativePixelSurfaceAdmission,
-    NativePixelSurfaceCapability, NativePixelSurfaceReceipt, NativePixelSurfaceRequest,
-    NativePixelSurfaceSwapAcknowledgement, NativeSession, Ordering, TerminalEventAssembler,
-    TerminalInputEvent,
+    NativeMouseModeLeaseCommand, NativePixelSurfaceAdmission, NativePixelSurfaceCapability,
+    NativePixelSurfaceReceipt, NativePixelSurfaceRequest, NativePixelSurfaceSwapAcknowledgement,
+    NativeSession, NativeTerminalControl, NativeTerminalControlCompletion, Ordering,
+    TerminalEventAssembler, TerminalInputEvent,
 };
 #[cfg(feature = "napi")]
 use super::super::{
@@ -33,7 +33,7 @@ impl NativeSession {
     pub fn set_mouse_mode_lease_handle(
         &self,
         enabled: bool,
-    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+    ) -> BindingResult<NativeTerminalControlCompletion> {
         self.submit_mouse_mode_lease_operation_handle(enabled, None)
     }
 
@@ -48,7 +48,7 @@ impl NativeSession {
     pub fn submit_mouse_mode_lease_command_handle(
         &self,
         command: NativeMouseModeLeaseCommand,
-    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+    ) -> BindingResult<NativeTerminalControlCompletion> {
         self.submit_mouse_mode_lease_operation_handle(
             command.enabled(),
             Some(command.generation().clone()),
@@ -59,7 +59,7 @@ impl NativeSession {
         &self,
         enabled: bool,
         requested_generation: Option<ProbeGeneration>,
-    ) -> BindingResult<NativeMouseModeLeaseCompletion> {
+    ) -> BindingResult<NativeTerminalControlCompletion> {
         let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
         let _dispatch = self
             .wake_dispatch
@@ -117,15 +117,84 @@ impl NativeSession {
             } else {
                 NativeMouseModeLeaseCommand::Release(generation)
             };
-            state.work.push_back(PendingWork::MouseModeLease {
-                command,
+            state.work.push_back(PendingWork::TerminalControl {
+                command: NativeTerminalControl::MouseModeLease(command),
                 completion: completion_sender,
                 resident_bytes,
             });
             state.pending_work_bytes = pending_work_bytes;
         }
         self.worker.notify();
-        Ok(NativeMouseModeLeaseCompletion::new(completion_receiver, Arc::clone(&self.state)))
+        Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
+    }
+
+    /// Queue an OSC 52 clipboard write on the terminal worker, serialized with
+    /// frames for the current terminal generation.
+    ///
+    /// The completion acknowledges after the sequence is written. OSC 52 has no
+    /// reply, so the terminal's acceptance of the clipboard stays unconfirmed.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when the text is too large, the session or worker is
+    /// unavailable, the terminal is not physical, output recovery is pending, or
+    /// the work queue is full.
+    pub fn write_clipboard_text_handle(
+        &self,
+        text: &str,
+    ) -> BindingResult<NativeTerminalControlCompletion> {
+        let payload = sytui_terminal::encode_osc52_clipboard_write(text).map_err(|_| {
+            BindingError::invalid_input("native clipboard text exceeds the write bound")
+        })?;
+        let (completion_sender, completion_receiver) = std::sync::mpsc::sync_channel(1);
+        let _dispatch = self
+            .wake_dispatch
+            .lock()
+            .map_err(|_| BindingError::internal("native session wake dispatch lock is poisoned"))?;
+        {
+            let mut state = self
+                .state
+                .lock()
+                .map_err(|_| BindingError::internal("native session state lock is poisoned"))?;
+            if state.disposed {
+                return Err(BindingError::invalid_state("native session is already disposed"));
+            }
+            state.ensure_worker_available()?;
+            state.ensure_output_synchronized()?;
+            let observation = state.terminal_observation.as_ref().ok_or_else(|| {
+                BindingError::invalid_state("native terminal observation is unavailable")
+            })?;
+            if observation.headless || !observation.output_is_terminal {
+                return Err(BindingError::invalid_state(
+                    "native clipboard write requires a physical terminal",
+                ));
+            }
+            let generation = ProbeGeneration::new(
+                state.input_parser.session_generation(),
+                state.input_parser.route_generation().to_owned(),
+            )
+            .map_err(|_| {
+                BindingError::invalid_state("native clipboard write generation is invalid")
+            })?;
+            if state.pending_work_len() >= state.event_limit {
+                return Err(BindingError::invalid_state("native session event queue is full"));
+            }
+            let resident_bytes = core::mem::size_of::<PendingWork>()
+                .checked_add(generation.route().len())
+                .and_then(|bytes| bytes.checked_add(payload.len()))
+                .ok_or_else(|| {
+                    BindingError::invalid_input("native clipboard write size overflowed")
+                })?;
+            let pending_work_bytes = state.checked_pending_work_total(resident_bytes)?;
+            state.work.push_back(PendingWork::TerminalControl {
+                command: NativeTerminalControl::ClipboardWrite { generation, payload },
+                completion: completion_sender,
+                resident_bytes,
+            });
+            state.pending_work_bytes = pending_work_bytes;
+        }
+        self.worker.notify();
+        Ok(NativeTerminalControlCompletion::new(completion_receiver, Arc::clone(&self.state)))
     }
 
     /// Bind the host's selected route witness to a fresh native probe generation.

@@ -51,7 +51,9 @@ fn assert_worker_panic_settlement(
                 .bind_host_route_witness_handle(Some(witness))
                 .expect("active host route binding accepted");
         }
-        crate::WorkerOperationKind::MouseModeLease => return,
+        crate::WorkerOperationKind::MouseModeLease | crate::WorkerOperationKind::ClipboardWrite => {
+            return;
+        }
     }
     hook.entered.wait();
 
@@ -102,7 +104,9 @@ fn assert_worker_panic_settlement(
             session.commit_handle(&batch(1)).expect("first queued commit accepted");
             session.commit_handle(&batch(2)).expect("second queued commit accepted");
         }
-        crate::WorkerOperationKind::MouseModeLease => return,
+        crate::WorkerOperationKind::MouseModeLease | crate::WorkerOperationKind::ClipboardWrite => {
+            return;
+        }
     }
     hook.release.wait();
 
@@ -133,7 +137,9 @@ fn assert_worker_panic_settlement(
         crate::WorkerOperationKind::Input
         | crate::WorkerOperationKind::Resize
         | crate::WorkerOperationKind::HostRouteBinding => (3_usize, 3_u32),
-        crate::WorkerOperationKind::MouseModeLease => return,
+        crate::WorkerOperationKind::MouseModeLease | crate::WorkerOperationKind::ClipboardWrite => {
+            return;
+        }
     };
     wait_for_ready_input_count(&session, input_count);
     let input = session

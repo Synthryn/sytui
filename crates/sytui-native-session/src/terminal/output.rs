@@ -121,6 +121,14 @@ impl NativeTerminal {
         self.write_frame_envelope(&envelope, None, maximum_writes, cancel)
     }
 
+    /// Write one complete control sequence, such as a clipboard write, through
+    /// the same bounded writer as frames.
+    pub(crate) fn write_control_sequence(&mut self, bytes: &[u8]) -> BindingResult<()> {
+        let envelope = KittyFrameEnvelope::new(bytes.to_vec());
+        let cancel = AtomicBool::new(false);
+        self.write_frame_envelope(&envelope, None, bytes.len().max(1), &cancel).map(|_| ())
+    }
+
     pub(crate) fn write_frame_envelope(
         &mut self,
         envelope: &KittyFrameEnvelope,

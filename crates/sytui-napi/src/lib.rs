@@ -165,7 +165,7 @@ pub fn create_sealed_executable(bytes: Buffer) -> napi::Result<NativeSealedExecu
 
 mod session;
 pub use session::{
-    NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeMouseModeRestoreStatus, NativeSession,
+    NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession, NativeTerminalControlTask,
     NativeVectorGraphicsEvidence,
 };
 

@@ -101,12 +101,16 @@ pub struct NativeSession {
 }
 
 #[doc(hidden)]
-pub struct NativeMouseModeLeaseTask {
-    completion: core::BindingResult<core::NativeMouseModeLeaseCompletion>,
+pub struct NativeTerminalControlTask {
+    completion: core::BindingResult<core::NativeTerminalControlCompletion>,
 }
 
-impl NativeMouseModeLeaseTask {
-    fn admit(session: &CoreNativeSession, operation: &str) -> Self {
+impl NativeTerminalControlTask {
+    fn admit_clipboard_write(session: &CoreNativeSession, text: &str) -> Self {
+        Self { completion: session.write_clipboard_text_handle(text) }
+    }
+
+    fn admit_mouse_mode(session: &CoreNativeSession, operation: &str) -> Self {
         let completion = (|| {
             let enabled = match operation {
                 "acquire" => true,
@@ -123,7 +127,7 @@ impl NativeMouseModeLeaseTask {
     }
 }
 
-impl Task for NativeMouseModeLeaseTask {
+impl Task for NativeTerminalControlTask {
     type Output = ();
     type JsValue = ();
 
@@ -976,8 +980,16 @@ impl NativeSession {
     /// only after the worker writes and flushes the terminal command, and rejects on admission or
     /// write failure.
     #[napi]
-    pub fn set_mouse_mode_lease(&self, operation: String) -> AsyncTask<NativeMouseModeLeaseTask> {
-        AsyncTask::new(NativeMouseModeLeaseTask::admit(&self.inner, &operation))
+    pub fn set_mouse_mode_lease(&self, operation: String) -> AsyncTask<NativeTerminalControlTask> {
+        AsyncTask::new(NativeTerminalControlTask::admit_mouse_mode(&self.inner, &operation))
+    }
+
+    /// Writes `text` to the system clipboard with OSC 52 on the worker that
+    /// writes frames, so it never interleaves with one. The promise resolves after
+    /// the sequence is written; terminals send no acceptance reply.
+    #[napi]
+    pub fn write_clipboard_text(&self, text: String) -> AsyncTask<NativeTerminalControlTask> {
+        AsyncTask::new(NativeTerminalControlTask::admit_clipboard_write(&self.inner, &text))
     }
 
     /// Resolves one terminal cell through the current Rust-owned hit-test map.
@@ -1102,8 +1114,8 @@ impl NativeSession {
 #[cfg(test)]
 mod tests {
     use super::{
-        NativeHostRouteWitness, NativeMouseModeLeaseTask, NativeMouseModeRestoreStatus,
-        NativeSession, NativeVectorGraphicsEvidence, Task, core,
+        NativeHostRouteWitness, NativeMouseModeRestoreStatus, NativeSession,
+        NativeTerminalControlTask, NativeVectorGraphicsEvidence, Task, core,
     };
 
     #[test]
@@ -1160,7 +1172,7 @@ mod tests {
     #[test]
     fn mouse_mode_task_rejects_headless_and_invalid_operations_asynchronously() {
         let session = core::NativeSession::new_headless_handle();
-        let mut physical_guard = NativeMouseModeLeaseTask::admit(&session, "acquire");
+        let mut physical_guard = NativeTerminalControlTask::admit_mouse_mode(&session, "acquire");
         let error = Task::compute(&mut physical_guard).expect_err("headless lease rejects");
         assert!(error.to_string().contains("requires a physical terminal"));
         assert_eq!(
@@ -1168,7 +1180,7 @@ mod tests {
             NativeMouseModeRestoreStatus::Unknown,
         );
 
-        let mut invalid_operation = NativeMouseModeLeaseTask::admit(&session, "toggle");
+        let mut invalid_operation = NativeTerminalControlTask::admit_mouse_mode(&session, "toggle");
         let error = Task::compute(&mut invalid_operation).expect_err("unknown operation rejects");
         assert!(error.to_string().contains("operation is invalid"));
         session.dispose_handle().expect("dispose headless session");

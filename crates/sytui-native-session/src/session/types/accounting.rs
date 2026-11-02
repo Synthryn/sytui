@@ -322,7 +322,7 @@ pub(crate) fn queued_rich_bytes(work: &VecDeque<PendingWork>) -> BindingResult<u
             PendingWork::Input(_)
             | PendingWork::Resize { .. }
             | PendingWork::HostRouteBinding { .. }
-            | PendingWork::MouseModeLease { .. } => 0,
+            | PendingWork::TerminalControl { .. } => 0,
         };
         total
             .checked_add(bytes)

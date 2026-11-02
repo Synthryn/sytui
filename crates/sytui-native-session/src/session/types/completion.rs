@@ -40,6 +40,24 @@ pub enum NativeMouseModeLeaseCommand {
     Release(ProbeGeneration),
 }
 
+/// A terminal control write serialized with frames on the native worker.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) enum NativeTerminalControl {
+    /// Acquire or release native mouse reporting.
+    MouseModeLease(NativeMouseModeLeaseCommand),
+    /// Write one encoded clipboard sequence for this terminal generation.
+    ClipboardWrite { generation: ProbeGeneration, payload: Vec<u8> },
+}
+
+impl NativeTerminalControl {
+    pub(crate) fn generation(&self) -> &ProbeGeneration {
+        match self {
+            Self::MouseModeLease(command) => command.generation(),
+            Self::ClipboardWrite { generation, .. } => generation,
+        }
+    }
+}
+
 impl NativeMouseModeLeaseCommand {
     pub(crate) fn generation(&self) -> &ProbeGeneration {
         match self {
@@ -52,16 +70,16 @@ impl NativeMouseModeLeaseCommand {
     }
 }
 
-/// Completion for a queued native mouse-mode command.
+/// Completion for a queued native terminal control write (mouse mode, clipboard).
 ///
 /// Waiting completes only after the terminal worker writes and flushes the
 /// command, or returns an error when the command cannot complete.
-pub struct NativeMouseModeLeaseCompletion {
+pub struct NativeTerminalControlCompletion {
     receiver: Receiver<BindingResult<()>>,
     state: Arc<Mutex<SessionState>>,
 }
 
-impl NativeMouseModeLeaseCompletion {
+impl NativeTerminalControlCompletion {
     pub(crate) fn new(
         receiver: Receiver<BindingResult<()>>,
         state: Arc<Mutex<SessionState>>,
@@ -136,8 +154,9 @@ pub(crate) enum PendingWork {
         pixel_authority_epoch: u64,
         resident_bytes: usize,
     },
-    MouseModeLease {
-        command: NativeMouseModeLeaseCommand,
+    /// A generation-fenced control write on the frame worker.
+    TerminalControl {
+        command: NativeTerminalControl,
         completion: std::sync::mpsc::SyncSender<BindingResult<()>>,
         resident_bytes: usize,
     },

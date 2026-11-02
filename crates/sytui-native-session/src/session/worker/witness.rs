@@ -35,8 +35,8 @@ pub(crate) fn refresh_pending_input_witness(
                     resident_bytes,
                 });
             }
-            PendingWork::MouseModeLease { command, completion, resident_bytes } => {
-                retained.push_back(PendingWork::MouseModeLease {
+            PendingWork::TerminalControl { command, completion, resident_bytes } => {
+                retained.push_back(PendingWork::TerminalControl {
                     command,
                     completion,
                     resident_bytes,

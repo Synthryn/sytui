@@ -114,6 +114,7 @@ pub(crate) enum WorkerOperationKind {
     Resize,
     HostRouteBinding,
     MouseModeLease,
+    ClipboardWrite,
 }
 
 #[cfg(test)]

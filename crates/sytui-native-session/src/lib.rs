@@ -59,8 +59,8 @@ pub use pixel_surface::{
 pub use sealed_executable::{NativeSealedExecutable, create_sealed_executable};
 pub use session::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
-    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
-    NativePresentationCompletion, NativeSession, NativeVectorGraphicsEvidence,
+    NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
+    NativeSession, NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
 };
 #[cfg(feature = "standalone")]
 pub use session::{NativeReadyPublicationClock, NativeWorkerCompletionReceipt};

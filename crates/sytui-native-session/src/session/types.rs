@@ -13,9 +13,10 @@ pub(crate) use state::*;
 pub(crate) use work::*;
 
 pub use commit::{CommitContext, InputDeadlineMetadata};
+pub(crate) use completion::NativeTerminalControl;
 pub use completion::{
-    InputDrain, InputFeedAck, NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion,
-    NativePresentationCompletion,
+    InputDrain, InputFeedAck, NativeMouseModeLeaseCommand, NativePresentationCompletion,
+    NativeTerminalControlCompletion,
 };
 pub use foundation::{NativeHostRouteWitness, NativeVectorGraphicsEvidence};
 pub use work::NativeOutputChunkData;

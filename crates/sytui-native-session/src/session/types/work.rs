@@ -45,7 +45,7 @@ pub(crate) enum InFlightWork {
     HostRouteBinding {
         resident_bytes: usize,
     },
-    MouseModeLease {
+    TerminalControl {
         completion: std::sync::mpsc::SyncSender<crate::BindingResult<()>>,
         resident_bytes: usize,
     },

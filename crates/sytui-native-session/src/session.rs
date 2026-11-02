@@ -13,6 +13,7 @@ mod worker;
 
 #[cfg(feature = "standalone")]
 pub(super) use types::CompletedCommit;
+pub(crate) use types::NativeTerminalControl;
 #[cfg(all(feature = "standalone", test))]
 pub(super) use types::WorkerCompletionReceiptState;
 #[cfg(test)]
@@ -24,8 +25,8 @@ pub(super) use types::{
 };
 pub use types::{
     CommitContext, InputDeadlineMetadata, InputDrain, InputFeedAck, NativeHostRouteWitness,
-    NativeMouseModeLeaseCommand, NativeMouseModeLeaseCompletion, NativeOutputChunkData,
-    NativePresentationCompletion, NativeVectorGraphicsEvidence,
+    NativeMouseModeLeaseCommand, NativeOutputChunkData, NativePresentationCompletion,
+    NativeTerminalControlCompletion, NativeVectorGraphicsEvidence,
 };
 #[cfg(all(feature = "napi", test))]
 pub(super) use types::{DEFAULT_PENDING_WORK_BYTES, PendingWork};
@@ -2906,6 +2907,13 @@ mod viewport_tests {
         );
     }
 
+    #[test]
+    fn clipboard_write_refuses_a_headless_terminal() {
+        let session = NativeSession::with_event_limit(4);
+        let error = session.write_clipboard_text_handle("copied").err().expect("refused");
+        assert_eq!(error.message(), "native clipboard write requires a physical terminal");
+    }
+
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
     fn mouse_mode_completion_waits_across_queued_timeout_until_worker_settles() {
@@ -2937,7 +2945,7 @@ mod viewport_tests {
                 .expect("session state")
                 .work
                 .iter()
-                .any(|work| matches!(work, PendingWork::MouseModeLease { .. })),
+                .any(|work| matches!(work, PendingWork::TerminalControl { .. })),
             "mouse mode command remains queued behind the delayed frame",
         );
         hook.release.wait();
@@ -3001,7 +3009,7 @@ mod viewport_tests {
         {
             let state = session.state.lock().expect("session state");
             let generation = state.work.iter().find_map(|work| match work {
-                PendingWork::MouseModeLease { command, .. } => Some(command.generation().clone()),
+                PendingWork::TerminalControl { command, .. } => Some(command.generation().clone()),
                 _ => None,
             });
             assert_eq!(generation, Some(current_generation));
@@ -3159,7 +3167,7 @@ mod viewport_tests {
         hook.release.wait();
 
         let error = completion.wait_handle().expect_err("queued generation became stale");
-        assert_eq!(error.message(), "native mouse mode command generation is stale");
+        assert_eq!(error.message(), "native terminal control generation is stale");
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -3933,7 +3941,7 @@ mod viewport_tests {
                 PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
                     *pixel_authority_epoch
                 }
-                PendingWork::MouseModeLease { .. } => 0,
+                PendingWork::TerminalControl { .. } => 0,
             })
             .collect::<Vec<_>>();
         assert_eq!(epochs, vec![3, 4, 5, 6]);
@@ -4032,7 +4040,7 @@ mod viewport_tests {
                 PendingWork::HostRouteBinding { pixel_authority_epoch, .. } => {
                     *pixel_authority_epoch
                 }
-                PendingWork::MouseModeLease { .. } => 0,
+                PendingWork::TerminalControl { .. } => 0,
             })
             .collect::<Vec<_>>();
         assert_eq!(queued_epochs, vec![3, 4]);
