@@ -99,10 +99,11 @@ export function nativeCellFrame(
     sourceOwnersByNativeNode.set(nativeNode, placement.node);
   }
   const sourceOwnersBySpan = new Map<string, string>();
+  const ownerRanks = semanticOwnerRanks(semantic.scene);
   const spans: OwnerSpan[] = native.spans.map((span) => {
     const styleId = styleIds.get(span.styleId);
     if (styleId === undefined) throw new Error("native span references an unknown style");
-    const semanticOwner = semanticOwnerForSpan(span, semantic.scene, geometry);
+    const semanticOwner = semanticOwnerForSpan(span, ownerRanks, geometry);
     const sourceOwner = sourceOwnerForSpan(span, sourceOwnersByNativeNode);
     if (sourceOwner !== null) sourceOwnersBySpan.set(span.id, sourceOwner);
     const linkId = linkProjection.ids.get(semanticOwner) ?? null;
@@ -352,37 +353,70 @@ function nextNativeLinkId(value: bigint): bigint {
   return normalizeNativeLinkId(value === UINT64_MAX ? 2n : value + 1n);
 }
 
-function semanticOwnerForSpan(
-  span: NativeFrameSnapshot["spans"][number],
-  scene: SceneSnapshot,
-  geometry: NativeInteractionGeometry,
-): string {
+interface SemanticOwnerRank {
+  readonly semantic: number;
+  readonly content: number;
+  readonly depth: number;
+}
+
+/**
+ * Per-frame ranking inputs, memoized by node, so each span is resolved without rescanning the
+ * scene. Placements may name nodes absent from the scene; they rank as non-semantic.
+ */
+function semanticOwnerRanks(scene: SceneSnapshot): (nodeId: string) => SemanticOwnerRank {
   const nodes = new Map(scene.nodes.map((node) => [node.id, node] as const));
   const parents = new Map<string, string>();
   for (const node of scene.nodes) {
     for (const child of node.children) if (!parents.has(child)) parents.set(child, node.id);
   }
-  const candidates = geometry.placements.filter((placement) => {
-    if (!placement.visible) return false;
-    const rect = placement.clippedRect ?? placement.rect;
-    return containsNativeRect(rect, span.column, span.row);
-  });
-  const ranked = candidates.toSorted((left, right) => {
-    const leftNode = nodes.get(left.node);
-    const rightNode = nodes.get(right.node);
-    const semantic =
-      Number(rightNode !== undefined && rightNode.semantics !== null) -
-      Number(leftNode !== undefined && leftNode.semantics !== null);
-    if (semantic !== 0) return semantic;
-    const content = Number(isContentNode(rightNode)) - Number(isContentNode(leftNode));
-    if (content !== 0) return content;
-    const depth = nodeDepth(right.node, parents) - nodeDepth(left.node, parents);
-    if (depth !== 0) return depth;
-    const area = rectArea(left.rect) - rectArea(right.rect);
-    if (area !== 0) return area;
-    return right.sourceOrder - left.sourceOrder;
-  });
-  return ranked[0]?.node ?? "0";
+  const ranks = new Map<string, SemanticOwnerRank>();
+  return (nodeId) => {
+    let rank = ranks.get(nodeId);
+    if (rank === undefined) {
+      const node = nodes.get(nodeId);
+      rank = {
+        semantic: Number(node !== undefined && node.semantics !== null),
+        content: Number(isContentNode(node)),
+        depth: nodeDepth(nodeId, parents),
+      };
+      ranks.set(nodeId, rank);
+    }
+    return rank;
+  };
+}
+
+function semanticOwnerForSpan(
+  span: NativeFrameSnapshot["spans"][number],
+  rankOf: (nodeId: string) => SemanticOwnerRank,
+  geometry: NativeInteractionGeometry,
+): string {
+  let best:
+    | { placement: NativeInteractionGeometry["placements"][number]; rank: SemanticOwnerRank }
+    | undefined;
+  for (const placement of geometry.placements) {
+    if (!placement.visible) continue;
+    if (!containsNativeRect(placement.clippedRect ?? placement.rect, span.column, span.row))
+      continue;
+    const rank = rankOf(placement.node);
+    if (best === undefined || outranks(placement, rank, best.placement, best.rank))
+      best = { placement, rank };
+  }
+  return best?.placement.node ?? "0";
+}
+
+/** Semantic, then content, deeper, smaller, later; earlier placements win exact ties. */
+function outranks(
+  placement: NativeInteractionGeometry["placements"][number],
+  rank: SemanticOwnerRank,
+  best: NativeInteractionGeometry["placements"][number],
+  bestRank: SemanticOwnerRank,
+): boolean {
+  if (rank.semantic !== bestRank.semantic) return rank.semantic > bestRank.semantic;
+  if (rank.content !== bestRank.content) return rank.content > bestRank.content;
+  if (rank.depth !== bestRank.depth) return rank.depth > bestRank.depth;
+  const area = rectArea(placement.rect) - rectArea(best.rect);
+  if (area !== 0) return area < 0;
+  return placement.sourceOrder > best.sourceOrder;
 }
 
 function sourceOwnerForSpan(
@@ -431,10 +465,12 @@ function hitOwnerForSpan(
   span: NativeFrameSnapshot["spans"][number],
   geometry: NativeInteractionGeometry,
 ): string | null {
-  const regions = geometry.hitRegions
-    ?.filter((region) => containsNativeRect(region.rect, span.column, span.row))
-    .toSorted((left, right) => right.paintOrder - left.paintOrder);
-  return regions?.[0]?.owner.node ?? null;
+  let top: NonNullable<NativeInteractionGeometry["hitRegions"]>[number] | undefined;
+  for (const region of geometry.hitRegions ?? []) {
+    if (!containsNativeRect(region.rect, span.column, span.row)) continue;
+    if (top === undefined || region.paintOrder > top.paintOrder) top = region;
+  }
+  return top?.owner.node ?? null;
 }
 
 function canonicalJsonHash(value: object): string {
