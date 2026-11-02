@@ -1,0 +1,256 @@
+import assert from "node:assert/strict";
+import process from "node:process";
+import test from "node:test";
+import { fileURLToPath } from "node:url";
+import { inflateSync } from "node:zlib";
+
+import { loadNodePty } from "../../../examples/sytui-pty-smoke/test/node-pty-test-helper.mjs";
+import { supportsCanonicalNodeVersion } from "../../../scripts/release-package-contract.mjs";
+
+const COLUMNS = 40;
+const ROWS = 14;
+const CELL = Object.freeze({ width: 10, height: 20 });
+const TIMEOUT_MS = 15_000;
+// After the child's first output, give the first frame, the probes and the
+// repaint that follows proof time to land before judging the route.
+const SETTLE_MS = 3_000;
+const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
+
+const supported =
+  supportsCanonicalNodeVersion(process.versions.node) &&
+  process.platform === "darwin" &&
+  process.arch === "arm64";
+const nodePty = supported ? await loadNodePty() : null;
+const testOptions = Object.freeze({
+  timeout: TIMEOUT_MS + 5_000,
+  skip: supported ? false : "requires supported Node 22 darwin-arm64 PTY",
+});
+
+test(
+  "a Kitty terminal receives zlib uploads and placements for rich paint",
+  testOptions,
+  async () => {
+    const run = await runAgainstKitty({});
+    const frameImages = frameUploads(run);
+    assert.ok(frameImages.length > 0, `no frame image was uploaded: ${run.summary()}`);
+    for (const image of frameImages) {
+      assert.equal(image.compression, "z", "frame uploads are zlib compressed");
+      assert.equal(image.rgba.length, image.width * image.height * 4, "upload decodes to RGBA");
+    }
+    const placed = run.placements.filter((placement) =>
+      frameImages.some((image) => image.id === placement.id),
+    );
+    assert.ok(placed.length > 0, `no frame image was placed: ${run.summary()}`);
+    for (const placement of placed) {
+      // Placements sit below text and never move the cursor.
+      assert.ok(placement.z < 0, `placement z=${placement.z} is below text`);
+      assert.equal(placement.cursorMovement, "1");
+    }
+  },
+);
+
+test("SYTUI_RENDERER=cell renders cells without probing graphics", testOptions, async () => {
+  const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" });
+  assert.equal(run.graphicsCommands, 0, run.summary());
+});
+
+test("a multiplexer route renders cells without probing graphics", testOptions, async () => {
+  const run = await runAgainstKitty({ TMUX: "/tmp/tmux-qualification,1,0" });
+  assert.equal(run.graphicsCommands, 0, run.summary());
+});
+
+/**
+ * Run the child in a PTY whose peer answers like a Kitty terminal: window and
+ * cell pixel geometry, primary device attributes, mode reports, and graphics
+ * transfers, placements and deletes.
+ */
+async function runAgainstKitty(environment) {
+  assert.ok(nodePty, "node-pty is required");
+  const terminal = nodePty.spawn(process.execPath, [CHILD], {
+    cols: COLUMNS,
+    rows: ROWS,
+    cwd: fileURLToPath(new URL("../../..", import.meta.url)),
+    env: { ...process.env, ...environment, COLORTERM: "truecolor", TERM: "xterm-kitty" },
+    name: "xterm-kitty",
+  });
+  const run = {
+    graphicsCommands: 0,
+    uploads: [],
+    placements: [],
+    output: "",
+    summary() {
+      return JSON.stringify({
+        graphicsCommands: this.graphicsCommands,
+        uploads: this.uploads.map(({ id, width, height }) => ({ id, width, height })),
+        placements: this.placements,
+        tail: this.output.slice(-600),
+      });
+    },
+  };
+  const images = new Map();
+  let pending = null;
+  let buffer = "";
+
+  const reply = (text) => terminal.write(text);
+  const graphics = (body) => {
+    run.graphicsCommands += 1;
+    const separator = body.indexOf(";");
+    const control = separator < 0 ? body : body.slice(0, separator);
+    const payload = separator < 0 ? "" : body.slice(separator + 1);
+    const keys = Object.fromEntries(
+      control
+        .split(",")
+        .filter((field) => field.includes("="))
+        .map((field) => field.split("=", 2)),
+    );
+    const action = keys.a ?? "t";
+    const quiet = Number(keys.q ?? "0");
+    if (action === "q") {
+      reply(`\u001b_Gi=${keys.i};OK\u001b\\`);
+      return;
+    }
+    if (action === "t" || action === "T") {
+      if (keys.i !== undefined) pending = { keys, chunks: [] };
+      if (pending === null) return;
+      pending.chunks.push(payload);
+      if (keys.m === "1") return;
+      const { keys: first, chunks } = pending;
+      pending = null;
+      let data = Buffer.from(chunks.join(""), "base64");
+      if (first.o === "z") data = inflateSync(data);
+      const upload = {
+        id: first.i,
+        width: Number(first.s ?? 0),
+        height: Number(first.v ?? 0),
+        compression: first.o ?? "",
+        rgba: data,
+      };
+      images.set(first.i, upload);
+      run.uploads.push(upload);
+      if (first.a === "T") run.placements.push(placementOf(first));
+      if (Number(first.q ?? "0") < 1) reply(`\u001b_G${identity(first)};OK\u001b\\`);
+      return;
+    }
+    if (action === "p") {
+      if (!images.has(keys.i)) {
+        if (quiet < 2) reply(`\u001b_G${identity(keys)};ENOENT:no such image\u001b\\`);
+        return;
+      }
+      run.placements.push(placementOf(keys));
+      if (quiet < 1) reply(`\u001b_G${identity(keys)};OK\u001b\\`);
+      return;
+    }
+    if (action === "d" && (keys.d === "I" || keys.d === "A")) images.delete(keys.i);
+  };
+  const queries = (text) => {
+    for (const { prefix, params, dollar, final } of csiSequences(text)) {
+      if (final === "t" && params === "14") {
+        reply(`\u001b[4;${ROWS * CELL.height};${COLUMNS * CELL.width}t`);
+      } else if (final === "t" && params === "16") {
+        reply(`\u001b[6;${CELL.height};${CELL.width}t`);
+      } else if (final === "c" && prefix === "" && (params === "" || params === "0")) {
+        reply("\u001b[?62;22c");
+      } else if (final === "p" && dollar && prefix === "?") {
+        reply(`\u001b[?${params};2$y`);
+      } else if (final === "u" && prefix === "?") {
+        reply("\u001b[?0u");
+      } else if (final === "n" && params === "6") {
+        reply("\u001b[1;1R");
+      }
+    }
+  };
+
+  await new Promise((resolve, reject) => {
+    let settleTimer = null;
+    const deadline = setTimeout(() => {
+      terminal.kill();
+      reject(new Error(`no frame within ${TIMEOUT_MS}ms: ${run.summary()}`));
+    }, TIMEOUT_MS);
+    terminal.onData((chunk) => {
+      run.output += chunk;
+      buffer += chunk;
+      for (;;) {
+        const start = buffer.indexOf("\u001b_G");
+        if (start < 0) {
+          // Hold back an escape sequence the PTY split across reads.
+          const held = incompleteEscapeStart(buffer);
+          queries(buffer.slice(0, held));
+          buffer = buffer.slice(held);
+          break;
+        }
+        const end = buffer.indexOf("\u001b\\", start);
+        queries(buffer.slice(0, start));
+        if (end < 0) {
+          buffer = buffer.slice(start);
+          break;
+        }
+        graphics(buffer.slice(start + 3, end));
+        buffer = buffer.slice(end + 2);
+      }
+      if (settleTimer === null) {
+        settleTimer = setTimeout(() => {
+          clearTimeout(deadline);
+          terminal.kill();
+          resolve();
+        }, SETTLE_MS);
+      }
+    });
+    terminal.onExit(() => {
+      if (settleTimer === null) {
+        clearTimeout(deadline);
+        reject(new Error(`child exited before any output: ${run.summary()}`));
+      }
+    });
+  });
+  return run;
+}
+
+function frameUploads(run) {
+  // The capability probes upload 1x1 images; frame surfaces are larger.
+  return run.uploads.filter((upload) => upload.width * upload.height > 1);
+}
+
+const ESCAPE = "\u001b";
+
+/** CSI sequences in `text`: ESC [ prefix? params $? final. */
+function* csiSequences(text) {
+  let index = text.indexOf(`${ESCAPE}[`);
+  while (index >= 0) {
+    let cursor = index + 2;
+    const prefix = "?>=".includes(text[cursor] ?? "x") ? text[cursor++] : "";
+    const paramsStart = cursor;
+    while (cursor < text.length && "0123456789;".includes(text[cursor])) cursor += 1;
+    const params = text.slice(paramsStart, cursor);
+    const dollar = text[cursor] === "$";
+    if (dollar) cursor += 1;
+    const final = text[cursor] ?? "";
+    if (/^[A-Za-z~]$/u.test(final)) yield { prefix, params, dollar, final };
+    index = text.indexOf(`${ESCAPE}[`, cursor);
+  }
+}
+
+/** Index where a trailing, unterminated escape sequence starts, else the length. */
+function incompleteEscapeStart(text) {
+  const escape = text.lastIndexOf(ESCAPE);
+  if (escape < 0 || text.length - escape >= 32) return text.length;
+  const tail = text.slice(escape);
+  if (tail.length === 1) return escape;
+  if (tail[1] === "[") {
+    const complete = [...csiSequences(tail)].length > 0;
+    return complete ? text.length : escape;
+  }
+  if (tail[1] === "]") {
+    const complete = tail.includes("\u0007") || tail.includes(`${ESCAPE}\\`, 1);
+    return complete ? text.length : escape;
+  }
+  return tail[1] === "_" || tail[1] === "P" ? escape : text.length;
+}
+
+/** Kitty echoes the image and placement ids it was given. */
+function identity(keys) {
+  return keys.p === undefined ? `i=${keys.i}` : `i=${keys.i},p=${keys.p}`;
+}
+
+function placementOf(keys) {
+  return { id: keys.i, z: Number(keys.z ?? "0"), cursorMovement: keys.C ?? "0" };
+}
