@@ -4,12 +4,19 @@ import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
 import type { NativeCommitKey } from "./native-input-record-route.ts";
 
 const MAX_RECENT_COMMITS = 32;
+/** Newest commits whose frame a click or targeted keystroke may still have been aimed at. */
+const MAX_TARGET_COMMITS = 8;
 
 interface RecentCommit {
   readonly key: string;
   readonly focus: bigint | null;
   readonly control: string | null;
   readonly commands: string | null;
+  /** The displayed frame's targets, kept only for the newest target-eligible commits. */
+  frame?: Readonly<{
+    artifacts: InputInteractionArtifactSnapshot | null;
+    evidence: NativeIdentityIndex;
+  }>;
 }
 
 /**
@@ -29,8 +36,36 @@ export class NativeRecentCommits {
       focus,
       control: focusedControl(focus, artifacts, evidence),
       commands: focusedCommands(focus, artifacts),
+      frame: { artifacts, evidence },
     });
     if (this.#entries.length > MAX_RECENT_COMMITS) this.#entries.shift();
+    const expired = this.#entries.at(-MAX_TARGET_COMMITS - 1);
+    if (expired !== undefined) delete expired.frame;
+  }
+
+  /**
+   * True when `commit` is a recent frame and every node an input resolved to there (a click's
+   * target and owner, or a keystroke's target) is the same control with the same commands now.
+   * Frames publish continuously, so input read under one frame may route after the next; it
+   * still acts on what the user aimed at.
+   */
+  targetsUnchangedSince(
+    commit: NativeCommitKey,
+    nodes: readonly bigint[],
+    artifacts: InputInteractionArtifactSnapshot | null,
+    evidence: NativeIdentityIndex | null,
+  ): boolean {
+    if (artifacts === null || evidence === null) return false;
+    const frame = this.#entries.find((entry) => entry.key === commitKey(commit))?.frame;
+    if (frame === undefined) return false;
+    return nodes.every((node) => {
+      const control = focusedControl(node, frame.artifacts, frame.evidence);
+      return (
+        control !== null &&
+        control === focusedControl(node, artifacts, evidence) &&
+        focusedCommands(node, frame.artifacts) === focusedCommands(node, artifacts)
+      );
+    });
   }
 
   /**

@@ -585,7 +585,7 @@ describe("native interaction route bridge", () => {
     );
     expect(routed).toMatchObject({ ok: true });
     expect(typed).toEqual(["a"]);
-    // A record carrying a native target witness stays commit-exact even with focus unchanged.
+    // A record carrying a native target witness routes too while that control is unchanged.
     const [targeted] = await bridge.dispatchInputRecordsBatchAsync(
       [
         {
@@ -595,8 +595,8 @@ describe("native interaction route bridge", () => {
       ],
       [admitted(2, "1")],
     );
-    expect(targeted).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
-    expect(typed).toEqual(["a"]);
+    expect(targeted).toMatchObject({ ok: true });
+    expect(typed).toEqual(["a", "t"]);
 
     // Focus moved after frame 2: input read under frame 2 must not reach the new target.
     expect(host.requestFocus(2n).ok).toBe(true);
@@ -607,7 +607,7 @@ describe("native interaction route bridge", () => {
       [admitted(3, "2")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
-    // A commit never published, or a pointer record, stays commit-exact.
+    // A commit never published stays refused, for keys and pointers alike.
     const [unknown] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(4, text("c"))],
       [admitted(4, "9")],
@@ -625,11 +625,61 @@ describe("native interaction route bridge", () => {
       routeGeneration: "native-source",
     };
     const [pointer] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(5, press, nativeHitTest(2n, 5))],
-      [admitted(5, "2")],
+      [nativeInputRecord(5, press, { ...nativeHitTest(2n, 5), transaction: "9" })],
+      [admitted(5, "9")],
     );
     expect(pointer).toMatchObject({ ok: false });
-    expect(typed).toEqual(["a"]);
+    expect(typed).toEqual(["a", "t"]);
+    await host.close();
+  });
+
+  it("routes a click read under a superseded frame only while the clicked control is unchanged", async () => {
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    const press: InputParserEvent = {
+      type: "mouse",
+      action: "press",
+      button: "primary",
+      column: 2,
+      row: 2,
+      delta: 0,
+      modifiers: [],
+      pointerId: 1,
+      routeGeneration: "native-source",
+    };
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // The next frame publishes before the click read under frame 1 is routed.
+    expect(bridge.publish(commit("2")).ok).toBe(true);
+    const [routed] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, press, nativeHitTest(2n, 1))],
+      [admitted(1, "1")],
+    );
+    expect(routed).toMatchObject({ ok: true, value: { targetId: 2n } });
+
+    // The clicked control's actions change before the click under frame 2 routes.
+    const rebound = artifacts();
+    expect(
+      host.replaceArtifacts({
+        ...rebound,
+        bindings: rebound.bindings.map((binding) => ({
+          ...binding,
+          id: "delete",
+          title: "Delete",
+        })),
+      }),
+    ).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("3")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(2, press, { ...nativeHitTest(2n, 2), transaction: "2" })],
+      [admitted(2, "2")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     await host.close();
   });
 

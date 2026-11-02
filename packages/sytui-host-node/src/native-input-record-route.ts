@@ -170,6 +170,7 @@ function validateHitTestFence(
   event: Extract<InputParserEvent, { readonly type: "mouse" }>,
   receipt: NativeHitTestReceipt,
   admission: NativeInputAdmission | undefined,
+  admitsEarlierCommit: (commit: NativeCommitKey) => boolean = () => false,
 ): InteractionResult<bigint> {
   try {
     const sequence = canonicalDecimal(receipt.sequence, "hit-test sequence");
@@ -188,9 +189,10 @@ function validateHitTestFence(
     const rootEpoch = canonicalDecimal(receipt.rootEpoch, "hit-test root epoch");
     if (
       sessionGeneration !== context.sessionGeneration ||
-      transaction !== evidence.commit.transaction ||
-      sceneRevision !== evidence.commit.sceneRevision ||
-      rootEpoch !== evidence.commit.rootEpoch
+      ((transaction !== evidence.commit.transaction ||
+        sceneRevision !== evidence.commit.sceneRevision ||
+        rootEpoch !== evidence.commit.rootEpoch) &&
+        !admitsEarlierCommit({ transaction, sceneRevision, rootEpoch }))
     )
       return staleError(
         "interaction.native.route",
@@ -285,6 +287,7 @@ function validatedHitTestReceipt(
   receipt: NativeHitTestReceipt | null | undefined,
   admission: NativeInputAdmission | undefined,
   target: SemanticEventTarget | null,
+  admitsEarlierCommit?: (commit: NativeCommitKey) => boolean,
 ): InteractionResult<ValidatedNativeHitTest | null | undefined> {
   if (receipt === undefined) return success(undefined);
   if (receipt === null) {
@@ -304,7 +307,15 @@ function validatedHitTestReceipt(
       event.type,
     );
   }
-  const fence = validateHitTestFence(context, evidence, record, event, receipt, admission);
+  const fence = validateHitTestFence(
+    context,
+    evidence,
+    record,
+    event,
+    receipt,
+    admission,
+    admitsEarlierCommit,
+  );
   if (!fence.ok) return fence;
   const targets = validateHitTestTargets(context, artifacts, evidence, receipt, target);
   if (!targets.ok) return targets;
@@ -344,10 +355,46 @@ export interface NativeInputRecordRouteContext {
    * streams, so the terminal read and the routing of one keystroke can straddle a commit.
    */
   readonly focusUnchangedSince?: (commit: NativeCommitKey, insertion: boolean) => boolean;
+  /**
+   * Whether the nodes a record resolved to under an earlier commit of the current root (a
+   * pointer hit's target and owner, or a keyboard record's target) are still the same controls
+   * with the same commands.
+   */
+  readonly targetsUnchangedSince?: (commit: NativeCommitKey, nodes: readonly bigint[]) => boolean;
+}
+
+/**
+ * The earlier-commit allowance for a record that resolved to native targets: a pointer hit's
+ * target and owner, or a keyboard record's target. Misses and untargeted pointers have none.
+ */
+function resolvedTargetAllowance(
+  context: NativeInputRecordRouteContext,
+  receipt: NativeHitTestReceipt | null | undefined,
+  target: SemanticEventTarget | null,
+): ((commit: NativeCommitKey) => boolean) | undefined {
+  const unchanged = context.targetsUnchangedSince;
+  if (unchanged === undefined) return undefined;
+  let nodes: readonly bigint[];
+  try {
+    if (receipt !== null && receipt !== undefined) {
+      nodes = [
+        parsePositiveUint64(receipt.target.node, "hit-test target node"),
+        parsePositiveUint64(receipt.owner.node, "hit-test owner node"),
+      ];
+    } else if (target !== null && receipt === undefined) {
+      nodes = [target.node];
+    } else {
+      return undefined;
+    }
+  } catch {
+    return undefined;
+  }
+  return (commit) => unchanged(commit, nodes);
 }
 
 // Keyboard text and keys route by focus, not position: they may cross commits while the
-// focused target is unchanged. Pointer records and targeted records stay commit-exact.
+// focused target is unchanged. Pointer hits and targeted records may cross commits while the
+// controls they resolved to are unchanged; misses stay commit-exact.
 function routesByFocus(record: NativeInputRecord): boolean {
   const type = record.event.type;
   return record.target === null && (type === "key" || type === "text" || type === "paste");
@@ -372,18 +419,6 @@ function prepareNativeInputRecordAuthority(
       `scene revision ${evidence.sceneRevision}`,
       artifacts.sceneRevision,
     );
-  if (admission !== undefined) {
-    const focusUnchangedSince = context.focusUnchangedSince;
-    const admitted = validateInputRecordAdmission(
-      admission,
-      evidence,
-      record,
-      focusUnchangedSince === undefined || !routesByFocus(record)
-        ? undefined
-        : (commit) => focusUnchangedSince(commit, record.event.type !== "key"),
-    );
-    if (!admitted.ok) return admitted;
-  }
   let target: SemanticEventTarget | null;
   try {
     target = nativeInputRecordTarget(record);
@@ -394,12 +429,27 @@ function prepareNativeInputRecordAuthority(
       cause instanceof Error ? cause.message : "malformed native input target",
     );
   }
+  const nativeReceipt = nativeRecordHitTest(record);
+  const targetAllowance = resolvedTargetAllowance(context, nativeReceipt, target);
+  if (admission !== undefined) {
+    const focusUnchangedSince = context.focusUnchangedSince;
+    const admitted = validateInputRecordAdmission(
+      admission,
+      evidence,
+      record,
+      routesByFocus(record)
+        ? focusUnchangedSince === undefined
+          ? undefined
+          : (commit) => focusUnchangedSince(commit, record.event.type !== "key")
+        : targetAllowance,
+    );
+    if (!admitted.ok) return admitted;
+  }
   if (target !== null) {
     const checked = validateNativeTarget(target, context.sessionGeneration, artifacts, evidence);
     if (!checked.ok) return checked;
   }
   const event = nativeInputRecordEvent(record, context.routeGeneration);
-  const nativeReceipt = nativeRecordHitTest(record);
   const checkedReceipt = validatedHitTestReceipt(
     context,
     artifacts,
@@ -409,6 +459,7 @@ function prepareNativeInputRecordAuthority(
     nativeReceipt,
     admission,
     target,
+    targetAllowance,
   );
   if (!checkedReceipt.ok) return checkedReceipt;
   if (event.type === "mouse" && checkedReceipt.value !== undefined) {
