@@ -280,6 +280,9 @@ pub struct Gradient {
     pub end: PaintPoint,
     /// Ordered normalized stops.
     pub stops: Vec<GradientStop>,
+    /// A CSS radial gradient: an ellipse centered in `bounds` that reaches
+    /// its farthest corners. `start` and `end` are unused.
+    pub radial: bool,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -293,7 +296,14 @@ impl Gradient {
         end: PaintPoint,
         stops: Vec<GradientStop>,
     ) -> Self {
-        Self { bounds, start, end, stops, stacking: StackingMetadata::default() }
+        Self { bounds, start, end, stops, radial: false, stacking: StackingMetadata::default() }
+    }
+
+    /// Paint a centered farthest-corner radial gradient instead of a line.
+    #[must_use]
+    pub const fn with_radial(mut self, radial: bool) -> Self {
+        self.radial = radial;
+        self
     }
 
     /// Replace stacking metadata.

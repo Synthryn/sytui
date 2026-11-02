@@ -40,6 +40,7 @@ pub(super) const STYLE_SHADOW: &str = "shadow";
 pub(super) const STYLE_GRADIENT: &str = "gradient";
 pub(super) const STYLE_GRADIENT_DIRECTION: &str = "gradientDirection";
 pub(super) const STYLE_SHADOW_INSET: &str = "shadowInset";
+pub(super) const STYLE_GRADIENT_SHAPE: &str = "gradientShape";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 
 pub(super) fn computed_style(
@@ -94,6 +95,12 @@ pub(super) fn computed_style(
     )
     .map_err(style_error)?
     .with_gradient_direction(style_gradient_direction(node)?)
+    .with_gradient_radial(match node.styles.get(STYLE_GRADIENT_SHAPE) {
+        None => false,
+        Some(PropertyValue::Text(value)) if value.as_str() == "linear" => false,
+        Some(PropertyValue::Text(value)) if value.as_str() == "radial" => true,
+        Some(_) => return Err(invalid_style(STYLE_GRADIENT_SHAPE, "linear or radial")),
+    })
     .with_shadow_inset(match node.styles.get(STYLE_SHADOW_INSET) {
         None => false,
         Some(PropertyValue::Bool(value)) => *value,

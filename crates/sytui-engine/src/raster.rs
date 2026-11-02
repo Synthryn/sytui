@@ -41,13 +41,7 @@ impl RasterCanvas {
             PaintNode::RoundedRect(rect) => {
                 self.fill_shape(rect.bounds, rect.radius, rect.stroke, rect.fill, mask)
             }
-            PaintNode::Gradient(gradient) => self.fill_gradient(
-                gradient.bounds,
-                gradient.start,
-                gradient.end,
-                &gradient.stops,
-                mask,
-            ),
+            PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
             PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask),
             PaintNode::Custom(_)
             | PaintNode::NativeTextAnchor(_)
@@ -134,17 +128,18 @@ impl RasterCanvas {
 
     fn fill_gradient(
         &mut self,
-        bounds: PaintRect,
-        start: PaintPoint,
-        end: PaintPoint,
-        stops: &[GradientStop],
+        gradient: &crate::Gradient,
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
-        let local = self.local(bounds)?;
+        let local = self.local(gradient.bounds)?;
         let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) else {
             return Ok(());
         };
-        let shader = gradient_shader(self.point(start), self.point(end), stops);
+        let shader = if gradient.radial {
+            radial_gradient_shader(local, &gradient.stops)
+        } else {
+            gradient_shader(self.point(gradient.start), self.point(gradient.end), &gradient.stops)
+        };
         let Some(shader) = shader else { return Ok(()) };
         let paint = Paint { shader, anti_alias: true, ..Paint::default() };
         self.pixmap.fill_rect(rect, &paint, Transform::identity(), mask);
@@ -430,6 +425,46 @@ fn gradient_shader(start: Point, end: Point, stops: &[GradientStop]) -> Option<S
                 })
                 .collect();
             LinearGradient::new(start, end, stops, SpreadMode::Pad, Transform::identity())
+        }
+    }
+}
+
+/// CSS `radial-gradient(ellipse farthest-corner at center)` over a box: a unit
+/// circle scaled to radii `width / sqrt 2` and `height / sqrt 2`.
+fn radial_gradient_shader(
+    (x, y, width, height): (f32, f32, f32, f32),
+    stops: &[GradientStop],
+) -> Option<Shader<'static>> {
+    match stops {
+        [] => None,
+        [only] => Some(Shader::SolidColor(sk_color(only.color))),
+        _ => {
+            let stops = stops
+                .iter()
+                .map(|stop| {
+                    tiny_skia::GradientStop::new(
+                        f32::from(stop.position) / 10_000.0,
+                        sk_color(stop.color),
+                    )
+                })
+                .collect();
+            let transform = Transform::from_row(
+                width / core::f32::consts::SQRT_2,
+                0.0,
+                0.0,
+                height / core::f32::consts::SQRT_2,
+                x + width / 2.0,
+                y + height / 2.0,
+            );
+            tiny_skia::RadialGradient::new(
+                Point::zero(),
+                0.0,
+                Point::zero(),
+                1.0,
+                stops,
+                SpreadMode::Pad,
+                transform,
+            )
         }
     }
 }

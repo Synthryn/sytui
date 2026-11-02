@@ -385,6 +385,7 @@ pub(super) fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) 
                 && relative_point(previous.bounds, previous.end)
                     == relative_point(current.bounds, current.end)
                 && previous.stops == current.stops
+                && previous.radial == current.radial
         }
         (PaintNode::Shadow(previous), PaintNode::Shadow(current)) => {
             previous.offset == current.offset

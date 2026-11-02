@@ -202,6 +202,7 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
         }
         None => writer.u8(0),
     }
+    writer.u8(u8::from(value.gradient_radial));
     match value.shadow {
         Some(shadow) => {
             writer.u8(1);

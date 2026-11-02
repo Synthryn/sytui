@@ -87,15 +87,20 @@ pub(super) fn build_paint_nodes(
             )?;
         crate::rich_style_budget::reserve_rich(rich_budget, bytes)
             .map_err(FramePipelineError::Engine)?;
-        let gradient = PaintNode::gradient(
-            bounds,
-            start,
-            end,
-            gradient
-                .stops()
-                .iter()
-                .map(|stop| GradientStop::new(stop.position(), resolved_paint_color(stop.color())))
-                .collect(),
+        let gradient = PaintNode::Gradient(
+            crate::Gradient::new(
+                bounds,
+                start,
+                end,
+                gradient
+                    .stops()
+                    .iter()
+                    .map(|stop| {
+                        GradientStop::new(stop.position(), resolved_paint_color(stop.color()))
+                    })
+                    .collect(),
+            )
+            .with_radial(style.paint().gradient_radial()),
         )
         .with_stacking(stacking);
         body.push(gradient, rich_budget)?;

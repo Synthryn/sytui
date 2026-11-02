@@ -49,12 +49,13 @@ fn grey(level: u8) -> StylePaintColor {
 /// RGBA of one surface of `columns` x 1 cells painted black to white along
 /// `direction`.
 fn render(columns: u16, direction: Option<&str>) -> (u32, Vec<u8>) {
-    try_render(columns, direction).expect("graphics frame")
+    try_render(columns, direction.map(|value| ("gradientDirection", value)))
+        .expect("graphics frame")
 }
 
 fn try_render(
     columns: u16,
-    direction: Option<&str>,
+    geometry: Option<(&str, &str)>,
 ) -> Result<(u32, Vec<u8>), sytui_engine::FramePipelineError> {
     let root = handle(1);
     let panel = handle(2);
@@ -72,8 +73,8 @@ fn try_render(
         style(panel, "height", PropertyValue::Integer(1)),
         style(panel, "gradient", PropertyValue::Gradient(Some(gradient))),
     ];
-    if let Some(direction) = direction {
-        mutations.push(style(panel, "gradientDirection", text(direction)));
+    if let Some((key, value)) = geometry {
+        mutations.push(style(panel, key, text(value)));
     }
     mutations.push(Mutation::Append { parent: root, child: panel });
     mutations.push(Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") });
@@ -163,7 +164,37 @@ fn a_corner_direction_differs_from_its_angle_on_a_wide_box() {
 #[test]
 fn an_invalid_direction_is_rejected() {
     for direction in ["to middle", "to top bottom", "sideways", "12.5deg"] {
-        let error = try_render(2, Some(direction)).expect_err(direction);
+        let error = try_render(2, Some(("gradientDirection", direction))).expect_err(direction);
         assert!(error.to_string().contains("gradientDirection"), "{direction}: {error}");
     }
+}
+
+fn radial(columns: u16) -> (u32, Vec<u8>) {
+    try_render(columns, Some(("gradientShape", "radial"))).expect("radial frame")
+}
+
+#[test]
+fn a_radial_gradient_is_a_centered_farthest_corner_ellipse() {
+    // t = |(p - c) / r| with radii (width, height) / sqrt 2: on a 16x16 box
+    // r = 11.31 on both axes.
+    let square = radial(2);
+    for (x, y) in [(7, 7), (8, 7), (7, 8), (8, 8)] {
+        assert_near(channel(&square, x, y), 16, "center"); // t = 0.0625
+    }
+    assert_near(channel(&square, 3, 3), 143, "(3, 3)"); // t = 0.5625
+    assert_near(channel(&square, 0, 0), 239, "corner"); // t = 0.9375
+    assert_eq!(channel(&square, 3, 3), channel(&square, 12, 12), "point symmetry");
+    assert_eq!(channel(&square, 3, 12), channel(&square, 12, 3), "mirror symmetry");
+    // On 32x16 the ellipse is twice as wide; a circle would give 0.665 at
+    // (15, 0) too, so check a point off both axes: (4, 8) has
+    // t = 11.5 / 22.63 = 0.508 on the ellipse and 1.0 on a circle.
+    let wide = radial(4);
+    assert_near(channel(&wide, 15, 0), 169, "(15, 0)"); // t = 0.6633
+    assert_near(channel(&wide, 4, 8), 130, "(4, 8)");
+}
+
+#[test]
+fn an_unknown_gradient_shape_is_rejected() {
+    let error = try_render(2, Some(("gradientShape", "conic"))).expect_err("conic");
+    assert!(error.to_string().contains("gradientShape"), "{error}");
 }
