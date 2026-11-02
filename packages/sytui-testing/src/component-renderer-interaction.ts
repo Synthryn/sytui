@@ -388,7 +388,6 @@ export class ComponentTestInteraction {
     const resizeError = await this.waitForResizeCallbacks();
     if (resizeError !== null) return failure(resizeError);
     this.#callbacks.onReceipt(result.value);
-    this.syncInputFocus();
     if (focusedBefore !== this.#host.snapshot.focusedNodeId) this.#callbacks.markDirty(true);
     const flushed = await this.#callbacks.flush();
     if (!flushed.ok) return flushed;

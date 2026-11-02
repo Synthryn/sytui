@@ -381,9 +381,10 @@ export function editorBindings(
   cancelCommandId: string,
   disabled: boolean,
   focusKey = "Enter",
+  focusCommandId: "editor.focus" | "input.focus" = "editor.focus",
 ): readonly UIActionBinding[] {
   const focusBinding = appendPointerRoutes(
-    actionBindings("editor.focus", "focus editor", disabled, [focusKey]),
+    actionBindings(focusCommandId, "focus editor", disabled, [focusKey]),
     [{ gesture: "drag", button: "primary" }],
   );
   return Object.freeze([

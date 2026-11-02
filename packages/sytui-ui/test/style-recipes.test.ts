@@ -108,6 +108,7 @@ describe("@sytui/ui semantic visual recipes", () => {
   it("lets caller utilities override the catalogue default", () => {
     const rendered = render(
       Button({ className: "bg-danger", label: "Delete", children: Text({ text: "Delete" }) }),
+      { focusedNodeId: null },
     );
 
     expect(rendered.cellFrame.styles).toContainEqual(
@@ -208,7 +209,11 @@ describe("@sytui/ui semantic visual recipes", () => {
       style: { recipe: "app-button" },
     });
 
-    const baseline = render(element, { theme, styleEnvironment: { colorDepth: "ansi16" } });
+    const baseline = render(element, {
+      theme,
+      focusedNodeId: null,
+      styleEnvironment: { colorDepth: "ansi16" },
+    });
     const focused = render(element, {
       theme,
       focusedNodeId: 11n,

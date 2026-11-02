@@ -615,6 +615,11 @@ describe("SyTUI showcase consumer", () => {
       expect(model.controllers.editor.snapshot.value).not.toContain("Select this");
       await invokeShowcaseAction(model, "showcase.editor.paste");
       expect(model.controllers.editor.snapshot.value).toContain("Select this");
+      // Composition belongs to the focused editor: the toolbar click above moved
+      // focus to its button, and blurring the editor cancels composition.
+      const editor = regionForRole(renderer, "textbox", "standalone editor");
+      expect((await renderer.user.click(editor.column, editor.row)).ok).toBe(true);
+      await renderer.user.idle();
       await invokeShowcaseAction(model, "showcase.editor.ime.start");
       await invokeShowcaseAction(model, "showcase.editor.ime.update");
       expect(model.controllers.editor.snapshot.composition?.text).toBe("かな文字");

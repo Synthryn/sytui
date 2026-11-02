@@ -368,6 +368,7 @@ export const Editor: CatalogueComponent<EditorProps> = (props: EditorProps): UIE
         saveCommandId,
         cancelCommandId,
         feedback.unavailable,
+        controller !== undefined,
       ),
     }),
   );
@@ -439,9 +440,18 @@ function editorBindingsForState(
   saveCommandId: string,
   cancelCommandId: string,
   disabled: boolean,
+  controllerAttached: boolean,
 ): readonly UIActionBinding[] | undefined {
   if (bindings !== undefined) return disabled ? disableBindings(bindings) : bindings;
-  return editorBindings(saveCommandId, cancelCommandId, disabled, "Control+Enter");
+  // An attached input controller owns focus through the host's input route,
+  // like DocumentEditor; only a detached editor needs an app focus command.
+  return editorBindings(
+    saveCommandId,
+    cancelCommandId,
+    disabled,
+    "Control+Enter",
+    controllerAttached ? "input.focus" : "editor.focus",
+  );
 }
 
 interface EditorFeedback {
