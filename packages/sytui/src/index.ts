@@ -65,7 +65,7 @@ import {
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
-import { projectRenderTree } from "./render-projection.ts";
+import { projectRenderTree } from "./semantic-render-lowering.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { projectCellFrame } from "./cell-frame-projection.ts";
 
