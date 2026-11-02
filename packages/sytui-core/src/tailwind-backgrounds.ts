@@ -452,6 +452,17 @@ function parseLinearGradient(value: string): TailwindBackgroundGradient | null {
   });
 }
 
+/**
+ * Whether rich paint can draw this stop color: an opaque palette, hex, named
+ * or keyword color. `current`, `inherit`, `transparent`, alpha modifiers and
+ * functional colors have no rich literal.
+ */
+export function isDrawableGradientStop(stop: TailwindBackgroundGradientStop): boolean {
+  if (stop.color === null) return false;
+  const color = richColorText(stop.color);
+  return color !== null && !color.includes("transparent");
+}
+
 function styleGradientFor(stops: readonly TailwindBackgroundGradientStop[]): StyleGradient | null {
   const styleStops: StyleGradientStop[] = [];
   for (const stop of stops) {

@@ -53,6 +53,16 @@ describe("Tailwind gradient utilities", () => {
     expect(gradientOf("bg-linear-45 from-red-500 to-blue-500")?.direction).toBe("45deg");
   });
 
+  it.each(["from-current", "via-inherit", "to-transparent", "from-red-500/50"])(
+    "rejects the %s stop, which has no opaque rich color, instead of dropping the gradient",
+    (stop) => {
+      expect(compileStyle({ utilities: `bg-gradient-to-r ${stop} to-blue-500` })).toMatchObject({
+        ok: false,
+        error: { code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" },
+      });
+    },
+  );
+
   it.each(["bg-linear-12.5", "bg-linear-to-r/oklch", "bg-radial-[at_25%_25%]", "bg-conic"])(
     "rejects %s, which the renderer cannot draw exactly",
     (utility) => {

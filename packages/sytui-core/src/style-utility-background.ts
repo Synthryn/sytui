@@ -6,6 +6,7 @@ import { isStyleGradientDirection } from "./style-gradient-direction.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import {
   composeTailwindBackgroundUtilities,
+  isDrawableGradientStop,
   parseTailwindBackgroundUtility,
   richPaintForTailwindBackground,
   type TailwindBackgroundGradient,
@@ -15,7 +16,7 @@ import {
 const BACKGROUND_REMEDY =
   "replace the background with an exact terminal color or handle the diagnostic explicitly";
 const GRADIENT_REMEDY =
-  "use bg-gradient-to-<side> or bg-linear-<whole degrees> with from-/via-/to- colors in sRGB";
+  "use bg-gradient-to-<side> or bg-linear-<whole degrees> with opaque from-/via-/to- colors in sRGB";
 
 function unsupported(property: string, utility: string, remedy: string): never {
   throw new StyleInputError(
@@ -43,6 +44,9 @@ function drawableGradient(utility: string, intent: TailwindBackgroundGradient): 
     intent.stops.length === 0 &&
     !isStyleGradientDirection(intent.direction)
   ) {
+    unsupported("background-gradient", utility, GRADIENT_REMEDY);
+  }
+  if (!intent.stops.every(isDrawableGradientStop)) {
     unsupported("background-gradient", utility, GRADIENT_REMEDY);
   }
 }
