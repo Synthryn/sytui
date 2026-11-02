@@ -296,7 +296,9 @@ fn style_color(
     match node.styles.get(key) {
         None => Ok(PaintColor::default()),
         Some(PropertyValue::Text(value)) => {
-            parse_color(value.as_str()).ok_or_else(|| invalid_style(key, "a supported color token"))
+            parse_color(value.as_str()).ok_or_else(|| {
+                invalid_style(key, &format!("a supported color token, not {:?}", value.as_str()))
+            })
         }
         Some(_) => Err(invalid_style(key, "a supported color token")),
     }
