@@ -50,11 +50,6 @@ pub type DeviceAttributesReply = KittyDeviceAttributes;
 pub type KittyProbeIdAllocator = KittyQueryIdAllocator;
 
 impl KittyDeviceAttributes {
-    /// Return whether the DA1 response advertises the conventional sixel bit.
-    #[must_use]
-    pub fn advertises_sixel(&self) -> bool {
-        self.parameters.contains(&4)
-    }
 }
 
 /// A conservative projection of one successful Kitty query.

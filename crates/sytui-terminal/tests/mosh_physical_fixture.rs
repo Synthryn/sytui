@@ -59,7 +59,6 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
         sytui_terminal::TerminalColorDepth::Ansi16
     );
     assert!(!route.effective_graphics_capabilities().supports_kitty(generation));
-    assert!(!route.effective_graphics_capabilities().supports_sixel(generation));
 
     let output = decode_hex(fixture["output_hex"].as_str().expect("output hex"))
         .expect("valid fixture output hex");

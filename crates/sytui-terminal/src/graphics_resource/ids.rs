@@ -147,8 +147,6 @@ const fn format_code(format: GraphicsEncoding) -> u8 {
         GraphicsEncoding::RawRgb => 1,
         GraphicsEncoding::RawRgba => 2,
         GraphicsEncoding::Png => 3,
-        GraphicsEncoding::Sixel => 4,
-        GraphicsEncoding::Iterm2Image => 5,
         GraphicsEncoding::Unknown => 0,
     }
 }

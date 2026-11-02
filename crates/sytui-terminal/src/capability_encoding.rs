@@ -27,10 +27,6 @@ pub enum GraphicsEncoding {
     RawRgba,
     /// A PNG image.
     Png,
-    /// DEC Sixel image data.
-    Sixel,
-    /// The iTerm2 inline-image protocol's image data.
-    Iterm2Image,
     /// An unrecognized encoding.  This can never be admitted.
     Unknown,
 }
@@ -43,7 +39,7 @@ impl GraphicsEncoding {
         match self {
             Self::RawRgb => Some(3),
             Self::RawRgba => Some(4),
-            Self::Png | Self::Sixel | Self::Iterm2Image | Self::Unknown => None,
+            Self::Png | Self::Unknown => None,
         }
     }
 
@@ -271,10 +267,6 @@ pub struct GraphicsCapabilityProfile {
     pub raw_rgba: CapabilityEvidenceRecord,
     /// Evidence for PNG images.
     pub png: CapabilityEvidenceRecord,
-    /// Evidence for Sixel images.
-    pub sixel: CapabilityEvidenceRecord,
-    /// Evidence for iTerm2 inline images.
-    pub iterm2_image: CapabilityEvidenceRecord,
     /// Evidence for zlib compression.
     pub zlib: CapabilityEvidenceRecord,
     session_generation: u64,
@@ -296,8 +288,6 @@ impl GraphicsCapabilityProfile {
             raw_rgb: unknown,
             raw_rgba: unknown,
             png: unknown,
-            sixel: unknown,
-            iterm2_image: unknown,
             zlib: unknown,
             session_generation,
             revision: 0,
@@ -318,8 +308,6 @@ impl GraphicsCapabilityProfile {
             raw_rgb: supported,
             raw_rgba: supported,
             png: supported,
-            sixel: supported,
-            iterm2_image: supported,
             zlib: supported,
             session_generation,
             revision: 1,
@@ -359,8 +347,6 @@ impl GraphicsCapabilityProfile {
             GraphicsEncoding::RawRgb => self.raw_rgb,
             GraphicsEncoding::RawRgba => self.raw_rgba,
             GraphicsEncoding::Png => self.png,
-            GraphicsEncoding::Sixel => self.sixel,
-            GraphicsEncoding::Iterm2Image => self.iterm2_image,
             GraphicsEncoding::Unknown => CapabilityEvidenceRecord::unknown(self.session_generation),
         }
     }
@@ -504,8 +490,6 @@ impl GraphicsCapabilityProfile {
             GraphicsEncoding::RawRgb => self.raw_rgb = evidence,
             GraphicsEncoding::RawRgba => self.raw_rgba = evidence,
             GraphicsEncoding::Png => self.png = evidence,
-            GraphicsEncoding::Sixel => self.sixel = evidence,
-            GraphicsEncoding::Iterm2Image => self.iterm2_image = evidence,
             GraphicsEncoding::Unknown => {}
         }
     }
@@ -693,13 +677,8 @@ mod tests {
     #[test]
     fn supported_fixture_admits_each_encoding_and_zlib_independently() {
         let profile = GraphicsCapabilityProfile::supported(3);
-        for encoding in [
-            GraphicsEncoding::RawRgb,
-            GraphicsEncoding::RawRgba,
-            GraphicsEncoding::Png,
-            GraphicsEncoding::Sixel,
-            GraphicsEncoding::Iterm2Image,
-        ] {
+        for encoding in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba, GraphicsEncoding::Png]
+        {
             let payload_bytes = encoding.bytes_per_pixel().unwrap_or(1);
             assert!(
                 GraphicsPayloadDeclaration::new(
@@ -722,15 +701,6 @@ mod tests {
             )
             .is_ok_and(|payload| payload.admit(&profile).is_ok())
         );
-    }
-
-    #[test]
-    fn partial_fixture_does_not_infer_sixel_or_iterm2_from_png() {
-        let profile = GraphicsCapabilityProfile::partial(3);
-        assert!(profile.supports_encoding(GraphicsEncoding::Png));
-        assert!(!profile.supports_encoding(GraphicsEncoding::Sixel));
-        assert!(!profile.supports_encoding(GraphicsEncoding::Iterm2Image));
-        assert!(!profile.supports_compression(GraphicsCompression::Unknown));
     }
 
     #[test]
@@ -780,7 +750,7 @@ mod tests {
         ));
         assert!(matches!(
             GraphicsPayloadDeclaration::new(
-                GraphicsEncoding::Sixel,
+                GraphicsEncoding::Png,
                 GraphicsCompression::Zlib,
                 1,
                 1,

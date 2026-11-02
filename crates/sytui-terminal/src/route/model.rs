@@ -225,16 +225,10 @@ impl TerminalGraphicsCapabilities {
 
     /// Return whether Kitty graphics are safe for this route.
     ///
-    /// Kitty and Sixel share the canonical `images` capability until a
+    /// Kitty shares the canonical `images` capability until a
     /// protocol-specific graphics contract exists.
     #[must_use]
     pub const fn supports_kitty(&self, session_generation: u64) -> bool {
-        self.supports_images(session_generation)
-    }
-
-    /// Return whether Sixel graphics are safe for this route.
-    #[must_use]
-    pub const fn supports_sixel(&self, session_generation: u64) -> bool {
         self.supports_images(session_generation)
     }
 

@@ -179,7 +179,7 @@ export interface MediaCapabilityHandoffOptions {
 
 /**
  * Bridges a host's capability witness to UI media without allowing the UI
- * package to emit Kitty, Sixel, or any other terminal wire bytes. Every lease
+ * package to emit Kitty or any other terminal wire bytes. Every lease
  * is tracked and released exactly once when either the caller or the handoff
  * is disposed.
  */

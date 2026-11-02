@@ -139,8 +139,8 @@ impl TerminalImageResidencyLedger {
     ///
     /// # Errors
     ///
-    /// Returns [`TerminalImageResidencyError::UnsupportedFormat`] for Sixel,
-    /// iTerm2, or unknown encodings, or the errors from [`Self::upload`].
+    /// Returns [`TerminalImageResidencyError::UnsupportedFormat`] for unknown
+    /// encodings, or the errors from [`Self::upload`].
     pub fn upload_encoding(
         &mut self,
         resource: GraphicsResourceKey,
@@ -150,7 +150,7 @@ impl TerminalImageResidencyLedger {
             GraphicsEncoding::RawRgb => KittyFormat::Rgb,
             GraphicsEncoding::RawRgba => KittyFormat::Rgba,
             GraphicsEncoding::Png => KittyFormat::Png,
-            GraphicsEncoding::Sixel | GraphicsEncoding::Iterm2Image | GraphicsEncoding::Unknown => {
+            GraphicsEncoding::Unknown => {
                 return Err(TerminalImageResidencyError::UnsupportedFormat { encoding });
             }
         };

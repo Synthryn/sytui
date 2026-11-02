@@ -216,12 +216,7 @@ fn direct_encoding_helpers_fail_closed_for_unrelated_encodings() {
     let route = route(7);
     let expected = KittyProbeCapabilities::disabled(generation.clone(), route);
 
-    for encoding in [
-        GraphicsEncoding::Png,
-        GraphicsEncoding::Sixel,
-        GraphicsEncoding::Iterm2Image,
-        GraphicsEncoding::Unknown,
-    ] {
+    for encoding in [GraphicsEncoding::Png, GraphicsEncoding::Unknown] {
         assert_eq!(
             KittyProbeCapabilities::supported_for_encoding(generation.clone(), route, encoding,),
             expected,
@@ -261,7 +256,7 @@ fn passive_dispatch_applies_success_error_da_and_duplicate_without_draining() {
     }
     assert!(first.status().is_supported());
     assert!(first.saw_device_attributes());
-    assert!(first.device_attributes().is_some_and(KittyDeviceAttributes::advertises_sixel));
+    assert!(first.device_attributes().is_some());
     assert_eq!(coordinator.outstanding(), 0);
 
     let mut second = KittyGraphicsProbe::with_id(route(0), 32).expect("second probe");

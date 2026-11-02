@@ -26,7 +26,6 @@ mod geometry_probe;
 mod graphics_resource;
 mod input_probe;
 mod io;
-mod iterm2_media;
 mod key;
 mod kitty;
 use kitty::capability::probe as kitty_probe;
@@ -50,7 +49,6 @@ mod probe_limits;
 mod records;
 mod route;
 mod signals;
-mod sixel;
 mod synchronized_output_probe;
 mod terminal_placement;
 mod terminal_residency;
@@ -197,15 +195,6 @@ pub use input_probe::{
     TerminalInputCapabilityProbe, TerminalInputProbe,
 };
 pub use io::{PlatformError, TerminalIo, TerminalIoError, TerminalPlatform};
-pub use iterm2_media::{
-    DEFAULT_ITERM2_PLACEHOLDER, ITERM2_OSC_PREFIX, ITERM2_OSC_TERMINATOR, Iterm2CellFallback,
-    Iterm2InlineFrame, Iterm2MediaBackend, Iterm2MediaError, Iterm2MediaErrorKind,
-    Iterm2MediaFrame, Iterm2MediaRender, Iterm2PngErrorKind, Iterm2PngMetadata,
-    MAX_ITERM2_DECODED_BYTES, MAX_ITERM2_DIMENSION, MAX_ITERM2_METADATA_BYTES,
-    MAX_ITERM2_NAME_BYTES, MAX_ITERM2_OUTPUT_BYTES, MAX_ITERM2_PAYLOAD_BYTES,
-    MAX_ITERM2_PLACEHOLDER_BYTES, MAX_ITERM2_PNG_CHUNKS, MAX_ITERM2_PNG_METADATA_BYTES,
-    encode_iterm2_media, write_iterm2_media,
-};
 pub use key::{
     CompositionPhase, DEFAULT_MAX_EVENTS_PER_FEED, DEFAULT_MAX_INPUT_BYTES,
     DEFAULT_SEQUENCE_TIMEOUT_MS, DEFAULT_STANDALONE_ESCAPE_TIMEOUT_MS, InputControlKind,
@@ -311,13 +300,6 @@ pub use route::{
 };
 pub use signals::{
     SignalController, SignalError, SignalPlan, SignalState, SignalTransition, TerminalSignal,
-};
-pub use sixel::{
-    MAX_SIXEL_DIMENSION, MAX_SIXEL_ENCODED_BYTES, MAX_SIXEL_FALLBACK_BYTES,
-    MAX_SIXEL_PALETTE_ENTRIES, MAX_SIXEL_PIXELS, MAX_SIXEL_WORK, SixelCapabilities,
-    SixelCapabilityProfile, SixelClearAuthority, SixelEncoder, SixelError, SixelErrorKind,
-    SixelImageRegion, SixelOwnerId, SixelPlacement, SixelRegion, SixelRender, SixelRenderPath,
-    SixelViewport,
 };
 pub use synchronized_output_probe::{
     ProbeEventApplier, SYNCHRONIZED_OUTPUT_PROBE_DEADLINE_MS, SYNCHRONIZED_OUTPUT_PROBE_NAME,

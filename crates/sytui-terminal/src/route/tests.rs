@@ -187,7 +187,6 @@ fn mosh_forces_cell_output_while_retaining_controls_input_and_cleanup() {
     assert_eq!(terminal, expected_terminal);
     assert!(!capabilities.supports(CAPABILITY_IMAGES));
     assert!(!capabilities.graphics.supports_kitty(generation));
-    assert!(!capabilities.graphics.supports_sixel(generation));
 
     let evidence = CapabilityEvidenceRecord::new(
         CapabilityEvidence::Supported,

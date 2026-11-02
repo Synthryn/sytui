@@ -236,15 +236,9 @@ fn supports_enhanced_keyboard(input: &InputCapabilities) -> bool {
 }
 
 fn supports_any_encoding(profile: &GraphicsCapabilityProfile) -> bool {
-    [
-        GraphicsEncoding::RawRgb,
-        GraphicsEncoding::RawRgba,
-        GraphicsEncoding::Png,
-        GraphicsEncoding::Sixel,
-        GraphicsEncoding::Iterm2Image,
-    ]
-    .into_iter()
-    .any(|encoding| profile.supports_encoding(encoding))
+    [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba, GraphicsEncoding::Png]
+        .into_iter()
+        .any(|encoding| profile.supports_encoding(encoding))
 }
 
 fn supports_alpha_encoding(profile: &GraphicsCapabilityProfile) -> bool {
