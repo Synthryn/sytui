@@ -183,7 +183,9 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
 pub(crate) fn compact_background_style_for_node(
     node: &crate::node::RetainedNode,
 ) -> Option<TextStyle> {
-    let authored = node.styles.get("background").and_then(property_text)?;
+    let Some(authored) = node.styles.get("background").and_then(property_text) else {
+        return gradient_fallback_style(node);
+    };
     let normalized = authored.to_ascii_lowercase();
     let named = normalized
         .strip_prefix("ansi16:")
@@ -194,9 +196,38 @@ pub(crate) fn compact_background_style_for_node(
     if named == "inherit" {
         return None;
     }
+    if matches!(compact_color(authored), Some(CompactColor::Default)) {
+        if let Some(gradient) = gradient_fallback_style(node) {
+            return Some(gradient);
+        }
+    }
     let background = compact_background_color_for_node(node)?;
     Some(TextStyle::new(
         COMPACT_STYLE_MARKER | (compact_color_field(background) << COMPACT_BACKGROUND_SHIFT),
+    ))
+}
+
+/// Cells cannot blend a gradient, so a gradient surface without its own
+/// background paints the stop nearest its middle as a solid fill.
+fn gradient_fallback_style(node: &crate::node::RetainedNode) -> Option<TextStyle> {
+    if matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(value)) if *value != i64::from(u8::MAX))
+    {
+        return None;
+    }
+    let Some(PropertyValue::Gradient(Some(gradient))) = node.styles.get("gradient") else {
+        return None;
+    };
+    let middle = gradient.stops().iter().min_by_key(|stop| stop.position().abs_diff(5_000))?;
+    let color = match middle.color() {
+        sytui_protocol::StylePaintColor::TerminalDefault => return None,
+        sytui_protocol::StylePaintColor::Ansi16(index) => CompactColor::Ansi16(index),
+        sytui_protocol::StylePaintColor::Ansi256(index) => CompactColor::Ansi256(index),
+        sytui_protocol::StylePaintColor::Rgba { red, green, blue, .. } => {
+            CompactColor::TrueColor { red, green, blue }
+        }
+    };
+    Some(TextStyle::new(
+        COMPACT_STYLE_MARKER | (compact_color_field(color) << COMPACT_BACKGROUND_SHIFT),
     ))
 }
 

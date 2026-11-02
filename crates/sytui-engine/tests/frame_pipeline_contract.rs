@@ -1956,6 +1956,45 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
 }
 
 #[test]
+fn cell_frame_paints_a_gradient_surface_with_its_middle_stop() {
+    let root = handle(1);
+    let banner = handle(2);
+    let rgba =
+        |red, green, blue| sytui_protocol::StylePaintColor::Rgba { red, green, blue, alpha: 255 };
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: banner, parent: root },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(1)),
+            style(banner, "width", PropertyValue::Integer(4)),
+            style(banner, "height", PropertyValue::Integer(1)),
+            // Hosts always send a background; the default one defers to the gradient.
+            style(banner, "background", PropertyValue::Text(text("default"))),
+            style(
+                banner,
+                "gradient",
+                typed_gradient(&[
+                    (0, rgba(67, 56, 202)),
+                    (5_000, rgba(124, 58, 237)),
+                    (10_000, rgba(14, 165, 233)),
+                ]),
+            ),
+            Mutation::Append { parent: root, child: banner },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("gradient batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("gradient batch applies");
+    engine.layout(LayoutViewport { columns: 4, rows: 1 }).expect("layout");
+    let frame = engine.commit_frame_with_options(FramePipelineOptions::new(4)).expect("cell frame");
+    let ansi = String::from_utf8_lossy(frame.ansi().bytes()).into_owned();
+    assert!(ansi.contains("48;2;124;58;237"), "{ansi:?}");
+}
+
+#[test]
 fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
     // A rounded surface is painted by graphics on the Kitty route; an opaque
     // cell background underneath would show square corners around it. The
