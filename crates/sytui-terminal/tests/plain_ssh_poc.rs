@@ -384,7 +384,16 @@ fn single_chunked_scene_plan(geometry: KittyFrameGeometry, offset: i32) -> Kitty
     plan.placements.truncate(1);
     plan.resources[0].width = 16;
     plan.resources[0].height = 49;
-    plan.resources[0].rgba = vec![127; 16 * 49 * 4];
+    // Noise-like pixels keep the upload large after zlib compression.
+    let mut state = 0x9e37_79b9_u32;
+    plan.resources[0].rgba = (0..16 * 49 * 4)
+        .map(|_| {
+            state ^= state << 13;
+            state ^= state >> 17;
+            state ^= state << 5;
+            state.to_le_bytes()[0]
+        })
+        .collect();
     plan
 }
 

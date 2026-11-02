@@ -20,18 +20,20 @@ pub const KITTY_GRAPHICS_QUERY_ID: u32 = 31;
 pub const KITTY_RGBA_GRAPHICS_QUERY_ID: u32 = 32;
 /// The one-pixel RGB query payload (`0x00 0x00 0x00`, base64 encoded).
 pub const KITTY_GRAPHICS_QUERY_PAYLOAD: &[u8] = b"AAAA";
-/// The one-pixel RGBA query payload (`0x00 0x00 0x00 0x00`, base64 encoded).
-pub const KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD: &[u8] = b"AAAAAA==";
+/// The one-pixel RGBA query payload (`0x00 0x00 0x00 0x00`, zlib compressed and
+/// base64 encoded) so one reply proves raw RGBA and `o=z` together.
+pub const KITTY_RGBA_GRAPHICS_QUERY_PAYLOAD: &[u8] = b"eNpjYGBgAAAABAAB";
 /// The KGP query without the independent device-attributes query.
 pub const KITTY_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\";
 /// The exact raw-RGBA KGP query without the independent device-attributes query.
-pub const KITTY_RGBA_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32;AAAAAA==\x1b\\";
+pub const KITTY_RGBA_GRAPHICS_QUERY: &[u8] = b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\";
 /// The primary device-attributes query paired with [`KITTY_GRAPHICS_QUERY`].
 pub const KITTY_DEVICE_ATTRIBUTES_QUERY: &[u8] = b"\x1b[c";
 /// The complete bounded query written by [`KittyGraphicsProbe`].
 pub const KITTY_PROBE_QUERY: &[u8] = b"\x1b_Gi=31,s=1,v=1,a=q,t=d,f=24;AAAA\x1b\\\x1b[c";
 /// The complete bounded raw-RGBA query paired with the DA1 query.
-pub const KITTY_RGBA_PROBE_QUERY: &[u8] = b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32;AAAAAA==\x1b\\\x1b[c";
+pub const KITTY_RGBA_PROBE_QUERY: &[u8] =
+    b"\x1b_Gi=32,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\\x1b[c";
 /// Compatibility spelling for the complete Kitty capability query.
 pub const KITTY_QUERY: &[u8] = KITTY_PROBE_QUERY;
 /// Maximum bytes emitted by one encoded Kitty capability query.

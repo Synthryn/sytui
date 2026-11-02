@@ -89,7 +89,7 @@ fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
             KittyQueryId::new(42).expect("query id"),
             GraphicsEncoding::RawRgba,
         ),
-        b"\x1b_Gi=42,s=1,v=1,a=q,t=d,f=32;AAAAAA==\x1b\\\x1b[c"
+        b"\x1b_Gi=42,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\\x1b[c"
     );
     assert!(matches!(
         KittyGraphicsProbe::with_encoding(route(0), GraphicsEncoding::Png),

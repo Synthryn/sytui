@@ -197,6 +197,7 @@ impl KittyFrameBridge {
             let transfer = (|| -> Result<KittyTransferFrame, KittyFramePlanError> {
                 let payload =
                     KittyTransferPayload::rgba(resource.width, resource.height, &resource.rgba)
+                        .and_then(|payload| payload.choose_compression(&graphics.encoding))
                         .map_err(|error| {
                             KittyFramePlanError::new(
                                 KittyFramePlanErrorKind::Framing,

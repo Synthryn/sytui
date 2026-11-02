@@ -235,6 +235,10 @@ impl KittyProbeCapabilities {
         );
         let mut encoding = GraphicsCapabilityProfile::unknown(session_generation);
         let _ = encoding.merge_encoding(encoding_kind, record);
+        if encoding_kind == GraphicsEncoding::RawRgba {
+            // The RGBA query payload is zlib compressed.
+            let _ = encoding.merge_compression(crate::GraphicsCompression::Zlib, record);
+        }
         let transfer_observation = TransferCapabilityObservation::new(
             TransferMedia::Direct,
             record,
@@ -576,6 +580,9 @@ impl KittyGraphicsProbe {
         }
         query.extend_from_slice(b",s=1,v=1,a=q,t=d,f=");
         query.extend_from_slice(format.to_string().as_bytes());
+        if encoding == GraphicsEncoding::RawRgba {
+            query.extend_from_slice(b",o=z");
+        }
         query.push(b';');
         query.extend_from_slice(payload);
         query.extend_from_slice(b"\x1b\\\x1b[c");

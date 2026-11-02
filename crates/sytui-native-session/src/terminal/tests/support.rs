@@ -228,6 +228,7 @@ pub(super) fn apc_frames(bytes: &[u8]) -> Vec<&[u8]> {
 
 pub(super) fn expected_transfer() -> Vec<u8> {
     let payload = sytui_terminal::KittyTransferPayload::rgba(16, 8, vec![64; 16 * 8 * 4])
+        .and_then(|payload| payload.compress())
         .expect("transfer payload");
     sytui_terminal::KittyTransferFrame::new(
         &payload,
@@ -243,4 +244,22 @@ pub(super) fn allow_static_composition(terminal: &mut NativeTerminal, session_ge
     // Two placements require stronger proof than Kitty media support.
     terminal.trusted_graphics.as_mut().expect("trusted graphics").graphics.composition =
         sytui_terminal::CompositionCapabilities::supported(session_generation);
+}
+
+/// Keep uploads uncompressed so a transfer spans several chunks.
+pub(super) fn without_zlib_proof(terminal: &mut NativeTerminal, session_generation: u64) {
+    let record = sytui_terminal::CapabilityEvidenceRecord::new(
+        sytui_terminal::CapabilityEvidence::Supported,
+        sytui_terminal::CapabilityEvidenceSource::ProbeReply,
+        sytui_terminal::CapabilityConfidence::Confirmed,
+        session_generation,
+        1,
+    );
+    let mut encoding = sytui_terminal::GraphicsCapabilityProfile::unknown(session_generation);
+    for format in
+        [sytui_terminal::GraphicsEncoding::RawRgb, sytui_terminal::GraphicsEncoding::RawRgba]
+    {
+        encoding.merge_encoding(format, record).expect("raw encoding proof");
+    }
+    terminal.trusted_graphics.as_mut().expect("trusted graphics").graphics.encoding = encoding;
 }

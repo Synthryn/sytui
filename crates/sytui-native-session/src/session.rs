@@ -4449,6 +4449,7 @@ mod retained_hybrid_scene_tests {
         for (index, resource) in plan.resources().iter().enumerate() {
             let payload =
                 KittyTransferPayload::rgba(resource.width(), resource.height(), resource.rgba())
+                    .and_then(|payload| payload.compress())
                     .expect("transfer payload");
             let transfer = KittyTransferFrame::new(
                 &payload,

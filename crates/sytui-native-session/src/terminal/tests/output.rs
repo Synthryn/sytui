@@ -157,6 +157,7 @@ fn output_fenced_graphics_frame_recovers_before_the_next_cell_frame() {
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
         .expect("trusted test evidence");
+    without_zlib_proof(&mut terminal, 7);
     let plan = committed_graphics_fixture(0);
     queue_write_results(&terminal, [Ok(10_000), Err(TerminalIoError::Failed)]);
     let result =
@@ -180,6 +181,7 @@ fn output_fence_clears_when_failed_graphics_route_is_replaced() {
     terminal
         .install_trusted_graphics_for_test(7, "kitty", 10, 5, 8, 16, 80, 80)
         .expect("trusted test evidence");
+    without_zlib_proof(&mut terminal, 7);
     queue_write_results(&terminal, [Ok(10_000), Err(TerminalIoError::Failed)]);
     let failure = terminal
         .write_committed_graphics_frame(
