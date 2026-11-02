@@ -307,6 +307,8 @@ pub struct Shadow {
     pub spread: u32,
     /// Shadow color.
     pub color: PaintColor,
+    /// Corner radius of the shadowed shape before spread.
+    pub radius: u32,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -327,8 +329,16 @@ impl Shadow {
             blur_radius,
             spread,
             color,
+            radius: 0,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
+    }
+
+    /// Follow a rounded source shape.
+    #[must_use]
+    pub const fn with_radius(mut self, radius: u32) -> Self {
+        self.radius = radius;
+        self
     }
 
     /// Replace stacking metadata.

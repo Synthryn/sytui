@@ -12,6 +12,7 @@ default = []
 
 [dependencies]
 sytui-protocol = { workspace = true }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 unicode-segmentation = { version = "1.13.3", default-features = false }
 unicode-width = { version = "0.2.2", default-features = false, features = ["cjk"] }
 

@@ -10,7 +10,7 @@ use super::lowering::{
     raster_promotion_context,
 };
 use super::model::{
-    DirectRasterGroup, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
     resource_generation, source_crop, union_rect,
 };
 use super::validation::{computed_style, style_clip};
@@ -117,7 +117,8 @@ fn derive_graphics_plan(
             continue;
         };
         let style = computed_style(node, placement, rich_budget)?;
-        let clip = style_clip(&style, bounds, clip)?;
+        let scale = LengthScale::new(geometry.identity().cell_dimensions().height());
+        let clip = style_clip(&style, bounds, clip, scale)?;
         records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
         if records_rich {
             if let Some(owner) = rich_budget.as_mut() {
@@ -137,6 +138,7 @@ fn derive_graphics_plan(
             bounds,
             content_bounds,
             clip,
+            scale,
         });
     }
     let normal_ids = records
@@ -235,8 +237,7 @@ fn derive_graphics_plan(
             if !context_has_raster_output(context, &order) {
                 continue;
             }
-            let Some(surface) = raster_promotion_context(context, &order, budget, rich_budget)?
-            else {
+            let Some(surface) = raster_promotion_context(context, &order, budget)? else {
                 continue;
             };
             let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
@@ -255,14 +256,8 @@ fn derive_graphics_plan(
             });
         }
         for group in direct_graphics {
-            let Some(surface) = raster_graphics_group(
-                &group.entries,
-                group.context,
-                group.bounds,
-                &order,
-                budget,
-                rich_budget,
-            )?
+            let Some(surface) =
+                raster_graphics_group(&group.entries, group.context, group.bounds, &order, budget)?
             else {
                 continue;
             };
@@ -622,14 +617,13 @@ pub(super) fn graphics_node_bounds(
     node: &PaintNode,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     match node {
-        PaintNode::Shadow(shadow) => crate::raster_shadow::shadow_effect_bounds(
+        PaintNode::Shadow(shadow) => crate::raster::shadow_effect_bounds(
             shadow.bounds,
             shadow.offset,
             shadow.blur_radius,
             shadow.spread,
         )
-        .map(Some)
-        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))),
+        .map(Some),
         PaintNode::Rect(rect) => Ok(Some(rect.bounds)),
         PaintNode::RoundedRect(rect) => Ok(Some(rect.bounds)),
         PaintNode::Gradient(gradient) => Ok(Some(gradient.bounds)),

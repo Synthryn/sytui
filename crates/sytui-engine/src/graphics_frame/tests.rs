@@ -132,27 +132,17 @@ fn text_frame(value: &str, columns: usize, style: u64) -> crate::TextFrame {
 }
 
 fn reference_raster(paint: &PaintIR) -> RgbaSurface {
-    let mut surface = RgbaSurface::new(16, 8).expect("raster surface");
-    let PaintNode::Shadow(shadow) = &paint.nodes()[0] else { panic!("shadow node") };
-    crate::raster_shadow::raster_paint_shadow(
-        &mut surface,
-        shadow,
-        Some(PaintRect::new(0, 0, 16, 8)),
+    let bounds = PaintRect::new(0, 0, 16, 8);
+    let mut canvas = crate::raster::RasterCanvas::new(bounds).expect("raster canvas");
+    canvas.draw(&paint.nodes()[0], None).expect("shadow raster");
+    canvas.draw(&paint.nodes()[1], None).expect("panel raster");
+    let gradient_clip = crate::raster::clip_mask(
+        bounds,
+        [crate::raster::ClipShape::Rect(PaintRect::new(2, 2, 8, 4))],
     )
-    .expect("shadow raster");
-    let PaintNode::RoundedRect(panel) = &paint.nodes()[1] else { panic!("rounded panel node") };
-    crate::raster_solid::fill_rounded_rect(&mut surface, panel.bounds, panel.radius, panel.fill);
-    let PaintNode::Gradient(gradient) = &paint.nodes()[2] else { panic!("gradient node") };
-    let raster = crate::raster_gradient::GradientRaster::linear(
-        gradient.start,
-        gradient.end,
-        gradient.stops.iter().copied(),
-    )
-    .expect("gradient raster");
-    raster
-        .rasterize(&mut surface, Some(crate::RgbaSurfaceRect::new(2, 2, 8, 4)))
-        .expect("gradient output");
-    surface
+    .expect("gradient clip");
+    canvas.draw(&paint.nodes()[2], gradient_clip.as_ref()).expect("gradient raster");
+    canvas.into_surface().expect("raster surface").expect("visible raster")
 }
 
 fn assert_reference_paint(paint: &PaintIR) {
@@ -519,16 +509,15 @@ fn reference_scene_builds_one_plan_and_forced_cell_artifacts() {
         raster.pixel(10, 6),
         raster.pixel(15, 7),
     ];
-    assert_eq!(
-        samples,
-        [
-            Some([0, 0, 0, 18]),
-            Some([0, 0, 0, 71]),
-            Some([42, 89, 145, 255]),
-            Some([0, 0, 0, 160]),
-            Some([0, 0, 0, 0]),
-        ]
-    );
+    let [corner, edge, panel, shadow, outside] = samples.map(|pixel| pixel.expect("pixel"));
+    // Only the blurred black shadow reaches the corner, the antialiased panel
+    // corner is partially covered, the panel body is opaque, and nothing is
+    // painted beyond the shadow's declared blur extent.
+    assert!(corner[..3] == [0, 0, 0] && corner[3] > 0);
+    assert!(edge[3] > corner[3] && edge[3] < 255);
+    assert_eq!(panel[3], 255);
+    assert!(shadow[3] > 0 && shadow[3] < 255);
+    assert_eq!(outside, [0, 0, 0, 0]);
 
     let mut plan = GraphicsFramePlan::for_geometry_with_paint_profile(
         &geometry,

@@ -7,6 +7,7 @@ export const SPDX_IDS = Object.freeze([
   "0BSD",
   "Apache-2.0 WITH LLVM-exception",
   "Apache-2.0",
+  "BSD-2-Clause",
   "BSD-3-Clause",
   "ISC",
   "MIT",

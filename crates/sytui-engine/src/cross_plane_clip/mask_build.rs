@@ -101,7 +101,7 @@ pub(super) fn build_rounded_mask(
                     i64::from(bounds.x).checked_add(i64::from(x)).ok_or_else(|| {
                         CrossPlaneClipError::overflow("cross-plane mask x overflowed")
                     })?;
-                if !crate::raster_solid::rounded_rect_contains_uniform_scaled(
+                if !super::rounded::rounded_rect_contains_uniform_scaled(
                     shape.bounds,
                     shape.radius_x,
                     shape.radius_y,

@@ -28,6 +28,7 @@ mod logical;
 mod mask;
 mod mask_build;
 mod result;
+mod rounded;
 mod visibility;
 
 #[cfg(test)]

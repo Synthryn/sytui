@@ -11,6 +11,36 @@ pub(super) struct PlacementPaint {
     pub(super) bounds: PaintRect,
     pub(super) content_bounds: PaintRect,
     pub(super) clip: Option<PaintRect>,
+    pub(super) scale: LengthScale,
+}
+
+/// Converts authored paint lengths (radius, border, shadow) to device pixels.
+///
+/// One authored unit is one logical pixel: a sixteenth of the observed cell
+/// height, so effects keep their proportion across fonts and display density.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) struct LengthScale {
+    cell_height: u32,
+}
+
+impl LengthScale {
+    pub(crate) const LOGICAL_PIXELS_PER_CELL_HEIGHT: u32 = 16;
+
+    pub(crate) const fn new(cell_height: u32) -> Self {
+        Self { cell_height }
+    }
+
+    pub(crate) fn px(self, value: u32) -> u32 {
+        let scaled = (u64::from(value) * u64::from(self.cell_height)
+            + u64::from(Self::LOGICAL_PIXELS_PER_CELL_HEIGHT / 2))
+            / u64::from(Self::LOGICAL_PIXELS_PER_CELL_HEIGHT);
+        u32::try_from(scaled).unwrap_or(u32::MAX)
+    }
+
+    pub(crate) fn signed_px(self, value: i32) -> i32 {
+        let magnitude = i32::try_from(self.px(value.unsigned_abs())).unwrap_or(i32::MAX);
+        if value < 0 { -magnitude } else { magnitude }
+    }
 }
 
 pub(super) struct RasterizedContext {

@@ -5,12 +5,12 @@ use std::collections::BTreeMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::{PlacementPaint, contains_rect, intersect_rect};
-use super::planning::graphics_node_bounds;
 use super::validation::end_point;
+use crate::raster::{ClipShape, RasterCanvas};
 use crate::style_ir::StyleIR;
 use crate::{
     EngineError, FramePipelineError, GradientStop, GraphicsBudget, NativeTextSource, PaintClip,
-    PaintClipChain, PaintColor, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
+    PaintClipChain, PaintNode, PaintOrder, PaintPoint, PaintRect, PaintResourceRef,
     RasterPromotionContext, RgbaSurface, StackingMetadata,
 };
 
@@ -38,6 +38,8 @@ pub(super) fn build_paint_nodes(
     let bounds = record.bounds;
     let content_bounds = record.content_bounds;
     let style = &record.style;
+    let scale = record.scale;
+    let radius = scale.px(style.paint().radius());
     let stacking = StackingMetadata::new(
         record.placement.z_index,
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
@@ -46,14 +48,20 @@ pub(super) fn build_paint_nodes(
     let mut body = RichPaintNodes::new();
     if let Some(shadow) = style.paint().shadow() {
         body.push(
-            PaintNode::shadow(
-                bounds,
-                PaintPoint::new(shadow.offset_x(), shadow.offset_y()),
-                shadow.blur_radius(),
-                shadow.spread(),
-                resolved_paint_color(shadow.color()),
-            )
-            .with_stacking(stacking),
+            PaintNode::Shadow(
+                crate::Shadow::new(
+                    bounds,
+                    PaintPoint::new(
+                        scale.signed_px(shadow.offset_x()),
+                        scale.signed_px(shadow.offset_y()),
+                    ),
+                    scale.px(shadow.blur_radius()),
+                    scale.px(shadow.spread()),
+                    resolved_paint_color(shadow.color()),
+                )
+                .with_radius(radius)
+                .with_stacking(stacking),
+            ),
             rich_budget,
         )?;
     }
@@ -82,14 +90,14 @@ pub(super) fn build_paint_nodes(
         .with_stacking(stacking);
         body.push(gradient, rich_budget)?;
     } else if style.paint().background().alpha != 0 {
-        let background = if style.paint().radius() == 0 {
+        let background = if radius == 0 {
             PaintNode::rect(bounds, style.paint().background())
         } else {
-            PaintNode::rounded_rect(bounds, style.paint().radius(), style.paint().background())
+            PaintNode::rounded_rect(bounds, radius, style.paint().background())
         };
         body.push(background.with_stacking(stacking), rich_budget)?;
     }
-    for border in border_nodes(style, bounds, stacking) {
+    for border in border_nodes(style, bounds, stacking, scale) {
         body.push(border, rich_budget)?;
     }
     if let Some(custom) = &node.custom_paint {
@@ -139,7 +147,7 @@ pub(super) fn build_paint_nodes(
             rich_budget,
         )?
     };
-    let body = if style.paint().radius() == 0 {
+    let body = if radius == 0 {
         body
     } else {
         let scratch = if body.rich {
@@ -152,9 +160,8 @@ pub(super) fn build_paint_nodes(
         } else {
             0
         };
-        let clip =
-            PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, style.paint().radius()))
-                .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+        let clip = PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, radius))
+            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
         body.wrap(
             |nodes| PaintNode::clip_chain(clip, nodes).with_stacking(stacking),
             scratch,
@@ -174,148 +181,114 @@ pub(super) fn raster_graphics_group(
     bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
-    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<Option<RgbaSurface>, FramePipelineError> {
+    raster_group(entries.iter(), context, bounds, order, budget)
+}
+
+/// Rasterize one atomic group: nested opacity contexts composite as layers,
+/// descendant clips apply per entry, and the group's own clip and opacity
+/// apply once at the end.
+fn raster_group<'a, 'b: 'a>(
+    entries: impl Iterator<Item = &'a crate::PaintOrderEntry<'b>>,
+    root: crate::PaintContextId,
+    bounds: PaintRect,
+    order: &PaintOrder<'_>,
+    budget: GraphicsBudget,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
     budget.check_surface(bounds.width, bounds.height).map_err(|error| {
         FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
     })?;
-    let mut surface = RgbaSurface::with_origin(bounds.width, bounds.height, bounds.x, bounds.y)
-        .map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-        })?;
+    let mut base = RasterCanvas::new(bounds)?;
+    let mut layers: Vec<(crate::PaintContextId, RasterCanvas, u8)> = Vec::new();
+    let mut masks: BTreeMap<crate::PaintContextId, Option<tiny_skia::Mask>> = BTreeMap::new();
     for entry in entries {
-        let alpha = relative_context_opacity(order, entry.context, context);
-        let Some(entry_bounds) = graphics_node_bounds(entry.node)? else { continue };
-        let nested_clip = context_clip_until(order, entry.context, Some(context))?;
-        if let Some(nested_clip) = nested_clip {
-            budget.check_surface(entry_bounds.width, entry_bounds.height).map_err(|error| {
+        let path = opacity_path(order, entry.context, root);
+        let common = layers
+            .iter()
+            .zip(&path)
+            .take_while(|((layer, _, _), (context, _))| layer == context)
+            .count();
+        while layers.len() > common {
+            pop_layer(&mut layers, &mut base);
+        }
+        for (context, opacity) in path.into_iter().skip(common) {
+            budget.check_surface(bounds.width, bounds.height).map_err(|error| {
                 FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
             })?;
-            let mut local = RgbaSurface::with_origin(
-                entry_bounds.width,
-                entry_bounds.height,
-                entry_bounds.x,
-                entry_bounds.y,
-            )
-            .map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-            })?;
-            raster_graphics_entry(&mut local, entry.node, entry_bounds, alpha, rich_budget)?;
-            apply_clip(&mut local, &nested_clip, entry_bounds)?;
-            blend_surface(&mut surface, &local);
-        } else {
-            raster_graphics_entry(&mut surface, entry.node, bounds, alpha, rich_budget)?;
+            layers.push((context, RasterCanvas::new(bounds)?, opacity));
         }
+        let mask = match masks.entry(entry.context) {
+            std::collections::btree_map::Entry::Occupied(slot) => slot.into_mut(),
+            std::collections::btree_map::Entry::Vacant(slot) => {
+                slot.insert(scope_mask(order, entry.context, Some(root), bounds)?)
+            }
+        }
+        .as_ref();
+        let target = layers.last_mut().map_or(&mut base, |(_, canvas, _)| canvas);
+        target.draw(entry.node, mask)?;
     }
-    if let Some(scope) = context_clip(order, context)? {
-        let visibility = scope.resolve_with_mask(bounds).map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
-        })?;
-        if visibility.is_empty() {
-            return Ok(None);
-        }
-        if let Some(mask) = visibility.mask() {
-            mask.apply(&mut surface).map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
-            })?;
-        } else if let Some(visible) = visibility.visible_bounds() {
-            clear_outside(&mut surface, visible);
-        }
+    while !layers.is_empty() {
+        pop_layer(&mut layers, &mut base);
     }
-    scale_surface_alpha(&mut surface, effective_context_opacity(order, context));
-    if surface.data().iter().all(|byte| *byte == 0) { Ok(None) } else { Ok(Some(surface)) }
+    if let Some(mask) = scope_mask(order, root, None, bounds)? {
+        base.apply_mask(&mask);
+    }
+    base.scale_opacity(effective_context_opacity(order, root));
+    base.into_surface()
 }
 
-fn raster_graphics_entry(
-    surface: &mut RgbaSurface,
-    node: &PaintNode,
-    surface_bounds: PaintRect,
-    alpha: u8,
-    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-) -> Result<(), FramePipelineError> {
-    match node {
-        PaintNode::Rect(rect) => {
-            crate::raster_solid::fill_rect(surface, rect.bounds, scale_alpha(rect.fill, alpha));
-        }
-        PaintNode::RoundedRect(rect) => {
-            crate::raster_solid::fill_rounded_rect(
-                surface,
-                rect.bounds,
-                rect.radius,
-                scale_alpha(rect.fill, alpha),
-            );
-        }
-        PaintNode::Gradient(gradient_node) => {
-            raster_gradient_entry(surface, gradient_node, alpha, "direct", rich_budget)?;
-        }
-        PaintNode::Shadow(shadow) => {
-            crate::raster_shadow::raster_shadow(
-                surface,
-                shadow.bounds,
-                shadow.offset,
-                shadow.blur_radius,
-                shadow.spread,
-                scale_alpha(shadow.color, alpha),
-                Some(surface_bounds),
-            )
-            .map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-            })?;
-        }
-        _ => {}
-    }
-    Ok(())
+fn pop_layer(layers: &mut Vec<(crate::PaintContextId, RasterCanvas, u8)>, base: &mut RasterCanvas) {
+    let Some((_, layer, opacity)) = layers.pop() else { return };
+    let target = layers.last_mut().map_or(base, |(_, canvas, _)| canvas);
+    target.composite(&layer, opacity);
 }
 
-fn apply_clip(
-    surface: &mut RgbaSurface,
-    clip: &crate::CrossPlaneClipChain,
+/// Opacity contexts strictly inside `root` that enclose `context`, outermost first.
+fn opacity_path(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    root: crate::PaintContextId,
+) -> Vec<(crate::PaintContextId, u8)> {
+    let mut path = Vec::new();
+    let mut current = Some(context);
+    while let Some(id) = current {
+        if id == root {
+            break;
+        }
+        let Some(value) = order.context(id) else { break };
+        if value.opacity() != u8::MAX {
+            path.push((id, value.opacity()));
+        }
+        current = value.parent();
+    }
+    path.reverse();
+    path
+}
+
+/// Antialiased coverage of every clip scope from `context` up to `stop`.
+fn scope_mask(
+    order: &PaintOrder<'_>,
+    context: crate::PaintContextId,
+    stop: Option<crate::PaintContextId>,
     bounds: PaintRect,
-) -> Result<(), FramePipelineError> {
-    let visibility = clip
-        .resolve_with_mask(bounds)
-        .map_err(|error| FramePipelineError::Engine(EngineError::invalid_input(error.message())))?;
-    if visibility.is_empty() {
-        surface.data_mut().fill(0);
-    } else if let Some(mask) = visibility.mask() {
-        mask.apply(surface).map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
-        })?;
-    } else if let Some(visible) = visibility.visible_bounds() {
-        clear_outside(surface, visible);
-    }
-    Ok(())
-}
-
-fn blend_surface(destination: &mut RgbaSurface, source: &RgbaSurface) {
-    let (destination_x, destination_y) = destination.origin();
-    let (source_x, source_y) = source.origin();
-    for y in 0..source.height() {
-        for x in 0..source.width() {
-            let absolute_x = i64::from(source_x) + i64::from(x);
-            let absolute_y = i64::from(source_y) + i64::from(y);
-            let Ok(destination_x) = u32::try_from(absolute_x - i64::from(destination_x)) else {
-                continue;
-            };
-            let Ok(destination_y) = u32::try_from(absolute_y - i64::from(destination_y)) else {
-                continue;
-            };
-            let Some(source_pixel) = source.pixel(x, y) else { continue };
-            let Some(destination_pixel) = destination.pixel_mut(destination_x, destination_y)
-            else {
-                continue;
-            };
-            crate::raster_solid::blend_pixel(
-                destination_pixel,
-                PaintColor::rgba(
-                    source_pixel[0],
-                    source_pixel[1],
-                    source_pixel[2],
-                    source_pixel[3],
-                ),
-            );
+) -> Result<Option<tiny_skia::Mask>, FramePipelineError> {
+    let mut shapes = Vec::new();
+    let mut current = Some(context);
+    while let Some(id) = current {
+        if stop == Some(id) {
+            break;
         }
+        let Some(value) = order.context(id) else { break };
+        match value.scope() {
+            Some(crate::PaintStackingScope::Clip(rect)) => shapes.push(ClipShape::Rect(rect)),
+            Some(crate::PaintStackingScope::ClipChain(chain)) => {
+                shapes.extend(chain.clips().iter().map(ClipShape::Paint));
+            }
+            None => {}
+        }
+        current = value.parent();
     }
+    crate::raster::clip_mask(bounds, shapes)
 }
 
 pub(super) fn context_has_raster_output(
@@ -380,9 +353,14 @@ fn native_text_source(
         .map_err(|error| FramePipelineError::Graphics(error.into()))
 }
 
-fn border_nodes(style: &StyleIR, bounds: PaintRect, stacking: StackingMetadata) -> Vec<PaintNode> {
+fn border_nodes(
+    style: &StyleIR,
+    bounds: PaintRect,
+    stacking: StackingMetadata,
+    scale: super::model::LengthScale,
+) -> Vec<PaintNode> {
     let color = style.paint().border().color();
-    border_rects(style, bounds)
+    border_rects(style, bounds, scale)
         .into_iter()
         .map(|edge| PaintNode::rect(edge, color).with_stacking(stacking))
         .collect()
@@ -392,82 +370,15 @@ pub(super) fn raster_promotion_context(
     context: &RasterPromotionContext,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
-    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
-    let bounds = context.bounds();
-    budget.check_surface(bounds.width, bounds.height).map_err(|error| {
-        FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
-    })?;
-    let mut surface = RgbaSurface::with_origin(bounds.width, bounds.height, bounds.x, bounds.y)
-        .map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-        })?;
     let source_orders = context.source_orders();
-    for entry in order.entries() {
-        if !source_orders.contains(&entry.source_order) {
-            continue;
-        }
-        let alpha = relative_context_opacity(order, entry.context, context.context());
-        match entry.node {
-            PaintNode::Rect(rect) => {
-                crate::raster_solid::fill_rect(
-                    &mut surface,
-                    rect.bounds,
-                    scale_alpha(rect.fill, alpha),
-                );
-            }
-            PaintNode::RoundedRect(rect) => {
-                crate::raster_solid::fill_rounded_rect(
-                    &mut surface,
-                    rect.bounds,
-                    rect.radius,
-                    scale_alpha(rect.fill, alpha),
-                );
-            }
-            PaintNode::Gradient(gradient) => {
-                raster_gradient_entry(&mut surface, gradient, alpha, "promoted", rich_budget)?;
-            }
-            PaintNode::Shadow(shadow) => {
-                crate::raster_shadow::raster_shadow(
-                    &mut surface,
-                    shadow.bounds,
-                    shadow.offset,
-                    shadow.blur_radius,
-                    shadow.spread,
-                    scale_alpha(shadow.color, alpha),
-                    Some(bounds),
-                )
-                .map_err(|error| {
-                    FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-                })?;
-            }
-            PaintNode::Custom(_)
-            | PaintNode::NativeTextAnchor(_)
-            | PaintNode::CellSurface(_)
-            | PaintNode::Image(_)
-            | PaintNode::Clip(_)
-            | PaintNode::ClipChain(_)
-            | PaintNode::Transform(_)
-            | PaintNode::OpacityGroup(_) => {}
-        }
-    }
-    if let Some(scope) = context_clip(order, context.context())? {
-        let visibility = scope.resolve_with_mask(bounds).map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.message()))
-        })?;
-        if visibility.is_empty() {
-            return Ok(None);
-        }
-        if let Some(mask) = visibility.mask() {
-            mask.apply(&mut surface).map_err(|error| {
-                FramePipelineError::Engine(EngineError::invalid_input(error.message()))
-            })?;
-        } else if let Some(visible) = visibility.visible_bounds() {
-            clear_outside(&mut surface, visible);
-        }
-    }
-    scale_surface_alpha(&mut surface, effective_context_opacity(order, context.context()));
-    if surface.data().iter().all(|byte| *byte == 0) { Ok(None) } else { Ok(Some(surface)) }
+    raster_group(
+        order.entries().iter().filter(|entry| source_orders.contains(&entry.source_order)),
+        context.context(),
+        context.bounds(),
+        order,
+        budget,
+    )
 }
 
 pub(super) fn effective_context_opacity(
@@ -484,27 +395,6 @@ pub(super) fn effective_context_opacity(
     u8::try_from(alpha).unwrap_or(u8::MAX)
 }
 
-fn relative_context_opacity(
-    order: &PaintOrder<'_>,
-    entry: crate::PaintContextId,
-    group: crate::PaintContextId,
-) -> u8 {
-    if entry == group {
-        return u8::MAX;
-    }
-    let mut current = Some(entry);
-    let mut alpha = u16::from(u8::MAX);
-    while let Some(id) = current {
-        if id == group {
-            return u8::try_from(alpha).unwrap_or(u8::MAX);
-        }
-        let Some(context) = order.context(id) else { return u8::MAX };
-        alpha = alpha.saturating_mul(u16::from(context.opacity())).saturating_add(127) / 255;
-        current = context.parent();
-    }
-    u8::MAX
-}
-
 pub(super) fn opacity_owner_context(
     order: &PaintOrder<'_>,
     context: crate::PaintContextId,
@@ -519,47 +409,6 @@ pub(super) fn opacity_owner_context(
         current = value.parent();
     }
     owner
-}
-
-fn scale_surface_alpha(surface: &mut RgbaSurface, opacity: u8) {
-    if opacity == u8::MAX {
-        return;
-    }
-    for pixel in surface.data_mut().chunks_exact_mut(crate::RGBA_BYTES_PER_PIXEL) {
-        let alpha = u16::from(pixel[3]).saturating_mul(u16::from(opacity));
-        pixel[3] = u8::try_from((alpha + 127) / 255).unwrap_or(u8::MAX);
-    }
-}
-
-fn clear_outside(surface: &mut RgbaSurface, visible: PaintRect) {
-    let (origin_x, origin_y) = surface.origin();
-    let right = i64::from(visible.x) + i64::from(visible.width);
-    let bottom = i64::from(visible.y) + i64::from(visible.height);
-    for y in 0..surface.height() {
-        for x in 0..surface.width() {
-            let absolute_x = i64::from(origin_x) + i64::from(x);
-            let absolute_y = i64::from(origin_y) + i64::from(y);
-            if absolute_x < i64::from(visible.x)
-                || absolute_x >= right
-                || absolute_y < i64::from(visible.y)
-                || absolute_y >= bottom
-            {
-                if let Some(pixel) = surface.pixel_mut(x, y) {
-                    *pixel = [0; crate::RGBA_BYTES_PER_PIXEL];
-                }
-            }
-        }
-    }
-}
-
-fn scale_alpha(color: PaintColor, opacity: u8) -> PaintColor {
-    let alpha = u16::from(color.alpha).saturating_mul(u16::from(opacity));
-    PaintColor::rgba(
-        color.red,
-        color.green,
-        color.blue,
-        u8::try_from((alpha + 127) / 255).unwrap_or(u8::MAX),
-    )
 }
 
 fn context_clip(
@@ -624,9 +473,21 @@ pub(super) fn context_visible_bounds(
         .and_then(|value| visibility.visible_bounds().and_then(|clip| intersect_rect(value, clip))))
 }
 
-pub(super) fn border_rects(style: &StyleIR, bounds: PaintRect) -> Vec<PaintRect> {
+/// Border edges in device pixels; one reserved border cell draws one logical
+/// pixel at the outer edge.
+pub(super) fn border_rects(
+    style: &StyleIR,
+    bounds: PaintRect,
+    scale: super::model::LengthScale,
+) -> Vec<PaintRect> {
     let border = style.paint().border();
-    let widths = border.widths();
+    let cells = border.widths();
+    let widths = crate::LayoutInsets {
+        top: scale.px(cells.top),
+        right: scale.px(cells.right),
+        bottom: scale.px(cells.bottom),
+        left: scale.px(cells.left),
+    };
     if border.color().alpha == 0
         || (widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0)
     {
@@ -655,48 +516,4 @@ pub(super) fn border_rects(style: &StyleIR, bounds: PaintRect) -> Vec<PaintRect>
     .into_iter()
     .filter(|edge| edge.width != 0 && edge.height != 0)
     .collect()
-}
-
-fn raster_gradient_entry(
-    surface: &mut RgbaSurface,
-    node: &crate::Gradient,
-    alpha: u8,
-    label: &str,
-    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
-) -> Result<(), FramePipelineError> {
-    let bytes =
-        node.stops.len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(|| {
-            FramePipelineError::Engine(EngineError::invalid_input(
-                "gradient raster scratch size overflowed",
-            ))
-        })?;
-    super::rich_nodes::with_rich_scratch(rich_budget, bytes, || {
-        let gradient = crate::raster_gradient::GradientRaster::linear(
-            node.start,
-            node.end,
-            node.stops
-                .iter()
-                .map(|stop| GradientStop::new(stop.position, scale_alpha(stop.color, alpha))),
-        )
-        .map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-        })?;
-        let Some(local) = surface.to_local_rect(node.bounds) else {
-            return Ok(());
-        };
-        let coordinate_error = || {
-            FramePipelineError::Engine(EngineError::invalid_input(format!(
-                "{label} gradient bounds are outside the raster surface"
-            )))
-        };
-        let clip = crate::RgbaSurfaceRect::new(
-            u32::try_from(local.x).map_err(|_| coordinate_error())?,
-            u32::try_from(local.y).map_err(|_| coordinate_error())?,
-            local.width,
-            local.height,
-        );
-        gradient.rasterize(surface, Some(clip)).map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-        })
-    })
 }

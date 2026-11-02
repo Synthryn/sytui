@@ -132,17 +132,15 @@ pub(super) fn style_clip(
     style: &StyleIR,
     bounds: PaintRect,
     clip: PaintRect,
+    scale: super::model::LengthScale,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     let output_bounds = if let Some(shadow) = style.paint().shadow() {
-        crate::raster_shadow::shadow_effect_bounds(
+        crate::raster::shadow_effect_bounds(
             bounds,
-            PaintPoint::new(shadow.offset_x(), shadow.offset_y()),
-            shadow.blur_radius(),
-            shadow.spread(),
-        )
-        .map_err(|error| {
-            FramePipelineError::Engine(EngineError::invalid_input(error.to_string()))
-        })?
+            PaintPoint::new(scale.signed_px(shadow.offset_x()), scale.signed_px(shadow.offset_y())),
+            scale.px(shadow.blur_radius()),
+            scale.px(shadow.spread()),
+        )?
     } else {
         bounds
     };

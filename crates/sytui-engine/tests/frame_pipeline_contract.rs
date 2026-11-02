@@ -1795,8 +1795,10 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
         &resource.rgba()[index..index + 4]
     };
     assert_eq!(sample(0, 0), [0, 0, 0, 0]);
-    assert_eq!(sample(1, 1), [172, 0, 6, 92]);
-    assert_eq!(sample(16, 16), [62, 0, 66, 128]);
+    // The antialiased rounded corner keeps partial, red-leaning coverage.
+    let corner = sample(1, 1);
+    assert!(corner[3] > 0 && corner[3] < 128 && corner[0] > corner[2], "{corner:?}");
+    assert_eq!(sample(16, 16), [60, 0, 68, 128]);
     assert_eq!(sample(31, 31), [0, 0, 0, 0]);
     assert!(
         frame
@@ -1832,20 +1834,20 @@ fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() 
             style(left, "width", PropertyValue::Integer(8)),
             style(left, "height", PropertyValue::Integer(1)),
             style(left, "background", PropertyValue::Text(text("red"))),
-            style(left, "radius", PropertyValue::Integer(1)),
+            style(left, "radius", PropertyValue::Integer(4)),
             style(
                 left,
                 "shadow",
-                typed_shadow(0, 0, 1, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+                typed_shadow(0, 0, 4, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
             ),
             style(right, "width", PropertyValue::Integer(8)),
             style(right, "height", PropertyValue::Integer(1)),
             style(right, "background", PropertyValue::Text(text("blue"))),
-            style(right, "radius", PropertyValue::Integer(1)),
+            style(right, "radius", PropertyValue::Integer(4)),
             style(
                 right,
                 "shadow",
-                typed_shadow(0, 0, 1, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+                typed_shadow(0, 0, 4, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
             ),
             Mutation::Append { parent: root, child: left },
             Mutation::Append { parent: root, child: right },
@@ -1909,7 +1911,7 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
             style(child, "width", PropertyValue::Integer(4)),
             style(child, "height", PropertyValue::Integer(4)),
             style(child, "background", PropertyValue::Text(text("blue"))),
-            style(child, "radius", PropertyValue::Integer(4)),
+            style(child, "radius", PropertyValue::Integer(8)),
             style(child, "opacity", PropertyValue::Integer(128)),
             Mutation::Append { parent: root, child },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -1943,8 +1945,75 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
     assert_eq!(frame.graphics().resources().len(), 1);
     let resource = frame.graphics().resources().first().expect("nested opacity resource");
     let index = (16 * usize::try_from(resource.width()).expect("width") + 16) * 4;
-    assert_eq!(&resource.rgba()[index..index + 4], [120, 82, 125, 128]);
-    assert_eq!(&resource.rgba()[0..4], [205, 49, 49, 128]);
+    assert_eq!(&resource.rgba()[index..index + 4], [120, 82, 126, 128]);
+    assert_eq!(&resource.rgba()[0..4], [205, 50, 50, 128]);
+}
+
+#[test]
+fn nested_opacity_group_composites_overlapping_children_once() {
+    // An opaque blue child fully covers an opaque red sibling inside a
+    // half-opacity group. Group opacity applies after the children composite,
+    // so the overlap is pure blue at half alpha, not blue blended over red.
+    let root = handle(1);
+    let group = handle(2);
+    let under = handle(3);
+    let over = handle(4);
+    let rgb =
+        |red, green, blue| PropertyValue::Text(text(&format!("#{red:02x}{green:02x}{blue:02x}")));
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: group, parent: root },
+            Mutation::CreateView { handle: under, parent: group },
+            Mutation::CreateView { handle: over, parent: group },
+            style(root, "width", PropertyValue::Integer(2)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(group, "width", PropertyValue::Integer(2)),
+            style(group, "height", PropertyValue::Integer(2)),
+            style(group, "opacity", PropertyValue::Integer(128)),
+            style(group, "position", PropertyValue::Text(text("relative"))),
+            style(under, "position", PropertyValue::Text(text("absolute"))),
+            style(under, "width", PropertyValue::Integer(2)),
+            style(under, "height", PropertyValue::Integer(2)),
+            style(under, "background", rgb(255, 0, 0)),
+            style(over, "position", PropertyValue::Text(text("absolute"))),
+            style(over, "width", PropertyValue::Integer(2)),
+            style(over, "height", PropertyValue::Integer(2)),
+            style(over, "background", rgb(0, 0, 255)),
+            Mutation::Append { parent: root, child: group },
+            Mutation::Append { parent: group, child: under },
+            Mutation::Append { parent: group, child: over },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("overlap batch");
+    let mut engine = Engine::new();
+    engine.apply_batch(&batch).expect("overlap batch applies");
+    let layout = engine.layout(LayoutViewport { columns: 2, rows: 2 }).expect("overlap layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 8).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(16, 16).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("geometry witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("pixel geometry")
+        .expect("observed geometry");
+    let frame = engine
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(2), geometry)
+        .expect("overlap frame");
+    let resource = frame.graphics().resources().first().expect("overlap resource");
+    let index = (8 * usize::try_from(resource.width()).expect("width") + 8) * 4;
+    assert_eq!(&resource.rgba()[index..index + 4], [0, 0, 255, 128]);
 }
 
 #[test]

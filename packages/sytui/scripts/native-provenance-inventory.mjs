@@ -361,9 +361,15 @@ function licenseFileIds(file, expression) {
   if (lower.includes("unicode")) return ["Unicode-3.0"];
   if (lower.includes("unlicense")) return ["Unlicense"];
   if (lower.includes("zlib")) return ["Zlib"];
+  if (lower.includes("bsd-2")) return ["BSD-2-Clause"];
   if (lower.includes("bsd-3") || lower.includes("bsd")) return ["BSD-3-Clause"];
   if (lower === "license" && expression === "MIT") {
-    if (!file.text.startsWith("MIT License")) {
+    if (
+      !file.text.startsWith("MIT License") &&
+      !file.text.includes(
+        "Permission is hereby granted, free of charge, to any person obtaining a copy",
+      )
+    ) {
       throw new Error("native provenance generic MIT license marker is missing");
     }
     return ["MIT"];

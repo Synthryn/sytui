@@ -1,0 +1,415 @@
+//! Antialiased raster painting for graphics-promoted paint groups.
+//!
+//! Paint nodes arrive in device pixels. The canvas works in premultiplied RGBA
+//! and converts to the straight-alpha [`RgbaSurface`] the terminal transport
+//! uploads.
+
+use tiny_skia::{
+    BlendMode, Color, FillRule, LinearGradient, Mask, Paint, PathBuilder, Pixmap, PixmapPaint,
+    Point, Rect, Shader, SpreadMode, Transform,
+};
+
+use crate::{
+    EngineError, FramePipelineError, GradientStop, PaintClip, PaintClipShape, PaintClipSpace,
+    PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
+};
+
+/// Largest blur radius a shadow may request.
+pub(crate) const MAX_RASTER_SHADOW_BLUR_RADIUS: u32 = 64;
+
+/// One premultiplied raster target positioned in absolute device pixels.
+pub(crate) struct RasterCanvas {
+    pixmap: Pixmap,
+    bounds: PaintRect,
+}
+
+impl RasterCanvas {
+    pub(crate) fn new(bounds: PaintRect) -> Result<Self, FramePipelineError> {
+        let pixmap = Pixmap::new(bounds.width, bounds.height)
+            .ok_or_else(|| raster_error("raster canvas dimensions are empty or too large"))?;
+        Ok(Self { pixmap, bounds })
+    }
+
+    /// Paint one primitive node; non-primitive nodes paint nothing.
+    pub(crate) fn draw(
+        &mut self,
+        node: &PaintNode,
+        mask: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        match node {
+            PaintNode::Rect(rect) => self.fill_shape(rect.bounds, 0, rect.fill, mask),
+            PaintNode::RoundedRect(rect) => {
+                self.fill_shape(rect.bounds, rect.radius, rect.fill, mask)
+            }
+            PaintNode::Gradient(gradient) => self.fill_gradient(
+                gradient.bounds,
+                gradient.start,
+                gradient.end,
+                &gradient.stops,
+                mask,
+            ),
+            PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask),
+            PaintNode::Custom(_)
+            | PaintNode::NativeTextAnchor(_)
+            | PaintNode::CellSurface(_)
+            | PaintNode::Image(_)
+            | PaintNode::Clip(_)
+            | PaintNode::ClipChain(_)
+            | PaintNode::Transform(_)
+            | PaintNode::OpacityGroup(_) => Ok(()),
+        }
+    }
+
+    /// Composite another canvas with the same bounds using one group opacity.
+    pub(crate) fn composite(&mut self, layer: &Self, opacity: u8) {
+        let paint = PixmapPaint {
+            opacity: f32::from(opacity) / 255.0,
+            blend_mode: BlendMode::SourceOver,
+            quality: tiny_skia::FilterQuality::Nearest,
+        };
+        self.pixmap.draw_pixmap(0, 0, layer.pixmap.as_ref(), &paint, Transform::identity(), None);
+    }
+
+    /// Keep only pixels covered by `mask`, scaling partial coverage.
+    pub(crate) fn apply_mask(&mut self, mask: &Mask) {
+        self.pixmap.apply_mask(mask);
+    }
+
+    /// Multiply every pixel by one opacity.
+    pub(crate) fn scale_opacity(&mut self, opacity: u8) {
+        if opacity == u8::MAX {
+            return;
+        }
+        for byte in self.pixmap.data_mut() {
+            *byte = multiply(*byte, opacity);
+        }
+    }
+
+    /// Convert to straight-alpha RGBA, or `None` when nothing is visible.
+    pub(crate) fn into_surface(self) -> Result<Option<RgbaSurface>, FramePipelineError> {
+        if self.pixmap.data().chunks_exact(4).all(|pixel| pixel[3] == 0) {
+            return Ok(None);
+        }
+        let mut surface = RgbaSurface::with_origin(
+            self.bounds.width,
+            self.bounds.height,
+            self.bounds.x,
+            self.bounds.y,
+        )
+        .map_err(|error| raster_error(error.to_string()))?;
+        for (target, source) in
+            surface.data_mut().chunks_exact_mut(4).zip(self.pixmap.pixels().iter())
+        {
+            let color = source.demultiply();
+            target.copy_from_slice(&[color.red(), color.green(), color.blue(), color.alpha()]);
+        }
+        Ok(Some(surface))
+    }
+
+    fn fill_shape(
+        &mut self,
+        bounds: PaintRect,
+        radius: u32,
+        color: PaintColor,
+        mask: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        if color.alpha == 0 {
+            return Ok(());
+        }
+        let Some(path) = rounded_rect_path(self.local(bounds)?, coord(radius)) else {
+            return Ok(());
+        };
+        let mut paint = Paint::default();
+        paint.set_color(sk_color(color));
+        paint.anti_alias = true;
+        self.pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), mask);
+        Ok(())
+    }
+
+    fn fill_gradient(
+        &mut self,
+        bounds: PaintRect,
+        start: PaintPoint,
+        end: PaintPoint,
+        stops: &[GradientStop],
+        mask: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        let local = self.local(bounds)?;
+        let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) else {
+            return Ok(());
+        };
+        let shader = gradient_shader(self.point(start), self.point(end), stops);
+        let Some(shader) = shader else { return Ok(()) };
+        let paint = Paint { shader, anti_alias: true, ..Paint::default() };
+        self.pixmap.fill_rect(rect, &paint, Transform::identity(), mask);
+        Ok(())
+    }
+
+    fn draw_shadow(
+        &mut self,
+        shadow: &crate::Shadow,
+        clip: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        if shadow.color.alpha == 0 {
+            return Ok(());
+        }
+        if shadow.blur_radius > MAX_RASTER_SHADOW_BLUR_RADIUS {
+            return Err(raster_error(format!(
+                "shadow blur radius {} exceeds maximum {MAX_RASTER_SHADOW_BLUR_RADIUS}",
+                shadow.blur_radius
+            )));
+        }
+        let spread = coord(shadow.spread);
+        let (x, y, width, height) = self.local(shadow.bounds)?;
+        let shape = (
+            x + coord(shadow.offset.x) - spread,
+            y + coord(shadow.offset.y) - spread,
+            width + 2.0 * spread,
+            height + 2.0 * spread,
+        );
+        let radius = coord(shadow.radius) + if shadow.radius == 0 { 0.0 } else { spread };
+        let Some(path) = rounded_rect_path(shape, radius) else { return Ok(()) };
+        let mut coverage = Mask::new(self.bounds.width, self.bounds.height)
+            .ok_or_else(|| raster_error("shadow mask dimensions are invalid"))?;
+        coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
+        if shadow.blur_radius > 0 {
+            blur_mask(&mut coverage, shadow.blur_radius);
+        }
+        if let Some(clip) = clip {
+            for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {
+                *value = multiply(*value, *clip);
+            }
+        }
+        let Some(rect) =
+            Rect::from_xywh(0.0, 0.0, coord(self.bounds.width), coord(self.bounds.height))
+        else {
+            return Ok(());
+        };
+        let mut paint = Paint::default();
+        paint.set_color(sk_color(shadow.color));
+        self.pixmap.fill_rect(rect, &paint, Transform::identity(), Some(&coverage));
+        Ok(())
+    }
+
+    fn local(&self, rect: PaintRect) -> Result<(f32, f32, f32, f32), FramePipelineError> {
+        let x = i64::from(rect.x) - i64::from(self.bounds.x);
+        let y = i64::from(rect.y) - i64::from(self.bounds.y);
+        let x = i32::try_from(x).map_err(|_| raster_error("raster geometry overflowed"))?;
+        let y = i32::try_from(y).map_err(|_| raster_error("raster geometry overflowed"))?;
+        Ok((coord(x), coord(y), coord(rect.width), coord(rect.height)))
+    }
+
+    fn point(&self, point: PaintPoint) -> Point {
+        Point::from_xy(
+            coord(i64::from(point.x) - i64::from(self.bounds.x)),
+            coord(i64::from(point.y) - i64::from(self.bounds.y)),
+        )
+    }
+}
+
+/// Device-pixel bounds touched by a shadow after offset, spread and blur.
+pub(crate) fn shadow_effect_bounds(
+    bounds: PaintRect,
+    offset: PaintPoint,
+    blur_radius: u32,
+    spread: u32,
+) -> Result<PaintRect, FramePipelineError> {
+    if bounds.width == 0 || bounds.height == 0 {
+        return Err(raster_error("shadow bounds must be non-empty"));
+    }
+    if blur_radius > MAX_RASTER_SHADOW_BLUR_RADIUS {
+        return Err(raster_error(format!(
+            "shadow blur radius {blur_radius} exceeds maximum {MAX_RASTER_SHADOW_BLUR_RADIUS}"
+        )));
+    }
+    let expansion = i64::from(spread) + i64::from(blur_radius);
+    let left = i64::from(bounds.x) + i64::from(offset.x) - expansion;
+    let top = i64::from(bounds.y) + i64::from(offset.y) - expansion;
+    let width = i64::from(bounds.width) + 2 * expansion;
+    let height = i64::from(bounds.height) + 2 * expansion;
+    let overflow = || raster_error("shadow geometry arithmetic overflowed");
+    Ok(PaintRect::new(
+        i32::try_from(left).map_err(|_| overflow())?,
+        i32::try_from(top).map_err(|_| overflow())?,
+        u32::try_from(width).map_err(|_| overflow())?,
+        u32::try_from(height).map_err(|_| overflow())?,
+    ))
+}
+
+/// Build an antialiased coverage mask for clip shapes in device pixels.
+///
+/// Every entry intersects. Returns `Ok(None)` for an empty clip list and an
+/// error for shapes this painter cannot represent exactly.
+pub(crate) fn clip_mask<'a>(
+    bounds: PaintRect,
+    clips: impl IntoIterator<Item = ClipShape<'a>>,
+) -> Result<Option<Mask>, FramePipelineError> {
+    let mut mask: Option<Mask> = None;
+    for clip in clips {
+        let (rect, radius) = match clip {
+            ClipShape::Rect(rect) => (rect, 0),
+            ClipShape::Paint(clip) => {
+                if clip.transform() != PaintTransform::identity()
+                    || clip.space() == PaintClipSpace::Parent
+                {
+                    return Err(raster_error("transformed clips cannot be rasterized"));
+                }
+                match clip.shape() {
+                    PaintClipShape::Rect(rect) => (rect, 0),
+                    PaintClipShape::RoundedRect { bounds, radius } => (bounds, radius),
+                    PaintClipShape::Empty => {
+                        return Ok(Some(
+                            Mask::new(bounds.width, bounds.height)
+                                .ok_or_else(|| raster_error("clip mask dimensions are invalid"))?,
+                        ));
+                    }
+                }
+            }
+        };
+        let local = (
+            coord(i64::from(rect.x) - i64::from(bounds.x)),
+            coord(i64::from(rect.y) - i64::from(bounds.y)),
+            coord(rect.width),
+            coord(rect.height),
+        );
+        let Some(path) = rounded_rect_path(local, coord(radius)) else {
+            return Ok(Some(
+                Mask::new(bounds.width, bounds.height)
+                    .ok_or_else(|| raster_error("clip mask dimensions are invalid"))?,
+            ));
+        };
+        if let Some(mask) = mask.as_mut() {
+            mask.intersect_path(&path, FillRule::Winding, true, Transform::identity());
+        } else {
+            let mut created = Mask::new(bounds.width, bounds.height)
+                .ok_or_else(|| raster_error("clip mask dimensions are invalid"))?;
+            created.fill_path(&path, FillRule::Winding, true, Transform::identity());
+            mask = Some(created);
+        }
+    }
+    Ok(mask)
+}
+
+/// One clip contributing to a raster coverage mask.
+#[derive(Clone, Copy)]
+pub(crate) enum ClipShape<'a> {
+    Rect(PaintRect),
+    Paint(&'a PaintClip),
+}
+
+fn rounded_rect_path(
+    (x, y, width, height): (f32, f32, f32, f32),
+    radius: f32,
+) -> Option<tiny_skia::Path> {
+    let rect = Rect::from_xywh(x, y, width, height)?;
+    let radius = radius.min(width / 2.0).min(height / 2.0).max(0.0);
+    if radius <= 0.0 {
+        return Some(PathBuilder::from_rect(rect));
+    }
+    // Cubic quarter-circle approximation.
+    let k = radius * 0.552_284_8;
+    let (left, top, right, bottom) = (x, y, x + width, y + height);
+    let mut builder = PathBuilder::new();
+    builder.move_to(left + radius, top);
+    builder.line_to(right - radius, top);
+    builder.cubic_to(right - radius + k, top, right, top + radius - k, right, top + radius);
+    builder.line_to(right, bottom - radius);
+    builder.cubic_to(
+        right,
+        bottom - radius + k,
+        right - radius + k,
+        bottom,
+        right - radius,
+        bottom,
+    );
+    builder.line_to(left + radius, bottom);
+    builder.cubic_to(left + radius - k, bottom, left, bottom - radius + k, left, bottom - radius);
+    builder.line_to(left, top + radius);
+    builder.cubic_to(left, top + radius - k, left + radius - k, top, left + radius, top);
+    builder.close();
+    builder.finish()
+}
+
+fn gradient_shader(start: Point, end: Point, stops: &[GradientStop]) -> Option<Shader<'static>> {
+    match stops {
+        [] => None,
+        [only] => Some(Shader::SolidColor(sk_color(only.color))),
+        _ => {
+            let stops = stops
+                .iter()
+                .map(|stop| {
+                    tiny_skia::GradientStop::new(
+                        f32::from(stop.position) / 10_000.0,
+                        sk_color(stop.color),
+                    )
+                })
+                .collect();
+            LinearGradient::new(start, end, stops, SpreadMode::Pad, Transform::identity())
+        }
+    }
+}
+
+/// Approximate a Gaussian blur with three box passes in each direction.
+fn blur_mask(mask: &mut Mask, blur_radius: u32) {
+    let width = mask.width() as usize;
+    let height = mask.height() as usize;
+    // Three box passes approximate a Gaussian; each pass widens the extent by
+    // its radius, so the total never exceeds the declared blur radius.
+    let blur_radius = blur_radius as usize;
+    let (passes, radius) = if blur_radius < 3 { (blur_radius, 1) } else { (3, blur_radius / 3) };
+    let mut line = vec![0_u8; width.max(height)];
+    let mut scratch = vec![0_u8; width.max(height)];
+    for _ in 0..passes {
+        let data = mask.data_mut();
+        for row in data.chunks_exact_mut(width) {
+            box_blur_line(row, radius, &mut scratch[..width]);
+        }
+        for column in 0..width {
+            let column_line = &mut line[..height];
+            for (row, value) in column_line.iter_mut().enumerate() {
+                *value = data[row * width + column];
+            }
+            box_blur_line(column_line, radius, &mut scratch[..height]);
+            for (row, value) in column_line.iter().enumerate() {
+                data[row * width + column] = *value;
+            }
+        }
+    }
+}
+
+/// One centered box-filter pass treating samples outside the line as clear.
+fn box_blur_line(line: &mut [u8], radius: usize, scratch: &mut [u8]) {
+    let length = line.len();
+    let window = 2 * radius + 1;
+    let mut sum: usize = line.iter().take(radius + 1).map(|value| usize::from(*value)).sum();
+    for index in 0..length {
+        scratch[index] = u8::try_from(sum / window).unwrap_or(u8::MAX);
+        if let Some(entering) = line.get(index + radius + 1) {
+            sum += usize::from(*entering);
+        }
+        if index >= radius {
+            sum -= usize::from(line[index - radius]);
+        }
+    }
+    line.copy_from_slice(&scratch[..length]);
+}
+
+#[expect(
+    clippy::cast_precision_loss,
+    reason = "paint coordinates and lengths are bounded far inside f32's exact integer range"
+)]
+fn coord(value: impl Into<i64>) -> f32 {
+    value.into() as f32
+}
+
+fn sk_color(color: PaintColor) -> Color {
+    Color::from_rgba8(color.red, color.green, color.blue, color.alpha)
+}
+
+fn multiply(value: u8, factor: u8) -> u8 {
+    u8::try_from((u16::from(value) * u16::from(factor) + 127) / 255).unwrap_or(u8::MAX)
+}
+
+fn raster_error(message: impl Into<String>) -> FramePipelineError {
+    FramePipelineError::Engine(EngineError::invalid_input(message.into()))
+}
