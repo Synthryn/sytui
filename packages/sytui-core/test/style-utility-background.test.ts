@@ -35,6 +35,16 @@ describe("Tailwind gradient utilities", () => {
     });
   });
 
+  it("draws a centered radial gradient for bg-radial", () => {
+    expect(gradientOf("bg-radial from-red-500 to-blue-500")).toEqual({
+      shape: "radial",
+      stops: [
+        { position: 0, color: RED },
+        { position: 10_000, color: BLUE },
+      ],
+    });
+  });
+
   it("draws nothing for stops without a direction", () => {
     expect(gradientOf("from-red-500 to-blue-500")).toBeNull();
   });
@@ -43,7 +53,7 @@ describe("Tailwind gradient utilities", () => {
     expect(gradientOf("bg-linear-45 from-red-500 to-blue-500")?.direction).toBe("45deg");
   });
 
-  it.each(["bg-linear-12.5", "bg-linear-to-r/oklch"])(
+  it.each(["bg-linear-12.5", "bg-linear-to-r/oklch", "bg-radial-[at_25%_25%]", "bg-conic"])(
     "rejects %s, which the renderer cannot draw exactly",
     (utility) => {
       expect(compileStyle({ utilities: `${utility} from-red-500` })).toMatchObject({

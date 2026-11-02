@@ -249,6 +249,7 @@ function stylePropertyMap(
   if (paint.gradient?.direction !== undefined) {
     styles.set("gradientDirection", textValue(paint.gradient.direction));
   }
+  if (paint.gradient?.shape === "radial") styles.set("gradientShape", textValue("radial"));
   if (paint.shadow !== null) styles.set("shadow", shadowValue(paint.shadow));
   if (paint.shadow?.inset === true) styles.set("shadowInset", booleanValue(true));
   styles.set("emphasis", textValue(paint.emphasis.join(" ")));

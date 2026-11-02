@@ -42,7 +42,7 @@ export interface TailwindBackgroundDiagnostic {
   readonly remedy: "Replace the property with a supported terminal utility or handle the diagnostic explicitly.";
 }
 
-export type TailwindBackgroundGradientKind = "linear";
+export type TailwindBackgroundGradientKind = "linear" | "radial";
 
 export interface TailwindBackgroundGradientStop {
   readonly role: "from" | "via" | "to" | "arbitrary";
@@ -90,7 +90,7 @@ export interface TailwindBackgroundCellFallback {
 }
 
 export interface TailwindBackgroundRichPaint {
-  readonly kind: "solid" | "linear-gradient";
+  readonly kind: "solid" | "linear-gradient" | "radial-gradient";
   readonly color?: TailwindColorIntent;
   readonly direction?: string;
   readonly stops?: readonly TailwindBackgroundGradientStop[];
@@ -167,7 +167,6 @@ export function parseTailwindBackgroundUtility(input: string): TailwindBackgroun
   if (staticFeature !== undefined) return unsupported(utility, staticFeature);
   if (
     utility === "via-none" ||
-    utility === "bg-radial" ||
     utility.startsWith("bg-radial-") ||
     utility === "bg-conic" ||
     utility.startsWith("bg-conic-")
@@ -285,7 +284,7 @@ export function richPaintForTailwindBackground(
   const styleGradient = styleGradientFor(intent.stops);
   return Object.freeze({
     rich: Object.freeze({
-      kind: "linear-gradient",
+      kind: intent.gradientKind === "radial" ? "radial-gradient" : "linear-gradient",
       direction: intent.direction,
       stops: Object.freeze([...intent.stops]),
     }),
@@ -310,6 +309,18 @@ export function richPaintForTailwindBackground(
 
 function parseGradientUtility(utility: string): TailwindBackgroundParseResult | null {
   const { source, modifier } = splitUtilityModifier(utility);
+  if (source === "bg-radial") {
+    // A centered farthest-corner ellipse, CSS's default radial gradient.
+    const interpolation = parseInterpolationModifier(modifier);
+    if (interpolation === false) return unsupported(utility, "gradient");
+    return success({
+      kind: "gradient",
+      gradientKind: "radial",
+      direction: "",
+      interpolation,
+      stops: Object.freeze([]),
+    });
+  }
   const gradientSource =
     source === "bg-linear" ||
     source.startsWith("-bg-linear-") ||

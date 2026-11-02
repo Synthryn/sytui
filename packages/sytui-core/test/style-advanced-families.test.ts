@@ -113,7 +113,7 @@ describe("advanced utility family compiler dispatch", () => {
     "flex",
     "content-center",
     "content-['hello']",
-    "bg-radial",
+    "bg-conic",
     "duration-300",
     "fill-current",
   ])("rejects unsupported %s before variant evaluation", (utility) => {

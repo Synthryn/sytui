@@ -263,7 +263,10 @@ function validateGradient(value: StyleGradient, label: string): void {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     invalid("a gradient object", label);
   }
-  validateObjectKeys(value, ["direction", "stops"], label);
+  validateObjectKeys(value, ["direction", "shape", "stops"], label);
+  if (value.shape !== undefined && value.shape !== "linear" && value.shape !== "radial") {
+    invalid("linear or radial", `${label}.shape`);
+  }
   if (value.direction !== undefined && !isStyleGradientDirection(value.direction)) {
     invalid("`to <side>`, `to <corner>`, or whole degrees such as `45deg`", `${label}.direction`);
   }

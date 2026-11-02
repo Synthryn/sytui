@@ -38,7 +38,11 @@ function isTransparent(utility: string, intent: TailwindBackgroundIntent): boole
 /** A gradient utility the renderer can draw: sRGB interpolation, whole-degree angle. */
 function drawableGradient(utility: string, intent: TailwindBackgroundGradient): void {
   if (intent.interpolation !== null) unsupported("background-gradient", utility, GRADIENT_REMEDY);
-  if (intent.stops.length === 0 && !isStyleGradientDirection(intent.direction)) {
+  if (
+    intent.gradientKind === "linear" &&
+    intent.stops.length === 0 &&
+    !isStyleGradientDirection(intent.direction)
+  ) {
     unsupported("background-gradient", utility, GRADIENT_REMEDY);
   }
 }
@@ -90,17 +94,19 @@ export function applyTailwindBackgroundUtility(target: MutableStyle, utility: st
   unsupported("background-color", utility, BACKGROUND_REMEDY);
 }
 
-/** The gradient the composed utilities draw, or none until a direction is set. */
+/** The gradient the composed utilities draw, or none until a shape is set. */
 function composedGradient(utilities: readonly string[]): StyleGradient | null {
-  const direction = utilities
+  const shape = utilities
     .map((utility) => parseTailwindBackgroundUtility(utility))
     .findLast(
       (parsed) => parsed.ok && parsed.value.kind === "gradient" && parsed.value.stops.length === 0,
     );
-  if (direction === undefined || !direction.ok || direction.value.kind !== "gradient") return null;
+  if (shape === undefined || !shape.ok || shape.value.kind !== "gradient") return null;
   const composed = composeTailwindBackgroundUtilities(utilities);
   if (!composed.ok || composed.value.kind !== "gradient") return null;
   const gradient = richPaintForTailwindBackground(composed.value).styleGradient;
-  if (gradient === null || !isStyleGradientDirection(direction.value.direction)) return null;
-  return Object.freeze({ ...gradient, direction: direction.value.direction });
+  if (gradient === null) return null;
+  if (shape.value.gradientKind === "radial") return Object.freeze({ ...gradient, shape: "radial" });
+  if (!isStyleGradientDirection(shape.value.direction)) return null;
+  return Object.freeze({ ...gradient, direction: shape.value.direction });
 }

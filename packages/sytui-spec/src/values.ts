@@ -78,6 +78,11 @@ export interface StyleGradient {
   readonly stops: readonly StyleGradientStop[];
   /** Gradient line direction; omitted runs from the top-left to the bottom-right corner. */
   readonly direction?: StyleGradientDirection;
+  /**
+   * `radial` paints an ellipse centered in the box that reaches its farthest
+   * corners (CSS `radial-gradient`); `direction` then has no effect.
+   */
+  readonly shape?: "linear" | "radial";
 }
 
 /** A bounded drop-shadow intent retained by the rich paint lowerer. */

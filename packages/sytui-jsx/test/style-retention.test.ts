@@ -467,6 +467,25 @@ describe("resolved JSX style retention", () => {
     expect(outer.has("shadowInset")).toBe(false);
   });
 
+  it("sends a radial gradient shape beside its stops", () => {
+    const retention = new StyleRetention();
+    const radial = retention.resolveForHost(
+      createElement("view", {
+        style: { paint: { gradient: { stops: [{ position: 0, color: "red" }], shape: "radial" } } },
+      }),
+    );
+    expect(radial.get("gradientShape")).toEqual({ kind: "text", value: "radial" });
+    expect(() =>
+      retention.resolveForHost(
+        createElement("view", {
+          style: {
+            paint: { gradient: { stops: [{ position: 0, color: "red" }], shape: "conic" } },
+          },
+        }),
+      ),
+    ).toThrow(/shape/u);
+  });
+
   it("rejects a gradient direction the renderer cannot draw", () => {
     const retention = new StyleRetention();
     for (const direction of ["to middle", "45 deg", "1.5deg"]) {

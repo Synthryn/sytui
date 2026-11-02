@@ -95,7 +95,10 @@ export function authorPaint(
 export function authorGradient(value: UIPropValue, label: string): StyleGradient {
   const source = recordValue(value);
   if (source === null) throw styleValueError(label, value, "a bounded gradient object");
-  assertKeys(source, ["direction", "stops"], label);
+  assertKeys(source, ["direction", "shape", "stops"], label);
+  if (source.shape !== undefined && source.shape !== "linear" && source.shape !== "radial") {
+    throw styleValueError(`${label}.shape`, source.shape, "linear or radial");
+  }
   if (source.direction !== undefined && !isStyleGradientDirection(source.direction)) {
     throw styleValueError(
       `${label}.direction`,
@@ -122,6 +125,7 @@ export function authorGradient(value: UIPropValue, label: string): StyleGradient
       }),
     ),
     ...(source.direction === undefined ? {} : { direction: source.direction }),
+    ...(source.shape === undefined ? {} : { shape: source.shape }),
   };
 }
 
