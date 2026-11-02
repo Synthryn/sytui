@@ -517,6 +517,8 @@ pub enum RendererUnsupportedReason {
     EmptyClip,
     /// Native text remains protected from an incompatible graphics subset.
     ProtectedNativeText,
+    /// A rounded border ring; cells draw borders with box-drawing glyphs.
+    RoundedStroke,
     /// Graphics metadata did not provide a placement for this node.
     MissingGraphicsPlacement,
 }
@@ -533,6 +535,7 @@ impl RendererUnsupportedReason {
             Self::Opacity => "opacity",
             Self::EmptyClip => "empty_clip",
             Self::ProtectedNativeText => "protected_native_text",
+            Self::RoundedStroke => "rounded_stroke",
             Self::MissingGraphicsPlacement => "missing_graphics_placement",
         }
     }

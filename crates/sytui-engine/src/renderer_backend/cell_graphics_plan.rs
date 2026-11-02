@@ -27,6 +27,8 @@ pub enum CellFallbackReason {
     EmptyClip,
     /// A protected native-text context owns the exact cell output.
     ProtectedNativeText,
+    /// A rounded border ring; cells draw borders with box-drawing glyphs.
+    RoundedStroke,
 }
 
 impl CellFallbackReason {
@@ -41,6 +43,7 @@ impl CellFallbackReason {
             Self::Opacity => "opacity",
             Self::EmptyClip => "empty_clip",
             Self::ProtectedNativeText => "protected_native_text",
+            Self::RoundedStroke => "rounded_stroke",
         }
     }
 }

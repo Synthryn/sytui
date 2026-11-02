@@ -235,6 +235,8 @@ pub struct RoundedRect {
     pub radius: u32,
     /// Fill color.
     pub fill: PaintColor,
+    /// Ring width painted inside the bounds; zero fills the whole shape.
+    pub stroke: u32,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -247,8 +249,16 @@ impl RoundedRect {
             bounds,
             radius,
             fill,
+            stroke: 0,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
+    }
+
+    /// Paint only a ring `stroke` pixels wide inside the bounds.
+    #[must_use]
+    pub const fn with_stroke(mut self, stroke: u32) -> Self {
+        self.stroke = stroke;
+        self
     }
 
     /// Replace stacking metadata.

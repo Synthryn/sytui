@@ -1979,9 +1979,22 @@ fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
         cells.commit_frame_with_options(FramePipelineOptions::new(4)).expect("cell frame");
     assert_ne!(cell_frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
 
+    let frame = commit_kitty_frame(&batch, 4, 2);
+    assert_eq!(frame.graphics().resources().len(), 1);
+    assert_eq!(frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
+}
+
+/// Commit `batch` on an observed 8x16-pixel-cell Kitty geometry.
+fn commit_kitty_frame(
+    batch: &MutationBatch,
+    columns: u16,
+    rows: u16,
+) -> sytui_engine::CommittedFrame {
     let mut graphics = Engine::new();
-    graphics.apply_batch(&batch).expect("card batch applies");
-    let layout = graphics.layout(LayoutViewport { columns: 4, rows: 2 }).expect("graphics layout");
+    graphics.apply_batch(batch).expect("batch applies");
+    let layout = graphics
+        .layout(LayoutViewport { columns: u32::from(columns), rows: u32::from(rows) })
+        .expect("graphics layout");
     let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
     let witness = PixelGeometryWitness::try_new(
         layout.viewport,
@@ -1991,7 +2004,7 @@ fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
             generation.clone(),
         ),
         PixelGeometryEvidence::observed(
-            PixelDimensions::try_new(32, 32).expect("window"),
+            PixelDimensions::try_new(u32::from(columns) * 8, u32::from(rows) * 16).expect("window"),
             generation.clone(),
         ),
     )
@@ -1999,11 +2012,49 @@ fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
     let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
         .expect("pixel geometry")
         .expect("observed geometry");
-    let frame = graphics
-        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
-        .expect("graphics frame");
-    assert_eq!(frame.graphics().resources().len(), 1);
-    assert_eq!(frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
+    graphics
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(columns), geometry)
+        .expect("graphics frame")
+}
+
+#[test]
+fn rounded_border_is_one_ring_that_follows_the_corner() {
+    // Straight border edges under a rounded clip used to leave the corners
+    // empty. A uniform rounded border is a ring: covered on the arc, empty
+    // inside, with the transparent background showing through.
+    let root = handle(1);
+    let card = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: card, parent: root },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(card, "width", PropertyValue::Integer(4)),
+            style(card, "height", PropertyValue::Integer(2)),
+            style(card, "border", PropertyValue::Text(text("truecolor:0000ff"))),
+            style(card, "borderWidth", PropertyValue::Integer(1)),
+            style(card, "borderTopWidth", PropertyValue::Integer(1)),
+            style(card, "borderRightWidth", PropertyValue::Integer(1)),
+            style(card, "borderBottomWidth", PropertyValue::Integer(1)),
+            style(card, "borderLeftWidth", PropertyValue::Integer(1)),
+            style(card, "radius", PropertyValue::Integer(8)),
+            Mutation::Append { parent: root, child: card },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("ring batch");
+    let frame = commit_kitty_frame(&batch, 4, 2);
+    let resource = frame.graphics().resources().first().expect("ring resource");
+    let width = usize::try_from(resource.width()).expect("width");
+    let alpha = |x: usize, y: usize| resource.rgba()[(y * width + x) * 4 + 3];
+    // One logical pixel is one device pixel at a 16-pixel cell height; the
+    // radius-8 arc passes near (2, 2).
+    assert!(alpha(2, 2) > 0, "corner arc is covered");
+    assert_eq!(alpha(0, 0), 0, "outside the arc stays clear");
+    assert_eq!(alpha(16, 16), 0, "the ring interior is not filled");
+    assert_eq!(alpha(16, 0), 255, "the straight top edge is opaque");
 }
 
 #[test]

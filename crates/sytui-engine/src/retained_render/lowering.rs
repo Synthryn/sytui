@@ -360,6 +360,22 @@ fn border_nodes(
     scale: super::model::LengthScale,
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
+    let widths = style.paint().border().widths();
+    let radius = scale.px(style.paint().radius());
+    let uniform = widths.top == widths.right
+        && widths.top == widths.bottom
+        && widths.top == widths.left
+        && widths.top != 0;
+    // Straight edge rects clipped to a rounded mask leave gaps at the corners;
+    // a uniform rounded border is one ring that follows the curve.
+    if radius != 0 && uniform && color.alpha != 0 {
+        return vec![
+            PaintNode::RoundedRect(
+                crate::RoundedRect::new(bounds, radius, color).with_stroke(scale.px(widths.top)),
+            )
+            .with_stacking(stacking),
+        ];
+    }
     border_rects(style, bounds, scale)
         .into_iter()
         .map(|edge| PaintNode::rect(edge, color).with_stacking(stacking))

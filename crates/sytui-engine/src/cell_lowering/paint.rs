@@ -222,6 +222,11 @@ fn lower_node(
             if context.empty_clip {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::EmptyClip });
             }
+            if rect.stroke != 0 {
+                return Ok(CellLoweredOperation::Omitted {
+                    reason: CellOmissionReason::RoundedStroke,
+                });
+            }
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }

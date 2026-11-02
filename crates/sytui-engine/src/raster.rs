@@ -37,9 +37,9 @@ impl RasterCanvas {
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
         match node {
-            PaintNode::Rect(rect) => self.fill_shape(rect.bounds, 0, rect.fill, mask),
+            PaintNode::Rect(rect) => self.fill_shape(rect.bounds, 0, 0, rect.fill, mask),
             PaintNode::RoundedRect(rect) => {
-                self.fill_shape(rect.bounds, rect.radius, rect.fill, mask)
+                self.fill_shape(rect.bounds, rect.radius, rect.stroke, rect.fill, mask)
             }
             PaintNode::Gradient(gradient) => self.fill_gradient(
                 gradient.bounds,
@@ -106,23 +106,29 @@ impl RasterCanvas {
         Ok(Some(surface))
     }
 
+    /// Fill a (rounded) rectangle, or only its inner ring when `stroke` is nonzero.
     fn fill_shape(
         &mut self,
         bounds: PaintRect,
         radius: u32,
+        stroke: u32,
         color: PaintColor,
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
         if color.alpha == 0 {
             return Ok(());
         }
-        let Some(path) = rounded_rect_path(self.local(bounds)?, coord(radius)) else {
-            return Ok(());
+        let local = self.local(bounds)?;
+        let (path, rule) = if stroke == 0 {
+            (rounded_rect_path(local, coord(radius)), FillRule::Winding)
+        } else {
+            (rounded_ring_path(local, coord(radius), coord(stroke)), FillRule::EvenOdd)
         };
+        let Some(path) = path else { return Ok(()) };
         let mut paint = Paint::default();
         paint.set_color(sk_color(color));
         paint.anti_alias = true;
-        self.pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), mask);
+        self.pixmap.fill_path(&path, &paint, rule, Transform::identity(), mask);
         Ok(())
     }
 
@@ -297,19 +303,41 @@ pub(crate) enum ClipShape<'a> {
     Paint(&'a PaintClip),
 }
 
-fn rounded_rect_path(
+fn rounded_rect_path(rect: (f32, f32, f32, f32), radius: f32) -> Option<tiny_skia::Path> {
+    let mut builder = PathBuilder::new();
+    push_rounded_rect(&mut builder, rect, radius)?;
+    builder.finish()
+}
+
+/// A ring `stroke` pixels wide inside `rect`, filled with the even-odd rule.
+fn rounded_ring_path(
     (x, y, width, height): (f32, f32, f32, f32),
     radius: f32,
+    stroke: f32,
 ) -> Option<tiny_skia::Path> {
+    let mut builder = PathBuilder::new();
+    push_rounded_rect(&mut builder, (x, y, width, height), radius)?;
+    let inner = (x + stroke, y + stroke, width - 2.0 * stroke, height - 2.0 * stroke);
+    if inner.2 > 0.0 && inner.3 > 0.0 {
+        push_rounded_rect(&mut builder, inner, (radius - stroke).max(0.0))?;
+    }
+    builder.finish()
+}
+
+fn push_rounded_rect(
+    builder: &mut PathBuilder,
+    (x, y, width, height): (f32, f32, f32, f32),
+    radius: f32,
+) -> Option<()> {
     let rect = Rect::from_xywh(x, y, width, height)?;
     let radius = radius.min(width / 2.0).min(height / 2.0).max(0.0);
     if radius <= 0.0 {
-        return Some(PathBuilder::from_rect(rect));
+        builder.push_rect(rect);
+        return Some(());
     }
     // Cubic quarter-circle approximation.
     let k = radius * 0.552_284_8;
     let (left, top, right, bottom) = (x, y, x + width, y + height);
-    let mut builder = PathBuilder::new();
     builder.move_to(left + radius, top);
     builder.line_to(right - radius, top);
     builder.cubic_to(right - radius + k, top, right, top + radius - k, right, top + radius);
@@ -327,7 +355,7 @@ fn rounded_rect_path(
     builder.line_to(left, top + radius);
     builder.cubic_to(left, top + radius - k, left + radius - k, top, left + radius, top);
     builder.close();
-    builder.finish()
+    Some(())
 }
 
 fn gradient_shader(start: Point, end: Point, stops: &[GradientStop]) -> Option<Shader<'static>> {

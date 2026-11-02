@@ -375,7 +375,9 @@ pub(super) fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) 
         }
         (PaintNode::Rect(previous), PaintNode::Rect(current)) => previous.fill == current.fill,
         (PaintNode::RoundedRect(previous), PaintNode::RoundedRect(current)) => {
-            previous.radius == current.radius && previous.fill == current.fill
+            previous.radius == current.radius
+                && previous.fill == current.fill
+                && previous.stroke == current.stroke
         }
         (PaintNode::Gradient(previous), PaintNode::Gradient(current)) => {
             relative_point(previous.bounds, previous.start)

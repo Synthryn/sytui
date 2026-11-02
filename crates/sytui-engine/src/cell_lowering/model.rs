@@ -83,6 +83,8 @@ pub(crate) enum CellOmissionReason {
     EmptyClip,
     /// A graphical node above required native text is downgraded to cells.
     ProtectedNativeText,
+    /// A rounded border ring; cells draw borders with box-drawing glyphs.
+    RoundedStroke,
 }
 
 impl CellOmissionReason {
@@ -96,6 +98,7 @@ impl CellOmissionReason {
             Self::Opacity => "opacity",
             Self::EmptyClip => "empty_clip",
             Self::ProtectedNativeText => "protected_native_text",
+            Self::RoundedStroke => "rounded_stroke",
         }
     }
 }
