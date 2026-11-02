@@ -1,5 +1,4 @@
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
-import { focusRewrittenAtCommit } from "./interaction-publication-state.ts";
 import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
 import type { NativeCommitKey } from "./native-input-record-route.ts";
 
@@ -21,11 +20,7 @@ export class NativeRecentCommits {
 
   record(evidence: NativeIdentityIndex, artifacts: InputInteractionArtifactSnapshot | null): void {
     const { transaction, sceneRevision, rootEpoch } = evidence.commit;
-    // A frame whose focus label came from live focus at commit does not witness what it showed.
-    const displayed =
-      artifacts === null || focusRewrittenAtCommit(artifacts)
-        ? null
-        : artifacts.accessibility.focusedNodeId;
+    const displayed = artifacts?.accessibility.focusedNodeId ?? null;
     const focus = displayed === null ? null : BigInt(displayed);
     this.#entries.push({
       key: `${transaction}/${sceneRevision}/${rootEpoch}`,
@@ -58,8 +53,10 @@ function commitKey(commit: NativeCommitKey): string {
   return `${commit.transaction}/${commit.sceneRevision}/${commit.rootEpoch}`;
 }
 
-// A reused node ID is not the same control: its native generation, enclosing focus scopes
-// and bound commands must also be unchanged for a delayed key to keep its meaning.
+// A delayed key keeps its meaning only if nothing that decides keyboard routing changed:
+// the focused node's native generation, focus order and scopes, every binding and command
+// target, and every target's focusability and eligibility. Geometry and text are excluded,
+// since streamed content moves and rewrites them without changing what a key does.
 function focusOwner(
   focus: bigint | null,
   artifacts: InputInteractionArtifactSnapshot | null,
@@ -68,29 +65,24 @@ function focusOwner(
   if (focus === null || artifacts === null) return null;
   const identity = evidence.byNode.get(focus.toString(10));
   if (identity === undefined) return null;
-  const scopes = artifacts.focusScopes
-    .filter((scope) => scope.nodeIds.includes(focus))
-    .map((scope) => scope.id)
-    .toSorted();
-  const commands = (artifacts.commandTargets ?? [])
-    .filter((target) => target.nodeId === focus)
-    .map((target) => `${target.commandId}:${target.actionId.toString(10)}`)
-    .toSorted();
-  // Keys resolve through bindings, so their routes are part of what the focused control does.
-  const bindings = artifacts.bindings
-    .filter(
-      (binding) =>
-        binding.targetId === undefined || binding.targetId === null || binding.targetId === focus,
-    )
-    .map((binding) =>
-      JSON.stringify([
-        binding.id,
-        binding.actionId?.toString(10) ?? null,
-        binding.source,
-        binding.focusScopeId ?? null,
-        binding.keyboardRoutes ?? null,
+  return JSON.stringify(
+    [
+      identity.generation,
+      artifacts.focusOrder,
+      artifacts.focusScopes,
+      artifacts.bindings,
+      artifacts.commandTargets ?? null,
+      artifacts.targets.map((target) => [
+        target.nodeId,
+        target.parentId,
+        target.layer,
+        target.visible,
+        target.pointerEvents,
+        target.focusable,
+        target.pointerFocus ?? null,
+        target.disabled,
       ]),
-    )
-    .toSorted();
-  return JSON.stringify([identity.generation.toString(10), scopes, commands, bindings]);
+    ],
+    (_key, value: unknown) => (typeof value === "bigint" ? value.toString(10) : value),
+  );
 }

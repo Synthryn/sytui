@@ -693,7 +693,7 @@ describe("native interaction route bridge", () => {
     await host.close();
   });
 
-  it("refuses a delayed key for a frame rendered with focus that moved before commit", async () => {
+  it("refuses a delayed key when a command became available to the focused control", async () => {
     const typed: string[] = [];
     const host = new InputInteractionHost({
       commands: new CommandRegistry(),
@@ -705,16 +705,22 @@ describe("native interaction route bridge", () => {
         return true;
       },
     });
-    expect(host.replaceArtifacts(focusedArtifacts("1", 1n, 2n))).toEqual({ ok: true, value: true });
-    expect(host.requestFocus(2n).ok).toBe(true);
-    // Rendered (and painted) with editor 1 focused, but focus moved to editor 2 meanwhile.
-    expect(host.replaceArtifacts(focusedArtifacts("2", 1n, 1n))).toEqual({ ok: true, value: true });
+    const gated = focusedArtifacts();
+    expect(
+      host.replaceArtifacts({
+        ...gated,
+        bindings: gated.bindings.map((binding) => ({ ...binding, disabled: true })),
+      }),
+    ).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
     const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
-    expect(bridge.publish(commit("1", "2")).ok).toBe(true);
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // Same control and routes; only the command's eligibility changed.
+    expect(host.replaceArtifacts(focusedArtifacts("2"))).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("2", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(1, text("a"))],
-      [admitted(1, "1", "2")],
+      [admitted(1, "1")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     expect(typed).toEqual([]);
