@@ -1,7 +1,6 @@
 import {
   CommandRegistry,
   DEFAULT_THEME,
-  createStyleStateSnapshot,
   EventDispatcher,
   FocusManager,
   HitTester,
@@ -17,11 +16,7 @@ import {
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
 } from "@sytui/host-node";
-import {
-  createElementFallback as createJSXElement,
-  lowerSemanticTreeWithMetadata,
-  semanticArtifactsForScene,
-} from "@sytui/jsx";
+import { createElementFallback as createJSXElement } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { compileKeymap, transportParserLimits } from "./keymap.ts";
 import { normalizeInputBindings } from "./input-binding.ts";
@@ -48,7 +43,6 @@ import {
   type SytuiAppSource,
   type SytuiAppSourceOptions,
   type SytuiInteractionOptions,
-  type SytuiInteractionReceipt,
   type SytuiProcessSignal,
   type SytuiRenderContext,
   type SytuiRenderOptions,
@@ -70,6 +64,8 @@ import {
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
+import { predictedInitialFocus } from "./initial-focus.ts";
+import { projectRenderTree } from "./render-projection.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { projectCellFrame } from "./cell-frame-projection.ts";
 
@@ -359,6 +355,8 @@ function isViewportEvidence(
 type SytuiRenderOptionsInternal = SytuiRenderOptions &
   Readonly<{
     readonly sessionGeneration?: bigint;
+    /** Style the target publication will focus when a render sees no focus. */
+    readonly predictInitialFocus?: boolean;
   }>;
 
 type NativeResize = (columns: number, rows: number) => void;
@@ -425,38 +423,30 @@ function createSytuiRenderRootWithProvider(
       const nextRevision = revision + 1n;
       const viewport = context.interaction.viewport ?? defaultViewport;
       const hoveredNodeId = projectedHoverOwner(hoverOwners.ownerId, committedArtifacts, context);
-      const styleState = committedStyleState(committedArtifacts, context, hoveredNodeId);
-      const semanticOptions = {
-        baseRevision: revision === 0n ? null : revision,
-        focusedNodeId: context.interaction.focusedNodeId,
-        revision: nextRevision,
-        sessionGeneration,
-        theme: options.theme,
-        styleEnvironment: renderStyleEnvironment,
-        viewport,
-        ...(styleState === undefined ? {} : { styleState }),
-      };
-      const projected = lowerSemanticTreeWithMetadata(root, semanticOptions);
-      if (!projected.ok) {
-        throw new SytuiAppError({
-          code: "SYTUI_APP_RENDER_FAILURE",
-          message: projected.error.code,
-          remedy: projected.error.remedy,
+      const project = (renderContext: SytuiRenderContext) =>
+        projectRenderTree(root, renderContext, {
+          baseRevision: revision === 0n ? null : revision,
+          committedArtifacts,
+          hoveredNodeId,
+          revision: nextRevision,
+          sessionGeneration,
+          styleEnvironment: renderStyleEnvironment,
+          theme: options.theme,
+          viewport,
         });
-      }
-      const semantic = semanticArtifactsForScene(
-        projected.value.scene,
-        context.interaction.focusedNodeId,
-        projected.value.syntheticNodeIds,
-        projected.value.overlayInvokers,
-        projected.value.pointerFocusOptOuts,
-      );
-      if (!semantic.ok) {
-        throw new SytuiAppError({
-          code: "SYTUI_APP_RENDER_FAILURE",
-          message: semantic.error.code,
-          remedy: semantic.error.remedy,
-        });
+      let { projected, semantic } = project(context);
+      // Style the target publication will focus in this frame, not the next.
+      const predictedFocus =
+        options.predictInitialFocus === true && context.interaction.focusedNodeId === null
+          ? predictedInitialFocus(semantic.value.interaction)
+          : null;
+      if (predictedFocus !== null) {
+        ({ projected, semantic } = project(
+          Object.freeze({
+            ...context,
+            interaction: Object.freeze({ ...context.interaction, focusedNodeId: predictedFocus }),
+          }),
+        ));
       }
       revision = nextRevision;
       const artifacts = createInputInteractionArtifactSnapshot({
@@ -495,76 +485,6 @@ function createSytuiRenderRootWithProvider(
       throw adaptPublicFailure(cause);
     }
   };
-}
-
-/**
- * Reuse only the last artifact publication when lowering stateful styles.
- * Lowering never publishes into this closure; the commit callback runs after
- * the host accepts the semantic publication and native output can reconcile it.
- */
-function committedStyleState(
-  artifacts: InputInteractionArtifactSnapshot | null,
-  context: SytuiRenderContext,
-  hoveredNodeId: bigint | null,
-): ReturnType<typeof createStyleStateSnapshot> | undefined {
-  if (artifacts === null) return undefined;
-  const targetIds = new Set<string>(artifacts.targets.map((target) => target.nodeId.toString(10)));
-  const focusedNodeId = context.interaction.focusedNodeId;
-  const committedFocus =
-    focusedNodeId !== null && targetIds.has(focusedNodeId.toString(10)) ? focusedNodeId : null;
-  const semanticState = committedSemanticState(artifacts, targetIds);
-  const activeNodeIds = activeStyleNodeIds(context.events, targetIds);
-  return createStyleStateSnapshot({
-    activeNodeIds,
-    disabledNodeIds: semanticState.disabledNodeIds,
-    focusedNodeId: committedFocus,
-    hoveredNodeId,
-    interaction: artifacts,
-    selectedNodeIds: semanticState.selectedNodeIds,
-  });
-}
-
-function committedSemanticState(
-  artifacts: InputInteractionArtifactSnapshot,
-  targetIds: ReadonlySet<string>,
-): {
-  readonly disabledNodeIds: readonly bigint[];
-  readonly selectedNodeIds: readonly bigint[];
-} {
-  const disabled: bigint[] = [];
-  const selected: bigint[] = [];
-  const disabledSeen = new Set<string>();
-  const selectedSeen = new Set<string>();
-  for (const node of artifacts.accessibility.nodes) {
-    if (!targetIds.has(node.id)) continue;
-    if (node.state.disabled && !disabledSeen.has(node.id)) {
-      disabledSeen.add(node.id);
-      disabled.push(BigInt(node.id));
-    }
-    if (node.state.selected && !selectedSeen.has(node.id)) {
-      selectedSeen.add(node.id);
-      selected.push(BigInt(node.id));
-    }
-  }
-  return Object.freeze({
-    disabledNodeIds: Object.freeze(disabled),
-    selectedNodeIds: Object.freeze(selected),
-  });
-}
-
-function activeStyleNodeIds(
-  events: readonly SytuiInteractionReceipt[],
-  targetIds: ReadonlySet<string>,
-): readonly bigint[] {
-  let active: bigint | null = null;
-  for (const receipt of events) {
-    if (receipt.event.type !== "mouse") continue;
-    const targetId = receipt.pointer?.targetId ?? receipt.targetId;
-    if (targetId === null || !targetIds.has(targetId.toString(10))) continue;
-    if (receipt.event.action === "press") active = targetId;
-    else if (receipt.event.action === "release") active = null;
-  }
-  return active === null ? Object.freeze([]) : Object.freeze([active]);
 }
 
 /** Create a source-backed app using SyTUI's canonical Node host and renderer. */
@@ -612,7 +532,7 @@ function createSytuiAppInternal<State>(
       advanced,
     );
     const canonicalRenderRoot = createSytuiRenderRootWithProvider(
-      canonicalRenderOptions,
+      { ...canonicalRenderOptions, predictInitialFocus: true },
       () => assemblyState.assembled?.app.styleEnvironment,
     );
     const trackedRoot = trackedApplicationRoot(
