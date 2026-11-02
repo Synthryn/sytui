@@ -29,6 +29,7 @@ export function semanticArtifactsForScene(
   focusedNodeId: bigint | null | undefined,
   syntheticNodeIds: ReadonlySet<string> = new Set<string>(),
   overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker> = new Map(),
+  pointerFocusOptOuts: ReadonlySet<string> = new Set<string>(),
 ): ContractResult<SemanticArtifacts> {
   const accessibility = semanticAccessibility(scene, focusedNodeId);
   if (!accessibility.ok) return accessibility;
@@ -36,7 +37,12 @@ export function semanticArtifactsForScene(
     ok: true,
     value: Object.freeze({
       accessibility: accessibility.value,
-      interaction: semanticInteraction(scene, syntheticNodeIds, overlayInvokers),
+      interaction: semanticInteraction(
+        scene,
+        syntheticNodeIds,
+        overlayInvokers,
+        pointerFocusOptOuts,
+      ),
     }),
   };
 }
@@ -45,6 +51,7 @@ function semanticInteraction(
   scene: SceneSnapshot,
   syntheticNodeIds: ReadonlySet<string>,
   overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker>,
+  pointerFocusOptOuts: ReadonlySet<string>,
 ): SceneRenderInteraction {
   const parents = parentRecords(scene, syntheticNodeIds);
   const parentMap = new Map(
@@ -53,7 +60,7 @@ function semanticInteraction(
   const nodesById = new Map(scene.nodes.map((node) => [node.id, node]));
   const targets = scene.nodes
     .filter((node) => !syntheticNodeIds.has(node.id))
-    .map((node) => targetForNode(node, parentMap, nodesById));
+    .map((node) => targetForNode(node, parentMap, nodesById, pointerFocusOptOuts.has(node.id)));
   const focusOrder = targets.filter((target) => target.focusable).map((target) => target.nodeId);
   const focusScopes = focusScopesFor(scene, focusOrder, parentMap, nodesById, overlayInvokers);
   const commands = commandDefinitions(scene, parentMap, nodesById);
@@ -72,6 +79,7 @@ function targetForNode(
   node: SceneNode,
   parents: ReadonlyMap<string, bigint | null>,
   nodesById: ReadonlyMap<string, SceneNode>,
+  pointerFocusOptOut: boolean,
 ): InteractionTarget {
   return Object.freeze({
     disabled: node.style.interaction.disabled,
@@ -80,6 +88,7 @@ function targetForNode(
     nodeId: BigInt(node.id),
     parentId: parents.get(node.id) ?? null,
     pointerEvents: node.style.interaction.pointerEvents,
+    ...(pointerFocusOptOut ? { pointerFocus: false } : {}),
     visible: true,
   });
 }

@@ -8,6 +8,8 @@ import {
   cx,
   jsx,
   lowerSemanticTree,
+  lowerSemanticTreeWithMetadata,
+  semanticArtifactsForScene,
   UIStyleInputError,
 } from "../src/index.ts";
 
@@ -23,6 +25,15 @@ function firstNode(result: ReturnType<typeof lowerSemanticTree>) {
   return node;
 }
 
+function requireOk<T>(
+  result:
+    | { readonly ok: true; readonly value: T }
+    | { readonly ok: false; readonly error: { readonly code: string } },
+): T {
+  if (!result.ok) throw new Error(result.error.code);
+  return result.value;
+}
+
 function requireStyleError(value: unknown): UIStyleInputError {
   if (!(value instanceof UIStyleInputError)) throw new Error("style error type mismatch");
   return value;
@@ -36,6 +47,44 @@ const baseOptions = {
 } as const;
 
 describe("JSX style authoring integration", () => {
+  it("keeps a pointer-focus opt-out out of the scene and on the interaction target", () => {
+    const projected = lowerSemanticTreeWithMetadata(
+      createElement("view", { id: "6" }, [
+        createElement("view", {
+          id: "7",
+          style: { interaction: { focusable: true, pointerFocus: false } },
+        }),
+        createElement("view", { id: "8", style: { interaction: { focusable: true } } }),
+      ]),
+      baseOptions,
+    );
+    const metadata = requireOk(projected);
+    const optedOut = metadata.scene.nodes.find((node) => node.id === "7");
+    expect(optedOut?.style.interaction).toEqual({
+      disabled: false,
+      focusable: true,
+      pointerEvents: "auto",
+    });
+    const artifacts = requireOk(
+      semanticArtifactsForScene(
+        metadata.scene,
+        null,
+        metadata.syntheticNodeIds,
+        metadata.overlayInvokers,
+        metadata.pointerFocusOptOuts,
+      ),
+    );
+    const targets = artifacts.interaction.targets;
+    expect(targets.find((target) => target.nodeId === 7n)).toMatchObject({
+      focusable: true,
+      pointerFocus: false,
+    });
+    expect(targets.find((target) => target.nodeId === 8n)).not.toHaveProperty("pointerFocus");
+    expect(() =>
+      compileUIStyle({ interaction: { pointerFocus: "no" } }, createStyleCompiler()),
+    ).toThrowError(UIStyleInputError);
+  });
+
   it("lowers utilities and typed styles to the same semantic style", () => {
     const utility = jsx(Text, {
       id: "title",

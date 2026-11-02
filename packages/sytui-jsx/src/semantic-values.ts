@@ -39,3 +39,8 @@ export const liveValue = (
   fallback: "assertive" | "off" | "polite" = "off",
 ): "assertive" | "off" | "polite" =>
   value === "assertive" || value === "polite" || value === "off" ? value : fallback;
+
+/** The typed style opt-out from pointer focus; there is no utility class for it. */
+export function pointerFocusOptedOut(style: UIPropValue | undefined): boolean {
+  return recordValue(recordValue(style)?.interaction)?.pointerFocus === false;
+}

@@ -117,6 +117,13 @@ application shortcut. Do not add a component-local callback or a second
 pointer handler. Start `app` at the process boundary with `await app.run()` and
 dispose it in `finally`.
 
+A control that should be reachable with `Tab` but must not take focus from an
+editor when clicked sets `style.interaction.pointerFocus: false` alongside
+`focusable: true`. Pointer activation still invokes its command; focus stays
+on the nearest pointer-focusable ancestor or where it was. `Composer` uses
+this for Send and Cancel, so typing continues after a click. The option is a
+style property only; there is no utility class for it.
+
 ## Style the surface without breaking the contract
 
 `className` is a bounded terminal utility vocabulary, not browser CSS. The

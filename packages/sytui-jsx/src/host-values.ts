@@ -190,6 +190,8 @@ export function hostStylesFor(element: UIElement): ReadonlyMap<string, SliceProp
   const interaction = optionalRecord(source.interaction, "style.interaction");
   if (interaction !== null) {
     for (const [name, value] of Object.entries(interaction)) {
+      // Pointer focus is host focus policy, carried by interaction targets, not native style.
+      if (name === "pointerFocus") continue;
       if (!STYLE_INTERACTION_KEYS.has(name)) {
         throw new HostIdentityError(
           "host-identity-invalid",

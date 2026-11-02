@@ -29,7 +29,8 @@ function controlStyle(width: ReturnType<typeof fraction>): UIStyle {
       minWidth: 0,
       minHeight: 0,
     },
-    interaction: { disabled: false, focusable: false, pointerEvents: "auto" },
+    // Tab reaches Send/Cancel; a click activates them without pulling focus off the editor.
+    interaction: { disabled: false, focusable: true, pointerFocus: false, pointerEvents: "auto" },
   };
 }
 

@@ -1,7 +1,10 @@
 import { type EventDispatcher } from "@sytui/core";
 import { pointerTargetEnabled } from "./interaction-wheel.ts";
 
-/** Find the focusable surface that owns a pointer hit, including nested content. */
+/**
+ * Find the focusable surface that owns a pointer hit, including nested content. A control
+ * that opts out of pointer focus is skipped, so its ancestors decide or focus stays put.
+ */
 export function pointerFocusTarget(
   dispatcher: EventDispatcher,
   targetId: bigint,
@@ -10,14 +13,16 @@ export function pointerFocusTarget(
   let candidateId: bigint | null = targetId;
   let candidate = dispatcher.getTarget(candidateId);
   while (candidate !== undefined && candidateId !== null) {
-    if (pointerTargetEnabled(candidate) && candidate.focusable) return candidateId;
+    if (pointerTargetEnabled(candidate) && candidate.focusable && candidate.pointerFocus !== false)
+      return candidateId;
     candidateId = candidate.parentId;
     candidate = candidateId === null ? undefined : dispatcher.getTarget(candidateId);
   }
   candidateId = ownerId;
   candidate = dispatcher.getTarget(candidateId);
   while (candidate !== undefined && candidateId !== null) {
-    if (pointerTargetEnabled(candidate) && candidate.focusable) return candidateId;
+    if (pointerTargetEnabled(candidate) && candidate.focusable && candidate.pointerFocus !== false)
+      return candidateId;
     candidateId = candidate.parentId;
     candidate = candidateId === null ? undefined : dispatcher.getTarget(candidateId);
   }

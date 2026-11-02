@@ -37,6 +37,11 @@ export interface SytuiAuthorStyle {
   readonly interaction?: Readonly<{
     readonly disabled?: boolean;
     readonly focusable?: boolean;
+    /**
+     * False keeps a focusable control out of pointer focus: a click activates it but leaves
+     * focus where it was (for example on an editor), while Tab can still reach it.
+     */
+    readonly pointerFocus?: boolean;
     readonly pointerEvents?: "auto" | "none";
   }>;
   readonly glyphProfile?: "unicode" | "ascii";

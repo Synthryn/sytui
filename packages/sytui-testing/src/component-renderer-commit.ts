@@ -110,6 +110,7 @@ export function prepareComponentRender(
     request.focusedNodeId,
     projected.value.syntheticNodeIds,
     projected.value.overlayInvokers,
+    projected.value.pointerFocusOptOuts,
   );
   if (!artifacts.ok) return artifacts;
   const accessibility = artifacts.value.accessibility;

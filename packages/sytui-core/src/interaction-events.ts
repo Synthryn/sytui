@@ -31,6 +31,8 @@ export interface InteractionTarget {
   readonly visible: boolean;
   readonly pointerEvents: "auto" | "none";
   readonly focusable: boolean;
+  /** False: focusable by keyboard, but a pointer press leaves focus where it was. */
+  readonly pointerFocus?: boolean;
   readonly disabled: boolean;
 }
 

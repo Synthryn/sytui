@@ -136,6 +136,11 @@ export interface UIPaintStyle {
 export interface UIInteractionStyle {
   readonly disabled?: boolean;
   readonly focusable?: boolean;
+  /**
+   * False keeps a focusable control out of pointer focus: a click activates it but leaves
+   * focus where it was (for example on an editor), while Tab can still reach it.
+   */
+  readonly pointerFocus?: boolean;
   readonly pointerEvents?: "auto" | "none";
 }
 
@@ -244,7 +249,7 @@ const LAYOUT_KEYS = [
   "textAlign",
   "width",
 ] as const;
-const INTERACTION_KEYS = ["disabled", "focusable", "pointerEvents"] as const;
+const INTERACTION_KEYS = ["disabled", "focusable", "pointerFocus", "pointerEvents"] as const;
 const DIRECTION_VALUES = ["column", "row"] as const;
 const JUSTIFY_VALUES = [
   "start",
@@ -477,6 +482,9 @@ function authorInteraction(
     ...(source.focusable === undefined
       ? {}
       : { focusable: requiredBoolean(source.focusable, `${label} focusable`) }),
+    ...(source.pointerFocus === undefined
+      ? {}
+      : { pointerFocus: requiredBoolean(source.pointerFocus, `${label} pointer focus`) }),
     ...(pointerEvents === undefined ? {} : { pointerEvents }),
   };
 }

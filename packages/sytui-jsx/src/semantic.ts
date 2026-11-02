@@ -62,6 +62,7 @@ import {
   arrayValue,
   booleanValue,
   nonNegativeInteger,
+  pointerFocusOptedOut,
   recordValue,
   layerValue,
   triState,
@@ -69,6 +70,7 @@ import {
   stringValue,
 } from "./semantic-values.ts";
 import { describeCause, SemanticInputError, semanticFailure } from "./semantic-errors.ts";
+import { pointerRoutesValue } from "./semantic-pointer-routes.ts";
 import { actionIdForKey } from "./action-key.ts";
 import { boundedUIKey, pathScopedAnchorId } from "./semantic-anchor.ts";
 import { childIdentityFor } from "./child-identity.ts";
@@ -121,6 +123,8 @@ export interface SemanticProjection {
   readonly styleLayoutApproximations: StyleLayoutEvidenceMap;
   /** Logical scene IDs retained beside, not inside, the serializable scene. */
   readonly overlayInvokers: ReadonlyMap<string, SemanticOverlayInvoker>;
+  /** Focusable nodes whose style opts out of pointer focus (host policy, not scene data). */
+  readonly pointerFocusOptOuts: ReadonlySet<string>;
 }
 
 interface NodeDraft {
@@ -153,6 +157,7 @@ interface ProjectionState {
   readonly syntheticNodeIds: Set<string>;
   readonly styleLayoutApproximations: Map<string, readonly StyleLayoutApproximationEvidence[]>;
   readonly overlayInvokers: Map<string, SemanticOverlayInvoker>;
+  readonly pointerFocusOptOuts: Set<string>;
 }
 
 type RichPaint = NonNullable<ReturnType<typeof compileUIStyleCompilation>>["richPaint"];
@@ -229,6 +234,7 @@ export function lowerSemanticTreeWithMetadata(
       syntheticNodeIds: new Set<string>(),
       styleLayoutApproximations: new Map(),
       overlayInvokers: new Map(),
+      pointerFocusOptOuts: new Set<string>(),
     };
     const rootElement = resolveViewportElement(element, state.renderContext);
     const rootId = walkElement(rootElement, "0", state);
@@ -291,6 +297,7 @@ export function lowerSemanticTreeWithMetadata(
         scene,
         styleLayoutApproximations: state.styleLayoutApproximations,
         overlayInvokers: state.overlayInvokers,
+        pointerFocusOptOuts: state.pointerFocusOptOuts,
         syntheticNodeIds: state.syntheticNodeIds,
         targetIdentities: state.targetIdentities,
         lifecycleMetadata: state.lifecycleMetadata,
@@ -458,6 +465,7 @@ function walkResolvedElement(
     focusWithin,
     element,
   );
+  if (pointerFocusOptedOut(element.props.style)) state.pointerFocusOptOuts.add(id);
   const disabled = resolvedStyle[3].disabled || resolvedStyle[0].interaction.disabled;
   const resolvedBindings = resolveElementActions(element, draft.node.bindings, disabled);
   draft.node = Object.freeze({
@@ -798,43 +806,6 @@ function routeKeys(
         throw new SemanticInputError("keyboard routes require keys");
       return Object.freeze({
         keys: Object.freeze(keys.map((key) => boundedString(key, "keyboard key"))),
-      });
-    }),
-  );
-}
-
-function pointerRoutesValue(value: UIPropValue | undefined): readonly {
-  readonly gesture: "activate" | "context" | "drag" | "scroll";
-  readonly button: "auxiliary" | "primary" | "secondary" | null;
-}[] {
-  const routes = arrayValue(value);
-  // An omitted route list keeps the browser-familiar primary activation
-  // affordance. An explicit empty list is a deliberate pointer-inert binding.
-  if (value === undefined || routes === null) {
-    return Object.freeze([{ gesture: "activate", button: "primary" }]);
-  }
-  if (routes.length === 0) return Object.freeze([]);
-  return Object.freeze(
-    routes.map((route) => {
-      const source = recordValue(route);
-      const gesture = stringValue(source?.gesture);
-      if (
-        gesture !== "activate" &&
-        gesture !== "context" &&
-        gesture !== "drag" &&
-        gesture !== "scroll"
-      ) {
-        throw new SemanticInputError("pointer routes require a supported gesture");
-      }
-      const button = stringValue(source?.button);
-      return Object.freeze({
-        gesture,
-        button:
-          button === "auxiliary" || button === "secondary"
-            ? button
-            : button === "primary"
-              ? button
-              : null,
       });
     }),
   );
