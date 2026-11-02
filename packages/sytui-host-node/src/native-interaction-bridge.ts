@@ -22,6 +22,12 @@ import {
   nativeEventRouteCancellation,
 } from "./native-input-private.ts";
 import { compareReceiptTarget, nativeInputEvent } from "./native-interaction-events.ts";
+import { NativeRecentCommits } from "./native-recent-commits.ts";
+import {
+  joinOperations,
+  teardownTimeoutError,
+  validateTeardownTimeout,
+} from "./native-route-teardown.ts";
 import {
   dispatchNativeInputRecordConsumed,
   dispatchNativeInputRecordsBatchAsync,
@@ -48,8 +54,6 @@ export type {
 const MAX_NATIVE_EVENTS = 4_096;
 const MAX_UINT64 = (1n << 64n) - 1n;
 const MAX_SUPPRESSED_RESIZE_SEQUENCES = 4_096;
-const DEFAULT_NATIVE_ROUTE_JOIN_TIMEOUT_MS = 50;
-const MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS = 60_000;
 
 export type NativeInteractionDispatchValue = InputInteractionReceipt | null;
 
@@ -60,34 +64,6 @@ export interface NativeInteractionRouteBridgeOptions {
   readonly maxEvents?: number;
   /** Maximum time to wait for an uncancellable callback during teardown. */
   readonly teardownTimeoutMs?: number;
-}
-
-function validateTeardownTimeout(value: number | undefined): number {
-  const timeout = value ?? DEFAULT_NATIVE_ROUTE_JOIN_TIMEOUT_MS;
-  if (!Number.isSafeInteger(timeout) || timeout < 1 || timeout > MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS) {
-    throw new RangeError(
-      `teardownTimeoutMs must be between 1 and ${MAX_NATIVE_ROUTE_JOIN_TIMEOUT_MS}`,
-    );
-  }
-  return timeout;
-}
-
-function teardownTimeoutError(timeoutMs: number): Error {
-  return new Error(
-    `native interaction dispatch teardown exceeded ${timeoutMs}ms; callback completion is uncertain`,
-  );
-}
-
-function joinOperations(operations: readonly Promise<unknown>[], message: string): Promise<void> {
-  return Promise.allSettled(operations).then((settlements) => {
-    const failures: unknown[] = [];
-    for (const settlement of settlements) {
-      if (settlement.status === "rejected") failures.push(settlement.reason);
-    }
-    if (failures.length === 0) return;
-    if (failures.length === 1) throw failures[0];
-    throw new AggregateError(failures, message);
-  });
 }
 
 function staleError(
@@ -253,6 +229,7 @@ export class NativeInteractionRouteBridge {
   readonly #inFlightDispatchOperations = new Set<Promise<unknown>>();
   #closeOperation: Promise<void> | null = null;
   #settledOperation: Promise<void> | null = null;
+  readonly #recentCommits = new NativeRecentCommits();
 
   constructor(options: NativeInteractionRouteBridgeOptions) {
     this.#interaction = options.interaction;
@@ -302,6 +279,7 @@ export class NativeInteractionRouteBridge {
             throw new Error("native presentation input custody changed before authority commit");
           this.#evidence = candidate;
           this.#lastCommitTransaction = transaction;
+          this.#recentCommits.record(candidate, this.#interaction.snapshot.focusedNodeId);
         },
       ),
     );
@@ -404,6 +382,7 @@ export class NativeInteractionRouteBridge {
       this.#lastCommitTransaction = transaction;
       this.#lastSceneRevision = sceneRevision;
       this.#lastRootEpoch = rootEpoch;
+      this.#recentCommits.record(checked.value, this.#interaction.snapshot.focusedNodeId);
       return success(true);
     }
     let projected: NonNullable<InputInteractionHost["artifacts"]>;
@@ -437,6 +416,7 @@ export class NativeInteractionRouteBridge {
     this.#lastCommitTransaction = transaction;
     this.#lastSceneRevision = sceneRevision;
     this.#lastRootEpoch = rootEpoch;
+    this.#recentCommits.record(checked.value, this.#interaction.snapshot.focusedNodeId);
     return success(true);
   }
 
@@ -577,6 +557,12 @@ export class NativeInteractionRouteBridge {
       setLastEventSequence: (sequence) => {
         this.#lastEventSequence = sequence;
       },
+      focusUnchangedSince: (commit) =>
+        this.#recentCommits.focusUnchangedSince(
+          commit,
+          this.#evidence,
+          this.#interaction.snapshot.focusedNodeId,
+        ),
     };
   }
 

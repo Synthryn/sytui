@@ -33,6 +33,11 @@ export {
 } from "./render-publication-control.ts";
 export type { RenderPublicationAttempt } from "./interaction-host.ts";
 
+/** The pending render finalization, if a render is finalizing now; publication must wait. */
+export function renderPublicationFinalization(host: object): Promise<void> | null {
+  return getRenderPublicationControl(host).finalization();
+}
+
 export function quarantineAcceptedRenderPublication(
   host: object,
   attempt: RenderPublicationAttempt,

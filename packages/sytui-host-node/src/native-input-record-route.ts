@@ -109,6 +109,7 @@ function validateInputRecordAdmission(
   admission: NativeInputAdmission,
   evidence: NativeIdentityIndex,
   record: NativeInputRecord,
+  admitsEarlierCommit: (commit: NativeCommitKey) => boolean = () => false,
 ): InteractionResult<boolean> {
   try {
     const sequence = parsePositiveUint64(record.sequence, "native input sequence").toString(10);
@@ -134,9 +135,10 @@ function validateInputRecordAdmission(
     );
     const rootEpoch = canonicalDecimal(admission.rootEpoch, "input admission root epoch");
     if (
-      transaction !== evidence.commit.transaction ||
-      sceneRevision !== evidence.commit.sceneRevision ||
-      rootEpoch !== evidence.commit.rootEpoch
+      (transaction !== evidence.commit.transaction ||
+        sceneRevision !== evidence.commit.sceneRevision ||
+        rootEpoch !== evidence.commit.rootEpoch) &&
+      !admitsEarlierCommit({ transaction, sceneRevision, rootEpoch })
     ) {
       return staleError(
         "interaction.native.route",
@@ -319,6 +321,13 @@ function validatedHitTestReceipt(
   });
 }
 
+/** A native commit watermark in canonical decimal form. */
+export interface NativeCommitKey {
+  readonly transaction: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+}
+
 export interface NativeInputRecordRouteContext {
   readonly interaction: InputInteractionHost;
   readonly artifacts: NonNullable<InputInteractionHost["artifacts"]> | null;
@@ -329,6 +338,19 @@ export interface NativeInputRecordRouteContext {
   readonly previousSequence: () => bigint;
   readonly maxEvents: number;
   readonly setLastEventSequence: (sequence: bigint) => void;
+  /**
+   * Whether an input admitted for an earlier, already superseded commit of the current root
+   * still meets the focus it was typed against. Frames publish continuously while content
+   * streams, so the terminal read and the routing of one keystroke can straddle a commit.
+   */
+  readonly focusUnchangedSince?: (commit: NativeCommitKey) => boolean;
+}
+
+// Keyboard text and keys route by focus, not position: they may cross commits while the
+// focused target is unchanged. Pointer records and targeted records stay commit-exact.
+function routesByFocus(record: NativeInputRecord): boolean {
+  const type = record.event.type;
+  return record.target === null && (type === "key" || type === "text" || type === "paste");
 }
 
 function prepareNativeInputRecordAuthority(
@@ -351,7 +373,13 @@ function prepareNativeInputRecordAuthority(
       artifacts.sceneRevision,
     );
   if (admission !== undefined) {
-    const admitted = validateInputRecordAdmission(admission, evidence, record);
+    const focusUnchangedSince = context.focusUnchangedSince;
+    const admitted = validateInputRecordAdmission(
+      admission,
+      evidence,
+      record,
+      focusUnchangedSince === undefined || !routesByFocus(record) ? undefined : focusUnchangedSince,
+    );
     if (!admitted.ok) return admitted;
   }
   let target: SemanticEventTarget | null;

@@ -1,6 +1,7 @@
 import {
   failNativeRenderLayout,
   observeNativeRootProjection,
+  renderPublicationFinalization,
   stageNativeRenderLayout,
   type NativeRootProjectionReceipt,
   type NativeRenderLayoutDecision,
@@ -40,6 +41,31 @@ interface NativeEvidencePublisherOptions {
 }
 
 const MAX_PENDING_NATIVE_PUBLICATIONS = 256;
+
+// Continuous rendering (streaming) finalizes a new render whenever a publication is tried,
+// so retrying only at the next commit or idle starves it, and queued input waits for it
+// until the stream ends. Retry as soon as the blocking render finishes.
+const finalizationRetries = new WeakSet<NativeFacadePendingPublication[]>();
+
+function retryAfterRenderFinalization(
+  options: NativeEvidencePublisherOptions,
+  rootEpoch: string,
+): void {
+  const host = options.interaction;
+  if (host === undefined || finalizationRetries.has(options.pendingPublications)) return;
+  const finalization = renderPublicationFinalization(host);
+  if (finalization === null) return;
+  finalizationRetries.add(options.pendingPublications);
+  void finalization.then(() => {
+    finalizationRetries.delete(options.pendingPublications);
+    try {
+      flushPendingNativePublications(options, rootEpoch);
+    } catch {
+      // The idle and next-commit flushes retry and report the same publication failure.
+    }
+    return undefined;
+  });
+}
 
 export function publishAcknowledgedNativeCommit(options: {
   readonly acknowledgement: NativeFacadeCommitAcknowledgement;
@@ -105,6 +131,7 @@ export function publishAcknowledgedNativeCommit(options: {
   });
   if (publication !== "busy" && publication !== "deferred") return;
   queuePendingNativePublication(options, evidence, witness.rootEpoch);
+  if (publication === "busy") retryAfterRenderFinalization(options, witness.rootEpoch);
 }
 
 function acknowledgedNativeEvidence(
@@ -233,6 +260,7 @@ export function publishAcknowledgedNativeMotionCommit(options: {
       applied.rootEpoch,
     );
   }
+  if (publication === "busy") retryAfterRenderFinalization(options, applied.rootEpoch);
 }
 
 function validateNativeMotionWitness(options: {
@@ -384,6 +412,7 @@ export function flushPendingNativePublications(
     }
     const publication = publishNativeEvidence({ ...options, evidence: pending.evidence });
     if (publication === "busy" || publication === "deferred") {
+      if (publication === "busy") retryAfterRenderFinalization(options, rootEpoch);
       index += 1;
       continue;
     }

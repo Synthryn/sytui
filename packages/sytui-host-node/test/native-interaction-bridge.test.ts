@@ -22,6 +22,7 @@ import {
   NativeInteractionRouteBridge,
   type InputInteractionReceipt,
   type InputParserEvent,
+  type NativeInputAdmission,
   type NativeInputRecord,
   type SemanticEventBatch,
 } from "../src/index.ts";
@@ -165,6 +166,19 @@ function queuedNativeRouteFixture(kind: "records" | "semantic", change: "superse
       }
     },
   };
+}
+
+function text(value: string): InputParserEvent {
+  return { type: "text", text: value, routeGeneration: "native-source" };
+}
+
+function commit(transaction: string) {
+  const base = evidence();
+  return { ...base, commit: { ...base.commit, transaction } };
+}
+
+function admitted(sequence: number, transaction: string): NativeInputAdmission {
+  return { ...nativeInputAdmission(sequence), transaction };
 }
 
 describe("native interaction route bridge", () => {
@@ -366,11 +380,10 @@ describe("native interaction route bridge", () => {
     release.resolve();
 
     const results = await pending;
-    expect(calls).toEqual(["a"]);
-    expect(results[1]).toMatchObject({
-      ok: false,
-      error: { code: "interaction-target-invalid" },
-    });
+    // Revalidated against the superseding publication: focus is unchanged, so the second
+    // keystroke still reaches its target (a focus change refuses it; see the straddle case).
+    expect(calls).toEqual(["a", "b"]);
+    expect(results[1]).toMatchObject({ ok: true });
     bridge.close();
     await host.close();
   });
@@ -502,6 +515,64 @@ describe("native interaction route bridge", () => {
     expect(stale).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     await host.close();
     await nativeHost.close();
+  });
+
+  it("routes typing that straddles a newer commit while focus is unchanged", async () => {
+    const typed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onText: (event) => {
+        typed.push(event.text);
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // Streaming publishes the next frame before the keystroke read under frame 1 is routed.
+    expect(bridge.publish(commit("2")).ok).toBe(true);
+    const [routed] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("a"))],
+      [admitted(1, "1")],
+    );
+    expect(routed).toMatchObject({ ok: true });
+    expect(typed).toEqual(["a"]);
+
+    // Focus moved after frame 2: input read under frame 2 must not reach the new target.
+    expect(host.requestFocus(2n).ok).toBe(true);
+    expect(bridge.publish(commit("3")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(2, text("b"))],
+      [admitted(2, "2")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    // A commit never published, or a pointer record, stays commit-exact.
+    const [unknown] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(3, text("c"))],
+      [admitted(3, "9")],
+    );
+    expect(unknown).toMatchObject({ ok: false });
+    const press: InputParserEvent = {
+      type: "mouse",
+      action: "press",
+      button: "primary",
+      column: 2,
+      row: 2,
+      delta: 0,
+      modifiers: [],
+      pointerId: 1,
+      routeGeneration: "native-source",
+    };
+    const [pointer] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(4, press, nativeHitTest(2n, 4))],
+      [admitted(4, "2")],
+    );
+    expect(pointer).toMatchObject({ ok: false });
+    expect(typed).toEqual(["a"]);
+    await host.close();
   });
 
   it("preserves canonical native parser offsets and rejects missing or malformed offsets", () => {
