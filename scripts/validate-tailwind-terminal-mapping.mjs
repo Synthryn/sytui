@@ -103,18 +103,7 @@ const CANONICAL_RADIUS_ENTRY =
 const ADMITTED_GRADIENT_ENTRY =
   /^\.(?:bg-gradient-to-(?:t|tr|r|br|b|bl|l|tl)|(?:from|via|to)-(?:black|white|[a-z]+-\d+))$/u;
 /** Shadow presets that lower to typed rich shadows. */
-const ADMITTED_SHADOW_ENTRIES = new Set([
-  ".shadow",
-  ".shadow-2xs",
-  ".shadow-xs",
-  ".shadow-sm",
-  ".shadow-md",
-  ".shadow-lg",
-  ".shadow-xl",
-  ".shadow-2xl",
-  ".shadow-inner",
-  ".shadow-none",
-]);
+const ADMITTED_SHADOW_ENTRY = /^\.shadow(?:-(?:2xs|xs|sm|md|lg|xl|2xl|inner|none))?$/u;
 const CANONICAL_BORDER_GEOMETRY_ENTRY = /^\.border(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:x|y|b|l|r|t)(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
@@ -533,7 +522,7 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   // Only the gradient and shadow utilities that lower to typed rich paint.
   if (
     (mappedProperty === "background-gradient" && !ADMITTED_GRADIENT_ENTRY.test(label ?? "")) ||
-    (mappedProperty === "box-shadow" && !ADMITTED_SHADOW_ENTRIES.has(label ?? ""))
+    (mappedProperty === "box-shadow" && !ADMITTED_SHADOW_ENTRY.test(label ?? ""))
   ) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
