@@ -35,7 +35,7 @@ import {
 } from "./style-utilities.ts";
 import { styleVariantContext, type StyleVariantContext } from "./style-variants.ts";
 import { orderStyleUtilities } from "./style-utility-order.ts";
-import { cellFallbackForPaint } from "./style-rich.ts";
+import { cellFallbackForPaint, gradientDirection } from "./style-rich.ts";
 import { recordNativeBackgroundTrace } from "./native-background-trace-private.ts";
 import {
   applyStyleCompileCascade,
@@ -873,6 +873,7 @@ function lowerCompilationColors(
                 Object.freeze({ ...stop, color: lowerRich(stop.color) }),
               ),
             ),
+            ...gradientDirection(compilation.richPaint.gradient),
           }),
     shadow:
       compilation.richPaint.shadow === null

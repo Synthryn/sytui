@@ -195,6 +195,7 @@ function gradientForNative(value: StyleRichPaintIR["gradient"]): UIPropValue {
     stops: Object.freeze(
       value.stops.map((stop) => Object.freeze({ color: stop.color, position: stop.position })),
     ),
+    ...(value.direction === undefined ? {} : { direction: value.direction }),
   });
 }
 

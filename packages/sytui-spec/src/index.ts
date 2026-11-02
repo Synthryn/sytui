@@ -303,6 +303,7 @@ export type {
   Sha256Digest,
   StyleGradient,
   StyleGradientCellFallback,
+  StyleGradientDirection,
   StyleGradientStop,
   StyleOpacityCellFallback,
   StylePaintCellFallback,

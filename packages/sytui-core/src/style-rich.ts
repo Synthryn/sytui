@@ -64,6 +64,7 @@ export function richPaintForStyle(
                 Object.freeze({ position: stop.position, color: richColor(stop.color) }),
               ),
             ),
+            ...gradientDirection(paint.gradient),
           }),
     shadow:
       paint.shadow === null
@@ -133,7 +134,15 @@ export function cellFallbackForPaint(
 export function cloneGradient(value: StyleGradient): StyleGradient {
   return Object.freeze({
     stops: Object.freeze(value.stops.map((stop) => Object.freeze({ ...stop }))),
+    ...gradientDirection(value),
   });
+}
+
+/** The gradient's direction as a spreadable field, absent when unset. */
+export function gradientDirection(
+  value: StyleGradient,
+): Readonly<{ direction?: NonNullable<StyleGradient["direction"]> }> {
+  return value.direction === undefined ? {} : { direction: value.direction };
 }
 
 export function cloneShadow(value: StyleShadow): StyleShadow {

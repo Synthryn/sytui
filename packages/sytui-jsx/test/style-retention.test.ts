@@ -436,6 +436,39 @@ describe("resolved JSX style retention", () => {
     });
   });
 
+  it("sends a gradient direction beside its stops and removes it with the direction", () => {
+    const retention = new StyleRetention();
+    const handle = { session: 1n, node: 1n, generation: 1n };
+    const stops = [
+      { position: 0, color: "surface" },
+      { position: 10_000, color: "accent" },
+    ];
+    const directed = retention.resolveForHost(
+      createElement("view", { style: { paint: { gradient: { stops, direction: "to right" } } } }),
+    );
+    expect(directed.get("gradientDirection")).toEqual({ kind: "text", value: "to right" });
+
+    const operations: SliceMutation[] = [];
+    const undirected = retention.resolveForHost(
+      createElement("view", { style: { paint: { gradient: { stops } } } }),
+    );
+    emitPropertyMap(handle, undirected, directed, "style", operations);
+    expect(operations).toEqual([{ kind: "remove-style", handle, name: "gradientDirection" }]);
+  });
+
+  it("rejects a gradient direction the renderer cannot draw", () => {
+    const retention = new StyleRetention();
+    for (const direction of ["to middle", "45 deg", "1.5deg"]) {
+      expect(() =>
+        retention.resolveForHost(
+          createElement("view", {
+            style: { paint: { gradient: { stops: [{ position: 0, color: "red" }], direction } } },
+          }),
+        ),
+      ).toThrow(/direction/u);
+    }
+  });
+
   it("retains canonical border widths as physical native style edges", () => {
     const retention = new StyleRetention();
     const element = createElement("text", {

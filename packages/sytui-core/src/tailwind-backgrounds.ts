@@ -456,7 +456,8 @@ function richColorText(color: TailwindColorIntent): string | null {
   let raw: string | null;
   switch (color.kind) {
     case "palette":
-      raw = color.value;
+      // Palette colors are oklch; themes resolve truecolor literals.
+      raw = tailwindColorToTerminalLiteral({ ...color, alpha: 1 });
       break;
     case "hex":
       return color.value;

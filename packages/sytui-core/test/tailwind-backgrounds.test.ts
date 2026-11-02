@@ -70,11 +70,12 @@ describe("Tailwind background family", () => {
     });
     const paint = richPaintForTailwindBackground(requireBackground(result));
     expect(paint.rich).toMatchObject({ kind: "linear-gradient", direction: "to bottom right" });
+    // Palette stops become the truecolor literals themes resolve.
     expect(paint.styleGradient).toMatchObject({
       stops: [
-        { position: 0, color: "oklch(63.7% 0.237 25.331)" },
+        { position: 0, color: "truecolor:fb2c36" },
         { position: 5_000, color: "#ffffff" },
-        { position: 10_000, color: "oklch(62.3% 0.214 259.815)" },
+        { position: 10_000, color: "truecolor:2b7fff" },
       ],
     });
     expect(paint.cellFallback).toMatchObject({

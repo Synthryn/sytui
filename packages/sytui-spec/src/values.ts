@@ -58,9 +58,26 @@ export interface StyleGradientStop {
   readonly color: string;
 }
 
+/**
+ * Direction of a linear gradient, as CSS `linear-gradient` reads it: a side or
+ * corner keyword, or whole degrees clockwise from up.
+ */
+export type StyleGradientDirection =
+  | "to top"
+  | "to top right"
+  | "to right"
+  | "to bottom right"
+  | "to bottom"
+  | "to bottom left"
+  | "to left"
+  | "to top left"
+  | `${number}deg`;
+
 /** Placement-independent gradient intent; geometry comes from the layout box. */
 export interface StyleGradient {
   readonly stops: readonly StyleGradientStop[];
+  /** Gradient line direction; omitted runs from the top-left to the bottom-right corner. */
+  readonly direction?: StyleGradientDirection;
 }
 
 /** A bounded drop-shadow intent retained by the rich paint lowerer. */

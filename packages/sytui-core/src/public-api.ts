@@ -462,6 +462,7 @@ export type {
   ParsedArbitraryUtility,
 } from "./style-utility-arbitrary.ts";
 export { createThemeProvider, defineTheme, glyph, token } from "./style-dx.ts";
+export { isStyleGradientDirection } from "./style-gradient-direction.ts";
 export {
   createInlineStyleBuilder,
   defineInlineStyle,

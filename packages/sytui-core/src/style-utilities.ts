@@ -21,7 +21,6 @@ import type {
   StyleLayoutApproximationEvidence,
 } from "./style.ts";
 import { applyAuthorStyle } from "./style-author.ts";
-import { setStyleBackground } from "./native-background-trace-private.ts";
 import {
   composeStyleVariants,
   isMappedUnsupportedStyleVariant,
@@ -71,10 +70,9 @@ import {
   type SizingResolution,
 } from "./style-utility-sizing.ts";
 import {
-  parseTailwindBackgroundUtility,
-  richPaintForTailwindBackground,
-  type TailwindBackgroundIntent,
-} from "./tailwind-backgrounds.ts";
+  applyTailwindBackgroundUtility,
+  validateTailwindBackgroundUtility,
+} from "./style-utility-background.ts";
 import { applyMotionUtility, validateMotionUtility } from "./utility-motion.ts";
 import { compileMotionArtifact } from "./style-motion.ts";
 import type { MotionAuthoringNativeAdapter } from "./motion-authoring.ts";
@@ -187,61 +185,6 @@ function sizingFailure(resolution: SizingResolution): StyleInputError {
   );
 }
 
-function isTransparentTailwindBackground(
-  utility: string,
-  intent: TailwindBackgroundIntent,
-): boolean {
-  return (
-    utility === "bg-transparent" &&
-    intent.kind === "color" &&
-    intent.color.kind === "keyword" &&
-    intent.color.value === "transparent"
-  );
-}
-
-function validateTailwindBackgroundUtility(utility: string, _theme: ResolvedTheme): boolean {
-  const parsed = parseTailwindBackgroundUtility(utility);
-  if (!parsed.ok) {
-    if (parsed.kind === "unrecognized") return false;
-    unsupportedStyleUtility(parsed.diagnostic.property, utility, parsed.diagnostic.remedy);
-  }
-  if (isTransparentTailwindBackground(utility, parsed.value)) return true;
-  const paint = richPaintForTailwindBackground(parsed.value);
-  if (parsed.value.kind === "color" && paint.cellFallback.kind === "solid") return true;
-  unsupportedStyleUtility(
-    parsed.value.kind === "gradient" ? "background-gradient" : "background-color",
-    utility,
-    "replace the background with an exact terminal color or handle the diagnostic explicitly",
-  );
-}
-
-function applyTailwindBackgroundUtility(
-  target: MutableStyle,
-  utility: string,
-  _theme: ResolvedTheme,
-): boolean {
-  const parsed = parseTailwindBackgroundUtility(utility);
-  if (!parsed.ok) {
-    if (parsed.kind === "unrecognized") return false;
-    unsupportedStyleUtility(parsed.diagnostic.property, utility, parsed.diagnostic.remedy);
-  }
-  if (isTransparentTailwindBackground(utility, parsed.value)) {
-    setStyleBackground(target, "transparent");
-    return true;
-  }
-  const paint = richPaintForTailwindBackground(parsed.value);
-  const fallback = paint.cellFallback;
-  if (parsed.value.kind === "color" && fallback.kind === "solid" && fallback.color !== undefined) {
-    setStyleBackground(target, fallback.color);
-    return true;
-  }
-  unsupportedStyleUtility(
-    parsed.value.kind === "gradient" ? "background-gradient" : "background-color",
-    utility,
-    "replace the background with an exact terminal color or handle the diagnostic explicitly",
-  );
-}
-
 function validateMotionUtilityAdapter(utility: string, theme: ResolvedTheme): boolean {
   return validateMotionUtility(utility, theme, true);
 }
@@ -318,6 +261,8 @@ export interface MutableStyle {
   backgroundDeclaration: string | undefined;
   /** Active motion utilities are lowered once through the native adapter. */
   readonly motionUtilities: string[];
+  /** Gradient utilities applied so far, composed in source order. */
+  readonly gradientUtilities: string[];
   readonly layout: {
     direction: "column" | "row";
     width: LengthValue;
@@ -369,6 +314,7 @@ export function createMutableStyle(): MutableStyle {
   return {
     backgroundDeclaration: undefined,
     motionUtilities: [],
+    gradientUtilities: [],
     layout: {
       direction: "column",
       width: Object.freeze({ kind: "auto" }),

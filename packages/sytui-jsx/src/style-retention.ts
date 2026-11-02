@@ -246,6 +246,9 @@ function stylePropertyMap(
   styles.set("radius", integerValue(paint.radius));
   styles.set("opacity", integerValue(Math.round(paint.opacity * 255)));
   if (paint.gradient !== null) styles.set("gradient", gradientValue(paint.gradient));
+  if (paint.gradient?.direction !== undefined) {
+    styles.set("gradientDirection", textValue(paint.gradient.direction));
+  }
   if (paint.shadow !== null) styles.set("shadow", shadowValue(paint.shadow));
   styles.set("emphasis", textValue(paint.emphasis.join(" ")));
   styles.set("truncate", booleanValue(paint.truncate));

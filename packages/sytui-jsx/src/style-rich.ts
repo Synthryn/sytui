@@ -1,9 +1,10 @@
-import type {
-  AuthorStyle,
-  StyleAttribute,
-  StyleGradient,
-  StyleRichPaintIR,
-  StyleShadow,
+import {
+  isStyleGradientDirection,
+  type AuthorStyle,
+  type StyleAttribute,
+  type StyleGradient,
+  type StyleRichPaintIR,
+  type StyleShadow,
 } from "@sytui/core";
 
 import { UIStyleInputError, type UIPropValue } from "./types.ts";
@@ -94,7 +95,14 @@ export function authorPaint(
 export function authorGradient(value: UIPropValue, label: string): StyleGradient {
   const source = recordValue(value);
   if (source === null) throw styleValueError(label, value, "a bounded gradient object");
-  assertKeys(source, ["stops"], label);
+  assertKeys(source, ["direction", "stops"], label);
+  if (source.direction !== undefined && !isStyleGradientDirection(source.direction)) {
+    throw styleValueError(
+      `${label}.direction`,
+      source.direction,
+      "`to <side>`, `to <corner>`, or whole degrees such as `45deg`",
+    );
+  }
   const stops = arrayValue(source.stops);
   if (stops === null || stops.length === 0) {
     throw styleValueError(`${label}.stops`, source.stops, "a non-empty gradient stop array");
@@ -113,6 +121,7 @@ export function authorGradient(value: UIPropValue, label: string): StyleGradient
         };
       }),
     ),
+    ...(source.direction === undefined ? {} : { direction: source.direction }),
   };
 }
 

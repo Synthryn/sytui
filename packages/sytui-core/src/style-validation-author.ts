@@ -1,4 +1,5 @@
 import type { OverflowValue, StyleGradient, StyleGradientStop, StyleShadow } from "@sytui/spec";
+import { isStyleGradientDirection } from "./style-gradient-direction.ts";
 
 import type {
   AuthorStyle,
@@ -262,7 +263,10 @@ function validateGradient(value: StyleGradient, label: string): void {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     invalid("a gradient object", label);
   }
-  validateObjectKeys(value, ["stops"], label);
+  validateObjectKeys(value, ["direction", "stops"], label);
+  if (value.direction !== undefined && !isStyleGradientDirection(value.direction)) {
+    invalid("`to <side>`, `to <corner>`, or whole degrees such as `45deg`", `${label}.direction`);
+  }
   const stopsValue: unknown = value.stops;
   if (!isGradientStopArray(stopsValue)) invalid("a gradient stop array", `${label}.stops`);
   const stops = stopsValue;
