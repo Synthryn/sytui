@@ -63,6 +63,7 @@ import {
 } from "./native-facade-root-support.ts";
 import { startNativeFacade } from "./native-facade-start.ts";
 import { assertNativeFacadeRuntimeHealthy } from "./native-facade-validation.ts";
+import { applyNativeFacadeViewport } from "./native-facade-resize.ts";
 import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 import type { NativeFacadeCapabilities } from "./native-facade-capabilities.ts";
 
@@ -169,12 +170,8 @@ export class NativeFacadeOperations<State> {
     const runtime = this.#runtime;
     if (runtime.disposed) return;
     assertNativeFacadeRuntimeHealthy(runtime);
-    if (runtime.viewport.columns === columns && runtime.viewport.rows === rows) return;
     try {
-      Object.assign(runtime.viewport, { columns, rows });
-      runtime.viewportEpoch += 1n;
-      if (runtime.rootCommitSource === undefined) runtime.orchestrator?.resize(columns, rows);
-      else if (!runtime.started) Object.assign(runtime.committedViewport, { columns, rows });
+      applyNativeFacadeViewport(runtime, columns, rows);
     } catch (error: unknown) {
       this.recordError(error);
       throw nativeError(error);

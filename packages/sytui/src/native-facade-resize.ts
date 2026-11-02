@@ -5,6 +5,7 @@ import type {
 } from "@sytui/host-node";
 
 import type { NativeRootCommitSource } from "./native-root.ts";
+import type { NativeFacadeRuntime } from "./native-facade-construction.ts";
 
 export interface NativeFacadeResizeOptions {
   readonly committedViewport: { columns: number; rows: number };
@@ -66,4 +67,22 @@ export function createNativeFacadeResizeHandler(
       receipts: Object.freeze([result.value]),
     });
   };
+}
+
+/**
+ * Apply a requested viewport. A terminal resize has already applied its size
+ * and renders through its input receipt; a programmatic resize changes it here
+ * and needs the next root publication, so the source is invalidated.
+ */
+export function applyNativeFacadeViewport<State>(
+  runtime: NativeFacadeRuntime<State>,
+  columns: number,
+  rows: number,
+): void {
+  if (runtime.viewport.columns === columns && runtime.viewport.rows === rows) return;
+  Object.assign(runtime.viewport, { columns, rows });
+  runtime.viewportEpoch += 1n;
+  if (runtime.rootCommitSource === undefined) runtime.orchestrator?.resize(columns, rows);
+  else if (!runtime.started) Object.assign(runtime.committedViewport, { columns, rows });
+  else runtime.source.invalidate?.("controller");
 }
