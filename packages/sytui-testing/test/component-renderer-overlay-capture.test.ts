@@ -405,8 +405,10 @@ describe("component renderer overlay text capture", () => {
       expectedRowFragment: "O",
     },
     {
+      // The overlay is the initial focus target, so a focus variant is active;
+      // hover is not.
       name: "inactive conditional fill under NO_COLOR",
-      className: "focus:bg-default",
+      className: "hover:bg-default",
       background: undefined,
       styleEnvironment: { noColor: true },
       underlayVisible: true,
