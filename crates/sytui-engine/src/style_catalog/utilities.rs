@@ -59,8 +59,16 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "rounded-md", properties: &["border-radius"], values: &["6"] },
     StyleUtilityContract { utility: "rounded-lg", properties: &["border-radius"], values: &["8"] },
     StyleUtilityContract { utility: "rounded-xl", properties: &["border-radius"], values: &["12"] },
-    StyleUtilityContract { utility: "rounded-2xl", properties: &["border-radius"], values: &["16"] },
-    StyleUtilityContract { utility: "rounded-3xl", properties: &["border-radius"], values: &["24"] },
+    StyleUtilityContract {
+        utility: "rounded-2xl",
+        properties: &["border-radius"],
+        values: &["16"],
+    },
+    StyleUtilityContract {
+        utility: "rounded-3xl",
+        properties: &["border-radius"],
+        values: &["24"],
+    },
     StyleUtilityContract {
         utility: "rounded-full",
         properties: &["border-radius"],
