@@ -24,7 +24,7 @@ fn field_order_is_independent_of_insertion_order() {
         KittyField::Rows(3),
         KittyField::Quiet(KittyQuiet::SuppressSuccess),
         KittyField::Columns(4),
-        KittyField::Format(KittyFormat::Png),
+        KittyField::Format(KittyFormat::Rgba),
     ];
     let first = KittyCommand::from_parts(KittyAction::Put, fields.to_vec(), Vec::new())
         .unwrap_or_default()
@@ -35,7 +35,7 @@ fn field_order_is_independent_of_insertion_order() {
         .encode()
         .unwrap_or_default();
     assert_eq!(first, second);
-    assert_eq!(first, b"\x1b_Ga=p,q=1,f=100,i=7,c=4,r=3\x1b\\");
+    assert_eq!(first, b"\x1b_Ga=p,q=1,f=32,i=7,c=4,r=3\x1b\\");
 }
 
 #[test]
@@ -182,11 +182,6 @@ fn declaration_emits_zlib_only_for_raw_payloads() {
         .with_payload_declaration(declaration)
         .expect("declaration fields");
     assert_eq!(command.encode(), Ok(b"\x1b_Ga=t,f=24,o=z,s=2,v=1\x1b\\".to_vec()));
-
-    assert!(
-        GraphicsPayloadDeclaration::new(GraphicsEncoding::Png, GraphicsCompression::Zlib, 1, 1, 5,)
-            .is_err()
-    );
 }
 
 #[test]
@@ -222,12 +217,7 @@ fn compression_and_reply_policy_have_canonical_wire_fields() {
 }
 
 #[test]
-fn png_compression_is_rejected_at_the_command_boundary() {
-    let command = KittyCommand::new(KittyAction::Transmit)
-        .with_format(KittyFormat::Png)
-        .with_compression(GraphicsCompression::Zlib)
-        .expect("zlib field");
-    assert_eq!(command.encode(), Err(KittyCommandError::InvalidCompression));
+fn unknown_compression_is_rejected_at_the_command_boundary() {
     assert_eq!(
         KittyCommand::new(KittyAction::Transmit).with_compression(GraphicsCompression::Unknown),
         Err(KittyCommandError::InvalidCompression)
@@ -235,11 +225,8 @@ fn png_compression_is_rejected_at_the_command_boundary() {
 }
 
 #[test]
-fn custom_format_and_compression_fields_cannot_bypass_png_policy() {
+fn custom_format_and_compression_fields_cannot_bypass_typed_checks() {
     let cases = [
-        KittyCommand::new(KittyAction::Transmit)
-            .with_field(KittyField::Format(KittyFormat::Png))
-            .with_field(KittyField::custom(b'o', b"z".to_vec())),
         KittyCommand::new(KittyAction::Transmit)
             .with_field(KittyField::custom(b'f', b"100".to_vec()))
             .with_field(KittyField::Compression(GraphicsCompression::Zlib)),

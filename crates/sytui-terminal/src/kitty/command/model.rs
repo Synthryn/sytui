@@ -192,8 +192,6 @@ pub enum KittyFormat {
     Rgb,
     /// 32-bit RGBA pixels.
     Rgba,
-    /// PNG data.
-    Png,
 }
 
 impl KittyFormat {
@@ -208,7 +206,6 @@ impl KittyFormat {
         match self {
             Self::Rgb => 24,
             Self::Rgba => 32,
-            Self::Png => 100,
         }
     }
 
@@ -226,7 +223,6 @@ impl TryFrom<GraphicsEncoding> for KittyFormat {
         match encoding {
             GraphicsEncoding::RawRgb => Ok(Self::Rgb),
             GraphicsEncoding::RawRgba => Ok(Self::Rgba),
-            GraphicsEncoding::Png => Ok(Self::Png),
             other => Err(KittyCommandError::UnsupportedEncoding { encoding: other }),
         }
     }
@@ -819,15 +815,11 @@ impl KittyCommand {
         }
         let format = KittyFormat::try_from(declaration.encoding)?;
         self.fields.retain(|field| !matches!(field.key(), b'f' | b's' | b'v'));
-        if matches!(format, KittyFormat::Rgb | KittyFormat::Rgba) {
-            self = self.with_fields([
-                KittyField::Format(format),
-                KittyField::Width(u64::from(declaration.dimensions.width)),
-                KittyField::Height(u64::from(declaration.dimensions.height)),
-            ])?;
-        } else {
-            self = self.with_fields([KittyField::Format(format)])?;
-        }
+        self = self.with_fields([
+            KittyField::Format(format),
+            KittyField::Width(u64::from(declaration.dimensions.width)),
+            KittyField::Height(u64::from(declaration.dimensions.height)),
+        ])?;
         self.with_compression(declaration.compression)
     }
 

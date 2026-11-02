@@ -25,8 +25,6 @@ pub enum GraphicsEncoding {
     RawRgb,
     /// 32-bit sRGB pixels with an alpha byte, stored as four bytes per pixel.
     RawRgba,
-    /// A PNG image.
-    Png,
     /// An unrecognized encoding.  This can never be admitted.
     Unknown,
 }
@@ -39,7 +37,7 @@ impl GraphicsEncoding {
         match self {
             Self::RawRgb => Some(3),
             Self::RawRgba => Some(4),
-            Self::Png | Self::Unknown => None,
+            Self::Unknown => None,
         }
     }
 
@@ -265,8 +263,6 @@ pub struct GraphicsCapabilityProfile {
     pub raw_rgb: CapabilityEvidenceRecord,
     /// Evidence for raw RGBA pixels.
     pub raw_rgba: CapabilityEvidenceRecord,
-    /// Evidence for PNG images.
-    pub png: CapabilityEvidenceRecord,
     /// Evidence for zlib compression.
     pub zlib: CapabilityEvidenceRecord,
     session_generation: u64,
@@ -284,14 +280,7 @@ impl GraphicsCapabilityProfile {
     #[must_use]
     pub const fn unknown(session_generation: u64) -> Self {
         let unknown = CapabilityEvidenceRecord::unknown(session_generation);
-        Self {
-            raw_rgb: unknown,
-            raw_rgba: unknown,
-            png: unknown,
-            zlib: unknown,
-            session_generation,
-            revision: 0,
-        }
+        Self { raw_rgb: unknown, raw_rgba: unknown, zlib: unknown, session_generation, revision: 0 }
     }
 
     /// Construct an explicit all-supported fixture for deterministic tests.
@@ -307,15 +296,14 @@ impl GraphicsCapabilityProfile {
         Self {
             raw_rgb: supported,
             raw_rgba: supported,
-            png: supported,
             zlib: supported,
             session_generation,
             revision: 1,
         }
     }
 
-    /// Construct a partial fixture with Kitty-style RGB/RGBA/PNG and zlib
-    /// support proven while Sixel and iTerm2 remain unknown.
+    /// Construct a partial fixture with Kitty-style RGB/RGBA and zlib support
+    /// proven.
     #[must_use]
     pub const fn partial(session_generation: u64) -> Self {
         let mut profile = Self::unknown(session_generation);
@@ -328,7 +316,6 @@ impl GraphicsCapabilityProfile {
         );
         profile.raw_rgb = supported;
         profile.raw_rgba = supported;
-        profile.png = supported;
         profile.zlib = supported;
         profile.revision = 1;
         profile
@@ -346,7 +333,6 @@ impl GraphicsCapabilityProfile {
         match encoding {
             GraphicsEncoding::RawRgb => self.raw_rgb,
             GraphicsEncoding::RawRgba => self.raw_rgba,
-            GraphicsEncoding::Png => self.png,
             GraphicsEncoding::Unknown => CapabilityEvidenceRecord::unknown(self.session_generation),
         }
     }
@@ -489,7 +475,6 @@ impl GraphicsCapabilityProfile {
         match encoding {
             GraphicsEncoding::RawRgb => self.raw_rgb = evidence,
             GraphicsEncoding::RawRgba => self.raw_rgba = evidence,
-            GraphicsEncoding::Png => self.png = evidence,
             GraphicsEncoding::Unknown => {}
         }
     }
@@ -658,9 +643,6 @@ fn valid_compression(encoding: GraphicsEncoding, compression: GraphicsCompressio
     match compression {
         GraphicsCompression::None => true,
         GraphicsCompression::Zlib => {
-            // PNG is already a compressed container.  Applying the Kitty
-            // zlib wrapper would waste bytes and makes the payload contract
-            // ambiguous, so only fixed-width raw pixels may request it.
             matches!(encoding, GraphicsEncoding::RawRgb | GraphicsEncoding::RawRgba)
         }
         GraphicsCompression::Unknown => false,
@@ -677,8 +659,7 @@ mod tests {
     #[test]
     fn supported_fixture_admits_each_encoding_and_zlib_independently() {
         let profile = GraphicsCapabilityProfile::supported(3);
-        for encoding in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba, GraphicsEncoding::Png]
-        {
+        for encoding in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba] {
             let payload_bytes = encoding.bytes_per_pixel().unwrap_or(1);
             assert!(
                 GraphicsPayloadDeclaration::new(
@@ -709,7 +690,7 @@ mod tests {
         assert!(
             profile
                 .observe_encoding(
-                    GraphicsEncoding::Png,
+                    GraphicsEncoding::RawRgb,
                     CapabilityEvidence::Supported,
                     SOURCE,
                     CONFIDENCE
@@ -717,13 +698,13 @@ mod tests {
                 .is_ok_and(CapabilityEvidenceRecord::enables)
         );
         let contradictory = profile.observe_encoding(
-            GraphicsEncoding::Png,
+            GraphicsEncoding::RawRgb,
             CapabilityEvidence::Unsupported,
             SOURCE,
             CONFIDENCE,
         );
         assert_eq!(contradictory.map(|record| record.state), Ok(CapabilityEvidence::Unknown));
-        assert!(!profile.supports_encoding(GraphicsEncoding::Png));
+        assert!(!profile.supports_encoding(GraphicsEncoding::RawRgb));
     }
 
     #[test]
@@ -747,16 +728,6 @@ mod tests {
                 MAX_GRAPHICS_PAYLOAD_BYTES + 1,
             ),
             Err(GraphicsPayloadError::PayloadLimitExceeded { .. })
-        ));
-        assert!(matches!(
-            GraphicsPayloadDeclaration::new(
-                GraphicsEncoding::Png,
-                GraphicsCompression::Zlib,
-                1,
-                1,
-                1,
-            ),
-            Err(GraphicsPayloadError::InvalidCompressionCombination { .. })
         ));
         assert!(matches!(
             GraphicsPayloadDeclaration::new(

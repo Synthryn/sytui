@@ -1,7 +1,7 @@
 //! Bounded direct payloads for the Kitty graphics protocol.
 //!
-//! Raw pixels are packed before they reach the transfer layer. PNG bytes stay
-//! opaque here; base64 framing belongs to a later layer.
+//! Raw pixels are packed before they reach the transfer layer; base64 framing
+//! belongs to a later layer.
 
 use core::fmt;
 
@@ -100,7 +100,7 @@ pub enum KittyPayloadError {
         /// Supplied source bytes.
         actual: usize,
     },
-    /// A non-empty PNG or packed payload was not supplied.
+    /// A non-empty packed payload was not supplied.
     EmptyPayload,
     /// The packed or opaque payload exceeds the hard bound.
     PayloadLimitExceeded {
@@ -210,12 +210,12 @@ impl std::error::Error for KittyPayloadError {}
 pub struct KittyPayloadMetadata {
     /// Kitty wire format.
     format: KittyFormat,
-    /// Image width, omitted for opaque PNG bytes.
-    width: Option<u32>,
-    /// Image height, omitted for opaque PNG bytes.
-    height: Option<u32>,
-    /// Packed payload stride, omitted for opaque PNG bytes.
-    stride: Option<usize>,
+    /// Image width in pixels.
+    width: u32,
+    /// Image height in pixels.
+    height: u32,
+    /// Packed payload stride in bytes.
+    stride: usize,
     /// Number of packed or opaque payload bytes.
     payload_bytes: usize,
     /// Compression applied to the payload bytes.
@@ -223,13 +223,10 @@ pub struct KittyPayloadMetadata {
 }
 
 impl KittyPayloadMetadata {
-    /// Return the dimensions for raw pixels.
+    /// Return the pixel dimensions.
     #[must_use]
-    pub const fn dimensions(self) -> Option<GraphicsDimensions> {
-        match (self.width, self.height) {
-            (Some(width), Some(height)) => Some(GraphicsDimensions { width, height }),
-            _ => None,
-        }
+    pub const fn dimensions(self) -> GraphicsDimensions {
+        GraphicsDimensions { width: self.width, height: self.height }
     }
 
     /// Return the exact typed KGP fields for a direct transmission.
@@ -242,12 +239,10 @@ impl KittyPayloadMetadata {
         if !matches!(self.compression, GraphicsCompression::None) {
             fields.push(KittyField::Compression(self.compression));
         }
-        if let (Some(width), Some(height)) = (self.width, self.height) {
-            fields.extend([
-                KittyField::Width(u64::from(width)),
-                KittyField::Height(u64::from(height)),
-            ]);
-        }
+        fields.extend([
+            KittyField::Width(u64::from(self.width)),
+            KittyField::Height(u64::from(self.height)),
+        ]);
         fields
     }
 
@@ -290,7 +285,7 @@ impl KittyPayloadMetadata {
     }
 }
 
-/// An owned, validated direct RGB, RGBA, or PNG payload.
+/// An owned, validated direct RGB or RGBA payload.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct KittyTransferPayload {
     metadata: KittyPayloadMetadata,
@@ -360,33 +355,6 @@ impl KittyTransferPayload {
         Self::raw(KittyFormat::Rgba, width, height, stride, bytes.as_ref())
     }
 
-    /// Construct an opaque PNG payload without decoding or rewriting its bytes.
-    ///
-    /// # Errors
-    ///
-    /// Returns [`KittyPayloadError`] when the byte slice is empty or exceeds
-    /// the bounded direct-payload contract.
-    pub fn png(bytes: impl AsRef<[u8]>) -> Result<Self, KittyPayloadError> {
-        let bytes = bytes.as_ref();
-        validate_opaque_len(bytes.len())?;
-        let mut owned = Vec::new();
-        owned
-            .try_reserve_exact(bytes.len())
-            .map_err(|_| KittyPayloadError::AllocationFailed { bytes: bytes.len() })?;
-        owned.extend_from_slice(bytes);
-        Ok(Self {
-            metadata: KittyPayloadMetadata {
-                format: KittyFormat::Png,
-                width: None,
-                height: None,
-                stride: None,
-                payload_bytes: owned.len(),
-                compression: GraphicsCompression::None,
-            },
-            bytes: owned,
-        })
-    }
-
     /// Construct any supported raw format from an explicitly strided source.
     ///
     /// # Errors
@@ -403,7 +371,6 @@ impl KittyTransferPayload {
         let channels = match format {
             KittyFormat::Rgb => 3,
             KittyFormat::Rgba => 4,
-            KittyFormat::Png => return Err(KittyPayloadError::UnsupportedFormat { format }),
         };
         let dimensions = checked_dimensions(width, height)?;
         let row_bytes = checked_row_bytes_with_channels(width, channels)?;
@@ -455,9 +422,9 @@ impl KittyTransferPayload {
         Ok(Self {
             metadata: KittyPayloadMetadata {
                 format,
-                width: Some(dimensions.width),
-                height: Some(dimensions.height),
-                stride: Some(row_bytes),
+                width: dimensions.width,
+                height: dimensions.height,
+                stride: row_bytes,
                 payload_bytes: packed_bytes,
                 compression: GraphicsCompression::None,
             },
@@ -471,9 +438,9 @@ impl KittyTransferPayload {
         self.metadata
     }
 
-    /// Return the image dimensions, or `None` for PNG bytes.
+    /// Return the image dimensions.
     #[must_use]
-    pub const fn dimensions(&self) -> Option<GraphicsDimensions> {
+    pub const fn dimensions(&self) -> GraphicsDimensions {
         self.metadata.dimensions()
     }
 
@@ -495,21 +462,21 @@ impl KittyTransferPayload {
         self.format().encoding()
     }
 
-    /// Return raw width, or `None` for PNG.
+    /// Return the image width.
     #[must_use]
-    pub const fn width(&self) -> Option<u32> {
+    pub const fn width(&self) -> u32 {
         self.metadata.width
     }
 
-    /// Return raw height, or `None` for PNG.
+    /// Return the image height.
     #[must_use]
-    pub const fn height(&self) -> Option<u32> {
+    pub const fn height(&self) -> u32 {
         self.metadata.height
     }
 
-    /// Return packed stride, or `None` for PNG.
+    /// Return the packed row stride.
     #[must_use]
-    pub const fn stride(&self) -> Option<usize> {
+    pub const fn stride(&self) -> usize {
         self.metadata.stride
     }
 
@@ -545,18 +512,15 @@ impl KittyTransferPayload {
 
     /// Select zlib only when it is valid and makes the payload smaller.
     ///
-    /// Raw RGB and RGBA bytes are compressed with Kitty's zlib wrapper. PNG
-    /// bytes are already compressed and are returned unchanged. Calling this
-    /// on an already compressed payload is also a no-op.
+    /// Raw RGB and RGBA bytes are compressed with Kitty's zlib wrapper.
+    /// Calling this on an already compressed payload is a no-op.
     ///
     /// # Errors
     ///
     /// Returns [`KittyPayloadError`] when the source is outside the bounded
     /// payload contract or compression cannot be represented safely.
     pub fn compress(&self) -> Result<Self, KittyPayloadError> {
-        if !matches!(self.compression(), GraphicsCompression::None)
-            || matches!(self.format(), KittyFormat::Png)
-        {
+        if !matches!(self.compression(), GraphicsCompression::None) {
             return Ok(self.clone());
         }
         let compressed = miniz_oxide::deflate::compress_to_vec_zlib(&self.bytes, 6);
@@ -590,9 +554,7 @@ impl KittyTransferPayload {
         if !matches!(self.compression(), GraphicsCompression::None) {
             return self.clone().admit(profile);
         }
-        if matches!(self.format(), KittyFormat::Png)
-            || !profile.supports_compression(GraphicsCompression::Zlib)
-        {
+        if !profile.supports_compression(GraphicsCompression::Zlib) {
             return Ok(self.clone());
         }
         self.compress()
@@ -674,7 +636,6 @@ impl KittyFormat {
         match self {
             Self::Rgb => GraphicsEncoding::RawRgb,
             Self::Rgba => GraphicsEncoding::RawRgba,
-            Self::Png => GraphicsEncoding::Png,
         }
     }
 }
@@ -683,7 +644,6 @@ fn checked_row_bytes(format: KittyFormat, width: u32) -> Result<usize, KittyPayl
     let channels = match format {
         KittyFormat::Rgb => 3,
         KittyFormat::Rgba => 4,
-        KittyFormat::Png => return Err(KittyPayloadError::UnsupportedFormat { format }),
     };
     checked_row_bytes_with_channels(width, channels)
 }
@@ -726,13 +686,9 @@ fn validate_opaque_len(bytes: usize) -> Result<(), KittyPayloadError> {
 }
 
 fn expected_raw_bytes(metadata: KittyPayloadMetadata) -> Result<usize, KittyPayloadError> {
-    let (Some(stride), Some(height)) = (metadata.stride, metadata.height) else {
-        return Err(KittyPayloadError::CompressionMalformed);
-    };
-    let expected =
-        stride.checked_mul(height as usize).ok_or(KittyPayloadError::ArithmeticOverflow {
-            operation: KittyPayloadArithmetic::PayloadBytes,
-        })?;
+    let expected = metadata.stride.checked_mul(metadata.height as usize).ok_or(
+        KittyPayloadError::ArithmeticOverflow { operation: KittyPayloadArithmetic::PayloadBytes },
+    )?;
     if expected > MAX_KITTY_TRANSFER_PAYLOAD_BYTES {
         return Err(KittyPayloadError::PayloadLimitExceeded {
             actual: expected,
@@ -761,9 +717,9 @@ mod tests {
         let payload = KittyTransferPayload::rgb(2, 1, [1, 2, 3, 4, 5, 6])
             .unwrap_or_else(|_| panic!("valid RGB payload"));
         assert_eq!(payload.format(), KittyFormat::Rgb);
-        assert_eq!(payload.width(), Some(2));
-        assert_eq!(payload.height(), Some(1));
-        assert_eq!(payload.stride(), Some(6));
+        assert_eq!(payload.width(), 2);
+        assert_eq!(payload.height(), 1);
+        assert_eq!(payload.stride(), 6);
         assert_eq!(payload.bytes(), [1, 2, 3, 4, 5, 6]);
         assert_eq!(payload.encode_metadata(), Ok(b"\x1b_Ga=t,f=24,t=d,s=2,v=1\x1b\\".to_vec()));
         let command = payload.command().and_then(|command| command.with_payload(b"AAAA"));
@@ -784,20 +740,8 @@ mod tests {
         .unwrap_or_else(|_| panic!("valid strided RGBA payload"));
         assert_eq!(payload.bytes(), [1, 2, 3, 4, 5, 6, 7, 8]);
         assert_eq!(payload.len(), 8);
-        assert_eq!(payload.stride(), Some(4));
+        assert_eq!(payload.stride(), 4);
         assert_eq!(payload.encode_metadata(), Ok(b"\x1b_Ga=t,f=32,t=d,s=1,v=2\x1b\\".to_vec()));
-    }
-
-    #[test]
-    fn png_bytes_stay_opaque_and_omit_dimensions() {
-        let payload = KittyTransferPayload::png([0, 0xff, 0, 0x89])
-            .unwrap_or_else(|_| panic!("valid opaque PNG payload"));
-        assert_eq!(payload.format(), KittyFormat::Png);
-        assert_eq!(payload.width(), None);
-        assert_eq!(payload.height(), None);
-        assert_eq!(payload.stride(), None);
-        assert_eq!(payload.bytes(), [0, 0xff, 0, 0x89]);
-        assert_eq!(payload.encode_metadata(), Ok(b"\x1b_Ga=t,f=100,t=d\x1b\\".to_vec()));
     }
 
     #[test]
@@ -810,7 +754,6 @@ mod tests {
             KittyTransferPayload::rgb_with_stride(2, 2, 8, [0; 15]),
             Err(KittyPayloadError::PayloadLengthMismatch { expected: 16, actual: 15 })
         );
-        assert_eq!(KittyTransferPayload::png([]), Err(KittyPayloadError::EmptyPayload));
     }
 
     #[test]
@@ -823,16 +766,12 @@ mod tests {
             KittyTransferPayload::rgba(4_096, 4_096, []),
             Err(KittyPayloadError::PayloadLimitExceeded { .. })
         ));
-        assert!(matches!(
-            KittyTransferPayload::png(vec![0; MAX_KITTY_TRANSFER_PAYLOAD_BYTES + 1]),
-            Err(KittyPayloadError::PayloadLimitExceeded { .. })
-        ));
     }
 
     #[test]
     fn admission_requires_format_evidence() {
         let payload =
-            KittyTransferPayload::png([1, 2, 3]).unwrap_or_else(|_| panic!("valid payload"));
+            KittyTransferPayload::rgb(1, 1, [1, 2, 3]).unwrap_or_else(|_| panic!("valid payload"));
         assert!(payload.clone().admit(&GraphicsCapabilityProfile::unknown(0)).is_err());
         assert!(payload.admit(&GraphicsCapabilityProfile::partial(0)).is_ok());
     }
@@ -861,7 +800,7 @@ mod tests {
     }
 
     #[test]
-    fn zlib_selection_downgrades_when_not_beneficial_and_never_wraps_png() {
+    fn zlib_selection_downgrades_when_not_beneficial() {
         let source = (0..=u8::MAX).cycle().take(192).collect::<Vec<_>>();
         let raw = KittyTransferPayload::rgb(64, 1, &source)
             .unwrap_or_else(|_| panic!("valid RGB payload"));
@@ -870,15 +809,6 @@ mod tests {
             .unwrap_or_else(|_| panic!("compression selection"));
         assert_eq!(selected.compression(), GraphicsCompression::None);
         assert_eq!(selected.bytes(), raw.bytes());
-
-        let png =
-            KittyTransferPayload::png(vec![0; 256]).unwrap_or_else(|_| panic!("valid PNG payload"));
-        let selected = png
-            .choose_compression(&GraphicsCapabilityProfile::partial(0))
-            .unwrap_or_else(|_| panic!("PNG compression selection"));
-        assert_eq!(selected.compression(), GraphicsCompression::None);
-        assert_eq!(selected.bytes(), png.bytes());
-        assert_eq!(selected.decompress(), Ok(vec![0; 256]));
     }
 
     #[test]
@@ -886,9 +816,9 @@ mod tests {
         let payload = KittyTransferPayload {
             metadata: KittyPayloadMetadata {
                 format: KittyFormat::Rgb,
-                width: Some(2),
-                height: Some(1),
-                stride: Some(6),
+                width: 2,
+                height: 1,
+                stride: 6,
                 payload_bytes: 3,
                 compression: GraphicsCompression::Zlib,
             },

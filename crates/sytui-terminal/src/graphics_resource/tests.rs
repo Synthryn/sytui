@@ -123,7 +123,7 @@ fn generation_and_dimension_inputs_fail_before_retention() {
             .insert(GraphicsResourceInput::new(
                 id(1),
                 GraphicsResourceKind::Media,
-                GraphicsEncoding::Png,
+                GraphicsEncoding::RawRgba,
                 2,
                 1,
                 &[1],

@@ -146,7 +146,6 @@ const fn format_code(format: GraphicsEncoding) -> u8 {
     match format {
         GraphicsEncoding::RawRgb => 1,
         GraphicsEncoding::RawRgba => 2,
-        GraphicsEncoding::Png => 3,
         GraphicsEncoding::Unknown => 0,
     }
 }

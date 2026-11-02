@@ -55,9 +55,9 @@ mod tests {
         let mut ledger = TerminalImageResidencyLedger::new();
 
         let rgba = ledger.upload(key, KittyFormat::Rgba).expect("rgba");
-        let png = ledger.upload(key, KittyFormat::Png).expect("png");
-        assert_ne!(rgba.id(), png.id());
-        assert_eq!(rgba.resource(), png.resource());
+        let rgb = ledger.upload(key, KittyFormat::Rgb).expect("rgb");
+        assert_ne!(rgba.id(), rgb.id());
+        assert_eq!(rgba.resource(), rgb.resource());
         assert_eq!(ledger.len(), 2);
         assert_eq!(resources.resident_bytes(), 4);
         assert_eq!(ledger.stats().residencies, 2);

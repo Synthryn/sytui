@@ -71,17 +71,6 @@ fn validate_complete(
     payload: &[u8],
 ) -> Result<(), KittyCommandError> {
     let control_bytes = control_bytes(fields)?;
-    let format = fields.iter().find_map(|field| match field {
-        KittyField::Format(format) => Some(*format),
-        _ => None,
-    });
-    if fields
-        .iter()
-        .any(|field| matches!(field, KittyField::Compression(GraphicsCompression::Zlib)))
-        && matches!(format, Some(KittyFormat::Png))
-    {
-        return Err(KittyCommandError::InvalidCompression);
-    }
     if payload.len() > MAX_KITTY_PAYLOAD_BYTES {
         return Err(KittyCommandError::PayloadTooLarge {
             bytes: payload.len(),

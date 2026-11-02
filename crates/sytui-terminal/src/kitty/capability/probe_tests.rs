@@ -92,8 +92,8 @@ fn raw_rgba_probe_preserves_rgb_bytes_and_admits_only_rgba_on_success() {
         b"\x1b_Gi=42,s=1,v=1,a=q,t=d,f=32,o=z;eNpjYGBgAAAABAAB\x1b\\\x1b[c"
     );
     assert!(matches!(
-        KittyGraphicsProbe::with_encoding(route(0), GraphicsEncoding::Png),
-        Err(KittyProbeError::UnsupportedEncoding { encoding: GraphicsEncoding::Png })
+        KittyGraphicsProbe::with_encoding(route(0), GraphicsEncoding::Unknown),
+        Err(KittyProbeError::UnsupportedEncoding { encoding: GraphicsEncoding::Unknown })
     ));
 
     let mut coordinator = AsyncProbeCoordinator::default();
@@ -200,7 +200,6 @@ fn success_projects_only_rgb_direct_static_media_and_no_generic_route_bit() {
     assert!(capabilities.supports_direct_transfer());
     assert!(capabilities.supports_media());
     assert!(!capabilities.encoding.supports_encoding(GraphicsEncoding::RawRgba));
-    assert!(!capabilities.encoding.supports_encoding(GraphicsEncoding::Png));
     assert!(!capabilities.encoding.supports_compression(crate::GraphicsCompression::Zlib));
     assert!(!capabilities.transfer.supports(TransferMedia::Chunked));
     assert!(!capabilities.transfer.supports(TransferMedia::File));
@@ -216,18 +215,17 @@ fn direct_encoding_helpers_fail_closed_for_unrelated_encodings() {
     let route = route(7);
     let expected = KittyProbeCapabilities::disabled(generation.clone(), route);
 
-    for encoding in [GraphicsEncoding::Png, GraphicsEncoding::Unknown] {
-        assert_eq!(
-            KittyProbeCapabilities::supported_for_encoding(generation.clone(), route, encoding,),
-            expected,
-            "supported helper admitted {encoding:?}",
-        );
-        assert_eq!(
-            KittyProbeCapabilities::rejected_for_encoding(generation.clone(), route, encoding,),
-            expected,
-            "rejected helper manufactured evidence for {encoding:?}",
-        );
-    }
+    let encoding = GraphicsEncoding::Unknown;
+    assert_eq!(
+        KittyProbeCapabilities::supported_for_encoding(generation.clone(), route, encoding),
+        expected,
+        "supported helper admitted an unknown encoding",
+    );
+    assert_eq!(
+        KittyProbeCapabilities::rejected_for_encoding(generation, route, encoding),
+        expected,
+        "rejected helper manufactured evidence for an unknown encoding",
+    );
 }
 
 #[test]

@@ -352,7 +352,8 @@ mod tests {
     }
 
     fn transfer() -> KittyTransferFrame {
-        let payload = KittyTransferPayload::png(b"pixel").unwrap_or_else(|_| panic!("payload"));
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"pixl").unwrap_or_else(|_| panic!("payload"));
         KittyTransferFrame::new(&payload, TransferLimits::new(64, 64))
             .unwrap_or_else(|_| panic!("transfer"))
     }

@@ -196,7 +196,7 @@ struct KittyCaptureArtifact {
     query: ReplyObservation,
     da1: CorrelatedObservation,
     da1_payload: &'static str,
-    formats: [FormatObservation; 3],
+    formats: [FormatObservation; 2],
     zlib: ReplyObservation,
     zlib_compression: GraphicsCompression,
     chunking: ReplyObservation,
@@ -250,14 +250,6 @@ impl KittyCaptureArtifact {
                         response_id: 102,
                     },
                     format: KittyFormat::Rgba,
-                },
-                FormatObservation {
-                    reply: ReplyObservation {
-                        evidence: CorrelatedObservation::supported(),
-                        expected_id: 103,
-                        response_id: 103,
-                    },
-                    format: KittyFormat::Png,
                 },
             ],
             zlib: ReplyObservation {
@@ -380,7 +372,7 @@ impl KittyCaptureArtifact {
                 let states = self
                     .formats
                     .iter()
-                    .zip([KittyFormat::Rgb, KittyFormat::Rgba, KittyFormat::Png])
+                    .zip([KittyFormat::Rgb, KittyFormat::Rgba])
                     .map(|(format, expected)| format.resolve(&self.binding, expected))
                     .collect::<Vec<_>>();
                 all_states(&states)
@@ -756,7 +748,6 @@ fn observed_encoding(capture: &KittyCaptureArtifact) -> GraphicsCapabilityProfil
     for (encoding, feature) in [
         (GraphicsEncoding::RawRgb, KittyFeature::Formats),
         (GraphicsEncoding::RawRgba, KittyFeature::Formats),
-        (GraphicsEncoding::Png, KittyFeature::Formats),
     ] {
         let state = capture.state(feature);
         if !matches!(state, FixtureState::Unknown) {
@@ -1086,7 +1077,7 @@ fn kitty_capture_keeps_correlated_query_ids_ordered_commands_and_scoped_cleanup(
     assert_eq!(capture.da1_payload, "62;52;");
     assert_eq!(
         capture.formats.map(|format| (format.format, format.reply.expected_id)),
-        [(KittyFormat::Rgb, 101), (KittyFormat::Rgba, 102), (KittyFormat::Png, 103),]
+        [(KittyFormat::Rgb, 101), (KittyFormat::Rgba, 102)]
     );
     assert_eq!(capture.zlib_compression, GraphicsCompression::Zlib);
     assert_eq!(capture.zlib.expected_id, 105);
@@ -1125,13 +1116,10 @@ fn kitty_query_formats_chunking_and_ids_use_bounded_protocol_vectors() {
 
     let rgb = KittyTransferPayload::rgb(2, 1, [1, 2, 3, 4, 5, 6]).expect("RGB payload");
     let rgba = KittyTransferPayload::rgba(1, 1, [1, 2, 3, 4]).expect("RGBA payload");
-    let png = KittyTransferPayload::png([0x89, b'P', b'N', b'G']).expect("PNG payload");
     assert_eq!(rgb.format(), KittyFormat::Rgb);
     assert_eq!(rgb.encode_metadata().expect("RGB metadata"), b"\x1b_Ga=t,f=24,t=d,s=2,v=1\x1b\\");
     assert_eq!(rgba.format(), KittyFormat::Rgba);
     assert_eq!(rgba.encode_metadata().expect("RGBA metadata"), b"\x1b_Ga=t,f=32,t=d,s=1,v=1\x1b\\");
-    assert_eq!(png.format(), KittyFormat::Png);
-    assert_eq!(png.encode_metadata().expect("PNG metadata"), b"\x1b_Ga=t,f=100,t=d\x1b\\");
 
     let compressed = KittyTransferPayload::rgba(8, 8, vec![0; 8 * 8 * 4])
         .expect("compressible RGBA")
@@ -1141,7 +1129,7 @@ fn kitty_query_formats_chunking_and_ids_use_bounded_protocol_vectors() {
     assert_eq!(compressed.decompress().expect("decompress"), vec![0; 8 * 8 * 4]);
 
     let chunked = KittyTransferFramer::new(TransferLimits::new(32, 256))
-        .frame(&KittyTransferPayload::png(vec![0xab; 128]).expect("chunked payload"))
+        .frame(&KittyTransferPayload::rgba(32, 1, vec![0xab; 128]).expect("chunked payload"))
         .expect("chunked transfer");
     assert!(chunked.chunk_count() > 1);
     let chunks = chunked.chunks().collect::<Vec<_>>();
@@ -1305,7 +1293,6 @@ fn kitty_capture_evidence_is_observed_and_unknown_optional_features_fail_closed(
     assert!(media_only.supports_direct_transfer());
     assert!(media_only.supports_media());
     assert!(!media_only.encoding.supports_encoding(GraphicsEncoding::RawRgba));
-    assert!(!media_only.encoding.supports_encoding(GraphicsEncoding::Png));
     assert!(!media_only.encoding.supports_compression(GraphicsCompression::Zlib));
     assert!(!media_only.transfer.supports(TransferMedia::Chunked));
     assert!(!media_only.composition.supports(CompositionFeature::StaticComposition));
@@ -1325,7 +1312,6 @@ fn kitty_capture_evidence_is_observed_and_unknown_optional_features_fail_closed(
     assert!(evidence.geometry.supports_compositing());
     assert!(evidence.encoding.supports_encoding(GraphicsEncoding::RawRgb));
     assert!(evidence.encoding.supports_encoding(GraphicsEncoding::RawRgba));
-    assert!(evidence.encoding.supports_encoding(GraphicsEncoding::Png));
     assert!(evidence.encoding.supports_compression(GraphicsCompression::Zlib));
     assert!(evidence.transfer.supports(TransferMedia::Direct));
     assert!(evidence.transfer.supports(TransferMedia::Chunked));

@@ -149,7 +149,6 @@ impl TerminalImageResidencyLedger {
         let format = match encoding {
             GraphicsEncoding::RawRgb => KittyFormat::Rgb,
             GraphicsEncoding::RawRgba => KittyFormat::Rgba,
-            GraphicsEncoding::Png => KittyFormat::Png,
             GraphicsEncoding::Unknown => {
                 return Err(TerminalImageResidencyError::UnsupportedFormat { encoding });
             }

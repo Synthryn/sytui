@@ -602,7 +602,7 @@ fn assert_route_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) 
 }
 
 fn assert_graphics_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) {
-    for encoding in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba, GraphicsEncoding::Png] {
+    for encoding in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba] {
         assert!(
             !mediated.encoding.supports_encoding(encoding)
                 || outer.encoding.supports_encoding(encoding)
@@ -756,9 +756,7 @@ fn physical_capture_pins_zellij_route_and_trace() {
         assert!(captured_evidence.transfer.get(media).evidence.state.is_unknown());
     }
     assert!(captured_evidence.encoding.supports_encoding(GraphicsEncoding::RawRgb));
-    for encoding in [GraphicsEncoding::RawRgba, GraphicsEncoding::Png] {
-        assert!(!captured_evidence.encoding.supports_encoding(encoding));
-    }
+    assert!(!captured_evidence.encoding.supports_encoding(GraphicsEncoding::RawRgba));
     assert_eq!(
         capture.traces.iter().map(|trace| trace.step.as_str()).collect::<Vec<_>>(),
         vec![

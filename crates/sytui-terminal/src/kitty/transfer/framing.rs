@@ -559,31 +559,37 @@ mod tests {
 
     #[test]
     fn one_chunk_is_final_and_carries_metadata() {
-        let payload = KittyTransferPayload::png(b"foo").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgb(1, 1, b"foo").unwrap_or_else(|_| panic!("valid RGB"));
         let frame =
             KittyTransferFrame::new(&payload, limits(8)).unwrap_or_else(|_| panic!("frame"));
 
         assert_eq!(
             frame.chunks().collect::<Vec<_>>(),
-            [b"\x1b_Ga=t,f=100,t=d,m=0;Zm9v\x1b\\".as_slice()]
+            [b"\x1b_Ga=t,f=24,t=d,s=1,v=1,m=0;Zm9v\x1b\\".as_slice()]
         );
     }
 
     #[test]
     fn continuation_chunks_are_aligned_and_omit_metadata() {
-        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
         let frame =
             KittyTransferFrame::new(&payload, limits(4)).unwrap_or_else(|_| panic!("frame"));
 
         assert_eq!(
             frame.chunks().collect::<Vec<_>>(),
-            [b"\x1b_Ga=t,f=100,t=d,m=1;Zm9v\x1b\\".as_slice(), b"\x1b_Gm=0;Yg==\x1b\\".as_slice(),]
+            [
+                b"\x1b_Ga=t,f=32,t=d,s=1,v=1,m=1;Zm9v\x1b\\".as_slice(),
+                b"\x1b_Gm=0;Yg==\x1b\\".as_slice(),
+            ]
         );
     }
 
     #[test]
     fn invalid_chunk_limit_is_rejected_before_output_allocation() {
-        let payload = KittyTransferPayload::png(b"foo").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgb(1, 1, b"foo").unwrap_or_else(|_| panic!("valid RGB"));
         assert_eq!(
             KittyTransferFrame::new(&payload, limits(3)),
             Err(KittyFramingError::ChunkLimitTooSmall { maximum: 3 })
@@ -592,8 +598,8 @@ mod tests {
 
     #[test]
     fn generic_limits_cannot_exceed_the_kitty_chunk_cap() {
-        let payload =
-            KittyTransferPayload::png(vec![0; 4_000]).unwrap_or_else(|_| panic!("valid PNG"));
+        let payload = KittyTransferPayload::rgba(1_000, 1, vec![0; 4_000])
+            .unwrap_or_else(|_| panic!("valid RGBA"));
         for max_chunk_bytes in
             [crate::MAX_TRANSFER_CHUNK_BYTES, MAX_KITTY_BASE64_CHUNK_BYTES, 8_192]
         {
@@ -617,7 +623,8 @@ mod tests {
 
     #[test]
     fn continuation_can_retain_quiet_without_repeating_action() {
-        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
         let frame = KittyTransferFramer::new(limits(4))
             .with_quiet(KittyQuiet::SuppressSuccess)
             .frame(&payload)
@@ -627,7 +634,8 @@ mod tests {
 
     #[test]
     fn interrupted_serialized_transfer_is_cleaned_before_later_output() {
-        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
         let frame =
             KittyTransferFrame::new(&payload, limits(4)).unwrap_or_else(|_| panic!("frame"));
         let mut io = FakeTerminalIo::default();
@@ -644,7 +652,8 @@ mod tests {
 
     #[test]
     fn failure_at_non_final_boundary_fences_the_session() {
-        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
         let frame =
             KittyTransferFrame::new(&payload, limits(4)).unwrap_or_else(|_| panic!("frame"));
         let first_chunk_len = frame.chunks().next().map_or(0, <[u8]>::len);
@@ -660,7 +669,8 @@ mod tests {
 
     #[test]
     fn output_fence_clears_only_after_lifecycle_cleanup() {
-        let payload = KittyTransferPayload::png(b"foob").unwrap_or_else(|_| panic!("valid PNG"));
+        let payload =
+            KittyTransferPayload::rgba(1, 1, b"foob").unwrap_or_else(|_| panic!("valid RGBA"));
         let frame =
             KittyTransferFrame::new(&payload, limits(4)).unwrap_or_else(|_| panic!("frame"));
         let first_chunk_len = frame.chunks().next().map_or(0, <[u8]>::len);
