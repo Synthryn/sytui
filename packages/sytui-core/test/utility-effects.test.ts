@@ -134,16 +134,31 @@ describe("effects utility family", () => {
     });
   });
 
-  it("rejects box shadows before they can fake a rich or cell success", () => {
+  it("lowers elevation presets to typed rich shadows and clears them with shadow-none", () => {
     const target = createMutableStyle();
-    for (const utility of [
-      "shadow-xs",
-      "shadow-md",
-      "shadow-outline",
-      "shadow-inner",
-      "shadow-none",
-      "shadow-[1px_2px_0px_red]",
-    ]) {
+    expect(applyEffectsUtility(target, "shadow-md", theme())).toBe(true);
+    expect(target.paint.shadow).toEqual({
+      offset: { x: 0, y: 4 },
+      blurRadius: 8,
+      spread: 0,
+      color: "#00000073",
+    });
+    expect(applyEffectsUtility(target, "shadow-none", theme())).toBe(true);
+    expect(target.paint.shadow).toBeNull();
+    expect(compileStyle({ utilities: "shadow-lg" })).toMatchObject({
+      ok: true,
+      value: {
+        richPaint: {
+          shadow: { offset: { x: 0, y: 8 }, blurRadius: 16, color: "truecolor:00000080" },
+          cellFallback: { shadow: { kind: "none" } },
+        },
+      },
+    });
+  });
+
+  it("rejects shadows without a typed rich representation", () => {
+    const target = createMutableStyle();
+    for (const utility of ["shadow-outline", "shadow-inner", "shadow-[1px_2px_0px_red]"]) {
       expect(() => validateEffectsUtility(utility, theme())).toThrow(
         EFFECTS_UNSUPPORTED_PROPERTY_CODE,
       );
@@ -159,7 +174,7 @@ describe("effects utility family", () => {
   });
 
   it("keeps unsupported effect diagnostics at the compiler boundary", () => {
-    expect(compileStyle({ utilities: "shadow-md" })).toMatchObject({
+    expect(compileStyle({ utilities: "shadow-inner" })).toMatchObject({
       ok: false,
       error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
     });

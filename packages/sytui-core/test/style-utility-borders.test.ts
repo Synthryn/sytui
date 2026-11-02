@@ -20,7 +20,7 @@ describe("border utility family", () => {
 
     expect(state.paint).toMatchObject({
       border: "accent",
-      radius: 3,
+      radius: 8,
       borderWidth: 0,
       borderTopWidth: 0,
       borderRightWidth: 0,

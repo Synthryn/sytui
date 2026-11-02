@@ -5,7 +5,7 @@ import {
   type StyleShadow,
   type StyleShadowCellFallback,
 } from "@sytui/spec";
-import { resolveThemeColor } from "./style-theme.ts";
+import { resolveThemeColor, withRichAlpha } from "./style-theme.ts";
 
 import { invalid } from "./style-validation.ts";
 import type {
@@ -41,8 +41,11 @@ export function richPaintForStyle(
   environment: StyleEnvironment,
 ): StyleRichPaintIR {
   const noColor = environment.noColor === true || capabilities.colorDepth === "monochrome";
+  // Cell colors are opaque; rich paint keeps a literal's translucency.
   const richColor = (value: string): string =>
-    noColor ? "default" : resolveThemeColor(value, theme, capabilities.colorDepth);
+    noColor
+      ? "default"
+      : withRichAlpha(value, resolveThemeColor(value, theme, capabilities.colorDepth));
   const richPaint = Object.freeze({
     ...scalarPaint,
     borderWidth: paint.borderWidth,

@@ -13,6 +13,7 @@ import {
   styleFailure,
   isSupportedTerminalColor,
   parseTerminalColor,
+  terminalColorAlpha,
   type Ansi16ColorName,
   type ParsedTerminalColor,
   validateColorReference,
@@ -228,6 +229,23 @@ export function lowerTerminalColor(
   const lowered = serializeTerminalColor(lowerParsedColor(parsed, colorDepth));
   cache?.values.set(cacheKey, lowered);
   return lowered;
+}
+
+/**
+ * Lower a rich paint color: like {@link lowerTerminalColor}, but a translucent
+ * truecolor literal keeps its alpha byte when the result is still truecolor.
+ */
+export function lowerRichTerminalColor(value: string, colorDepth: ColorDepth): string {
+  const lowered = lowerTerminalColor(value, colorDepth);
+  return withRichAlpha(value, lowered);
+}
+
+/** Re-attach a source literal's alpha to an already lowered truecolor result. */
+export function withRichAlpha(source: string, lowered: string): string {
+  const alpha = terminalColorAlpha(source);
+  return alpha === null || !lowered.startsWith("truecolor:")
+    ? lowered
+    : `${lowered}${alpha.toString(16).padStart(2, "0")}`;
 }
 
 function lowerParsedColor(

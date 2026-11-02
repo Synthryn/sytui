@@ -1,3 +1,4 @@
+import type { StyleShadow } from "@sytui/spec";
 import type { ResolvedTheme } from "./style.ts";
 import type { MutableStyle } from "./style-utilities.ts";
 import { boundedOpacityPercent } from "./style-rich.ts";
@@ -112,15 +113,36 @@ const STATIC_MASK_UTILITIES = new Set([
   "mask-type-luminance",
 ]);
 
-const SHADOW_PRESETS = new Set([
-  "shadow-2xs",
-  "shadow-xs",
-  "shadow-sm",
-  "shadow-md",
-  "shadow-lg",
-  "shadow-xl",
-  "shadow-2xl",
-]);
+/**
+ * Elevation presets in logical pixels. Terminal canvases are usually dark, so
+ * the shadows are denser than their web counterparts to stay visible.
+ */
+const SHADOW_PRESET_VALUES: Readonly<Record<string, StyleShadow>> = Object.freeze({
+  "shadow-2xs": shadowPreset(1, 0, "#0000004d"),
+  "shadow-xs": shadowPreset(1, 2, "#00000059"),
+  "shadow-sm": shadowPreset(1, 3, "#00000066"),
+  shadow: shadowPreset(2, 6, "#00000073"),
+  "shadow-md": shadowPreset(4, 8, "#00000073"),
+  "shadow-lg": shadowPreset(8, 16, "#00000080"),
+  "shadow-xl": shadowPreset(12, 24, "#0000008c"),
+  "shadow-2xl": shadowPreset(20, 40, "#00000099"),
+});
+
+const SHADOW_PRESETS = new Set(Object.keys(SHADOW_PRESET_VALUES).filter((key) => key !== "shadow"));
+
+function shadowPreset(offsetY: number, blurRadius: number, color: string): StyleShadow {
+  return Object.freeze({
+    offset: Object.freeze({ x: 0, y: offsetY }),
+    blurRadius,
+    spread: 0,
+    color,
+  });
+}
+
+function shadowPresetValue(utility: string): StyleShadow | null | undefined {
+  if (utility === "shadow-none") return null;
+  return SHADOW_PRESET_VALUES[utility];
+}
 
 export type EffectsUnsupportedFamily =
   | "blend"
@@ -161,6 +183,7 @@ export function validateEffectsUtility(utility: string, theme: ResolvedTheme): b
   }
 
   if (utility === "shadow" || utility.startsWith("shadow-")) {
+    if (shadowPresetValue(utility) !== undefined) return true;
     rejectShadowUtility(utility, theme);
   }
 
@@ -202,6 +225,11 @@ export function applyEffectsUtility(
   }
 
   if (utility === "shadow" || utility.startsWith("shadow-")) {
+    const preset = shadowPresetValue(utility);
+    if (preset !== undefined) {
+      target.paint.shadow = preset;
+      return true;
+    }
     rejectShadowUtility(utility, theme);
   }
 

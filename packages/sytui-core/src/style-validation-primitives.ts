@@ -32,6 +32,8 @@ export type ParsedTerminalColor =
       readonly red: number;
       readonly green: number;
       readonly blue: number;
+      /** Straight alpha for rich paint; cell output ignores it. */
+      readonly alpha?: number;
     }>;
 
 export function validateAttributes(attributes: readonly StyleAttribute[], label: string): void {
@@ -169,23 +171,32 @@ export function parseTerminalColor(value: string): ParsedTerminalColor | null {
 
   const truecolorValue =
     colorLiteralPayload(normalized, "truecolor") ?? colorLiteralPayload(normalized, "rgb");
-  if (truecolorValue !== null && /^[0-9a-f]{6}$/u.test(truecolorValue)) {
-    return Object.freeze({
-      kind: "truecolor",
-      red: Number.parseInt(truecolorValue.slice(0, 2), 16),
-      green: Number.parseInt(truecolorValue.slice(2, 4), 16),
-      blue: Number.parseInt(truecolorValue.slice(4, 6), 16),
-    });
+  if (truecolorValue !== null) {
+    const parsed = parseHexColor(truecolorValue);
+    if (parsed !== null) return parsed;
   }
-  if (/^#[0-9a-f]{6}$/u.test(normalized)) {
-    return Object.freeze({
-      kind: "truecolor",
-      red: Number.parseInt(normalized.slice(1, 3), 16),
-      green: Number.parseInt(normalized.slice(3, 5), 16),
-      blue: Number.parseInt(normalized.slice(5, 7), 16),
-    });
-  }
+  if (normalized.startsWith("#")) return parseHexColor(normalized.slice(1));
   return null;
+}
+
+/** Parse `rrggbb` or `rrggbbaa`; an `ff` alpha is opaque and omitted. */
+function parseHexColor(hex: string): ParsedTerminalColor | null {
+  if (!/^[0-9a-f]{6}(?:[0-9a-f]{2})?$/u.test(hex)) return null;
+  const channel = (offset: number): number => Number.parseInt(hex.slice(offset, offset + 2), 16);
+  const alpha = hex.length === 8 ? channel(6) : 255;
+  return Object.freeze({
+    kind: "truecolor",
+    red: channel(0),
+    green: channel(2),
+    blue: channel(4),
+    ...(alpha === 255 ? {} : { alpha }),
+  });
+}
+
+/** Return the straight alpha of a translucent truecolor literal, if any. */
+export function terminalColorAlpha(value: string): number | null {
+  const parsed = parseTerminalColor(value);
+  return parsed?.kind === "truecolor" && parsed.alpha !== undefined ? parsed.alpha : null;
 }
 
 function isAnsi16ColorName(value: string): value is Ansi16ColorName {

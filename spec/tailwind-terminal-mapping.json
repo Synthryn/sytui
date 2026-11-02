@@ -2,7 +2,7 @@
   "contractId": "sytui.tailwind-terminal-mapping",
   "revision": "0.24",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.15",
+  "styleCatalog": "sytui.style-catalog@0.16",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -71492,5 +71492,5 @@
       }
     }
   ],
-  "mappingDigest": "b0ece46bdd17e5ac874e60c4e39c98c3998bccc807edbff4c9d358a1d43c6ec8"
+  "mappingDigest": "ee414c120aa392924e0011aed9ecfdc213cfc5019144328119ff5805eba87b92"
 }

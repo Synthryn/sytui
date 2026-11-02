@@ -18,6 +18,7 @@ export {
   limit,
   parseTerminalColor,
   styleFailure,
+  terminalColorAlpha,
   unavailable,
   unsafe,
   unsupportedProperty,

@@ -7,7 +7,12 @@ import {
   type StyleShadow,
 } from "@sytui/spec";
 
-import { DEFAULT_THEME, lowerTerminalColor, resolveTheme } from "./style-theme.ts";
+import {
+  DEFAULT_THEME,
+  lowerRichTerminalColor,
+  lowerTerminalColor,
+  resolveTheme,
+} from "./style-theme.ts";
 import { styleDiagnosticFailureFromError } from "./style-diagnostics.ts";
 import {
   invalid,
@@ -334,7 +339,7 @@ export interface StylePaintPatch {
   readonly borderBottomWidth?: number;
   readonly borderLeftWidth?: number;
   readonly truncate?: boolean;
-  /** Uniform rounded-corner radius in terminal-cell units. */
+  /** Uniform rounded-corner radius in logical pixels (a sixteenth of the cell height). */
   readonly radius?: number;
   /** Placement-independent linear gradient intent. */
   readonly gradient?: StyleGradient;
@@ -841,6 +846,12 @@ function lowerCompilationColors(
       ? lowerTerminalColor(value, capabilities.colorDepth)
       : value;
   };
+  const lowerRich = (value: string): string => {
+    if (noColor) return "default";
+    return isSupportedTerminalColor(value)
+      ? lowerRichTerminalColor(value, capabilities.colorDepth)
+      : value;
+  };
   const paint = Object.freeze({
     ...compilation.ir.paint,
     foreground: lower(compilation.ir.paint.foreground),
@@ -858,7 +869,7 @@ function lowerCompilationColors(
         : Object.freeze({
             stops: Object.freeze(
               compilation.richPaint.gradient.stops.map((stop) =>
-                Object.freeze({ ...stop, color: lower(stop.color) }),
+                Object.freeze({ ...stop, color: lowerRich(stop.color) }),
               ),
             ),
           }),
@@ -867,7 +878,7 @@ function lowerCompilationColors(
         ? null
         : Object.freeze({
             ...compilation.richPaint.shadow,
-            color: lower(compilation.richPaint.shadow.color),
+            color: lowerRich(compilation.richPaint.shadow.color),
             offset: Object.freeze({ ...compilation.richPaint.shadow.offset }),
           }),
   });

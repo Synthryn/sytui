@@ -78,15 +78,16 @@ export type BorderUtilityClassification =
   | Readonly<{ readonly kind: "unsupported"; readonly property: string; readonly received: string }>
   | Readonly<{ readonly kind: "unknown" }>;
 
+/** Tailwind radius scale in logical pixels (one sixteenth of the cell height). */
 const RADIUS_NAMES: Readonly<Record<string, number>> = Object.freeze({
   none: 0,
-  sm: 1,
-  md: 2,
-  lg: 3,
-  xl: 4,
-  "2xl": 6,
-  "3xl": 8,
-  full: 8,
+  sm: 2,
+  md: 6,
+  lg: 8,
+  xl: 12,
+  "2xl": 16,
+  "3xl": 24,
+  full: 1024,
 });
 
 const RADIUS_SIDES = new Set([
@@ -125,7 +126,7 @@ export function classifyBorderUtility(utility: string): BorderUtilityClassificat
 
   if (utility === "border") return width(1, "border-width", ["top", "right", "bottom", "left"]);
   if (utility.startsWith("border-")) return classifyBorder(utility.slice(7), utility);
-  if (utility === "rounded") return { kind: "supported", property: "border-radius", value: 1 };
+  if (utility === "rounded") return { kind: "supported", property: "border-radius", value: 4 };
   if (utility.startsWith("rounded-")) return classifyRadius(utility.slice(8), utility);
   if (utility.startsWith("divide-")) return classifyDivide(utility.slice(7), utility);
   if (utility === "outline" || utility.startsWith("outline-")) {

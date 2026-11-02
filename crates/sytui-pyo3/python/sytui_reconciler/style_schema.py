@@ -6,9 +6,9 @@ STYLE_SCHEMA: Final = {
   "artifactRevision": "0.1",
   "source": {
     "contractId": "sytui.style-catalog",
-    "revision": "0.15",
+    "revision": "0.16",
     "registryRevision": "0.5",
-    "manifestDigest": "e1f82bd1eba73db4dfc4500f2696e45cf6e28da338a79bbc8950f62dc908d233",
+    "manifestDigest": "963def538e424610a372764a93f2f9269252edfef7692057e391f9155ca31564",
     "coreContractId": "sytui.core",
     "coreRevision": "0.12",
     "coreSchemaDigest": "46943262be37b28adfeeb77fe7c78c6d4f0897066be73fa71cfe63b6c659b1e5",

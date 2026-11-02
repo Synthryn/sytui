@@ -94,7 +94,7 @@ fn all_original_channels_reach_the_canonical_retained_bridge() {
         );
         assert_eq!(compiled.styles().get("padding"), Some(&PropertyValue::Integer(1)));
         assert_eq!(compiled.styles().get("borderTopWidth"), Some(&PropertyValue::Integer(2)));
-        assert_eq!(compiled.styles().get("radius"), Some(&PropertyValue::Integer(8)));
+        assert_eq!(compiled.styles().get("radius"), Some(&PropertyValue::Integer(1024)));
         assert_eq!(compiled.styles().get("opacity"), Some(&PropertyValue::Integer(128)));
         assert_eq!(quota.held, compiled.reservation_bytes());
         let (styles, bytes) = compiled.into_parts();

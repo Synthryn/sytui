@@ -647,5 +647,5 @@ fn size_compounds_and_radius_resets_share_the_canonical_cascade() {
         full.value(property("height")),
         Some(&StyleValue::Length(LayoutLength::Percent(10000)))
     );
-    assert_eq!(full.value(property("border-radius")), Some(&StyleValue::Integer(8)));
+    assert_eq!(full.value(property("border-radius")), Some(&StyleValue::Integer(1024)));
 }

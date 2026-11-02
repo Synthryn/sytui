@@ -301,13 +301,13 @@ function resolvedPaintColor(value: string): SlicePaintColor {
     if (Number.isInteger(index) && index >= 0 && index <= 255 && String(index) === token)
       return Object.freeze({ kind: "ansi256", index });
   }
-  if (/^truecolor:[0-9a-f]{6}$/u.test(value))
+  if (/^truecolor:[0-9a-f]{6}(?:[0-9a-f]{2})?$/u.test(value))
     return Object.freeze({
       kind: "rgba",
       red: Number.parseInt(value.slice(10, 12), 16),
       green: Number.parseInt(value.slice(12, 14), 16),
       blue: Number.parseInt(value.slice(14, 16), 16),
-      alpha: 255,
+      alpha: value.length === 18 ? Number.parseInt(value.slice(16, 18), 16) : 255,
     });
   throw new StyleRetentionError("resolved rich color is not a canonical terminal identity");
 }
