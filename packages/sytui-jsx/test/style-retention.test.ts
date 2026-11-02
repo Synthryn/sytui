@@ -456,6 +456,17 @@ describe("resolved JSX style retention", () => {
     expect(operations).toEqual([{ kind: "remove-style", handle, name: "gradientDirection" }]);
   });
 
+  it("marks an inset shadow beside the shadow payload", () => {
+    const retention = new StyleRetention();
+    const shadow = { offset: { x: 0, y: 2 }, blurRadius: 4, spread: 0, color: "accent" };
+    const inset = retention.resolveForHost(
+      createElement("view", { style: { paint: { shadow: { ...shadow, inset: true } } } }),
+    );
+    expect(inset.get("shadowInset")).toEqual({ kind: "bool", value: true });
+    const outer = retention.resolveForHost(createElement("view", { style: { paint: { shadow } } }));
+    expect(outer.has("shadowInset")).toBe(false);
+  });
+
   it("rejects a gradient direction the renderer cannot draw", () => {
     const retention = new StyleRetention();
     for (const direction of ["to middle", "45 deg", "1.5deg"]) {

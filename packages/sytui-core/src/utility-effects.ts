@@ -126,6 +126,8 @@ const SHADOW_PRESET_VALUES: Readonly<Record<string, StyleShadow>> = Object.freez
   "shadow-lg": shadowPreset(8, 16, "#00000080"),
   "shadow-xl": shadowPreset(12, 24, "#0000008c"),
   "shadow-2xl": shadowPreset(20, 40, "#00000099"),
+  // Tailwind's inset 0 2px 4px, denser like the outer presets.
+  "shadow-inner": Object.freeze({ ...shadowPreset(2, 4, "#00000066"), inset: true }),
 });
 
 const SHADOW_PRESETS = new Set(Object.keys(SHADOW_PRESET_VALUES).filter((key) => key !== "shadow"));

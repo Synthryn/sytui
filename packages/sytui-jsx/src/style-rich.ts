@@ -128,7 +128,10 @@ export function authorGradient(value: UIPropValue, label: string): StyleGradient
 export function authorShadow(value: UIPropValue, label: string): StyleShadow {
   const source = recordValue(value);
   if (source === null) throw styleValueError(label, value, "a bounded shadow object");
-  assertKeys(source, ["blurRadius", "color", "offset", "spread"], label);
+  assertKeys(source, ["blurRadius", "color", "inset", "offset", "spread"], label);
+  if (source.inset !== undefined && typeof source.inset !== "boolean") {
+    throw styleValueError(`${label}.inset`, source.inset, "true or false");
+  }
   const offset = recordValue(source.offset);
   if (offset === null) throw styleValueError(`${label}.offset`, source.offset, "an x/y object");
   assertKeys(offset, ["x", "y"], `${label}.offset`);
@@ -140,6 +143,7 @@ export function authorShadow(value: UIPropValue, label: string): StyleShadow {
       y: requiredNumber(offset.y, `${label}.offset.y`),
     },
     spread: requiredNumber(source.spread, `${label}.spread`),
+    ...(source.inset ? { inset: true } : {}),
   };
 }
 

@@ -297,7 +297,10 @@ function validateShadow(value: StyleShadow, label: string): void {
   if (value === null || typeof value !== "object" || Array.isArray(value)) {
     invalid("a shadow object", label);
   }
-  validateObjectKeys(value, ["blurRadius", "color", "offset", "spread"], label);
+  validateObjectKeys(value, ["blurRadius", "color", "inset", "offset", "spread"], label);
+  if (value.inset !== undefined && typeof value.inset !== "boolean") {
+    invalid("true or false", `${label}.inset`);
+  }
   const offset = value.offset;
   if (offset === null || typeof offset !== "object" || Array.isArray(offset)) {
     invalid("a shadow offset object", `${label}.offset`);

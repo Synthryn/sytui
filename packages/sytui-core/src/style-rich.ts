@@ -74,6 +74,7 @@ export function richPaintForStyle(
             blurRadius: paint.shadow.blurRadius,
             spread: paint.shadow.spread,
             color: richColor(paint.shadow.color),
+            ...(paint.shadow.inset === true ? { inset: true } : {}),
           }),
     opacity: paint.opacity,
   });
@@ -101,7 +102,7 @@ export function cellFallbackForPaint(
       ? Object.freeze({ kind: "none" as const })
       : Object.freeze({ kind: "solid" as const, color: paint.background });
   const shadow: StyleShadowCellFallback =
-    paint.shadow === null
+    paint.shadow === null || paint.shadow.inset === true
       ? Object.freeze({ kind: "none" as const })
       : paint.shadow.blurRadius === 0 && paint.shadow.spread === 0
         ? Object.freeze({
@@ -151,6 +152,7 @@ export function cloneShadow(value: StyleShadow): StyleShadow {
     blurRadius: value.blurRadius,
     spread: value.spread,
     color: value.color,
+    ...(value.inset === true ? { inset: true } : {}),
   });
 }
 

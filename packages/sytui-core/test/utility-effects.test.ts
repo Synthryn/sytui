@@ -158,7 +158,7 @@ describe("effects utility family", () => {
 
   it("rejects shadows without a typed rich representation", () => {
     const target = createMutableStyle();
-    for (const utility of ["shadow-outline", "shadow-inner", "shadow-[1px_2px_0px_red]"]) {
+    for (const utility of ["shadow-outline", "shadow-[1px_2px_0px_red]"]) {
       expect(() => validateEffectsUtility(utility, theme())).toThrow(
         EFFECTS_UNSUPPORTED_PROPERTY_CODE,
       );
@@ -173,11 +173,19 @@ describe("effects utility family", () => {
     }
   });
 
-  it("keeps unsupported effect diagnostics at the compiler boundary", () => {
+  it("paints shadow-inner inside the box and leaves it out of cells", () => {
     expect(compileStyle({ utilities: "shadow-inner" })).toMatchObject({
-      ok: false,
-      error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
+      ok: true,
+      value: {
+        richPaint: {
+          shadow: { offset: { x: 0, y: 2 }, blurRadius: 4, spread: 0, inset: true },
+          cellFallback: { shadow: { kind: "none" } },
+        },
+      },
     });
+  });
+
+  it("keeps unsupported effect diagnostics at the compiler boundary", () => {
     expect(compileStyle({ utilities: "filter" })).toMatchObject({
       ok: false,
       error: { code: EFFECTS_UNSUPPORTED_PROPERTY_CODE },
@@ -197,7 +205,6 @@ describe("effects utility family", () => {
       "backdrop-opacity-[50%]",
       "backdrop-filter-none",
       "text-shadow-sm",
-      "shadow-inner",
     ];
     const target = createMutableStyle();
     for (const utility of unsupported) {

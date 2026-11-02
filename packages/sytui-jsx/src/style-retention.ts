@@ -250,6 +250,7 @@ function stylePropertyMap(
     styles.set("gradientDirection", textValue(paint.gradient.direction));
   }
   if (paint.shadow !== null) styles.set("shadow", shadowValue(paint.shadow));
+  if (paint.shadow?.inset === true) styles.set("shadowInset", booleanValue(true));
   styles.set("emphasis", textValue(paint.emphasis.join(" ")));
   styles.set("truncate", booleanValue(paint.truncate));
   styles.set("disabled", booleanValue(interaction.disabled));

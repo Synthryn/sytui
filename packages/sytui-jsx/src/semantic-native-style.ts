@@ -205,6 +205,7 @@ function shadowForNative(value: NonNullable<StyleRichPaintIR["shadow"]>): UIProp
     color: value.color,
     offset: Object.freeze({ x: value.offset.x, y: value.offset.y }),
     spread: value.spread,
+    ...(value.inset === true ? { inset: true } : {}),
   });
 }
 

@@ -86,6 +86,8 @@ export interface StyleShadow {
   readonly blurRadius: number;
   readonly spread: number;
   readonly color: string;
+  /** Paint inside the box (CSS `inset`); cells omit inset shadows. */
+  readonly inset?: boolean;
 }
 
 /** Explicit cell-safe approximation for a rich gradient. */
