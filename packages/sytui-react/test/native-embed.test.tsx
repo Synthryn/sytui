@@ -3,7 +3,7 @@ import type { ReactElement } from "react";
 import { expect, it, vi } from "vitest";
 import { createElement, type AppSource, type UIActionContext } from "@sytui/jsx";
 import { Button, Text } from "@sytui/ui";
-import { createRoot, NativeElement, NativeSource } from "@sytui/react";
+import { createRoot, NativeElement, NativeSource, useRenderContext } from "@sytui/react";
 import { createApp } from "../../sytui/src/index.ts";
 
 function terminal(columns: number) {
@@ -122,4 +122,33 @@ it("renders a native source with the live viewport and follows its updates", asy
   // The embedder owns the source: the component unsubscribed but did not dispose it.
   expect(listeners.size).toBe(0);
   expect(disposed).toBe(false);
+});
+
+function Width(): ReactElement {
+  const { viewport } = useRenderContext();
+  return <text>{`width=${viewport.columns}`}</text>;
+}
+
+it("gives components the viewport the host renders with", async () => {
+  vi.stubEnv("TERM", "xterm-256color");
+  vi.stubEnv("NO_COLOR", "");
+  const { input, output, screen } = terminal(30);
+  const root = createRoot();
+  root.render(<Width />);
+  const app = createApp({
+    source: root.source,
+    actions: root.actionRegistry,
+    render: { defaultViewport: { columns: 30, rows: 4 } },
+    advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+  });
+  try {
+    await app.start();
+    await app.whenIdle();
+    // The first frame already carries the host viewport, not the 80-column default.
+    expect(screen()).toContain("width=30");
+    expect(screen()).not.toContain("width=80");
+  } finally {
+    await app.close();
+    root.unmount();
+  }
 });

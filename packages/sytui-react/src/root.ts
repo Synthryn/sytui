@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { StrictMode, createElement as reactElement, isValidElement, type ReactNode } from "react";
 import {
   createActionRegistry,
   createElement,
@@ -12,6 +12,7 @@ import {
   type RenderContext,
 } from "@sytui/jsx";
 import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
+import { RenderContextProvider, RenderContextStore } from "./render-context.ts";
 
 const EMPTY_ROOT = createElement("fragment", {});
 const MAX_LISTENERS = 1_024;
@@ -96,6 +97,7 @@ class SytuiReactRoot implements ReactRoot {
   readonly #source: ReactAppSource;
   readonly #ownedActions = new Map<string, OwnedAction>();
   readonly #callbackCommands = new Map<object, string>();
+  readonly #context = new RenderContextStore();
   #status: ReactRootStatus = "active";
   #revision = 0n;
   #element: UIElement = EMPTY_ROOT;
@@ -115,7 +117,14 @@ class SytuiReactRoot implements ReactRoot {
     this.#source = Object.freeze({
       getSnapshot: (): null => null,
       subscribe: (listener: () => void): (() => void) => this.subscribe(() => listener()),
-      render: (_state: null, _context: RenderContext | undefined): UIElement => currentElement(),
+      render: (_state: null, context: RenderContext | undefined): UIElement => {
+        // A new viewport or host context re-renders the components that read
+        // it before this frame is lowered.
+        if (context !== undefined && this.#context.update(context) && this.#status === "active") {
+          this.flush();
+        }
+        return currentElement();
+      },
       dispose: (): void => this.unmount(),
       get element(): UIElement {
         return currentElement();
@@ -159,7 +168,7 @@ class SytuiReactRoot implements ReactRoot {
   render(element: ReactNode): void {
     this.assertActive("render");
     try {
-      this.#host.render(element);
+      this.#host.render(withRenderContext(this.#context, element));
     } catch (cause: unknown) {
       const error = this.fail("render", cause);
       this.#closeFailedHost();
@@ -555,4 +564,19 @@ function success<Value>(value: Value): UIActionResult<Value> {
 
 function failure<Value>(error: UIActionError): UIActionResult<Value> {
   return Object.freeze({ ok: false as const, error: Object.freeze(error) });
+}
+
+/**
+ * Provide the render context to `element`. A StrictMode root stays the root,
+ * so React keeps applying its development checks to the whole tree.
+ */
+function withRenderContext(store: RenderContextStore, element: ReactNode): ReactNode {
+  if (isValidElement<{ children?: ReactNode }>(element) && element.type === StrictMode) {
+    return reactElement(
+      StrictMode,
+      null,
+      reactElement(RenderContextProvider, { store }, element.props.children),
+    );
+  }
+  return reactElement(RenderContextProvider, { store }, element);
 }
