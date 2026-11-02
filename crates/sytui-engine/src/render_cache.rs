@@ -16,13 +16,22 @@ pub struct RenderCacheKey {
     revision: u64,
     columns: u16,
     profile_hash: &'static str,
+    graphics_layer: bool,
 }
 
 impl RenderCacheKey {
     /// Construct a key from the accepted revision and frame options.
     #[must_use]
     pub const fn new(revision: u64, columns: u16, profile: UnicodeProfile) -> Self {
-        Self { revision, columns, profile_hash: profile.hash }
+        Self { revision, columns, profile_hash: profile.hash, graphics_layer: false }
+    }
+
+    /// Distinguish a cell layer composed under Kitty graphics, which omits
+    /// surfaces the graphics backend paints.
+    #[must_use]
+    pub const fn with_graphics_layer(mut self, graphics_layer: bool) -> Self {
+        self.graphics_layer = graphics_layer;
+        self
     }
 
     /// Return the accepted revision represented by this key.

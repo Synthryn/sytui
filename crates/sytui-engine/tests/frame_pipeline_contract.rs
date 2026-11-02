@@ -1950,6 +1950,63 @@ fn retained_nested_opacity_composites_children_before_outer_group_alpha() {
 }
 
 #[test]
+fn kitty_cell_layer_leaves_rounded_backgrounds_to_graphics() {
+    // A rounded surface is painted by graphics on the Kitty route; an opaque
+    // cell background underneath would show square corners around it. The
+    // same scene keeps its cell background when cells are the only output.
+    let root = handle(1);
+    let card = handle(2);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: card, parent: root },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(2)),
+            style(card, "width", PropertyValue::Integer(4)),
+            style(card, "height", PropertyValue::Integer(2)),
+            style(card, "background", PropertyValue::Text(text("blue"))),
+            style(card, "radius", PropertyValue::Integer(8)),
+            Mutation::Append { parent: root, child: card },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("card batch");
+    let mut cells = Engine::new();
+    cells.apply_batch(&batch).expect("card batch applies");
+    cells.layout(LayoutViewport { columns: 4, rows: 2 }).expect("cell layout");
+    let cell_frame =
+        cells.commit_frame_with_options(FramePipelineOptions::new(4)).expect("cell frame");
+    assert_ne!(cell_frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
+
+    let mut graphics = Engine::new();
+    graphics.apply_batch(&batch).expect("card batch applies");
+    let layout = graphics.layout(LayoutViewport { columns: 4, rows: 2 }).expect("graphics layout");
+    let generation = PixelGeometryGeneration::new(1, "kitty", 1).expect("generation");
+    let witness = PixelGeometryWitness::try_new(
+        layout.viewport,
+        generation.clone(),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(8, 16).expect("cell"),
+            generation.clone(),
+        ),
+        PixelGeometryEvidence::observed(
+            PixelDimensions::try_new(32, 32).expect("window"),
+            generation.clone(),
+        ),
+    )
+    .expect("geometry witness");
+    let geometry = PixelGeometry::from_observed(&layout, Some(&witness), &generation)
+        .expect("pixel geometry")
+        .expect("observed geometry");
+    let frame = graphics
+        .commit_frame_with_pixel_geometry(FramePipelineOptions::new(4), geometry)
+        .expect("graphics frame");
+    assert_eq!(frame.graphics().resources().len(), 1);
+    assert_eq!(frame.screen().cell(0, 0).expect("corner cell").style().id(), 0);
+}
+
+#[test]
 fn nested_opacity_group_composites_overlapping_children_once() {
     // An opaque blue child fully covers an opaque red sibling inside a
     // half-opacity group. Group opacity applies after the children composite,

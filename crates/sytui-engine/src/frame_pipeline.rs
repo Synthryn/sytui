@@ -208,9 +208,20 @@ impl From<GraphicsFramePlanError> for FramePipelineError {
     }
 }
 
+/// Which backend owns rich surface paint for a cell composite.
+#[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
+pub(crate) enum CellLayer {
+    /// Cells are the only output: every background and border is a cell.
+    Complete,
+    /// Kitty graphics paint rounded, gradient and translucent surfaces below
+    /// the cells, so those surfaces must not also paint opaque cells.
+    UnderGraphics,
+}
+
 pub(crate) fn build_composite(
     state: &EngineState,
     options: &FramePipelineOptions,
+    layer: CellLayer,
 ) -> Result<CompositeFrame, FramePipelineError> {
     if options.columns == 0 {
         return Err(FramePipelineError::Engine(EngineError::invalid_input(
@@ -218,9 +229,16 @@ pub(crate) fn build_composite(
         )));
     }
     if let Some(layout) = state.current_layout_for_columns(options.columns) {
-        return build_layout_composite(state, options, &layout);
+        return build_layout_composite(state, options, &layout, layer);
     }
     build_flattened_composite(state, options)
+}
+
+/// Whether the graphics backend paints this node's surface instead of cells.
+fn raster_owns_surface(node: &crate::node::RetainedNode) -> bool {
+    matches!(node.styles.get("radius"), Some(PropertyValue::Integer(radius)) if *radius > 0)
+        || matches!(node.styles.get("gradient"), Some(PropertyValue::Gradient(Some(_))))
+        || matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(alpha)) if *alpha < 255)
 }
 
 pub(crate) fn validate_cell_opacity(
@@ -477,6 +495,7 @@ fn build_layout_composite(
     state: &EngineState,
     options: &FramePipelineOptions,
     layout: &LayoutResult,
+    layer: CellLayer,
 ) -> Result<CompositeFrame, FramePipelineError> {
     let columns = usize::from(options.columns);
     let rows = usize::try_from(layout.viewport.rows).map_err(|_| {
@@ -503,11 +522,17 @@ fn build_layout_composite(
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
         }
-        let layer = if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
+        let visual_layer =
+            if placement.is_overlay { VisualLayer::Popover } else { VisualLayer::Content };
         let Some(node) = retained_paint_source(state, placement)? else {
             continue;
         };
-        let background = crate::render::compact_background_style_for_node(node);
+        let raster_surface = layer == CellLayer::UnderGraphics && raster_owns_surface(node);
+        let background = if raster_surface {
+            None
+        } else {
+            crate::render::compact_background_style_for_node(node)
+        };
         if placement.is_overlay {
             let text = visibility.and_then(|_| {
                 text_for_node(node).filter(|text| {
@@ -555,16 +580,37 @@ fn build_layout_composite(
             } else if background.is_some() {
                 empty_surface_frame(options.profile)?
             } else {
-                cell_border::append(&mut surfaces, node, placement, layer, options.profile)?;
+                if !raster_surface {
+                    cell_border::append(
+                        &mut surfaces,
+                        node,
+                        placement,
+                        visual_layer,
+                        options.profile,
+                    )?;
+                }
                 continue;
             };
-            surfaces.push(surface_for_frame(frame, placement, *visibility, layer, background));
-        } else if let Some(surface) =
-            materialize_surface_for_node(node, placement, *visibility, layer, options.profile)?
-        {
+            surfaces.push(surface_for_frame(
+                frame,
+                placement,
+                *visibility,
+                visual_layer,
+                background,
+            ));
+        } else if let Some(surface) = materialize_surface_for_node(
+            node,
+            placement,
+            *visibility,
+            visual_layer,
+            raster_surface,
+            options.profile,
+        )? {
             surfaces.push(surface);
         }
-        cell_border::append(&mut surfaces, node, placement, layer, options.profile)?;
+        if !raster_surface {
+            cell_border::append(&mut surfaces, node, placement, visual_layer, options.profile)?;
+        }
     }
     Ok(compose(columns, rows, &surfaces)?)
 }
@@ -883,9 +929,11 @@ fn materialize_surface_for_node(
     placement: &crate::layout::LayoutPlacement,
     visibility: Option<crate::CrossPlaneLogicalVisibility>,
     layer: VisualLayer,
+    raster_surface: bool,
     profile: UnicodeProfile,
 ) -> Result<Option<PaintSurface>, FramePipelineError> {
-    let background = crate::render::compact_background_style_for_node(node);
+    let background =
+        if raster_surface { None } else { crate::render::compact_background_style_for_node(node) };
     let Some(text) = visibility.and_then(|_| {
         text_for_node(node).filter(|text| {
             // A focused empty input needs a frame so its caret can be materialized.

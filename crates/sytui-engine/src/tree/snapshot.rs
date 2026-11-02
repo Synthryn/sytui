@@ -310,7 +310,11 @@ impl Engine {
         let composite = if let Some(composite) = self.state.render_cache.get(key) {
             composite
         } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, options)?;
+            let composite = crate::frame_pipeline::build_composite(
+                &self.state,
+                options,
+                crate::frame_pipeline::CellLayer::Complete,
+            )?;
             self.state.render_cache.insert(key, composite.clone());
             composite
         };
@@ -513,14 +517,6 @@ impl Engine {
         })?;
         crate::unicode::validate_unicode_profile(options.profile)
             .map_err(|_| FramePipelineError::Text(crate::TextRunError::InvalidProfile))?;
-        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile);
-        let composite = if let Some(composite) = self.state.render_cache.get(key) {
-            composite
-        } else {
-            let composite = crate::frame_pipeline::build_composite(&self.state, options)?;
-            self.state.render_cache.insert(key, composite.clone());
-            composite
-        };
         let graphics = match crate::retained_render::derive_graphics_plan_with_budget(
             &self.state,
             &layout,
@@ -547,6 +543,21 @@ impl Engine {
             Some(&graphics),
             false,
         )?;
+        // A graphics plan that fell back to cells needs the complete cell layer.
+        let layer = if graphics.is_cell_only_fallback() {
+            crate::frame_pipeline::CellLayer::Complete
+        } else {
+            crate::frame_pipeline::CellLayer::UnderGraphics
+        };
+        let key = RenderCacheKey::new(self.state.revision, options.columns, options.profile)
+            .with_graphics_layer(layer == crate::frame_pipeline::CellLayer::UnderGraphics);
+        let composite = if let Some(composite) = self.state.render_cache.get(key) {
+            composite
+        } else {
+            let composite = crate::frame_pipeline::build_composite(&self.state, options, layer)?;
+            self.state.render_cache.insert(key, composite.clone());
+            composite
+        };
         let frame = crate::frame_pipeline::finish_frame(
             self.state.last_composite.as_ref(),
             self.state.revision,
