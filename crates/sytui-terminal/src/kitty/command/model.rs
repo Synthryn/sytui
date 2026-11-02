@@ -232,18 +232,11 @@ impl TryFrom<GraphicsEncoding> for KittyFormat {
     }
 }
 
-/// KGP transmission media. The command encoder does not create or manage
-/// files or shared-memory resources; it only emits their typed selector.
+/// KGP transmission medium. Payloads are always carried in the APC command.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyTransmission {
     /// Data is carried in the APC payload.
     Direct,
-    /// Data is read from a regular file.
-    File,
-    /// Data is read from and then removed from a temporary file.
-    TemporaryFile,
-    /// Data is read from a shared-memory object.
-    SharedMemory,
 }
 
 impl KittyTransmission {
@@ -255,9 +248,6 @@ impl KittyTransmission {
     pub const fn wire(self) -> u8 {
         match self {
             Self::Direct => b'd',
-            Self::File => b'f',
-            Self::TemporaryFile => b't',
-            Self::SharedMemory => b's',
         }
     }
 
@@ -298,50 +288,10 @@ impl KittyCursorMovement {
 /// Selector used by a KGP delete command.
 #[derive(Clone, Copy, Debug, Eq, Ord, PartialEq, PartialOrd)]
 pub enum KittyDeleteTarget {
-    /// Delete visible placements.
-    All,
     /// Delete placements for an image id.
     Image,
-    /// Delete placements for an image number.
-    ImageNumber,
-    /// Delete placements at the cursor.
-    Cursor,
-    /// Delete placements at a specified cell.
-    Cell,
-    /// Delete placements at a cell and z-index.
-    CellAtZ,
-    /// Delete placements in an image-id range.
-    ImageRange,
-    /// Delete placements in a column.
-    Column,
-    /// Delete placements in a row.
-    Row,
-    /// Delete placements at a z-index.
-    ZIndex,
-    /// Delete image data as well as placements.
-    FreeAll,
     /// Delete image data for an image id.
     FreeImage,
-    /// Delete image data for an image number.
-    FreeImageNumber,
-    /// Delete image data at the cursor.
-    FreeCursor,
-    /// Delete image data at a cell.
-    FreeCell,
-    /// Delete image data at a cell and z-index.
-    FreeCellAtZ,
-    /// Delete image data in an image-id range.
-    FreeImageRange,
-    /// Delete image data in a column.
-    FreeColumn,
-    /// Delete image data in a row.
-    FreeRow,
-    /// Delete image data at a z-index.
-    FreeZIndex,
-    /// Delete animation frames.
-    Frames,
-    /// Delete animation frames and their image data.
-    FreeFrames,
 }
 
 impl KittyDeleteTarget {
@@ -349,28 +299,8 @@ impl KittyDeleteTarget {
     #[must_use]
     pub const fn wire(self) -> u8 {
         match self {
-            Self::All => b'a',
             Self::Image => b'i',
-            Self::ImageNumber => b'n',
-            Self::Cursor => b'c',
-            Self::Cell => b'p',
-            Self::CellAtZ => b'q',
-            Self::ImageRange => b'r',
-            Self::Column => b'x',
-            Self::Row => b'y',
-            Self::ZIndex => b'z',
-            Self::FreeAll => b'A',
             Self::FreeImage => b'I',
-            Self::FreeImageNumber => b'N',
-            Self::FreeCursor => b'C',
-            Self::FreeCell => b'P',
-            Self::FreeCellAtZ => b'Q',
-            Self::FreeImageRange => b'R',
-            Self::FreeColumn => b'X',
-            Self::FreeRow => b'Y',
-            Self::FreeZIndex => b'Z',
-            Self::Frames => b'f',
-            Self::FreeFrames => b'F',
         }
     }
 
@@ -399,10 +329,6 @@ pub enum KittyField {
     Width(u64),
     /// Image height in pixels.
     Height(u64),
-    /// File payload size.
-    DataSize(u64),
-    /// File payload offset.
-    DataOffset(u64),
     /// Image id.
     ImageId(KittyQueryId),
     /// Image number.
@@ -429,18 +355,8 @@ pub enum KittyField {
     Rows(u64),
     /// Cursor movement policy.
     CursorMovement(KittyCursorMovement),
-    /// Unicode-placeholder placement flag.
-    VirtualPlacement(bool),
     /// Signed z-index.
     ZIndex(i64),
-    /// Parent image id for a relative placement.
-    ParentImageId(KittyQueryId),
-    /// Parent placement id for a relative placement.
-    ParentPlacementId(KittyQueryId),
-    /// Signed horizontal relative-placement offset.
-    HorizontalOffset(i64),
-    /// Signed vertical relative-placement offset.
-    VerticalOffset(i64),
     /// Delete selector.
     Delete(KittyDeleteTarget),
     /// A protocol field represented by its checked wire key and bytes.
@@ -546,8 +462,6 @@ impl KittyField {
             Self::More(_) => b'm',
             Self::Width(_) => b's',
             Self::Height(_) => b'v',
-            Self::DataSize(_) => b'S',
-            Self::DataOffset(_) => b'O',
             Self::ImageId(_) => b'i',
             Self::ImageNumber(_) => b'I',
             Self::PlacementId(_) => b'p',
@@ -561,12 +475,7 @@ impl KittyField {
             Self::Columns(_) => b'c',
             Self::Rows(_) => b'r',
             Self::CursorMovement(_) => b'C',
-            Self::VirtualPlacement(_) => b'U',
             Self::ZIndex(_) => b'z',
-            Self::ParentImageId(_) => b'P',
-            Self::ParentPlacementId(_) => b'Q',
-            Self::HorizontalOffset(_) => b'H',
-            Self::VerticalOffset(_) => b'V',
             Self::Delete(_) => b'd',
             Self::Custom { key, .. } => *key,
         }
@@ -576,25 +485,21 @@ impl KittyField {
         match self {
             Self::Width(value)
             | Self::Height(value)
-            | Self::DataSize(value)
             | Self::SourceWidth(value)
             | Self::SourceHeight(value)
             | Self::Columns(value)
             | Self::Rows(value) => validate_positive(self.key(), *value),
-            Self::DataOffset(value)
-            | Self::SourceX(value)
+            Self::SourceX(value)
             | Self::SourceY(value)
             | Self::OffsetX(value)
             | Self::OffsetY(value) => validate_nonnegative(self.key(), *value),
             Self::UsageHint(value) => validate_u32(self.key(), *value),
-            Self::ZIndex(value) | Self::HorizontalOffset(value) | Self::VerticalOffset(value) => {
+            Self::ZIndex(value) => {
                 validate_i32(self.key(), *value)
             }
             Self::ImageId(id)
             | Self::ImageNumber(id)
-            | Self::PlacementId(id)
-            | Self::ParentImageId(id)
-            | Self::ParentPlacementId(id) => {
+            | Self::PlacementId(id) => {
                 if id.get() == 0 {
                     Err(KittyCommandError::InvalidId)
                 } else {
@@ -607,7 +512,6 @@ impl KittyField {
             | Self::More(_)
             | Self::Compression(GraphicsCompression::Zlib)
             | Self::CursorMovement(_)
-            | Self::VirtualPlacement(_)
             | Self::Delete(_) => Ok(()),
             Self::Compression(GraphicsCompression::None | GraphicsCompression::Unknown) => {
                 Err(KittyCommandError::InvalidCompression)
@@ -622,7 +526,7 @@ impl KittyField {
             Self::Quiet(quiet) => decimal_len(u64::from(quiet.wire())),
             Self::Format(format) => decimal_len(u64::from(format.wire())),
             Self::Transmission(_) | Self::Delete(_) => 1,
-            Self::More(value) | Self::VirtualPlacement(value) => {
+            Self::More(value) => {
                 decimal_len(u64::from(u8::from(*value)))
             }
             Self::Compression(compression) => match compression {
@@ -631,8 +535,6 @@ impl KittyField {
             },
             Self::Width(value)
             | Self::Height(value)
-            | Self::DataSize(value)
-            | Self::DataOffset(value)
             | Self::UsageHint(value)
             | Self::SourceX(value)
             | Self::SourceY(value)
@@ -644,11 +546,9 @@ impl KittyField {
             | Self::Rows(value) => decimal_len(*value),
             Self::ImageId(id)
             | Self::ImageNumber(id)
-            | Self::PlacementId(id)
-            | Self::ParentImageId(id)
-            | Self::ParentPlacementId(id) => decimal_len(u64::from(id.get())),
+            | Self::PlacementId(id) => decimal_len(u64::from(id.get())),
             Self::CursorMovement(movement) => decimal_len(u64::from(movement.wire())),
-            Self::ZIndex(value) | Self::HorizontalOffset(value) | Self::VerticalOffset(value) => {
+            Self::ZIndex(value) => {
                 value.to_string().len()
             }
             Self::Custom { value, .. } => value.len(),
@@ -675,15 +575,13 @@ impl KittyField {
             Self::Quiet(quiet) => append_u64(output, u64::from(quiet.wire())),
             Self::Format(format) => append_u64(output, u64::from(format.wire())),
             Self::Transmission(transmission) => output.push(transmission.wire()),
-            Self::More(value) | Self::VirtualPlacement(value) => {
+            Self::More(value) => {
                 output.push(if *value { b'1' } else { b'0' });
             }
             Self::Compression(GraphicsCompression::Zlib) => output.push(b'z'),
             Self::Compression(GraphicsCompression::None | GraphicsCompression::Unknown) => {}
             Self::Width(value)
             | Self::Height(value)
-            | Self::DataSize(value)
-            | Self::DataOffset(value)
             | Self::UsageHint(value)
             | Self::SourceX(value)
             | Self::SourceY(value)
@@ -695,11 +593,9 @@ impl KittyField {
             | Self::Rows(value) => append_u64(output, *value),
             Self::ImageId(id)
             | Self::ImageNumber(id)
-            | Self::PlacementId(id)
-            | Self::ParentImageId(id)
-            | Self::ParentPlacementId(id) => append_u64(output, u64::from(id.get())),
+            | Self::PlacementId(id) => append_u64(output, u64::from(id.get())),
             Self::CursorMovement(movement) => append_u64(output, u64::from(movement.wire())),
-            Self::ZIndex(value) | Self::HorizontalOffset(value) | Self::VerticalOffset(value) => {
+            Self::ZIndex(value) => {
                 output.extend_from_slice(value.to_string().as_bytes());
             }
             Self::Delete(target) => output.push(target.wire()),
@@ -715,8 +611,6 @@ impl KittyField {
             b'o' => 3,
             b's' => 4,
             b'v' => 5,
-            b'S' => 6,
-            b'O' => 7,
             b'i' => 8,
             b'I' => 9,
             b'p' => 10,
@@ -730,12 +624,7 @@ impl KittyField {
             b'c' => 18,
             b'r' => 19,
             b'C' => 20,
-            b'U' => 21,
             b'z' => 22,
-            b'P' => 23,
-            b'Q' => 24,
-            b'H' => 25,
-            b'V' => 26,
             b'd' => 27,
             b'm' => 28,
             _ => u8::MAX,

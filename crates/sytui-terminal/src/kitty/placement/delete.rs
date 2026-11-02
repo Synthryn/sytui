@@ -15,7 +15,7 @@ use std::collections::BTreeMap;
 
 use crate::{
     GraphicsResourceKey, KittyAction, KittyCommand, KittyCommandError, KittyDeleteTarget,
-    KittyField, KittyImageId, KittyPlacementId, KittyQueryId, SessionError, TerminalImageResidency,
+    KittyField, KittyImageId, KittyPlacementId, SessionError, TerminalImageResidency,
     TerminalImageResidencyError, TerminalImageResidencyLedger, TerminalIo, TerminalPlacement,
     TerminalPlacementError, TerminalPlacementLedger, TerminalPlatform, TerminalSession,
     WritePolicy, WriteReceipt,
@@ -30,27 +30,15 @@ pub(crate) const MAX_KITTY_DELETE_STEPS: usize =
 pub(crate) enum KittyDeleteField {
     /// Terminal image id (`i`).
     ImageId,
-    /// Terminal image number (`I`).
-    ImageNumber,
     /// Terminal placement id (`p`).
     PlacementId,
-    /// X coordinate or image-id range start (`x`).
-    X,
-    /// Y coordinate or image-id range end (`y`).
-    Y,
-    /// Signed z-index (`z`).
-    ZIndex,
 }
 
 impl KittyDeleteField {
     const fn key(self) -> u8 {
         match self {
             Self::ImageId => b'i',
-            Self::ImageNumber => b'I',
             Self::PlacementId => b'p',
-            Self::X => b'x',
-            Self::Y => b'y',
-            Self::ZIndex => b'z',
         }
     }
 }
@@ -188,49 +176,20 @@ impl From<SessionError> for KittyDeleteError {
 pub(crate) struct KittyDeleteRequest {
     target: KittyDeleteTarget,
     image_id: Option<KittyImageId>,
-    image_number: Option<KittyQueryId>,
     placement_id: Option<KittyPlacementId>,
-    x: Option<u64>,
-    y: Option<u64>,
-    z_index: Option<i64>,
 }
-
-/// Compatibility spelling for a checked Kitty delete command.
-pub(crate) type KittyDeleteCommand = KittyDeleteRequest;
-/// Compatibility spelling for the protocol selector.
-pub(crate) type KittyDeleteSelector = KittyDeleteTarget;
 
 impl KittyDeleteRequest {
     /// Construct an empty selector request.
     #[must_use]
     pub(crate) const fn new(target: KittyDeleteTarget) -> Self {
-        Self {
-            target,
-            image_id: None,
-            image_number: None,
-            placement_id: None,
-            x: None,
-            y: None,
-            z_index: None,
-        }
-    }
-
-    /// Construct the visible-placement delete request (`d=a`).
-    #[must_use]
-    pub(crate) const fn all() -> Self {
-        Self::new(KittyDeleteTarget::All)
+        Self { target, image_id: None, placement_id: None }
     }
 
     /// Construct a soft delete for one image id (`d=i`).
     #[must_use]
     pub(crate) const fn image(image_id: KittyImageId) -> Self {
         Self::new(KittyDeleteTarget::Image).with_image_id(image_id)
-    }
-
-    /// Construct a soft delete for the newest image with one image number (`d=n`).
-    #[must_use]
-    pub(crate) const fn image_number(image_number: KittyQueryId) -> Self {
-        Self::new(KittyDeleteTarget::ImageNumber).with_image_number(image_number)
     }
 
     /// Construct a placement-only delete for an image/placement pair.
@@ -243,18 +202,6 @@ impl KittyDeleteRequest {
     #[must_use]
     pub(crate) const fn free_image(image_id: KittyImageId) -> Self {
         Self::new(KittyDeleteTarget::FreeImage).with_image_id(image_id)
-    }
-
-    /// Construct a hard delete for the newest image with one image number (`d=N`).
-    #[must_use]
-    pub(crate) const fn free_image_number(image_number: KittyQueryId) -> Self {
-        Self::new(KittyDeleteTarget::FreeImageNumber).with_image_number(image_number)
-    }
-
-    /// Construct a placement selector at the supplied cell (`d=p`).
-    #[must_use]
-    pub(crate) const fn cell(x: u64, y: u64) -> Self {
-        Self::new(KittyDeleteTarget::Cell).with_x(x).with_y(y)
     }
 
     /// Return the requested selector.
@@ -270,38 +217,10 @@ impl KittyDeleteRequest {
         self
     }
 
-    /// Add an image-number field.
-    #[must_use]
-    pub(crate) const fn with_image_number(mut self, image_number: KittyQueryId) -> Self {
-        self.image_number = Some(image_number);
-        self
-    }
-
     /// Add a placement-id field.
     #[must_use]
     pub(crate) const fn with_placement_id(mut self, placement_id: KittyPlacementId) -> Self {
         self.placement_id = Some(placement_id);
-        self
-    }
-
-    /// Add an unsigned x field.
-    #[must_use]
-    pub(crate) const fn with_x(mut self, x: u64) -> Self {
-        self.x = Some(x);
-        self
-    }
-
-    /// Add an unsigned y field.
-    #[must_use]
-    pub(crate) const fn with_y(mut self, y: u64) -> Self {
-        self.y = Some(y);
-        self
-    }
-
-    /// Add a signed z-index field.
-    #[must_use]
-    pub(crate) const fn with_z_index(mut self, z_index: i64) -> Self {
-        self.z_index = Some(z_index);
         self
     }
 
@@ -337,14 +256,6 @@ impl KittyDeleteRequest {
         fields.push(KittyField::Delete(self.target));
 
         match self.target {
-            KittyDeleteTarget::All
-            | KittyDeleteTarget::Cursor
-            | KittyDeleteTarget::Frames
-            | KittyDeleteTarget::FreeAll
-            | KittyDeleteTarget::FreeCursor
-            | KittyDeleteTarget::FreeFrames => {
-                self.reject_unused(&[])?;
-            }
             KittyDeleteTarget::Image | KittyDeleteTarget::FreeImage => {
                 let image_id = self.required_image_id()?;
                 fields.push(KittyField::ImageId(image_id));
@@ -352,52 +263,6 @@ impl KittyDeleteRequest {
                     fields.push(KittyField::PlacementId(placement_id));
                 }
                 self.reject_unused(&[KittyDeleteField::ImageId, KittyDeleteField::PlacementId])?;
-            }
-            KittyDeleteTarget::ImageNumber | KittyDeleteTarget::FreeImageNumber => {
-                let image_number = self.image_number.ok_or(KittyDeleteError::MissingField {
-                    target: self.target,
-                    field: KittyDeleteField::ImageNumber,
-                })?;
-                fields.push(KittyField::ImageNumber(image_number));
-                if let Some(placement_id) = self.placement_id {
-                    fields.push(KittyField::PlacementId(placement_id));
-                }
-                self.reject_unused(&[
-                    KittyDeleteField::ImageNumber,
-                    KittyDeleteField::PlacementId,
-                ])?;
-            }
-            KittyDeleteTarget::Cell | KittyDeleteTarget::FreeCell => {
-                fields.push(KittyField::SourceX(self.required_x()?));
-                fields.push(KittyField::SourceY(self.required_y()?));
-                self.reject_unused(&[KittyDeleteField::X, KittyDeleteField::Y])?;
-            }
-            KittyDeleteTarget::CellAtZ | KittyDeleteTarget::FreeCellAtZ => {
-                fields.push(KittyField::SourceX(self.required_x()?));
-                fields.push(KittyField::SourceY(self.required_y()?));
-                fields.push(KittyField::ZIndex(self.required_z()?));
-                self.reject_unused(&[
-                    KittyDeleteField::X,
-                    KittyDeleteField::Y,
-                    KittyDeleteField::ZIndex,
-                ])?;
-            }
-            KittyDeleteTarget::ImageRange | KittyDeleteTarget::FreeImageRange => {
-                fields.push(KittyField::SourceX(self.required_x()?));
-                fields.push(KittyField::SourceY(self.required_y()?));
-                self.reject_unused(&[KittyDeleteField::X, KittyDeleteField::Y])?;
-            }
-            KittyDeleteTarget::Column | KittyDeleteTarget::FreeColumn => {
-                fields.push(KittyField::SourceX(self.required_x()?));
-                self.reject_unused(&[KittyDeleteField::X])?;
-            }
-            KittyDeleteTarget::Row | KittyDeleteTarget::FreeRow => {
-                fields.push(KittyField::SourceY(self.required_y()?));
-                self.reject_unused(&[KittyDeleteField::Y])?;
-            }
-            KittyDeleteTarget::ZIndex | KittyDeleteTarget::FreeZIndex => {
-                fields.push(KittyField::ZIndex(self.required_z()?));
-                self.reject_unused(&[KittyDeleteField::ZIndex])?;
             }
         }
         Ok(fields)
@@ -410,35 +275,10 @@ impl KittyDeleteRequest {
         })
     }
 
-    fn required_x(self) -> Result<u64, KittyDeleteError> {
-        self.x.ok_or(KittyDeleteError::MissingField {
-            target: self.target,
-            field: KittyDeleteField::X,
-        })
-    }
-
-    fn required_y(self) -> Result<u64, KittyDeleteError> {
-        self.y.ok_or(KittyDeleteError::MissingField {
-            target: self.target,
-            field: KittyDeleteField::Y,
-        })
-    }
-
-    fn required_z(self) -> Result<i64, KittyDeleteError> {
-        self.z_index.ok_or(KittyDeleteError::MissingField {
-            target: self.target,
-            field: KittyDeleteField::ZIndex,
-        })
-    }
-
     fn reject_unused(self, allowed: &[KittyDeleteField]) -> Result<(), KittyDeleteError> {
         let supplied = [
             (self.image_id.is_some(), KittyDeleteField::ImageId),
-            (self.image_number.is_some(), KittyDeleteField::ImageNumber),
             (self.placement_id.is_some(), KittyDeleteField::PlacementId),
-            (self.x.is_some(), KittyDeleteField::X),
-            (self.y.is_some(), KittyDeleteField::Y),
-            (self.z_index.is_some(), KittyDeleteField::ZIndex),
         ];
         if let Some((true, field)) =
             supplied.into_iter().find(|(present, field)| *present && !allowed.contains(field))
@@ -857,69 +697,19 @@ mod tests {
     }
 
     #[test]
-    fn supported_selectors_encode_exact_wire_fields() {
+    fn owned_selectors_encode_exact_wire_fields() {
         let image = KittyImageId::new(9).expect("image id");
         let placement = KittyPlacementId::new(4).expect("placement id");
         let cases = [
-            (KittyDeleteRequest::all(), b"\x1b_Ga=d,d=a\x1b\\".as_slice()),
+            (KittyDeleteRequest::image(image), b"\x1b_Ga=d,i=9,d=i\x1b\\".as_slice()),
             (
                 KittyDeleteRequest::placement(image, placement),
                 b"\x1b_Ga=d,i=9,p=4,d=i\x1b\\".as_slice(),
             ),
             (KittyDeleteRequest::free_image(image), b"\x1b_Ga=d,i=9,d=I\x1b\\".as_slice()),
-            (KittyDeleteRequest::cell(3, 4), b"\x1b_Ga=d,x=3,y=4,d=p\x1b\\".as_slice()),
-            (
-                KittyDeleteRequest::new(KittyDeleteTarget::CellAtZ)
-                    .with_x(3)
-                    .with_y(4)
-                    .with_z_index(-2),
-                b"\x1b_Ga=d,x=3,y=4,z=-2,d=q\x1b\\".as_slice(),
-            ),
         ];
         for (request, expected) in cases {
             assert_eq!(request.encode(), Ok(expected.to_vec()));
-        }
-    }
-
-    #[test]
-    fn every_supported_selector_has_the_required_fields() {
-        let image = KittyImageId::new(9).expect("image id");
-        let placement = KittyPlacementId::new(4).expect("placement id");
-        let image_number = KittyQueryId::new(8).expect("image number");
-        let cases = [
-            KittyDeleteRequest::new(KittyDeleteTarget::All),
-            KittyDeleteRequest::image(image),
-            KittyDeleteRequest::placement(image, placement),
-            KittyDeleteRequest::image_number(image_number),
-            KittyDeleteRequest::image_number(image_number).with_placement_id(placement),
-            KittyDeleteRequest::new(KittyDeleteTarget::Cursor),
-            KittyDeleteRequest::cell(3, 4),
-            KittyDeleteRequest::new(KittyDeleteTarget::CellAtZ)
-                .with_x(3)
-                .with_y(4)
-                .with_z_index(-2),
-            KittyDeleteRequest::new(KittyDeleteTarget::ImageRange).with_x(2).with_y(9),
-            KittyDeleteRequest::new(KittyDeleteTarget::Column).with_x(3),
-            KittyDeleteRequest::new(KittyDeleteTarget::Row).with_y(4),
-            KittyDeleteRequest::new(KittyDeleteTarget::ZIndex).with_z_index(-2),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeAll),
-            KittyDeleteRequest::free_image(image),
-            KittyDeleteRequest::free_image_number(image_number),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeCursor),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeCell).with_x(3).with_y(4),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeCellAtZ)
-                .with_x(3)
-                .with_y(4)
-                .with_z_index(-2),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeImageRange).with_x(2).with_y(9),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeColumn).with_x(3),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeRow).with_y(4),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeZIndex).with_z_index(-2),
-            KittyDeleteRequest::new(KittyDeleteTarget::Frames),
-            KittyDeleteRequest::new(KittyDeleteTarget::FreeFrames),
-        ];
-        for request in cases {
-            assert!(request.encode().is_ok(), "selector {:?}", request.target());
         }
     }
 
@@ -930,14 +720,8 @@ mod tests {
             Err(KittyDeleteError::MissingField { field: KittyDeleteField::ImageId, .. })
         ));
         assert!(matches!(
-            KittyDeleteRequest::all().with_x(1).encode(),
-            Err(KittyDeleteError::UnexpectedField { field: KittyDeleteField::X, .. })
-        ));
-        assert!(matches!(
-            KittyDeleteRequest::new(KittyDeleteTarget::ImageNumber)
-                .with_image_id(KittyImageId::new(2).expect("image id"))
-                .encode(),
-            Err(KittyDeleteError::MissingField { field: KittyDeleteField::ImageNumber, .. })
+            KittyDeleteRequest::new(KittyDeleteTarget::FreeImage).encode(),
+            Err(KittyDeleteError::MissingField { field: KittyDeleteField::ImageId, .. })
         ));
     }
 

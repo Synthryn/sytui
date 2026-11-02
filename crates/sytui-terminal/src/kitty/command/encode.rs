@@ -157,8 +157,6 @@ fn is_known_key(key: u8) -> bool {
             | b'm'
             | b's'
             | b'v'
-            | b'S'
-            | b'O'
             | b'i'
             | b'I'
             | b'p'
@@ -172,12 +170,7 @@ fn is_known_key(key: u8) -> bool {
             | b'c'
             | b'r'
             | b'C'
-            | b'U'
             | b'z'
-            | b'P'
-            | b'Q'
-            | b'H'
-            | b'V'
             | b'd'
     )
 }
@@ -206,31 +199,31 @@ fn validate_custom(key: u8, value: &[u8]) -> Result<(), KittyCommandError> {
             _ => Err(KittyCommandError::InvalidField { key }),
         },
         b't' => match text {
-            "d" | "f" | "t" | "s" => Ok(()),
+            "d" => Ok(()),
             _ => Err(KittyCommandError::InvalidField { key }),
         },
         b'm' => match text {
             "0" | "1" => Ok(()),
             _ => Err(KittyCommandError::InvalidField { key }),
         },
-        b'i' | b'I' | b'p' | b'P' | b'Q' => validate_custom_id(key, text),
-        b's' | b'v' | b'S' | b'w' | b'h' | b'c' | b'r' => text
+        b'i' | b'I' | b'p' => validate_custom_id(key, text),
+        b's' | b'v' | b'w' | b'h' | b'c' | b'r' => text
             .parse::<u64>()
             .map_err(|_| KittyCommandError::InvalidField { key })
             .and_then(|number| validate_positive(key, number)),
-        b'O' | b'x' | b'y' | b'X' | b'Y' | b'N' => text
+        b'x' | b'y' | b'X' | b'Y' | b'N' => text
             .parse::<u64>()
             .map_err(|_| KittyCommandError::InvalidField { key })
             .and_then(|number| validate_u32(key, number)),
-        b'C' | b'U' => match text {
+        b'C' => match text {
             "0" | "1" => Ok(()),
             _ => Err(KittyCommandError::InvalidField { key }),
         },
-        b'z' | b'H' | b'V' => text
+        b'z' => text
             .parse::<i64>()
             .map_err(|_| KittyCommandError::InvalidField { key })
             .and_then(|number| validate_i32(key, number)),
-        b'd' if text.len() == 1 && b"aAcCinNpPqQrRfFxXyYzZ".contains(&text.as_bytes()[0]) => Ok(()),
+        b'd' if matches!(text, "i" | "I") => Ok(()),
         _ => Err(KittyCommandError::InvalidField { key }),
     }
 }

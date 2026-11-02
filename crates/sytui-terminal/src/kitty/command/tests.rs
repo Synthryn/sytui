@@ -48,13 +48,33 @@ fn delete_vector_omits_payload_separator() {
 }
 
 #[test]
-fn virtual_placement_vectors_use_printable_ascii_values() {
-    let absent =
-        KittyCommand::new(KittyAction::Put).with_field(KittyField::VirtualPlacement(false));
-    let present =
-        KittyCommand::new(KittyAction::Put).with_field(KittyField::VirtualPlacement(true));
-    assert_eq!(absent.encode(), Ok(b"\x1b_Ga=p,U=0\x1b\\".to_vec()));
-    assert_eq!(present.encode(), Ok(b"\x1b_Ga=p,U=1\x1b\\".to_vec()));
+fn custom_fields_cannot_spell_removed_protocol_features() {
+    // File media, file offsets, virtual and relative placements, and broad
+    // delete selectors are not part of SyTUI's Kitty vocabulary.
+    for (key, value) in [
+        (b't', "f"),
+        (b't', "t"),
+        (b't', "s"),
+        (b'S', "4"),
+        (b'O', "4"),
+        (b'U', "1"),
+        (b'P', "2"),
+        (b'Q', "2"),
+        (b'H', "1"),
+        (b'V', "1"),
+        (b'd', "a"),
+        (b'd', "p"),
+        (b'd', "z"),
+    ] {
+        let command = KittyCommand::new(KittyAction::Delete)
+            .with_field(KittyField::custom(key, value.as_bytes()));
+        assert_eq!(
+            command.encode(),
+            Err(KittyCommandError::InvalidField { key }),
+            "{} = {value}",
+            char::from(key)
+        );
+    }
 }
 
 #[test]
