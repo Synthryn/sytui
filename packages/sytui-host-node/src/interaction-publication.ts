@@ -108,7 +108,10 @@ function reconcileFocus(
   const pressed = pressedFocusTarget(
     pendingPointerFocus(registries.focus, previousFocusedNodeId),
     artifacts,
-    (nodeId) => eligible(nodeId) && !wasFocusable.has(nodeId),
+    (nodeId) =>
+      eligible(nodeId) &&
+      !wasFocusable.has(nodeId) &&
+      artifacts.targets.find((target) => target.nodeId === nodeId)?.pointerFocus !== false,
   );
   if (pressed !== undefined) forgetPointerFocus(registries.focus);
   if (pressed !== undefined && registries.focus.state.focusedNodeId !== pressed) {

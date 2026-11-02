@@ -83,6 +83,10 @@ describe("JSX style authoring integration", () => {
     expect(() =>
       compileUIStyle({ interaction: { pointerFocus: "no" } }, createStyleCompiler()),
     ).toThrowError(UIStyleInputError);
+    // Variants compile into style; the opt-out lives only on the element's own interaction.
+    expect(() =>
+      compileUIStyle({ variant: { interaction: { pointerFocus: false } } }, createStyleCompiler()),
+    ).toThrowError(UIStyleInputError);
   });
 
   it("lowers utilities and typed styles to the same semantic style", () => {

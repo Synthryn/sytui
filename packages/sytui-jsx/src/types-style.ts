@@ -472,6 +472,16 @@ function authorInteraction(
   label: string,
 ): NonNullable<AuthorStyle["interaction"]> {
   assertKeys(source, INTERACTION_KEYS, `${label} interaction`);
+  // Pointer focus is host focus policy read from the element's own style, not compiled style.
+  if (source.pointerFocus !== undefined) {
+    if (label !== "style")
+      throw styleValueError(
+        `${label}.interaction.pointerFocus`,
+        source.pointerFocus,
+        "pointerFocus only on the element's own style.interaction",
+      );
+    requiredBoolean(source.pointerFocus, `${label} pointer focus`);
+  }
   const pointerEvents = optionalString(source.pointerEvents, `${label} pointer events`);
   if (pointerEvents !== undefined && pointerEvents !== "auto" && pointerEvents !== "none")
     throw styleValueError(`${label}.pointerEvents`, pointerEvents, "auto or none");
@@ -482,9 +492,7 @@ function authorInteraction(
     ...(source.focusable === undefined
       ? {}
       : { focusable: requiredBoolean(source.focusable, `${label} focusable`) }),
-    ...(source.pointerFocus === undefined
-      ? {}
-      : { pointerFocus: requiredBoolean(source.pointerFocus, `${label} pointer focus`) }),
+
     ...(pointerEvents === undefined ? {} : { pointerEvents }),
   };
 }

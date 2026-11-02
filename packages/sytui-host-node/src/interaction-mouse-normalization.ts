@@ -10,7 +10,11 @@ import {
 } from "./interaction-mouse-model.ts";
 import { failure, success } from "./interaction-dispatch-support.ts";
 import { dispatchPointerLifecycle, nextActivePointerState } from "./interaction-pointer-state.ts";
-import { pointerAncestry, pointerFocusTarget } from "./interaction-pointer-focus.ts";
+import {
+  pointerAncestry,
+  pointerFocusDeclined,
+  pointerFocusTarget,
+} from "./interaction-pointer-focus.ts";
 import { forgetPointerFocus, rememberPointerFocus } from "./interaction-pointer-focus-pending.ts";
 import { pointerInput, pointerMetadata } from "./interaction-event-normalization.ts";
 
@@ -127,7 +131,10 @@ function focusMouseTarget<Receipt>(
   }
   const focusTargetId = pointerFocusTarget(options.dispatcher, outcome.targetId, outcome.ownerId);
   if (focusTargetId === null) {
-    rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
+    // An opted-out control (Composer Send) is not an unresolved roving press to finish later.
+    if (pointerFocusDeclined(options.dispatcher, outcome.targetId, outcome.ownerId))
+      forgetPointerFocus(options.focus);
+    else rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
     return success(false);
   }
   // A click on a focusable control supersedes any earlier unresolved row press.
@@ -149,7 +156,10 @@ async function focusMouseTargetAsync<Receipt>(
   }
   const focusTargetId = pointerFocusTarget(options.dispatcher, outcome.targetId, outcome.ownerId);
   if (focusTargetId === null) {
-    rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
+    // An opted-out control (Composer Send) is not an unresolved roving press to finish later.
+    if (pointerFocusDeclined(options.dispatcher, outcome.targetId, outcome.ownerId))
+      forgetPointerFocus(options.focus);
+    else rememberPointerFocus(options.focus, pointerAncestry(options.dispatcher, outcome.targetId));
     return success(false);
   }
   // A click on a focusable control supersedes any earlier unresolved row press.

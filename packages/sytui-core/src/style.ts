@@ -347,8 +347,6 @@ export interface StylePaintPatch {
 export interface StyleInteractionPatch {
   readonly disabled?: boolean;
   readonly focusable?: boolean;
-  /** False keeps a focusable control from taking focus on pointer activation. */
-  readonly pointerFocus?: boolean;
   readonly pointerEvents?: "auto" | "none";
 }
 

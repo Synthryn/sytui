@@ -80,7 +80,8 @@ export function controlsSurface(options: {
         options.cancelCommandId,
         `${cancelLabel} ${options.label}`,
         options.disabled,
-        ["Escape"],
+        // Escape keeps its cancel meaning; Enter/Space activate the Tab-reachable button.
+        ["Escape", "Enter", " "],
       ),
       style: controlStyle(fraction(1)),
       ...(options.cancelPartStyle === undefined

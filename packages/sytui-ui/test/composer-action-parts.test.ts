@@ -144,7 +144,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
       {
         commandId: "message.cancel",
         disabled: false,
-        keyboardRoutes: [{ keys: ["Escape"] }],
+        keyboardRoutes: [{ keys: ["Escape"] }, { keys: ["Enter"] }, { keys: [" "] }],
         pointerRoutes: [{ gesture: "activate", button: "primary" }],
       },
     ]);

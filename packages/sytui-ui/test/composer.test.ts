@@ -214,7 +214,7 @@ describe("@sytui/ui composer", () => {
         {
           commandId: "composer.cancel",
           disabled: false,
-          keyboardRoutes: [{ keys: ["Escape"] }],
+          keyboardRoutes: [{ keys: ["Escape"] }, { keys: ["Enter"] }, { keys: [" "] }],
           pointerRoutes: [{ gesture: "activate", button: "primary" }],
         },
       ],

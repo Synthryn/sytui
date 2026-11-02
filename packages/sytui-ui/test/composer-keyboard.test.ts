@@ -108,4 +108,64 @@ describe("Composer native keyboard access", () => {
       draft.dispose();
     }
   });
+
+  it("keeps editor focus when a pointer submit starts loading and Tab then Enter cancels once", async () => {
+    const draft = new TextInputController({ value: "long task", multiline: true });
+    let sends = 0;
+    let cancels = 0;
+    const app = createAppSource({
+      initialState: { loading: false },
+      render: ({ loading }) =>
+        Composer({
+          label: "Message",
+          controller: draft,
+          columns: 80,
+          height: 1,
+          submitCommandId: "demo.send",
+          cancelCommandId: "demo.cancel",
+          submitLabel: "Send",
+          cancelLabel: "Cancel",
+          loading,
+        }),
+    });
+    const source = createControllerSource({ source: app, controllers: { draft } });
+    const renderer = testRender(source, {
+      viewport: { columns: 80, rows: 24 },
+      actions: {
+        "demo.send": () => {
+          sends += 1;
+          app.setState({ loading: true });
+        },
+        "demo.cancel": () => {
+          cancels += 1;
+        },
+      },
+    });
+    try {
+      const editor = renderer.screen.getByRole("textbox", { name: "Message input" });
+      expect((await renderer.user.clickTarget(editor)).ok).toBe(true);
+      await renderer.user.idle();
+      expect(
+        (await renderer.user.clickTarget(renderer.screen.getByRole("button", { name: "Send" }))).ok,
+      ).toBe(true);
+      await app.whenIdle();
+      await source.whenIdle();
+      await renderer.user.idle();
+      expect(sends).toBe(1);
+      const cancel = renderer.screen.getByRole("button", { name: "Cancel" });
+      // The newly shown Cancel must not claim the press that started loading.
+      renderer.screen.assertFocus(editor.nodeId);
+      expect((await renderer.user.keyboard({ key: "Tab" })).ok).toBe(true);
+      await renderer.user.idle();
+      renderer.screen.assertFocus(cancel.nodeId);
+      expect((await renderer.user.keyboard({ key: "Enter" })).ok).toBe(true);
+      await renderer.user.idle();
+      expect(cancels).toBe(1);
+      expect(draft.snapshot.value).toBe("long task");
+    } finally {
+      renderer.dispose();
+      source.dispose();
+      draft.dispose();
+    }
+  });
 });

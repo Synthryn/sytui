@@ -121,8 +121,9 @@ A control that should be reachable with `Tab` but must not take focus from an
 editor when clicked sets `style.interaction.pointerFocus: false` alongside
 `focusable: true`. Pointer activation still invokes its command; focus stays
 on the nearest pointer-focusable ancestor or where it was. `Composer` uses
-this for Send and Cancel, so typing continues after a click. The option is a
-style property only; there is no utility class for it.
+this for Send and Cancel, so typing continues after a click. The option is
+read only from the element's own `style.interaction`; variants, theme recipes
+and utility classes do not accept it.
 
 ## Style the surface without breaking the contract
 
