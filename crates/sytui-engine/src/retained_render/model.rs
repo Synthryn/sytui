@@ -114,18 +114,6 @@ pub(super) fn contains_rect(container: PaintRect, value: PaintRect) -> bool {
         && value_bottom <= container_bottom
 }
 
-pub(super) fn source_crop(
-    bounds: PaintRect,
-    visible: PaintRect,
-) -> Option<crate::GraphicsFrameCrop> {
-    if visible == bounds {
-        return None;
-    }
-    let x = u32::try_from(i64::from(visible.x).checked_sub(i64::from(bounds.x))?).ok()?;
-    let y = u32::try_from(i64::from(visible.y).checked_sub(i64::from(bounds.y))?).ok()?;
-    Some(crate::GraphicsFrameCrop::new(x, y, visible.width, visible.height))
-}
-
 pub(super) fn resource_generation(surface: &RgbaSurface) -> u64 {
     let mut hash = 14_695_981_039_346_656_037_u64;
     for byte in surface.data() {

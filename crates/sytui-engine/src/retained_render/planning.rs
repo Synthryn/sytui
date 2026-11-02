@@ -11,7 +11,7 @@ use super::lowering::{
 };
 use super::model::{
     DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
-    resource_generation, source_crop, union_rect,
+    resource_generation, union_rect,
 };
 use super::validation::{computed_style, style_clip};
 use crate::{
@@ -311,16 +311,12 @@ fn derive_graphics_plan(
                 .map_err(FramePipelineError::Graphics)?,
         )
         .map_err(FramePipelineError::Graphics)?;
-        let visible = item.visible;
-        let crop = visible.and_then(|value| source_crop(bounds, value));
+        // The surface covers its whole destination; the terminal adapter
+        // derives the source crop for the visible part itself.
         let placement = GraphicsFramePlacement::new(resource_id, reference, bounds)
-            .with_visible_destination(visible)
+            .with_visible_destination(item.visible)
             .with_z_index(item.z_index)
             .with_source_order(source_order);
-        let placement = match crop {
-            Some(crop) => placement.with_crop(crop),
-            None => placement,
-        };
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
         for opacity_order in opacity_orders {
             plan.record_opacity_raster_coverage(opacity_order, source_order);
