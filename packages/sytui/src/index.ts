@@ -601,6 +601,7 @@ function createSytuiAppInternal<State>(
         () => interactionState.current?.snapshot.focusedNodeId ?? null,
         () => interactionState.current?.artifacts ?? measured.artifacts,
         measured.recordArtifacts,
+        () => source.invalidate?.("controller"),
         measured.forViewport,
       ),
     );

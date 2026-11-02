@@ -17,6 +17,7 @@ export function createApplicationRenderRoot(
   focusedNodeId: () => bigint | null,
   _previousArtifacts: () => InputInteractionArtifactSnapshot | null,
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
+  invalidate: () => void,
   measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
 ): SytuiRenderRoot {
   return (root, context) => {
@@ -57,6 +58,10 @@ export function createApplicationRenderRoot(
           synchronizeBoundInputFocus(inputBindings, artifacts, focusedNodeId());
         }
         renderedOutput.onCommit?.();
+        // Publishing this frame can move focus, most visibly the initial focus
+        // chosen from the first frame's targets. Focus styles were resolved for
+        // the focus this render saw, so render again for the one now current.
+        if (focusedNodeId() !== context.interaction.focusedNodeId) invalidate();
       },
     });
   };
