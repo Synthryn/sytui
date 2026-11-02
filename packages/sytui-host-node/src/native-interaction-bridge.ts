@@ -557,9 +557,10 @@ export class NativeInteractionRouteBridge {
       setLastEventSequence: (sequence) => {
         this.#lastEventSequence = sequence;
       },
-      focusUnchangedSince: (commit) =>
+      focusUnchangedSince: (commit, insertion) =>
         this.#recentCommits.focusUnchangedSince(
           commit,
+          insertion,
           this.#interaction.snapshot.focusedNodeId,
           this.#interaction.artifacts,
           this.#evidence,

@@ -7,7 +7,8 @@ const MAX_RECENT_COMMITS = 32;
 interface RecentCommit {
   readonly key: string;
   readonly focus: bigint | null;
-  readonly owner: string | null;
+  readonly control: string | null;
+  readonly commands: string | null;
 }
 
 /**
@@ -25,14 +26,19 @@ export class NativeRecentCommits {
     this.#entries.push({
       key: `${transaction}/${sceneRevision}/${rootEpoch}`,
       focus,
-      owner: focusOwner(focus, artifacts, evidence),
+      control: focusedControl(focus, artifacts, evidence),
+      commands: focusedCommands(focus, artifacts),
     });
     if (this.#entries.length > MAX_RECENT_COMMITS) this.#entries.shift();
   }
 
-  /** True when `commit` displayed the live focus and that control still owns the same commands. */
+  /**
+   * True when `commit` displayed the live focus and that control is unchanged. Text insertion
+   * acts only on the focused control; keys can run commands, so their routing must also match.
+   */
   focusUnchangedSince(
     commit: NativeCommitKey,
+    insertion: boolean,
     focus: bigint | null,
     artifacts: InputInteractionArtifactSnapshot | null,
     evidence: NativeIdentityIndex | null,
@@ -40,12 +46,9 @@ export class NativeRecentCommits {
     if (focus === null || artifacts === null || evidence === null) return false;
     const key = commitKey(commit);
     const earlier = this.#entries.find((entry) => entry.key === key);
-    return (
-      earlier !== undefined &&
-      earlier.focus === focus &&
-      earlier.owner !== null &&
-      earlier.owner === focusOwner(focus, artifacts, evidence)
-    );
+    if (earlier === undefined || earlier.focus !== focus || earlier.control === null) return false;
+    if (earlier.control !== focusedControl(focus, artifacts, evidence)) return false;
+    return insertion || earlier.commands === focusedCommands(focus, artifacts);
   }
 }
 
@@ -53,42 +56,48 @@ function commitKey(commit: NativeCommitKey): string {
   return `${commit.transaction}/${commit.sceneRevision}/${commit.rootEpoch}`;
 }
 
-// A delayed key keeps its meaning only if nothing that decides keyboard routing changed:
-// the focused node's native generation, focus order and scopes, every binding and command
-// target, and every target's focusability and eligibility. Geometry and text are excluded,
-// since streamed content moves and rewrites them without changing what a key does.
-function focusOwner(
+// The focused control is the same one only if its native generation, its target flags and
+// the focus scopes containing it are unchanged; streamed content adds and moves other nodes
+// every frame, so the rest of the scene is deliberately not compared.
+function focusedControl(
   focus: bigint | null,
   artifacts: InputInteractionArtifactSnapshot | null,
   evidence: NativeIdentityIndex,
 ): string | null {
   if (focus === null || artifacts === null) return null;
   const identity = evidence.byNode.get(focus.toString(10));
-  if (identity === undefined) return null;
-  return JSON.stringify(
-    [
-      identity.generation,
-      artifacts.focusOrder,
-      artifacts.focusScopes,
-      artifacts.bindings,
-      artifacts.commandTargets ?? null,
-      artifacts.targets.map((target) => [
-        target.nodeId,
-        target.parentId,
-        target.layer,
-        target.visible,
-        target.pointerEvents,
-        target.focusable,
-        target.pointerFocus ?? null,
-        target.disabled,
-      ]),
-    ],
-    (_key, value: unknown) =>
-      typeof value === "bigint"
-        ? value.toString(10)
-        : typeof value === "function"
-          ? `fn:${functionIdentity(value)}`
-          : value,
+  const target = artifacts.targets.find((candidate) => candidate.nodeId === focus);
+  if (identity === undefined || target === undefined) return null;
+  return digest([
+    identity.generation,
+    target,
+    artifacts.focusScopes.filter((scope) => scope.nodeIds.includes(focus)),
+  ]);
+}
+
+// A key does the same thing only if the commands targeting the focused control and every
+// binding that can act on it (eligibility, routes and predicates included) are unchanged.
+function focusedCommands(
+  focus: bigint | null,
+  artifacts: InputInteractionArtifactSnapshot | null,
+): string | null {
+  if (focus === null || artifacts === null) return null;
+  return digest([
+    (artifacts.commandTargets ?? []).filter((command) => command.nodeId === focus),
+    artifacts.bindings.filter(
+      (binding) =>
+        binding.targetId === undefined || binding.targetId === null || binding.targetId === focus,
+    ),
+  ]);
+}
+
+function digest(value: unknown): string {
+  return JSON.stringify(value, (_key, part: unknown) =>
+    typeof part === "bigint"
+      ? part.toString(10)
+      : typeof part === "function"
+        ? `fn:${functionIdentity(part)}`
+        : part,
   );
 }
 

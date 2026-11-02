@@ -210,6 +210,10 @@ function focusedArtifacts(
   };
 }
 
+function enter(): InputParserEvent {
+  return { type: "key", key: "Enter", modifiers: [], routeGeneration: "native-source" };
+}
+
 function admitted(
   sequence: number,
   transaction: string,
@@ -635,8 +639,8 @@ describe("native interaction route bridge", () => {
       dispatcher: new EventDispatcher(),
       focus: new FocusManager(),
       hitTester: new HitTester(),
-      onText: (event) => {
-        typed.push(event.text);
+      onKey: (event) => {
+        typed.push(event.key);
         return true;
       },
     });
@@ -648,7 +652,7 @@ describe("native interaction route bridge", () => {
     expect(host.replaceArtifacts(focusedArtifacts("2", 2n))).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("2", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(1, text("a"))],
+      [nativeInputRecord(1, enter())],
       [admitted(1, "1")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
@@ -663,8 +667,8 @@ describe("native interaction route bridge", () => {
       dispatcher: new EventDispatcher(),
       focus: new FocusManager(),
       hitTester: new HitTester(),
-      onText: (event) => {
-        typed.push(event.text);
+      onKey: (event) => {
+        typed.push(event.key);
         return true;
       },
     });
@@ -685,7 +689,7 @@ describe("native interaction route bridge", () => {
     ).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("2", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(1, text("a"))],
+      [nativeInputRecord(1, enter())],
       [admitted(1, "1")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
@@ -700,8 +704,8 @@ describe("native interaction route bridge", () => {
       dispatcher: new EventDispatcher(),
       focus: new FocusManager(),
       hitTester: new HitTester(),
-      onText: (event) => {
-        typed.push(event.text);
+      onKey: (event) => {
+        typed.push(event.key);
         return true;
       },
     });
@@ -719,7 +723,7 @@ describe("native interaction route bridge", () => {
     expect(host.replaceArtifacts(focusedArtifacts("2"))).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("2", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(1, text("a"))],
+      [nativeInputRecord(1, enter())],
       [admitted(1, "1")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
@@ -734,8 +738,8 @@ describe("native interaction route bridge", () => {
       dispatcher: new EventDispatcher(),
       focus: new FocusManager(),
       hitTester: new HitTester(),
-      onText: (event) => {
-        typed.push(event.text);
+      onKey: (event) => {
+        typed.push(event.key);
         return true;
       },
     });
@@ -759,11 +763,39 @@ describe("native interaction route bridge", () => {
     });
     expect(bridge.publish(commit("2", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(1, text("a"))],
+      [nativeInputRecord(1, enter())],
       [admitted(1, "1")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     expect(typed).toEqual([]);
+    await host.close();
+  });
+
+  it("still inserts delayed text when only the focused control's commands changed", async () => {
+    const typed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onText: (event) => {
+        typed.push(event.text);
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(focusedArtifacts())).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // A turn completing re-enables Send: commands change, the editor itself does not.
+    expect(host.replaceArtifacts(focusedArtifacts("2", 2n))).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    const [inserted] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("a"))],
+      [admitted(1, "1")],
+    );
+    expect(inserted).toMatchObject({ ok: true });
+    expect(typed).toEqual(["a"]);
     await host.close();
   });
 

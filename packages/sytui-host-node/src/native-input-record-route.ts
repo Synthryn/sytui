@@ -343,7 +343,7 @@ export interface NativeInputRecordRouteContext {
    * still meets the focus it was typed against. Frames publish continuously while content
    * streams, so the terminal read and the routing of one keystroke can straddle a commit.
    */
-  readonly focusUnchangedSince?: (commit: NativeCommitKey) => boolean;
+  readonly focusUnchangedSince?: (commit: NativeCommitKey, insertion: boolean) => boolean;
 }
 
 // Keyboard text and keys route by focus, not position: they may cross commits while the
@@ -378,7 +378,9 @@ function prepareNativeInputRecordAuthority(
       admission,
       evidence,
       record,
-      focusUnchangedSince === undefined || !routesByFocus(record) ? undefined : focusUnchangedSince,
+      focusUnchangedSince === undefined || !routesByFocus(record)
+        ? undefined
+        : (commit) => focusUnchangedSince(commit, record.event.type !== "key"),
     );
     if (!admitted.ok) return admitted;
   }
