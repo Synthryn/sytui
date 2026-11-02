@@ -7,7 +7,7 @@ import { renderComponent, type ComponentTestResult } from "../src/index.ts";
 
 function Input(props: {
   readonly controller: TextInputController;
-  readonly id?: bigint;
+  readonly id?: bigint | string;
   readonly multiline?: boolean;
 }): UIElement {
   const { controller, id, multiline = false } = props;
@@ -88,6 +88,18 @@ describe("component test editor keyboard bridge", () => {
 
     expect((await renderer.user.fill("draft")).ok).toBe(true);
     expect(controller.snapshot.value).toBe("draft");
+    expect(renderer.dispose().ok).toBe(true);
+  });
+
+  it("binds a controlled input under a named scene ID", async () => {
+    const controller = new TextInputController();
+    const renderer = renderComponent(() => Input({ id: "draft-field", controller }));
+
+    expect(
+      (await renderer.user.clickTarget(renderer.screen.getByRole("textbox", { name: "input" }))).ok,
+    ).toBe(true);
+    expect((await renderer.user.fill("named")).ok).toBe(true);
+    expect(controller.snapshot.value).toBe("named");
     expect(renderer.dispose().ok).toBe(true);
   });
 

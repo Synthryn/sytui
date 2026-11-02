@@ -1,4 +1,5 @@
 import {
+  collectSceneNodeIds,
   copyInputControllerMetadata,
   copyElementLifecycleMetadata,
   inputControllerMetadataFor,
@@ -149,7 +150,7 @@ function materializeElement(
   let current = element;
   if (element.kind === "input") {
     const metadata = inputControllerMetadataFor(element);
-    const sceneNodeId = nodeIdValue(element.props.id);
+    const sceneNodeId = sceneNodeIdFor(element);
     // A declared binding owns its scene ID, even when it wraps this controller.
     if (
       metadata !== undefined &&
@@ -227,7 +228,7 @@ function collectNodeIds(
 ): void {
   if (depth > 256 || visited.has(element)) return;
   visited.add(element);
-  const nodeId = nodeIdValue(element.props.id);
+  const nodeId = sceneNodeIdFor(element);
   if (nodeId !== undefined) nodeIds.add(nodeId);
   for (const child of element.children) collectNodeIds(child, nodeIds, visited, depth + 1);
 }
@@ -250,7 +251,7 @@ function visitInputs(
   if (element.kind === "input") {
     const metadata = inputControllerMetadataFor(element);
     if (metadata !== undefined) {
-      const nodeId = nodeIdValue(element.props.id);
+      const nodeId = sceneNodeIdFor(element);
       if (nodeId === undefined) {
         throw new TypeError("discovered input attachment is missing a scene ID");
       }
@@ -290,8 +291,19 @@ function isTextInputController(value: object): value is TextInputController {
   }
 }
 
+/** The scene ID an element will lower to: numeric IDs as given, named IDs canonicalized. */
+function sceneNodeIdFor(element: UIElement): bigint | undefined {
+  if (element.props.id === undefined) return undefined;
+  const numeric = nodeIdValue(element.props.id);
+  if (numeric !== undefined) return numeric;
+  const canonical = collectSceneNodeIds({ ...element, children: [] })
+    .values()
+    .next().value;
+  return canonical === undefined ? undefined : nodeIdValue(canonical);
+}
+
 function nodeIdFor(element: UIElement): bigint {
-  const nodeId = nodeIdValue(element.props.id);
+  const nodeId = sceneNodeIdFor(element);
   if (nodeId === undefined)
     throw new TypeError("discovered input attachment is missing a scene ID");
   return nodeId;
