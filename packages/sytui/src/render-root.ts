@@ -6,7 +6,6 @@ import { normalizeKeyStroke } from "@sytui/core";
 import { resolveViewportTree } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
 import { synchronizeBoundInputFocus, validateInputBindings } from "./input-binding.ts";
-import { predictedInitialFocus } from "./initial-focus.ts";
 import type { SytuiInputAttachmentManager } from "./input-attachment.ts";
 import type { SytuiRenderRoot } from "./facade-types.ts";
 import type { SytuiMeasuredScrollLookup } from "./public-types-source.ts";
@@ -18,7 +17,6 @@ export function createApplicationRenderRoot(
   focusedNodeId: () => bigint | null,
   _previousArtifacts: () => InputInteractionArtifactSnapshot | null,
   recordArtifacts: (artifacts: InputInteractionArtifactSnapshot | null) => void,
-  invalidate: () => void,
   measuredScrollFor?: (viewport: PublicTypes.UIViewport | null) => SytuiMeasuredScrollLookup,
 ): SytuiRenderRoot {
   return (root, context) => {
@@ -50,8 +48,6 @@ export function createApplicationRenderRoot(
       }
       throw cause;
     }
-    const renderedFocus =
-      context.interaction.focusedNodeId ?? predictedInitialFocus(artifacts ?? undefined);
     return Object.freeze({
       ...renderedOutput,
       ...(artifacts === null ? {} : { artifacts }),
@@ -61,10 +57,6 @@ export function createApplicationRenderRoot(
           synchronizeBoundInputFocus(inputBindings, artifacts, focusedNodeId());
         }
         renderedOutput.onCommit?.();
-        // Publishing this frame can move focus. Focus styles were resolved for
-        // the focus this render saw, or for the predicted initial focus when it
-        // saw none; render again when publication chose a different target.
-        if (focusedNodeId() !== renderedFocus) invalidate();
       },
     });
   };

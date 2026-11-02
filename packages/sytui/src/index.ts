@@ -15,6 +15,7 @@ import {
   type createFacadeInteractionHost,
   type InputInteractionArtifactSnapshot,
   type NodeTerminalApp,
+  predictedInitialFocus,
 } from "@sytui/host-node";
 import { createElementFallback as createJSXElement } from "@sytui/jsx";
 import type * as PublicTypes from "./public-types.ts";
@@ -64,7 +65,6 @@ import {
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
 import { trackNativeRoot } from "./native-facade.ts";
-import { predictedInitialFocus } from "./initial-focus.ts";
 import { projectRenderTree } from "./render-projection.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
 import { projectCellFrame } from "./cell-frame-projection.ts";
@@ -369,7 +369,6 @@ function trackedApplicationRoot<State>(
   configuredKeymap: Parameters<typeof createApplicationRenderRoot>[2],
   interactionState: FacadeState<State>,
   measured: ReturnType<typeof createNativeMeasuredScrollContext>,
-  invalidate: () => void,
 ): ReturnType<typeof trackNativeRoot> {
   return trackNativeRoot(
     createApplicationRenderRoot(
@@ -379,7 +378,6 @@ function trackedApplicationRoot<State>(
       () => interactionState.current?.snapshot.focusedNodeId ?? null,
       () => interactionState.current?.artifacts ?? measured.artifacts,
       measured.recordArtifacts,
-      invalidate,
       measured.forViewport,
     ),
   );
@@ -441,12 +439,17 @@ function createSytuiRenderRootWithProvider(
           ? predictedInitialFocus(semantic.value.interaction)
           : null;
       if (predictedFocus !== null) {
-        ({ projected, semantic } = project(
+        const focused = project(
           Object.freeze({
             ...context,
             interaction: Object.freeze({ ...context.interaction, focusedNodeId: predictedFocus }),
           }),
-        ));
+        );
+        // Focus styles can change eligibility; keep the prediction only when
+        // publication would still choose the same target.
+        if (predictedInitialFocus(focused.semantic.value.interaction) === predictedFocus) {
+          ({ projected, semantic } = focused);
+        }
       }
       revision = nextRevision;
       const artifacts = createInputInteractionArtifactSnapshot({
@@ -541,7 +544,6 @@ function createSytuiAppInternal<State>(
       configuredKeymap,
       interactionState,
       measured,
-      () => source.invalidate?.("controller"),
     );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,

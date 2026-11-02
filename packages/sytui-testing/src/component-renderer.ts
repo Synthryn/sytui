@@ -1,3 +1,4 @@
+import { prepareWithPredictedFocus } from "./component-renderer-prediction.ts";
 import {
   type InputInteractionReceipt,
   type InputModifier,
@@ -444,21 +445,23 @@ export class ComponentTestRenderer<State = unknown> {
         requestedFocusedNodeId,
         canonicalInputNodeIds,
       );
-      const prepared = prepareComponentRender({
-        element,
-        baseRevision: this.#output === null ? null : this.#revision,
-        focusedNodeId,
-        inputSelection: this.#options.inputSelection,
-        revision: this.#revision + 1n,
-        sessionGeneration: this.#options.sessionGeneration ?? 1n,
-        styleEnvironment: this.#options.styleEnvironment,
-        styleState: this.#options.styleState,
-        theme: this.#options.theme,
-        themeProfileHash: this.#options.themeProfileHash,
-        unicodeProfile: this.#options.unicodeProfile,
-        viewport: this.#viewport,
-        nativeAdmission: this.#native?.customSurfaceAdmission,
-      });
+      const prepare = (renderFocus: bigint | null | undefined) =>
+        prepareComponentRender({
+          element,
+          baseRevision: this.#output === null ? null : this.#revision,
+          focusedNodeId: renderFocus,
+          inputSelection: this.#options.inputSelection,
+          revision: this.#revision + 1n,
+          sessionGeneration: this.#options.sessionGeneration ?? 1n,
+          styleEnvironment: this.#options.styleEnvironment,
+          styleState: this.#options.styleState,
+          theme: this.#options.theme,
+          themeProfileHash: this.#options.themeProfileHash,
+          unicodeProfile: this.#options.unicodeProfile,
+          viewport: this.#viewport,
+          nativeAdmission: this.#native?.customSurfaceAdmission,
+        });
+      const prepared = prepareWithPredictedFocus(prepare, focusedNodeId);
       if (!prepared.ok)
         return this.captureError(operation, "component-test-render-failed", prepared.error);
       const native = this.#native;

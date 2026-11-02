@@ -1,4 +1,5 @@
 export { InputParser } from "./input-parser.ts";
+export { predictedInitialFocus } from "./initial-focus.ts";
 export {
   DEFAULT_INPUT_PARSER_LIMITS,
   InputParserConfigurationError,

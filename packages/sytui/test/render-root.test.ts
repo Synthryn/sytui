@@ -105,7 +105,6 @@ function render(
     () => null,
     () => previous,
     () => undefined,
-    () => undefined,
   )(Text({ text: "tree" }), context);
 }
 
@@ -145,7 +144,6 @@ describe("application render root hit-region retention", () => {
       null,
       () => null,
       () => null,
-      () => undefined,
       () => undefined,
     );
     expect(() => renderRoot(Text({ text: "tree" }), context)).toThrow(AggregateError);
