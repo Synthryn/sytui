@@ -58,6 +58,7 @@ export {
   LIGHT_THEME,
   resolveGlyph,
   resolveStyleEnvironment,
+  resolveThemeColor,
   resolveThemeGlyphText,
   resolveThemePaint,
   resolveTheme,

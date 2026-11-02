@@ -323,6 +323,7 @@ export {
   resolveGlyph,
   resolveStyleEnvironment,
   resolveTheme,
+  resolveThemeColor,
   resolveThemeGlyphText,
   resolveThemePaint,
   resolvedThemeProfileHash,

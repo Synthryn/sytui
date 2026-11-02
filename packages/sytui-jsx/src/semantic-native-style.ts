@@ -1,4 +1,5 @@
 import {
+  resolveThemeColor,
   resolveThemePaint,
   type CompiledDeclaredStyle,
   type StyleCompilation,
@@ -61,9 +62,10 @@ export function lowerNativeStyle(
   if (source === null || paint === null) return value;
   const foreground = typeof paint.foreground === "string" ? paint.foreground : null;
   const background = typeof paint.background === "string" ? paint.background : null;
+  const border = typeof paint.border === "string" ? paint.border : null;
   const backgroundIntent =
     background === "inherit" || background === "transparent" ? background : null;
-  if (foreground === null && background === null) return value;
+  if (foreground === null && background === null && border === null) return value;
   const emphasis = emphasisValues(paint.emphasis);
   const resolvedPaint = resolveThemePaint(
     {
@@ -74,10 +76,19 @@ export function lowerNativeStyle(
     presentation.styleEnvironment,
     presentation.theme,
   );
+  // Border colors are theme tokens too; leaving them unresolved makes the
+  // native renderer reject them.
+  const resolvedBorder =
+    border === null || border === "inherit" || border === "transparent"
+      ? border
+      : presentation.styleEnvironment.noColor
+        ? "default"
+        : resolveThemeColor(border, presentation.theme, presentation.styleEnvironment.colorDepth);
   const nextPaint = Object.freeze({
     ...paint,
     ...(foreground === null ? {} : { foreground: resolvedPaint.foreground }),
     ...(background === null ? {} : { background: backgroundIntent ?? resolvedPaint.background }),
+    ...(resolvedBorder === null ? {} : { border: resolvedBorder }),
   });
   return Object.freeze({ ...source, paint: nextPaint });
 }

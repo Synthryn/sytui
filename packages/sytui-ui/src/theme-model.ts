@@ -89,7 +89,8 @@ export const UI_THEME_RECIPE_NAMES: readonly UIThemeRecipeName[] = Object.freeze
  */
 export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> = Object.freeze({
   "ui-surface": "col p-1 bg-surface fg-text disabled:dim disabled:fg-muted",
-  "ui-panel": "col gap-1 p-1 bg-surface fg-text border-border rounded-lg disabled:dim disabled:fg-muted",
+  "ui-panel":
+    "col gap-1 p-1 bg-surface fg-text border-border rounded-lg disabled:dim disabled:fg-muted",
   "ui-dialog":
     "col gap-1 p-1 bg-raised fg-text border-accent rounded-xl shadow-xl focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
   "ui-menu":
@@ -155,7 +156,13 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-dialog": {
     base: {
       layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "raised", border: "accent", radius: 12, shadow: UI_SHADOW_XL },
+      paint: {
+        foreground: "text",
+        background: "raised",
+        border: "accent",
+        radius: 12,
+        shadow: UI_SHADOW_XL,
+      },
     },
     variants: [
       {
@@ -173,7 +180,13 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-menu": {
     base: {
       layout: { direction: "column", padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border", radius: 8, shadow: UI_SHADOW_LG },
+      paint: {
+        foreground: "text",
+        background: "surface",
+        border: "border",
+        radius: 8,
+        shadow: UI_SHADOW_LG,
+      },
     },
     variants: [
       {

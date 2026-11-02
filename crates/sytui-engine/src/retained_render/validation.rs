@@ -295,11 +295,9 @@ fn style_color(
 ) -> Result<PaintColor, FramePipelineError> {
     match node.styles.get(key) {
         None => Ok(PaintColor::default()),
-        Some(PropertyValue::Text(value)) => {
-            parse_color(value.as_str()).ok_or_else(|| {
-                invalid_style(key, &format!("a supported color token, not {:?}", value.as_str()))
-            })
-        }
+        // Cells skip a color they cannot parse; graphics must not be stricter
+        // than the fallback they replace, so the paint stays transparent.
+        Some(PropertyValue::Text(value)) => Ok(parse_color(value.as_str()).unwrap_or_default()),
         Some(_) => Err(invalid_style(key, "a supported color token")),
     }
 }
