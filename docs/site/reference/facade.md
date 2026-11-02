@@ -38,8 +38,10 @@ idempotent; use one terminal lifecycle owner and close it in `finally`.
 
 `interactionOptions.defaultFocusTarget` names the target the app prefers, read at
 every publication. It is focused at startup and whenever focus must move because
-its target left; focus that is still valid, modal invoker restoration, pointer
-presses and roving replacement keep precedence. The first frame is painted with
+its target left; if the default is not rendered yet, the first eligible target
+holds focus until it appears, unless focus moves first. Focus that is still
+valid, modal invoker restoration, pointer presses and roving replacement keep
+precedence. The first frame is painted with
 the predicted focus. `app.interaction.focus(nodeId)` moves focus immediately and
 is refused while a dispatch or render owns input; `app.interaction.focusOnPublish(nodeId)`
 is safe there and focuses the target when the next publication commits, if it is

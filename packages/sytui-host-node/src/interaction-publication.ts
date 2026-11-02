@@ -26,17 +26,31 @@ export interface InputInteractionRegistries {
 export interface PublicationFocusIntent {
   readonly request: bigint | null;
   readonly defaultTarget: bigint | null;
+  /**
+   * The target an earlier publication focused by generic fallback while the
+   * default was absent. It moves to the default once that appears, unless
+   * focus has moved since.
+   */
+  readonly fallback: bigint | null;
+}
+
+/** What this publication's focus reconciliation chose. */
+export interface PublicationFocusOutcome {
+  /** The target focused by generic first-target fallback, if any. */
+  genericFallback: bigint | null;
 }
 
 const NO_FOCUS_INTENT: PublicationFocusIntent = Object.freeze({
   request: null,
   defaultTarget: null,
+  fallback: null,
 });
 
 export function applyArtifactRegistries(
   registries: InputInteractionRegistries,
   artifacts: InputInteractionArtifactSnapshot,
   intent: PublicationFocusIntent = NO_FOCUS_INTENT,
+  outcome: PublicationFocusOutcome = { genericFallback: null },
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
@@ -91,6 +105,7 @@ export function applyArtifactRegistries(
       previousParentId,
       wasFocusable,
       intent,
+      outcome,
     );
     if (!focus.ok) return focus;
     return success(true);
@@ -116,6 +131,7 @@ function reconcileFocus(
   previousParentId: bigint | null,
   wasFocusable: ReadonlySet<bigint>,
   intent: PublicationFocusIntent,
+  outcome: PublicationFocusOutcome,
 ): InteractionResult<boolean> {
   const activeScope = artifacts.focusScopes.find(
     (scope) => scope.id === registries.focus.state.activeScopeId,
@@ -145,6 +161,8 @@ function reconcileFocus(
     if (!requested.ok) return requested;
     return success(true);
   }
+  const upgraded = upgradeFallbackFocus(registries, intent, eligible);
+  if (upgraded !== null) return upgraded;
   const previousValid =
     previousFocusedNodeId !== null &&
     enabled.has(previousFocusedNodeId.toString(10)) &&
@@ -183,9 +201,35 @@ function reconcileFocus(
         );
   const sibling = siblings.length === 1 ? siblings[0] : undefined;
   const candidate = sibling ?? fallbackTarget(intent, artifacts, eligible);
+  if (sibling === undefined && candidate !== intent.defaultTarget) {
+    outcome.genericFallback = candidate;
+  }
   const focused = registries.focus.focus(candidate);
   if (!focused.ok) return focused;
   return success(true);
+}
+
+/**
+ * Move focus a generic fallback chose while the default was absent to the
+ * default once it is eligible, unless focus has moved since.
+ */
+function upgradeFallbackFocus(
+  registries: InputInteractionRegistries,
+  intent: PublicationFocusIntent,
+  eligible: (nodeId: bigint) => boolean,
+): InteractionResult<boolean> | null {
+  const { fallback, defaultTarget } = intent;
+  if (
+    fallback === null ||
+    defaultTarget === null ||
+    defaultTarget === fallback ||
+    registries.focus.state.focusedNodeId !== fallback ||
+    !eligible(defaultTarget)
+  ) {
+    return null;
+  }
+  const focused = registries.focus.focus(defaultTarget);
+  return focused.ok ? success(true) : focused;
 }
 
 /** The application's default target when eligible, else the first eligible target. */

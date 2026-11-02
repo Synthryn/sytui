@@ -504,6 +504,31 @@ describe("application focus intent", () => {
     expect(focus.state.focusedNodeId).toBe(1n);
   });
 
+  it("moves fallback focus to the default when the default appears later", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(host.replaceArtifacts(artifacts([quit], rootScope([1n]), 1n))).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(1n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 2n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(3n);
+  });
+
+  it("keeps focus the user moved after a fallback when the default appears", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve], rootScope([1n, 2n]), 1n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(1n);
+    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve, composer], rootScope([1n, 2n, 3n]), 2n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(2n);
+  });
+
   it("applies a publication focus request once, then normal rules resume", () => {
     const { focus, host } = intentFixture(() => 3n);
     expect(

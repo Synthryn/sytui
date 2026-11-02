@@ -17,6 +17,7 @@ import {
 } from "./interaction-lease.ts";
 import {
   applyArtifactRegistries,
+  type PublicationFocusOutcome,
   failClosed,
   type InputInteractionRegistries,
 } from "./interaction-publication.ts";
@@ -30,6 +31,7 @@ export class InputInteractionPublicationState {
   readonly #leases = new InputInteractionPublicationLeaseManager();
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
   #focusRequest: bigint | null = null;
+  #fallbackFocus: bigint | null = null;
 
   constructor(registries: InputInteractionRegistries, limits: InputInteractionArtifactLimits) {
     this.#registries = registries;
@@ -120,10 +122,17 @@ export class InputInteractionPublicationState {
     const preparationCheck = this.checkArtifactPreparation(preparation);
     if (!preparationCheck.ok) return preparationCheck;
     const previous = this.#snapshot;
-    const applied = applyArtifactRegistries(this.#registries, preparation.artifacts, {
-      request: this.#focusRequest,
-      defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
-    });
+    const outcome: PublicationFocusOutcome = { genericFallback: null };
+    const applied = applyArtifactRegistries(
+      this.#registries,
+      preparation.artifacts,
+      {
+        request: this.#focusRequest,
+        defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
+        fallback: this.#fallbackFocus,
+      },
+      outcome,
+    );
     if (!applied.ok) {
       const restored =
         previous === null
@@ -145,6 +154,9 @@ export class InputInteractionPublicationState {
       return applied;
     }
     this.#focusRequest = null;
+    const focused = this.#registries.focus.state.focusedNodeId;
+    this.#fallbackFocus =
+      outcome.genericFallback ?? (focused === this.#fallbackFocus ? this.#fallbackFocus : null);
     this.#snapshot = committedArtifactSnapshot(
       preparation.artifacts,
       this.#registries.focus.state.focusedNodeId,
