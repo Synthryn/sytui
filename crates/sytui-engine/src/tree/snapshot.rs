@@ -1,11 +1,11 @@
 use super::{
-    AnsiFrame, BTreeMap, CommittedFrame, DirtyFlags, DirtyState, Engine, EngineError, EngineResult,
+    BTreeMap, CommittedFrame, DirtyFlags, DirtyState, Engine, EngineError, EngineResult,
     EngineState, FramePipelineError, FramePipelineOptions, GraphicsBudget, GraphicsFramePlan,
     GraphicsFramePlanError, HitRegion, HitTestIndex, HitTestResult, HostHandle,
     IntrinsicMeasurementStats, InvalidationState, LayoutAdapter, LayoutError, LayoutLimits,
     LayoutMapper, LayoutOverlay, LayoutRequest, LayoutResult, LayoutViewport,
     LayoutVisibleChildAnchor, LayoutWorkStats, NodeId, NodeSnapshot, NodeSnapshotRef,
-    PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats, render,
+    PixelGeometry, RasterPromotionProfile, RenderCacheKey, RenderCacheStats,
 };
 
 impl Engine {
@@ -241,30 +241,6 @@ impl Engine {
     /// Clear retained intrinsic measurement results.
     pub fn clear_intrinsic_measurements(&mut self) {
         self.state.intrinsic_measurements.clear();
-    }
-
-    /// Render retained text nodes into a bounded fixed-column ANSI frame.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when retained text or the requested width violates render bounds.
-    pub fn render_ansi(&self, columns: u16) -> EngineResult<AnsiFrame> {
-        self.render_ansi_with_profile(columns, crate::default_unicode_profile())
-    }
-
-    /// Render retained text nodes using one selected Unicode profile.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the profile, retained text, or requested width is invalid.
-    pub fn render_ansi_with_profile(
-        &self,
-        columns: u16,
-        profile: crate::UnicodeProfile,
-    ) -> EngineResult<AnsiFrame> {
-        crate::frame_pipeline::validate_cell_opacity(&self.state, None, None, true)
-            .map_err(|error| EngineError::invalid_input(error.to_string()))?;
-        render::render(&self.state, columns, profile)
     }
 
     /// Assemble one coherent cell, diff and ANSI outcome for the current revision.

@@ -6,8 +6,8 @@
 use std::fmt::Write as _;
 
 use sytui_engine::{
-    CJK_WIDE_UNICODE_PROFILE, Engine, NodeKind, default_unicode_profile, hard_bound, truncate_text,
-    wrap_text,
+    CJK_WIDE_UNICODE_PROFILE, CellRole, CommittedFrame, Engine, FramePipelineOptions, NodeKind,
+    default_unicode_profile, hard_bound, truncate_text, wrap_text,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_PROTOCOL_REVISION, HostHandle, MAX_TEXT_BYTES, Mutation, MutationBatch,
@@ -43,22 +43,33 @@ fn first_frame(value: &str) -> MutationBatch {
     .expect("batch")
 }
 
-#[test]
-fn renders_fixed_width_20_column_golden() {
+/// The committed screen as one string per row; a wide grapheme appears once.
+fn screen_rows(frame: &CommittedFrame) -> Vec<String> {
+    let screen = frame.screen();
+    (0..screen.rows())
+        .map(|row| {
+            (0..screen.columns())
+                .filter(|&column| {
+                    screen.cell(row, column).is_some_and(|cell| cell.role() == CellRole::Head)
+                })
+                .filter_map(|column| screen.text_at(row, column))
+                .collect()
+        })
+        .collect()
+}
+
+fn committed_rows(value: &str, columns: u16) -> Vec<String> {
     let mut engine = Engine::new();
-    engine.apply_batch(&first_frame("ready")).expect("first frame");
-
-    let frame = engine.render_ansi(20).expect("render");
-
-    assert_eq!(frame.columns(), 20);
-    assert_eq!(frame.rows(), 1);
-    assert_eq!(frame.as_str(), "\x1b[2J\x1b[Hready               \r\n");
+    engine.apply_batch(&first_frame(value)).expect("first frame");
+    screen_rows(&engine.commit_frame(columns).expect("frame"))
 }
 
 #[test]
-fn renders_fixed_width_80_updated_golden() {
+fn commits_text_from_the_origin_and_updates_it_in_place() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("ready")).expect("first frame");
+    assert_eq!(screen_rows(&engine.commit_frame(20).expect("frame")), ["ready"]);
+
     let update = MutationBatch::new(
         CURRENT_PROTOCOL_REVISION,
         vec![
@@ -69,35 +80,41 @@ fn renders_fixed_width_80_updated_golden() {
     .expect("update");
     engine.apply_batch(&update).expect("updated frame");
 
-    let frame = engine.render_ansi(80).expect("render");
-
-    assert_eq!(frame.columns(), 80);
-    assert_eq!(frame.rows(), 1);
-    assert_eq!(frame.as_str(), format!("\x1b[2J\x1b[H界a{}\r\n", " ".repeat(77)));
+    assert_eq!(screen_rows(&engine.commit_frame(80).expect("frame")), ["界a"]);
     assert_eq!(engine.node(handle(3)).expect("text node").kind(), NodeKind::Text);
 }
 
 #[test]
 fn empty_and_invalid_width_frames_are_deterministic() {
-    let engine = Engine::new();
-    let empty = engine.render_ansi(20).expect("empty frame");
-
-    assert_eq!(empty.as_str(), "\x1b[2J\x1b[H                    \r\n");
-    assert!(engine.render_ansi(0).is_err());
+    let mut engine = Engine::new();
+    assert_eq!(screen_rows(&engine.commit_frame(20).expect("empty frame")), [""]);
+    assert!(engine.commit_frame(0).is_err());
 }
 
 #[test]
-fn render_uses_the_selected_unicode_profile_for_width_and_safe_controls() {
+fn committed_text_uses_the_selected_unicode_profile_and_escapes_controls() {
     let mut engine = Engine::new();
     engine.apply_batch(&first_frame("·界\t\u{1b}")).expect("first frame");
 
-    let frame = engine.render_ansi_with_profile(12, CJK_WIDE_UNICODE_PROFILE).expect("render");
+    let frame = engine
+        .commit_frame_with_options(
+            FramePipelineOptions::new(40).with_profile(CJK_WIDE_UNICODE_PROFILE),
+        )
+        .expect("frame");
+    let rows = screen_rows(&frame);
 
-    assert_eq!(frame.as_str(), "\x1b[2J\x1b[H·界    \\x1B\r\n");
+    // The CJK profile makes "·" two columns wide; the escape byte is shown, not sent.
+    assert_eq!(
+        frame.screen().cell(0, 1).map(|cell| cell.role()),
+        Some(CellRole::Continuation { head_column: 0 })
+    );
+    assert_eq!(rows[0].trim_end_matches("\\x1B").trim_end(), "·界");
+    assert!(rows[0].ends_with("\\x1B"));
+    assert!(!rows[0].contains('\u{1b}'));
 }
 
 #[test]
-fn ansi_output_escapes_bidi_controls_and_preserves_rtl_text() {
+fn committed_text_escapes_bidi_controls_and_preserves_rtl_text() {
     let controls = [
         '\u{061c}', '\u{200e}', '\u{200f}', '\u{202a}', '\u{202b}', '\u{202c}', '\u{202d}',
         '\u{202e}', '\u{2066}', '\u{2067}', '\u{2068}', '\u{2069}',
@@ -108,30 +125,16 @@ fn ansi_output_escapes_bidi_controls_and_preserves_rtl_text() {
         let _ = write!(&mut escaped, "\\u{{{:X}}}", u32::from(control));
     }
     escaped.push_str("عربي");
-    let mut engine = Engine::new();
-    engine.apply_batch(&first_frame(&text)).expect("first frame");
 
-    let frame = engine.render_ansi(120).expect("render");
+    let rows = committed_rows(&text, 240);
 
-    assert!(frame.as_str().contains(&escaped));
-    assert!(controls.iter().all(|control| !frame.as_str().contains(*control)));
+    assert_eq!(rows.concat(), escaped);
 }
 
 #[test]
-fn render_splits_explicit_hard_breaks_without_emitting_terminal_controls() {
-    let mut engine = Engine::new();
-    engine.apply_batch(&first_frame("A\r\nB")).expect("first frame");
-
-    let frame = engine.render_ansi(2).expect("render");
-
-    assert_eq!(frame.rows(), 2);
-    assert_eq!(frame.as_str(), "\x1b[2J\x1b[HA \r\nB \r\n");
-
-    let mut trailing_engine = Engine::new();
-    trailing_engine.apply_batch(&first_frame("A\r\n")).expect("trailing break frame");
-    let trailing = trailing_engine.render_ansi(2).expect("trailing break render");
-    assert_eq!(trailing.rows(), 1);
-    assert_eq!(trailing.as_str(), "\x1b[2J\x1b[HA \r\n");
+fn committed_text_splits_explicit_hard_breaks_into_rows() {
+    assert_eq!(committed_rows("A\r\nB", 2), ["A", "B"]);
+    assert_eq!(committed_rows("A\r\n", 2)[0], "A");
 }
 
 #[test]
@@ -155,12 +158,6 @@ fn native_line_layout_keeps_words_and_graphemes_atomic_at_narrow_bounds() {
 }
 
 #[test]
-fn render_wraps_multiline_text_without_invalid_cell_widths() {
-    let mut engine = Engine::new();
-    engine.apply_batch(&first_frame("ab cd")).expect("first frame");
-
-    let frame = engine.render_ansi(3).expect("wrapped frame");
-
-    assert_eq!(frame.rows(), 2);
-    assert_eq!(frame.as_str(), "\x1b[2J\x1b[Hab \r\ncd \r\n");
+fn committed_text_wraps_at_the_frame_width() {
+    assert_eq!(committed_rows("ab cd", 3), ["ab ", "cd"]);
 }

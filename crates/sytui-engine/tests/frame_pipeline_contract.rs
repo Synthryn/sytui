@@ -187,30 +187,6 @@ fn opaque_style_opacity_remains_valid_for_ansi_frames() {
 }
 
 #[test]
-fn legacy_ansi_render_rejects_active_style_opacity() {
-    let root = handle(1);
-    let text_node = handle(2);
-    let batch = MutationBatch::new(
-        CURRENT_PROTOCOL_REVISION,
-        vec![
-            Mutation::CreateRoot { handle: root },
-            Mutation::CreateText { handle: text_node, parent: root, text: text("opacity") },
-            style(text_node, "opacity", PropertyValue::Integer(128)),
-            Mutation::Append { parent: root, child: text_node },
-            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
-        ],
-    )
-    .expect("opacity batch");
-    let mut engine = Engine::new();
-    engine.apply_batch(&batch).expect("opacity batch applies");
-
-    let error = engine
-        .render_ansi_with_profile(20, default_unicode_profile())
-        .expect_err("legacy ANSI path cannot silently ignore opacity");
-    assert!(error.to_string().contains("SYTUI_STYLE_UNSUPPORTED_PROPERTY"));
-}
-
-#[test]
 fn detached_and_empty_opacity_nodes_do_not_reject_cell_frames() {
     let root = handle(1);
     let detached = handle(2);
