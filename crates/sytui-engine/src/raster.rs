@@ -167,6 +167,9 @@ impl RasterCanvas {
         }
         let spread = coord(shadow.spread);
         let (x, y, width, height) = self.local(shadow.bounds)?;
+        if shadow.inset {
+            return self.draw_inset_shadow(shadow, (x, y, width, height), clip);
+        }
         let shape = (
             x + coord(shadow.offset.x) - spread,
             y + coord(shadow.offset.y) - spread,
@@ -180,6 +183,60 @@ impl RasterCanvas {
         coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
         if shadow.blur_radius > 0 {
             blur_mask(&mut coverage, shadow.blur_radius);
+        }
+        if let Some(clip) = clip {
+            for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {
+                *value = multiply(*value, *clip);
+            }
+        }
+        let Some(rect) =
+            Rect::from_xywh(0.0, 0.0, coord(self.bounds.width), coord(self.bounds.height))
+        else {
+            return Ok(());
+        };
+        let mut paint = Paint::default();
+        paint.set_color(sk_color(shadow.color));
+        self.pixmap.fill_rect(rect, &paint, Transform::identity(), Some(&coverage));
+        Ok(())
+    }
+
+    /// Paint an inset shadow: the box minus its offset, spread-shrunk hole,
+    /// blurred, and kept inside the box's own rounded shape.
+    fn draw_inset_shadow(
+        &mut self,
+        shadow: &crate::Shadow,
+        (x, y, width, height): (f32, f32, f32, f32),
+        clip: Option<&Mask>,
+    ) -> Result<(), FramePipelineError> {
+        let spread = coord(shadow.spread);
+        let radius = coord(shadow.radius);
+        let mask = || {
+            Mask::new(self.bounds.width, self.bounds.height)
+                .ok_or_else(|| raster_error("shadow mask dimensions are invalid"))
+        };
+        let mut coverage = mask()?;
+        coverage.data_mut().fill(u8::MAX);
+        let hole = (
+            x + coord(shadow.offset.x) + spread,
+            y + coord(shadow.offset.y) + spread,
+            width - 2.0 * spread,
+            height - 2.0 * spread,
+        );
+        if let Some(path) = rounded_rect_path(hole, (radius - spread).max(0.0)) {
+            let mut hole = mask()?;
+            hole.fill_path(&path, FillRule::Winding, true, Transform::identity());
+            for (value, hole) in coverage.data_mut().iter_mut().zip(hole.data()) {
+                *value = u8::MAX - *hole;
+            }
+        }
+        if shadow.blur_radius > 0 {
+            blur_mask(&mut coverage, shadow.blur_radius);
+        }
+        let Some(shape) = rounded_rect_path((x, y, width, height), radius) else { return Ok(()) };
+        let mut inside = mask()?;
+        inside.fill_path(&shape, FillRule::Winding, true, Transform::identity());
+        for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
+            *value = multiply(*value, *inside);
         }
         if let Some(clip) = clip {
             for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {

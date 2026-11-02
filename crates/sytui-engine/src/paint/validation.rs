@@ -345,6 +345,10 @@ pub(super) fn admit_node(
         PaintNode::Shadow(value) => {
             validate_rect(value.bounds, dimension, "shadow bounds")?;
             validate_point(value.offset, dimension, "shadow offset")?;
+            if value.inset {
+                // An inset shadow paints only inside its own shape.
+                return Ok(Some(value.bounds));
+            }
             shadow_bounds(value.bounds, value.offset, value.blur_radius, value.spread, dimension)
                 .map(Some)
         }

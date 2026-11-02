@@ -256,6 +256,11 @@ fn lower_node(
             if context.transformed {
                 return Ok(CellLoweredOperation::Omitted { reason: CellOmissionReason::Transform });
             }
+            if shadow.inset {
+                return Ok(CellLoweredOperation::Omitted {
+                    reason: CellOmissionReason::InsetShadow,
+                });
+            }
             if shadow.blur_radius != 0 || shadow.spread != 0 {
                 return Ok(CellLoweredOperation::Omitted {
                     reason: CellOmissionReason::BlurredShadow,

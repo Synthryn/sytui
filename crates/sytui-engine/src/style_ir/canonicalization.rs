@@ -210,6 +210,7 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
             writer.u32(shadow.blur_radius());
             writer.u32(shadow.spread());
             writer.rich_color(shadow.color());
+            writer.u8(u8::from(value.shadow_inset));
         }
         None => writer.u8(0),
     }

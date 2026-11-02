@@ -442,6 +442,7 @@ impl LayoutMapper {
                 // lowerer after layout; they do not affect cell geometry.
                 | "gradient"
                 | "gradientDirection"
+                | "shadowInset"
                 | "opacity"
                 | "radius"
                 | "shadow"

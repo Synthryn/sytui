@@ -39,6 +39,7 @@ pub(super) const STYLE_OPACITY: &str = "opacity";
 pub(super) const STYLE_SHADOW: &str = "shadow";
 pub(super) const STYLE_GRADIENT: &str = "gradient";
 pub(super) const STYLE_GRADIENT_DIRECTION: &str = "gradientDirection";
+pub(super) const STYLE_SHADOW_INSET: &str = "shadowInset";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 
 pub(super) fn computed_style(
@@ -92,7 +93,12 @@ pub(super) fn computed_style(
         opacity,
     )
     .map_err(style_error)?
-    .with_gradient_direction(style_gradient_direction(node)?);
+    .with_gradient_direction(style_gradient_direction(node)?)
+    .with_shadow_inset(match node.styles.get(STYLE_SHADOW_INSET) {
+        None => false,
+        Some(PropertyValue::Bool(value)) => *value,
+        Some(_) => return Err(invalid_style(STYLE_SHADOW_INSET, "true or false")),
+    });
     let overflow = match node.styles.get(STYLE_OVERFLOW) {
         Some(PropertyValue::Text(value)) => match value.as_str() {
             "clip" => LayoutOverflow::Clip,

@@ -499,6 +499,8 @@ pub enum RendererUnsupportedReason {
     ProtectedNativeText,
     /// A rounded border ring; cells draw borders with box-drawing glyphs.
     RoundedStroke,
+    /// An inset shadow paints inside its shape.
+    InsetShadow,
     /// Graphics metadata did not provide a placement for this node.
     MissingGraphicsPlacement,
 }
@@ -516,6 +518,7 @@ impl RendererUnsupportedReason {
             Self::EmptyClip => "empty_clip",
             Self::ProtectedNativeText => "protected_native_text",
             Self::RoundedStroke => "rounded_stroke",
+            Self::InsetShadow => "inset_shadow",
             Self::MissingGraphicsPlacement => "missing_graphics_placement",
         }
     }

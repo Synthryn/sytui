@@ -391,6 +391,7 @@ pub(super) fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) 
                 && previous.blur_radius == current.blur_radius
                 && previous.spread == current.spread
                 && previous.color == current.color
+                && previous.inset == current.inset
         }
         (PaintNode::Image(previous), PaintNode::Image(current)) => {
             previous.resource == current.resource && previous.opacity == current.opacity

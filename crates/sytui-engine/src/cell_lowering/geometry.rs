@@ -294,6 +294,9 @@ fn local_footprint(node: &PaintNode) -> Option<(PaintRect, bool)> {
             if shadow.color.alpha == 0 {
                 return None;
             }
+            if shadow.inset {
+                return Some((shadow.bounds, true));
+            }
             shadow_bounds(shadow.bounds, shadow.offset, shadow.blur_radius, shadow.spread)
                 .map(|bounds| (bounds, shadow.blur_radius != 0 || shadow.spread != 0))
         }

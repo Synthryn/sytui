@@ -659,6 +659,7 @@ pub(super) fn graphics_node_bounds(
     node: &PaintNode,
 ) -> Result<Option<PaintRect>, FramePipelineError> {
     match node {
+        PaintNode::Shadow(shadow) if shadow.inset => Ok(Some(shadow.bounds)),
         PaintNode::Shadow(shadow) => crate::raster::shadow_effect_bounds(
             shadow.bounds,
             shadow.offset,

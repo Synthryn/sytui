@@ -319,6 +319,8 @@ pub struct Shadow {
     pub color: PaintColor,
     /// Corner radius of the shadowed shape before spread.
     pub radius: u32,
+    /// Paint inside the shape (CSS `inset`) instead of outside it.
+    pub inset: bool,
     /// Metadata for a later stacking resolver.
     pub stacking: StackingMetadata,
 }
@@ -340,6 +342,7 @@ impl Shadow {
             spread,
             color,
             radius: 0,
+            inset: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
     }
@@ -348,6 +351,13 @@ impl Shadow {
     #[must_use]
     pub const fn with_radius(mut self, radius: u32) -> Self {
         self.radius = radius;
+        self
+    }
+
+    /// Paint inside the source shape, as CSS `inset` box shadows do.
+    #[must_use]
+    pub const fn with_inset(mut self, inset: bool) -> Self {
+        self.inset = inset;
         self
     }
 

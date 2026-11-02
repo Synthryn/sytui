@@ -539,6 +539,7 @@ fn cell_fallback_reason(reason: CellOmissionReason) -> CellFallbackReason {
         CellOmissionReason::EmptyClip => CellFallbackReason::EmptyClip,
         CellOmissionReason::ProtectedNativeText => CellFallbackReason::ProtectedNativeText,
         CellOmissionReason::RoundedStroke => CellFallbackReason::RoundedStroke,
+        CellOmissionReason::InsetShadow => CellFallbackReason::InsetShadow,
     }
 }
 
@@ -552,5 +553,6 @@ fn unsupported_reason(reason: CellFallbackReason) -> RendererUnsupportedReason {
         CellFallbackReason::EmptyClip => RendererUnsupportedReason::EmptyClip,
         CellFallbackReason::ProtectedNativeText => RendererUnsupportedReason::ProtectedNativeText,
         CellFallbackReason::RoundedStroke => RendererUnsupportedReason::RoundedStroke,
+        CellFallbackReason::InsetShadow => RendererUnsupportedReason::InsetShadow,
     }
 }

@@ -47,7 +47,9 @@ pub(super) fn build_paint_nodes(
         false,
     );
     // The shadow paints outside the node's rounded content clip but inside its
-    // opacity group, as CSS composites box-shadow with the element.
+    // opacity group, as CSS composites box-shadow with the element. An inset
+    // shadow paints over the background and under the border and content.
+    let inset = style.paint().shadow_inset();
     let shadow = style.paint().shadow().map(|shadow| {
         PaintNode::Shadow(
             crate::Shadow::new(
@@ -61,9 +63,11 @@ pub(super) fn build_paint_nodes(
                 resolved_paint_color(shadow.color()),
             )
             .with_radius(radius)
+            .with_inset(inset)
             .with_stacking(stacking),
         )
     });
+    let (shadow, inset_shadow) = if inset { (None, shadow) } else { (shadow, None) };
     let mut body = RichPaintNodes::new();
     if let Some(gradient) = style.paint().gradient() {
         let (start, end) = match style.paint().gradient_direction() {
@@ -102,6 +106,9 @@ pub(super) fn build_paint_nodes(
             PaintNode::rounded_rect(bounds, radius, style.paint().background())
         };
         body.push(background.with_stacking(stacking), rich_budget)?;
+    }
+    if let Some(inset_shadow) = inset_shadow {
+        body.push(inset_shadow, rich_budget)?;
     }
     for border in border_nodes(style, bounds, stacking, scale) {
         body.push(border, rich_budget)?;

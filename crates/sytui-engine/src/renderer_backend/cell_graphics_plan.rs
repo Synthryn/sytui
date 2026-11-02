@@ -29,6 +29,8 @@ pub enum CellFallbackReason {
     ProtectedNativeText,
     /// A rounded border ring; cells draw borders with box-drawing glyphs.
     RoundedStroke,
+    /// An inset shadow paints inside its shape.
+    InsetShadow,
 }
 
 impl CellFallbackReason {
@@ -44,6 +46,7 @@ impl CellFallbackReason {
             Self::EmptyClip => "empty_clip",
             Self::ProtectedNativeText => "protected_native_text",
             Self::RoundedStroke => "rounded_stroke",
+            Self::InsetShadow => "inset_shadow",
         }
     }
 }

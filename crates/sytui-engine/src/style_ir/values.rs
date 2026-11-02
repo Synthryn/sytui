@@ -236,6 +236,7 @@ pub(crate) struct StylePaint {
     pub(super) gradient: Option<StyleGradientValue>,
     pub(super) gradient_direction: Option<GradientDirection>,
     pub(super) shadow: Option<StyleShadowValue>,
+    pub(super) shadow_inset: bool,
     pub(super) opacity: OpacityIntent,
 }
 
@@ -263,6 +264,7 @@ impl StylePaint {
             gradient,
             gradient_direction: None,
             shadow,
+            shadow_inset: false,
             opacity: opacity.canonical(),
         };
         value.validate()?;
@@ -298,6 +300,17 @@ impl StylePaint {
     /// top-left to bottom-right line.
     pub(crate) const fn gradient_direction(&self) -> Option<GradientDirection> {
         self.gradient_direction
+    }
+
+    /// Whether the shadow paints inside the box (CSS `inset`).
+    pub(crate) const fn shadow_inset(&self) -> bool {
+        self.shadow_inset
+    }
+
+    /// Paint the shadow inside the box instead of outside it.
+    pub(crate) const fn with_shadow_inset(mut self, inset: bool) -> Self {
+        self.shadow_inset = inset;
+        self
     }
 
     /// Set the gradient direction.
