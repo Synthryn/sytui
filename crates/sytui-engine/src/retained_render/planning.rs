@@ -300,12 +300,15 @@ fn derive_graphics_plan(
         let source_order = item.source_order;
         let opacity_orders = item.opacity_orders;
         let bounds = item.surface.absolute_bounds();
-        let resource_id = u64::try_from(source_order)
+        let placement_id = u64::try_from(source_order)
             .ok()
             .and_then(|value| value.checked_add(1))
             .unwrap_or(u64::MAX);
+        // Resources are content-addressed: a surface that only moves keeps its
+        // identity, so the terminal re-places it instead of uploading it again,
+        // and identical surfaces share one upload.
         let generation = resource_generation(&item.surface);
-        let reference = PaintResourceRef::image(resource_id, generation)
+        let reference = PaintResourceRef::image(generation, generation)
             .map_err(|error| FramePipelineError::Graphics(error.into()))?;
         plan.push_resource(
             GraphicsFrameResource::from_surface_owned_with_budget(reference, item.surface, budget)
@@ -314,7 +317,7 @@ fn derive_graphics_plan(
         .map_err(FramePipelineError::Graphics)?;
         // The surface covers its whole destination; the terminal adapter
         // derives the source crop for the visible part itself.
-        let placement = GraphicsFramePlacement::new(resource_id, reference, bounds)
+        let placement = GraphicsFramePlacement::new(placement_id, reference, bounds)
             .with_visible_destination(item.visible)
             .with_z_index(item.z_index)
             .with_source_order(source_order);

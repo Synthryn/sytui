@@ -4663,7 +4663,9 @@ mod retained_hybrid_scene_tests {
         }
         assert!(movement_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
         assert!(!movement_cells.is_empty());
-        assert_eq!(graphics_resource_ids(&session), initial_resource_ids);
+        // Resources are content-addressed: scrolled content is a new resource.
+        let movement_resource_ids = graphics_resource_ids(&session);
+        assert_eq!(movement_resource_ids.len(), initial_resource_ids.len());
 
         session
             .commit_with_context_handle(
@@ -4674,7 +4676,7 @@ mod retained_hybrid_scene_tests {
         let idle_event = wait_for_ready_commit(&session);
         assert!(idle_event[0].applied.is_some());
         assert!(session.drain_output_handle(u32::MAX).expect("idle output").is_empty());
-        assert_eq!(graphics_resource_ids(&session), initial_resource_ids);
+        assert_eq!(graphics_resource_ids(&session), movement_resource_ids);
 
         session
             .commit_with_context_handle(
