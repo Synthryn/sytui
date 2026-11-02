@@ -79,6 +79,7 @@ it("renders a native source with the live viewport and follows its updates", asy
   const { input, output, screen } = terminal(30);
   let count = 0;
   let disposed = false;
+  const hostFields: string[] = [];
   const listeners = new Set<() => void>();
   const source: AppSource<number> = {
     getSnapshot: () => count,
@@ -86,8 +87,14 @@ it("renders a native source with the live viewport and follows its updates", asy
       listeners.add(listener);
       return () => listeners.delete(listener);
     },
-    render: (value, context) =>
-      createElement("text", { text: `cols=${context?.viewport.columns} count=${value}` }),
+    render: (value, context) => {
+      hostFields.push(
+        Object.keys(context ?? {})
+          .toSorted()
+          .join(","),
+      );
+      return createElement("text", { text: `cols=${context?.viewport.columns} count=${value}` });
+    },
     dispose: () => {
       disposed = true;
     },
@@ -108,6 +115,8 @@ it("renders a native source with the live viewport and follows its updates", asy
     await app.start();
     await app.whenIdle();
     expect(screen()).toContain("cols=30 count=0");
+    // The host's own render-context fields reach the source, not only the viewport.
+    expect(hostFields.at(-1)).toContain("measuredScrollFor");
     count = 1;
     for (const listener of listeners) listener();
     // React schedules the re-render; the next frame carries the new snapshot.

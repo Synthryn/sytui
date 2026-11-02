@@ -4,6 +4,7 @@ import { createViewportElement, type AppSource, type UIElement } from "@sytui/js
 import { retainElementHostBoundary } from "@sytui/jsx/_internal/semantic-projection";
 
 import { CATALOGUE_HOST } from "./catalogue.ts";
+import { useRenderContext } from "./root-context.ts";
 import type { PreparedCatalogue } from "./catalogue-virtual.ts";
 
 const NO_PLACEHOLDERS: ReadonlyMap<UIElement, string> = new Map();
@@ -37,18 +38,25 @@ export interface NativeSourceProps<State> {
 
 /**
  * Render a native `AppSource` inside a React tree. The source renders with
- * the live viewport when the frame is resolved, after React commits, and
+ * the host's render context and the live viewport when the frame is
+ * resolved, after React commits, and
  * re-renders whenever it notifies. The component subscribes while mounted
  * and never disposes the source.
  */
 export function NativeSource<State>({ source }: NativeSourceProps<State>): ReactElement {
   const [version, invalidate] = React.useReducer((value: number) => value + 1, 0);
   React.useEffect(() => source.subscribe(invalidate), [source]);
+  // The host context's fields (such as measured scroll) are read live; the
+  // viewport is the one this subtree resolves with.
+  const host = useRenderContext();
   const element = React.useMemo(
-    () => createViewportElement((context) => source.render(source.getSnapshot(), context)),
+    () =>
+      createViewportElement((context) =>
+        source.render(source.getSnapshot(), { ...host, viewport: context.viewport }),
+      ),
     // A notification without a new snapshot still re-renders the source.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [source, version],
+    [source, version, host],
   );
   return React.createElement(NativeElement, { element });
 }
