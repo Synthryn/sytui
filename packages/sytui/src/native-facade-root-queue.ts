@@ -104,6 +104,7 @@ export function queueNativeFacadeRootCommit(
     (evidence) => options.setLastNativeCommit(evidence),
     String(commit.epoch),
     options.currentAuthority,
+    options.recordError,
   );
   options.setPendingRootCommit(commit);
   if (options.getRootCommitScheduled()) return;

@@ -153,6 +153,7 @@ export async function handleNativeFacadeCommitAcknowledged(options: {
   readonly deferPublicationUntilCommit: boolean;
   readonly interaction: InputInteractionHost | undefined;
   readonly onPublished: (commit: NativeCommitEvidence) => void;
+  readonly reportFailure?: (error: unknown) => void;
   readonly onNativeOverlaySuperseded?: () => void;
   readonly onNativeOverlayFollowup?: (pending: NativeFacadePendingCommit) => void;
   readonly pendingPublications: NativeFacadePendingPublication[];
@@ -451,7 +452,7 @@ async function discardSupersededNativeCommit(
     return;
   }
   options.onNativeOverlaySuperseded?.();
-  clearRecoverableNativeOutputFailure(options);
+  if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
   throwCorrelationFailure();
 }
 
@@ -540,7 +541,7 @@ async function admitNativeOverlayFollowup(
   cleanup();
   options.onNativeOverlayFollowup(followup);
   throwCorrelationFailure();
-  clearRecoverableNativeOutputFailure(options);
+  if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
 }
 
 async function publishNativeCommitOutput(
@@ -665,7 +666,7 @@ function publishNativeCommitEvidence(
     options.onAcceptedMotionCommit?.(applied);
     publishNativeMotionEvidence(options, authority);
     cleanup();
-    clearRecoverableNativeOutputFailure(options);
+    if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
     return;
   }
   const retained = options.pendingCommits.get(options.acknowledgement.transaction);
@@ -679,6 +680,7 @@ function publishNativeCommitEvidence(
     interaction: options.interaction,
     onNativeOverlayFollowup: options.onNativeOverlayFollowup,
     onPublished: options.onPublished,
+    reportFailure: options.reportFailure,
     pendingCommits: options.pendingCommits,
     pendingPublications: options.pendingPublications,
     routeBridge: options.routeBridge,
@@ -689,7 +691,7 @@ function publishNativeCommitEvidence(
     },
   });
   cleanup();
-  clearRecoverableNativeOutputFailure(options);
+  if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
 }
 
 function publishNativeMotionEvidence(
@@ -725,6 +727,7 @@ function publishNativeMotionEvidence(
     currentAuthority: options.currentAuthority,
     interaction: options.interaction,
     onPublished: options.onPublished,
+    reportFailure: options.reportFailure,
     pendingPublications: options.pendingPublications,
     routeBridge: options.routeBridge,
   });
@@ -738,12 +741,6 @@ function findPendingMotionScene(
     sameNativeFacadePublicationContext(pending.context, context);
   const admitted = Array.from(options.pendingCommits.values()).find(matches);
   return admitted ?? options.pendingCommitQueue?.find(matches);
-}
-
-function clearRecoverableNativeOutputFailure(
-  options: Parameters<typeof handleNativeFacadeCommitAcknowledged>[0],
-): void {
-  if (options.recoverableOutputFailure() !== null) options.clearRecoverableOutputFailure();
 }
 
 type NativeOverlayFollowupDecision =

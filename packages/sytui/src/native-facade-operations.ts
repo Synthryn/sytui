@@ -766,7 +766,7 @@ export class NativeFacadeOperations<State> {
       orchestrator: runtime.orchestrator,
       disposed: () => runtime.disposed,
       queueOutput: () => runtime.output.queueAndSettle(),
-      flushPublications: () => {
+      flushPublications: () =>
         flushNativeFacadePublications(
           runtime.nativeRouteBridge,
           runtime.interaction,
@@ -774,8 +774,8 @@ export class NativeFacadeOperations<State> {
           runtime.committedRootEpoch,
           (evidence) => this.#capabilities.setLastNativeCommit(evidence),
           () => this.#capabilities.nativeCommitAuthority(),
-        );
-      },
+          (error) => this.recordError(error),
+        ),
       assertHealthy: () =>
         assertNativeFacadeHealthy(runtime.failure, runtime.orchestrator?.lastError),
       recordError: (error) => this.recordError(error),

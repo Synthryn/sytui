@@ -581,6 +581,7 @@ function createNativeFacadeStartOrchestrator<State>(
         interaction: context.interaction,
         onNativeOverlaySuperseded: () => context.getNativeReconciler()?.forceNativeFullFrame(),
         onPublished: context.setLastNativeCommit,
+        reportFailure: context.recordError,
         onNativeOverlayFollowup: (pending) =>
           context.getNativeReconciler()?.queueNativeOverlayFollowup(pending),
         pendingPublications: context.pendingNativePublications,

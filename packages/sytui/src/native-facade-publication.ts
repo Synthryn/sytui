@@ -38,6 +38,8 @@ interface NativeEvidencePublisherOptions {
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
   readonly currentAuthority?: () => NativeFacadeCommitAuthority;
+  /** Receives failures of a publication retried after render finalization. */
+  readonly reportFailure?: ((error: unknown) => void) | undefined;
 }
 
 const MAX_PENDING_NATIVE_PUBLICATIONS = 256;
@@ -60,8 +62,13 @@ function retryAfterRenderFinalization(
     finalizationRetries.delete(options.pendingPublications);
     try {
       flushPendingNativePublications(options, rootEpoch);
-    } catch {
-      // The idle and next-commit flushes retry and report the same publication failure.
+    } catch (error: unknown) {
+      // A retry has no synchronous caller; a transaction it advanced would not fail again.
+      if (options.reportFailure !== undefined) options.reportFailure(error);
+      else
+        queueMicrotask(() => {
+          throw error;
+        });
     }
     return undefined;
   });
@@ -81,6 +88,7 @@ export function publishAcknowledgedNativeCommit(options: {
   readonly pendingCommits: Map<string, NativeFacadePendingCommit>;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
+  readonly reportFailure?: ((error: unknown) => void) | undefined;
   readonly skipNativeOverlayFollowup?: boolean;
 }): void {
   const { acknowledgement } = options;
@@ -213,6 +221,7 @@ export function publishAcknowledgedNativeMotionCommit(options: {
   readonly onPublished: (commit: NativeCommitEvidence) => void;
   readonly pendingPublications: NativeFacadePendingPublication[];
   readonly routeBridge: NativeInteractionRouteBridge | null;
+  readonly reportFailure?: ((error: unknown) => void) | undefined;
 }): void {
   if (options.routeBridge === null || options.context.targetBindings === undefined) return;
   const { acknowledgement, applied, context } = options;
@@ -427,9 +436,17 @@ export function flushPendingNativePublicationsForEpoch(
   onPublished: (commit: NativeCommitEvidence) => void,
   rootEpoch: string,
   currentAuthority?: () => NativeFacadeCommitAuthority,
+  reportFailure?: (error: unknown) => void,
 ): void {
   flushPendingNativePublications(
-    { interaction, onPublished, pendingPublications, routeBridge, currentAuthority },
+    {
+      interaction,
+      onPublished,
+      pendingPublications,
+      routeBridge,
+      currentAuthority,
+      ...(reportFailure === undefined ? {} : { reportFailure }),
+    },
     rootEpoch,
   );
 }
@@ -441,6 +458,7 @@ export function flushNativeFacadePublications(
   rootEpoch: bigint,
   onPublished: (evidence: NativeCommitEvidence) => void,
   currentAuthority?: () => NativeFacadeCommitAuthority,
+  reportFailure?: (error: unknown) => void,
 ): void {
   if (rootEpoch <= 0n) return;
   flushPendingNativePublicationsForEpoch(
@@ -450,6 +468,7 @@ export function flushNativeFacadePublications(
     onPublished,
     rootEpoch.toString(10),
     currentAuthority,
+    reportFailure,
   );
 }
 

@@ -279,7 +279,7 @@ export class NativeInteractionRouteBridge {
             throw new Error("native presentation input custody changed before authority commit");
           this.#evidence = candidate;
           this.#lastCommitTransaction = transaction;
-          this.#recentCommits.record(candidate, this.#interaction.snapshot.focusedNodeId);
+          this.#recentCommits.record(candidate, this.#interaction.artifacts);
         },
       ),
     );
@@ -382,7 +382,7 @@ export class NativeInteractionRouteBridge {
       this.#lastCommitTransaction = transaction;
       this.#lastSceneRevision = sceneRevision;
       this.#lastRootEpoch = rootEpoch;
-      this.#recentCommits.record(checked.value, this.#interaction.snapshot.focusedNodeId);
+      this.#recentCommits.record(checked.value, artifacts);
       return success(true);
     }
     let projected: NonNullable<InputInteractionHost["artifacts"]>;
@@ -416,7 +416,7 @@ export class NativeInteractionRouteBridge {
     this.#lastCommitTransaction = transaction;
     this.#lastSceneRevision = sceneRevision;
     this.#lastRootEpoch = rootEpoch;
-    this.#recentCommits.record(checked.value, this.#interaction.snapshot.focusedNodeId);
+    this.#recentCommits.record(checked.value, artifacts);
     return success(true);
   }
 
@@ -560,8 +560,9 @@ export class NativeInteractionRouteBridge {
       focusUnchangedSince: (commit) =>
         this.#recentCommits.focusUnchangedSince(
           commit,
-          this.#evidence,
           this.#interaction.snapshot.focusedNodeId,
+          this.#interaction.artifacts,
+          this.#evidence,
         ),
     };
   }

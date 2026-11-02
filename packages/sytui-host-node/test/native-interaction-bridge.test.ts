@@ -12,6 +12,7 @@ import { describe, expect, it, vi } from "vitest";
 
 import {
   CommandRegistry,
+  createAccessibilitySnapshot,
   EventDispatcher,
   FocusManager,
   HitTester,
@@ -20,6 +21,7 @@ import {
 import {
   InputInteractionHost,
   NativeInteractionRouteBridge,
+  type InputInteractionArtifactSnapshot,
   type InputInteractionReceipt,
   type InputParserEvent,
   type NativeInputAdmission,
@@ -172,9 +174,36 @@ function text(value: string): InputParserEvent {
   return { type: "text", text: value, routeGeneration: "native-source" };
 }
 
-function commit(transaction: string) {
+function commit(transaction: string, sceneRevision = "1") {
   const base = evidence();
-  return { ...base, commit: { ...base.commit, transaction } };
+  return { ...base, sceneRevision, commit: { ...base.commit, transaction, sceneRevision } };
+}
+
+// Fixture artifacts whose two targets are accessible editors, so committed frames can name
+// the focused one.
+function focusedArtifacts(sceneRevision = "1", actionId = 1n): InputInteractionArtifactSnapshot {
+  const accessibility = createAccessibilitySnapshot({
+    sessionGeneration: 1n,
+    revision: BigInt(sceneRevision),
+    focusedNodeId: null,
+    fullResync: true,
+    nodes: [1n, 2n].map((id) => ({
+      id,
+      parentId: null,
+      role: "textbox" as const,
+      name: `editor ${id.toString(10)}`,
+      state: { checked: null, disabled: false, expanded: null, selected: false },
+    })),
+  });
+  if (!accessibility.ok) throw new Error(accessibility.error.code);
+  return {
+    ...artifacts(),
+    sceneRevision,
+    accessibility: accessibility.value,
+    commandTargets: [
+      { commandId: "activate", semanticCommandId: "activate", actionId, nodeId: 1n },
+    ],
+  };
 }
 
 function admitted(sequence: number, transaction: string): NativeInputAdmission {
@@ -380,10 +409,12 @@ describe("native interaction route bridge", () => {
     release.resolve();
 
     const results = await pending;
-    // Revalidated against the superseding publication: focus is unchanged, so the second
-    // keystroke still reaches its target (a focus change refuses it; see the straddle case).
-    expect(calls).toEqual(["a", "b"]);
-    expect(results[1]).toMatchObject({ ok: true });
+    // Nothing is focused, so the second key has no unchanged control to keep its meaning.
+    expect(calls).toEqual(["a"]);
+    expect(results[1]).toMatchObject({
+      ok: false,
+      error: { code: "interaction-target-invalid" },
+    });
     bridge.close();
     await host.close();
   });
@@ -529,7 +560,8 @@ describe("native interaction route bridge", () => {
         return true;
       },
     });
-    expect(host.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    expect(host.replaceArtifacts(focusedArtifacts())).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
     const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
     expect(bridge.publish(commit("1")).ok).toBe(true);
     // Streaming publishes the next frame before the keystroke read under frame 1 is routed.
@@ -540,19 +572,32 @@ describe("native interaction route bridge", () => {
     );
     expect(routed).toMatchObject({ ok: true });
     expect(typed).toEqual(["a"]);
+    // A record carrying a native target witness stays commit-exact even with focus unchanged.
+    const [targeted] = await bridge.dispatchInputRecordsBatchAsync(
+      [
+        {
+          ...nativeInputRecord(2, text("t")),
+          target: { session: "1", node: "1", generation: "1" },
+        },
+      ],
+      [admitted(2, "1")],
+    );
+    expect(targeted).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(typed).toEqual(["a"]);
 
     // Focus moved after frame 2: input read under frame 2 must not reach the new target.
     expect(host.requestFocus(2n).ok).toBe(true);
-    expect(bridge.publish(commit("3")).ok).toBe(true);
+    expect(host.replaceArtifacts(focusedArtifacts("2"))).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("3", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(2, text("b"))],
-      [admitted(2, "2")],
+      [nativeInputRecord(3, text("b"))],
+      [admitted(3, "2")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     // A commit never published, or a pointer record, stays commit-exact.
     const [unknown] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(3, text("c"))],
-      [admitted(3, "9")],
+      [nativeInputRecord(4, text("c"))],
+      [admitted(4, "9")],
     );
     expect(unknown).toMatchObject({ ok: false });
     const press: InputParserEvent = {
@@ -567,11 +612,39 @@ describe("native interaction route bridge", () => {
       routeGeneration: "native-source",
     };
     const [pointer] = await bridge.dispatchInputRecordsBatchAsync(
-      [nativeInputRecord(4, press, nativeHitTest(2n, 4))],
-      [admitted(4, "2")],
+      [nativeInputRecord(5, press, nativeHitTest(2n, 5))],
+      [admitted(5, "2")],
     );
     expect(pointer).toMatchObject({ ok: false });
     expect(typed).toEqual(["a"]);
+    await host.close();
+  });
+
+  it("refuses a delayed key when the focused control now carries a different action", async () => {
+    const typed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onText: (event) => {
+        typed.push(event.text);
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(focusedArtifacts())).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // Same node ID and focus, but the frame now binds it to another action (a replaced control).
+    expect(host.replaceArtifacts(focusedArtifacts("2", 2n))).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("a"))],
+      [admitted(1, "1")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(typed).toEqual([]);
     await host.close();
   });
 

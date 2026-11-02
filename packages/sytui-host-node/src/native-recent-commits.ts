@@ -1,29 +1,75 @@
+import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
 import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
 import type { NativeCommitKey } from "./native-input-record-route.ts";
 
 const MAX_RECENT_COMMITS = 32;
 
-/** Recently published native commits and the focus each one displayed, newest last. */
-export class NativeRecentCommits {
-  readonly #entries: { readonly key: string; readonly focus: bigint | null }[] = [];
+interface RecentCommit {
+  readonly key: string;
+  readonly focus: bigint | null;
+  readonly owner: string | null;
+}
 
-  record(evidence: NativeIdentityIndex, focus: bigint | null): void {
+/**
+ * Recently published native commits with the focus each frame displayed and what that focus
+ * would act on, newest last. A keystroke read under one of these frames may still route after
+ * newer frames publish, but only to the same focused control with the same commands.
+ */
+export class NativeRecentCommits {
+  readonly #entries: RecentCommit[] = [];
+
+  record(evidence: NativeIdentityIndex, artifacts: InputInteractionArtifactSnapshot | null): void {
     const { transaction, sceneRevision, rootEpoch } = evidence.commit;
-    this.#entries.push({ key: `${transaction}/${sceneRevision}/${rootEpoch}`, focus });
+    const displayed = artifacts?.accessibility.focusedNodeId ?? null;
+    const focus = displayed === null ? null : BigInt(displayed);
+    this.#entries.push({
+      key: `${transaction}/${sceneRevision}/${rootEpoch}`,
+      focus,
+      owner: focusOwner(focus, artifacts, evidence),
+    });
     if (this.#entries.length > MAX_RECENT_COMMITS) this.#entries.shift();
   }
 
-  /**
-   * True when `commit` is a recent publication of this bridge that displayed the focus that is
-   * current now. Every frame carries a new root epoch, so recency is the bound, not the root.
-   */
+  /** True when `commit` displayed the live focus and that control still owns the same commands. */
   focusUnchangedSince(
     commit: NativeCommitKey,
-    current: NativeIdentityIndex | null,
     focus: bigint | null,
+    artifacts: InputInteractionArtifactSnapshot | null,
+    evidence: NativeIdentityIndex | null,
   ): boolean {
-    if (current === null) return false;
-    const key = `${commit.transaction}/${commit.sceneRevision}/${commit.rootEpoch}`;
-    return this.#entries.some((entry) => entry.key === key && entry.focus === focus);
+    if (focus === null || artifacts === null || evidence === null) return false;
+    const key = commitKey(commit);
+    const earlier = this.#entries.find((entry) => entry.key === key);
+    return (
+      earlier !== undefined &&
+      earlier.focus === focus &&
+      earlier.owner !== null &&
+      earlier.owner === focusOwner(focus, artifacts, evidence)
+    );
   }
+}
+
+function commitKey(commit: NativeCommitKey): string {
+  return `${commit.transaction}/${commit.sceneRevision}/${commit.rootEpoch}`;
+}
+
+// A reused node ID is not the same control: its native generation, enclosing focus scopes
+// and bound commands must also be unchanged for a delayed key to keep its meaning.
+function focusOwner(
+  focus: bigint | null,
+  artifacts: InputInteractionArtifactSnapshot | null,
+  evidence: NativeIdentityIndex,
+): string | null {
+  if (focus === null || artifacts === null) return null;
+  const identity = evidence.byNode.get(focus.toString(10));
+  if (identity === undefined) return null;
+  const scopes = artifacts.focusScopes
+    .filter((scope) => scope.nodeIds.includes(focus))
+    .map((scope) => scope.id)
+    .toSorted();
+  const commands = (artifacts.commandTargets ?? [])
+    .filter((target) => target.nodeId === focus)
+    .map((target) => `${target.commandId}:${target.actionId.toString(10)}`)
+    .toSorted();
+  return JSON.stringify([identity.generation.toString(10), scopes, commands]);
 }
