@@ -191,6 +191,17 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
         }
         None => writer.u8(0),
     }
+    match value.gradient_direction {
+        Some(crate::style_ir::GradientDirection::Angle(degrees)) => {
+            writer.u8(1);
+            writer.u16(degrees);
+        }
+        Some(crate::style_ir::GradientDirection::Corner { right, bottom }) => {
+            writer.u8(2);
+            writer.u8(u8::from(right) | (u8::from(bottom) << 1));
+        }
+        None => writer.u8(0),
+    }
     match value.shadow {
         Some(shadow) => {
             writer.u8(1);

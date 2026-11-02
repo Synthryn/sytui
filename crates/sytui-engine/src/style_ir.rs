@@ -25,5 +25,5 @@ pub(crate) use model::{
 #[expect(unused_imports, reason = "preserve the crate-private StyleIR exports")]
 pub(crate) use values::{
     CellFallback, CellGradientFallback, CellOpacityFallback, CellPaintFallback, CellShadowFallback,
-    OpacityIntent, StyleBorder, StylePaint,
+    GradientDirection, OpacityIntent, StyleBorder, StylePaint,
 };

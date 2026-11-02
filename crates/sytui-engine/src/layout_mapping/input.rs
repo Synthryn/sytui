@@ -441,6 +441,7 @@ impl LayoutMapper {
                 // Rich paint keys are consumed by the retained graphics
                 // lowerer after layout; they do not affect cell geometry.
                 | "gradient"
+                | "gradientDirection"
                 | "opacity"
                 | "radius"
                 | "shadow"

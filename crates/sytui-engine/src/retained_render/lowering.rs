@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use sytui_protocol::{NodeId, PropertyValue};
 
 use super::model::{PlacementPaint, contains_rect, intersect_rect};
-use super::validation::end_point;
+use super::validation::{end_point, gradient_line};
 use crate::raster::{ClipShape, RasterCanvas};
 use crate::style_ir::StyleIR;
 use crate::{
@@ -66,7 +66,13 @@ pub(super) fn build_paint_nodes(
     });
     let mut body = RichPaintNodes::new();
     if let Some(gradient) = style.paint().gradient() {
-        let end = end_point(bounds, "gradient", "graphics paint")?;
+        let (start, end) = match style.paint().gradient_direction() {
+            Some(direction) => gradient_line(bounds, direction),
+            None => (
+                PaintPoint::new(bounds.x, bounds.y),
+                end_point(bounds, "gradient", "graphics paint")?,
+            ),
+        };
         let bytes =
             gradient.stops().len().checked_mul(core::mem::size_of::<GradientStop>()).ok_or_else(
                 || {
@@ -79,7 +85,7 @@ pub(super) fn build_paint_nodes(
             .map_err(FramePipelineError::Engine)?;
         let gradient = PaintNode::gradient(
             bounds,
-            PaintPoint::new(bounds.x, bounds.y),
+            start,
             end,
             gradient
                 .stops()

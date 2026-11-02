@@ -1,6 +1,8 @@
 use super::model::contains_rect;
 use crate::paint::style_color::ansi256_rgb;
-use crate::style_ir::{OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint};
+use crate::style_ir::{
+    GradientDirection, OpacityIntent, StyleBorder, StyleIR, StyleLayout, StylePaint,
+};
 use crate::{
     EngineError, FramePipelineError, LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow,
     NativeTextPolicy, PaintColor, PaintPoint, PaintRect, StackingMetadata,
@@ -36,6 +38,7 @@ pub(super) const STYLE_RADIUS: &str = "radius";
 pub(super) const STYLE_OPACITY: &str = "opacity";
 pub(super) const STYLE_SHADOW: &str = "shadow";
 pub(super) const STYLE_GRADIENT: &str = "gradient";
+pub(super) const STYLE_GRADIENT_DIRECTION: &str = "gradientDirection";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
 
 pub(super) fn computed_style(
@@ -88,7 +91,8 @@ pub(super) fn computed_style(
         shadow,
         opacity,
     )
-    .map_err(style_error)?;
+    .map_err(style_error)?
+    .with_gradient_direction(style_gradient_direction(node)?);
     let overflow = match node.styles.get(STYLE_OVERFLOW) {
         Some(PropertyValue::Text(value)) => match value.as_str() {
             "clip" => LayoutOverflow::Clip,
@@ -414,6 +418,47 @@ fn style_text_policy(
         None => Ok(NativeTextPolicy::Preferred),
         Some(_) => Err(invalid_style(STYLE_TEXT_POLICY, "required, preferred, or allowed")),
     }
+}
+
+fn style_gradient_direction(
+    node: &crate::node::RetainedNode,
+) -> Result<Option<GradientDirection>, FramePipelineError> {
+    match node.styles.get(STYLE_GRADIENT_DIRECTION) {
+        None => Ok(None),
+        Some(PropertyValue::Text(value)) => {
+            GradientDirection::parse(value.as_str()).map(Some).ok_or_else(|| {
+                invalid_style(STYLE_GRADIENT_DIRECTION, "`to <side>`, `to <corner>`, or `<n>deg`")
+            })
+        }
+        Some(_) => {
+            Err(invalid_style(STYLE_GRADIENT_DIRECTION, "`to <side>`, `to <corner>`, or `<n>deg`"))
+        }
+    }
+}
+
+/// Endpoints of a CSS linear gradient line through the center of `bounds`,
+/// long enough that the 0% and 100% lines touch the box's far corners.
+pub(super) fn gradient_line(
+    bounds: PaintRect,
+    direction: GradientDirection,
+) -> (PaintPoint, PaintPoint) {
+    let width = f64::from(bounds.width);
+    let height = f64::from(bounds.height);
+    let (dx, dy) = direction.unit_vector(width, height);
+    let half = (width * dx.abs() + height * dy.abs()) / 2.0;
+    let center_x = f64::from(bounds.x) + width / 2.0;
+    let center_y = f64::from(bounds.y) + height / 2.0;
+    #[expect(
+        clippy::cast_possible_truncation,
+        reason = "device coordinates are bounded by the admitted paint rectangle"
+    )]
+    let point = |sign: f64| {
+        PaintPoint::new(
+            (center_x + sign * dx * half).round() as i32,
+            (center_y + sign * dy * half).round() as i32,
+        )
+    };
+    (point(-1.0), point(1.0))
 }
 
 pub(super) fn end_point(

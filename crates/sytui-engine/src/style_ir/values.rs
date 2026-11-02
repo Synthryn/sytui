@@ -162,6 +162,70 @@ impl Default for CellOpacityFallback {
     }
 }
 
+/// Direction of a linear gradient, as CSS `linear-gradient` defines it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum GradientDirection {
+    /// Degrees clockwise from up, `0..360`.
+    Angle(u16),
+    /// Toward one corner; the gradient line is perpendicular to the diagonal
+    /// joining the two neighbouring corners.
+    Corner { right: bool, bottom: bool },
+}
+
+impl GradientDirection {
+    /// Parse `to top`, `to bottom right`, ..., or `<integer>deg`.
+    pub(crate) fn parse(value: &str) -> Option<Self> {
+        let side = |name: &str| match name {
+            "top" => Some((0, -1)),
+            "right" => Some((1, 0)),
+            "bottom" => Some((0, 1)),
+            "left" => Some((-1, 0)),
+            _ => None,
+        };
+        if let Some(degrees) = value.strip_suffix("deg") {
+            let degrees: i64 = degrees.parse().ok()?;
+            return u16::try_from(degrees.rem_euclid(360)).ok().map(Self::Angle);
+        }
+        let mut words = value.strip_prefix("to ")?.split(' ');
+        let first = side(words.next()?)?;
+        let Some(second) = words.next() else {
+            return Some(Self::Angle(match first {
+                (0, -1) => 0,
+                (1, 0) => 90,
+                (0, 1) => 180,
+                _ => 270,
+            }));
+        };
+        let second = side(second)?;
+        if words.next().is_some() {
+            return None;
+        }
+        // One vertical and one horizontal side name a corner, in either order.
+        let (x, y) = (first.0 + second.0, first.1 + second.1);
+        (x != 0 && y != 0).then_some(Self::Corner { right: x > 0, bottom: y > 0 })
+    }
+
+    /// Unit direction of the gradient line for a `width` x `height` box, with
+    /// y growing downward.
+    pub(crate) fn unit_vector(self, width: f64, height: f64) -> (f64, f64) {
+        match self {
+            Self::Angle(degrees) => {
+                let radians = f64::from(degrees).to_radians();
+                (radians.sin(), -radians.cos())
+            }
+            Self::Corner { right, bottom } => {
+                let length = width.hypot(height);
+                if length == 0.0 {
+                    return (0.0, 0.0);
+                }
+                let sx = if right { 1.0 } else { -1.0 };
+                let sy = if bottom { 1.0 } else { -1.0 };
+                (sx * height / length, sy * width / length)
+            }
+        }
+    }
+}
+
 /// Rich paint values held by a computed style.
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub(crate) struct StylePaint {
@@ -170,6 +234,7 @@ pub(crate) struct StylePaint {
     pub(super) border: StyleBorder,
     pub(super) radius: u32,
     pub(super) gradient: Option<StyleGradientValue>,
+    pub(super) gradient_direction: Option<GradientDirection>,
     pub(super) shadow: Option<StyleShadowValue>,
     pub(super) opacity: OpacityIntent,
 }
@@ -196,6 +261,7 @@ impl StylePaint {
             border,
             radius,
             gradient,
+            gradient_direction: None,
             shadow,
             opacity: opacity.canonical(),
         };
@@ -226,6 +292,21 @@ impl StylePaint {
     /// Return rich gradient intent.
     pub(crate) fn gradient(&self) -> Option<&StyleGradientValue> {
         self.gradient.as_ref()
+    }
+
+    /// Return the authored gradient direction; `None` keeps the default
+    /// top-left to bottom-right line.
+    pub(crate) const fn gradient_direction(&self) -> Option<GradientDirection> {
+        self.gradient_direction
+    }
+
+    /// Set the gradient direction.
+    pub(crate) const fn with_gradient_direction(
+        mut self,
+        direction: Option<GradientDirection>,
+    ) -> Self {
+        self.gradient_direction = direction;
+        self
     }
 
     /// Return rich shadow intent.
