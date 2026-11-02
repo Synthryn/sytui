@@ -147,6 +147,8 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly inputCaretAt?: (...args: readonly unknown[]) => unknown;
   readonly set_mouse_mode_lease?: (...args: readonly unknown[]) => unknown;
   readonly setMouseModeLease?: (...args: readonly unknown[]) => unknown;
+  readonly write_clipboard_text?: (...args: readonly unknown[]) => unknown;
+  readonly writeClipboardText?: (...args: readonly unknown[]) => unknown;
   readonly mouse_mode_restore_status?: (...args: readonly unknown[]) => unknown;
   readonly mouseModeRestoreStatus?: (...args: readonly unknown[]) => unknown;
   readonly snapshot?: (...args: readonly unknown[]) => unknown;
@@ -198,6 +200,7 @@ export type NativeOptionalSessionMethods = Pick<
   | "bindHostRouteWitness"
   | "nativeVectorGraphicsEvidence"
   | "setMouseModeLease"
+  | "writeClipboardText"
   | "mouseModeRestoreStatus"
   | "hitTest"
   | "inputCaretAt"

@@ -533,6 +533,22 @@ export interface SytuiAppOptions<State> {
   readonly styleEnvironment?: PublicTypes.StyleEnvironment;
 }
 
+/** Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
+ * terminal is never confirmed. */
+export type SytuiClipboardWriteReceipt =
+  | Readonly<{ readonly ok: true; readonly transport: "osc52"; readonly acceptance: "unconfirmed" }>
+  | Readonly<{
+      readonly ok: false;
+      readonly code: "SYTUI_CLIPBOARD_UNAVAILABLE" | "SYTUI_CLIPBOARD_WRITE_FAILED";
+      readonly message: string;
+    }>;
+
+/** Clipboard writes through the terminal, serialized with rendered frames. */
+export interface SytuiClipboard {
+  /** Write text to the system clipboard with OSC 52 after the frames queued before it. */
+  write(text: string): Promise<SytuiClipboardWriteReceipt>;
+}
+
 /** The lifecycle surface returned by the high-level facade. */
 export interface SytuiApp<State> {
   /** @internal Keeps the state parameter attached without exposing source state. */
@@ -542,6 +558,8 @@ export interface SytuiApp<State> {
   readonly textSelection?: TextSelectionController;
   /** Route-scoped terminal evidence; unknown never implies support. */
   readonly capabilities: SytuiCapabilityInspection;
+  /** Terminal clipboard, available on a physical native terminal. */
+  readonly clipboard: SytuiClipboard;
   /** Immutable application keymap published alongside scene bindings. */
   readonly keymap: PublicTypes.SytuiCompiledKeymap | null;
   readonly styleEnvironment: Readonly<PublicTypes.StyleEnvironment>;

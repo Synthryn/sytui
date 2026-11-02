@@ -169,6 +169,7 @@ export function installNativeLoadedSessionMethods(
   }
   installNativeLoadedObservationMethods(target, handle, receiverGuard);
   installNativeLoadedMouseModeLeaseMethod(target, handle, receiverGuard);
+  installNativeLoadedClipboardMethod(target, handle, receiverGuard);
   installNativeLoadedMouseModeRestoreStatusMethod(target, handle, receiverGuard);
   if (handle.peekOutputWithProvenance !== undefined) {
     defineProperty(target, "peekOutputWithProvenance", {
@@ -211,6 +212,20 @@ export function installNativeLoadedSessionMethods(
       },
     });
   }
+}
+
+function installNativeLoadedClipboardMethod(
+  target: NativeSessionHandle,
+  handle: NativeSessionHandle,
+  receiverGuard: NativeSessionReceiverGuard,
+): void {
+  if (handle.writeClipboardText === undefined) return;
+  defineProperty(target, "writeClipboardText", {
+    value: function (this: unknown, text: string) {
+      receiverGuard(this);
+      return handle.writeClipboardText?.(text);
+    },
+  });
 }
 
 function installNativeLoadedMouseModeLeaseMethod(

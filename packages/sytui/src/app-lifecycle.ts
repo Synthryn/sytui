@@ -16,6 +16,8 @@ import type * as PublicTypes from "./public-types.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type {
   SytuiApp,
+  SytuiClipboard,
+  SytuiClipboardWriteReceipt,
   SytuiOwnedProcessHooks,
   SytuiProcessFailureEvent,
   SytuiInteraction,
@@ -607,6 +609,7 @@ export function exposeLifecycle<State>(
     },
     interaction,
     textSelection,
+    clipboard: UNAVAILABLE_CLIPBOARD,
     keymap,
     capabilities,
     get styleEnvironment(): Readonly<PublicTypes.StyleEnvironment> {
@@ -845,3 +848,15 @@ function processSignals(processHooks: SytuiProcessHooks): readonly SytuiProcessS
 function processSupportedSignals(platform: string): readonly SytuiProcessSignal[] {
   return platform === "win32" ? WINDOWS_PROCESS_SIGNALS : POSIX_PROCESS_SIGNALS;
 }
+
+/** Clipboard for an app without a physical native terminal. */
+const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
+  write: (): Promise<SytuiClipboardWriteReceipt> =>
+    Promise.resolve(
+      Object.freeze({
+        ok: false as const,
+        code: "SYTUI_CLIPBOARD_UNAVAILABLE" as const,
+        message: "clipboard writes need a native physical terminal",
+      }),
+    ),
+});

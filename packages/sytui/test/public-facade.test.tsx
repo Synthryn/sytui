@@ -177,6 +177,7 @@ describe("sytui public facade", () => {
     expect(app).not.toHaveProperty("writer");
     expect(Object.getOwnPropertyNames(app).toSorted()).toEqual([
       "capabilities",
+      "clipboard",
       "close",
       "dispose",
       "interaction",

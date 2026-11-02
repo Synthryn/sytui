@@ -526,6 +526,7 @@ export function nativeOptionalSessionMethods(
   const pendingReadyEvents = value.pending_ready_events ?? value.pendingReadyEvents;
   const pendingReadyInputEvents = value.pending_ready_input_events ?? value.pendingReadyInputEvents;
   const setMouseModeLease = value.set_mouse_mode_lease ?? value.setMouseModeLease;
+  const writeClipboardText = value.write_clipboard_text ?? value.writeClipboardText;
   const mouseModeRestoreStatus = value.mouse_mode_restore_status ?? value.mouseModeRestoreStatus;
   return {
     ...nativeOptionalFailedCommitMethods(value, artifactPath, receiverGuard, invalidArtifact),
@@ -561,11 +562,24 @@ export function nativeOptionalSessionMethods(
           setMouseModeLease: guardedNativeMethod<[NativeMouseModeLeaseRequest], Promise<void>>(
             receiverGuard,
             (request) =>
-              nativeMouseModeLeasePromise(
+              nativeTerminalControlPromise(
                 setMouseModeLease.call(value, request.operation),
+                "mouse mode lease",
                 artifactPath,
                 invalidArtifact,
               ),
+          ),
+        }
+      : {}),
+    ...(isFunction(writeClipboardText)
+      ? {
+          writeClipboardText: guardedNativeMethod<[string], Promise<void>>(receiverGuard, (text) =>
+            nativeTerminalControlPromise(
+              writeClipboardText.call(value, text),
+              "clipboard write",
+              artifactPath,
+              invalidArtifact,
+            ),
           ),
         }
       : {}),
@@ -625,21 +639,22 @@ function nativeMouseModeRestoreStatus(
   throw invalidArtifact("the artifact returned an invalid mouse mode restore status", artifactPath);
 }
 
-function nativeMouseModeLeasePromise(
+function nativeTerminalControlPromise(
   value: unknown,
+  operation: string,
   artifactPath: string,
   invalidArtifact: NativeArtifactFailure,
 ): Promise<void> {
   if (!(value instanceof Promise)) {
     throw invalidArtifact(
-      "the artifact returned a non-promise mouse mode lease completion",
+      `the artifact returned a non-promise ${operation} completion`,
       artifactPath,
     );
   }
   return value.then((completion: unknown) => {
     if (completion !== undefined) {
       throw invalidArtifact(
-        "the artifact returned an invalid mouse mode lease completion",
+        `the artifact returned an invalid ${operation} completion`,
         artifactPath,
       );
     }

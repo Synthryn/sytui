@@ -1,5 +1,10 @@
 import { NativeInputIdleError } from "@sytui/host-node/_private/native-input-publication";
-import type { SytuiApp, SytuiCloseReport } from "./facade-types.ts";
+import type {
+  SytuiApp,
+  SytuiClipboard,
+  SytuiClipboardWriteReceipt,
+  SytuiCloseReport,
+} from "./facade-types.ts";
 import type { NativeFacadeBridge } from "./native-facade.ts";
 import { nativeFacadeDisposalStatus } from "./native-facade-disposal.ts";
 import { isNativeError } from "./native-safe.ts";
@@ -48,6 +53,7 @@ export function attachNativeFacade<State>(
     interaction: app.interaction,
     textSelection: app.textSelection,
     capabilities: app.capabilities,
+    clipboard: nativeClipboard(bridge),
     keymap: app.keymap,
     get styleEnvironment() {
       return app.styleEnvironment;
@@ -413,5 +419,31 @@ function observeNativeOperation<Value>(
       rememberFailure(bridgeFailure);
     }
     throw cause;
+  });
+}
+
+/** Write through the bridge's current native session, serialized with frames. */
+function nativeClipboard<State>(bridge: NativeFacadeBridge<State>): SytuiClipboard {
+  return Object.freeze({
+    write: async (text: string): Promise<SytuiClipboardWriteReceipt> => {
+      const write = bridge.session?.writeClipboardText;
+      if (write === undefined) {
+        return Object.freeze({
+          ok: false,
+          code: "SYTUI_CLIPBOARD_UNAVAILABLE",
+          message: "clipboard writes need a native physical terminal",
+        });
+      }
+      try {
+        await write.call(bridge.session, text);
+        return Object.freeze({ ok: true, transport: "osc52", acceptance: "unconfirmed" });
+      } catch (cause: unknown) {
+        return Object.freeze({
+          ok: false,
+          code: "SYTUI_CLIPBOARD_WRITE_FAILED",
+          message: cause instanceof Error ? cause.message : "native clipboard write failed",
+        });
+      }
+    },
   });
 }

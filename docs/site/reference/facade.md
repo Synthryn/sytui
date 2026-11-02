@@ -32,6 +32,18 @@ idempotent; use one terminal lifecycle owner and close it in `finally`.
 | Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
 | Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
 | Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
+| Terminal clipboard          | `app.clipboard.write`                                       | [Clipboard writes](#clipboard-writes)                                                                             |
+
+## Clipboard writes
+
+`await app.clipboard.write(text)` sends OSC 52 through the native terminal
+worker, after the frames queued before it and never inside one. It resolves to
+`{ ok: true, transport: "osc52", acceptance: "unconfirmed" }`: terminals do not
+reply to OSC 52, so whether the terminal accepted the text stays unknown. Without
+a physical native terminal it resolves to
+`{ ok: false, code: "SYTUI_CLIPBOARD_UNAVAILABLE" }`; a failed write resolves to
+`SYTUI_CLIPBOARD_WRITE_FAILED`. Do not write OSC 52 to `process.stdout` yourself;
+it can interleave with a frame.
 
 ## Canonical documents
 

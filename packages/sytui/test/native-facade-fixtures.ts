@@ -930,6 +930,14 @@ function appFixture(
     },
     interaction,
     capabilities,
+    clipboard: {
+      write: () =>
+        Promise.resolve({
+          ok: false as const,
+          code: "SYTUI_CLIPBOARD_UNAVAILABLE" as const,
+          message: "test app has no terminal",
+        }),
+    },
     keymap: null,
     styleEnvironment: Object.freeze({}),
     get lastError(): unknown {

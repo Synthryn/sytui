@@ -219,6 +219,7 @@ export function loadedNativeSession(
     declare readonly nativeVectorGraphicsEvidence?: NativeSessionHandle["nativeVectorGraphicsEvidence"];
     declare readonly inputCaretAt?: NativeSessionHandle["inputCaretAt"];
     declare readonly setMouseModeLease?: NativeSessionHandle["setMouseModeLease"];
+    declare readonly writeClipboardText?: NativeSessionHandle["writeClipboardText"];
     declare readonly mouseModeRestoreStatus?: NativeSessionHandle["mouseModeRestoreStatus"];
     declare readonly diagnostics: NativeSessionHandle["diagnostics"];
     declare readonly setWakeHandler: NativeSessionHandle["setWakeHandler"];
