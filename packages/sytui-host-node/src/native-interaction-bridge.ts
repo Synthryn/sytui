@@ -23,11 +23,6 @@ import {
 } from "./native-input-private.ts";
 import { compareReceiptTarget, nativeInputEvent } from "./native-interaction-events.ts";
 import {
-  staleError,
-  validateEventSequence,
-  validateInputAdmission,
-} from "./native-route-watermarks.ts";
-import {
   dispatchNativeInputRecordConsumed,
   dispatchNativeInputRecordsBatchAsync,
   type NativeInputRecordRouteContext,
@@ -95,11 +90,105 @@ function joinOperations(operations: readonly Promise<unknown>[], message: string
   });
 }
 
+function staleError(
+  operation: string,
+  expected: string,
+  received: string,
+): InteractionResult<never> {
+  return failure(
+    routeError(
+      "interaction-target-invalid",
+      operation,
+      expected,
+      received,
+      "discard stale native evidence or input and wait for the next committed sequence",
+    ),
+  );
+}
+
 function parsePositiveUint64(value: string, label: string): bigint {
   if (!/^[1-9][0-9]*$/u.test(value)) throw new TypeError(`${label} must be positive decimal`);
   const parsed = BigInt(value);
   if (parsed > MAX_UINT64) throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
   return parsed;
+}
+
+function validateEventSequence(event: SemanticEvent, previous: bigint): InteractionResult<bigint> {
+  let sequence: bigint;
+  try {
+    sequence = event.sequence;
+    if (typeof sequence !== "bigint" || sequence <= 0n || sequence > MAX_UINT64)
+      throw new RangeError("event sequence is out of range");
+  } catch (cause: unknown) {
+    return staleError(
+      "interaction.native.route",
+      "a positive monotonic native event sequence",
+      cause instanceof Error ? cause.message : "malformed event sequence",
+    );
+  }
+  if (sequence <= previous)
+    return staleError(
+      "interaction.native.route",
+      `an event sequence after ${previous.toString(10)}`,
+      sequence.toString(10),
+    );
+  return success(sequence);
+}
+
+function validateInputAdmission(
+  admission: NativeInputAdmission,
+  evidence: NativeIdentityIndex,
+  event: SemanticEvent,
+): InteractionResult<boolean> {
+  try {
+    if (admission.sequence === undefined) {
+      return staleError(
+        "interaction.native.route",
+        `input admission sequence ${event.sequence.toString(10)}`,
+        "missing",
+      );
+    }
+    const sequence = canonicalDecimal(admission.sequence, "input admission sequence");
+    if (sequence !== event.sequence.toString(10)) {
+      return staleError(
+        "interaction.native.route",
+        `input admission sequence ${event.sequence.toString(10)}`,
+        sequence,
+      );
+    }
+    const transaction = canonicalDecimal(admission.transaction, "input admission transaction");
+    const sceneRevision = canonicalDecimal(
+      admission.sceneRevision,
+      "input admission scene revision",
+    );
+    const rootEpoch = canonicalDecimal(admission.rootEpoch, "input admission root epoch");
+    if (
+      transaction !== evidence.commit.transaction ||
+      sceneRevision !== evidence.commit.sceneRevision ||
+      rootEpoch !== evidence.commit.rootEpoch
+    ) {
+      return staleError(
+        "interaction.native.route",
+        `input admitted for native commit ${evidence.commit.transaction}/${evidence.commit.sceneRevision}/${evidence.commit.rootEpoch}`,
+        `${transaction}/${sceneRevision}/${rootEpoch}`,
+      );
+    }
+    return success(true);
+  } catch (cause: unknown) {
+    return staleError(
+      "interaction.native.route",
+      "a canonical native input admission watermark",
+      cause instanceof Error ? cause.message : "malformed input admission watermark",
+    );
+  }
+}
+
+function canonicalDecimal(value: string, label: string): string {
+  if (!/^(0|[1-9][0-9]*)$/u.test(value)) throw new TypeError(`${label} must be decimal`);
+  const parsed = BigInt(value);
+  if (parsed < 0n || parsed > MAX_UINT64)
+    throw new RangeError(`${label} exceeds the unsigned 64-bit bound`);
+  return parsed.toString(10);
 }
 
 function validateLifecycleSession(
@@ -164,10 +253,6 @@ export class NativeInteractionRouteBridge {
   readonly #inFlightDispatchOperations = new Set<Promise<unknown>>();
   #closeOperation: Promise<void> | null = null;
   #settledOperation: Promise<void> | null = null;
-  // Input for the first painted frame can precede its evidence; it waits, not fails.
-  #published = false;
-  #publish!: () => void;
-  readonly #firstPublication = new Promise<void>((resolve) => (this.#publish = resolve));
 
   constructor(options: NativeInteractionRouteBridgeOptions) {
     this.#interaction = options.interaction;
@@ -217,8 +302,6 @@ export class NativeInteractionRouteBridge {
             throw new Error("native presentation input custody changed before authority commit");
           this.#evidence = candidate;
           this.#lastCommitTransaction = transaction;
-          this.#published = true;
-          this.#publish();
         },
       ),
     );
@@ -321,8 +404,6 @@ export class NativeInteractionRouteBridge {
       this.#lastCommitTransaction = transaction;
       this.#lastSceneRevision = sceneRevision;
       this.#lastRootEpoch = rootEpoch;
-      this.#published = true;
-      this.#publish();
       return success(true);
     }
     let projected: NonNullable<InputInteractionHost["artifacts"]>;
@@ -356,8 +437,6 @@ export class NativeInteractionRouteBridge {
     this.#lastCommitTransaction = transaction;
     this.#lastSceneRevision = sceneRevision;
     this.#lastRootEpoch = rootEpoch;
-    this.#published = true;
-    this.#publish();
     return success(true);
   }
 
@@ -370,8 +449,6 @@ export class NativeInteractionRouteBridge {
     this.#closed = true;
     this.#closeController.abort();
     this.#evidence = null;
-    this.#published = true;
-    this.#publish();
     this.#suppressedResizeSequences.clear();
     let cancelOperation: Promise<void>;
     try {
@@ -432,11 +509,6 @@ export class NativeInteractionRouteBridge {
     records: readonly NativeInputRecord[],
     admissions: readonly NativeInputAdmission[] = [],
   ): Promise<readonly InteractionResult<InputInteractionReceipt>[]> {
-    // Waiting is not custody: the first publication must be able to commit meanwhile.
-    if (!this.#published)
-      return this.#firstPublication.then(() =>
-        this.dispatchInputRecordsBatchAsync(records, admissions),
-      );
     const underlying = dispatchNativeInputRecordsBatchAsync(
       () => this.nativeInputRecordRouteContext(),
       records,
