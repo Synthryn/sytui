@@ -4,7 +4,7 @@ import * as React from "react";
 assertReactCompatibility();
 
 export { createRoot, ReactAdapterError } from "./root.ts";
-export { useRenderContext } from "./render-context.ts";
+export { useRenderContext } from "./root-context.ts";
 export {
   NativeElement,
   NativeSource,

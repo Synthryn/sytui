@@ -12,7 +12,7 @@ import {
   type RenderContext,
 } from "@sytui/jsx";
 import { createReactHostRoot, type ReactHostRootController } from "./renderer.ts";
-import { RenderContextProvider, RenderContextStore } from "./render-context.ts";
+import { RenderContextProvider, RenderContextStore } from "./root-context.ts";
 
 const EMPTY_ROOT = createElement("fragment", {});
 const MAX_LISTENERS = 1_024;
