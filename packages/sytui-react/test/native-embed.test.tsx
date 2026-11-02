@@ -152,3 +152,33 @@ it("gives components the viewport the host renders with", async () => {
     root.unmount();
   }
 });
+
+it("keys embedded native trees by their React position, not their own keys", async () => {
+  vi.stubEnv("TERM", "xterm-256color");
+  vi.stubEnv("NO_COLOR", "");
+  const { input, output, screen } = terminal(30);
+  // Trees prepared by other roots can carry the same keys as this root's nodes.
+  const first = createElement("text", { text: "first" }, undefined, "react-1");
+  const second = createElement("text", { text: "second" }, undefined, "react-1");
+  const root = createRoot();
+  root.render(
+    <view>
+      <NativeElement element={first} />
+      <NativeElement element={second} />
+    </view>,
+  );
+  const app = createApp({
+    source: root.source,
+    actions: root.actionRegistry,
+    advanced: { input, output, rawMode: false, interrupts: { enabled: false } },
+  });
+  try {
+    await app.start();
+    await app.whenIdle();
+    expect(screen()).toContain("first");
+    expect(screen()).toContain("second");
+  } finally {
+    await app.close();
+    root.unmount();
+  }
+});

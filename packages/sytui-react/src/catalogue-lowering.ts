@@ -33,7 +33,13 @@ export function lowerCatalogueElement(
   path: string,
   key = native.key,
 ): UIElement {
-  if (isElementHostBoundary(native)) return native;
+  // A host boundary keeps its identity metadata; only its key follows the React host,
+  // so trees prepared by other roots never collide with sibling keys here.
+  if (isElementHostBoundary(native)) {
+    return key === native.key
+      ? native
+      : copyElementMetadata(native, Object.freeze({ ...native, key: key ?? null }));
+  }
   let state = host.nativeNodes.get(path);
   if (state === undefined) {
     state = { props: new Map(), actionOwners: new Map(), onAction: undefined };
