@@ -1789,7 +1789,9 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     assert!(paint.iter().any(|node| matches!(node, PaintNode::OpacityGroup(_))));
     assert_eq!(frame.graphics().resources().len(), 1);
     let resource = frame.graphics().resources().first().expect("rich resource");
-    assert_eq!((resource.width(), resource.height()), (34, 34));
+    // The 34-pixel shadow extent is padded to whole 8x16 cells so Kitty shows
+    // the surface without scaling it.
+    assert_eq!((resource.width(), resource.height()), (40, 48));
     let sample = |x: usize, y: usize| {
         let index = (y * usize::try_from(resource.width()).expect("width") + x) * 4;
         &resource.rgba()[index..index + 4]
@@ -1799,7 +1801,9 @@ fn retained_rich_paint_without_text_reaches_bounded_raster_and_stable_cells() {
     let corner = sample(1, 1);
     assert!(corner[3] > 0 && corner[3] < 128 && corner[0] > corner[2], "{corner:?}");
     assert_eq!(sample(16, 16), [60, 0, 68, 128]);
-    assert_eq!(sample(31, 31), [0, 0, 0, 0]);
+    // The (1, 1) shadow shows past the rounded corner it is not clipped by.
+    let shadow_corner = sample(31, 31);
+    assert!(shadow_corner[..3] == [0, 0, 0] && shadow_corner[3] > 0, "{shadow_corner:?}");
     assert!(
         frame
             .graphics()
@@ -1877,7 +1881,9 @@ fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() 
         .expect("pixel geometry")
         .expect("observed geometry");
     let budget =
-        GraphicsBudget::with_bounds(240, 1_024, 10, 6, 60, 2, 2, 2, 1).expect("thin group budget");
+        // Each node rasterizes its shadow and its rounded body as separate
+        // resources; allow all four so the decoded-byte limit is what trips.
+        GraphicsBudget::with_bounds(240, 1_024, 10, 6, 60, 4, 4, 4, 1).expect("thin group budget");
     let frame = engine
         .commit_frame_with_pixel_geometry_profile_and_budget(
             FramePipelineOptions::new(16),
@@ -2043,6 +2049,10 @@ fn shadow_paints_past_a_parent_that_does_not_clip_overflow() {
                 "shadow",
                 typed_shadow(0, 8, 4, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
             ),
+            // Rounded nodes clip their content; the shadow must stay outside
+            // that clip. The radius also exceeds half the 16-pixel height and
+            // is clamped as in CSS.
+            style(card, "radius", PropertyValue::Integer(12)),
             Mutation::Append { parent: root, child: row },
             Mutation::Append { parent: row, child: card },
             Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
@@ -2051,9 +2061,64 @@ fn shadow_paints_past_a_parent_that_does_not_clip_overflow() {
     .expect("shadow batch");
     let frame = commit_kitty_frame(&batch, 4, 4);
     let resource = frame.graphics().resources().first().expect("shadow resource");
-    // The card is one 16-pixel row; the shadow spans offset 8 +/- blur 4,
-    // so it covers pixels 4..28 instead of stopping at the card's edge.
-    assert!(resource.height() >= 24, "shadow height {} is clipped", resource.height());
+    let placement = frame.graphics().placements().first().expect("shadow placement");
+    let origin = placement.destination();
+    let width = usize::try_from(resource.width()).expect("width");
+    let alpha = |x: i32, y: i32| {
+        let column = usize::try_from(x - origin.x).expect("column inside resource");
+        let row = usize::try_from(y - origin.y).expect("row inside resource");
+        resource.rgba()[(row * width + column) * 4 + 3]
+    };
+    // The card covers pixel rows 0..16; its shadow is offset to 8..24 with a
+    // 4-pixel blur, so it shows below the card and below the one-row parent.
+    assert!(alpha(16, 20) > 100, "shadow below the card is visible");
+    // The blur ends at pixel 28; the surface is padded to the cell grid so
+    // Kitty displays it unscaled.
+    assert_eq!(origin.y + i32::try_from(origin.height).expect("height"), 32, "cell-aligned extent");
+    assert_eq!((origin.x % 8, origin.y % 16, origin.width % 8, origin.height % 16), (0, 0, 0, 0));
+}
+
+#[test]
+fn shadow_stays_inside_an_ancestor_that_clips_overflow() {
+    let root = handle(1);
+    let row = handle(2);
+    let card = handle(3);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: row, parent: root },
+            Mutation::CreateView { handle: card, parent: row },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(4)),
+            style(root, "direction", PropertyValue::Text(text("column"))),
+            style(row, "width", PropertyValue::Integer(4)),
+            style(row, "height", PropertyValue::Integer(2)),
+            style(row, "overflow", PropertyValue::Text(text("clip"))),
+            style(card, "width", PropertyValue::Integer(4)),
+            style(card, "height", PropertyValue::Integer(2)),
+            style(card, "background", PropertyValue::Text(text("blue"))),
+            style(card, "radius", PropertyValue::Integer(4)),
+            style(card, "opacity", PropertyValue::Integer(128)),
+            style(
+                card,
+                "shadow",
+                typed_shadow(0, 8, 4, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
+            Mutation::Append { parent: root, child: row },
+            Mutation::Append { parent: row, child: card },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("clipped shadow batch");
+    let frame = commit_kitty_frame(&batch, 4, 4);
+    for placement in frame.graphics().placements() {
+        let visible = placement.visible_destination().expect("visible placement");
+        assert!(
+            visible.y + i32::try_from(visible.height).expect("height") <= 32,
+            "{visible:?} escapes the clipping row"
+        );
+    }
 }
 
 #[test]

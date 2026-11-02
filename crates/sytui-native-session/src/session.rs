@@ -4684,8 +4684,10 @@ mod retained_hybrid_scene_tests {
         ];
         expected_dismissed.extend(expected_transfer_chunks(&dismissed_plan, &[5, 6]));
         expected_dismissed.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=5,p=5,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-2\x1b\\".to_vec(),
-            b"\x1b[4;1H\x1b_Ga=p,i=6,p=6,x=0,y=0,w=80,h=32,c=10,r=2,C=1,z=-1\x1b\\".to_vec(),
+            // The modal's shadow reaches one pixel into the scrolled content,
+            // so the content composites with the root backdrop beneath it.
+            b"\x1b[1;1H\x1b_Ga=p,i=5,p=5,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-2\x1b\\".to_vec(),
+            b"\x1b[3;1H\x1b_Ga=p,i=6,p=6,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\".to_vec(),
         ]);
         assert_eq!(dismissed_graphics, expected_dismissed);
         assert_eq!(pointer_target(&session, 1, 1), "4");
@@ -4708,7 +4710,9 @@ mod retained_hybrid_scene_tests {
             .last_graphics_plan_for_test()
             .expect("reflow graphics plan")
             .expect("reflow plan");
-        assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+        // The modal's one-pixel shadow extends the root surface by one more
+        // whole cell on each axis.
+        assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
         let mut expected_reflow = vec![
             b"\x1b_Ga=d,i=5,p=5,d=i\x1b\\".to_vec(),
             b"\x1b_Ga=d,i=6,p=6,d=i\x1b\\".to_vec(),
@@ -4717,7 +4721,7 @@ mod retained_hybrid_scene_tests {
         ];
         expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1, 2]));
         expected_reflow.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-2\x1b\\".to_vec(),
+            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=88,h=96,c=11,r=6,C=1,z=-2\x1b\\".to_vec(),
             b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,C=1,z=-1\x1b\\".to_vec(),
         ]);
         assert_eq!(reflow_graphics, expected_reflow);
@@ -4748,7 +4752,8 @@ mod retained_hybrid_scene_tests {
         assert_eq!(forced_cells, b"SCROLLABLE\n          \n          \nMODAL     \n          ");
         assert!(forced_plan.resources().is_empty());
         assert!(forced_plan.placements().is_empty());
-        assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
+        // Clearing the previous cell-aligned root surface damages its full extent.
+        assert_eq!(forced_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
 
         let failure_hook = std::sync::Arc::new(OutputFailureHook { armed: AtomicBool::new(true) });
         let failed = NativeSession::with_event_limit_and_trusted_graphics_and_output_failure_hook(

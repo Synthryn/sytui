@@ -39,32 +39,32 @@ pub(super) fn build_paint_nodes(
     let content_bounds = record.content_bounds;
     let style = &record.style;
     let scale = record.scale;
-    let radius = scale.px(style.paint().radius());
+    // Like CSS, a radius larger than half the shorter side is clamped.
+    let radius = scale.px(style.paint().radius()).min(bounds.width.min(bounds.height) / 2);
     let stacking = StackingMetadata::new(
         record.placement.z_index,
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
         false,
     );
+    // The shadow paints outside the node's rounded content clip but inside its
+    // opacity group, as CSS composites box-shadow with the element.
+    let shadow = style.paint().shadow().map(|shadow| {
+        PaintNode::Shadow(
+            crate::Shadow::new(
+                bounds,
+                PaintPoint::new(
+                    scale.signed_px(shadow.offset_x()),
+                    scale.signed_px(shadow.offset_y()),
+                ),
+                scale.px(shadow.blur_radius()),
+                scale.px(shadow.spread()),
+                resolved_paint_color(shadow.color()),
+            )
+            .with_radius(radius)
+            .with_stacking(stacking),
+        )
+    });
     let mut body = RichPaintNodes::new();
-    if let Some(shadow) = style.paint().shadow() {
-        body.push(
-            PaintNode::Shadow(
-                crate::Shadow::new(
-                    bounds,
-                    PaintPoint::new(
-                        scale.signed_px(shadow.offset_x()),
-                        scale.signed_px(shadow.offset_y()),
-                    ),
-                    scale.px(shadow.blur_radius()),
-                    scale.px(shadow.spread()),
-                    resolved_paint_color(shadow.color()),
-                )
-                .with_radius(radius)
-                .with_stacking(stacking),
-            ),
-            rich_budget,
-        )?;
-    }
     if let Some(gradient) = style.paint().gradient() {
         let end = end_point(bounds, "gradient", "graphics paint")?;
         let bytes =
@@ -132,22 +132,10 @@ pub(super) fn build_paint_nodes(
             )?;
         }
     }
-    if body.nodes.is_empty() {
+    if body.nodes.is_empty() && shadow.is_none() {
         return Ok(RichPaintNodes::new());
     }
-    let body = if style.paint().opacity().value() == u8::MAX {
-        body
-    } else {
-        body.wrap(
-            |nodes| {
-                PaintNode::opacity_group(bounds, style.paint().opacity().value(), nodes)
-                    .with_stacking(stacking)
-            },
-            0,
-            rich_budget,
-        )?
-    };
-    let body = if radius == 0 {
+    let body = if radius == 0 || body.nodes.is_empty() {
         body
     } else {
         let scratch = if body.rich {
@@ -165,6 +153,26 @@ pub(super) fn build_paint_nodes(
         body.wrap(
             |nodes| PaintNode::clip_chain(clip, nodes).with_stacking(stacking),
             scratch,
+            rich_budget,
+        )?
+    };
+    let body = if let Some(shadow) = shadow {
+        let mut outer = RichPaintNodes::new();
+        outer.push(shadow, rich_budget)?;
+        outer.extend(body, rich_budget)?;
+        outer
+    } else {
+        body
+    };
+    let body = if style.paint().opacity().value() == u8::MAX {
+        body
+    } else {
+        body.wrap(
+            |nodes| {
+                PaintNode::opacity_group(bounds, style.paint().opacity().value(), nodes)
+                    .with_stacking(stacking)
+            },
+            0,
             rich_budget,
         )?
     };
@@ -361,7 +369,7 @@ fn border_nodes(
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
-    let radius = scale.px(style.paint().radius());
+    let radius = scale.px(style.paint().radius()).min(bounds.width.min(bounds.height) / 2);
     let uniform = widths.top == widths.right
         && widths.top == widths.bottom
         && widths.top == widths.left
@@ -384,6 +392,7 @@ fn border_nodes(
 
 pub(super) fn raster_promotion_context(
     context: &RasterPromotionContext,
+    bounds: PaintRect,
     order: &PaintOrder<'_>,
     budget: GraphicsBudget,
 ) -> Result<Option<RgbaSurface>, FramePipelineError> {
@@ -391,7 +400,7 @@ pub(super) fn raster_promotion_context(
     raster_group(
         order.entries().iter().filter(|entry| source_orders.contains(&entry.source_order)),
         context.context(),
-        context.bounds(),
+        bounds,
         order,
         budget,
     )

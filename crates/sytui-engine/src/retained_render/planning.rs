@@ -226,6 +226,7 @@ fn derive_graphics_plan(
         preflight_raster_work(&promotion, &order, &direct_graphics, budget)?;
     }
     let mut raster_items = Vec::new();
+    let cell = geometry.identity().cell_dimensions();
     if profile.raster.is_supported() {
         for context in promotion.promotions() {
             // A context is atomic at the graphics boundary.  If any native
@@ -242,7 +243,8 @@ fn derive_graphics_plan(
             if !context_has_raster_output(context, &order) {
                 continue;
             }
-            let Some(surface) = raster_promotion_context(context, &order, budget)? else {
+            let bounds = align_to_cells(context.bounds(), cell)?;
+            let Some(surface) = raster_promotion_context(context, bounds, &order, budget)? else {
                 continue;
             };
             let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
@@ -261,8 +263,9 @@ fn derive_graphics_plan(
             });
         }
         for group in direct_graphics {
+            let bounds = align_to_cells(group.bounds, cell)?;
             let Some(surface) =
-                raster_graphics_group(&group.entries, group.context, group.bounds, &order, budget)?
+                raster_graphics_group(&group.entries, group.context, bounds, &order, budget)?
             else {
                 continue;
             };
@@ -332,8 +335,13 @@ fn derive_graphics_plan(
             FramePipelineError::Engine(EngineError::invalid_input(error.message()))
         })
     })?;
-    let mut damage = damage_regions(previous, &plan);
     let viewport = paint_rect(geometry.device_bounds());
+    // Effects such as shadows may extend placements past the screen edge;
+    // damage only covers what the terminal can show.
+    let mut damage: Vec<PaintRect> = damage_regions(previous, &plan)
+        .into_iter()
+        .filter_map(|region| intersect_rect(region, viewport))
+        .collect();
     let placement_bounds = placement_damage_bounds(previous, &plan);
     for category in [
         scene_damage.raster(),
@@ -356,6 +364,33 @@ fn derive_graphics_plan(
         plan.validate().map_err(FramePipelineError::Graphics)
     })?;
     Ok(plan)
+}
+
+/// Expand raster bounds to whole cells. Kitty scales an image to the cells it
+/// is placed on, so a surface whose edges fall inside a cell, such as one
+/// widened by a shadow, would be stretched instead of shown pixel for pixel.
+fn align_to_cells(
+    bounds: PaintRect,
+    cell: crate::PixelDimensions,
+) -> Result<PaintRect, FramePipelineError> {
+    let overflow = || {
+        FramePipelineError::Engine(EngineError::invalid_input(
+            "raster bounds cannot be aligned to the cell grid",
+        ))
+    };
+    let (cell_width, cell_height) = (i64::from(cell.width()), i64::from(cell.height()));
+    let left = i64::from(bounds.x).div_euclid(cell_width) * cell_width;
+    let top = i64::from(bounds.y).div_euclid(cell_height) * cell_height;
+    let right = i64::from(bounds.x) + i64::from(bounds.width);
+    let bottom = i64::from(bounds.y) + i64::from(bounds.height);
+    let right = -(-right).div_euclid(cell_width) * cell_width;
+    let bottom = -(-bottom).div_euclid(cell_height) * cell_height;
+    Ok(PaintRect::new(
+        i32::try_from(left).map_err(|_| overflow())?,
+        i32::try_from(top).map_err(|_| overflow())?,
+        u32::try_from(right - left).map_err(|_| overflow())?,
+        u32::try_from(bottom - top).map_err(|_| overflow())?,
+    ))
 }
 
 fn direct_group_bounds(
