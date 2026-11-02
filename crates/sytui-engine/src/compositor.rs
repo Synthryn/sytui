@@ -72,6 +72,7 @@ pub struct PaintSurface {
     origin_x: i32,
     origin_y: i32,
     positioned: bool,
+    inverse_hidden: bool,
 }
 
 impl PaintSurface {
@@ -90,6 +91,7 @@ impl PaintSurface {
             origin_x: 0,
             origin_y: 0,
             positioned: false,
+            inverse_hidden: false,
         }
     }
 
@@ -214,6 +216,15 @@ impl PaintSurface {
     #[must_use]
     pub const fn with_z_index(mut self, z_index: i32) -> Self {
         self.z_index = z_index;
+        self
+    }
+
+    /// Paint text without inverse video. A graphics layer covers the cell
+    /// backgrounds beneath this surface, so an inverted cell background would
+    /// be hidden and leave glyphs in the background color.
+    #[must_use]
+    pub(crate) const fn with_inverse_hidden(mut self) -> Self {
+        self.inverse_hidden = true;
         self
     }
 
@@ -410,7 +421,7 @@ pub fn compose(
             if logical_reject || mask_reject || clip_reject {
                 continue;
             }
-            screen.composite_span_at(span, row, column)?;
+            screen.composite_span_at(span, row, column, surface.inverse_hidden)?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
             if let (Some(row), Some(column)) = (

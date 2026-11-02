@@ -672,9 +672,15 @@ impl ScreenBuffer {
         span: &CellSpan,
         row: usize,
         column: usize,
+        inverse_hidden: bool,
     ) -> Result<(), ScreenBufferError> {
         let underlay = self.cell(row, column).map_or_else(TextStyle::default, ScreenCell::style);
-        let style = crate::render::inherit_compact_background(span.style(), underlay);
+        let own = if inverse_hidden {
+            crate::render::without_inverse(span.style())
+        } else {
+            span.style()
+        };
+        let style = crate::render::inherit_compact_background(own, underlay);
         self.write_span_at_with_style(span, row, column, style)
     }
 

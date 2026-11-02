@@ -520,6 +520,8 @@ fn build_layout_composite(
     let mut surfaces = Vec::with_capacity(layout.placements.len());
     let mut materialized_frame_bytes = 0_usize;
     let metadata_bytes = overlay_metadata_bytes(layout, overlay_plans.len())?;
+    // Boxes the graphics layer paints; it covers the cell backgrounds inside them.
+    let mut raster_boxes: Vec<crate::LayoutRect> = Vec::new();
     for (placement, visibility) in layout.placements.iter().zip(&visibilities) {
         if !placement.visible || placement.rect.width == 0 || placement.rect.height == 0 {
             continue;
@@ -530,6 +532,10 @@ fn build_layout_composite(
             continue;
         };
         let raster_surface = layer == CellLayer::UnderGraphics && raster_owns_surface(node);
+        if raster_surface {
+            raster_boxes.push(placement.rect);
+        }
+        let under_raster = raster_boxes.iter().any(|raster| rect_within(placement.rect, *raster));
         let background = if raster_surface {
             None
         } else {
@@ -568,13 +574,9 @@ fn build_layout_composite(
                 }
                 continue;
             };
-            surfaces.push(surface_for_frame(
-                frame,
-                placement,
-                *visibility,
-                visual_layer,
-                background,
-            ));
+            let surface =
+                surface_for_frame(frame, placement, *visibility, visual_layer, background);
+            surfaces.push(if under_raster { surface.with_inverse_hidden() } else { surface });
         } else if let Some(surface) = materialize_surface_for_node(
             node,
             placement,
@@ -583,13 +585,22 @@ fn build_layout_composite(
             raster_surface,
             options.profile,
         )? {
-            surfaces.push(surface);
+            surfaces.push(if under_raster { surface.with_inverse_hidden() } else { surface });
         }
         if !raster_surface {
             cell_border::append(&mut surfaces, node, placement, visual_layer, options.profile)?;
         }
     }
     Ok(compose(columns, rows, &surfaces)?)
+}
+
+/// Whether `inner` lies entirely inside `outer`.
+fn rect_within(inner: crate::LayoutRect, outer: crate::LayoutRect) -> bool {
+    let end = |origin: i32, length: u32| i64::from(origin) + i64::from(length);
+    inner.x >= outer.x
+        && inner.y >= outer.y
+        && end(inner.x, inner.width) <= end(outer.x, outer.width)
+        && end(inner.y, inner.height) <= end(outer.y, outer.height)
 }
 
 /// Lay out one overlay's text, reusing an identical overlay's frame and

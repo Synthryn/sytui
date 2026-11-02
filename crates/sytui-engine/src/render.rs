@@ -136,6 +136,8 @@ const COMPACT_LEGACY_COLOR_MASK: u64 = 0x1ff;
 const COMPACT_COLOR_FIELD_MASK: u64 = 0x1ff_ffff;
 const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
 const COMPACT_FOREGROUND_SHIFT: u32 = 8;
+/// Inverse-video attribute bit.
+const COMPACT_INVERSE: u64 = 1 << 4;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
 const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_FIELD_MASK << COMPACT_BACKGROUND_SHIFT;
 const COMPACT_LEGACY_BACKGROUND_SHIFT: u32 = 17;
@@ -176,6 +178,15 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
     id |= compact_color_field(parts.foreground) << COMPACT_FOREGROUND_SHIFT;
     id |= compact_color_field(parts.background) << COMPACT_BACKGROUND_SHIFT;
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
+}
+
+/// The same compact style without inverse video.
+pub(crate) const fn without_inverse(style: TextStyle) -> TextStyle {
+    if style.id() & COMPACT_STYLE_MARKER == 0 {
+        style
+    } else {
+        TextStyle::new(style.id() & !COMPACT_INVERSE)
+    }
 }
 
 pub(crate) fn compact_background_style_for_node(
@@ -283,7 +294,7 @@ fn compact_attributes(emphasis: Option<&str>) -> u64 {
                 "dim" => attributes |= 1 << 1,
                 "italic" => attributes |= 1 << 2,
                 "underline" => attributes |= 1 << 3,
-                "reverse" | "inverse" => attributes |= 1 << 4,
+                "reverse" | "inverse" => attributes |= COMPACT_INVERSE,
                 _ => {}
             }
         }
