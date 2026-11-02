@@ -2,9 +2,9 @@ use super::{
     CompiledStyleValue, LayoutLength, MAX_STYLE_INSPECTION_CONTEXTS, PaintContextInspection,
     PaintNode, PaintNodeKind, PaintOrder, PaintPromotionFallbackInspection,
     PaintPromotionInspection, PaintRect, PaintResourceKind, PaintResourceRef,
-    PaintTextSourceCategory, RasterPromotionFallback, RasterPromotionPlan, RendererNodeOutcome,
-    StyleCatalogEntry, StyleDegradationInspection, StyleLengthInspection, StylePropertyInspection,
-    StyleValue, StyleValueInspection, StyleWinnerInspection,
+    PaintTextSourceCategory, RasterPromotionFallback, RasterPromotionPlan, StyleCatalogEntry,
+    StyleDegradationInspection, StyleLengthInspection, StylePropertyInspection, StyleValue,
+    StyleValueInspection, StyleWinnerInspection,
 };
 
 pub(in crate::inspection) fn property_inspection(
@@ -197,17 +197,6 @@ pub(in crate::inspection) const fn paint_context_kind_code(
         crate::PaintStackingContextKind::Transform => "transform",
         crate::PaintStackingContextKind::Clip => "clip",
         crate::PaintStackingContextKind::ClipChain => "clip-chain",
-    }
-}
-
-pub(in crate::inspection) const fn renderer_outcome_code(
-    outcome: RendererNodeOutcome,
-) -> &'static str {
-    match outcome {
-        RendererNodeOutcome::Cell => "cell",
-        RendererNodeOutcome::Graphics => "graphics",
-        RendererNodeOutcome::Fallback { .. } => "fallback",
-        RendererNodeOutcome::Unsupported { .. } => "unsupported",
     }
 }
 

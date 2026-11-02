@@ -1,12 +1,10 @@
 use std::error::Error;
 
 use sytui_engine::{
-    CURRENT_CUSTOM_PAINT_REVISION, CellOperation, CompositeClip, CustomPaintCellFallback,
-    CustomPaintFallback, CustomPaintGeometry, CustomPaintPathCommand, CustomPaintPayload,
-    CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry, CustomPaintSemanticRole,
-    CustomPaintSemantics, PaintColor, PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform,
-    RendererBackendKind, RendererCapabilities, RendererInput, RendererNodeOutcome,
-    plan_cross_plane_damage, plan_renderer_backend,
+    CURRENT_CUSTOM_PAINT_REVISION, CustomPaintCellFallback, CustomPaintFallback,
+    CustomPaintGeometry, CustomPaintPathCommand, CustomPaintPayload, CustomPaintPayloadKind,
+    CustomPaintRegistration, CustomPaintRegistry, CustomPaintSemanticRole, CustomPaintSemantics,
+    PaintColor, PaintIR, PaintNode, PaintPoint, PaintRect, PaintTransform, plan_cross_plane_damage,
 };
 
 fn semantics() -> Result<CustomPaintSemantics, Box<dyn Error>> {
@@ -92,54 +90,6 @@ fn registered_custom_nodes_keep_identity_geometry_semantics_and_order() -> Resul
     assert_eq!(enters[0].source_order(), 0);
     assert_eq!(enters[0].node().kind(), sytui_engine::PaintNodeKind::Custom);
     assert!(!paint.serialize_debug().contains('\u{1b}'));
-    Ok(())
-}
-
-#[test]
-fn cell_fallback_is_typed_and_capability_only_nodes_are_explicitly_unsupported()
--> Result<(), Box<dyn Error>> {
-    let cell_registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
-        PaintColor::rgb(1, 2, 3),
-    )))?;
-    let cell_paint = PaintIR::from_nodes(vec![PaintNode::custom(node(
-        &cell_registry,
-        CustomPaintGeometry::new(
-            PaintRect::new(0, 0, 8, 4),
-            Some(PaintRect::new(2, 1, 4, 2)),
-            PaintRect::new(0, 0, 8, 4),
-        ),
-    )?)])?;
-    let graphics = sytui_engine::GraphicsFramePlan::empty();
-    let capabilities = RendererCapabilities::cell_only(1);
-    let cell_plan = plan_renderer_backend(
-        RendererBackendKind::Cell,
-        &RendererInput::new(&cell_paint, &graphics, &capabilities),
-    )?;
-    assert!(matches!(
-        cell_plan.node_result(0).expect("custom node").outcome(),
-        RendererNodeOutcome::Cell
-    ));
-    assert!(matches!(
-        cell_plan.cell().nodes()[0].operation(),
-        CellOperation::CustomFallback { .. }
-    ));
-    assert_eq!(cell_plan.cell().nodes()[0].clip(), Some(CompositeClip::new(2, 1, 4, 2)));
-
-    let unsupported_registry = registry(CustomPaintFallback::unsupported(
-        sytui_engine::CustomPaintCapability::KittyGraphics,
-    ))?;
-    let unsupported_paint = PaintIR::from_nodes(vec![PaintNode::custom(node(
-        &unsupported_registry,
-        CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4)),
-    )?)])?;
-    let unsupported_plan = plan_renderer_backend(
-        RendererBackendKind::Cell,
-        &RendererInput::new(&unsupported_paint, &graphics, &capabilities),
-    )?;
-    assert!(matches!(
-        unsupported_plan.node_result(0).expect("custom node").outcome(),
-        RendererNodeOutcome::Unsupported { .. }
-    ));
     Ok(())
 }
 

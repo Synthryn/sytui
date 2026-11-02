@@ -4,10 +4,8 @@
 )]
 
 use sytui_engine::{
-    CellOperation, Engine, FramePipelineOptions, LayoutViewport, PaintNode, PixelDimensions,
-    PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
-    RendererBackendKind, RendererCapabilities, RendererInput, RendererNodeOutcome,
-    plan_renderer_backend,
+    Engine, FramePipelineOptions, LayoutViewport, PaintNode, PixelDimensions, PixelGeometry,
+    PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryWitness,
 };
 use sytui_protocol::{
     BoundedText, CURRENT_CUSTOM_PAINT_REVISION, CURRENT_PROTOCOL_REVISION, ClipRect,
@@ -123,17 +121,6 @@ fn custom_paint_attach_replace_remove_is_atomic_and_invalidates_damage() {
         .expect("first graphics frame");
     let paint = first_frame.graphics().paint().expect("custom paint list");
     assert!(paint.nodes().iter().any(|node| matches!(node, PaintNode::Custom(_))));
-    let capabilities = RendererCapabilities::cell_only(1);
-    let backend = plan_renderer_backend(
-        RendererBackendKind::Cell,
-        &RendererInput::new(paint, first_frame.graphics(), &capabilities),
-    )
-    .expect("cell fallback plan");
-    assert!(matches!(
-        backend.node_result(0).expect("custom result").outcome(),
-        RendererNodeOutcome::Cell
-    ));
-    assert!(matches!(backend.cell().nodes()[0].operation(), CellOperation::CustomFallback { .. }));
 
     let replacement = custom_value(
         CustomPaintColor { red: 4, green: 5, blue: 6, alpha: 255 },

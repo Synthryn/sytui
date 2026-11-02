@@ -1,6 +1,7 @@
 use std::collections::BTreeMap;
 
 use super::{
+    authorization::KittyRasterAuthorization,
     lifecycle::UpdateTracker,
     model::{
         CustomCellSurface, CustomCellSurfaceInput, CustomRasterSurface, CustomRasterSurfaceInput,
@@ -10,8 +11,7 @@ use super::{
 use crate::{
     CustomPaintNode, CustomSurfaceRenderOutput, CustomSurfaceStyle, GraphicsBudget,
     GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError, GraphicsFrameResource,
-    PaintRect, PaintResourceKind, PaintResourceRef, PixelGeometryIdentity, RendererBackendKind,
-    RendererCapabilities, RendererCapabilityEvidence, UnicodeClusterKind,
+    PaintRect, PaintResourceKind, PaintResourceRef, UnicodeClusterKind,
 };
 
 impl CustomCellSurface {
@@ -85,8 +85,7 @@ impl CustomRasterSurface {
         node: &CustomPaintNode,
         input: CustomRasterSurfaceInput,
         budget: GraphicsBudget,
-        capability: RendererCapabilityEvidence,
-        geometry: PixelGeometryIdentity,
+        authorization: KittyRasterAuthorization,
         tracker: UpdateTracker,
         instance: CustomSurfaceInstanceId,
         device_bounds: PaintRect,
@@ -129,8 +128,7 @@ impl CustomRasterSurface {
             damage: device_damage,
             semantic: input.semantic,
             tracker,
-            capability,
-            geometry,
+            authorization,
             instance,
             previous_damage: None,
             previous_bounds: None,
@@ -152,12 +150,14 @@ pub(super) fn paint_contains_node(
     })
 }
 
+/// Check that the plan, its projection and the scoped node agree, and that a
+/// present Kitty authorization covers exactly the plan geometry.
 pub(super) fn scoped_geometry(
     plan: &GraphicsFramePlan,
-    capabilities: &RendererCapabilities,
+    authorization: Option<&KittyRasterAuthorization>,
     node: &CustomPaintNode,
     source_order: usize,
-) -> Result<PixelGeometryIdentity, CustomSurfaceResourceError> {
+) -> Result<(), CustomSurfaceResourceError> {
     plan.validate()?;
     let plan_geometry = plan.geometry().ok_or_else(|| {
         CustomSurfaceResourceError::StaleGeometry(
@@ -179,20 +179,12 @@ pub(super) fn scoped_geometry(
             "custom raster admission pixel projection identity is stale".to_owned(),
         ));
     }
-    if !capabilities.supports(RendererBackendKind::KittyGraphics) {
-        return Ok(plan_geometry.clone());
-    }
-    let capability_geometry = capabilities.geometry_identity().ok_or_else(|| {
-        CustomSurfaceResourceError::StaleGeometry(
-            "custom raster admission requires current capability geometry evidence".to_owned(),
-        )
-    })?;
-    if plan_geometry != capability_geometry {
+    if authorization.is_some_and(|authorization| authorization.geometry() != plan_geometry) {
         return Err(CustomSurfaceResourceError::StaleGeometry(
-            "custom raster capability and graphics plan geometry identities differ".to_owned(),
+            "custom raster authorization and graphics plan geometry identities differ".to_owned(),
         ));
     }
-    Ok(plan_geometry.clone())
+    Ok(())
 }
 
 pub(super) fn validate_raster_input(

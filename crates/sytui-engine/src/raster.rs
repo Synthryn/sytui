@@ -386,6 +386,9 @@ fn rounded_ring_path(
     builder.finish()
 }
 
+/// Control-point factor of the cubic quarter-circle approximation.
+const K: f32 = 0.552_284_8;
+
 fn push_rounded_rect(
     builder: &mut PathBuilder,
     (x, y, width, height): (f32, f32, f32, f32),
@@ -398,8 +401,7 @@ fn push_rounded_rect(
         builder.push_rect(rect);
         return Some(());
     }
-    // Cubic quarter-circle approximation; a zero radius degenerates to a corner.
-    const K: f32 = 0.552_284_8;
+    // A zero radius degenerates to a square corner.
     let (left, top, right, bottom) = (x, y, x + width, y + height);
     builder.move_to(left + top_left, top);
     builder.line_to(right - top_right, top);

@@ -1,10 +1,11 @@
 use super::{
+    authorization::KittyRasterAuthorization,
     model::{CustomCellSurface, CustomRasterSurface, CustomSurfaceResourceError},
     validation::paint_contains_node,
 };
 use crate::{
-    CustomPaintCapability, GraphicsEvictionError, GraphicsEvictionManager, GraphicsEvictionResult,
-    GraphicsFramePlan, PaintNode, RendererBackendKind, RendererCapabilities,
+    GraphicsEvictionError, GraphicsEvictionManager, GraphicsEvictionResult, GraphicsFramePlan,
+    PaintNode,
 };
 
 impl CustomCellSurface {
@@ -25,21 +26,14 @@ impl CustomRasterSurface {
     pub(super) fn append_to_plan(
         &self,
         plan: &mut GraphicsFramePlan,
-        capabilities: &RendererCapabilities,
+        authorization: &KittyRasterAuthorization,
     ) -> Result<usize, CustomSurfaceResourceError> {
-        if !capabilities.supports(RendererBackendKind::KittyGraphics) {
-            return Err(CustomSurfaceResourceError::UnsupportedCapability {
-                required: CustomPaintCapability::KittyGraphics,
-            });
-        }
-        if capabilities.kitty() != self.capability {
+        if *authorization != self.authorization {
             return Err(CustomSurfaceResourceError::StaleGeometry(
-                "custom raster capability evidence is stale".to_owned(),
+                "custom raster authorization is stale".to_owned(),
             ));
         }
-        if capabilities.geometry_identity() != Some(&self.geometry)
-            || plan.geometry() != Some(&self.geometry)
-        {
+        if plan.geometry() != Some(self.authorization.geometry()) {
             return Err(CustomSurfaceResourceError::StaleGeometry(
                 "custom raster plan geometry identity is stale".to_owned(),
             ));

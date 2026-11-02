@@ -826,3 +826,57 @@ fn lowering_retains_independent_stacking_and_operation_contracts() {
         ]
     );
 }
+
+fn custom_paint_list(
+    fallback: crate::CustomPaintFallback,
+    geometry: crate::CustomPaintGeometry,
+) -> PaintIR {
+    let registration = crate::CustomPaintRegistration::new(
+        "charts.sparkline",
+        crate::CURRENT_CUSTOM_PAINT_REVISION,
+        crate::CustomPaintPayloadKind::Solid,
+        fallback,
+    )
+    .expect("registration");
+    let mut registry = crate::CustomPaintRegistry::new();
+    registry.register(registration).expect("registered");
+    let semantics =
+        crate::CustomPaintSemantics::with_role(crate::CustomPaintSemanticRole::Graphic, "spark")
+            .expect("semantics");
+    let node = registry
+        .instantiate(
+            "charts.sparkline",
+            crate::CURRENT_CUSTOM_PAINT_REVISION,
+            crate::CustomPaintPayload::Solid { color: PaintColor::rgb(4, 5, 6) },
+            geometry,
+            semantics,
+        )
+        .expect("custom node");
+    PaintIR::from_nodes(vec![PaintNode::custom(node)]).expect("paint list")
+}
+
+#[test]
+fn custom_paint_lowers_to_its_cell_fallback_or_an_explicit_omission() {
+    let fallback = crate::CustomPaintFallback::cell(crate::CustomPaintCellFallback::solid(
+        PaintColor::rgb(1, 2, 3),
+    ));
+    let clipped = crate::CustomPaintGeometry::new(
+        PaintRect::new(0, 0, 8, 4),
+        Some(PaintRect::new(2, 1, 4, 2)),
+        PaintRect::new(0, 0, 8, 4),
+    );
+    let lowered = lower_paint(&custom_paint_list(fallback, clipped)).expect("paint lowers");
+    let node = &lowered.nodes()[0];
+    assert!(matches!(node.operation(), CellLoweredOperation::CustomFallback { .. }));
+    assert_eq!(node.clip(), Some(crate::CompositeClip::new(2, 1, 4, 2)));
+
+    // A capability-only node is never silently dropped.
+    let unsupported =
+        crate::CustomPaintFallback::unsupported(crate::CustomPaintCapability::KittyGraphics);
+    let whole = crate::CustomPaintGeometry::from_bounds(PaintRect::new(0, 0, 8, 4));
+    let lowered = lower_paint(&custom_paint_list(unsupported, whole)).expect("paint lowers");
+    assert_eq!(
+        lowered.omissions().iter().map(|omission| omission.reason()).collect::<Vec<_>>(),
+        vec![CellOmissionReason::CustomPaint]
+    );
+}

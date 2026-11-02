@@ -1,6 +1,7 @@
 use std::num::NonZeroU64;
 
 use super::{
+    authorization::KittyRasterAuthorization,
     lifecycle::{CustomSurfaceUpdateRate, UpdateTracker},
     model::{
         CustomCellSurface, CustomCellSurfaceInput, CustomRasterSurface, CustomRasterSurfaceInput,
@@ -11,7 +12,7 @@ use super::{
 };
 use crate::{
     CustomPaintCapability, CustomPaintCellFallback, CustomPaintNode, GraphicsFramePlan,
-    NativeTextSource, PaintRect, PaintResourceRef, RendererBackendKind, RendererCapabilities,
+    NativeTextSource, PaintRect, PaintResourceRef,
 };
 
 impl CustomSurfaceLedger {
@@ -90,9 +91,9 @@ impl CustomSurfaceLedger {
         node: &CustomPaintNode,
         input: CustomRasterSurfaceInput,
         plan: &mut GraphicsFramePlan,
-        capabilities: &RendererCapabilities,
+        authorization: Option<&KittyRasterAuthorization>,
     ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
-        self.admit_raster_surface_with_previous(node, input, plan, capabilities, None)
+        self.admit_raster_surface_with_previous(node, input, plan, authorization, None)
     }
 
     fn admit_raster_surface_with_previous(
@@ -100,19 +101,19 @@ impl CustomSurfaceLedger {
         node: &CustomPaintNode,
         input: CustomRasterSurfaceInput,
         plan: &mut GraphicsFramePlan,
-        capabilities: &RendererCapabilities,
+        authorization: Option<&KittyRasterAuthorization>,
         previous: Option<PreviousRasterState>,
     ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
-        let geometry = scoped_geometry(plan, capabilities, node, input.source_order)?;
+        scoped_geometry(plan, authorization, node, input.source_order)?;
         validate_raster_input(node, &input, plan.budget())?;
         let mut candidate = self.clone_for_candidate();
         let (tracker, instance) =
             candidate.reserve(node, input.resource, input.update_rate, input.frame)?;
-        if !capabilities.supports(RendererBackendKind::KittyGraphics) {
+        let Some(authorization) = authorization else {
             candidate.teardown(node, input.resource, instance)?;
             *self = candidate;
             return Ok(fallback_admission(node, input.semantic));
-        }
+        };
         let pixel_geometry = plan.pixel_geometry().ok_or_else(|| {
             CustomSurfaceResourceError::StaleGeometry(
                 "custom raster admission requires projected pixel geometry".to_owned(),
@@ -136,8 +137,7 @@ impl CustomSurfaceLedger {
             node,
             input,
             plan.budget(),
-            capabilities.kitty(),
-            geometry,
+            authorization.clone(),
             tracker,
             instance,
             device_bounds,
@@ -148,7 +148,7 @@ impl CustomSurfaceLedger {
             surface.previous_damage = Some(previous.damage);
             surface.previous_bounds = Some(previous.bounds);
         }
-        surface.append_to_plan(plan, capabilities)?;
+        surface.append_to_plan(plan, authorization)?;
         *self = candidate;
         Ok(CustomSurfaceAdmission::Raster(Box::new(surface)))
     }
@@ -165,7 +165,7 @@ impl CustomSurfaceLedger {
         node: &CustomPaintNode,
         input: CustomRasterSurfaceInput,
         plan: &mut GraphicsFramePlan,
-        capabilities: &RendererCapabilities,
+        authorization: Option<&KittyRasterAuthorization>,
     ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
         ensure_same_owner(&current.node, node)?;
         self.ensure_current(&current.node, current.resource(), current.instance)?;
@@ -173,7 +173,7 @@ impl CustomSurfaceLedger {
             .placement
             .visible_destination()
             .map(|_| PreviousRasterState { damage: current.damage, bounds: current.bounds });
-        self.admit_raster_surface_with_previous(node, input, plan, capabilities, previous)
+        self.admit_raster_surface_with_previous(node, input, plan, authorization, previous)
     }
 
     /// Replace a cell surface through a fresh ledger admission.
@@ -276,9 +276,9 @@ pub fn admit_custom_raster(
     node: &CustomPaintNode,
     input: CustomRasterSurfaceInput,
     plan: &mut GraphicsFramePlan,
-    capabilities: &RendererCapabilities,
+    authorization: Option<&KittyRasterAuthorization>,
 ) -> Result<CustomSurfaceAdmission, CustomSurfaceResourceError> {
-    ledger.admit_raster_surface(node, input, plan, capabilities)
+    ledger.admit_raster_surface(node, input, plan, authorization)
 }
 
 /// Alias matching the direction document's raster-surface terminology.

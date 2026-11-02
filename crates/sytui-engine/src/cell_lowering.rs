@@ -21,12 +21,12 @@ pub(crate) use model::{
     CellLoweringResult, CellOmission, CellOmissionReason, CellTextFallback,
     MAX_CELL_LOWERING_NODES,
 };
+pub(crate) use paint::is_graphical;
 #[cfg_attr(
     not(test),
     expect(unused_imports, reason = "preserve the cell-lowering module export")
 )]
-pub(crate) use paint::lower;
-pub(crate) use paint::{is_graphical, lower_paint};
+pub(crate) use paint::{lower, lower_paint};
 #[cfg_attr(
     not(test),
     expect(unused_imports, reason = "preserve the cell-lowering module export")

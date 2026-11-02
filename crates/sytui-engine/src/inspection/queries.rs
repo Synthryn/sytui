@@ -11,8 +11,7 @@ use super::{
     DamageInspection, GraphicsFramePlan, GraphicsInspectionSnapshot,
     MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES, MAX_STYLE_INSPECTION_PROPERTIES,
     MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS, PaintIR, PaintInspectionSnapshot,
-    PaintNodeInspection, PaintResourceInspection, RendererBackendPlan, RendererFallbackInspection,
-    RendererInspectionSnapshot, RendererNodeInspection, ResolvedStyleInspection,
+    PaintNodeInspection, PaintResourceInspection, ResolvedStyleInspection,
     StyleCapabilityRequirement, StyleCatalog, StyleCatalogDependency, StyleContextGeneration,
     StyleEnvironment, StyleInspectionDiagnostic, StyleInspectionError, StyleLocalVariantResult,
     StyleProgramSourceInspection, StyleProgramSourceKind, StyleRelationshipEvaluation,
@@ -452,7 +451,7 @@ pub fn inspect_variants(
 /// Returns an error when validation, stacking analysis, or promotion planning
 /// cannot produce a bounded projection.
 pub fn inspect_paint_ir(paint: &PaintIR) -> Result<PaintInspectionSnapshot, StyleInspectionError> {
-    inspect_paint_ir_with_outputs(paint, None, None)
+    inspect_paint_ir_with_graphics(paint, None)
 }
 
 /// Compatibility spelling for `PaintIR` inspection.
@@ -465,18 +464,17 @@ pub fn inspect_paint(paint: &PaintIR) -> Result<PaintInspectionSnapshot, StyleIn
     inspect_paint_ir(paint)
 }
 
-/// Inspect `PaintIR` together with optional graphics and backend projections.
+/// Inspect `PaintIR` together with its optional graphics projection.
 ///
 /// # Errors
 ///
 /// Returns an error when validation, stacking analysis, or promotion planning
 /// cannot produce a bounded projection.
-pub fn inspect_paint_ir_with_outputs(
+pub fn inspect_paint_ir_with_graphics(
     paint: &PaintIR,
     graphics: Option<&GraphicsFramePlan>,
-    backend: Option<&RendererBackendPlan>,
 ) -> Result<PaintInspectionSnapshot, StyleInspectionError> {
-    validate_output_bindings(paint, graphics, backend)?;
+    validate_output_bindings(paint, graphics)?;
     paint.validate().map_err(|error| map_paint_error(error.kind(), error.message()))?;
     let order = paint
         .analyze_stacking()
@@ -530,7 +528,6 @@ pub fn inspect_paint_ir_with_outputs(
         truncated = true;
     }
     let graphics = graphics.map(inspect_graphics_frame);
-    let backend = backend.map(inspect_renderer_backend);
     Ok(PaintInspectionSnapshot {
         revision: CURRENT_STYLE_INSPECTION_REVISION,
         nodes,
@@ -542,7 +539,6 @@ pub fn inspect_paint_ir_with_outputs(
         resource_count: paint.resource_count(),
         truncated,
         graphics,
-        backend,
     })
 }
 pub fn inspect_graphics_frame(plan: &GraphicsFramePlan) -> GraphicsInspectionSnapshot {
@@ -593,52 +589,5 @@ pub fn inspect_graphics_frame(plan: &GraphicsFramePlan) -> GraphicsInspectionSna
         promotion_fallback_count: promotion.map_or(0, |value| value.fallbacks().len()),
         truncated: plan.damage().len() > MAX_STYLE_INSPECTION_REGIONS
             || category_regions > MAX_STYLE_INSPECTION_REGIONS,
-    }
-}
-
-/// Inspect backend selection and per-node lowering.
-#[must_use]
-pub fn inspect_renderer_backend(plan: &RendererBackendPlan) -> RendererInspectionSnapshot {
-    let nodes = plan
-        .node_results()
-        .iter()
-        .take(MAX_STYLE_INSPECTION_NODES)
-        .map(|node| RendererNodeInspection {
-            source_order: node.source_order(),
-            kind: node.kind(),
-            outcome: node.outcome(),
-        })
-        .collect::<Vec<_>>();
-    let fallbacks = plan
-        .fallbacks()
-        .iter()
-        .take(MAX_STYLE_INSPECTION_NODES)
-        .map(|fallback| RendererFallbackInspection {
-            source_order: fallback.source_order(),
-            node_kind: fallback.node_kind(),
-            from: fallback.from(),
-            target: fallback.target(),
-            reason: fallback.reason(),
-        })
-        .collect::<Vec<_>>();
-    let truncated =
-        plan.node_results().len() > nodes.len() || plan.fallbacks().len() > fallbacks.len();
-    RendererInspectionSnapshot {
-        revision: plan.revision(),
-        requested: plan.requested_backend(),
-        selected: plan.selected_backend(),
-        fallback: plan.is_fallback(),
-        graphics_cleanup: plan.requires_graphics_cleanup(),
-        nodes,
-        fallbacks,
-        cell_nodes: plan.cell().nodes().len(),
-        resource_requests: plan.resource_requests().len(),
-        graphics_resource_requests: plan
-            .resource_requests()
-            .iter()
-            .filter(|request| request.class() == crate::RendererResourceClass::Graphics)
-            .count(),
-        placement_commands: plan.placement_commands().len(),
-        truncated,
     }
 }

@@ -35,7 +35,6 @@ mod raster;
 mod raster_promotion;
 mod render;
 mod render_cache;
-mod renderer_backend;
 mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
@@ -120,9 +119,9 @@ pub use custom_surface_resource::{
     CustomCellSurface, CustomCellSurfaceInput, CustomRasterSurface, CustomRasterSurfaceInput,
     CustomSurfaceAdmission, CustomSurfaceInstanceId, CustomSurfaceLedger,
     CustomSurfaceResourceError, CustomSurfaceResourceErrorKind, CustomSurfaceUpdateRate,
-    DEFAULT_CUSTOM_SURFACE_UPDATES_PER_SECOND, MAX_CUSTOM_SURFACE_REGISTRATIONS,
-    MAX_CUSTOM_SURFACE_UPDATE_WINDOW_FRAMES, MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND, RasterSurface,
-    RawCellSurface, admit_custom_raster,
+    DEFAULT_CUSTOM_SURFACE_UPDATES_PER_SECOND, KittyRasterAuthorization,
+    MAX_CUSTOM_SURFACE_REGISTRATIONS, MAX_CUSTOM_SURFACE_UPDATE_WINDOW_FRAMES,
+    MAX_CUSTOM_SURFACE_UPDATES_PER_SECOND, RasterSurface, RawCellSurface, admit_custom_raster,
 };
 pub use error::{EngineError, EngineErrorKind};
 pub use focus::{
@@ -194,18 +193,17 @@ pub use inspection::{
     MAX_STYLE_INSPECTION_PROPERTIES, MAX_STYLE_INSPECTION_REGIONS, MAX_STYLE_INSPECTION_VARIANTS,
     PaintContextInspection, PaintIRInspectionSnapshot, PaintInspectionSnapshot,
     PaintNodeInspection, PaintPromotionFallbackInspection, PaintPromotionInspection,
-    PaintResourceInspection, PaintTextSourceCategory, RendererFallbackInspection,
-    RendererInspectionSnapshot, RendererNodeInspection, ResolvedStyleInspection,
+    PaintResourceInspection, PaintTextSourceCategory, ResolvedStyleInspection,
     StyleDegradationInspection, StyleInspectionDiagnostic, StyleInspectionError,
     StyleInspectionErrorKind, StyleInspectionSnapshot, StyleLengthInspection,
     StyleProgramSourceInspection, StyleProgramSourceKind, StylePropertyInspection,
     StyleValueInspection, StyleVariantInspection, StyleVariantInspectionSnapshot,
     StyleVariantInspectionSource, StyleWinnerInspection, VariantInspectionSnapshot,
     inspect_environment_variants, inspect_graphics_frame, inspect_local_variants, inspect_paint,
-    inspect_paint_ir, inspect_paint_ir_with_outputs, inspect_relationship_variants,
-    inspect_renderer_backend, inspect_resolved_style, inspect_responsive_variants, inspect_style,
-    inspect_style_cascade, inspect_style_program, inspect_theme_style, inspect_typed_cascade,
-    inspect_typed_style, inspect_variants,
+    inspect_paint_ir, inspect_paint_ir_with_graphics, inspect_relationship_variants,
+    inspect_resolved_style, inspect_responsive_variants, inspect_style, inspect_style_cascade,
+    inspect_style_program, inspect_theme_style, inspect_typed_cascade, inspect_typed_style,
+    inspect_variants,
 };
 pub use invalidation::{
     DirtyFlags, DirtyKind, DirtyState, EngineRevision, InvalidationRevision, InvalidationState,
@@ -297,18 +295,6 @@ pub use render::{
 pub use render_cache::{
     DEFAULT_RENDER_CACHE_ENTRIES, DEFAULT_RENDER_CACHE_WEIGHT, RenderCache, RenderCacheError,
     RenderCacheKey, RenderCacheStats,
-};
-pub use renderer_backend::{
-    CellAlpha, CellArtifact, CellBackend, CellFallbackReason, CellNodeArtifact, CellOperation,
-    DeterministicRendererEncoder, FakeRendererBackend, KittyGraphicsBackend,
-    MAX_RENDERER_FALLBACKS, MAX_RENDERER_NODE_RESULTS, MAX_RENDERER_PLACEMENT_COMMANDS,
-    MAX_RENDERER_RESOURCE_REQUESTS, RendererBackend, RendererBackendError,
-    RendererBackendErrorKind, RendererBackendKind, RendererBackendPlan, RendererByteEncoder,
-    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityFeature,
-    RendererCapabilityState, RendererCapabilityVector, RendererEncodedFrame, RendererEncodingError,
-    RendererEncodingErrorKind, RendererFallback, RendererFallbackReason, RendererInput,
-    RendererNodeOutcome, RendererNodeResult, RendererPlacementCommand, RendererResourceClass,
-    RendererResourceRequest, RendererSelection, RendererUnsupportedReason, plan_renderer_backend,
 };
 pub use responsive_variant::{
     ContainerVariant, MAX_RESPONSIVE_VARIANT_NAME_BYTES, MAX_RESPONSIVE_VARIANTS, ResponsiveRange,

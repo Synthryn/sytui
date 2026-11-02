@@ -17,8 +17,6 @@ use sytui_engine::{
     GraphicsBudget, GraphicsFrameResource, LayoutResult, LayoutViewport, MAX_RGBA_SURFACE_BYTES,
     MAX_RGBA_SURFACE_DIMENSION, PaintResourceRef, PixelDimensions, PixelGeometry,
     PixelGeometryEvidence, PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness,
-    RendererBackendKind, RendererCapabilities, RendererCapabilityEvidence,
-    RendererCapabilityVector,
 };
 use sytui_terminal::{KittyFrameGeometry, KittyGraphicsCapabilities, KittyStaticFeature};
 
@@ -189,7 +187,6 @@ struct SurfaceOwner {
 struct PixelSurfaceAuthority {
     geometry: KittyFrameGeometry,
     identity: PixelGeometryIdentity,
-    capabilities: RendererCapabilities,
 }
 
 #[derive(Debug)]
@@ -667,40 +664,16 @@ impl PixelSurfaceAuthority {
                 .ok_or_else(|| {
                     BindingError::unsupported("pixel surface geometry evidence was not current")
                 })?;
-        let session = geometry.session_generation;
-        let evidence = RendererCapabilityEvidence::supported(session);
-        let profile = sytui_engine::RendererCapabilityFeature::ALL
-            .into_iter()
-            .fold(RendererCapabilityVector::unknown(session), |profile, feature| {
-                profile.with(feature, evidence)
-            });
-        let capabilities = RendererCapabilities::new(session)
-            .with_kitty(evidence)
-            .with_kitty_profile(profile)
-            .with_geometry_identity(pixel_geometry.identity());
-        if !capabilities.supports(RendererBackendKind::KittyGraphics) {
-            return Err(BindingError::unsupported(
-                "pixel surface requires current Kitty capability evidence",
-            ));
-        }
-        Ok(Self { geometry, identity: pixel_geometry.identity(), capabilities })
+        Ok(Self { geometry, identity: pixel_geometry.identity() })
     }
 }
 
 fn current_authority(state: &PixelSurfaceState) -> BindingResult<&PixelSurfaceAuthority> {
-    let authority = state.authority.as_ref().ok_or_else(|| {
+    state.authority.as_ref().ok_or_else(|| {
         BindingError::unsupported(
             "pixel surface requires current composited Kitty and observed geometry evidence",
         )
-    })?;
-    if !authority.capabilities.supports(RendererBackendKind::KittyGraphics)
-        || authority.capabilities.geometry_identity() != Some(&authority.identity)
-    {
-        return Err(BindingError::invalid_state(
-            "pixel surface capability or geometry witness was stale",
-        ));
-    }
-    Ok(authority)
+    })
 }
 
 fn validate_request(

@@ -1,7 +1,7 @@
 use super::helpers::{paint_context_kind_code, paint_node_kind_code, paint_resource_kind_code};
 use super::{
     GraphicsInspectionSnapshot, PaintNodeKind, PaintRect, PaintResourceKind, PaintResourceRef,
-    RendererInspectionSnapshot, Revision,
+    Revision,
 };
 
 /// Redacted resource identity retained by a `PaintIR` node projection.
@@ -290,7 +290,6 @@ pub struct PaintInspectionSnapshot {
     pub(in crate::inspection) resource_count: usize,
     pub(in crate::inspection) truncated: bool,
     pub(in crate::inspection) graphics: Option<GraphicsInspectionSnapshot>,
-    pub(in crate::inspection) backend: Option<RendererInspectionSnapshot>,
 }
 
 /// Compatibility spelling for `PaintIR` inspection snapshots.
@@ -340,11 +339,6 @@ impl PaintInspectionSnapshot {
     /// Return optional graphics-frame damage and promotion projection.
     pub const fn graphics(&self) -> Option<&GraphicsInspectionSnapshot> {
         self.graphics.as_ref()
-    }
-
-    /// Return optional backend lowering projection.
-    pub const fn backend(&self) -> Option<&RendererInspectionSnapshot> {
-        self.backend.as_ref()
     }
 
     /// Return whether any source collection was bounded.

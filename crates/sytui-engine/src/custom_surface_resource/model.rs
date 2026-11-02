@@ -2,10 +2,9 @@ use std::{collections::HashMap, fmt, num::NonZeroU64};
 
 use super::lifecycle::{CustomSurfaceUpdateRate, UpdateTracker};
 use crate::{
-    CustomPaintAuthority, CustomPaintCapability, CustomPaintError, CustomPaintId, CustomPaintNode,
-    CustomSurfaceError, CustomSurfaceRenderOutput, GraphicsFramePlacement, GraphicsFramePlanError,
+    CustomPaintAuthority, CustomPaintError, CustomPaintId, CustomPaintNode, CustomSurfaceError,
+    CustomSurfaceRenderOutput, GraphicsFramePlacement, GraphicsFramePlanError,
     GraphicsFrameResource, NativeTextSource, PaintRect, PaintResourceRef, PixelGeometryIdentity,
-    RendererCapabilityEvidence,
 };
 
 /// Maximum update rate admitted for one custom surface.
@@ -38,8 +37,6 @@ pub enum CustomSurfaceResourceErrorKind {
     LimitExceeded,
     /// A resource or frame identity is stale.
     StaleIdentity,
-    /// The optional raster capability is not proven for this session.
-    UnsupportedCapability,
     /// The update budget was exhausted or moved backwards.
     UpdateRate,
     /// The graphics frame adapter rejected an atomic append.
@@ -59,10 +56,8 @@ pub enum CustomSurfaceResourceError {
     LimitExceeded(String),
     /// A resource generation cannot be reused for different content.
     StaleIdentity { current: PaintResourceRef, requested: PaintResourceRef },
-    /// A capability or graphics plan carries a different geometry witness.
+    /// An authorization or graphics plan carries a different geometry witness.
     StaleGeometry(String),
-    /// The requested optional capability is not currently proven.
-    UnsupportedCapability { required: CustomPaintCapability },
     /// An update is outside the bounded deterministic rate window.
     UpdateRateExceeded { frame: u64, maximum: u32, window_frames: u32 },
     /// An update uses an older frame epoch than the retained surface.
@@ -95,9 +90,6 @@ impl CustomSurfaceResourceError {
             Self::StaleIdentity { .. } | Self::StaleGeometry(_) | Self::StaleFrame { .. } => {
                 CustomSurfaceResourceErrorKind::StaleIdentity
             }
-            Self::UnsupportedCapability { .. } => {
-                CustomSurfaceResourceErrorKind::UnsupportedCapability
-            }
             Self::UpdateRateExceeded { .. } => CustomSurfaceResourceErrorKind::UpdateRate,
             Self::GraphicsPlan(_) => CustomSurfaceResourceErrorKind::GraphicsPlan,
         }
@@ -121,7 +113,6 @@ impl CustomSurfaceResourceError {
             | Self::LimitExceeded(_)
             | Self::StaleIdentity { .. }
             | Self::StaleGeometry(_)
-            | Self::UnsupportedCapability { .. }
             | Self::UpdateRateExceeded { .. }
             | Self::StaleFrame { .. }
             | Self::GraphicsPlan(_) => None,
@@ -135,9 +126,6 @@ impl CustomSurfaceResourceError {
             CustomSurfaceResourceErrorKind::InvalidInput => "custom_surface.invalid_input",
             CustomSurfaceResourceErrorKind::LimitExceeded => "custom_surface.limit_exceeded",
             CustomSurfaceResourceErrorKind::StaleIdentity => "custom_surface.stale_identity",
-            CustomSurfaceResourceErrorKind::UnsupportedCapability => {
-                "custom_surface.unsupported_capability"
-            }
             CustomSurfaceResourceErrorKind::UpdateRate => "custom_surface.update_rate",
             CustomSurfaceResourceErrorKind::GraphicsPlan => "custom_surface.graphics_plan",
         }
@@ -157,9 +145,6 @@ impl fmt::Display for CustomSurfaceResourceError {
                 "custom surface resource {requested:?} is stale; current identity is {current:?}"
             ),
             Self::StaleGeometry(message) => formatter.write_str(message),
-            Self::UnsupportedCapability { required } => {
-                write!(formatter, "custom surface requires proven {required} capability")
-            }
             Self::UpdateRateExceeded { frame, maximum, window_frames } => write!(
                 formatter,
                 "custom surface update at frame {frame} exceeds {maximum} updates per {window_frames} frames"
@@ -483,8 +468,7 @@ pub struct CustomRasterSurface {
     pub(super) damage: PaintRect,
     pub(super) semantic: NativeTextSource,
     pub(super) tracker: UpdateTracker,
-    pub(super) capability: RendererCapabilityEvidence,
-    pub(super) geometry: PixelGeometryIdentity,
+    pub(super) authorization: super::KittyRasterAuthorization,
     pub(super) instance: CustomSurfaceInstanceId,
     pub(super) previous_damage: Option<PaintRect>,
     pub(super) previous_bounds: Option<PaintRect>,
@@ -565,16 +549,16 @@ impl CustomRasterSurface {
         self.instance
     }
 
-    /// Return the positive Kitty evidence that admitted this surface.
+    /// Return the Kitty authorization that admitted this surface.
     #[must_use]
-    pub const fn capability(&self) -> RendererCapabilityEvidence {
-        self.capability
+    pub const fn authorization(&self) -> &super::KittyRasterAuthorization {
+        &self.authorization
     }
 
     /// Return the full geometry identity used for scoped admission.
     #[must_use]
     pub const fn geometry(&self) -> &PixelGeometryIdentity {
-        &self.geometry
+        self.authorization.geometry()
     }
 
     /// Return damage for this surface, including a previous replacement when

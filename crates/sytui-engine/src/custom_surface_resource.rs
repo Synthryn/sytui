@@ -5,12 +5,14 @@
 //! plan/eviction adapters; it never emits terminal bytes.
 
 mod admission;
+mod authorization;
 mod lifecycle;
 mod model;
 mod rendering;
 mod validation;
 
 pub use admission::{CustomSurfaceAdmission, RasterSurface, RawCellSurface, admit_custom_raster};
+pub use authorization::KittyRasterAuthorization;
 pub use lifecycle::CustomSurfaceUpdateRate;
 pub use model::{
     CustomCellSurface, CustomCellSurfaceInput, CustomRasterSurface, CustomRasterSurfaceInput,

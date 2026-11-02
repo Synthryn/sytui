@@ -7,26 +7,14 @@ use sytui_engine::{
     CustomPaintSemantics, CustomRasterSurfaceInput, CustomSurfaceAdmission, CustomSurfaceLedger,
     CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceResourceErrorKind,
     CustomSurfaceUpdateRate, GraphicsBudget, GraphicsEvictionManager, GraphicsEvictionPolicy,
-    GraphicsFramePlan, LayoutResult, LayoutViewport, NativeTextSource, PaintColor, PaintIR,
-    PaintNode, PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry,
+    GraphicsFramePlan, KittyRasterAuthorization, LayoutResult, LayoutViewport, NativeTextSource,
+    PaintColor, PaintIR, PaintNode, PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry,
     PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
     PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, RasterPromotionProfile,
-    RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityFeature,
-    RendererCapabilityState, RendererCapabilityVector,
 };
 
-fn kitty_capabilities(identity: &PixelGeometryIdentity) -> RendererCapabilities {
-    let session = identity.generation().session();
-    let evidence = RendererCapabilityEvidence::supported(session);
-    let profile = RendererCapabilityFeature::ALL
-        .into_iter()
-        .fold(RendererCapabilityVector::unknown(session), |profile, feature| {
-            profile.with(feature, evidence)
-        });
-    RendererCapabilities::new(session)
-        .with_kitty(evidence)
-        .with_kitty_profile(profile)
-        .with_geometry_identity(identity.clone())
+fn kitty_authorization(identity: &PixelGeometryIdentity) -> KittyRasterAuthorization {
+    KittyRasterAuthorization::for_geometry(identity.clone())
 }
 
 fn registry(fallback: CustomPaintFallback) -> Result<CustomPaintRegistry, Box<dyn Error>> {
@@ -133,7 +121,7 @@ fn geometry_with_resize(resize: u64) -> Result<PixelGeometry, Box<dyn Error>> {
 fn scoped_plan(
     node: &CustomPaintNode,
     budget: GraphicsBudget,
-) -> Result<(GraphicsFramePlan, RendererCapabilities, PixelGeometryIdentity), Box<dyn Error>> {
+) -> Result<(GraphicsFramePlan, KittyRasterAuthorization, PixelGeometryIdentity), Box<dyn Error>> {
     let geometry = geometry()?;
     let paint = PaintIR::from_nodes(vec![PaintNode::custom(node.clone())])?;
     let plan = GraphicsFramePlan::for_geometry_with_paint_profile_and_budget(
@@ -143,8 +131,8 @@ fn scoped_plan(
         budget,
     )?;
     let identity = geometry.identity();
-    let capabilities = kitty_capabilities(&identity);
-    Ok((plan, capabilities, identity))
+    let authorization = kitty_authorization(&identity);
+    Ok((plan, authorization, identity))
 }
 
 fn raster_input(
@@ -459,10 +447,8 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
     let bounds = PaintRect::new(0, 0, 2, 1);
     let node = node(&registry, bounds)?;
     let budget = GraphicsBudget::default();
-    let (mut plan, _capabilities, identity) = scoped_plan(&node, budget)?;
+    let (mut plan, _authorization, _identity) = scoped_plan(&node, budget)?;
     let mut ledger = CustomSurfaceLedger::new();
-    let unsupported = RendererCapabilities::cell_only(identity.generation().session())
-        .with_geometry_identity(identity.clone());
     let fallback = ledger.admit_raster_surface(
         &node,
         raster_input(
@@ -472,7 +458,7 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
             0,
         )?,
         &mut plan,
-        &unsupported,
+        None,
     )?;
     assert!(matches!(fallback, CustomSurfaceAdmission::CellFallback { .. }));
     assert!(plan.resources().is_empty());
@@ -487,7 +473,7 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
             1,
         )?,
         &mut plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
     assert!(accepted.is_raster());
     let accepted_surface = accepted.raster().expect("raster");
@@ -502,7 +488,7 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
     assert!(damage.cleanup().is_noop());
 
     let stale_geometry = geometry_with_resize(2)?;
-    let stale_capabilities = kitty_capabilities(&stale_geometry.identity());
+    let stale_capabilities = kitty_authorization(&stale_geometry.identity());
     let (mut stale_plan, _, _) = scoped_plan(&node, budget)?;
     let error = ledger
         .admit_raster_surface(
@@ -514,7 +500,7 @@ fn raster_admission_requires_scoped_current_geometry_and_preserves_cell_fallback
                 2,
             )?,
             &mut stale_plan,
-            &stale_capabilities,
+            Some(&stale_capabilities),
         )
         .expect_err("stale geometry must reject");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::StaleIdentity);
@@ -552,7 +538,7 @@ fn disjoint_and_edge_clipped_rasters_have_no_visible_placement_or_damage()
                 0,
             )?,
             &mut plan,
-            &capabilities,
+            Some(&capabilities),
         )?;
 
         assert!(admission.is_raster());
@@ -592,7 +578,7 @@ fn partially_clipped_raster_preserves_projected_visibility_and_damage() -> Resul
             0,
         )?,
         &mut plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
 
     assert!(admission.is_raster());
@@ -620,7 +606,7 @@ fn malformed_and_oversized_raster_payloads_reject_before_copy() -> Result<(), Bo
     )?;
     malformed.rgba.truncate(4);
     let error = CustomSurfaceLedger::new()
-        .admit_raster_surface(&node, malformed, &mut plan, &capabilities)
+        .admit_raster_surface(&node, malformed, &mut plan, Some(&capabilities))
         .expect_err("malformed RGBA must reject");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::InvalidInput);
 
@@ -636,7 +622,7 @@ fn malformed_and_oversized_raster_payloads_reject_before_copy() -> Result<(), Bo
                 0,
             )?,
             &mut plan,
-            &capabilities,
+            Some(&capabilities),
         )
         .expect_err("decoded byte budget must reject");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::LimitExceeded);
@@ -659,7 +645,7 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
         &node,
         raster_input(PaintResourceRef::image(13, 1)?, bounds, rate, 4)?,
         &mut plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
     let current = initial.raster().expect("initial raster");
 
@@ -670,7 +656,7 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
             &node,
             raster_input(PaintResourceRef::image(13, 2)?, bounds, rate, 4)?,
             &mut same_frame_plan,
-            &same_frame_capabilities,
+            Some(&same_frame_capabilities),
         )
         .expect_err("same-frame update quota");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::UpdateRate);
@@ -682,7 +668,7 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
             &node,
             raster_input(PaintResourceRef::image(13, 1)?, bounds, rate, 5)?,
             &mut stale_plan,
-            &stale_capabilities,
+            Some(&stale_capabilities),
         )
         .expect_err("generation must advance");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::StaleIdentity);
@@ -693,7 +679,7 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
         &node,
         raster_input(PaintResourceRef::image(13, 2)?, bounds, rate, 5)?,
         &mut replacement_plan,
-        &replacement_capabilities,
+        Some(&replacement_capabilities),
     )?;
     let replacement = replacement.raster().expect("replacement raster");
     assert_eq!(replacement.damage_regions().len(), 2);
@@ -714,7 +700,7 @@ fn ledger_enforces_authority_generation_frame_and_normalized_rate() -> Result<()
         &node,
         raster_input(PaintResourceRef::image(13, 3)?, bounds, rate, 6)?,
         &mut resurrect_plan,
-        &resurrect_capabilities,
+        Some(&resurrect_capabilities),
     )?;
     let resurrected = resurrected.raster().expect("resurrected raster");
     assert!(resurrected.instance_id().get() > old_instance.get());
@@ -741,7 +727,7 @@ fn normalized_rate_cannot_be_relaxed_by_a_different_window() -> Result<(), Box<d
             4,
         )?,
         &mut first_plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
     let first = first.raster().expect("first raster");
     let (mut same_frame_plan, same_frame_capabilities, _) = scoped_plan(&node, budget)?;
@@ -756,7 +742,7 @@ fn normalized_rate_cannot_be_relaxed_by_a_different_window() -> Result<(), Box<d
                 4,
             )?,
             &mut same_frame_plan,
-            &same_frame_capabilities,
+            Some(&same_frame_capabilities),
         )
         .expect_err("a stricter equal-ratio window must not be bypassed");
     assert_eq!(error.kind(), CustomSurfaceResourceErrorKind::UpdateRate);
@@ -786,7 +772,7 @@ fn atomic_append_preserves_existing_categorized_damage() -> Result<(), Box<dyn E
             0,
         )?,
         &mut plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
     assert!(admission.is_raster());
     assert_eq!(plan.damage().len(), 2);
@@ -815,7 +801,7 @@ fn per_surface_cleanup_does_not_remove_other_resources() -> Result<(), Box<dyn E
             0,
         )?,
         &mut first_plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
     let first = first.raster().expect("first raster");
     let other_registry = other_registry(CustomPaintFallback::cell(
@@ -832,7 +818,7 @@ fn per_surface_cleanup_does_not_remove_other_resources() -> Result<(), Box<dyn E
             1,
         )?,
         &mut second_plan,
-        &second_capabilities,
+        Some(&second_capabilities),
     )?;
     let second = second.raster().expect("second raster");
 
@@ -902,7 +888,7 @@ fn per_surface_cleanup_keeps_a_shared_resource_for_other_placements() -> Result<
         )?
         .with_placement_id(101),
         &mut first_plan,
-        &capabilities,
+        Some(&capabilities),
     )?;
     let first = first_admission.raster().expect("first raster");
     let (mut second_plan, second_capabilities, _) = scoped_plan(&second_node, budget)?;
@@ -916,7 +902,7 @@ fn per_surface_cleanup_keeps_a_shared_resource_for_other_placements() -> Result<
         )?
         .with_placement_id(102),
         &mut second_plan,
-        &second_capabilities,
+        Some(&second_capabilities),
     )?;
     assert!(second_admission.is_raster());
 
@@ -955,12 +941,4 @@ fn per_surface_cleanup_keeps_a_shared_resource_for_other_placements() -> Result<
     assert_eq!(manager.stats().resources, 1);
     assert_eq!(manager.stats().placements, 1);
     Ok(())
-}
-
-#[test]
-fn capability_evidence_is_generation_scoped() {
-    let evidence = RendererCapabilityEvidence::supported(4);
-    assert_eq!(evidence.state(), RendererCapabilityState::Supported);
-    assert!(evidence.enables_for(4));
-    assert!(!evidence.enables_for(5));
 }
