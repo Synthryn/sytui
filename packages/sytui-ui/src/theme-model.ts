@@ -89,11 +89,11 @@ export const UI_THEME_RECIPE_NAMES: readonly UIThemeRecipeName[] = Object.freeze
  */
 export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> = Object.freeze({
   "ui-surface": "col p-1 bg-surface fg-text disabled:dim disabled:fg-muted",
-  "ui-panel": "col gap-1 p-1 bg-surface fg-text border-border disabled:dim disabled:fg-muted",
+  "ui-panel": "col gap-1 p-1 bg-surface fg-text border-border rounded-lg disabled:dim disabled:fg-muted",
   "ui-dialog":
-    "col gap-1 p-1 bg-raised fg-text border-accent focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
+    "col gap-1 p-1 bg-raised fg-text border-accent rounded-xl shadow-xl focus:border-focus focus:inverse disabled:dim disabled:fg-muted",
   "ui-menu":
-    "col p-1 bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "col p-1 bg-surface fg-text border-border rounded-lg shadow-lg focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-table":
     "col bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse selected:bg-selection selected:inverse active:bg-selection active:border-focus active:inverse active:underline",
   "ui-status": "row gap-1 p-1 bg-surface fg-text border-border",
@@ -103,9 +103,9 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
     "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:inverse disabled:fg-muted",
   "ui-disabled": "dim fg-muted",
   "ui-button":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border rounded-md focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-input":
-    "p-1 fg-text bg-surface border-border focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "p-1 fg-text bg-surface border-border rounded-md focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-radio":
     "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-checkbox":
@@ -116,6 +116,10 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
   "ui-status-loading": "col gap-1 p-1 fg-text bg-surface border-accent",
   "ui-status-failure": "col gap-1 p-1 fg-text bg-surface border-danger",
 });
+
+// Elevation shared with the shadow-lg and shadow-xl utilities.
+const UI_SHADOW_LG = { offset: { x: 0, y: 8 }, blurRadius: 16, spread: 0, color: "#00000080" };
+const UI_SHADOW_XL = { offset: { x: 0, y: 12 }, blurRadius: 24, spread: 0, color: "#0000008c" };
 
 /**
  * Theme recipes expose the same visual contract to third-party components
@@ -138,7 +142,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-panel": {
     base: {
       layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      paint: { foreground: "text", background: "surface", border: "border", radius: 8 },
     },
     variants: [
       {
@@ -151,7 +155,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-dialog": {
     base: {
       layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "raised", border: "accent" },
+      paint: { foreground: "text", background: "raised", border: "accent", radius: 12, shadow: UI_SHADOW_XL },
     },
     variants: [
       {
@@ -169,7 +173,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-menu": {
     base: {
       layout: { direction: "column", padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      paint: { foreground: "text", background: "surface", border: "border", radius: 8, shadow: UI_SHADOW_LG },
     },
     variants: [
       {
@@ -274,7 +278,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-button": {
     base: {
       layout: { direction: "row", padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      paint: { foreground: "text", background: "surface", border: "border", radius: 6 },
     },
     variants: [
       {
@@ -309,7 +313,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-input": {
     base: {
       layout: { padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      paint: { foreground: "text", background: "surface", border: "border", radius: 6 },
     },
     variants: [
       {
