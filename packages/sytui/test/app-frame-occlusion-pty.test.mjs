@@ -339,7 +339,7 @@ function assertNoColorConditionalBackground(capture) {
 }
 
 test(
-  "rejects an unidentified physical cursor route before publishing a frame",
+  "rejects a declared route without cursor authority before publishing a frame",
   testOptionsFor("unknown-cursor"),
   async () => {
     const capture = await runProbe(false, "unknown");

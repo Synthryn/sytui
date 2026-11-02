@@ -70,6 +70,10 @@ const environment = {
 };
 if (cursorAuthority === "configured") {
   environment.capabilities = { cursor: true, mouse: true, route: "direct" };
+} else {
+  // A declared route that does not name cursor authority. Native-owned output
+  // only infers cursor controls when the host declares no route at all.
+  environment.capabilities = { mouse: true, route: "direct" };
 }
 const app = createApp({
   advanced: {
