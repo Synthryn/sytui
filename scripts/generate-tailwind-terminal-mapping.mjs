@@ -45,8 +45,7 @@ export function isDiscardedBorderGeometryEntry(entry) {
   return (
     /^\.border-(?:solid|dashed|dotted|double|hidden|none)$/u.test(label) ||
     /^\.border-(?:collapse|separate)$/u.test(label) ||
-    /^\.border-(?:b|l|r|t)-(?:solid|dashed|dotted|double|hidden|none)$/u.test(label) ||
-    /^\.rounded-(?:b|bl|br|l|r|t|tl|tr)-(?:xl|2xl|3xl)$/u.test(label)
+    /^\.border-(?:b|l|r|t)-(?:solid|dashed|dotted|double|hidden|none)$/u.test(label)
   );
 }
 

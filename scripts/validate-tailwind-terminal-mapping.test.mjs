@@ -52,7 +52,9 @@ void test("keeps discarded border geometry utilities on the canonical diagnostic
   );
   const unsupported = geometry.filter((entry) => entry.property === null);
 
-  assert.equal(unsupported.length, 92);
+  // Side and corner radii (`.rounded-t-xl`) are retained as border-radius, not discarded.
+  assert.equal(unsupported.length, 69);
+  assert.ok(unsupported.every((entry) => !entry.label.startsWith(".rounded-")));
   assert.ok(unsupported.every((entry) => entry.classification === "unsupported"));
   assert.ok(
     unsupported.every(
@@ -998,16 +1000,38 @@ void test("distinguishes typed rich routes from unsupported Tailwind payload syn
     assert.equal(row.route.rich, "paintir");
     assert.equal(row.route.cell, cell);
     assert.deepEqual(row.requiredCapabilities, ["composited-media"]);
-    const utilities = manifest.entries.filter((entry) => entry.property === property);
-    assert.ok(utilities.length > 0, property);
-    for (const utility of utilities) {
-      assert.equal(utility.classification, "unsupported", utility.label);
-      assert.equal(utility.route.rich, "diagnostic", utility.label);
-      assert.equal(utility.route.cell, "diagnostic", utility.label);
-    }
     const falseCell = clone(manifest);
     falseCell.styleProperties.find((entry) => entry.property === property).route.cell = "cell";
     assert.ok(errorsFor(falseCell).some((error) => /route/u.test(error)));
+  }
+});
+
+void test("admits only gradient and shadow utilities that lower to typed rich paint", () => {
+  const entry = (label) => manifest.entries.find((candidate) => candidate.label === label);
+  for (const label of [
+    ".bg-gradient-to-r",
+    ".bg-gradient-to-tl",
+    ".from-black",
+    ".via-blue-100",
+    ".to-white",
+    ".shadow",
+    ".shadow-md",
+    ".shadow-inner",
+    ".shadow-none",
+  ]) {
+    const row = entry(label);
+    assert.ok(row, label);
+    assert.notEqual(row.classification, "unsupported", label);
+    assert.equal(row.route.rich, "paintir", label);
+  }
+  // `.from-black` sits under the upstream Forms category; it is still a gradient stop.
+  assert.equal(entry(".from-black").property, "background-gradient");
+  // No opaque rich literal, legacy outline preset, and a mis-categorized inset utility.
+  for (const label of [".from-current", ".to-transparent", ".shadow-outline", ".top-1"]) {
+    const row = entry(label);
+    assert.ok(row, label);
+    assert.equal(row.classification, "unsupported", label);
+    assert.equal(row.route.rich, "diagnostic", label);
   }
 });
 

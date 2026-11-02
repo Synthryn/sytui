@@ -154,12 +154,16 @@ have direct cell-oriented contracts. Terminal alignment (`justify-*` and
 `items-*`), `font-bold`, and text alignment (`text-left`, `text-center`,
 `text-right`, `text-start`, and `text-end`) also have direct cell-oriented
 contracts. Bounded paint utilities such as `opacity-N`,
-`rounded`, `rounded-N`, and named `rounded-sm` through `rounded-full` forms,
-semantic colors such as `bg-surface`, and terminal emphasis such as `bold` have
-documented routes. Tailwind classes that describe browser
-layout or paint - `grid`, `shadow-lg`, `backdrop-blur`, and most typography
-scale utilities - are listed as unsupported unless the reference gives a
-different route.
+`rounded`, `rounded-N`, and named `rounded-sm` through `rounded-full` forms
+(including side and corner forms such as `rounded-t-lg` and `rounded-tl-none`),
+the `shadow` presets through `shadow-2xl` and `shadow-inner`, linear and radial
+gradients (`bg-gradient-to-*`, `bg-linear-*`, `bg-radial` with opaque
+`from-`/`via-`/`to-` colors), semantic colors such as `bg-surface`, and terminal
+emphasis such as `bold` have documented routes. Rich paint draws on graphics
+terminals; cells keep the solid background, square corners or no shadow.
+Tailwind classes that describe browser layout or paint - `grid`,
+`backdrop-blur`, and most typography scale utilities - are listed as
+unsupported unless the reference gives a different route.
 
 Do not infer support from a familiar spelling. Search the concrete listing,
 then check its cell and rich routes. The reference is generated from the

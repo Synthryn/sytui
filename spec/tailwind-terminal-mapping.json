@@ -14146,16 +14146,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14176,16 +14176,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14206,16 +14206,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14236,16 +14236,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14266,16 +14266,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14296,16 +14296,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14326,16 +14326,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14356,16 +14356,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14386,16 +14386,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14446,16 +14446,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14476,16 +14476,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14506,16 +14506,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14536,16 +14536,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14566,16 +14566,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14630,16 +14630,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14660,16 +14660,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14690,16 +14690,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14720,16 +14720,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14780,16 +14780,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14810,16 +14810,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14840,16 +14840,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14870,16 +14870,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14900,16 +14900,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14930,16 +14930,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -14990,16 +14990,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15020,16 +15020,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15080,16 +15080,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15110,16 +15110,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15170,16 +15170,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15200,16 +15200,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15230,16 +15230,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15260,16 +15260,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15290,16 +15290,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15320,16 +15320,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15380,16 +15380,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -15410,16 +15410,16 @@
       ],
       "flags": [],
       "property": "background-gradient",
-      "classification": "unsupported",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19681,17 +19681,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19711,17 +19711,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19741,17 +19741,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19771,17 +19771,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19801,17 +19801,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19831,17 +19831,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19861,17 +19861,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19891,17 +19891,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19921,17 +19921,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19951,17 +19951,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -19981,17 +19981,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20011,17 +20011,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20041,17 +20041,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20071,17 +20071,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20101,17 +20101,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20131,17 +20131,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20161,17 +20161,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20191,17 +20191,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20221,17 +20221,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20251,17 +20251,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20281,17 +20281,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20311,17 +20311,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -20341,17 +20341,17 @@
         }
       ],
       "flags": [],
-      "property": null,
-      "classification": "unsupported",
+      "property": "border-radius",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
+        "cell": "cell-fallback",
         "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -22910,17 +22910,17 @@
         }
       ],
       "flags": [],
-      "property": "appearance",
-      "classification": "unsupported",
+      "property": "background-gradient",
+      "classification": "approximated-cell-fallback",
       "route": {
-        "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
       }
     },
     {
@@ -42639,16 +42639,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42669,16 +42669,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42699,16 +42699,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42729,16 +42729,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42759,16 +42759,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42789,16 +42789,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42819,16 +42819,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42849,16 +42849,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -42911,16 +42911,16 @@
       ],
       "flags": [],
       "property": "box-shadow",
-      "classification": "unsupported",
+      "classification": "exact-rich",
       "route": {
         "cell": "diagnostic",
-        "rich": "diagnostic",
-        "reason": "No current StyleIR or PaintIR route exists; preserve a user-visible diagnostic."
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
       },
       "diagnostic": {
-        "code": "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-        "reason": "The namespace has no safe terminal or PaintIR representation.",
-        "remedy": "Replace the property with a supported terminal utility or handle the diagnostic explicitly."
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
       }
     },
     {
@@ -71492,5 +71492,5 @@
       }
     }
   ],
-  "mappingDigest": "ee414c120aa392924e0011aed9ecfdc213cfc5019144328119ff5805eba87b92"
+  "mappingDigest": "481cb30b0ef82fa6e32226c2047fb94ae61234fee99bd9e41ea4549fe6498530"
 }

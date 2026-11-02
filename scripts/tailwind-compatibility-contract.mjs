@@ -12,7 +12,7 @@ import { CANONICAL_SOURCE_IDS } from "./tailwind-compat.mjs";
 
 export const ROOT = resolve(import.meta.dirname, "..");
 export const CONTRACT_ID = "sytui.tailwind.compatibility";
-export const CONTRACT_REVISION = "0.29";
+export const CONTRACT_REVISION = "0.30";
 export const CONTRACT_PATH = "spec/tailwind-compatibility-contract.json";
 export const LEDGER_PATH = "spec/tailwind-compatibility-revision-ledger.json";
 export const METADATA_PATH = "packages/sytui/release-metadata.json";
@@ -586,6 +586,26 @@ const TRUSTED_REVISION_HISTORY = Object.freeze([
       }),
     }),
   }),
+  Object.freeze({
+    contractId: "sytui.tailwind.compatibility",
+    revision: "0.30",
+    manifest: "spec/tailwind-compatibility-contract.json",
+    manifestDigest: "843321245c3d4ce5164102d894c2d2df031a28c2ad69cef96b4fc61b7aeae4c0",
+    artifacts: Object.freeze({
+      manifestSha256: "9fc589c1721d66e9fc29ec3c2fcb6106973cb9579e6c3000b70a6485bdb361be",
+      inventory: Object.freeze({
+        path: "spec/tailwind-compat.json",
+        schemaPath: "spec/tailwind-compat.schema.json",
+        sha256: "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+        schemaSha256: "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba",
+      }),
+      mapping: Object.freeze({
+        path: "spec/tailwind-terminal-mapping.json",
+        sha256: "8e9bf684b21a0abfad2fdb52287b7c78b1dfb659967ea00ea745ebe1f261fcda",
+        mappingDigest: "481cb30b0ef82fa6e32226c2047fb94ae61234fee99bd9e41ea4549fe6498530",
+      }),
+    }),
+  }),
 ]);
 
 function isRecord(value) {
@@ -829,39 +849,43 @@ function assertHistoricalArtifacts(root, expected, entry) {
   const isArchived020 = expected.contractId === CONTRACT_ID && expected.revision === "0.20";
   const isArchived022 = expected.contractId === CONTRACT_ID && expected.revision === "0.22";
   const historicalContractPath =
-    expected.revision === "0.28"
-      ? "spec/tailwind-compatibility-contract-0.28.json"
-      : expected.revision === "0.27"
-        ? "spec/tailwind-compatibility-contract-0.27.json"
-        : expected.revision === "0.26"
-          ? "spec/tailwind-compatibility-contract-0.26.json"
-          : expected.revision === "0.25"
-            ? "spec/tailwind-compatibility-contract-0.25.json"
-            : expected.revision === "0.24"
-              ? "spec/tailwind-compatibility-contract-0.24.json"
-              : expected.revision === "0.23"
-                ? "spec/tailwind-compatibility-contract-0.23.json"
-                : isArchived022
-                  ? HISTORICAL_0_22_CONTRACT_ARCHIVE_PATH
-                  : isArchived020
-                    ? HISTORICAL_0_20_CONTRACT_ARCHIVE_PATH
-                    : expected.manifest;
+    expected.revision === "0.29"
+      ? "spec/tailwind-compatibility-contract-0.29.json"
+      : expected.revision === "0.28"
+        ? "spec/tailwind-compatibility-contract-0.28.json"
+        : expected.revision === "0.27"
+          ? "spec/tailwind-compatibility-contract-0.27.json"
+          : expected.revision === "0.26"
+            ? "spec/tailwind-compatibility-contract-0.26.json"
+            : expected.revision === "0.25"
+              ? "spec/tailwind-compatibility-contract-0.25.json"
+              : expected.revision === "0.24"
+                ? "spec/tailwind-compatibility-contract-0.24.json"
+                : expected.revision === "0.23"
+                  ? "spec/tailwind-compatibility-contract-0.23.json"
+                  : isArchived022
+                    ? HISTORICAL_0_22_CONTRACT_ARCHIVE_PATH
+                    : isArchived020
+                      ? HISTORICAL_0_20_CONTRACT_ARCHIVE_PATH
+                      : expected.manifest;
   const historicalMappingPath =
-    expected.revision === "0.28"
-      ? "spec/tailwind-terminal-mapping-0.28.json"
-      : expected.revision === "0.27"
-        ? "spec/tailwind-terminal-mapping-0.27.json"
-        : expected.revision === "0.26"
-          ? "spec/tailwind-terminal-mapping-0.26.json"
-          : expected.revision === "0.25"
-            ? "spec/tailwind-terminal-mapping-0.25.json"
-            : ["0.23", "0.24"].includes(expected.revision)
-              ? "spec/tailwind-terminal-mapping-0.24.json"
-              : isArchived022
-                ? HISTORICAL_0_22_MAPPING_ARCHIVE_PATH
-                : isArchived020
-                  ? HISTORICAL_0_20_MAPPING_ARCHIVE_PATH
-                  : expectedArtifacts.mapping.path;
+    expected.revision === "0.29"
+      ? "spec/tailwind-terminal-mapping-0.29.json"
+      : expected.revision === "0.28"
+        ? "spec/tailwind-terminal-mapping-0.28.json"
+        : expected.revision === "0.27"
+          ? "spec/tailwind-terminal-mapping-0.27.json"
+          : expected.revision === "0.26"
+            ? "spec/tailwind-terminal-mapping-0.26.json"
+            : expected.revision === "0.25"
+              ? "spec/tailwind-terminal-mapping-0.25.json"
+              : ["0.23", "0.24"].includes(expected.revision)
+                ? "spec/tailwind-terminal-mapping-0.24.json"
+                : isArchived022
+                  ? HISTORICAL_0_22_MAPPING_ARCHIVE_PATH
+                  : isArchived020
+                    ? HISTORICAL_0_20_MAPPING_ARCHIVE_PATH
+                    : expectedArtifacts.mapping.path;
   const manifestBytes = readRegularFile(root, historicalContractPath, "historical contract");
   if (sha256(manifestBytes) !== expectedArtifacts.manifestSha256) {
     throw new Error("tailwind compatibility historical contract sha256 is stale");

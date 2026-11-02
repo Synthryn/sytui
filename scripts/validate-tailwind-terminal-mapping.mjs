@@ -98,7 +98,23 @@ const CANONICAL_TEXT_OPACITY_ENTRY = /^\.text-opacity-\d+$/u;
 const CANONICAL_PADDING_ENTRY = /^\.p(?:x|y|s|e|bs|be|t|r|b|l)?-/u;
 const CANONICAL_MIN_CELL_ENTRY = /^\.min-(?:h|w)-0$/u;
 const CANONICAL_RADIUS_ENTRY =
-  /^\.rounded(?: \/ \.rounded-\*|-(?:none|sm|md|lg|xl|2xl|3xl|full|\d+))$/u;
+  /^\.rounded(?: \/ \.rounded-\*|(?:-(?:t|r|b|l|s|e|tl|tr|br|bl|ss|se|ee|es))?-(?:none|sm|md|lg|xl|2xl|3xl|full|\d+))$/u;
+/** Gradient shapes and opaque color stops the rich renderer draws. */
+const ADMITTED_GRADIENT_ENTRY =
+  /^\.(?:bg-gradient-to-(?:t|tr|r|br|b|bl|l|tl)|(?:from|via|to)-(?:black|white|[a-z]+-\d+))$/u;
+/** Shadow presets that lower to typed rich shadows. */
+const ADMITTED_SHADOW_ENTRIES = new Set([
+  ".shadow",
+  ".shadow-2xs",
+  ".shadow-xs",
+  ".shadow-sm",
+  ".shadow-md",
+  ".shadow-lg",
+  ".shadow-xl",
+  ".shadow-2xl",
+  ".shadow-inner",
+  ".shadow-none",
+]);
 const CANONICAL_BORDER_GEOMETRY_ENTRY = /^\.border(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_BORDER_SIDE_ENTRY = /^\.border-(?:x|y|b|l|r|t)(?:-(?:0|1|2|4|8))?$/u;
 const CANONICAL_UNSUPPORTED_COLOR_ENTRIES = new Set([
@@ -309,6 +325,8 @@ export function canonicalEntryProperty(source, property) {
     (entry) => entry.label === sourceLabel,
   );
   if (sourceLabel === ".contents") return "display";
+  // Gradient color stops, whatever upstream category lists them (`.from-black` is under Forms).
+  if (/^\.(?:from|via|to)-[a-z]/u.test(sourceLabel)) return "background-gradient";
   if (sourceLabel === ".no-underline") return "text-decoration-line";
   if (sourceLabel === ".not-italic") return "font-style";
   if (sourceLabel === ".list-disc") return "list-style-type";
@@ -512,8 +530,11 @@ export function expectedEntryMapping(source, property, catalogEntries) {
   const mappedProperty = canonicalEntryProperty(source, property);
   const label = source?.label;
   const utility = utilityName(source);
-  // Typed rich carriers do not add Tailwind gradient/shadow payload syntax.
-  if (mappedProperty === "background-gradient" || mappedProperty === "box-shadow") {
+  // Only the gradient and shadow utilities that lower to typed rich paint.
+  if (
+    (mappedProperty === "background-gradient" && !ADMITTED_GRADIENT_ENTRY.test(label ?? "")) ||
+    (mappedProperty === "box-shadow" && !ADMITTED_SHADOW_ENTRIES.has(label ?? ""))
+  ) {
     return { classification: "unsupported", route: routeForClassification("unsupported") };
   }
   if (isConditionalMotionProperty(mappedProperty)) {
