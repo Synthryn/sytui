@@ -504,6 +504,52 @@ describe("native interaction route bridge", () => {
     await nativeHost.close();
   });
 
+  it("routes a press on the first painted frame once its evidence is published", async () => {
+    const nativeHost = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+    });
+    expect(nativeHost.replaceArtifacts(artifacts())).toEqual({ ok: true, value: true });
+    const nativeBridge = new NativeInteractionRouteBridge({
+      interaction: nativeHost,
+      sessionGeneration: 1n,
+      routeGeneration: "native-1",
+    });
+    const press: InputParserEvent = {
+      type: "mouse",
+      action: "press",
+      button: "primary",
+      column: 2,
+      row: 2,
+      delta: 0,
+      modifiers: [],
+      pointerId: 1,
+      routeGeneration: "native-source",
+    };
+    // The terminal reports the press before the frame's native evidence is published.
+    const early = nativeBridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, press, nativeHitTest(2n, 1))],
+      [nativeInputAdmission(1)],
+    );
+    expect(nativeBridge.publish(evidence())).toEqual({ ok: true, value: true });
+    expect(await early).toMatchObject([{ ok: true, value: { targetId: 2n } }]);
+    // A bridge closed before any publication still refuses the waiting record.
+    const closing = new NativeInteractionRouteBridge({
+      interaction: nativeHost,
+      sessionGeneration: 1n,
+      routeGeneration: "native-2",
+    });
+    const refused = closing.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, press, nativeHitTest(2n, 1))],
+      [nativeInputAdmission(1)],
+    );
+    closing.close();
+    expect(await refused).toMatchObject([{ ok: false }]);
+    await nativeHost.close();
+  });
+
   it("preserves canonical native parser offsets and rejects missing or malformed offsets", () => {
     const drain = nativeInputDrain(
       {
