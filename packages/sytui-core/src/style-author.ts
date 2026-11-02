@@ -102,6 +102,8 @@ function applyPaintPatch(target: MutableStyle, paint: AuthorStyle["paint"] | und
     }
   }
   if (paint.radius !== undefined) target.paint.radius = paint.radius;
+  if (paint.cornerRadii !== undefined)
+    target.paint.cornerRadii = Object.freeze({ ...paint.cornerRadii });
   if (paint.gradient !== undefined) target.paint.gradient = cloneGradient(paint.gradient);
   if (paint.shadow !== undefined) target.paint.shadow = cloneShadow(paint.shadow);
   if (paint.opacity !== undefined) target.paint.opacity = paint.opacity;

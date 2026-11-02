@@ -134,6 +134,7 @@ export function styleForNative(
           ...borderWidthsForNative(richPaint),
           truncate: richPaint.truncate,
           radius: richPaint.radius,
+          ...(richPaint.cornerRadii === null ? {} : { cornerRadii: richPaint.cornerRadii }),
           opacity: richPaint.opacity,
           ...(richPaint.gradient === null
             ? {}

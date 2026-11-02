@@ -43,6 +43,20 @@ export interface StylePaintIR extends PaintStyle {
   readonly truncate: boolean;
 }
 
+/**
+ * Per-corner radius overrides in logical pixels; an absent corner keeps the
+ * uniform `radius`.
+ */
+export type StyleCornerRadii = Readonly<{
+  topLeft?: number;
+  topRight?: number;
+  bottomRight?: number;
+  bottomLeft?: number;
+}>;
+
+/** Corner keys in clockwise order from the top-left. */
+export const STYLE_CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
+
 /** Rich paint extension kept beside, not inside, the versioned scalar IR. */
 export interface StyleRichPaintIR extends StylePaintIR {
   /** Uniform terminal-cell border width. */
@@ -54,6 +68,7 @@ export interface StyleRichPaintIR extends StylePaintIR {
   readonly borderLeftWidth: number;
   readonly borderWidthsExplicit: boolean;
   readonly radius: number;
+  readonly cornerRadii: StyleCornerRadii | null;
   readonly gradient: StyleGradient | null;
   readonly shadow: StyleShadow | null;
   readonly opacity: number;

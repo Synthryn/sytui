@@ -467,6 +467,38 @@ describe("resolved JSX style retention", () => {
     expect(outer.has("shadowInset")).toBe(false);
   });
 
+  it("sends only the overridden corner radii beside the shared radius", () => {
+    const retention = new StyleRetention();
+    const handle = { session: 1n, node: 1n, generation: 1n };
+    const cornered = retention.resolveForHost(
+      createElement("view", { className: "rounded-lg rounded-tl-none rounded-b-xl" }),
+    );
+    expect(cornered.get("radius")).toEqual({ kind: "integer", value: 8n });
+    expect(cornered.get("radiusTopLeft")).toEqual({ kind: "integer", value: 0n });
+    expect(cornered.get("radiusBottomRight")).toEqual({ kind: "integer", value: 12n });
+    expect(cornered.get("radiusBottomLeft")).toEqual({ kind: "integer", value: 12n });
+    expect(cornered.has("radiusTopRight")).toBe(false);
+
+    const authored = retention.resolveForHost(
+      createElement("view", { style: { paint: { radius: 4, cornerRadii: { topRight: 0 } } } }),
+    );
+    expect(authored.get("radiusTopRight")).toEqual({ kind: "integer", value: 0n });
+
+    const operations: SliceMutation[] = [];
+    const uniform = retention.resolveForHost(createElement("view", { className: "rounded-lg" }));
+    emitPropertyMap(handle, uniform, cornered, "style", operations);
+    expect(operations).toHaveLength(3);
+    expect(operations).toEqual(
+      expect.arrayContaining(
+        ["radiusTopLeft", "radiusBottomRight", "radiusBottomLeft"].map((name) => ({
+          kind: "remove-style",
+          handle,
+          name,
+        })),
+      ),
+    );
+  });
+
   it("sends a radial gradient shape beside its stops", () => {
     const retention = new StyleRetention();
     const radial = retention.resolveForHost(

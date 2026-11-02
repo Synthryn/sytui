@@ -21,6 +21,7 @@ import type {
   StyleLayoutApproximationEvidence,
 } from "./style.ts";
 import { applyAuthorStyle } from "./style-author.ts";
+import type { StyleCornerRadii } from "./style-ir.ts";
 import {
   composeStyleVariants,
   isMappedUnsupportedStyleVariant,
@@ -297,6 +298,7 @@ export interface MutableStyle {
     borderWidthsExplicit: boolean;
     truncate: boolean;
     radius: number;
+    cornerRadii: StyleCornerRadii | null;
     gradient: StyleGradient | null;
     shadow: StyleShadow | null;
     opacity: number;
@@ -349,6 +351,7 @@ export function createMutableStyle(): MutableStyle {
       borderWidthsExplicit: false,
       truncate: false,
       radius: 0,
+      cornerRadii: null,
       gradient: null,
       shadow: null,
       opacity: 1,

@@ -212,16 +212,49 @@ describe("border utility family", () => {
     expect(malformed).toMatchObject({ ok: false, error: { code: "SYTUI_THEME_UNRESOLVED" } });
   });
 
-  it("classifies directional and corner radius forms as recognized diagnostics", () => {
-    for (const utility of ["rounded-t", "rounded-t-xl", "rounded-tr-lg", "rounded-s-2"]) {
-      expect(classifyBorderUtility(utility)).toMatchObject({
-        kind: "unsupported",
-        property: "border-radius",
-      });
-      expect(() => validateBorderUtility(utility, DEFAULT_THEME)).toThrow(
-        "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
-      );
+  it("sets only the corners a side or corner radius utility names", () => {
+    const cases = [
+      ["rounded-t", { topLeft: 4, topRight: 4 }],
+      ["rounded-t-xl", { topLeft: 12, topRight: 12 }],
+      ["rounded-r-md", { topRight: 6, bottomRight: 6 }],
+      ["rounded-b-none", { bottomRight: 0, bottomLeft: 0 }],
+      ["rounded-l-[3]", { topLeft: 3, bottomLeft: 3 }],
+      ["rounded-tr-lg", { topRight: 8 }],
+      ["rounded-bl-2xl", { bottomLeft: 16 }],
+      ["rounded-s-2", { topLeft: 2, bottomLeft: 2 }],
+      ["rounded-ee-sm", { bottomRight: 2 }],
+    ] as const;
+    for (const [utility, corners] of cases) {
+      const state = createBorderUtilityState();
+      expect(validateBorderUtility(utility, DEFAULT_THEME)).toBe(true);
+      expect(applyBorderUtility(state, utility)).toBe(true);
+      expect(state.paint.cornerRadii).toEqual(corners);
+      expect(state.paint.radius).toBe(0);
     }
+  });
+
+  it("layers corner radii over the shared radius in authored order", () => {
+    const state = createBorderUtilityState();
+    applyBorderUtility(state, "rounded-lg");
+    applyBorderUtility(state, "rounded-t-none");
+    applyBorderUtility(state, "rounded-br-xl");
+    expect(state.paint.radius).toBe(8);
+    expect(state.paint.cornerRadii).toEqual({ topLeft: 0, topRight: 0, bottomRight: 12 });
+    // A later shared radius replaces every corner, like the CSS shorthand.
+    applyBorderUtility(state, "rounded-md");
+    expect(state.paint).toMatchObject({ radius: 6, cornerRadii: null });
+  });
+
+  it("rejects malformed and unbounded corner radius values", () => {
+    expect(() => validateBorderUtility("rounded-t-", DEFAULT_THEME)).toThrow(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    );
+    expect(() => validateBorderUtility("rounded-tl-huge", DEFAULT_THEME)).toThrow(
+      "SYTUI_BOUNDARY_MALFORMED_VALUE",
+    );
+    expect(() => validateBorderUtility("rounded-tl-[999999]", DEFAULT_THEME)).toThrow(
+      "SYTUI_BOUNDARY_LIMIT_EXCEEDED",
+    );
   });
 
   it("routes mapped unsupported tokens to the compiler unsupported-property code", () => {
@@ -245,14 +278,7 @@ describe("border utility family", () => {
   });
 
   it("fails closed for geometry that has no retained paint fields", () => {
-    for (const utility of [
-      "border-3",
-      "border-1-1",
-      "border-opacity-25",
-      "divide-x-2",
-      "ring-1",
-      "rounded-t-xl",
-    ]) {
+    for (const utility of ["border-3", "border-1-1", "border-opacity-25", "divide-x-2", "ring-1"]) {
       const error = captureStyleError(() => validateBorderUtility(utility, DEFAULT_THEME));
       expect(canonicalStyleFailureCode(error)).toBe("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
     }
@@ -264,7 +290,7 @@ describe("border utility family", () => {
     applyBorderUtility(state, "rounded-lg");
     const before = { ...state.paint };
 
-    for (const utility of ["border-3", "rounded-t-xl", "divide-x", "outline-2", "ring-1"]) {
+    for (const utility of ["border-3", "divide-x", "outline-2", "ring-1"]) {
       expect(() => applyBorderUtility(state, utility)).toThrow("SYTUI_STYLE_UNSUPPORTED_PROPERTY");
       expect(state.paint).toEqual(before);
     }

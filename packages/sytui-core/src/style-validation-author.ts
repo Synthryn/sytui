@@ -1,5 +1,6 @@
 import type { OverflowValue, StyleGradient, StyleGradientStop, StyleShadow } from "@sytui/spec";
 import { isStyleGradientDirection } from "./style-gradient-direction.ts";
+import { STYLE_CORNERS } from "./style-ir.ts";
 
 import type {
   AuthorStyle,
@@ -254,6 +255,14 @@ function validatePaint(paint: NonNullable<AuthorStyle["paint"]>, label: string):
     validateBound(paint.borderLeftWidth, `${label} borderLeftWidth`);
   if (paint.emphasis !== undefined) validateAttributes(paint.emphasis, label);
   if (paint.radius !== undefined) validateBound(paint.radius, `${label} radius`);
+  if (paint.cornerRadii !== undefined) {
+    for (const [corner, radius] of Object.entries(paint.cornerRadii)) {
+      if (!(STYLE_CORNERS as readonly string[]).includes(corner)) {
+        invalid("a corner radius key", `${label} cornerRadii.${corner}`);
+      }
+      if (radius !== undefined) validateBound(radius, `${label} cornerRadii.${corner}`);
+    }
+  }
   if (paint.gradient !== undefined) validateGradient(paint.gradient, `${label} gradient`);
   if (paint.shadow !== undefined) validateShadow(paint.shadow, `${label} shadow`);
   if (paint.opacity !== undefined) validateOpacity(paint.opacity, `${label} opacity`);

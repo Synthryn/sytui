@@ -35,7 +35,7 @@ import {
 } from "./style-utilities.ts";
 import { styleVariantContext, type StyleVariantContext } from "./style-variants.ts";
 import { orderStyleUtilities } from "./style-utility-order.ts";
-import { cellFallbackForPaint, gradientGeometry } from "./style-rich.ts";
+import { cellFallbackForPaint, mapGradientColors } from "./style-rich.ts";
 import { recordNativeBackgroundTrace } from "./native-background-trace-private.ts";
 import {
   applyStyleCompileCascade,
@@ -342,6 +342,8 @@ export interface StylePaintPatch {
   readonly truncate?: boolean;
   /** Uniform rounded-corner radius in logical pixels (a sixteenth of the cell height). */
   readonly radius?: number;
+  /** Per-corner radius overrides in logical pixels; absent corners keep `radius`. */
+  readonly cornerRadii?: NonNullable<StyleCompilation["richPaint"]["cornerRadii"]>;
   /** Placement-independent linear gradient intent. */
   readonly gradient?: StyleGradient;
   /** Bounded drop-shadow intent. */
@@ -864,17 +866,7 @@ function lowerCompilationColors(
     foreground: lower(compilation.richPaint.foreground),
     background: lower(compilation.richPaint.background),
     border: compilation.richPaint.border === null ? null : lower(compilation.richPaint.border),
-    gradient:
-      compilation.richPaint.gradient === null
-        ? null
-        : Object.freeze({
-            stops: Object.freeze(
-              compilation.richPaint.gradient.stops.map((stop) =>
-                Object.freeze({ ...stop, color: lowerRich(stop.color) }),
-              ),
-            ),
-            ...gradientGeometry(compilation.richPaint.gradient),
-          }),
+    gradient: mapGradientColors(compilation.richPaint.gradient, lowerRich),
     shadow:
       compilation.richPaint.shadow === null
         ? null

@@ -85,13 +85,7 @@ function checkStyleAuthoringTypes(): void {
     // Runtime compilation remains authoritative for utility support.
     const unsupportedLogicalPadding: StyleClassName = "ps-1";
     const unsupportedLogicalPaddingEnd: StyleClassName = "pe-1";
-    const unsupportedCornerRadius: StyleClassName = "rounded-t-xl";
-    void [
-      utilityClassNames,
-      unsupportedLogicalPadding,
-      unsupportedLogicalPaddingEnd,
-      unsupportedCornerRadius,
-    ];
+    void [utilityClassNames, unsupportedLogicalPadding, unsupportedLogicalPaddingEnd];
   }
 
   {

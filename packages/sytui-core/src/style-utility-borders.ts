@@ -7,6 +7,7 @@ import {
   validateUtilityToken,
 } from "./style-validation.ts";
 import { boundedUtilityNumber } from "./style-utility-values.ts";
+import type { STYLE_CORNERS, StyleCornerRadii } from "./style-ir.ts";
 import {
   parseTailwindColorUtilityValue,
   tailwindColorToTerminalLiteral,
@@ -40,7 +41,11 @@ export interface BorderUtilityWidths {
 
 /** Public style state owned by the border utility family. */
 export interface BorderUtilityHost {
-  readonly paint: { border: string | null; radius: number } & BorderUtilityWidths;
+  readonly paint: {
+    border: string | null;
+    radius: number;
+    cornerRadii: StyleCornerRadii | null;
+  } & BorderUtilityWidths;
 }
 
 type BorderWidthProperty =
@@ -68,6 +73,8 @@ export type BorderUtilityClassification =
       readonly kind: "supported";
       readonly property: "border-radius";
       readonly value: number;
+      /** Corners a side or corner utility sets; absent for the shared radius. */
+      readonly corners?: readonly Corner[];
     }>
   | Readonly<{
       readonly kind: "supported";
@@ -90,19 +97,24 @@ const RADIUS_NAMES: Readonly<Record<string, number>> = Object.freeze({
   full: 1024,
 });
 
-const RADIUS_SIDES = new Set([
-  "t",
-  "r",
-  "b",
-  "l",
-  "s",
-  "e",
-  "tl",
-  "tr",
-  "br",
-  "bl",
-  "start",
-  "end",
+type Corner = (typeof STYLE_CORNERS)[number];
+
+/** Corners each Tailwind side or corner radius utility sets (left-to-right). */
+const RADIUS_SIDES: ReadonlyMap<string, readonly Corner[]> = new Map([
+  ["t", ["topLeft", "topRight"]],
+  ["r", ["topRight", "bottomRight"]],
+  ["b", ["bottomRight", "bottomLeft"]],
+  ["l", ["topLeft", "bottomLeft"]],
+  ["s", ["topLeft", "bottomLeft"]],
+  ["e", ["topRight", "bottomRight"]],
+  ["tl", ["topLeft"]],
+  ["tr", ["topRight"]],
+  ["br", ["bottomRight"]],
+  ["bl", ["bottomLeft"]],
+  ["ss", ["topLeft"]],
+  ["se", ["topRight"]],
+  ["ee", ["bottomRight"]],
+  ["es", ["bottomLeft"]],
 ]);
 
 export function createBorderUtilityState(): BorderUtilityHost {
@@ -110,6 +122,7 @@ export function createBorderUtilityState(): BorderUtilityHost {
     paint: {
       border: null,
       radius: 0,
+      cornerRadii: null,
       borderWidth: 0,
       borderTopWidth: 0,
       borderRightWidth: 0,
@@ -162,7 +175,7 @@ export function applyBorderUtility(
   if (classification.property === "border-color") {
     target.paint.border = resolveColor(theme, classification.value, utility);
   } else if (classification.property === "border-radius") {
-    target.paint.radius = classification.value;
+    applyRadius(target, classification.value, classification.corners);
   } else {
     target.paint.borderWidthsExplicit = true;
     for (const edge of classification.edges) {
@@ -283,17 +296,37 @@ function numericValue(value: string): number | undefined {
   return Number(arbitrary?.[1] ?? value);
 }
 
+/**
+ * A shared radius replaces every corner override, as the CSS `border-radius`
+ * shorthand resets its longhands; a side or corner utility sets only its own.
+ */
+function applyRadius(
+  target: BorderUtilityHost,
+  value: number,
+  corners: readonly Corner[] | undefined,
+): void {
+  if (corners === undefined) {
+    target.paint.radius = value;
+    target.paint.cornerRadii = null;
+    return;
+  }
+  const next: { -readonly [Key in Corner]?: number } = { ...target.paint.cornerRadii };
+  for (const corner of corners) next[corner] = value;
+  target.paint.cornerRadii = Object.freeze(next);
+}
+
 function classifyRadius(value: string, utility: string): BorderUtilityClassification {
   if (value === "") invalid("a radius value", utility);
-  if (RADIUS_SIDES.has(value)) return unsupported("border-radius", utility);
-  const side = value.split("-")[0];
-  if (RADIUS_SIDES.has(side) && value.includes("-")) {
-    const suffix = value.slice(side.length + 1);
-    if (suffix !== "") {
-      if (RADIUS_NAMES[suffix] !== undefined) return unsupported("border-radius", utility);
-      boundedNumberOrInvalid(suffix, "radius");
-    }
-    return unsupported("border-radius", utility);
+  const separator = value.indexOf("-");
+  const side = separator === -1 ? value : value.slice(0, separator);
+  const corners = RADIUS_SIDES.get(side);
+  if (corners !== undefined) {
+    // `rounded-t` is the default 4px radius on those corners.
+    const suffix = separator === -1 ? "" : value.slice(separator + 1);
+    if (separator !== -1 && suffix === "") invalid("a radius value", utility);
+    const radius =
+      suffix === "" ? 4 : (RADIUS_NAMES[suffix] ?? boundedNumberOrInvalid(suffix, "radius"));
+    return { kind: "supported", property: "border-radius", value: radius, corners };
   }
   const named = RADIUS_NAMES[value];
   if (named !== undefined) return { kind: "supported", property: "border-radius", value: named };

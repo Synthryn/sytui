@@ -8,6 +8,7 @@ import {
 import { resolveThemeColor, withRichAlpha } from "./style-theme.ts";
 
 import { invalid } from "./style-validation.ts";
+import type { StyleCornerRadii } from "./style-ir.ts";
 import type {
   ResolvedTheme,
   StyleAttribute,
@@ -26,6 +27,7 @@ export function richPaintForStyle(
   }>,
   paint: Readonly<{
     readonly radius: number;
+    readonly cornerRadii: StyleCornerRadii | null;
     readonly gradient: StyleGradient | null;
     readonly shadow: StyleShadow | null;
     readonly opacity: number;
@@ -55,6 +57,7 @@ export function richPaintForStyle(
     borderLeftWidth: paint.borderLeftWidth,
     borderWidthsExplicit: paint.borderWidthsExplicit,
     radius: paint.radius,
+    cornerRadii: paint.cornerRadii === null ? null : Object.freeze({ ...paint.cornerRadii }),
     gradient:
       paint.gradient === null
         ? null
@@ -129,6 +132,20 @@ export function cellFallbackForPaint(
     gradient,
     shadow,
     opacity,
+  });
+}
+
+/** Copy a gradient with every stop color mapped. */
+export function mapGradientColors(
+  value: StyleGradient | null,
+  color: (value: string) => string,
+): StyleGradient | null {
+  if (value === null) return null;
+  return Object.freeze({
+    stops: Object.freeze(
+      value.stops.map((stop) => Object.freeze({ ...stop, color: color(stop.color) })),
+    ),
+    ...gradientGeometry(value),
   });
 }
 

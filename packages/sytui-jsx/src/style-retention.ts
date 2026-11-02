@@ -20,6 +20,14 @@ import {
 import { isNativeDefaultStyle } from "./mutation-batching.ts";
 import type { SlicePropertyValue } from "./mutation-slice.ts";
 
+/** Native style keys for per-corner radius overrides. */
+const CORNER_STYLE_KEYS = [
+  ["topLeft", "radiusTopLeft"],
+  ["topRight", "radiusTopRight"],
+  ["bottomRight", "radiusBottomRight"],
+  ["bottomLeft", "radiusBottomLeft"],
+] as const;
+
 const DEFAULT_CACHE_ENTRIES = 256;
 const MAX_CACHE_ENTRIES = 1_024;
 const EMPTY_STYLE: Readonly<Record<string, UIPropValue>> = Object.freeze({});
@@ -244,6 +252,10 @@ function stylePropertyMap(
     styles.set("borderLeftWidth", integerValue(paint.borderLeftWidth));
   }
   styles.set("radius", integerValue(paint.radius));
+  for (const [corner, key] of CORNER_STYLE_KEYS) {
+    const radius = paint.cornerRadii?.[corner];
+    if (radius !== undefined) styles.set(key, integerValue(radius));
+  }
   styles.set("opacity", integerValue(Math.round(paint.opacity * 255)));
   if (paint.gradient !== null) styles.set("gradient", gradientValue(paint.gradient));
   if (paint.gradient?.direction !== undefined) {

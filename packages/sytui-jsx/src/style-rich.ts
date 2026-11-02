@@ -34,6 +34,7 @@ export function authorPaint(
       "borderRightWidth",
       "borderTopWidth",
       "borderWidth",
+      "cornerRadii",
       "emphasis",
       "foreground",
       "gradient",
@@ -80,6 +81,9 @@ export function authorPaint(
     ...(source.radius === undefined
       ? {}
       : { radius: requiredNumber(source.radius, `${label} radius`) }),
+    ...(source.cornerRadii === undefined
+      ? {}
+      : { cornerRadii: authorCornerRadii(source.cornerRadii, `${label} cornerRadii`) }),
     ...(source.gradient === undefined
       ? {}
       : { gradient: authorGradient(source.gradient, `${label} gradient`) }),
@@ -128,6 +132,24 @@ export function authorGradient(value: UIPropValue, label: string): StyleGradient
     ...(source.shape === undefined ? {} : { shape: source.shape }),
   };
 }
+
+/** Per-corner radius overrides; absent corners keep the shared radius. */
+function authorCornerRadii(
+  value: UIPropValue,
+  label: string,
+): Readonly<Partial<Record<(typeof CORNERS)[number], number>>> {
+  const source = recordValue(value);
+  if (source === null) throw styleValueError(label, value, "a corner radius object");
+  assertKeys(source, CORNERS, label);
+  return Object.fromEntries(
+    CORNERS.filter((corner) => source[corner] !== undefined).map((corner) => [
+      corner,
+      requiredNumber(source[corner], `${label}.${corner}`),
+    ]),
+  );
+}
+
+const CORNERS = ["topLeft", "topRight", "bottomRight", "bottomLeft"] as const;
 
 export function authorShadow(value: UIPropValue, label: string): StyleShadow {
   const source = recordValue(value);
