@@ -346,6 +346,11 @@ export interface ScrollAreaProps extends UICommonProps {
   readonly label?: string;
   readonly offsetColumn?: number;
   readonly offsetRow?: number;
+  /**
+   * Whether an area scrolled to its end keeps following the end as content
+   * grows (default true, for logs and transcripts). False holds `offsetRow`.
+   */
+  readonly followEnd?: boolean;
   /** Optional bounded scroll state; the snapshot is projected into offsets. */
   readonly controller?: VirtualizationController;
   /**

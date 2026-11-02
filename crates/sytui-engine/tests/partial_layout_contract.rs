@@ -779,3 +779,18 @@ fn retained_invalidation_drives_no_op_and_leaf_partial_work() {
     let partial_solved = partial_stats.solved_nodes.saturating_sub(no_op_stats.solved_nodes);
     assert!(partial_solved < initial_stats.solved_nodes);
 }
+
+#[test]
+fn scroll_owner_without_follow_end_holds_its_offset_when_fitting_content_grows() {
+    let adapter = LayoutAdapter::new();
+    for (follow_end, expected) in [(true, 2), (false, 0)] {
+        let mut cache = LayoutCache::new();
+        let mut fitting = measured_scroll_request(20, 0, &[2, 2]);
+        fitting.root.follow_end = follow_end;
+        adapter.solve_incremental(&fitting, &mut cache, &[]).expect("fitting layout");
+        let mut grown = measured_scroll_request(20, 0, &[2, 2, 2]);
+        grown.root.follow_end = follow_end;
+        let grown = adapter.solve_incremental(&grown, &mut cache, &[]).expect("grown layout");
+        assert_eq!(grown.placements[0].scroll_offset.rows, expected, "follow_end={follow_end}");
+    }
+}

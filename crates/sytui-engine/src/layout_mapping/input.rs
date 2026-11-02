@@ -76,6 +76,7 @@ const PROPERTY_OFFSET_COLUMN: &str = "offsetColumn";
 pub(crate) const PROPERTY_OFFSET_ROW: &str = "offsetRow";
 const PROPERTY_OVERLAY: &str = "overlay";
 const PROPERTY_SCROLLBAR_WIDTH: &str = "scrollbarWidth";
+const PROPERTY_FOLLOW_END: &str = "followEnd";
 
 const MEASURE_WIDTH: [&str; 2] = ["measureWidth", "intrinsicWidth"];
 const MEASURE_HEIGHT: [&str; 2] = ["measureHeight", "intrinsicHeight"];
@@ -210,6 +211,12 @@ impl LayoutMapper {
         )?;
         node.scroll.rows =
             self.property_dimension(&retained.properties, PROPERTY_OFFSET_ROW, node.scroll.rows)?;
+        node.follow_end = retained
+            .properties
+            .get(PROPERTY_FOLLOW_END)
+            .map(|value| parse_bool(value, PROPERTY_FOLLOW_END))
+            .transpose()?
+            .unwrap_or(true);
         node.scrollbar_width = self.property_dimension(
             &retained.properties,
             PROPERTY_SCROLLBAR_WIDTH,

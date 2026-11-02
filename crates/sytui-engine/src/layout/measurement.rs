@@ -50,6 +50,7 @@ pub(crate) struct IntrinsicStyleKey {
     overflow_y: Option<LayoutOverflow>,
     scrollbar_width: u32,
     scroll: LayoutScroll,
+    follow_end: bool,
     intrinsic: Option<LayoutSize>,
     baseline: Option<u32>,
 }
@@ -88,6 +89,7 @@ impl IntrinsicStyleKey {
             overflow_y: node.overflow_y,
             scrollbar_width: node.scrollbar_width,
             scroll: node.scroll,
+            follow_end: node.follow_end,
             intrinsic: node.intrinsic,
             baseline: node.baseline,
         }

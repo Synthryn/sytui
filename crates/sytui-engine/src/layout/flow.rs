@@ -389,7 +389,9 @@ impl SolveContext<'_, '_> {
         let Some(anchor) = self.previous_scroll_anchor(node) else { return Ok(geometry) };
         let max_rows = geometry.extent.height.saturating_sub(geometry.viewport.height);
         let ScrollAnchor::Child(anchor) = anchor else {
-            geometry.offset.rows = max_rows;
+            if node.follow_end {
+                geometry.offset.rows = max_rows;
+            }
             return Ok(geometry);
         };
         if anchor.owner_id != node.id || anchor.owner_generation != node.generation {

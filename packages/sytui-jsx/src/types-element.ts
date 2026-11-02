@@ -168,6 +168,11 @@ export interface ScrollAreaProps extends UICommonProps {
   readonly children?: UIChild;
   readonly offsetColumn?: number;
   readonly offsetRow?: number;
+  /**
+   * Whether an area scrolled to its end keeps following the end as content
+   * grows (default true, for logs and transcripts). False holds `offsetRow`.
+   */
+  readonly followEnd?: boolean;
 }
 
 export interface PortalProps extends UICommonProps {
