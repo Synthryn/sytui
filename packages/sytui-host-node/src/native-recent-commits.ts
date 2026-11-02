@@ -83,6 +83,25 @@ function focusOwner(
         target.disabled,
       ]),
     ],
-    (_key, value: unknown) => (typeof value === "bigint" ? value.toString(10) : value),
+    (_key, value: unknown) =>
+      typeof value === "bigint"
+        ? value.toString(10)
+        : typeof value === "function"
+          ? `fn:${functionIdentity(value)}`
+          : value,
   );
+}
+
+// Predicates decide eligibility but cannot be compared by value: a replaced function counts as
+// a routing change, so the digest names each function by its identity.
+const functionIdentities = new WeakMap<object, number>();
+let nextFunctionIdentity = 1;
+
+function functionIdentity(value: object): number {
+  let identity = functionIdentities.get(value);
+  if (identity === undefined) {
+    identity = nextFunctionIdentity++;
+    functionIdentities.set(value, identity);
+  }
+  return identity;
 }

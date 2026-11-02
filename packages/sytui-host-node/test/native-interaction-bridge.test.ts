@@ -727,6 +727,46 @@ describe("native interaction route bridge", () => {
     await host.close();
   });
 
+  it("refuses a delayed key when a command's eligibility predicate was replaced", async () => {
+    const typed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onText: (event) => {
+        typed.push(event.text);
+        return true;
+      },
+    });
+    const withPredicate = (
+      contextPredicate: () => boolean,
+      sceneRevision = "1",
+    ): InputInteractionArtifactSnapshot => {
+      const base = focusedArtifacts(sceneRevision);
+      return {
+        ...base,
+        bindings: base.bindings.map((binding) => ({ ...binding, contextPredicate })),
+      };
+    };
+    expect(host.replaceArtifacts(withPredicate(() => false))).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    expect(host.replaceArtifacts(withPredicate(() => true, "2"))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("a"))],
+      [admitted(1, "1")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(typed).toEqual([]);
+    await host.close();
+  });
+
   it("preserves canonical native parser offsets and rejects missing or malformed offsets", () => {
     const drain = nativeInputDrain(
       {
