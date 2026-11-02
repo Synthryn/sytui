@@ -29,6 +29,7 @@ export function nativeTerminalObservation(
     "nativeSessionGeneration",
     "nativeRouteGeneration",
     "resizeGeneration",
+    "renderBackend",
   ];
   const nullableKeys = ["colorDepth", "hostRoute", "hostRouteGeneration", "hostRouteEpoch"];
   const keys = [...requiredKeys, ...nullableKeys.filter((key) => Object.hasOwn(value, key))];
@@ -48,6 +49,7 @@ export function nativeTerminalObservation(
   const nativeSessionGeneration = value.nativeSessionGeneration;
   const nativeRouteGeneration = value.nativeRouteGeneration;
   const resizeGeneration = value.resizeGeneration;
+  const renderBackend = value.renderBackend;
   const hostRouteStamp = normalizeHostRouteStamp([hostRoute, hostRouteGeneration, hostRouteEpoch]);
   if (
     typeof route !== "string" ||
@@ -65,7 +67,8 @@ export function nativeTerminalObservation(
     hostRouteStamp === null ||
     !isCanonicalUint64(nativeSessionGeneration) ||
     !isNativeField(nativeRouteGeneration) ||
-    !isCanonicalUint64(resizeGeneration)
+    !isCanonicalUint64(resizeGeneration) ||
+    (renderBackend !== "kitty" && renderBackend !== "cell")
   ) {
     throw invalidArtifact(
       "the artifact returned malformed terminal observation fields",
@@ -86,6 +89,7 @@ export function nativeTerminalObservation(
     nativeSessionGeneration,
     nativeRouteGeneration,
     resizeGeneration,
+    renderBackend,
   });
 }
 

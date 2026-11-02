@@ -85,6 +85,20 @@ impl NativeTerminal {
         Some(evidence)
     }
 
+    /// Whether committed frames can currently lower rich paint to Kitty graphics.
+    ///
+    /// Mirrors the frame bridge's minimum static proof so the reported backend
+    /// never claims graphics the bridge would lower to cells.
+    pub(crate) fn renders_kitty_graphics(&self) -> bool {
+        let Some(evidence) = self.trusted_graphics_evidence() else { return false };
+        let graphics = &evidence.graphics;
+        let profile = &graphics.static_profile;
+        graphics.encoding.supports_encoding(GraphicsEncoding::RawRgba)
+            && profile.supports_base(&graphics.generation)
+            && profile.supports(KittyStaticFeature::Cleanup, &graphics.generation)
+            && profile.supports(KittyStaticFeature::TextCoexistence, &graphics.generation)
+    }
+
     pub(crate) fn trusted_graphics_geometry(&self) -> Option<KittyFrameGeometry> {
         let evidence = self.trusted_graphics_evidence()?;
         let generation = self.probe_generation();

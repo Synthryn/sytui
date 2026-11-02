@@ -119,6 +119,7 @@ const physicalObservation = {
   nativeSessionGeneration: "1",
   nativeRouteGeneration: "direct",
   resizeGeneration: "0",
+  renderBackend: "cell",
 } as const;
 const callerForgedSshObservation = {
   ...physicalObservation,
@@ -483,6 +484,7 @@ describe("effective color capability", () => {
           nativeSessionGeneration: "0",
           nativeRouteGeneration: "unknown",
           resizeGeneration: "0",
+          renderBackend: "cell",
         },
       },
       renderRoot: () => frame(),

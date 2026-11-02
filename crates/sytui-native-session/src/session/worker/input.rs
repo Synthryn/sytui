@@ -20,8 +20,12 @@ pub(crate) fn execute_input(
     runtime: &mut WorkerRuntime,
     mut pending: PendingInput,
 ) {
+    let rendered_kitty = runtime.terminal.renders_kitty_graphics();
     if runtime.terminal.observe_probe_record(&pending.record).is_err() {
         runtime.terminal.disable_graphics_probes();
+    }
+    if runtime.terminal.renders_kitty_graphics() != rendered_kitty {
+        publish_terminal_observation(state, runtime);
     }
     refresh_native_graphics_evidence(state, runtime);
     let native_focus_target = pending.protocol_event.as_ref().and_then(|event| match event {

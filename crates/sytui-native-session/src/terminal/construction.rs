@@ -634,6 +634,11 @@ impl NativeTerminal {
             native_session_generation: generation.session().to_string(),
             native_route_generation: generation.route().to_owned(),
             resize_generation: self.resize_generation.to_string(),
+            render_backend: String::from(if self.renders_kitty_graphics() {
+                "kitty"
+            } else {
+                "cell"
+            }),
         }
     }
 

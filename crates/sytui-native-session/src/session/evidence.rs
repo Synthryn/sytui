@@ -742,6 +742,7 @@ mod graphics_evidence_tests {
             native_session_generation: String::from("4"),
             native_route_generation: String::from("native-graphics-1"),
             resize_generation: String::from("3"),
+            render_backend: String::from("cell"),
         });
         state
     }

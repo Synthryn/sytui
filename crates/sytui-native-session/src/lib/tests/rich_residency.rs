@@ -465,3 +465,37 @@ fn canonical_class_cache_stays_charged_after_class_removal_and_refuses_clone_ove
     session.dispose_handle().assert_value("dispose");
     assert_eq!(session.state.lock().assert_value("state").rich_presented_bytes, 0);
 }
+
+#[test]
+fn public_rich_styles_upload_and_place_kitty_graphics() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    let rgb = |red, green, blue| StylePaintColor::Rgba { red, green, blue, alpha: 255 };
+    let bytes = wire(
+        1,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            style(handle(2), "width", PropertyValue::Integer(6)),
+            style(handle(2), "height", PropertyValue::Integer(3)),
+            style(handle(2), "radius", PropertyValue::Integer(1)),
+            style(
+                handle(2),
+                "gradient",
+                PropertyValue::Gradient(Some(
+                    StyleGradientValue::new(vec![
+                        StyleGradientStop::new(0, rgb(30, 60, 200)).assert_value("start"),
+                        StyleGradientStop::new(10_000, rgb(200, 40, 120)).assert_value("end"),
+                    ])
+                    .assert_value("gradient"),
+                )),
+            ),
+        ],
+    );
+    session.commit_handle(&bytes).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    let output = session.drain_output_handle(u32::MAX).assert_value("output");
+    let text = String::from_utf8_lossy(&output);
+    assert!(text.contains("\x1b_G") && text.contains("a=t"), "no Kitty upload: {text:?}");
+    assert!(text.contains("a=p"), "no Kitty placement: {text:?}");
+    session.dispose_handle().assert_value("dispose");
+}

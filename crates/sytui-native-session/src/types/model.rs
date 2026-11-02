@@ -19,6 +19,8 @@ pub struct NativeTerminalObservation {
     pub native_session_generation: String,
     pub native_route_generation: String,
     pub resize_generation: String,
+    /// Renderer selected for the current proof: `kitty` or `cell`.
+    pub render_backend: String,
 }
 
 /// One route-scoped capability observation carried across the native boundary.

@@ -48,7 +48,12 @@ export interface NativeTerminalObservation {
   readonly nativeSessionGeneration: string;
   readonly nativeRouteGeneration: string;
   readonly resizeGeneration: string;
+  /** Renderer the native session selected from its current terminal proof. */
+  readonly renderBackend: NativeRenderBackend;
 }
+
+/** `kitty` paints rich surfaces as graphics; `cell` lowers them to terminal cells. */
+export type NativeRenderBackend = "kitty" | "cell";
 
 /** Change the mouse lease; native admission captures the current input generation. */
 export interface NativeMouseModeLeaseRequest {

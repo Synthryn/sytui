@@ -37,6 +37,7 @@ export type {
   NativeSemanticEvent,
   NativeSessionDiagnostics,
   NativeSessionHandle,
+  NativeRenderBackend,
   NativeTerminalObservation,
   NativeTargetBinding,
   NativeTerminalModes,

@@ -8,6 +8,7 @@ import {
   type NativeCapabilitySnapshot,
   type NativeOutputProfile,
   type NativeAppliedCommit,
+  type NativeRenderBackend,
   type NativeTerminalObservation,
   type NativeTerminalModes,
   type NodeTerminalApp,
@@ -47,6 +48,7 @@ export const CONSERVATIVE_NATIVE_OBSERVATION: NativeTerminalObservation = Object
   nativeSessionGeneration: "0",
   nativeRouteGeneration: "unknown",
   resizeGeneration: "0",
+  renderBackend: "cell",
 });
 
 export interface PublicNativeSessionConfiguration {
@@ -187,6 +189,7 @@ function nativeObservation(session: NativeSessionHandle): NativeTerminalObservat
       nativeSessionGeneration: "0",
       nativeRouteGeneration: "unknown",
       resizeGeneration: "0",
+      renderBackend: "cell",
     });
   }
   const value = observation.call(session);
@@ -576,12 +579,45 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.onAcceptedMotionCommit,
   );
   const pendingRefreshes = new Map<string, Promise<void>>();
+  let renderedBackend: NativeRenderBackend | null = null;
+  let backendRepaint: Promise<void> | null = null;
+  const repaintForRenderBackend = (): void => {
+    const session = bridge.session;
+    if (bridge.disposed || session === null || options.assembled.app.snapshot.state !== "active")
+      return;
+    const backend = session.terminalObservation?.call(session)?.renderBackend ?? null;
+    if (backend === null || backend === renderedBackend) return;
+    const first = renderedBackend === null;
+    renderedBackend = backend;
+    // The first frame already used the backend proved at startup; later proof
+    // changes (probe completion, resize, runtime rejection) need a full repaint
+    // because no source state changed.
+    if (first && backend === "cell") return;
+    if (backendRepaint !== null) return;
+    backendRepaint = bridge
+      .whenIdle()
+      .then(async () => {
+        if (bridge.disposed || bridge.session !== session) return;
+        if (options.assembled.app.snapshot.state !== "active") return;
+        bridge.forceNativeFullFrameAfterNextRoot();
+        await options.assembled.app.invalidate();
+        return undefined;
+      })
+      .catch((cause: unknown) => {
+        if (options.assembled.app.snapshot.state === "active")
+          options.assembled.host.rejectNativeOutputAuthority(cause);
+      })
+      .finally(() => {
+        backendRepaint = null;
+      });
+  };
   return Object.freeze({
     app: attachNativeFacade(options.interaction, bridge),
     requestSelectionPaint: (decision: SelectionInputDecision) =>
       bridge.requestSelectionPaint(decision),
     forceNativeFullFrameAfterNextRoot: (): void => bridge.forceNativeFullFrameAfterNextRoot(),
     refreshAfterNativeRead: (): void => {
+      repaintForRenderBackend();
       const assembled = options.assembled;
       const session = bridge.session;
       if (
