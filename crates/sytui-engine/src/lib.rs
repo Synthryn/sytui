@@ -302,7 +302,7 @@ pub use renderer_backend::{
     CellAlpha, CellArtifact, CellBackend, CellFallbackReason, CellNodeArtifact, CellOperation,
     DeterministicRendererEncoder, FakeRendererBackend, KittyGraphicsBackend,
     MAX_RENDERER_FALLBACKS, MAX_RENDERER_NODE_RESULTS, MAX_RENDERER_PLACEMENT_COMMANDS,
-    MAX_RENDERER_RESOURCE_REQUESTS, MediaBackend, RendererBackend, RendererBackendError,
+    MAX_RENDERER_RESOURCE_REQUESTS, RendererBackend, RendererBackendError,
     RendererBackendErrorKind, RendererBackendKind, RendererBackendPlan, RendererByteEncoder,
     RendererCapabilities, RendererCapabilityEvidence, RendererCapabilityFeature,
     RendererCapabilityState, RendererCapabilityVector, RendererEncodedFrame, RendererEncodingError,

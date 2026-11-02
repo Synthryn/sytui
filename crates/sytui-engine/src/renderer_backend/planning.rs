@@ -52,16 +52,6 @@ impl RendererBackend for KittyGraphicsBackend {
     }
 }
 
-/// Static media backend boundary.
-#[derive(Clone, Copy, Debug, Default)]
-pub struct MediaBackend;
-
-impl RendererBackend for MediaBackend {
-    fn kind(&self) -> RendererBackendKind {
-        RendererBackendKind::Media
-    }
-}
-
 /// Deterministic fake backend used to inspect the neutral contract.
 #[derive(Clone, Copy, Debug)]
 pub struct FakeRendererBackend {

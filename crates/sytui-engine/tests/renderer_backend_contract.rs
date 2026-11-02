@@ -50,7 +50,8 @@ fn public_encoder_factories_cover_each_error_class() -> Result<(), Box<dyn Error
     let invalid = RendererEncodingError::invalid_plan("invalid");
     assert_eq!(invalid.kind(), RendererEncodingErrorKind::InvalidPlan);
 
-    let unsupported = RendererEncodingError::unsupported_backend(RendererBackendKind::Media);
+    let unsupported =
+        RendererEncodingError::unsupported_backend(RendererBackendKind::KittyGraphics);
     assert_eq!(unsupported.kind(), RendererEncodingErrorKind::UnsupportedBackend);
 
     let budget_error = match GraphicsBudget::default()

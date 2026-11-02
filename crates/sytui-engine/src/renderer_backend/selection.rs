@@ -235,7 +235,7 @@ impl RendererCapabilityVector {
 
 /// Renderer capabilities relevant to this engine-side backend boundary.
 ///
-/// Cell output is always available. Kitty and media output require positive,
+/// Cell output is always available. Kitty output requires positive,
 /// generation-matched evidence supplied by the terminal/session owner. This
 /// small value is intentionally convertible from the richer terminal ledger
 /// without making the engine depend on terminal protocol types.
@@ -244,7 +244,6 @@ pub struct RendererCapabilities {
     session_generation: u64,
     kitty: RendererCapabilityEvidence,
     kitty_profile: RendererCapabilityVector,
-    media: RendererCapabilityEvidence,
     geometry: Option<PixelGeometryIdentity>,
 }
 
@@ -256,7 +255,6 @@ impl RendererCapabilities {
             session_generation,
             kitty: RendererCapabilityEvidence::unknown(session_generation),
             kitty_profile: RendererCapabilityVector::unknown(session_generation),
-            media: RendererCapabilityEvidence::unknown(session_generation),
             geometry: None,
         }
     }
@@ -295,13 +293,6 @@ impl RendererCapabilities {
         self
     }
 
-    /// Attach media evidence without changing the owning generation.
-    #[must_use]
-    pub const fn with_media(mut self, evidence: RendererCapabilityEvidence) -> Self {
-        self.media = evidence;
-        self
-    }
-
     /// Bind optional backend evidence to the complete projected geometry.
     #[must_use]
     pub fn with_geometry_identity(mut self, identity: PixelGeometryIdentity) -> Self {
@@ -333,12 +324,6 @@ impl RendererCapabilities {
         self.kitty_profile
     }
 
-    /// Return media evidence.
-    #[must_use]
-    pub const fn media(&self) -> RendererCapabilityEvidence {
-        self.media
-    }
-
     /// Return evidence for an optional backend.
     #[must_use]
     pub const fn evidence(
@@ -348,7 +333,6 @@ impl RendererCapabilities {
         match backend {
             RendererBackendKind::Cell => None,
             RendererBackendKind::KittyGraphics => Some(self.kitty),
-            RendererBackendKind::Media => Some(self.media),
         }
     }
 
@@ -358,7 +342,6 @@ impl RendererCapabilities {
         match backend {
             RendererBackendKind::Cell => true,
             RendererBackendKind::KittyGraphics => self.kitty.enables_for(self.session_generation),
-            RendererBackendKind::Media => self.media.enables_for(self.session_generation),
         }
     }
 }
@@ -370,8 +353,6 @@ pub enum RendererBackendKind {
     Cell,
     /// The accepted Kitty Graphics Protocol lowering boundary.
     KittyGraphics,
-    /// A reduced static-media lowering boundary.
-    Media,
 }
 
 impl RendererBackendKind {
@@ -381,7 +362,6 @@ impl RendererBackendKind {
         match self {
             Self::Cell => "cell",
             Self::KittyGraphics => "kitty",
-            Self::Media => "media",
         }
     }
 

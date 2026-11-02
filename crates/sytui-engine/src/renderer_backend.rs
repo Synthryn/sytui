@@ -22,8 +22,7 @@ pub const MAX_RENDERER_FALLBACKS: usize = MAX_RENDERER_NODE_RESULTS.saturating_a
 pub use cell_graphics_plan::*;
 pub(crate) use planning::paint_identity;
 pub use planning::{
-    CellBackend, FakeRendererBackend, KittyGraphicsBackend, MediaBackend, RendererBackend,
-    plan_renderer_backend,
+    CellBackend, FakeRendererBackend, KittyGraphicsBackend, RendererBackend, plan_renderer_backend,
 };
 pub use selection::*;
 pub use validation::*;
@@ -343,46 +342,6 @@ mod tests {
             plan.node_result(0).map(RendererNodeResult::outcome),
             Some(RendererNodeOutcome::Graphics)
         );
-        Ok(())
-    }
-
-    #[test]
-    fn media_selection_requires_its_own_positive_evidence() -> Result<(), RendererBackendError> {
-        let (reference, resource) = image_resource()?;
-        let paint = image_paint(reference)?;
-        let geometry = geometry(7, "kitty", 1, 10)?;
-        let mut graphics = GraphicsFramePlan::for_geometry(&geometry);
-        graphics.push_resource(resource)?;
-        graphics.push_placement(GraphicsFramePlacement::new(
-            9,
-            reference,
-            PaintRect::new(3, 4, 2, 2),
-        ))?;
-        let kitty_only = kitty_capabilities(&geometry);
-        let input = RendererInput::new(&paint, &graphics, &kitty_only);
-        let kitty_only_plan = MediaBackend.plan(&input)?;
-        assert_eq!(kitty_only_plan.selected_backend(), RendererBackendKind::Cell);
-        assert_eq!(
-            kitty_only_plan.selection().fallback_reason(),
-            Some(RendererFallbackReason::CapabilityUnknown)
-        );
-        let unsupported_media =
-            kitty_capabilities(&geometry).with_media(RendererCapabilityEvidence::unsupported(7));
-        let unsupported_plan =
-            MediaBackend.plan(&RendererInput::new(&paint, &graphics, &unsupported_media))?;
-        assert_eq!(unsupported_plan.selected_backend(), RendererBackendKind::Cell);
-        assert_eq!(
-            unsupported_plan.selection().fallback_reason(),
-            Some(RendererFallbackReason::CapabilityUnsupported)
-        );
-        let capabilities = RendererCapabilities::new(7)
-            .with_media(RendererCapabilityEvidence::supported(7))
-            .with_geometry_identity(geometry.identity());
-        let plan = MediaBackend.plan(&RendererInput::new(&paint, &graphics, &capabilities))?;
-
-        assert_eq!(plan.selected_backend(), RendererBackendKind::Media);
-        assert!(!plan.is_fallback());
-        assert!(plan.placement_commands()[0].is_place());
         Ok(())
     }
 
