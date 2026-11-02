@@ -3154,6 +3154,29 @@ mod viewport_tests {
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     #[test]
+    fn refused_clipboard_write_fails_alone_and_frames_continue() {
+        let session = NativeSession::with_event_limit(8);
+        session.commit_with_context_handle(&root_batch(1), context(1)).expect("commit accepted");
+        let _ = drain_ready_events(&session, 8);
+        // A physical observation whose terminal forbids VT controls (TERM=dumb).
+        mark_test_terminal_physical(&session);
+
+        let completion = session.write_clipboard_text_handle("copied").expect("admitted");
+        let error = completion.wait_until_complete_handle().expect_err("refused by the worker");
+        assert_eq!(
+            error.message(),
+            "native terminal control sequences are disabled for this terminal"
+        );
+        assert!(!error.is_output_fenced());
+
+        session
+            .commit_with_context_handle(&empty_commit_batch(2), context(2))
+            .expect("later frame accepted");
+        let events = drain_ready_events(&session, 8);
+        assert!(!events.is_empty(), "the later frame completes");
+    }
+
+    #[test]
     fn mouse_mode_command_rechecks_generation_when_worker_reaches_it() {
         let hook = RenderDelayHook::new();
         let session = NativeSession::with_event_limit_and_render_hook(4, Arc::clone(&hook));

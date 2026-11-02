@@ -316,12 +316,17 @@ fn execute_terminal_control(
     resident_bytes: usize,
 ) {
     // Admissions, route changes, and disposal take this same lock before state.
-    // Keeping it through write+flush makes the generation check atomic with output.
-    let dispatch = notifier.dispatch.lock();
-    let mut result = match &dispatch {
-        Ok(_) => validate_terminal_control_generation(state, command),
-        Err(_) => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
+    // A mouse lease keeps it through write+flush so its generation check is
+    // atomic with output. A clipboard write may be large: it releases the lock
+    // so disposal can cancel it instead of waiting for a slow terminal to drain.
+    let mut dispatch = Some(notifier.dispatch.lock());
+    let mut result = match dispatch.as_ref() {
+        Some(Ok(_)) => validate_terminal_control_generation(state, command),
+        _ => Err(BindingError::internal("native session wake dispatch lock is poisoned")),
     };
+    if matches!(command, NativeTerminalControl::ClipboardWrite { .. }) {
+        drop(dispatch.take());
+    }
     #[cfg(test)]
     if result.is_ok() {
         notifier.pause_worker_before_execution(control_kind(command));
@@ -338,11 +343,19 @@ fn execute_terminal_control(
                     runtime.terminal.set_mouse_mode_lease(lease.enabled())
                 }
                 NativeTerminalControl::ClipboardWrite { payload, .. } => {
-                    runtime.terminal.write_control_sequence(payload)
+                    runtime.terminal.write_control_sequence(payload, cancel)
                 }
             };
             match written {
                 Ok(()) => Ok(()),
+                // A clipboard write that left no partial output fails alone;
+                // the terminal and later frames are unaffected.
+                Err(error)
+                    if matches!(command, NativeTerminalControl::ClipboardWrite { .. })
+                        && !error.is_output_fenced() =>
+                {
+                    Err(error)
+                }
                 Err(error) => {
                     terminal_write_error = Some(error.clone());
                     Err(error)

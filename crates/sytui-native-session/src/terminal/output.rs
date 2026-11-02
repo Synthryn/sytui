@@ -122,11 +122,20 @@ impl NativeTerminal {
     }
 
     /// Write one complete control sequence, such as a clipboard write, through
-    /// the same bounded writer as frames.
-    pub(crate) fn write_control_sequence(&mut self, bytes: &[u8]) -> BindingResult<()> {
+    /// the same bounded writer as frames. Terminals that forbid VT controls
+    /// (`TERM=dumb` or unset) refuse it before any byte is written.
+    pub(crate) fn write_control_sequence(
+        &mut self,
+        bytes: &[u8],
+        cancel: &AtomicBool,
+    ) -> BindingResult<()> {
+        if !self.vt_controls_allowed {
+            return Err(BindingError::invalid_state(
+                "native terminal control sequences are disabled for this terminal",
+            ));
+        }
         let envelope = KittyFrameEnvelope::new(bytes.to_vec());
-        let cancel = AtomicBool::new(false);
-        self.write_frame_envelope(&envelope, None, bytes.len().max(1), &cancel).map(|_| ())
+        self.write_frame_envelope(&envelope, None, bytes.len().max(1), cancel).map(|_| ())
     }
 
     pub(crate) fn write_frame_envelope(
