@@ -395,6 +395,7 @@ function materializeRoot(
   const explicitControllers = new Set<object>(
     explicitBindings.map((binding) => binding.controller),
   );
+  const explicitNodeIds = new Set<bigint>(explicitBindings.map((binding) => binding.nodeId));
   const occupiedNodeIds = new Set<string>(collectSceneNodeIds(root));
   const materializedAttachments = new Set<SytuiInputAttachment>();
   for (const binding of explicitBindings) occupiedNodeIds.add(binding.nodeId.toString(10));
@@ -402,6 +403,7 @@ function materializeRoot(
   return materializeElement(
     root,
     explicitControllers,
+    explicitNodeIds,
     automaticAttachments,
     occupiedNodeIds,
     materializedAttachments,
@@ -413,6 +415,7 @@ function materializeRoot(
 function materializeElement(
   element: UIElement,
   explicitControllers: ReadonlySet<object>,
+  explicitNodeIds: ReadonlySet<bigint>,
   automaticAttachments: WeakMap<object, SytuiInputAttachment>,
   occupiedNodeIds: Set<string>,
   materializedAttachments: Set<SytuiInputAttachment>,
@@ -428,17 +431,20 @@ function materializeElement(
       if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
         const sceneNodeId =
           element.props.id === undefined ? undefined : sceneNodeIdForInput(element);
-        const attachment = automaticAttachmentFor(
-          metadata,
-          automaticAttachments,
-          occupiedNodeIds,
-          materializedAttachments,
-          sceneNodeId,
-        );
-        current =
-          sceneNodeId === undefined
-            ? attachment.attach(element)
-            : retainAutomaticInput(element, attachment);
+        // A declared binding owns its scene ID, even when it wraps this controller.
+        if (sceneNodeId === undefined || !explicitNodeIds.has(sceneNodeId)) {
+          const attachment = automaticAttachmentFor(
+            metadata,
+            automaticAttachments,
+            occupiedNodeIds,
+            materializedAttachments,
+            sceneNodeId,
+          );
+          current =
+            sceneNodeId === undefined
+              ? attachment.attach(element)
+              : retainAutomaticInput(element, attachment);
+        }
       }
     }
     if (element.children.length === 0) return current;
@@ -447,6 +453,7 @@ function materializeElement(
       const next = materializeElement(
         child,
         explicitControllers,
+        explicitNodeIds,
         automaticAttachments,
         occupiedNodeIds,
         materializedAttachments,

@@ -269,6 +269,19 @@ describe("facade input attachments", () => {
     }
   });
 
+  it("binds a controlled Input under its author-supplied scene ID", () => {
+    const controller = new TextInputController();
+    const manager = createInputAttachmentManager([]);
+    try {
+      manager.discover(inputTree([Input({ id: "field", label: "Field", controller })]));
+      expect(manager.bindings()).toEqual([
+        { nodeId: sceneNodeId(Input({ id: "field" })), controller },
+      ]);
+    } finally {
+      manager.dispose();
+    }
+  });
+
   it("rejects a controller shared by two keyed palette queries without publishing bindings", () => {
     const queryController = new TextInputController();
     const manager = createInputAttachmentManager([]);

@@ -64,8 +64,9 @@ describe("component test editor keyboard bridge", () => {
   });
 
   it("rejects fill without a focused text input and does not expose the value", async () => {
-    const renderer = renderComponent(() =>
-      Input({ id: 5n, controller: new TextInputController() }),
+    const renderer = renderComponent(
+      () => Input({ id: 5n, controller: new TextInputController() }),
+      { focusedNodeId: null },
     );
     const result = await renderer.user.fill("private draft");
 
@@ -78,6 +79,15 @@ describe("component test editor keyboard bridge", () => {
       ok: false,
     });
     expect(JSON.stringify(result)).not.toContain("private draft");
+    expect(renderer.dispose().ok).toBe(true);
+  });
+
+  it("binds a controlled input under its explicit scene ID without a declared binding", async () => {
+    const controller = new TextInputController();
+    const renderer = renderComponent(() => Input({ id: 5n, controller }), { focusedNodeId: 5n });
+
+    expect((await renderer.user.fill("draft")).ok).toBe(true);
+    expect(controller.snapshot.value).toBe("draft");
     expect(renderer.dispose().ok).toBe(true);
   });
 

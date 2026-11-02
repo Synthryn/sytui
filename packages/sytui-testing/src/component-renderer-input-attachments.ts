@@ -49,11 +49,13 @@ export function createComponentTestInputBindingManager(
       const explicitControllers = new Set<object>(
         explicitBindings.map((binding) => binding.controller),
       );
-      const usedNodeIds = new Set<bigint>(explicitBindings.map((binding) => binding.nodeId));
+      const explicitNodeIds = new Set<bigint>(explicitBindings.map((binding) => binding.nodeId));
+      const usedNodeIds = new Set<bigint>(explicitNodeIds);
       collectNodeIds(root, usedNodeIds, new Set<UIElement>(), 0);
       const materialized = materializeRoot(
         root,
         explicitControllers,
+        explicitNodeIds,
         attachments,
         usedNodeIds,
         allocateNodeId,
@@ -62,6 +64,7 @@ export function createComponentTestInputBindingManager(
       const seenControllers = new Set<object>(explicitControllers);
       const discoveredBindings: ComponentTestInputBinding[] = [];
       for (const { attachment, element } of discovered) {
+        if (explicitNodeIds.has(attachment.nodeId)) continue;
         if (seenControllers.has(attachment.controller)) {
           if (explicitControllers.has(attachment.controller)) continue;
           throw new TypeError("an input controller can only be used once in one rendered tree");
@@ -113,6 +116,7 @@ function createNodeIdAllocator(): (usedNodeIds: ReadonlySet<bigint>) => bigint {
 function materializeRoot(
   root: UIElement,
   explicitControllers: ReadonlySet<object>,
+  explicitNodeIds: ReadonlySet<bigint>,
   automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
   usedNodeIds: Set<bigint>,
   allocateNodeId: (usedNodeIds: ReadonlySet<bigint>) => bigint,
@@ -121,6 +125,7 @@ function materializeRoot(
   return materializeElement(
     root,
     explicitControllers,
+    explicitNodeIds,
     automaticAttachments,
     usedNodeIds,
     visited,
@@ -132,6 +137,7 @@ function materializeRoot(
 function materializeElement(
   element: UIElement,
   explicitControllers: ReadonlySet<object>,
+  explicitNodeIds: ReadonlySet<bigint>,
   automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
   usedNodeIds: Set<bigint>,
   visited: Set<UIElement>,
@@ -143,12 +149,19 @@ function materializeElement(
   let current = element;
   if (element.kind === "input") {
     const metadata = inputControllerMetadataFor(element);
-    if (metadata !== undefined && !explicitControllers.has(metadata.controller)) {
+    const sceneNodeId = nodeIdValue(element.props.id);
+    // A declared binding owns its scene ID, even when it wraps this controller.
+    if (
+      metadata !== undefined &&
+      !explicitControllers.has(metadata.controller) &&
+      (sceneNodeId === undefined || !explicitNodeIds.has(sceneNodeId))
+    ) {
       const attachment = automaticAttachmentFor(
         metadata,
         automaticAttachments,
         usedNodeIds,
         allocateNodeId,
+        sceneNodeId,
       );
       if (element.props.id === undefined) {
         const attached = Object.freeze({
@@ -167,6 +180,7 @@ function materializeElement(
     const next = materializeElement(
       child,
       explicitControllers,
+      explicitNodeIds,
       automaticAttachments,
       usedNodeIds,
       visited,
@@ -187,11 +201,14 @@ function automaticAttachmentFor(
   automaticAttachments: WeakMap<object, AutomaticInputAttachment>,
   usedNodeIds: Set<bigint>,
   allocateNodeId: (usedNodeIds: ReadonlySet<bigint>) => bigint,
+  sceneNodeId?: bigint,
 ): AutomaticInputAttachment {
   const existing = automaticAttachments.get(metadata.controller);
-  if (existing !== undefined) return existing;
+  // An author-supplied scene ID owns the attachment, as in the facade.
+  if (existing !== undefined && (sceneNodeId === undefined || existing.nodeId === sceneNodeId))
+    return existing;
   const controller = asTextInputController(metadata.controller);
-  const nodeId = allocateNodeId(usedNodeIds);
+  const nodeId = sceneNodeId ?? allocateNodeId(usedNodeIds);
   const attachment: AutomaticInputAttachment = Object.freeze({
     controller,
     ...(metadata.multiline === undefined ? {} : { multiline: metadata.multiline }),

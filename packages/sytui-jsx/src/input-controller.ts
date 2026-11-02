@@ -9,16 +9,14 @@ export interface UIInputControllerMetadata {
 const metadataByElement = new WeakMap<UIElement, UIInputControllerMetadata>();
 
 /**
- * Retain a controller on an unkeyed input without serializing it into scene
- * props. The facade may then assign its own bounded scene identity.
+ * Retain a controller on an input without serializing it into scene props. The
+ * facade binds it under the author's scene ID, or assigns its own when absent.
  */
 export function retainInputController(
   element: UIElement,
   controller: object,
   multiline = false,
 ): UIElement {
-  if (element.kind !== "input") throw new TypeError("input controller metadata requires an input");
-  if (element.props.id !== undefined) return element;
   return retainInputControllerMetadata(element, controller, multiline);
 }
 
