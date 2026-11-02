@@ -798,7 +798,9 @@ fn silent_runtime_kitty_q2_has_no_expectations_or_reply_deadline() {
 }
 
 #[test]
-fn graphics_preparation_failure_does_not_publish_bridge_state() {
+fn oversized_graphics_upload_writes_cells_without_bridge_state() {
+    // An upload over the encoded-byte limit must not fail the commit: the
+    // frame's cells are written and no graphics state is published.
     let mut terminal =
         NativeTerminal::new_injected(10, 5, 4 * 1024 * 1024).expect("injected terminal");
     terminal
@@ -810,15 +812,17 @@ fn graphics_preparation_failure_does_not_publish_bridge_state() {
         .with_budget(budget)
         .expect("small graphics budget remains a valid plan");
 
-    let result =
-        terminal.write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false));
-    assert!(matches!(result, Err(CommittedFrameError::Preparation(_))));
+    terminal
+        .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
+        .expect("cells are written without graphics");
     assert_eq!(terminal.graphics.resource_count(), 0);
     assert_eq!(terminal.graphics.residency_count(), 0);
     assert_eq!(terminal.graphics.placement_count(), 0);
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
     assert!(!terminal.has_graphics_state());
-    assert!(terminal.take_output(usize::MAX).expect("output").is_empty());
+    let output = terminal.take_output(usize::MAX).expect("output");
+    assert!(output.windows(5).any(|window| window == b"cells"));
+    assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
 }
 
 #[test]

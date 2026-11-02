@@ -11,8 +11,6 @@ impl NativeTerminal {
     pub(crate) fn lower_committed_graphics(
         &self,
         graphics: &sytui_engine::GraphicsFramePlan,
-        cell_bytes: usize,
-        maximum_output: usize,
     ) -> Option<KittyFramePlan> {
         let evidence = self.trusted_graphics_evidence()?;
         let identity = graphics.geometry()?;
@@ -84,18 +82,9 @@ impl NativeTerminal {
                 text_layer: sytui_terminal::PlacementTextLayer::BelowText,
             });
         }
-        let (resources, aggregate) = resident_graphics_resources(graphics, &plan)?;
-        let estimate = aggregate.checked_mul(2)?.checked_add(cell_bytes)?.checked_add(
-            plan.placements
-                .iter()
-                .filter(|placement| placement.visible_destination.is_some())
-                .count()
-                .checked_mul(512)?,
-        )?;
-        if estimate > maximum_output {
-            return None;
-        }
-        plan.resources = resources;
+        // The bridge measures the exact compressed upload against the output
+        // limit; resident images are not re-sent, so no estimate is made here.
+        plan.resources = resident_graphics_resources(graphics, &plan);
         Some(plan)
     }
 
@@ -147,47 +136,16 @@ impl NativeTerminal {
             if graphics.is_noop() && graphics.resources().is_empty() {
                 None
             } else {
-                self.lower_committed_graphics(graphics, cell_bytes.len(), maximum_output)
+                self.lower_committed_graphics(graphics)
             }
         });
         let Some(plan) = plan else {
-            let source = self.graphics.clone();
-            let generation = self.probe_generation();
-            let (candidate, envelope) = self
-                .graphics
-                .prepare_cleanup_for_generation(cell_bytes, maximum_output, &generation)
-                .map_err(|error| {
-                    CommittedFrameError::Preparation(BindingError::invalid_input(format!(
-                        "native graphics cleanup failed: {error}"
-                    )))
-                })?;
-            // A failed cell write cannot be repaired by replaying the same
-            // bytes before a full recovery frame. Retain only graphics
-            // cleanup; the next attempted frame supplies its own cells.
-            let (failure_candidate, failure_envelope) = self
-                .graphics
-                .prepare_cleanup_for_generation(&[], maximum_output, &generation)
-                .map_err(|error| {
-                    CommittedFrameError::Preparation(BindingError::invalid_input(format!(
-                        "native graphics failure cleanup failed: {error}"
-                    )))
-                })?;
-            let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
-                Ok(receipt) => receipt,
-                Err(error) => {
-                    let generation = self.probe_generation();
-                    self.graphics_cleanup = Some(KittyGraphicsCleanup {
-                        source_route_generation: generation.route().to_owned(),
-                        candidate: failure_candidate,
-                        envelope: failure_envelope,
-                    });
-                    return Err(CommittedFrameError::Output(error));
-                }
-            };
-            self.graphics = candidate;
-            self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
-                .map_err(CommittedFrameError::Output)?;
-            return Ok(receipt);
+            return self.write_graphics_cleanup_frame(
+                cell_bytes,
+                maximum_output,
+                maximum_writes,
+                cancel,
+            );
         };
         let Some(trusted) = self.trusted_graphics_evidence() else {
             return Err(CommittedFrameError::Preparation(BindingError::invalid_state(
@@ -198,22 +156,37 @@ impl NativeTerminal {
         let trusted_graphics = trusted.graphics.clone();
         let source = self.graphics.clone();
         self.reserve_graphics_upload().map_err(CommittedFrameError::Preparation)?;
-        let result = (|| -> Result<WriteReceipt, CommittedFrameError> {
-            let (candidate, envelope) = self
-                .graphics
-                .prepare_with_graphics_budget(
+        let prepared = self.graphics.prepare_with_graphics_budget(
+            cell_bytes,
+            &plan,
+            Some(&trusted_geometry),
+            Some(&trusted_graphics),
+            maximum_output,
+            maximum_encoded_bytes,
+        );
+        let (candidate, envelope) = match prepared {
+            Ok(prepared) => prepared,
+            // A frame whose uploads exceed the output limit keeps its cells
+            // and retires earlier graphics instead of failing the commit.
+            Err(error)
+                if error.kind() == sytui_terminal::KittyFramePlanErrorKind::LimitExceeded =>
+            {
+                self.release_graphics_upload();
+                return self.write_graphics_cleanup_frame(
                     cell_bytes,
-                    &plan,
-                    Some(&trusted_geometry),
-                    Some(&trusted_graphics),
                     maximum_output,
-                    maximum_encoded_bytes,
-                )
-                .map_err(|error| {
-                    CommittedFrameError::Preparation(BindingError::invalid_input(format!(
-                        "native graphics frame assembly failed: {error}"
-                    )))
-                })?;
+                    maximum_writes,
+                    cancel,
+                );
+            }
+            Err(error) => {
+                self.release_graphics_upload();
+                return Err(CommittedFrameError::Preparation(BindingError::invalid_input(
+                    format!("native graphics frame assembly failed: {error}"),
+                )));
+            }
+        };
+        let result = (|| -> Result<WriteReceipt, CommittedFrameError> {
             let failure_cleanup = self
                 .prepare_graphics_failure_cleanup(&candidate, maximum_output)
                 .map_err(CommittedFrameError::Preparation)?;
@@ -238,12 +211,59 @@ impl NativeTerminal {
         self.release_graphics_upload();
         result
     }
+
+    /// Write the frame's cells and retire every Kitty placement.
+    fn write_graphics_cleanup_frame(
+        &mut self,
+        cell_bytes: &[u8],
+        maximum_output: usize,
+        maximum_writes: usize,
+        cancel: &AtomicBool,
+    ) -> Result<WriteReceipt, CommittedFrameError> {
+        let source = self.graphics.clone();
+        let generation = self.probe_generation();
+        let (candidate, envelope) = self
+            .graphics
+            .prepare_cleanup_for_generation(cell_bytes, maximum_output, &generation)
+            .map_err(|error| {
+                CommittedFrameError::Preparation(BindingError::invalid_input(format!(
+                    "native graphics cleanup failed: {error}"
+                )))
+            })?;
+        // A failed cell write cannot be repaired by replaying the same
+        // bytes before a full recovery frame. Retain only graphics
+        // cleanup; the next attempted frame supplies its own cells.
+        let (failure_candidate, failure_envelope) = self
+            .graphics
+            .prepare_cleanup_for_generation(&[], maximum_output, &generation)
+            .map_err(|error| {
+                CommittedFrameError::Preparation(BindingError::invalid_input(format!(
+                    "native graphics failure cleanup failed: {error}"
+                )))
+            })?;
+        let receipt = match self.write_frame_envelope(&envelope, None, maximum_writes, cancel) {
+            Ok(receipt) => receipt,
+            Err(error) => {
+                let generation = self.probe_generation();
+                self.graphics_cleanup = Some(KittyGraphicsCleanup {
+                    source_route_generation: generation.route().to_owned(),
+                    candidate: failure_candidate,
+                    envelope: failure_envelope,
+                });
+                return Err(CommittedFrameError::Output(error));
+            }
+        };
+        self.graphics = candidate;
+        self.retain_runtime_kitty_frame(&envelope, source, self.graphics.clone())
+            .map_err(CommittedFrameError::Output)?;
+        Ok(receipt)
+    }
 }
 
 fn resident_graphics_resources(
     graphics: &sytui_engine::GraphicsFramePlan,
     plan: &KittyFramePlan,
-) -> Option<(Vec<KittyFrameResource>, usize)> {
+) -> Vec<KittyFrameResource> {
     let resident_resource_keys = plan.resident_resource_keys();
     let resident_resources = plan
         .placements
@@ -258,14 +278,12 @@ fn resident_graphics_resources(
         .map(|placement| (placement.resource_id, placement.resource_generation))
         .collect::<std::collections::BTreeSet<_>>();
     let mut resources = Vec::new();
-    let mut bytes = 0_usize;
     for resource in graphics.resources() {
         if !resident_resources
             .contains(&(resource.resource().get(), resource.resource().generation()))
         {
             continue;
         }
-        bytes = bytes.checked_add(resource.rgba().len())?;
         resources.push(KittyFrameResource {
             id: resource.resource().get(),
             generation: resource.resource().generation(),
@@ -274,5 +292,5 @@ fn resident_graphics_resources(
             rgba: resource.rgba().to_owned(),
         });
     }
-    Some((resources, bytes))
+    resources
 }
