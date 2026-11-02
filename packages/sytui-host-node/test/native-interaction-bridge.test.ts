@@ -185,6 +185,7 @@ function focusedArtifacts(
   sceneRevision = "1",
   actionId = 1n,
   focused: bigint | null = 1n,
+  role: "button" | "textbox" = "textbox",
 ): InputInteractionArtifactSnapshot {
   const accessibility = createAccessibilitySnapshot({
     sessionGeneration: 1n,
@@ -194,7 +195,7 @@ function focusedArtifacts(
     nodes: [1n, 2n].map((id) => ({
       id,
       parentId: null,
-      role: "textbox" as const,
+      role,
       name: `editor ${id.toString(10)}`,
       state: { checked: null, disabled: false, expanded: null, selected: false },
     })),
@@ -796,6 +797,41 @@ describe("native interaction route bridge", () => {
     );
     expect(inserted).toMatchObject({ ok: true });
     expect(typed).toEqual(["a"]);
+    await host.close();
+  });
+
+  it("refuses delayed text replayed as keys on a button whose command changed", async () => {
+    const pressed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onKey: (event) => {
+        pressed.push(event.key);
+        return true;
+      },
+      onText: () => true,
+    });
+    expect(host.replaceArtifacts(focusedArtifacts("1", 1n, 1n, "button"))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(host.requestFocus(1n).ok).toBe(true);
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // A focused button turns printable text into key presses, so its commands still matter.
+    expect(host.replaceArtifacts(focusedArtifacts("2", 2n, 1n, "button"))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("q"))],
+      [admitted(1, "1")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(pressed).toEqual([]);
     await host.close();
   });
 

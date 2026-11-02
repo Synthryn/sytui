@@ -1,4 +1,5 @@
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
+import { isFocusedTextInput } from "./interaction-event-normalization.ts";
 import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
 import type { NativeCommitKey } from "./native-input-record-route.ts";
 
@@ -33,8 +34,9 @@ export class NativeRecentCommits {
   }
 
   /**
-   * True when `commit` displayed the live focus and that control is unchanged. Text insertion
-   * acts only on the focused control; keys can run commands, so their routing must also match.
+   * True when `commit` displayed the live focus and that control is unchanged. Text and paste
+   * into a focused text input are inserted by it; anything else (keys, or text replayed as keys
+   * on another control) can run commands, so their routing must also match.
    */
   focusUnchangedSince(
     commit: NativeCommitKey,
@@ -48,7 +50,8 @@ export class NativeRecentCommits {
     const earlier = this.#entries.find((entry) => entry.key === key);
     if (earlier === undefined || earlier.focus !== focus || earlier.control === null) return false;
     if (earlier.control !== focusedControl(focus, artifacts, evidence)) return false;
-    return insertion || earlier.commands === focusedCommands(focus, artifacts);
+    if (insertion && isFocusedTextInput(artifacts, focus)) return true;
+    return earlier.commands === focusedCommands(focus, artifacts);
   }
 }
 
@@ -71,6 +74,7 @@ function focusedControl(
   return digest([
     identity.generation,
     target,
+    isFocusedTextInput(artifacts, focus),
     artifacts.focusScopes.filter((scope) => scope.nodeIds.includes(focus)),
   ]);
 }
