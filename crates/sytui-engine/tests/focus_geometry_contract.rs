@@ -20,6 +20,7 @@ fn placement(
         rect: LayoutRect { x, y, width, height },
         content_rect: LayoutRect { x, y, width, height },
         clipped_rect: Some(LayoutRect { x, y, width, height }),
+        inherited_clip: Some(LayoutRect { x, y, width, height }),
         scroll_extent: LayoutSize { width, height },
         scroll_offset: LayoutScroll::default(),
         scroll_axes: LayoutScrollAxes { columns: true, rows: true },

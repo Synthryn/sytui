@@ -112,7 +112,12 @@ fn derive_graphics_plan(
         if bounds.width == 0 || bounds.height == 0 {
             continue;
         }
-        let Some(clip) = pixel_placement.clipped_rect().map(|value| paint_rect(value.device()))
+        if pixel_placement.clipped_rect().is_none() {
+            continue;
+        }
+        // Shadows extend past the node and are clipped only by the viewport
+        // and ancestor overflow, as in CSS.
+        let Some(clip) = pixel_placement.inherited_clip().map(|value| paint_rect(value.device()))
         else {
             continue;
         };

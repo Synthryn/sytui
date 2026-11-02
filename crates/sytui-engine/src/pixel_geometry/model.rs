@@ -218,6 +218,8 @@ pub struct PixelPlacement {
     pub(super) content_rect: PixelBounds,
     /// Visible clipped geometry, when the placement intersects the viewport.
     pub(super) clipped_rect: Option<PixelBounds>,
+    /// Clip inherited from the viewport and ancestor overflow.
+    pub(super) inherited_clip: Option<PixelBounds>,
     /// Full scrollable content extent in cells.
     pub(super) scroll_extent: crate::LayoutSize,
     /// Effective scroll offset in cells.
@@ -450,6 +452,12 @@ impl PixelPlacement {
     #[must_use]
     pub const fn clipped_rect(&self) -> Option<PixelBounds> {
         self.clipped_rect
+    }
+
+    /// Return the clip inherited from the viewport and ancestor overflow.
+    #[must_use]
+    pub const fn inherited_clip(&self) -> Option<PixelBounds> {
+        self.inherited_clip
     }
 
     /// Return the full scrollable content extent in cells.

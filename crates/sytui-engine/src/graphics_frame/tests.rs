@@ -287,6 +287,7 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
             rect: crate::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
             content_rect: crate::LayoutRect { x: -3, y: 0, width: 8, height: 1 },
             clipped_rect: Some(crate::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
+            inherited_clip: Some(crate::LayoutRect { x: 0, y: 0, width: 4, height: 1 }),
             scroll_extent: crate::LayoutSize { width: 8, height: 1 },
             scroll_offset: crate::LayoutScroll::default(),
             scroll_axes: crate::LayoutScrollAxes::default(),

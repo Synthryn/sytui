@@ -14,6 +14,7 @@ fn placement(id: u64, rect: LayoutRect) -> LayoutPlacement {
         rect,
         content_rect: rect,
         clipped_rect: Some(rect),
+        inherited_clip: Some(rect),
         scroll_extent: crate::LayoutSize { width: rect.width, height: rect.height },
         scroll_offset: crate::LayoutScroll::default(),
         scroll_axes: crate::LayoutScrollAxes::default(),

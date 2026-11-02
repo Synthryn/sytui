@@ -110,6 +110,10 @@ fn project_placement(
             .clipped_rect
             .map(|rect| project_bounds(rect, witness))
             .transpose()?,
+        inherited_clip: placement
+            .inherited_clip
+            .map(|rect| project_bounds(rect, witness))
+            .transpose()?,
         scroll_extent: placement.scroll_extent,
         scroll_offset: placement.scroll_offset,
         visible: placement.visible,

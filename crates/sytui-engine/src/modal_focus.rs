@@ -53,6 +53,7 @@ mod tests {
                     rect,
                     content_rect: rect,
                     clipped_rect: Some(rect),
+                    inherited_clip: Some(rect),
                     scroll_extent: LayoutSize { width: 1, height: 1 },
                     scroll_offset: LayoutScroll::default(),
                     scroll_axes: LayoutScrollAxes { columns: false, rows: false },

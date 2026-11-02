@@ -542,41 +542,16 @@ fn build_layout_composite(
                 })
             });
             let frame = if let Some(text) = text {
-                let key = overlay_paint_key(node, placement, options.profile)?;
-                let plan = overlay_plans.get(&key).ok_or_else(|| {
-                    FramePipelineError::Engine(EngineError::internal(
-                        "overlay paint plan disappeared during frame build",
-                    ))
-                })?;
-                if let Some(frame) = overlay_frames.get(&key) {
-                    frame.clone()
-                } else {
-                    let run = text_run_for_node(node, text)?;
-                    let buffer = TextRunBuffer::new(&[run], options.profile)?;
-                    let frame = buffer.layout_with_row_limit_and_alignment(
-                        plan.width,
-                        TextLayoutOptions::default(),
-                        plan.max_rows,
-                        key.alignment,
-                    )?;
-                    materialized_frame_bytes = materialized_frame_bytes
-                        .checked_add(frame.memory_bytes())
-                        .ok_or_else(|| {
-                            FramePipelineError::Engine(EngineError::invalid_input(
-                                "overlay paint resident-byte accounting overflowed",
-                            ))
-                        })?;
-                    if metadata_bytes
-                        .checked_add(materialized_frame_bytes)
-                        .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
-                    {
-                        return Err(overlay_memory_limit_error(
-                            metadata_bytes.saturating_add(materialized_frame_bytes),
-                        ));
-                    }
-                    overlay_frames.insert(key, frame.clone());
-                    frame
-                }
+                overlay_text_frame(
+                    node,
+                    placement,
+                    text,
+                    options.profile,
+                    &overlay_plans,
+                    &mut overlay_frames,
+                    &mut materialized_frame_bytes,
+                    metadata_bytes,
+                )?
             } else if background.is_some() {
                 empty_surface_frame(options.profile)?
             } else {
@@ -613,6 +588,55 @@ fn build_layout_composite(
         }
     }
     Ok(compose(columns, rows, &surfaces)?)
+}
+
+/// Lay out one overlay's text, reusing an identical overlay's frame and
+/// charging new frames against the overlay paint memory limit.
+#[allow(clippy::too_many_arguments)]
+fn overlay_text_frame(
+    node: &crate::node::RetainedNode,
+    placement: &crate::LayoutPlacement,
+    text: &str,
+    profile: UnicodeProfile,
+    overlay_plans: &BTreeMap<OverlayPaintKey, OverlayPaintPlan>,
+    overlay_frames: &mut BTreeMap<OverlayPaintKey, TextFrame>,
+    materialized_frame_bytes: &mut usize,
+    metadata_bytes: usize,
+) -> Result<TextFrame, FramePipelineError> {
+    let key = overlay_paint_key(node, placement, profile)?;
+    let plan = overlay_plans.get(&key).ok_or_else(|| {
+        FramePipelineError::Engine(EngineError::internal(
+            "overlay paint plan disappeared during frame build",
+        ))
+    })?;
+    if let Some(frame) = overlay_frames.get(&key) {
+        Ok(frame.clone())
+    } else {
+        let run = text_run_for_node(node, text)?;
+        let buffer = TextRunBuffer::new(&[run], profile)?;
+        let frame = buffer.layout_with_row_limit_and_alignment(
+            plan.width,
+            TextLayoutOptions::default(),
+            plan.max_rows,
+            key.alignment,
+        )?;
+        *materialized_frame_bytes =
+            materialized_frame_bytes.checked_add(frame.memory_bytes()).ok_or_else(|| {
+                FramePipelineError::Engine(EngineError::invalid_input(
+                    "overlay paint resident-byte accounting overflowed",
+                ))
+            })?;
+        if metadata_bytes
+            .checked_add(*materialized_frame_bytes)
+            .is_none_or(|bytes| bytes > MAX_OVERLAY_PAINT_MEMORY_BYTES)
+        {
+            return Err(overlay_memory_limit_error(
+                metadata_bytes.saturating_add(*materialized_frame_bytes),
+            ));
+        }
+        overlay_frames.insert(key, frame.clone());
+        Ok(frame)
+    }
 }
 
 const MAX_OVERLAY_PAINT_CELLS: usize = crate::MAX_TEXT_CELLS;

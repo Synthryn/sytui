@@ -2018,6 +2018,45 @@ fn commit_kitty_frame(
 }
 
 #[test]
+fn shadow_paints_past_a_parent_that_does_not_clip_overflow() {
+    // The card fills its row exactly; the row has visible overflow, so the
+    // card's offset shadow must extend below both, as in CSS.
+    let root = handle(1);
+    let row = handle(2);
+    let card = handle(3);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: row, parent: root },
+            Mutation::CreateView { handle: card, parent: row },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(4)),
+            style(root, "direction", PropertyValue::Text(text("column"))),
+            style(row, "width", PropertyValue::Integer(4)),
+            style(row, "height", PropertyValue::Integer(1)),
+            style(card, "width", PropertyValue::Integer(4)),
+            style(card, "height", PropertyValue::Integer(1)),
+            style(card, "background", PropertyValue::Text(text("blue"))),
+            style(
+                card,
+                "shadow",
+                typed_shadow(0, 8, 4, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
+            Mutation::Append { parent: root, child: row },
+            Mutation::Append { parent: row, child: card },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("shadow batch");
+    let frame = commit_kitty_frame(&batch, 4, 4);
+    let resource = frame.graphics().resources().first().expect("shadow resource");
+    // The card is one 16-pixel row; the shadow spans offset 8 +/- blur 4,
+    // so it covers pixels 4..28 instead of stopping at the card's edge.
+    assert!(resource.height() >= 24, "shadow height {} is clipped", resource.height());
+}
+
+#[test]
 fn rounded_border_is_one_ring_that_follows_the_corner() {
     // Straight border edges under a rounded clip used to leave the corners
     // empty. A uniform rounded border is a ring: covered on the arc, empty

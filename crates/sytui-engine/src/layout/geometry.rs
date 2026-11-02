@@ -79,6 +79,7 @@ impl SolveContext<'_, '_> {
             rect: geometry.rect,
             content_rect: geometry.content_rect,
             clipped_rect: geometry.clipped_rect,
+            inherited_clip,
             scroll_extent: LayoutSize::default(),
             scroll_offset: LayoutScroll::default(),
             scroll_axes: scroll_axes(node),

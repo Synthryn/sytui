@@ -614,6 +614,9 @@ pub struct LayoutPlacement {
     pub content_rect: LayoutRect,
     /// Rectangle after inherited viewport and overflow clipping.
     pub clipped_rect: Option<LayoutRect>,
+    /// Clip inherited from the viewport and ancestor overflow; effects that
+    /// extend past the rectangle, such as shadows, may paint inside it.
+    pub inherited_clip: Option<LayoutRect>,
     /// Full scrollable content extent in the content rectangle's cell coordinate space.
     pub scroll_extent: LayoutSize,
     /// Effective integer scroll offset after clamping to the content extent.

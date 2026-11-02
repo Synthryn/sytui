@@ -622,6 +622,7 @@ fn placement_batch_resolves_at_the_layout_limit_without_rescans() {
             rect: LayoutRect { x: 0, y: 0, width: 1, height: 1 },
             content_rect: LayoutRect { x: 0, y: 0, width: 1, height: 1 },
             clipped_rect: Some(LayoutRect { x: 0, y: 0, width: 1, height: 1 }),
+            inherited_clip: Some(LayoutRect { x: 0, y: 0, width: 1, height: 1 }),
             scroll_extent: LayoutSize { width: 1, height: 1 },
             scroll_offset: LayoutScroll::default(),
             scroll_axes: crate::LayoutScrollAxes::default(),
