@@ -7,10 +7,10 @@ use sytui_terminal::{
     GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent, InputParser,
     KeyPhase, KeyboardProtocol, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
     KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyProbeReply, MouseProtocol,
-    ProbeGeneration, TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferCapabilities, TransferCapabilityObservation,
-    TransferLimits, TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
-    WindowPixels, parse_kitty_reply,
+    ProbeGeneration, TerminalRouteCapabilities, TerminalSize, TerminalTextGeometryCapabilities,
+    TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
+    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
+    parse_kitty_reply,
 };
 
 const PHYSICAL_CAPTURE: &str =
@@ -549,21 +549,6 @@ fn mediated_route(capture: &Capture) -> TerminalRouteCapabilities {
     capture.observed_route(CapabilityEvidenceSource::RouteObservation)
 }
 
-fn route_stack(capture: &Capture) -> TerminalRouteStack {
-    TerminalRouteStack::new(
-        SESSION_GENERATION,
-        vec![
-            TerminalRouteHop::terminal("kitty", outer_route(capture)),
-            TerminalRouteHop::zellij(
-                ZELLIJ_VERSION,
-                vec![String::from("pane_frames"), String::from("kitty_graphics")],
-                mediated_route(capture),
-            ),
-        ],
-    )
-    .unwrap_or_else(|_| unreachable!("physical Zellij route"))
-}
-
 fn disabled_graphics() -> KittyGraphicsCapabilities {
     let generation = ProbeGeneration::new(SESSION_GENERATION, ROUTE)
         .unwrap_or_else(|_| unreachable!("route generation"));
@@ -850,11 +835,10 @@ fn stale_or_unavailable_route_evidence_cannot_upgrade_zellij() {
 }
 
 #[test]
-fn zellij_never_exceeds_outer_kitty_and_host_downgrades_placements() {
+fn zellij_never_exceeds_outer_kitty() {
     let capture = Capture::parse(PHYSICAL_CAPTURE).expect("physical fixture");
-    let mut route = route_stack(&capture);
-    let outer = route.hops()[0].capabilities.clone();
-    let effective = route.safe_intersection();
+    let outer = outer_route(&capture);
+    let effective = outer.intersect(&mediated_route(&capture), SESSION_GENERATION);
     for capability in [
         "raw-mode",
         "alternate-screen",
@@ -869,22 +853,11 @@ fn zellij_never_exceeds_outer_kitty_and_host_downgrades_placements() {
         assert!(!effective.supports(capability) || outer.supports(capability), "{capability}");
     }
     assert!(effective.supports("images"));
-    assert!(route.hops()[1].is_mediator());
-    assert_eq!(route.hops()[1].version.as_deref(), Some(ZELLIJ_VERSION));
 
     let outer_evidence = capture.capture_evidence(outer);
     let mediated = capture.capture_evidence(effective);
     assert_evidence_is_bounded(&outer_evidence, &mediated);
-
-    let witness = route.admit_placement();
-    match capture.placement_outcome() {
-        PlacementOutcome::Survived => assert!(witness.is_current(SESSION_GENERATION)),
-        PlacementOutcome::Downgraded => {
-            route.invalidate_placements();
-            assert!(route.placement_residency().is_none());
-        }
-        PlacementOutcome::Unknown => panic!("placement outcome must be explicit"),
-    }
+    assert_ne!(capture.placement_outcome(), PlacementOutcome::Unknown);
 }
 
 #[test]

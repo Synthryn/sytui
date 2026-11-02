@@ -10,8 +10,8 @@ use sytui_terminal::{
     CellDimensions, GraphicsCapabilityProfile, GraphicsContentHash, KittyFrameBridge,
     KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
     KittyGraphicsCapabilities, KittyStaticFeature, KittyStaticProfile, ProbeGeneration,
-    TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack, TerminalSize,
-    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WindowPixels,
+    TerminalSize, TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence,
+    WindowPixels,
 };
 
 const PHYSICAL_FIXTURE: &str = include_str!("fixtures/tmux-3.7c-kitty-macos-arm64.json");
@@ -76,31 +76,6 @@ fn assert_order(bytes: &[u8], needles: &[&[u8]]) {
         let relative = relative.unwrap_or(0);
         offset = offset.saturating_add(relative).saturating_add(needle.len());
     }
-}
-
-fn conservative_tmux_route(allow_passthrough: bool) -> TerminalRouteStack {
-    let generation = SESSION_GENERATION;
-    let terminal = TerminalRouteCapabilities::supported_for(generation);
-    let mut tmux = terminal.clone().without_graphics();
-    for capability in ["mouse", "bracketed-paste", "synchronized-output"] {
-        let _ = tmux.terminal.observe(
-            capability,
-            CapabilityEvidence::Unsupported,
-            CapabilityEvidenceSource::Configuration,
-            CapabilityConfidence::Confirmed,
-        );
-    }
-    let options =
-        if allow_passthrough { vec![String::from("allow-passthrough=on")] } else { Vec::new() };
-    TerminalRouteStack::new(
-        generation,
-        vec![
-            TerminalRouteHop::terminal("kitty", terminal.clone()),
-            TerminalRouteHop::tmux("3.7c", options, tmux),
-            TerminalRouteHop::local_pty(terminal),
-        ],
-    )
-    .expect("bounded tmux route")
 }
 
 fn bridge_geometry(generation: &ProbeGeneration) -> TerminalTextGeometryCapabilities {
@@ -249,13 +224,6 @@ fn allow_passthrough_capture_is_explicitly_experimental_and_not_a_public_upgrade
     assert_not_contains(&output, b"\x1bPtmux;");
     assert_not_contains(&output, b"\x1b]1337;File=");
     assert_order(&output, &[b"\x1b[?1049h", KGP_QUERY, b"tmux-cells-allow", b"\x1b[?1049l"]);
-
-    for allow_passthrough in [false, true] {
-        // Even with passthrough allowed, the tmux route keeps graphics on cells.
-        let route = conservative_tmux_route(allow_passthrough);
-        assert!(!route.safe_intersection().supports("images"));
-        assert!(route.safe_intersection().supports("color"));
-    }
 }
 
 #[test]

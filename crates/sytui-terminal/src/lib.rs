@@ -281,10 +281,8 @@ pub use records::{
     MouseReportEncoding, RecordParseError, parse_mouse, parse_mouse_with_encoding, parse_resize,
 };
 pub use route::{
-    CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, MAX_TERMINAL_ROUTE_HOPS, PlacementResidency,
-    ScreenMode, TerminalGraphicsCapabilities, TerminalRouteCapabilities, TerminalRouteError,
-    TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession,
-    TerminalRouteStack, TerminalScreenGeometry, TerminalScreenMode,
+    CAPABILITY_IMAGES, DEFAULT_SCREEN_FOOTER_HEIGHT, ScreenMode, TerminalGraphicsCapabilities,
+    TerminalRouteCapabilities, TerminalScreenGeometry, TerminalScreenMode,
 };
 pub use sha256::sha256_hex;
 pub use signals::{

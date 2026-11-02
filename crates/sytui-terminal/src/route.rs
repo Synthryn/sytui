@@ -1,14 +1,12 @@
-//! Ordered terminal routes and their conservative effective capabilities.
+//! Route-preserved terminal capabilities and screen ownership.
 //!
-//! A route is the complete path between the application and the terminal. A
-//! capability is usable only when every hop in that path preserves it. Names,
-//! process metadata, and environment declarations identify a hop but never
-//! grant a capability; callers must provide explicit capability evidence.
+//! A capability is usable only when the route preserves it. Names, process
+//! metadata and environment declarations never grant a capability; callers
+//! provide explicit evidence. Native sessions choose the route itself.
 
 mod lowering;
 mod model;
 mod selection;
-mod validation;
 
 #[cfg(test)]
 mod tests;

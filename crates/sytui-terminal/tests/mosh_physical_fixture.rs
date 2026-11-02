@@ -1,8 +1,5 @@
 use serde_json::{Value, json};
-use sytui_terminal::{
-    GraphicsContentHash, TerminalCapabilities, TerminalColorDepth, TerminalRouteCapabilities,
-    TerminalRouteHop, TerminalRouteStack,
-};
+use sytui_terminal::GraphicsContentHash;
 
 const PHYSICAL_MOSH_FIXTURE: &str = include_str!("fixtures/mosh-cell-physical.json");
 const OUTPUT_DIGEST: &str = "7daf37f945af720a4ca9da4f0adcca087717aef0ffedeaa23bc9ee7b799862d5";
@@ -38,27 +35,6 @@ fn physical_mosh_fixture_binds_route_and_cell_transport() {
             { "kind": "cleanup", "outcome": "restored", "transport": "mosh-exited" },
         ])
     );
-
-    let generation = fixture["route"]["generation"].as_u64().expect("route generation");
-    let mut physical_capabilities = TerminalCapabilities::supported();
-    physical_capabilities.color_depth = TerminalColorDepth::Ansi16;
-    let capabilities =
-        TerminalRouteCapabilities::from_terminal_for(generation, physical_capabilities);
-    let route = TerminalRouteStack::new(
-        generation,
-        vec![
-            TerminalRouteHop::terminal("kitty", capabilities.clone()),
-            TerminalRouteHop::mosh(Some(String::from("1.4.0")), capabilities.clone()),
-            TerminalRouteHop::local_pty(capabilities),
-        ],
-    )
-    .expect("physical Mosh route");
-    assert_eq!(route.hops()[1].version.as_deref(), Some("1.4.0"));
-    assert_eq!(
-        route.effective_terminal_capabilities().color_depth,
-        sytui_terminal::TerminalColorDepth::Ansi16
-    );
-    assert!(!route.effective_graphics_capabilities().supports_kitty(generation));
 
     let output = decode_hex(fixture["output_hex"].as_str().expect("output hex"))
         .expect("valid fixture output hex");

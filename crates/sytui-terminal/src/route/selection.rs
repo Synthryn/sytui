@@ -1,6 +1,4 @@
-use super::model::{
-    CAPABILITY_IMAGES, TerminalGraphicsCapabilities, TerminalRouteCapabilities, TerminalRouteHop,
-};
+use super::model::{CAPABILITY_IMAGES, TerminalGraphicsCapabilities, TerminalRouteCapabilities};
 use crate::capabilities::{CapabilityEvidenceRecord, CapabilityLedger, TerminalColorDepth};
 
 impl TerminalRouteCapabilities {
@@ -115,15 +113,4 @@ fn intersect_ledgers(
         let _ = ledger.merge(capability, record);
     }
     ledger
-}
-pub(super) fn intersect_hops(
-    hops: &[TerminalRouteHop],
-    session_generation: u64,
-) -> TerminalRouteCapabilities {
-    let Some(first) = hops.first() else {
-        return TerminalRouteCapabilities::unavailable_for(session_generation);
-    };
-    hops.iter().skip(1).fold(first.capabilities.scoped_to(session_generation), |effective, hop| {
-        effective.intersect(&hop.capabilities, session_generation)
-    })
 }
