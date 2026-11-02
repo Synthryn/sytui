@@ -144,7 +144,13 @@ pub(super) fn style_clip(
     } else {
         bounds
     };
-    if contains_rect(clip, output_bounds) { Ok(None) } else { Ok(Some(clip)) }
+    // Both the body and its shadow must fit for the inherited clip to be dropped;
+    // an inward shadow can fit while the body does not.
+    if contains_rect(clip, bounds) && contains_rect(clip, output_bounds) {
+        Ok(None)
+    } else {
+        Ok(Some(clip))
+    }
 }
 
 fn style_axis(

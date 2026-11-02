@@ -166,12 +166,16 @@ impl NativeTerminal {
         );
         let (candidate, envelope) = match prepared {
             Ok(prepared) => prepared,
-            // A frame whose uploads exceed the output limit keeps its cells
-            // and retires earlier graphics instead of failing the commit.
+            // A frame whose uploads exceed the output limit retires earlier
+            // graphics instead of failing the commit. Its cells were composed to
+            // sit under graphics, so the terminal also stops rendering Kitty: the
+            // backend change makes the host repaint a complete cell frame.
             Err(error)
                 if error.kind() == sytui_terminal::KittyFramePlanErrorKind::LimitExceeded =>
             {
                 self.release_graphics_upload();
+                self.trusted_graphics = None;
+                self.positioned_output_committed = None;
                 return self.write_graphics_cleanup_frame(
                     cell_bytes,
                     maximum_output,

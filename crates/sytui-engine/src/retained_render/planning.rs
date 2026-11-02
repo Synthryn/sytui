@@ -223,7 +223,8 @@ fn derive_graphics_plan(
         Vec::new()
     };
     if profile.raster.is_supported() {
-        preflight_raster_work(&promotion, &order, &direct_graphics, budget)?;
+        let cell = geometry.identity().cell_dimensions();
+        preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell)?;
     }
     let mut raster_items = Vec::new();
     let cell = geometry.identity().cell_dimensions();
@@ -483,6 +484,7 @@ fn preflight_raster_work(
     order: &PaintOrder<'_>,
     direct_groups: &[DirectRasterGroup<'_>],
     budget: GraphicsBudget,
+    cell: crate::PixelDimensions,
 ) -> Result<(), FramePipelineError> {
     let promoted = promotion
         .promotions()
@@ -506,8 +508,9 @@ fn preflight_raster_work(
     let mut bytes = 0_usize;
     let mut work = 0_usize;
     let mut scratch_surfaces = 0_usize;
+    // Budget the cell-padded surfaces that are actually allocated.
     for context in promoted {
-        let bounds = context.bounds();
+        let bounds = align_to_cells(context.bounds(), cell)?;
         let context_pixels =
             budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
                 FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))
@@ -538,7 +541,7 @@ fn preflight_raster_work(
         )?;
     }
     for group in direct_groups {
-        let bounds = group.bounds;
+        let bounds = align_to_cells(group.bounds, cell)?;
         let entry_pixels =
             budget.check_dimensions(bounds.width, bounds.height).map_err(|error| {
                 FramePipelineError::Graphics(crate::GraphicsFramePlanError::budget(error))

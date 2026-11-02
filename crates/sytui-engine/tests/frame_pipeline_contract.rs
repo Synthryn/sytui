@@ -1882,8 +1882,9 @@ fn retained_rich_raster_budget_rejects_combined_thin_groups_before_allocation() 
         .expect("observed geometry");
     let budget =
         // Each node rasterizes its shadow and its rounded body as separate
-        // resources; allow all four so the decoded-byte limit is what trips.
-        GraphicsBudget::with_bounds(240, 1_024, 10, 6, 60, 4, 4, 4, 1).expect("thin group budget");
+        // resources padded to whole 1x4 cells (16x12, 768 bytes each). One fits the
+        // 1,000-byte decoded budget; together they must be rejected before allocation.
+        GraphicsBudget::with_bounds(1_000, 4_096, 16, 12, 192, 4, 4, 4, 1).expect("thin group budget");
     let frame = engine
         .commit_frame_with_pixel_geometry_profile_and_budget(
             FramePipelineOptions::new(16),
@@ -2156,6 +2157,56 @@ fn shadow_stays_inside_an_ancestor_that_clips_overflow() {
         assert!(
             visible.y + i32::try_from(visible.height).expect("height") <= 32,
             "{visible:?} escapes the clipping row"
+        );
+    }
+}
+
+#[test]
+fn inward_shadow_does_not_lift_the_ancestor_clip_from_its_body() {
+    // The shadow is offset up into the clipping parent and fits it, but the
+    // card body still overflows the parent's bottom edge and must be clipped.
+    let root = handle(1);
+    let parent = handle(2);
+    let spacer = handle(3);
+    let card = handle(4);
+    let batch = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::CreateRoot { handle: root },
+            Mutation::CreateView { handle: parent, parent: root },
+            Mutation::CreateView { handle: spacer, parent },
+            Mutation::CreateView { handle: card, parent },
+            style(root, "width", PropertyValue::Integer(4)),
+            style(root, "height", PropertyValue::Integer(4)),
+            style(root, "direction", PropertyValue::Text(text("column"))),
+            style(parent, "width", PropertyValue::Integer(4)),
+            style(parent, "height", PropertyValue::Integer(2)),
+            style(parent, "direction", PropertyValue::Text(text("column"))),
+            style(parent, "overflow", PropertyValue::Text(text("clip"))),
+            style(spacer, "height", PropertyValue::Integer(1)),
+            style(card, "width", PropertyValue::Integer(4)),
+            style(card, "height", PropertyValue::Integer(2)),
+            style(card, "background", PropertyValue::Text(text("blue"))),
+            style(card, "radius", PropertyValue::Integer(4)),
+            style(
+                card,
+                "shadow",
+                typed_shadow(0, -16, 0, 0, sytui_protocol::StylePaintColor::Ansi16(0)),
+            ),
+            Mutation::Append { parent: root, child: parent },
+            Mutation::Append { parent, child: spacer },
+            Mutation::Append { parent, child: card },
+            Mutation::Commit { transaction: TransactionId::new(1).expect("transaction") },
+        ],
+    )
+    .expect("inward shadow batch");
+    let frame = commit_kitty_frame(&batch, 4, 4);
+    assert!(!frame.graphics().placements().is_empty());
+    for placement in frame.graphics().placements() {
+        let visible = placement.visible_destination().expect("visible placement");
+        assert!(
+            visible.y + i32::try_from(visible.height).expect("height") <= 32,
+            "{visible:?} paints below the clipping parent"
         );
     }
 }

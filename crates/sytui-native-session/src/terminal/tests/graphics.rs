@@ -813,6 +813,7 @@ fn oversized_graphics_upload_writes_cells_without_bridge_state() {
         .with_budget(budget)
         .expect("small graphics budget remains a valid plan");
 
+    assert!(terminal.renders_kitty_graphics());
     terminal
         .write_committed_graphics_frame(b"cells", Some(&plan), 8, &AtomicBool::new(false))
         .expect("cells are written without graphics");
@@ -821,6 +822,9 @@ fn oversized_graphics_upload_writes_cells_without_bridge_state() {
     assert_eq!(terminal.graphics.placement_count(), 0);
     assert_eq!(terminal.graphics_uploads_in_flight, 0);
     assert!(!terminal.has_graphics_state());
+    // The cells were composed under graphics; dropping Kitty makes the host
+    // repaint a complete cell frame.
+    assert!(!terminal.renders_kitty_graphics());
     let output = terminal.take_output(usize::MAX).expect("output");
     assert!(output.windows(5).any(|window| window == b"cells"));
     assert!(!output.windows(3).any(|window| window == b"\x1b_G"));
