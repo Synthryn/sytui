@@ -177,28 +177,7 @@ impl KittyTransferFrame {
         payload: &KittyTransferPayload,
         limits: TransferLimits,
     ) -> Result<Self, KittyFramingError> {
-        Self::new_with_action(payload, limits, KittyAction::Transmit, [])
-    }
-
-    /// Build a complete transfer using a protocol action other than the
-    /// ordinary image transfer action.
-    ///
-    /// Kitty's animation-frame action has the same base64 chunking contract as
-    /// a regular transfer, but continuation chunks must repeat `a=f`.  Keeping
-    /// that detail in the shared framer avoids a second unbounded payload
-    /// encoder in the animation lowerer.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the transfer limits, supplied fields, or bounded
-    /// output contract are invalid.
-    pub fn new_with_action(
-        payload: &KittyTransferPayload,
-        limits: TransferLimits,
-        action: KittyAction,
-        extra_fields: impl IntoIterator<Item = KittyField>,
-    ) -> Result<Self, KittyFramingError> {
-        Self::new_with_action_and_quiet(payload, limits, action, extra_fields, None)
+        Self::new_with_quiet(payload, limits, None)
     }
 
     /// Return a copy of this transfer with an explicit Kitty image id.
@@ -255,23 +234,12 @@ impl KittyTransferFrame {
         limits: TransferLimits,
         quiet: Option<KittyQuiet>,
     ) -> Result<Self, KittyFramingError> {
-        Self::new_with_action_and_quiet(payload, limits, KittyAction::Transmit, [], quiet)
-    }
-
-    fn new_with_action_and_quiet(
-        payload: &KittyTransferPayload,
-        limits: TransferLimits,
-        action: KittyAction,
-        extra_fields: impl IntoIterator<Item = KittyField>,
-        quiet: Option<KittyQuiet>,
-    ) -> Result<Self, KittyFramingError> {
         let chunks = chunk_ranges(payload.len(), limits)?;
         let mut first_fields = payload.fields();
-        first_fields.extend(extra_fields);
         if let Some(quiet) = quiet {
             first_fields.push(KittyField::Quiet(quiet));
         }
-        let first = command(action, first_fields, chunks.len() > 1)?;
+        let first = command(KittyAction::Transmit, first_fields, chunks.len() > 1)?;
 
         let mut capacity = 0usize;
         for (index, range) in chunks.iter().enumerate() {
@@ -284,7 +252,7 @@ impl KittyTransferFrame {
                     .and_then(|length| length.checked_add(encoded))
                     .ok_or(KittyFramingError::ArithmeticOverflow)?
             } else {
-                continuation_len(quiet, action)
+                continuation_len(quiet)
                     .checked_add(encoded)
                     .ok_or(KittyFramingError::ArithmeticOverflow)?
             };
@@ -316,7 +284,7 @@ impl KittyTransferFrame {
                     .write_to(&mut output)
                     .map_err(KittyFramingError::Command)?;
             } else {
-                write_continuation(&mut output, quiet, action, index + 1 != chunks.len(), &encoded);
+                write_continuation(&mut output, quiet, index + 1 != chunks.len(), &encoded);
             }
             serialized_chunks.push(start..output.len());
         }
@@ -490,24 +458,12 @@ fn chunk_ranges(
     Ok(ranges)
 }
 
-fn continuation_len(quiet: Option<KittyQuiet>, action: KittyAction) -> usize {
-    3 + usize::from(matches!(action, KittyAction::TransmitFrame)) * 4
-        + usize::from(quiet.is_some()) * 4
-        + 4
-        + 2
+fn continuation_len(quiet: Option<KittyQuiet>) -> usize {
+    3 + usize::from(quiet.is_some()) * 4 + 4 + 2
 }
 
-fn write_continuation(
-    output: &mut Vec<u8>,
-    quiet: Option<KittyQuiet>,
-    action: KittyAction,
-    more: bool,
-    encoded: &[u8],
-) {
+fn write_continuation(output: &mut Vec<u8>, quiet: Option<KittyQuiet>, more: bool, encoded: &[u8]) {
     output.extend_from_slice(crate::KITTY_APC_PREFIX);
-    if matches!(action, KittyAction::TransmitFrame) {
-        output.extend_from_slice(b"a=f,");
-    }
     if let Some(quiet) = quiet {
         output.extend_from_slice(b"q=");
         output.push(b'0' + quiet.wire());

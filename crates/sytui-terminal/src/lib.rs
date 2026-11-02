@@ -48,6 +48,7 @@ mod probe_dispatcher;
 mod probe_limits;
 mod records;
 mod route;
+mod sha256;
 mod signals;
 mod synchronized_output_probe;
 mod terminal_placement;
@@ -59,19 +60,10 @@ pub use capabilities::{
     TerminalCapabilityProbe, TerminalColorDepth, TerminalSize,
 };
 pub use capability_composition::{
-    AnimationFrameCapabilityReason, AnimationId, AnimationLoop, AnimationSpec,
-    COMPOSITION_ANIMATION_FRAMES, COMPOSITION_INTERACTIVE_PLACEMENT,
-    COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA, Composition, CompositionCapabilities,
-    CompositionCapabilityError, CompositionError, CompositionFeature, CompositionId,
-    CompositionModel, CompositionPlaceholder, CompositionPlacement, CompositionResult,
-    CompositionTier, CropRect, GraphicsOffset, GraphicsPlacement, GraphicsResource,
-    GraphicsResourceId, GraphicsResourceKind, GraphicsResourceState,
-    KittyAnimationCapabilityContext, KittyAnimationPhysicalCapture, KittyAnimationProfileIdentity,
-    MAX_COMPOSITION_ANIMATION_FRAMES, MAX_COMPOSITION_PLACEHOLDER_BYTES,
-    MAX_COMPOSITION_PLACEMENTS, MAX_COMPOSITION_RESOURCES, MAX_KITTY_ANIMATION_PROFILE_BYTES,
-    Offset, Placeholder, Placement, PlacementAnchor, PlacementCrop, PlacementId, PlacementOffset,
-    PlacementSize, PlacementTextLayer, PlacementUpdate, RelativePlacement, ResourceId, ScrollAxis,
-    ScrollBinding, TextLayer, sha256_hex,
+    COMPOSITION_INTERACTIVE_PLACEMENT, COMPOSITION_STATIC_COMPOSITION, COMPOSITION_STATIC_MEDIA,
+    CompositionCapabilities, CompositionCapabilityError, CompositionError, CompositionFeature,
+    CompositionTier, CropRect, GraphicsResourceId, GraphicsResourceKind, MAX_COMPOSITION_RESOURCES,
+    PlacementOffset, PlacementSize, PlacementTextLayer,
 };
 pub use capability_encoding::{
     DimensionAxis, GraphicsCapabilityError, GraphicsCapabilityProfile, GraphicsCompression,
@@ -294,6 +286,7 @@ pub use route::{
     TerminalRouteHop, TerminalRouteHopKind, TerminalRouteMetadata, TerminalRouteSession,
     TerminalRouteStack, TerminalScreenGeometry, TerminalScreenMode,
 };
+pub use sha256::sha256_hex;
 pub use signals::{
     SignalController, SignalError, SignalPlan, SignalState, SignalTransition, TerminalSignal,
 };

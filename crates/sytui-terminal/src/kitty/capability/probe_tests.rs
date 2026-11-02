@@ -205,7 +205,6 @@ fn success_projects_only_rgb_direct_static_media_and_no_generic_route_bit() {
     assert!(!capabilities.transfer.supports(TransferMedia::File));
     assert!(!capabilities.composition.supports(crate::CompositionFeature::StaticComposition));
     assert!(!capabilities.composition.supports(crate::CompositionFeature::InteractivePlacement));
-    assert!(!capabilities.composition.supports(crate::CompositionFeature::AnimationFrames));
     assert!(!capabilities.route.supports(CAPABILITY_IMAGES));
 }
 

@@ -43,12 +43,6 @@ pub enum KittyAction {
     Put,
     /// Delete images or placements.
     Delete,
-    /// Transmit an animation frame.
-    TransmitFrame,
-    /// Change animation state.
-    Animate,
-    /// Compose animation frames.
-    Compose,
 }
 
 impl KittyAction {
@@ -61,9 +55,6 @@ impl KittyAction {
             Self::Query => b'q',
             Self::Put => b'p',
             Self::Delete => b'd',
-            Self::TransmitFrame => b'f',
-            Self::Animate => b'a',
-            Self::Compose => b'c',
         }
     }
 
@@ -82,9 +73,6 @@ impl KittyAction {
             Self::Query => "q",
             Self::Put => "p",
             Self::Delete => "d",
-            Self::TransmitFrame => "f",
-            Self::Animate => "a",
-            Self::Compose => "c",
         }
     }
 }

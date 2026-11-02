@@ -11,8 +11,6 @@ pub const COMPOSITION_STATIC_MEDIA: &str = "graphics.composition.static-media";
 pub const COMPOSITION_STATIC_COMPOSITION: &str = "graphics.composition.static-composition";
 /// Ledger feature name for interactive placement updates.
 pub const COMPOSITION_INTERACTIVE_PLACEMENT: &str = "graphics.composition.interactive-placement";
-/// Ledger feature name for explicit animation-frame operations.
-pub const COMPOSITION_ANIMATION_FRAMES: &str = "graphics.composition.animation-frames";
 
 /// Independent graphics capabilities. A supported feature does not imply
 /// support for any of the other features.
@@ -24,18 +22,12 @@ pub enum CompositionFeature {
     StaticComposition,
     /// A placement can be updated or interacted with independently.
     InteractivePlacement,
-    /// Animation frames can be loaded and composed explicitly.
-    AnimationFrames,
 }
 
 impl CompositionFeature {
     /// Every independently tracked composition feature in stable order.
-    pub const ALL: [Self; 4] = [
-        Self::StaticMedia,
-        Self::StaticComposition,
-        Self::InteractivePlacement,
-        Self::AnimationFrames,
-    ];
+    pub const ALL: [Self; 3] =
+        [Self::StaticMedia, Self::StaticComposition, Self::InteractivePlacement];
 
     /// Short alias for the static media tier.
     pub const MEDIA: Self = Self::StaticMedia;
@@ -50,7 +42,6 @@ impl CompositionFeature {
             Self::StaticMedia => COMPOSITION_STATIC_MEDIA,
             Self::StaticComposition => COMPOSITION_STATIC_COMPOSITION,
             Self::InteractivePlacement => COMPOSITION_INTERACTIVE_PLACEMENT,
-            Self::AnimationFrames => COMPOSITION_ANIMATION_FRAMES,
         }
     }
 }
@@ -94,7 +85,7 @@ impl CompositionCapabilities {
     /// Return the intentionally incomplete media-only fixture.
     ///
     /// This is suitable for Kitty/media-only environments: it does not claim
-    /// composition, layering, movement, interaction, or animation frames.
+    /// composition, layering, movement, or interaction.
     #[must_use]
     pub const fn media_only(session_generation: u64) -> Self {
         let supported = CapabilityEvidenceRecord::new(
@@ -120,9 +111,6 @@ impl CompositionCapabilities {
     }
 
     /// Return an explicit supported static-composition fixture.
-    ///
-    /// Animation remains unavailable until the complete typed Kitty proof
-    /// boundary is satisfied.
     #[must_use]
     pub const fn supported(session_generation: u64) -> Self {
         let supported = CapabilityEvidenceRecord::new(
@@ -173,9 +161,6 @@ impl CompositionCapabilities {
             CompositionFeature::StaticMedia => self.static_media,
             CompositionFeature::StaticComposition => self.static_composition,
             CompositionFeature::InteractivePlacement => self.interactive_placement,
-            CompositionFeature::AnimationFrames => {
-                CapabilityEvidenceRecord::unknown(self.session_generation)
-            }
         }
     }
 
@@ -186,8 +171,6 @@ impl CompositionCapabilities {
     }
 
     /// Return a copy with one feature's evidence replaced.
-    ///
-    /// Animation-frame evidence cannot be replaced through this generic API.
     #[must_use]
     pub const fn with_evidence(
         mut self,
@@ -199,9 +182,6 @@ impl CompositionCapabilities {
     }
 
     /// Record one feature observation without changing sibling features.
-    ///
-    /// `AnimationFrames` is deliberately ignored; generic observations cannot
-    /// authorize Kitty animation.
     pub fn observe(
         &mut self,
         feature: CompositionFeature,
@@ -223,9 +203,6 @@ impl CompositionCapabilities {
         source: CapabilityEvidenceSource,
         confidence: CapabilityConfidence,
     ) -> CapabilityEvidenceRecord {
-        if feature == CompositionFeature::AnimationFrames {
-            return CapabilityEvidenceRecord::unknown(self.session_generation);
-        }
         self.revision = self.revision.saturating_add(1);
         let record = CapabilityEvidenceRecord::new(
             state,
@@ -234,14 +211,8 @@ impl CompositionCapabilities {
             self.session_generation,
             self.revision,
         );
-        let current = self.evidence(feature);
-        let record = current.merge(record);
-        match feature {
-            CompositionFeature::StaticMedia => self.static_media = record,
-            CompositionFeature::StaticComposition => self.static_composition = record,
-            CompositionFeature::InteractivePlacement => self.interactive_placement = record,
-            CompositionFeature::AnimationFrames => {}
-        }
+        let record = self.evidence(feature).merge(record);
+        self.set_evidence(feature, record);
         record
     }
 
@@ -249,16 +220,12 @@ impl CompositionCapabilities {
     ///
     /// # Errors
     ///
-    /// Returns an error when `candidate` belongs to another session or targets
-    /// the animation feature without the typed Kitty proof boundary.
+    /// Returns an error when `candidate` belongs to another session.
     pub fn merge(
         &mut self,
         feature: CompositionFeature,
         candidate: CapabilityEvidenceRecord,
     ) -> Result<CapabilityEvidenceRecord, CompositionCapabilityError> {
-        if feature == CompositionFeature::AnimationFrames {
-            return Err(CompositionCapabilityError::AnimationRequiresTypedProof);
-        }
         if !candidate.is_current(self.session_generation) {
             return Err(CompositionCapabilityError::StaleEvidence {
                 expected: self.session_generation,
@@ -280,7 +247,6 @@ impl CompositionCapabilities {
             CompositionFeature::StaticMedia => self.static_media = record,
             CompositionFeature::StaticComposition => self.static_composition = record,
             CompositionFeature::InteractivePlacement => self.interactive_placement = record,
-            CompositionFeature::AnimationFrames => {}
         }
     }
 }
@@ -301,8 +267,6 @@ pub enum CompositionCapabilityError {
         /// Generation carried by the candidate record.
         actual: u64,
     },
-    /// Animation evidence must arrive through the complete typed Kitty proof.
-    AnimationRequiresTypedProof,
 }
 
 impl fmt::Display for CompositionCapabilityError {
@@ -312,9 +276,6 @@ impl fmt::Display for CompositionCapabilityError {
                 formatter,
                 "composition capability evidence is stale: expected generation {expected}, got {actual}"
             ),
-            Self::AnimationRequiresTypedProof => {
-                formatter.write_str("animation capability requires a typed Kitty proof")
-            }
         }
     }
 }
