@@ -51,7 +51,7 @@
     "format": "oxfmt --config ../../.oxfmtrc.json --write src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "test:native-selection:pty": "node --test --test-concurrency=1 test/native-selection-pty.test.mjs test/confirm-dialog-pty.test.mjs",
-    "test:terminal:pty": "node --test --test-concurrency=1 test/kitty-graphics-pty.test.mjs test/clipboard-pty.test.mjs",
+    "test:terminal:pty": "node --test --test-concurrency=1 test/kitty-graphics-pty.test.mjs test/clipboard-pty.test.mjs test/selection-pty.test.mjs",
     "metadata:check": "node --test test/package-metadata.test.mjs",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
     "test": "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty"

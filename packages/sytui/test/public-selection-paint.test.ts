@@ -281,7 +281,7 @@ describe("native-owned initial presentation availability", () => {
     completeStartupAssertions([asserted, closed, ...disposed]);
   });
 
-  it("keeps startup/no-op decisions separate from an unavailable real range change", async () => {
+  it("keeps startup/no-op decisions and real range changes free of errors under native output", async () => {
     const session = new FramedFakeNativeSession();
     let factories = 0;
     let selection: NativeTextSelection | undefined;
@@ -302,12 +302,14 @@ describe("native-owned initial presentation availability", () => {
       expect(bridge.lastError).toBeNull();
       expect(factories).toBe(0);
       expect(session.commits).toEqual([]);
+      // Native-owned output paints the selection in its next commit; a range
+      // change before the session starts neither fails nor opens a session.
       selection = { anchor: { row: 0, column: 0 }, extent: { row: 0, column: 1 } };
       bridge.requestSelectionPaint({ event: { ...event }, handled: true, changed: true });
-      expect(bridge.lastError).toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+      expect(bridge.lastError).toBeNull();
       expect(factories).toBe(0);
       expect(session.commits).toEqual([]);
-      await expect(bridge.whenIdle()).rejects.toMatchObject({ code: "SYTUI_APP_INVALID_STATE" });
+      await expect(bridge.whenIdle()).resolves.toBeUndefined();
     } finally {
       await bridge.dispose();
       session.dispose();

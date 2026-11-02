@@ -35,7 +35,6 @@ import type {
   handleNativeFacadeCommitAcknowledged,
 } from "./native-facade-commit.ts";
 import { nativeEvidence } from "./native-input-boundary.ts";
-import { SytuiAppError } from "./errors.ts";
 
 export interface SelectionInputDecision {
   readonly event: InputKeyEvent | InputMouseEvent;
@@ -435,13 +434,10 @@ export class SelectionPaintCoordinator<State> {
       return;
     }
     if (runtime.nativeOutputOwnership !== "host") {
-      runtime.recordError(
-        new SytuiAppError({
-          code: "SYTUI_APP_INVALID_STATE",
-          message: "renderer selection paint requires host-owned buffered output",
-          remedy: "use the default application native session for renderer selection",
-        }),
-      );
+      // Native-owned output paints the current selection in every commit, so
+      // a selection change only needs the next frame.
+      this.#lastRequested = selection;
+      runtime.notifySourceCommit?.("selection-paint");
       return;
     }
     if (host === undefined || owner === null || !this.current(owner)) return;
