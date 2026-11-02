@@ -365,6 +365,28 @@ type NativeResize = (columns: number, rows: number) => void;
 type FacadeInteraction = ReturnType<typeof createFacadeInteractionHost>;
 type FacadeState<State> = { app: SytuiApp<State> | null; current?: FacadeInteraction };
 
+function trackedApplicationRoot<State>(
+  canonicalRenderRoot: SytuiRenderRoot,
+  inputAttachments: ReturnType<typeof createInputAttachmentManager>,
+  configuredKeymap: Parameters<typeof createApplicationRenderRoot>[2],
+  interactionState: FacadeState<State>,
+  measured: ReturnType<typeof createNativeMeasuredScrollContext>,
+  invalidate: () => void,
+): ReturnType<typeof trackNativeRoot> {
+  return trackNativeRoot(
+    createApplicationRenderRoot(
+      canonicalRenderRoot,
+      inputAttachments,
+      configuredKeymap,
+      () => interactionState.current?.snapshot.focusedNodeId ?? null,
+      () => interactionState.current?.artifacts ?? measured.artifacts,
+      measured.recordArtifacts,
+      invalidate,
+      measured.forViewport,
+    ),
+  );
+}
+
 function createSytuiRenderRootWithProvider(
   options: SytuiRenderOptionsInternal,
   styleEnvironment: () => Readonly<PublicTypes.StyleEnvironment> | undefined,
@@ -593,17 +615,13 @@ function createSytuiAppInternal<State>(
       canonicalRenderOptions,
       () => assemblyState.assembled?.app.styleEnvironment,
     );
-    const trackedRoot = trackNativeRoot(
-      createApplicationRenderRoot(
-        canonicalRenderRoot,
-        inputAttachments,
-        configuredKeymap,
-        () => interactionState.current?.snapshot.focusedNodeId ?? null,
-        () => interactionState.current?.artifacts ?? measured.artifacts,
-        measured.recordArtifacts,
-        () => source.invalidate?.("controller"),
-        measured.forViewport,
-      ),
+    const trackedRoot = trackedApplicationRoot(
+      canonicalRenderRoot,
+      inputAttachments,
+      configuredKeymap,
+      interactionState,
+      measured,
+      () => source.invalidate?.("controller"),
     );
     const { dimensions, terminalDimensions } = preparePublicViewport(options, render);
     let nativeResize: NativeResize | null = null,
