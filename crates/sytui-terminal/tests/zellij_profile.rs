@@ -3,15 +3,14 @@ use std::collections::BTreeMap;
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CellDimensions, CompositionCapabilities, CompositionFeature,
-    GeometryConfidence, GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent,
-    InputParser, KeyPhase, KeyboardProtocol, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyProbeReply, MouseProtocol, ProbeGeneration, TerminalRouteCapabilities, TerminalRouteHop,
-    TerminalRouteStack, TerminalSize, TerminalTextGeometryCapabilities, TierEvidence, TierPolicy,
-    TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
-    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
-    parse_kitty_reply,
+    CellDimensions, CompositionCapabilities, CompositionFeature, GeometryConfidence,
+    GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent, InputParser,
+    KeyPhase, KeyboardProtocol, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
+    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyProbeReply, MouseProtocol,
+    ProbeGeneration, TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferCapabilities, TransferCapabilityObservation,
+    TransferLimits, TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
+    WindowPixels, parse_kitty_reply,
 };
 
 const PHYSICAL_CAPTURE: &str =
@@ -404,16 +403,26 @@ impl Capture {
         route
     }
 
-    fn tier_evidence(&self, route: TerminalRouteCapabilities) -> TierEvidence {
-        TierEvidence::new(
-            self.observed_input(),
-            self.observed_geometry(),
-            self.observed_encoding(),
-            self.observed_transfer(),
-            self.observed_composition(),
+    fn capture_evidence(&self, route: TerminalRouteCapabilities) -> CaptureEvidence {
+        CaptureEvidence {
+            input: self.observed_input(),
+            geometry: self.observed_geometry(),
+            encoding: self.observed_encoding(),
+            transfer: self.observed_transfer(),
+            composition: self.observed_composition(),
             route,
-        )
+        }
     }
+}
+
+/// Capabilities one capture proves on a route, compared outer vs mediated.
+struct CaptureEvidence {
+    input: sytui_terminal::InputCapabilities,
+    geometry: TerminalTextGeometryCapabilities,
+    encoding: GraphicsCapabilityProfile,
+    transfer: sytui_terminal::TransferCapabilities,
+    composition: CompositionCapabilities,
+    route: TerminalRouteCapabilities,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -567,16 +576,15 @@ fn disabled_graphics() -> KittyGraphicsCapabilities {
     )
 }
 
-fn assert_evidence_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
-    assert_eq!(outer.session_generation(), mediated.session_generation());
+fn assert_evidence_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) {
+    assert_eq!(outer.route.session_generation(), mediated.route.session_generation());
     assert_route_is_bounded(outer, mediated);
     assert_graphics_is_bounded(outer, mediated);
     assert_input_is_bounded(outer, mediated);
     assert_geometry_is_bounded(outer, mediated);
-    assert!(TierPolicy::evaluate(mediated).tier <= TierPolicy::evaluate(outer).tier);
 }
 
-fn assert_route_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+fn assert_route_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) {
     for capability in [
         "raw-mode",
         "alternate-screen",
@@ -593,7 +601,7 @@ fn assert_route_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
     }
 }
 
-fn assert_graphics_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+fn assert_graphics_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) {
     for encoding in [GraphicsEncoding::RawRgb, GraphicsEncoding::RawRgba, GraphicsEncoding::Png] {
         assert!(
             !mediated.encoding.supports_encoding(encoding)
@@ -608,7 +616,7 @@ fn assert_graphics_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
     }
 }
 
-fn assert_input_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+fn assert_input_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) {
     let input = [
         ("classic keyboard", mediated.input.supports_keyboard(), outer.input.supports_keyboard()),
         (
@@ -659,7 +667,7 @@ fn assert_input_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
     }
 }
 
-fn assert_geometry_is_bounded(outer: &TierEvidence, mediated: &TierEvidence) {
+fn assert_geometry_is_bounded(outer: &CaptureEvidence, mediated: &CaptureEvidence) {
     for (family, mediated, outer) in [
         ("truecolor", mediated.geometry.supports_truecolor(), outer.geometry.supports_truecolor()),
         (
@@ -736,7 +744,7 @@ fn physical_capture_pins_zellij_route_and_trace() {
     assert_eq!(capture.visual, VisualState::NotObserved);
     assert_eq!(capture.text_marker.as_deref(), Some("forced-cell"));
     assert_eq!(capture.query_state(), FixtureState::Supported);
-    let captured_evidence = capture.tier_evidence(mediated_route(&capture));
+    let captured_evidence = capture.capture_evidence(mediated_route(&capture));
     assert!(captured_evidence.transfer.supports(TransferMedia::Direct));
     for media in [
         TransferMedia::Chunked,
@@ -866,13 +874,9 @@ fn zellij_never_exceeds_outer_kitty_and_host_downgrades_placements() {
     assert!(route.hops()[1].is_mediator());
     assert_eq!(route.hops()[1].version.as_deref(), Some(ZELLIJ_VERSION));
 
-    let outer_evidence = capture.tier_evidence(outer);
-    let mediated = capture.tier_evidence(effective);
-    let outer_decision = TierPolicy::evaluate(&outer_evidence);
-    let mediated_decision = TierPolicy::evaluate(&mediated);
-    assert_eq!(mediated_decision.tier, Some(CapabilityTier::Media));
+    let outer_evidence = capture.capture_evidence(outer);
+    let mediated = capture.capture_evidence(effective);
     assert_evidence_is_bounded(&outer_evidence, &mediated);
-    assert!(mediated_decision.tier <= outer_decision.tier);
 
     let witness = route.admit_placement();
     match capture.placement_outcome() {

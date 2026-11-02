@@ -5,11 +5,8 @@ use super::{
 };
 use crate::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CompositionCapabilities, DowngradeReason, DowngradeReasonCode,
-    GraphicsCapabilityProfile, InputCapabilities, InputEvent, InputParser, Key, LifecycleState,
-    TerminalCapabilities, TerminalColorDepth, TerminalSession, TerminalTextGeometryCapabilities,
-    TierEvidence, TierPolicy, TransferCapabilities, TransferCapabilityObservation, TransferLimits,
-    TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
+    InputEvent, InputParser, Key, LifecycleState, TerminalCapabilities, TerminalColorDepth,
+    TerminalSession,
 };
 
 fn route_capabilities() -> TerminalRouteCapabilities {
@@ -187,39 +184,6 @@ fn mosh_forces_cell_output_while_retaining_controls_input_and_cleanup() {
     assert_eq!(terminal, expected_terminal);
     assert!(!capabilities.supports(CAPABILITY_IMAGES));
     assert!(!capabilities.graphics.supports_kitty(generation));
-
-    let evidence = CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        CapabilityEvidenceSource::ProbeReply,
-        CapabilityConfidence::Confirmed,
-        generation,
-        1,
-    );
-    let transfer = TransferCapabilities::from_observations(
-        TransferRouteEvidence::new(TransferRoute::Local, evidence),
-        &[TransferCapabilityObservation::new(
-            TransferMedia::Direct,
-            evidence,
-            TransferReplyExpectation::None,
-            TransferLimits::default_for(TransferMedia::Direct),
-        )],
-    );
-    let tier_evidence = TierEvidence::new(
-        InputCapabilities::classic_for_session(generation),
-        TerminalTextGeometryCapabilities::new(generation),
-        GraphicsCapabilityProfile::supported(generation),
-        transfer,
-        CompositionCapabilities::supported(generation),
-        capabilities,
-    );
-    assert_eq!(
-        CapabilityTier::Media.failure_reason(&tier_evidence).map(DowngradeReason::code),
-        Some(DowngradeReasonCode::RouteImages)
-    );
-    assert_eq!(
-        TierPolicy::resolve(CapabilityTier::Media, &tier_evidence).tier,
-        Some(CapabilityTier::Cell)
-    );
 
     let mut parser = InputParser::new();
     let records = parser.feed(b"\x1b[Imosh cell", 1).events;

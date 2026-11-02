@@ -1,15 +1,14 @@
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CellDimensions, CompositionCapabilities, CompositionFeature,
-    GeometryConfidence, GraphicsCapabilityProfile, GraphicsCompression, GraphicsEncoding,
-    InputCapabilities, InputEvent, InputParser, KittyFormat, KittyFrameBridge, KittyFrameGeometry,
+    CellDimensions, CompositionCapabilities, CompositionFeature, GeometryConfidence,
+    GraphicsCapabilityProfile, GraphicsCompression, GraphicsEncoding, InputCapabilities,
+    InputEvent, InputParser, KittyFormat, KittyFrameBridge, KittyFrameGeometry,
     KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
     KittyGraphicsProbe, KittyProbeIdAllocator, KittyProbeReply, KittyQueryId, KittyStackingBounds,
     KittyStackingEntry, KittyStackingKind, KittyStaticFeature, KittyStaticProfile,
-    KittyTransferFramer, KittyTransferPayload, ProbeGeneration, TerminalColorDepth,
-    TerminalRouteCapabilities, TerminalSize, TerminalTextGeometryCapabilities, TierEvidence,
-    TierFailureCode, TierPolicy, TransferCapabilityObservation, TransferLimits, TransferMedia,
+    KittyTransferFramer, KittyTransferPayload, ProbeGeneration, TerminalColorDepth, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
     TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
     lower_kitty_stacking, parse_kitty_reply, parse_kitty_reply_payload,
 };
@@ -751,30 +750,6 @@ fn observed_input(capture: &KittyCaptureArtifact) -> InputCapabilities {
     input
 }
 
-fn observed_route(capture: &KittyCaptureArtifact) -> TerminalRouteCapabilities {
-    let generation = capture.binding.session_generation;
-    let mut route = TerminalRouteCapabilities::unavailable_for(generation);
-    let state = if capture.binding.is_valid() {
-        CapabilityEvidence::Supported
-    } else {
-        CapabilityEvidence::Unknown
-    };
-    for capability in ["raw-mode", "alternate-screen", "cursor", "unicode", "keyboard"] {
-        let _ = route.terminal.observe(
-            capability,
-            state,
-            CapabilityEvidenceSource::LiveBehavior,
-            CapabilityConfidence::Observed,
-        );
-    }
-    route.graphics.images = state_record(
-        capture.state(KittyFeature::Placements),
-        generation,
-        CapabilityEvidenceSource::LiveBehavior,
-    );
-    route
-}
-
 fn observed_encoding(capture: &KittyCaptureArtifact) -> GraphicsCapabilityProfile {
     let generation = capture.binding.session_generation;
     let mut profile = GraphicsCapabilityProfile::unknown(generation);
@@ -858,7 +833,16 @@ fn observed_composition(capture: &KittyCaptureArtifact) -> CompositionCapabiliti
     composition
 }
 
-fn tier_evidence(capture: &KittyCaptureArtifact) -> TierEvidence {
+/// The capabilities one Kitty capture proves, grouped for assertions.
+struct ObservedCapabilities {
+    input: sytui_terminal::InputCapabilities,
+    geometry: TerminalTextGeometryCapabilities,
+    encoding: GraphicsCapabilityProfile,
+    transfer: sytui_terminal::TransferCapabilities,
+    composition: CompositionCapabilities,
+}
+
+fn observed_capabilities(capture: &KittyCaptureArtifact) -> ObservedCapabilities {
     let generation = capture.binding.session_generation;
     let mut geometry = TerminalTextGeometryCapabilities::new(generation);
     geometry.observe_cell_dimensions(capture.binding.cell);
@@ -868,14 +852,13 @@ fn tier_evidence(capture: &KittyCaptureArtifact) -> TierEvidence {
             .reconcile_with_size(TerminalSize::new(capture.binding.columns, capture.binding.rows,)),
         GeometryConfidence::Observed
     );
-    TierEvidence::new(
-        observed_input(capture),
+    ObservedCapabilities {
+        input: observed_input(capture),
         geometry,
-        observed_encoding(capture),
-        observed_transfer(capture),
-        observed_composition(capture),
-        observed_route(capture),
-    )
+        encoding: observed_encoding(capture),
+        transfer: observed_transfer(capture),
+        composition: observed_composition(capture),
+    }
 }
 
 fn frame_plan(
@@ -1313,7 +1296,7 @@ fn kitty_cleanup_resize_and_movement_keep_fallbacks_bounded() {
 }
 
 #[test]
-fn kitty_tier_predicates_use_observed_evidence_and_unknown_optional_features_fail_closed() {
+fn kitty_capture_evidence_is_observed_and_unknown_optional_features_fail_closed() {
     let media_only = KittyGraphicsCapabilities::supported(
         ProbeGeneration::new(7, KITTY_ROUTE).expect("generation"),
         TransferRouteEvidence::new(TransferRoute::Local, observed(7)),
@@ -1329,7 +1312,7 @@ fn kitty_tier_predicates_use_observed_evidence_and_unknown_optional_features_fai
     assert!(!media_only.composition.supports(CompositionFeature::InteractivePlacement));
 
     let fixture = KittyProfileFixture::captured();
-    let evidence = tier_evidence(&fixture.capture);
+    let evidence = observed_capabilities(&fixture.capture);
     assert!(evidence.input.keyboard.protocol_evidence.enables());
     assert!(evidence.input.keyboard.phases.repeat.state.is_unknown());
     assert!(evidence.input.keyboard.phases.release.state.is_unknown());
@@ -1354,84 +1337,12 @@ fn kitty_tier_predicates_use_observed_evidence_and_unknown_optional_features_fai
         assert!(evidence.transfer.get(media).evidence.state.is_unknown());
     }
 
-    let evaluations = TierPolicy::evaluate_all(&evidence);
-    assert!(evaluations[0].is_supported());
-    assert_eq!(
-        evaluations[1].reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::RouteColor)
-    );
-    assert!(evaluations[2].is_supported());
-    assert_eq!(
-        evaluations[3].reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::RouteColor)
-    );
-    assert_eq!(
-        evaluations[4].reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::RouteColor)
-    );
-    assert_eq!(TierPolicy::evaluate(&evidence).tier, Some(CapabilityTier::Media));
-
     let uncertified = KittyProfileFixture::uncertified();
     assert_eq!(uncertified.certification(), KittyCertification::PhysicalUnavailable);
     assert!(
         KittyFeature::ALL
             .iter()
             .all(|feature| uncertified.state(*feature) == FixtureState::Unknown)
-    );
-}
-
-#[test]
-fn kitty_tier_predicate_removal_downgrades_without_guessing() {
-    let capture = KittyProfileFixture::captured().capture;
-    let mut no_images = tier_evidence(&capture);
-    no_images.route.graphics.images = CapabilityEvidenceRecord::unknown(KITTY_SESSION);
-    let decision = CapabilityTier::Media.resolve(&no_images);
-    assert_eq!(decision.tier, Some(CapabilityTier::Cell));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::RouteImages)
-    );
-
-    let mut no_raw_mode = tier_evidence(&capture);
-    assert!(no_raw_mode.route.terminal.clear("raw-mode"));
-    let decision = CapabilityTier::Cell.resolve(&no_raw_mode);
-    assert_eq!(decision.tier, None);
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::RouteRawMode)
-    );
-
-    let mut no_encoding = tier_evidence(&capture);
-    no_encoding.encoding = GraphicsCapabilityProfile::unknown(KITTY_SESSION);
-    let decision = CapabilityTier::Media.resolve(&no_encoding);
-    assert_eq!(decision.tier, Some(CapabilityTier::Cell));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::GraphicsEncoding)
-    );
-
-    let mut no_transfer = tier_evidence(&capture);
-    no_transfer.transfer = sytui_terminal::TransferCapabilities::from_observations(
-        TransferRouteEvidence::new(
-            TransferRoute::Unknown,
-            CapabilityEvidenceRecord::unknown(KITTY_SESSION),
-        ),
-        &[],
-    );
-    let decision = CapabilityTier::Media.resolve(&no_transfer);
-    assert_eq!(decision.tier, Some(CapabilityTier::Cell));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::GraphicsTransfer)
-    );
-
-    let mut no_media = tier_evidence(&capture);
-    no_media.composition = CompositionCapabilities::unknown(KITTY_SESSION);
-    let decision = CapabilityTier::Media.resolve(&no_media);
-    assert_eq!(decision.tier, Some(CapabilityTier::Cell));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(TierFailureCode::GraphicsStaticMedia)
     );
 }
 

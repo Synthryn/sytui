@@ -12,7 +12,6 @@ mod capability_composition;
 mod capability_encoding;
 mod capability_input;
 mod capability_text_geometry;
-mod capability_tiers;
 mod capability_transfer;
 mod child_pty;
 mod child_pty_input;
@@ -94,11 +93,6 @@ pub use capability_text_geometry::{
     NATIVE_TEXT_ALIGNMENT_FEATURE, SYNCHRONIZED_OUTPUT_FEATURE, TerminalTextGeometryCapabilities,
     TerminalTextGeometryDeclaration, TerminalTextGeometryObservation, WINDOW_PIXELS_FEATURE,
     WindowPixels,
-};
-pub use capability_tiers::{
-    CapabilityTier, DowngradeReason, DowngradeReasonCode, RenderTier, TerminalTier, TierDecision,
-    TierEvaluation, TierEvidence, TierFailureCode, TierPolicy, TierReason, TierResolution,
-    TierSelection, resolve_tier, select_tier,
 };
 pub use capability_transfer::{
     MAX_TRANSFER_CHUNK_BYTES, MAX_TRANSFER_PAYLOAD_BYTES, TransferCapabilities, TransferCapability,

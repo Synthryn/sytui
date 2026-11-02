@@ -7,13 +7,11 @@ use serde_json::{Value, json};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CellDimensions, CompositionCapabilities, GraphicsCapabilityProfile,
-    GraphicsContentHash, GraphicsEncoding, InputCapabilities, KittyFrameBridge, KittyFrameGeometry,
-    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
-    KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalRouteCapabilities,
-    TerminalRouteHop, TerminalRouteStack, TerminalSize, TerminalTextGeometryCapabilities,
-    TierEvidence, TierPolicy, TransferCapabilities, TransferCapabilityObservation, TransferLimits,
-    TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
+    CellDimensions, GraphicsCapabilityProfile, GraphicsContentHash, KittyFrameBridge,
+    KittyFrameGeometry, KittyFramePlacement, KittyFramePlan, KittyFrameResource,
+    KittyGraphicsCapabilities, KittyStaticFeature, KittyStaticProfile, ProbeGeneration,
+    TerminalRouteCapabilities, TerminalRouteHop, TerminalRouteStack, TerminalSize,
+    TerminalTextGeometryCapabilities, TransferRoute, TransferRouteEvidence, WindowPixels,
 };
 
 const PHYSICAL_FIXTURE: &str = include_str!("fixtures/tmux-3.7c-kitty-macos-arm64.json");
@@ -103,37 +101,6 @@ fn conservative_tmux_route(allow_passthrough: bool) -> TerminalRouteStack {
         ],
     )
     .expect("bounded tmux route")
-}
-
-fn public_tier(route: &TerminalRouteStack) -> CapabilityTier {
-    let generation = route.session_generation();
-    let evidence = CapabilityEvidenceRecord::new(
-        CapabilityEvidence::Supported,
-        CapabilityEvidenceSource::ProbeReply,
-        CapabilityConfidence::Confirmed,
-        generation,
-        1,
-    );
-    let mut encoding = GraphicsCapabilityProfile::unknown(generation);
-    let _ = encoding.merge_encoding(GraphicsEncoding::RawRgb, evidence);
-    let transfer = TransferCapabilities::from_observations(
-        TransferRouteEvidence::new(TransferRoute::Multiplexer, evidence),
-        &[TransferCapabilityObservation::new(
-            TransferMedia::Direct,
-            evidence,
-            TransferReplyExpectation::None,
-            TransferLimits::default_for(TransferMedia::Direct),
-        )],
-    );
-    let decision = TierPolicy::evaluate(&TierEvidence::new(
-        InputCapabilities::classic_for_session(generation),
-        TerminalTextGeometryCapabilities::new(generation),
-        encoding,
-        transfer,
-        CompositionCapabilities::supported(generation),
-        route.safe_intersection(),
-    ));
-    decision.tier.expect("tmux route retains the cell floor")
 }
 
 fn bridge_geometry(generation: &ProbeGeneration) -> TerminalTextGeometryCapabilities {
@@ -284,7 +251,10 @@ fn allow_passthrough_capture_is_explicitly_experimental_and_not_a_public_upgrade
     assert_order(&output, &[b"\x1b[?1049h", KGP_QUERY, b"tmux-cells-allow", b"\x1b[?1049l"]);
 
     for allow_passthrough in [false, true] {
-        assert_eq!(public_tier(&conservative_tmux_route(allow_passthrough)), CapabilityTier::Cell);
+        // Even with passthrough allowed, the tmux route keeps graphics on cells.
+        let route = conservative_tmux_route(allow_passthrough);
+        assert!(!route.safe_intersection().supports("images"));
+        assert!(route.safe_intersection().supports("color"));
     }
 }
 

@@ -2,15 +2,13 @@ use serde_json::{Map, Value};
 use sytui_protocol::ClipRect;
 use sytui_terminal::{
     CapabilityConfidence, CapabilityEvidence, CapabilityEvidenceRecord, CapabilityEvidenceSource,
-    CapabilityTier, CellDimensions, CompositionCapabilities, CompositionFeature,
-    GraphicsCapabilityProfile, GraphicsEncoding, InputCapabilities, InputEvent, InputParser,
-    KeyboardCapabilities, KittyFrameBridge, KittyFrameGeometry, KittyFramePlacement,
-    KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities, KittyStaticFeature,
-    KittyStaticProfile, MouseCapabilities, ProbeGeneration, TerminalCapabilities,
-    TerminalColorDepth, TerminalRouteCapabilities, TerminalTextGeometryCapabilities, TierEvidence,
-    TierPolicy, TransferCapabilities, TransferCapabilityObservation, TransferLimits, TransferMedia,
-    TransferReplyExpectation, TransferRoute, TransferRouteEvidence, WindowPixels,
-    parse_kitty_reply,
+    CellDimensions, CompositionCapabilities, CompositionFeature, GraphicsCapabilityProfile,
+    GraphicsEncoding, InputEvent, InputParser, KittyFrameBridge, KittyFrameGeometry,
+    KittyFramePlacement, KittyFramePlan, KittyFrameResource, KittyGraphicsCapabilities,
+    KittyStaticFeature, KittyStaticProfile, ProbeGeneration, TerminalColorDepth,
+    TerminalTextGeometryCapabilities, TransferCapabilities, TransferCapabilityObservation,
+    TransferLimits, TransferMedia, TransferReplyExpectation, TransferRoute, TransferRouteEvidence,
+    WindowPixels, parse_kitty_reply,
 };
 
 const RIO_VERSION: &str = "0.5.27";
@@ -385,26 +383,6 @@ fn observed(generation: u64) -> CapabilityEvidenceRecord {
     )
 }
 
-fn full_input(generation: u64) -> InputCapabilities {
-    let evidence = observed(generation);
-    let keyboard = KeyboardCapabilities::kitty_for_session(generation)
-        .with_trusted_route()
-        .with_modifier_evidence(evidence)
-        .unwrap_or_else(|_| unreachable!("keyboard evidence generation"));
-    let mouse = MouseCapabilities::pixel_for_session(generation)
-        .with_motion_evidence(evidence)
-        .unwrap_or_else(|_| unreachable!("mouse evidence generation"));
-    InputCapabilities::classic_for_session(generation)
-        .with_keyboard(keyboard)
-        .unwrap_or_else(|_| unreachable!("keyboard generation"))
-        .with_focus(evidence)
-        .unwrap_or_else(|_| unreachable!("focus generation"))
-        .with_bracketed_paste(evidence)
-        .unwrap_or_else(|_| unreachable!("paste generation"))
-        .with_mouse(mouse)
-        .unwrap_or_else(|_| unreachable!("mouse generation"))
-}
-
 fn full_geometry(generation: u64) -> TerminalTextGeometryCapabilities {
     let mut geometry = TerminalTextGeometryCapabilities::new(generation);
     geometry.declare_color_depth(TerminalColorDepth::TrueColor);
@@ -414,40 +392,19 @@ fn full_geometry(generation: u64) -> TerminalTextGeometryCapabilities {
     geometry
 }
 
-fn rio_tier_evidence(generation: u64) -> TierEvidence {
-    let route =
-        TerminalRouteCapabilities::from_terminal_for(generation, TerminalCapabilities::supported());
-    let transfer = TransferCapabilities::from_observations(
-        TransferRouteEvidence::new(
-            TransferRoute::Unknown,
-            CapabilityEvidenceRecord::unknown(generation),
-        ),
-        &[],
-    );
-    TierEvidence::new(
-        full_input(generation),
-        full_geometry(generation),
-        GraphicsCapabilityProfile::unknown(generation),
-        transfer,
-        CompositionCapabilities::unknown(generation),
-        route,
-    )
+/// The graphics capabilities a Rio capture proves.
+struct ObservedGraphics {
+    encoding: GraphicsCapabilityProfile,
+    transfer: TransferCapabilities,
+    composition: CompositionCapabilities,
 }
 
-fn observed_rio_tier_evidence(fixture: &RioProfileFixture) -> TierEvidence {
-    let mut route = TerminalRouteCapabilities::from_terminal_for(
-        fixture.generation,
-        TerminalCapabilities::supported(),
-    );
-    route.graphics.images = fixture.evidence(RioFeature::DirectTransfer);
-    TierEvidence::new(
-        full_input(fixture.generation),
-        full_geometry(fixture.generation),
-        fixture.encoding(),
-        fixture.transfer(),
-        fixture.composition(),
-        route,
-    )
+fn observed_rio_graphics(fixture: &RioProfileFixture) -> ObservedGraphics {
+    ObservedGraphics {
+        encoding: fixture.encoding(),
+        transfer: fixture.transfer(),
+        composition: fixture.composition(),
+    }
 }
 
 fn rio_geometry() -> KittyFrameGeometry {
@@ -782,16 +739,10 @@ fn rio_physical_pty_probe_classifies_each_pinned_subfeature() {
 }
 
 #[test]
-fn rio_physical_profile_selects_media_until_capture_correlates_text_alignment() {
+fn rio_physical_profile_observes_direct_rgba_media_without_composition() {
     let fixture = RioProfileFixture::observed(7);
-    let evidence = observed_rio_tier_evidence(&fixture);
-    let decision = TierPolicy::evaluate(&evidence);
+    let evidence = observed_rio_graphics(&fixture);
 
-    assert_eq!(decision.tier, Some(CapabilityTier::Media));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(sytui_terminal::DowngradeReasonCode::GeometryTextAlignment)
-    );
     assert!(evidence.encoding.supports_encoding(GraphicsEncoding::RawRgb));
     assert!(evidence.encoding.supports_encoding(GraphicsEncoding::RawRgba));
     assert!(evidence.transfer.supports(TransferMedia::Direct));
@@ -829,20 +780,6 @@ fn split_kitty_replies_and_animation_operations_stay_independently_classified() 
         all(&[parse_state(b"\x1b_Gi=31;OK\x1b\\"), parse_state(b"\x1b_Gi=31;EINVAL\x1b\\"),]),
         FixtureState::Unsupported
     );
-}
-
-#[test]
-fn uncertified_rio_profile_selects_only_the_strongest_complete_fallback_tier() {
-    let fixture = RioProfileFixture::uncertified(7);
-    let evidence = rio_tier_evidence(fixture.generation);
-    let decision = TierPolicy::evaluate(&evidence);
-
-    assert_eq!(decision.tier, Some(CapabilityTier::EnhancedCell));
-    assert_eq!(
-        decision.reason.map(sytui_terminal::DowngradeReason::code),
-        Some(sytui_terminal::DowngradeReasonCode::RouteImages)
-    );
-    assert!(decision.tier.is_none_or(|tier| tier < CapabilityTier::Media));
 }
 
 #[test]
