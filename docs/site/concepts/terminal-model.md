@@ -71,6 +71,20 @@ matrix. Kitty keyboard press/repeat/release, super, hyper, and base-layout
 fields are exposed only after a route-scoped Kitty capability probe; unknown
 or unsupported terminals keep the classic input path unchanged.
 
+## Graphics renderer
+
+Rich paint (rounded corners, gradients, shadows, translucent surfaces) renders
+through the Kitty graphics protocol when the native session proves it on the
+current terminal: cell and window pixel geometry, RGBA upload, static
+placement and cleanup, all for the current session, route and resize
+generation. Proof is probed on a direct terminal and over SSH. Inside `tmux`,
+`zellij`, `screen` or Mosh, and whenever proof is missing, rejected or stale,
+the same layout renders with cells: rounded box-drawing frames, solid
+backgrounds and no translucency. Layout, focus order and hit regions never
+change between the two.
+
+Set `SYTUI_RENDERER=cell` to skip graphics probing and always render cells.
+
 ## Style environment and no-color negotiation
 
 The host resolves one `styleEnvironment` for the app and supplies the same

@@ -59,6 +59,8 @@ pub(super) enum NativeGraphicsRoute {
     Ssh,
     Multiplexer,
     Mosh,
+    /// `SYTUI_RENDERER=cell`: the user chose the cell renderer.
+    CellOverride,
     Unknown,
 }
 
@@ -68,6 +70,10 @@ impl NativeGraphicsRoute {
         reason = "The native terminal owner snapshots route markers; a positive graphics probe is still required."
     )]
     pub(super) fn from_process_environment() -> Self {
+        let cell_override = std::env::var_os("SYTUI_RENDERER").is_some_and(|value| value == "cell");
+        if cell_override {
+            return Self::CellOverride;
+        }
         Self::from_environment(|name| std::env::var_os(name).is_some_and(|value| !value.is_empty()))
     }
 
@@ -89,6 +95,7 @@ impl NativeGraphicsRoute {
             Self::Ssh => "ssh",
             Self::Multiplexer => "multiplexer",
             Self::Mosh => "mosh",
+            Self::CellOverride => "cell-override",
             Self::Unknown => "unknown",
         }
     }
@@ -98,13 +105,16 @@ impl NativeGraphicsRoute {
             Self::Direct => TransferRoute::Local,
             Self::Ssh => TransferRoute::Ssh,
             Self::Multiplexer => TransferRoute::Multiplexer,
-            Self::Mosh => TransferRoute::Unsupported,
+            Self::Mosh | Self::CellOverride => TransferRoute::Unsupported,
             Self::Unknown => TransferRoute::Unknown,
         }
     }
 
+    /// Graphics are probed only where positioned Kitty placements are known to
+    /// land: a direct terminal or one reached over SSH. Multiplexers re-render
+    /// the screen and Mosh drops escape sequences, so they stay on cells.
     pub(super) const fn allows_graphics_probe(self) -> bool {
-        matches!(self, Self::Direct | Self::Ssh | Self::Multiplexer)
+        matches!(self, Self::Direct | Self::Ssh)
     }
 
     pub(super) fn evidence(self, session_generation: u64) -> sytui_terminal::TransferRouteEvidence {
@@ -116,14 +126,21 @@ impl NativeGraphicsRoute {
         let route = self.transfer_route();
         let evidence = match self {
             Self::Unknown => CapabilityEvidenceRecord::unknown(session_generation),
-            Self::Mosh => CapabilityEvidenceRecord::new(
+            Self::Mosh | Self::Multiplexer => CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Unsupported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,
                 session_generation,
                 1,
             ),
-            Self::Direct | Self::Ssh | Self::Multiplexer => CapabilityEvidenceRecord::new(
+            Self::CellOverride => CapabilityEvidenceRecord::new(
+                CapabilityEvidence::Unsupported,
+                CapabilityEvidenceSource::Configuration,
+                CapabilityConfidence::Confirmed,
+                session_generation,
+                1,
+            ),
+            Self::Direct | Self::Ssh => CapabilityEvidenceRecord::new(
                 CapabilityEvidence::Supported,
                 CapabilityEvidenceSource::RouteObservation,
                 CapabilityConfidence::Confirmed,

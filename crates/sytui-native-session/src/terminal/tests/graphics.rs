@@ -157,18 +157,19 @@ fn native_graphics_route_markers_are_explicit_and_do_not_infer_support() {
                 name == "TMUX" || name == "SSH_CONNECTION"
             }),
             TransferRoute::Multiplexer,
-            true,
+            false,
         ),
         (
             NativeGraphicsRoute::from_environment(|name| name == "STY"),
             TransferRoute::Multiplexer,
-            true,
+            false,
         ),
         (
             NativeGraphicsRoute::from_environment(|name| name == "STY" || name == "SSH_CONNECTION"),
             TransferRoute::Multiplexer,
-            true,
+            false,
         ),
+        (NativeGraphicsRoute::CellOverride, TransferRoute::Unsupported, false),
         (
             NativeGraphicsRoute::from_environment(|name| {
                 name == "MOSH_CONNECTION" || name == "SSH_CONNECTION" || name == "TMUX"
