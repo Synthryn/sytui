@@ -1,4 +1,5 @@
 import type { InputCompositionPhase, InputParserSignal } from "./input-parser-types.ts";
+import { nativeTerminalControlPromise } from "./native-terminal-control.ts";
 import { nativeCommitAcknowledgement, nativeAppliedCommit } from "./native-commit.ts";
 import type {
   NativeAppliedCommit,
@@ -637,29 +638,6 @@ function nativeMouseModeRestoreStatus(
 ): NativeMouseModeRestoreStatus {
   if (value === "ConfirmedRestored" || value === "Unknown") return value;
   throw invalidArtifact("the artifact returned an invalid mouse mode restore status", artifactPath);
-}
-
-function nativeTerminalControlPromise(
-  value: unknown,
-  operation: string,
-  artifactPath: string,
-  invalidArtifact: NativeArtifactFailure,
-): Promise<void> {
-  if (!(value instanceof Promise)) {
-    throw invalidArtifact(
-      `the artifact returned a non-promise ${operation} completion`,
-      artifactPath,
-    );
-  }
-  return value.then((completion: unknown) => {
-    if (completion !== undefined) {
-      throw invalidArtifact(
-        `the artifact returned an invalid ${operation} completion`,
-        artifactPath,
-      );
-    }
-    return undefined;
-  });
 }
 
 function nativeOptionalFailedCommitMethods(

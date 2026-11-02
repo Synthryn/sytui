@@ -122,6 +122,7 @@ function createHarness(): Harness {
     dispatchAsync: (event) => Promise.resolve(dispatchEvent(event)),
     dispatchBatchAsync: (events) => Promise.resolve(events.map(dispatchEvent)),
     focus: () => ({ ok: true, value: null }),
+    focusOnPublish: () => undefined,
   };
   const closeReport: SytuiCloseReport = {
     finishedAtMs: null,

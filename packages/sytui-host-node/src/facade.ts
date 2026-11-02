@@ -155,6 +155,9 @@ export function createFacadeInteractionHost(
     ...(options.compositeKeyRouterOptions === undefined
       ? {}
       : { compositeKeyRouterOptions: options.compositeKeyRouterOptions }),
+    ...(options.defaultFocusTarget === undefined
+      ? {}
+      : { defaultFocusTarget: options.defaultFocusTarget }),
   });
   const seeded = interaction.dispatch({
     type: "resize",

@@ -600,6 +600,12 @@ export interface InputInteractionHostOptions {
   /** Optional lifecycle bridge for callback cancellation and teardown joins. */
   readonly lifecycle?: InputInteractionLifecycle;
   readonly compositeKeyRouterOptions?: Pick<CompositeKeyRouterOptions, "now" | "timeoutMs">;
+  /**
+   * The application's preferred focus target, read at each publication. It
+   * replaces the first-target fallback when focus must move; valid focus, modal
+   * restoration, pointer presses and roving replacement keep precedence.
+   */
+  readonly defaultFocusTarget?: () => bigint | null;
 }
 
 export type InputInteractionRoute =

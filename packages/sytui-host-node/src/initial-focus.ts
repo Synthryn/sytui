@@ -7,12 +7,16 @@ type FocusArtifacts = Pick<
 
 /**
  * The target that publishing these artifacts focuses when nothing is focused:
- * the first visible, focusable and enabled target in focus order. A frame
+ * the application's default target when eligible, else the first visible,
+ * focusable and enabled target in focus order. A frame
  * rendered with no focus is styled for this target so its focus variant shows
  * in the same frame. Modal scopes choose focus by their own rules, so no
  * prediction is made for them.
  */
-export function predictedInitialFocus(artifacts: FocusArtifacts | undefined): bigint | null {
+export function predictedInitialFocus(
+  artifacts: FocusArtifacts | undefined,
+  defaultTarget: bigint | null = null,
+): bigint | null {
   if (artifacts === undefined || artifacts.focusScopes.some((scope) => scope.modal === true)) {
     return null;
   }
@@ -21,5 +25,8 @@ export function predictedInitialFocus(artifacts: FocusArtifacts | undefined): bi
       .filter((target) => target.visible && target.focusable && !target.disabled)
       .map((target) => target.nodeId),
   );
-  return artifacts.focusOrder.find((nodeId) => enabled.has(nodeId)) ?? null;
+  const eligible = (nodeId: bigint): boolean =>
+    enabled.has(nodeId) && artifacts.focusOrder.includes(nodeId);
+  if (defaultTarget !== null && eligible(defaultTarget)) return defaultTarget;
+  return artifacts.focusOrder.find(eligible) ?? null;
 }

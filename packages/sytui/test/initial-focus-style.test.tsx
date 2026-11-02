@@ -19,6 +19,8 @@ function source(): AppSource<null> {
   };
 }
 
+function noop(): void {}
+
 describe("initial focus styling", () => {
   it("paints the initially focused target with its focus style without input", async () => {
     const output = new TestOutput();
@@ -33,6 +35,53 @@ describe("initial focus styling", () => {
       // behind the focused label; the other button keeps the surface color.
       expect(screen).toContain("48;5;3ma");
       expect(screen).not.toContain("48;5;3mb");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("focuses and paints the application's default target in the first frame", async () => {
+    const output = new TestOutput();
+    output.columns = 30;
+    output.rows = 6;
+    const app = createApp({
+      ...appOptions(new TestInput(), output),
+      source: source(),
+      interactionOptions: { defaultFocusTarget: () => 22n },
+    });
+    try {
+      await app.start();
+      expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
+      const screen = Buffer.from(output.bytes).toString("utf8");
+      // "beta" carries the focus color; no letter of "alpha" ever does.
+      expect(screen).toContain("48;5;3mb");
+      expect(screen).not.toContain("48;5;3ml");
+    } finally {
+      await app.close();
+    }
+  });
+
+  it("focuses a target requested during render when that frame publishes", async () => {
+    const output = new TestOutput();
+    output.columns = 30;
+    output.rows = 6;
+    let onRender: () => void = noop;
+    const app = createApp({
+      ...appOptions(new TestInput(), output),
+      source: {
+        ...source(),
+        render: () => {
+          onRender();
+          return source().render(null);
+        },
+      },
+    });
+    try {
+      await app.start();
+      expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
+      onRender = () => app.interaction.focusOnPublish(22n);
+      await app.invalidate();
+      expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
     } finally {
       await app.close();
     }

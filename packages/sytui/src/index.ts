@@ -357,6 +357,8 @@ type SytuiRenderOptionsInternal = SytuiRenderOptions &
     readonly sessionGeneration?: bigint;
     /** Style the target publication will focus when a render sees no focus. */
     readonly predictInitialFocus?: boolean;
+    /** The application's preferred focus target, as publication applies it. */
+    readonly defaultFocusTarget?: (() => bigint | null) | undefined;
   }>;
 
 type NativeResize = (columns: number, rows: number) => void;
@@ -434,9 +436,10 @@ function createSytuiRenderRootWithProvider(
         });
       let { projected, semantic } = project(context);
       // Style the target publication will focus in this frame, not the next.
+      const defaultFocusTarget = options.defaultFocusTarget?.() ?? null;
       const predictedFocus =
         options.predictInitialFocus === true && context.interaction.focusedNodeId === null
-          ? predictedInitialFocus(semantic.value.interaction)
+          ? predictedInitialFocus(semantic.value.interaction, defaultFocusTarget)
           : null;
       if (predictedFocus !== null) {
         const focused = project(
@@ -447,7 +450,10 @@ function createSytuiRenderRootWithProvider(
         );
         // Focus styles can change eligibility; keep the prediction only when
         // publication would still choose the same target.
-        if (predictedInitialFocus(focused.semantic.value.interaction) === predictedFocus) {
+        if (
+          predictedInitialFocus(focused.semantic.value.interaction, defaultFocusTarget) ===
+          predictedFocus
+        ) {
           ({ projected, semantic } = focused);
         }
       }
@@ -535,7 +541,11 @@ function createSytuiAppInternal<State>(
       advanced,
     );
     const canonicalRenderRoot = createSytuiRenderRootWithProvider(
-      { ...canonicalRenderOptions, predictInitialFocus: true },
+      {
+        ...canonicalRenderOptions,
+        predictInitialFocus: true,
+        defaultFocusTarget: options.interactionOptions?.defaultFocusTarget,
+      },
       () => assemblyState.assembled?.app.styleEnvironment,
     );
     const trackedRoot = trackedApplicationRoot(

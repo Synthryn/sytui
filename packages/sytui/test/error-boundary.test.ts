@@ -115,6 +115,9 @@ function createApp(): SytuiApp<null> {
       focus: () => {
         throw new Error("test interaction is not used");
       },
+      focusOnPublish: () => {
+        throw new Error("test interaction is not used");
+      },
     },
     capabilities,
     clipboard: {

@@ -431,6 +431,7 @@ export class InputInteractionHost {
       dispatcher: this.#dispatcher,
       focus: this.#focus,
       hitTester: this.#hitTester,
+      defaultFocusTarget: options.defaultFocusTarget,
     };
     this.#publication = new InputInteractionPublicationState(registries, artifactLimits);
     this.#operations = new InputInteractionHostOperations({
@@ -818,6 +819,11 @@ export class InputInteractionHost {
   /** Apply an application focus request, refused while a dispatch owns input state. */
   requestFocus(nodeId: bigint): InteractionResult<bigint | null> {
     return this.synchronously(() => this.#operations.focusNode(nodeId));
+  }
+
+  /** Focus `nodeId` at the next publication commit if eligible; safe during dispatch. */
+  requestFocusOnPublication(nodeId: bigint): void {
+    this.#publication.requestFocusOnPublication(nodeId);
   }
 
   cancelPointer(): InteractionResult<PointerOutcome> {

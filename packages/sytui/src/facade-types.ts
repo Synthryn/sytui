@@ -220,6 +220,13 @@ export interface SytuiInteractionArtifacts {
 
 /** Callback-only interaction customization; registry construction stays internal. */
 export interface SytuiInteractionOptions {
+  /**
+   * The application's preferred focus target, read at each publication. It is
+   * focused at startup and whenever focus must move because its target left;
+   * valid focus, modal invoker restoration, pointer presses and roving
+   * replacement keep precedence. Return null for the first eligible target.
+   */
+  readonly defaultFocusTarget?: () => bigint | null;
   /** Command observer; any returned value is ignored by the terminal host. */
   readonly onCommand?: (invocation: PublicTypes.SytuiCommandInvocation) => void;
   readonly onCommandAsync?: (
@@ -284,6 +291,12 @@ export interface SytuiInteraction {
    * refused with `interaction-focus-invalid` and focus stays where it was.
    */
   focus(nodeId: bigint): PublicTypes.SytuiInteractionResult<bigint | null>;
+  /**
+   * Focuses a target when the next publication commits, if it is eligible
+   * there; safe inside render and callbacks, where `focus` is refused. Call
+   * `app.invalidate()` when nothing else will render.
+   */
+  focusOnPublish(nodeId: bigint): void;
 }
 
 /** Bounded Windows build evidence used to select the ConPTY route. */

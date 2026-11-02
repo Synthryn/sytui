@@ -426,3 +426,125 @@ describe("SyTUI host focus conformance", () => {
     expect(focus.state.focusedNodeId).toBe(1n);
   });
 });
+
+function rootScope(nodeIds: readonly bigint[]): FocusScopeDefinition[] {
+  return [{ id: "root", nodeIds }];
+}
+
+/** A host with nothing published yet, as an app has at startup. */
+function intentFixture(defaultFocusTarget: () => bigint | null): {
+  readonly focus: FocusManager;
+  readonly host: InputInteractionHost;
+} {
+  const focus = new FocusManager();
+  const host = new InputInteractionHost({
+    commands: new CommandRegistry(),
+    dispatcher: new EventDispatcher(),
+    focus,
+    hitTester: new HitTester(),
+    defaultFocusTarget,
+  });
+  return { focus, host };
+}
+
+describe("application focus intent", () => {
+  const quit = target(1n);
+  const approve = target(2n);
+  const composer = target(3n);
+
+  it("focuses the default target at first publication instead of the first in order", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 1n))).toEqual({
+      ok: true,
+      value: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(3n);
+  });
+
+  it("returns to the default target when the focused control leaves", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve], rootScope([1n, 2n]), 1n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.focus(2n)).toEqual({ ok: true, value: 2n });
+
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 2n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(3n);
+  });
+
+  it("keeps deliberate focus that is still valid", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 1n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.focus(1n)).toEqual({ ok: true, value: 1n });
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 2n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(1n);
+  });
+
+  it("falls back to the first eligible target when the default is absent", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve], rootScope([1n, 2n]), 1n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(1n);
+  });
+
+  it("applies a publication focus request once, then normal rules resume", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 1n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    host.requestFocusOnPublication(1n);
+    expect(focus.state.focusedNodeId).toBe(3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 2n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(1n);
+
+    expect(focus.focus(3n)).toEqual({ ok: true, value: 3n });
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 3n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(focus.state.focusedNodeId).toBe(3n);
+  });
+
+  it("drops a request whose target is not eligible in the next publication", () => {
+    const { focus, host } = intentFixture(() => 3n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 1n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    host.requestFocusOnPublication(2n);
+    expect(
+      host.replaceArtifacts(artifacts([quit, composer], rootScope([1n, 3n]), 2n)),
+    ).toMatchObject({
+      ok: true,
+    });
+    expect(
+      host.replaceArtifacts(artifacts([quit, approve, composer], rootScope([1n, 2n, 3n]), 3n)),
+    ).toMatchObject({ ok: true });
+    expect(focus.state.focusedNodeId).toBe(3n);
+  });
+});

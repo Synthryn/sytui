@@ -914,6 +914,7 @@ function appFixture(
     dispatchAsync: () => Promise.resolve({ ok: true, value: interactionReceipt }),
     dispatchBatchAsync: () => Promise.resolve([]),
     focus: () => ({ ok: true, value: null }),
+    focusOnPublish: () => undefined,
   };
   const capabilities = createCapabilityInspection(
     new CapabilityLedger({ route: "direct", routeGeneration: "1", epoch: "1" }),

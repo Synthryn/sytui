@@ -34,6 +34,17 @@ idempotent; use one terminal lifecycle owner and close it in `finally`.
 | Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
 | Terminal clipboard          | `app.clipboard.write`                                       | [Clipboard writes](#clipboard-writes)                                                                             |
 
+## Application focus
+
+`interactionOptions.defaultFocusTarget` names the target the app prefers, read at
+every publication. It is focused at startup and whenever focus must move because
+its target left; focus that is still valid, modal invoker restoration, pointer
+presses and roving replacement keep precedence. The first frame is painted with
+the predicted focus. `app.interaction.focus(nodeId)` moves focus immediately and
+is refused while a dispatch or render owns input; `app.interaction.focusOnPublish(nodeId)`
+is safe there and focuses the target when the next publication commits, if it is
+eligible in that publication. Call `app.invalidate()` when nothing else renders.
+
 ## Clipboard writes
 
 `await app.clipboard.write(text)` sends OSC 52 through the native terminal

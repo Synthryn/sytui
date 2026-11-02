@@ -14,11 +14,29 @@ export interface InputInteractionRegistries {
   readonly dispatcher: EventDispatcher;
   readonly focus: FocusManager;
   readonly hitTester: HitTester;
+  /** The application's preferred focus target, read at each publication. */
+  readonly defaultFocusTarget?: (() => bigint | null) | undefined;
 }
+
+/**
+ * Application focus intent for one publication. A request is applied when its
+ * target is eligible in this publication; the default replaces the generic
+ * first-target fallback.
+ */
+export interface PublicationFocusIntent {
+  readonly request: bigint | null;
+  readonly defaultTarget: bigint | null;
+}
+
+const NO_FOCUS_INTENT: PublicationFocusIntent = Object.freeze({
+  request: null,
+  defaultTarget: null,
+});
 
 export function applyArtifactRegistries(
   registries: InputInteractionRegistries,
   artifacts: InputInteractionArtifactSnapshot,
+  intent: PublicationFocusIntent = NO_FOCUS_INTENT,
 ): InteractionResult<boolean> {
   try {
     const previousFocusedNodeId = registries.focus.state.focusedNodeId;
@@ -72,6 +90,7 @@ export function applyArtifactRegistries(
       modalStackChanged,
       previousParentId,
       wasFocusable,
+      intent,
     );
     if (!focus.ok) return focus;
     return success(true);
@@ -96,6 +115,7 @@ function reconcileFocus(
   modalStackChanged: boolean,
   previousParentId: bigint | null,
   wasFocusable: ReadonlySet<bigint>,
+  intent: PublicationFocusIntent,
 ): InteractionResult<boolean> {
   const activeScope = artifacts.focusScopes.find(
     (scope) => scope.id === registries.focus.state.activeScopeId,
@@ -117,6 +137,12 @@ function reconcileFocus(
   if (pressed !== undefined && registries.focus.state.focusedNodeId !== pressed) {
     const focusedPressed = registries.focus.focus(pressed);
     if (!focusedPressed.ok) return focusedPressed;
+    return success(true);
+  }
+  // The application's request for this publication beats keeping prior focus.
+  if (intent.request !== null && eligible(intent.request)) {
+    const requested = registries.focus.focus(intent.request);
+    if (!requested.ok) return requested;
     return success(true);
   }
   const previousValid =
@@ -156,10 +182,20 @@ function reconcileFocus(
               previousParentId,
         );
   const sibling = siblings.length === 1 ? siblings[0] : undefined;
-  const candidate = sibling ?? artifacts.focusOrder.find(eligible) ?? null;
+  const candidate = sibling ?? fallbackTarget(intent, artifacts, eligible);
   const focused = registries.focus.focus(candidate);
   if (!focused.ok) return focused;
   return success(true);
+}
+
+/** The application's default target when eligible, else the first eligible target. */
+function fallbackTarget(
+  intent: PublicationFocusIntent,
+  artifacts: InputInteractionArtifactSnapshot,
+  eligible: (nodeId: bigint) => boolean,
+): bigint | null {
+  if (intent.defaultTarget !== null && eligible(intent.defaultTarget)) return intent.defaultTarget;
+  return artifacts.focusOrder.find(eligible) ?? null;
 }
 
 function validateModalStackTransition(

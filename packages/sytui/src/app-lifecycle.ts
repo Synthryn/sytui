@@ -16,8 +16,6 @@ import type * as PublicTypes from "./public-types.ts";
 import type { TextSelectionController } from "@sytui/controllers";
 import type {
   SytuiApp,
-  SytuiClipboard,
-  SytuiClipboardWriteReceipt,
   SytuiOwnedProcessHooks,
   SytuiProcessFailureEvent,
   SytuiInteraction,
@@ -29,6 +27,7 @@ import type {
   SytuiRunReceipt,
   SytuiRunSignal,
 } from "./index.ts";
+import { UNAVAILABLE_CLIPBOARD } from "./app-clipboard.ts";
 import { bindInputBindingLifecycle } from "./input-binding-lifecycle.ts";
 import { isTerminatingRunSignal } from "./run-signal-boundary.ts";
 import {
@@ -508,6 +507,7 @@ export function createSytuiInteractionSurface(
         () => notifyInterrupt(events),
       ),
     focus: (nodeId: bigint) => host.requestFocus(nodeId),
+    focusOnPublish: (nodeId: bigint) => host.requestFocusOnPublication(nodeId),
   });
 }
 
@@ -848,15 +848,3 @@ function processSignals(processHooks: SytuiProcessHooks): readonly SytuiProcessS
 function processSupportedSignals(platform: string): readonly SytuiProcessSignal[] {
   return platform === "win32" ? WINDOWS_PROCESS_SIGNALS : POSIX_PROCESS_SIGNALS;
 }
-
-/** Clipboard for an app without a physical native terminal. */
-const UNAVAILABLE_CLIPBOARD: SytuiClipboard = Object.freeze({
-  write: (): Promise<SytuiClipboardWriteReceipt> =>
-    Promise.resolve(
-      Object.freeze({
-        ok: false as const,
-        code: "SYTUI_CLIPBOARD_UNAVAILABLE" as const,
-        message: "clipboard writes need a native physical terminal",
-      }),
-    ),
-});

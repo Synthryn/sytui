@@ -272,6 +272,13 @@ export function adaptPublicApp<State>(app: SytuiApp<State>): SytuiApp<State> {
         throw adaptThrownFailure(cause);
       }
     },
+    focusOnPublish: (nodeId: bigint) => {
+      try {
+        app.interaction.focusOnPublish(nodeId);
+      } catch (cause: unknown) {
+        throw adaptThrownFailure(cause);
+      }
+    },
   } satisfies SytuiApp<State>["interaction"]);
 
   return Object.freeze({

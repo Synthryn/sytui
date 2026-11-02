@@ -29,10 +29,20 @@ export class InputInteractionPublicationState {
   #generation = 0;
   readonly #leases = new InputInteractionPublicationLeaseManager();
   readonly #preparations = new WeakSet<InputInteractionArtifactPreparation>();
+  #focusRequest: bigint | null = null;
 
   constructor(registries: InputInteractionRegistries, limits: InputInteractionArtifactLimits) {
     this.#registries = registries;
     this.#limits = limits;
+  }
+
+  /**
+   * Focus `nodeId` when the next publication commits, if it is eligible there.
+   * The request is consumed by that commit, eligible or not; a rolled-back
+   * publication leaves it pending.
+   */
+  requestFocusOnPublication(nodeId: bigint): void {
+    this.#focusRequest = nodeId;
   }
 
   get artifacts(): InputInteractionArtifactSnapshot | null {
@@ -110,7 +120,10 @@ export class InputInteractionPublicationState {
     const preparationCheck = this.checkArtifactPreparation(preparation);
     if (!preparationCheck.ok) return preparationCheck;
     const previous = this.#snapshot;
-    const applied = applyArtifactRegistries(this.#registries, preparation.artifacts);
+    const applied = applyArtifactRegistries(this.#registries, preparation.artifacts, {
+      request: this.#focusRequest,
+      defaultTarget: this.#registries.defaultFocusTarget?.() ?? null,
+    });
     if (!applied.ok) {
       const restored =
         previous === null
@@ -131,6 +144,7 @@ export class InputInteractionPublicationState {
       }
       return applied;
     }
+    this.#focusRequest = null;
     this.#snapshot = committedArtifactSnapshot(
       preparation.artifacts,
       this.#registries.focus.state.focusedNodeId,
