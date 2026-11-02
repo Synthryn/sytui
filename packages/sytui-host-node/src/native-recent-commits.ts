@@ -1,4 +1,5 @@
 import type { InputInteractionArtifactSnapshot } from "./interaction-artifacts.ts";
+import { focusRewrittenAtCommit } from "./interaction-publication-state.ts";
 import type { NativeIdentityIndex } from "./native-interaction-evidence.ts";
 import type { NativeCommitKey } from "./native-input-record-route.ts";
 
@@ -20,7 +21,11 @@ export class NativeRecentCommits {
 
   record(evidence: NativeIdentityIndex, artifacts: InputInteractionArtifactSnapshot | null): void {
     const { transaction, sceneRevision, rootEpoch } = evidence.commit;
-    const displayed = artifacts?.accessibility.focusedNodeId ?? null;
+    // A frame whose focus label came from live focus at commit does not witness what it showed.
+    const displayed =
+      artifacts === null || focusRewrittenAtCommit(artifacts)
+        ? null
+        : artifacts.accessibility.focusedNodeId;
     const focus = displayed === null ? null : BigInt(displayed);
     this.#entries.push({
       key: `${transaction}/${sceneRevision}/${rootEpoch}`,
@@ -71,5 +76,21 @@ function focusOwner(
     .filter((target) => target.nodeId === focus)
     .map((target) => `${target.commandId}:${target.actionId.toString(10)}`)
     .toSorted();
-  return JSON.stringify([identity.generation.toString(10), scopes, commands]);
+  // Keys resolve through bindings, so their routes are part of what the focused control does.
+  const bindings = artifacts.bindings
+    .filter(
+      (binding) =>
+        binding.targetId === undefined || binding.targetId === null || binding.targetId === focus,
+    )
+    .map((binding) =>
+      JSON.stringify([
+        binding.id,
+        binding.actionId?.toString(10) ?? null,
+        binding.source,
+        binding.focusScopeId ?? null,
+        binding.keyboardRoutes ?? null,
+      ]),
+    )
+    .toSorted();
+  return JSON.stringify([identity.generation.toString(10), scopes, commands, bindings]);
 }

@@ -162,6 +162,15 @@ export class InputInteractionPublicationState {
   }
 }
 
+// Snapshots whose accessibility focus was replaced by live focus at commit, so it may differ
+// from the focus the frame was rendered (and painted) with.
+const focusRewrittenSnapshots = new WeakSet<InputInteractionArtifactSnapshot>();
+
+/** Whether `artifacts` names live focus that replaced the focus it was rendered with. */
+export function focusRewrittenAtCommit(artifacts: InputInteractionArtifactSnapshot): boolean {
+  return focusRewrittenSnapshots.has(artifacts);
+}
+
 function committedArtifactSnapshot(
   artifacts: InputInteractionArtifactSnapshot,
   focusedNodeId: bigint | null,
@@ -172,8 +181,10 @@ function committedArtifactSnapshot(
       ? null
       : focusedNodeId.toString(10);
   if (artifacts.accessibility.focusedNodeId === focused) return artifacts;
-  return Object.freeze({
+  const committed = Object.freeze({
     ...artifacts,
     accessibility: Object.freeze({ ...artifacts.accessibility, focusedNodeId: focused }),
   });
+  focusRewrittenSnapshots.add(committed);
+  return committed;
 }

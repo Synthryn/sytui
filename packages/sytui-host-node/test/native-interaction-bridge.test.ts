@@ -181,11 +181,15 @@ function commit(transaction: string, sceneRevision = "1") {
 
 // Fixture artifacts whose two targets are accessible editors, so committed frames can name
 // the focused one.
-function focusedArtifacts(sceneRevision = "1", actionId = 1n): InputInteractionArtifactSnapshot {
+function focusedArtifacts(
+  sceneRevision = "1",
+  actionId = 1n,
+  focused: bigint | null = 1n,
+): InputInteractionArtifactSnapshot {
   const accessibility = createAccessibilitySnapshot({
     sessionGeneration: 1n,
     revision: BigInt(sceneRevision),
-    focusedNodeId: null,
+    focusedNodeId: focused,
     fullResync: true,
     nodes: [1n, 2n].map((id) => ({
       id,
@@ -206,8 +210,12 @@ function focusedArtifacts(sceneRevision = "1", actionId = 1n): InputInteractionA
   };
 }
 
-function admitted(sequence: number, transaction: string): NativeInputAdmission {
-  return { ...nativeInputAdmission(sequence), transaction };
+function admitted(
+  sequence: number,
+  transaction: string,
+  sceneRevision = "1",
+): NativeInputAdmission {
+  return { ...nativeInputAdmission(sequence), transaction, sceneRevision };
 }
 
 describe("native interaction route bridge", () => {
@@ -587,7 +595,7 @@ describe("native interaction route bridge", () => {
 
     // Focus moved after frame 2: input read under frame 2 must not reach the new target.
     expect(host.requestFocus(2n).ok).toBe(true);
-    expect(host.replaceArtifacts(focusedArtifacts("2"))).toEqual({ ok: true, value: true });
+    expect(host.replaceArtifacts(focusedArtifacts("2", 1n, 2n))).toEqual({ ok: true, value: true });
     expect(bridge.publish(commit("3", "2")).ok).toBe(true);
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(3, text("b"))],
@@ -642,6 +650,71 @@ describe("native interaction route bridge", () => {
     const [refused] = await bridge.dispatchInputRecordsBatchAsync(
       [nativeInputRecord(1, text("a"))],
       [admitted(1, "1")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(typed).toEqual([]);
+    await host.close();
+  });
+
+  it("refuses a delayed key when the focused control's key routes changed", async () => {
+    const typed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onText: (event) => {
+        typed.push(event.text);
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(focusedArtifacts())).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(1n).ok).toBe(true);
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1")).ok).toBe(true);
+    // Same node, action and focus: only the key that activates it moved.
+    const moved = focusedArtifacts("2");
+    expect(
+      host.replaceArtifacts({
+        ...moved,
+        bindings: moved.bindings.map((binding) => ({
+          ...binding,
+          keyboardRoutes: [{ keys: [{ key: "Space" }] }],
+        })),
+      }),
+    ).toEqual({ ok: true, value: true });
+    expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("a"))],
+      [admitted(1, "1")],
+    );
+    expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
+    expect(typed).toEqual([]);
+    await host.close();
+  });
+
+  it("refuses a delayed key for a frame rendered with focus that moved before commit", async () => {
+    const typed: string[] = [];
+    const host = new InputInteractionHost({
+      commands: new CommandRegistry(),
+      dispatcher: new EventDispatcher(),
+      focus: new FocusManager(),
+      hitTester: new HitTester(),
+      onText: (event) => {
+        typed.push(event.text);
+        return true;
+      },
+    });
+    expect(host.replaceArtifacts(focusedArtifacts("1", 1n, 2n))).toEqual({ ok: true, value: true });
+    expect(host.requestFocus(2n).ok).toBe(true);
+    // Rendered (and painted) with editor 1 focused, but focus moved to editor 2 meanwhile.
+    expect(host.replaceArtifacts(focusedArtifacts("2", 1n, 1n))).toEqual({ ok: true, value: true });
+    const bridge = new NativeInteractionRouteBridge({ interaction: host, sessionGeneration: 1n });
+    expect(bridge.publish(commit("1", "2")).ok).toBe(true);
+    expect(bridge.publish(commit("2", "2")).ok).toBe(true);
+    const [refused] = await bridge.dispatchInputRecordsBatchAsync(
+      [nativeInputRecord(1, text("a"))],
+      [admitted(1, "1", "2")],
     );
     expect(refused).toMatchObject({ ok: false, error: { code: "interaction-target-invalid" } });
     expect(typed).toEqual([]);
