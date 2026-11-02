@@ -351,6 +351,8 @@ pub struct GraphicsFramePlan {
     pub(super) opacity_raster_coverage: BTreeMap<u64, (usize, u64)>,
     pub(super) damage: Vec<PaintRect>,
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
+    /// Raster input fingerprint behind each rasterized resource.
+    pub(super) raster_inputs: Vec<(u64, PaintResourceRef)>,
 }
 
 impl GraphicsFramePlan {

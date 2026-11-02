@@ -33,7 +33,20 @@ impl GraphicsFramePlan {
             opacity_raster_coverage: BTreeMap::new(),
             damage: Vec::new(),
             damage_plan: None,
+            raster_inputs: Vec::new(),
         }
+    }
+
+    /// Remember the raster input that produced `resource`, so a later frame
+    /// with the same input reuses it without rasterizing or hashing again.
+    pub(crate) fn record_raster_input(&mut self, input: u64, resource: PaintResourceRef) {
+        self.raster_inputs.push((input, resource));
+    }
+
+    /// The resource this frame rasterized from exactly `input`.
+    pub(crate) fn resource_for_raster_input(&self, input: u64) -> Option<&GraphicsFrameResource> {
+        let (_, reference) = self.raster_inputs.iter().find(|(key, _)| *key == input)?;
+        self.resources.iter().find(|resource| resource.resource() == *reference)
     }
 
     /// Construct a plan bound to the supplied current pixel geometry.

@@ -48,7 +48,25 @@ pub(super) struct RasterizedContext {
     pub(super) z_index: i32,
     pub(super) visible: Option<PaintRect>,
     pub(super) opacity_orders: Vec<u64>,
-    pub(super) surface: RgbaSurface,
+    /// Fingerprint of everything the raster output depends on.
+    pub(super) input: u64,
+    pub(super) output: RasterOutput,
+}
+
+/// A context's pixels: freshly rasterized, or the previous frame's resource
+/// for an identical raster input.
+pub(super) enum RasterOutput {
+    Fresh(RgbaSurface),
+    Reused { resource: crate::GraphicsFrameResource, bounds: PaintRect },
+}
+
+impl RasterOutput {
+    pub(super) fn bounds(&self) -> PaintRect {
+        match self {
+            Self::Fresh(surface) => surface.absolute_bounds(),
+            Self::Reused { bounds, .. } => *bounds,
+        }
+    }
 }
 
 pub(super) struct DirectRasterGroup<'a> {

@@ -6,12 +6,12 @@ use sytui_protocol::NodeId;
 use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
 use super::lowering::{
     build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
-    effective_context_opacity, opacity_owner_context, raster_graphics_group,
+    effective_context_opacity, opacity_owner_context, raster_graphics_group, raster_input_key,
     raster_promotion_context,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
-    resource_generation, union_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, RasterOutput, RasterizedContext,
+    intersect_rect, paint_rect, resource_generation, union_rect,
 };
 use super::validation::{computed_style, style_clip};
 use crate::{
@@ -245,14 +245,25 @@ fn derive_graphics_plan(
                 continue;
             }
             let bounds = align_to_cells(context.bounds(), cell)?;
-            let Some(surface) = raster_promotion_context(context, bounds, &order, budget)? else {
-                continue;
+            let entries = || {
+                order
+                    .entries()
+                    .iter()
+                    .filter(|entry| context.source_orders().contains(&entry.source_order))
+            };
+            let input = raster_input_key(entries(), context.context(), bounds, &order);
+            let output = match previous.and_then(|plan| plan.resource_for_raster_input(input)) {
+                Some(resource) => RasterOutput::Reused { resource: resource.clone(), bounds },
+                None => match raster_promotion_context(context, bounds, &order, budget)? {
+                    Some(surface) => RasterOutput::Fresh(surface),
+                    None => continue,
+                },
             };
             let z_index = order.context(context.context()).map_or(0, PaintStackingContext::z_index);
             let visible = context_visible_bounds(
                 &order,
                 context.context(),
-                surface.absolute_bounds(),
+                output.bounds(),
                 paint_rect(geometry.device_bounds()),
             )?;
             raster_items.push(RasterizedContext {
@@ -260,21 +271,32 @@ fn derive_graphics_plan(
                 z_index,
                 visible,
                 opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
-                surface,
+                input,
+                output,
             });
         }
         for group in direct_graphics {
             let bounds = align_to_cells(group.bounds, cell)?;
-            let Some(surface) =
-                raster_graphics_group(&group.entries, group.context, bounds, &order, budget)?
-            else {
-                continue;
+            let input = raster_input_key(group.entries.iter(), group.context, bounds, &order);
+            let output = match previous.and_then(|plan| plan.resource_for_raster_input(input)) {
+                Some(resource) => RasterOutput::Reused { resource: resource.clone(), bounds },
+                None => {
+                    match raster_graphics_group(
+                        &group.entries,
+                        group.context,
+                        bounds,
+                        &order,
+                        budget,
+                    )? {
+                        Some(surface) => RasterOutput::Fresh(surface),
+                        None => continue,
+                    }
+                }
             };
-            let bounds = surface.absolute_bounds();
             let visible = context_visible_bounds(
                 &order,
                 group.context,
-                bounds,
+                output.bounds(),
                 paint_rect(geometry.device_bounds()),
             )?;
             raster_items.push(RasterizedContext {
@@ -282,7 +304,8 @@ fn derive_graphics_plan(
                 z_index: group.z_index,
                 visible,
                 opacity_orders: direct_group_opacity_coverage(&group, &promotion, &order),
-                surface,
+                input,
+                output,
             });
         }
     }
@@ -299,7 +322,7 @@ fn derive_graphics_plan(
     for item in raster_items {
         let source_order = item.source_order;
         let opacity_orders = item.opacity_orders;
-        let bounds = item.surface.absolute_bounds();
+        let bounds = item.output.bounds();
         let placement_id = u64::try_from(source_order)
             .ok()
             .and_then(|value| value.checked_add(1))
@@ -307,14 +330,19 @@ fn derive_graphics_plan(
         // Resources are content-addressed: a surface that only moves keeps its
         // identity, so the terminal re-places it instead of uploading it again,
         // and identical surfaces share one upload.
-        let generation = resource_generation(&item.surface);
-        let reference = PaintResourceRef::image(generation, generation)
-            .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-        plan.push_resource(
-            GraphicsFrameResource::from_surface_owned_with_budget(reference, item.surface, budget)
-                .map_err(FramePipelineError::Graphics)?,
-        )
-        .map_err(FramePipelineError::Graphics)?;
+        let resource = match item.output {
+            RasterOutput::Fresh(surface) => {
+                let generation = resource_generation(&surface);
+                let reference = PaintResourceRef::image(generation, generation)
+                    .map_err(|error| FramePipelineError::Graphics(error.into()))?;
+                GraphicsFrameResource::from_surface_owned_with_budget(reference, surface, budget)
+                    .map_err(FramePipelineError::Graphics)?
+            }
+            RasterOutput::Reused { resource, .. } => resource,
+        };
+        let reference = resource.resource();
+        plan.push_resource(resource).map_err(FramePipelineError::Graphics)?;
+        plan.record_raster_input(item.input, reference);
         // The surface covers its whole destination; the terminal adapter
         // derives the source crop for the visible part itself.
         let placement = GraphicsFramePlacement::new(placement_id, reference, bounds)

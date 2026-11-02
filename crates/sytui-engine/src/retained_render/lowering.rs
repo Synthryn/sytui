@@ -1,6 +1,6 @@
 use super::rich_nodes::RichPaintNodes;
 use crate::paint::style_color::resolved_paint_color;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use sytui_protocol::{NodeId, PropertyValue};
 
@@ -426,6 +426,56 @@ fn border_nodes(
         .into_iter()
         .map(|edge| PaintNode::rect(edge, color).with_stacking(stacking))
         .collect()
+}
+
+/// Fingerprint everything a raster group's pixels depend on: its bounds, each
+/// painted node and owning context, and every context from those up to the
+/// root (clips, transforms, opacity). Equal fingerprints rasterize equally.
+pub(super) fn raster_input_key<'a, 'b: 'a>(
+    entries: impl Iterator<Item = &'a crate::PaintOrderEntry<'b>>,
+    root: crate::PaintContextId,
+    bounds: PaintRect,
+    order: &PaintOrder<'_>,
+) -> u64 {
+    use std::fmt::Write as _;
+    use std::hash::Hasher as _;
+
+    struct HashWriter(std::collections::hash_map::DefaultHasher);
+    impl std::fmt::Write for HashWriter {
+        fn write_str(&mut self, text: &str) -> std::fmt::Result {
+            self.0.write(text.as_bytes());
+            Ok(())
+        }
+    }
+    let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
+    let mut contexts = BTreeSet::new();
+    contexts.insert(root);
+    // Formatting into a hasher cannot fail.
+    let _ = write!(writer, "{bounds:?}{root:?}");
+    for entry in entries {
+        let _ = write!(writer, "{:?}{:?}", entry.context, entry.node);
+        contexts.insert(entry.context);
+    }
+    let mut visited = BTreeSet::new();
+    for context in contexts {
+        let mut current = Some(context);
+        while let Some(id) = current.filter(|id| visited.insert(*id)) {
+            let Some(value) = order.context(id) else { break };
+            // Only what shapes descendants' pixels; sibling items do not.
+            let _ = write!(
+                writer,
+                "{id:?}{:?}{}{:?}{:?}{:?}{}",
+                value.kind(),
+                value.opacity(),
+                value.transform(),
+                value.clip_rect(),
+                value.clip_chain(),
+                value.is_isolated(),
+            );
+            current = value.parent();
+        }
+    }
+    writer.0.finish()
 }
 
 pub(super) fn raster_promotion_context(
