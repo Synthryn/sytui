@@ -305,10 +305,10 @@ pub(super) fn admit_node(
         PaintNode::RoundedRect(value) => {
             validate_rect(value.bounds, dimension, "rounded rect bounds")?;
             let max_radius = value.bounds.width.min(value.bounds.height) / 2;
-            if value.radius > max_radius {
+            if value.radii.max() > max_radius {
                 return Err(PaintError::geometry(format!(
                     "rounded rect radius {} exceeds maximum {max_radius}",
-                    value.radius
+                    value.radii.max()
                 )));
             }
             Ok(Some(value.bounds))
@@ -524,9 +524,10 @@ pub(super) fn validate_clip(clip: PaintClip, dimension: u32) -> Result<(), Paint
     validate_transform(clip.transform(), dimension)?;
     match clip.shape() {
         PaintClipShape::Rect(bounds) => validate_rect(bounds, dimension, "paint clip bounds"),
-        PaintClipShape::RoundedRect { bounds, radius } => {
+        PaintClipShape::RoundedRect { bounds, radii } => {
             validate_rect(bounds, dimension, "paint rounded clip bounds")?;
             let max_radius = bounds.width.min(bounds.height) / 2;
+            let radius = radii.max();
             if radius > max_radius {
                 return Err(PaintError::geometry(format!(
                     "paint rounded clip radius {radius} exceeds maximum {max_radius}"

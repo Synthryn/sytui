@@ -10,8 +10,8 @@ use tiny_skia::{
 };
 
 use crate::{
-    EngineError, FramePipelineError, GradientStop, PaintClip, PaintClipShape, PaintClipSpace,
-    PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
+    CornerRadii, EngineError, FramePipelineError, GradientStop, PaintClip, PaintClipShape,
+    PaintClipSpace, PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
 };
 
 /// Largest blur radius a shadow may request.
@@ -37,9 +37,11 @@ impl RasterCanvas {
         mask: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
         match node {
-            PaintNode::Rect(rect) => self.fill_shape(rect.bounds, 0, 0, rect.fill, mask),
+            PaintNode::Rect(rect) => {
+                self.fill_shape(rect.bounds, CornerRadii::default(), 0, rect.fill, mask)
+            }
             PaintNode::RoundedRect(rect) => {
-                self.fill_shape(rect.bounds, rect.radius, rect.stroke, rect.fill, mask)
+                self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask)
             }
             PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
             PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask),
@@ -104,7 +106,7 @@ impl RasterCanvas {
     fn fill_shape(
         &mut self,
         bounds: PaintRect,
-        radius: u32,
+        radii: CornerRadii,
         stroke: u32,
         color: PaintColor,
         mask: Option<&Mask>,
@@ -114,9 +116,9 @@ impl RasterCanvas {
         }
         let local = self.local(bounds)?;
         let (path, rule) = if stroke == 0 {
-            (rounded_rect_path(local, coord(radius)), FillRule::Winding)
+            (rounded_rect_path(local, corner_coords(radii)), FillRule::Winding)
         } else {
-            (rounded_ring_path(local, coord(radius), coord(stroke)), FillRule::EvenOdd)
+            (rounded_ring_path(local, corner_coords(radii), coord(stroke)), FillRule::EvenOdd)
         };
         let Some(path) = path else { return Ok(()) };
         let mut paint = Paint::default();
@@ -171,8 +173,10 @@ impl RasterCanvas {
             width + 2.0 * spread,
             height + 2.0 * spread,
         );
-        let radius = coord(shadow.radius) + if shadow.radius == 0 { 0.0 } else { spread };
-        let Some(path) = rounded_rect_path(shape, radius) else { return Ok(()) };
+        // CSS grows only rounded corners with the spread.
+        let radii = corner_coords(shadow.radii)
+            .map(|radius| if radius == 0.0 { 0.0 } else { (radius + spread).max(0.0) });
+        let Some(path) = rounded_rect_path(shape, radii) else { return Ok(()) };
         let mut coverage = Mask::new(self.bounds.width, self.bounds.height)
             .ok_or_else(|| raster_error("shadow mask dimensions are invalid"))?;
         coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
@@ -204,7 +208,7 @@ impl RasterCanvas {
         clip: Option<&Mask>,
     ) -> Result<(), FramePipelineError> {
         let spread = coord(shadow.spread);
-        let radius = coord(shadow.radius);
+        let radii = corner_coords(shadow.radii);
         let mask = || {
             Mask::new(self.bounds.width, self.bounds.height)
                 .ok_or_else(|| raster_error("shadow mask dimensions are invalid"))
@@ -217,7 +221,8 @@ impl RasterCanvas {
             width - 2.0 * spread,
             height - 2.0 * spread,
         );
-        if let Some(path) = rounded_rect_path(hole, (radius - spread).max(0.0)) {
+        if let Some(path) = rounded_rect_path(hole, radii.map(|radius| (radius - spread).max(0.0)))
+        {
             let mut hole = mask()?;
             hole.fill_path(&path, FillRule::Winding, true, Transform::identity());
             for (value, hole) in coverage.data_mut().iter_mut().zip(hole.data()) {
@@ -227,7 +232,7 @@ impl RasterCanvas {
         if shadow.blur_radius > 0 {
             blur_mask(&mut coverage, shadow.blur_radius);
         }
-        let Some(shape) = rounded_rect_path((x, y, width, height), radius) else { return Ok(()) };
+        let Some(shape) = rounded_rect_path((x, y, width, height), radii) else { return Ok(()) };
         let mut inside = mask()?;
         inside.fill_path(&shape, FillRule::Winding, true, Transform::identity());
         for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
@@ -304,8 +309,8 @@ pub(crate) fn clip_mask<'a>(
 ) -> Result<Option<Mask>, FramePipelineError> {
     let mut mask: Option<Mask> = None;
     for clip in clips {
-        let (rect, radius) = match clip {
-            ClipShape::Rect(rect) => (rect, 0),
+        let (rect, radii) = match clip {
+            ClipShape::Rect(rect) => (rect, CornerRadii::default()),
             ClipShape::Paint(clip) => {
                 if clip.transform() != PaintTransform::identity()
                     || clip.space() == PaintClipSpace::Parent
@@ -313,8 +318,8 @@ pub(crate) fn clip_mask<'a>(
                     return Err(raster_error("transformed clips cannot be rasterized"));
                 }
                 match clip.shape() {
-                    PaintClipShape::Rect(rect) => (rect, 0),
-                    PaintClipShape::RoundedRect { bounds, radius } => (bounds, radius),
+                    PaintClipShape::Rect(rect) => (rect, CornerRadii::default()),
+                    PaintClipShape::RoundedRect { bounds, radii } => (bounds, radii),
                     PaintClipShape::Empty => {
                         return Ok(Some(
                             Mask::new(bounds.width, bounds.height)
@@ -330,7 +335,7 @@ pub(crate) fn clip_mask<'a>(
             coord(rect.width),
             coord(rect.height),
         );
-        let Some(path) = rounded_rect_path(local, coord(radius)) else {
+        let Some(path) = rounded_rect_path(local, corner_coords(radii)) else {
             return Ok(Some(
                 Mask::new(bounds.width, bounds.height)
                     .ok_or_else(|| raster_error("clip mask dimensions are invalid"))?,
@@ -355,23 +360,28 @@ pub(crate) enum ClipShape<'a> {
     Paint(&'a PaintClip),
 }
 
-fn rounded_rect_path(rect: (f32, f32, f32, f32), radius: f32) -> Option<tiny_skia::Path> {
+/// Corner radii as raster coordinates, clockwise from the top-left.
+fn corner_coords(radii: CornerRadii) -> [f32; 4] {
+    radii.to_array().map(coord)
+}
+
+fn rounded_rect_path(rect: (f32, f32, f32, f32), radii: [f32; 4]) -> Option<tiny_skia::Path> {
     let mut builder = PathBuilder::new();
-    push_rounded_rect(&mut builder, rect, radius)?;
+    push_rounded_rect(&mut builder, rect, radii)?;
     builder.finish()
 }
 
 /// A ring `stroke` pixels wide inside `rect`, filled with the even-odd rule.
 fn rounded_ring_path(
     (x, y, width, height): (f32, f32, f32, f32),
-    radius: f32,
+    radii: [f32; 4],
     stroke: f32,
 ) -> Option<tiny_skia::Path> {
     let mut builder = PathBuilder::new();
-    push_rounded_rect(&mut builder, (x, y, width, height), radius)?;
+    push_rounded_rect(&mut builder, (x, y, width, height), radii)?;
     let inner = (x + stroke, y + stroke, width - 2.0 * stroke, height - 2.0 * stroke);
     if inner.2 > 0.0 && inner.3 > 0.0 {
-        push_rounded_rect(&mut builder, inner, (radius - stroke).max(0.0))?;
+        push_rounded_rect(&mut builder, inner, radii.map(|radius| (radius - stroke).max(0.0)))?;
     }
     builder.finish()
 }
@@ -379,33 +389,52 @@ fn rounded_ring_path(
 fn push_rounded_rect(
     builder: &mut PathBuilder,
     (x, y, width, height): (f32, f32, f32, f32),
-    radius: f32,
+    radii: [f32; 4],
 ) -> Option<()> {
     let rect = Rect::from_xywh(x, y, width, height)?;
-    let radius = radius.min(width / 2.0).min(height / 2.0).max(0.0);
-    if radius <= 0.0 {
+    let [top_left, top_right, bottom_right, bottom_left] =
+        radii.map(|radius| radius.min(width / 2.0).min(height / 2.0).max(0.0));
+    if top_left <= 0.0 && top_right <= 0.0 && bottom_right <= 0.0 && bottom_left <= 0.0 {
         builder.push_rect(rect);
         return Some(());
     }
-    // Cubic quarter-circle approximation.
-    let k = radius * 0.552_284_8;
+    // Cubic quarter-circle approximation; a zero radius degenerates to a corner.
+    const K: f32 = 0.552_284_8;
     let (left, top, right, bottom) = (x, y, x + width, y + height);
-    builder.move_to(left + radius, top);
-    builder.line_to(right - radius, top);
-    builder.cubic_to(right - radius + k, top, right, top + radius - k, right, top + radius);
-    builder.line_to(right, bottom - radius);
+    builder.move_to(left + top_left, top);
+    builder.line_to(right - top_right, top);
+    let k = top_right * K;
+    builder.cubic_to(
+        right - top_right + k,
+        top,
+        right,
+        top + top_right - k,
+        right,
+        top + top_right,
+    );
+    builder.line_to(right, bottom - bottom_right);
+    let k = bottom_right * K;
     builder.cubic_to(
         right,
-        bottom - radius + k,
-        right - radius + k,
+        bottom - bottom_right + k,
+        right - bottom_right + k,
         bottom,
-        right - radius,
+        right - bottom_right,
         bottom,
     );
-    builder.line_to(left + radius, bottom);
-    builder.cubic_to(left + radius - k, bottom, left, bottom - radius + k, left, bottom - radius);
-    builder.line_to(left, top + radius);
-    builder.cubic_to(left, top + radius - k, left + radius - k, top, left + radius, top);
+    builder.line_to(left + bottom_left, bottom);
+    let k = bottom_left * K;
+    builder.cubic_to(
+        left + bottom_left - k,
+        bottom,
+        left,
+        bottom - bottom_left + k,
+        left,
+        bottom - bottom_left,
+    );
+    builder.line_to(left, top + top_left);
+    let k = top_left * K;
+    builder.cubic_to(left, top + top_left - k, left + top_left - k, top, left + top_left, top);
     builder.close();
     Some(())
 }

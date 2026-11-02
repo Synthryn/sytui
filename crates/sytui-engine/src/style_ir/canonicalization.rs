@@ -180,6 +180,15 @@ fn write_paint(writer: &mut CanonicalWriter, value: &StylePaint) {
     writer.insets(value.border.widths);
     writer.color(value.border.color);
     writer.u32(value.radius);
+    for corner in value.corner_radii {
+        match corner {
+            Some(radius) => {
+                writer.u8(1);
+                writer.u32(radius);
+            }
+            None => writer.u8(0),
+        }
+    }
     match &value.gradient {
         Some(gradient) => {
             writer.u8(1);

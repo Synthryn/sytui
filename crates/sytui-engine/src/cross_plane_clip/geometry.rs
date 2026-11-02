@@ -6,7 +6,7 @@ use super::{
 
 pub(super) fn transformed_rounded_shape(
     bounds: PaintRect,
-    radius: u32,
+    radii: crate::CornerRadii,
     transform: crate::PaintTransform,
 ) -> Result<Option<TransformedRoundedShape>, CrossPlaneClipError> {
     let Some(bounds) = transform_paint_rect(bounds, transform)? else { return Ok(None) };
@@ -15,13 +15,29 @@ pub(super) fn transformed_rounded_shape(
     if scale_x == 0 || scale_y == 0 {
         return Ok(None);
     }
-    let radius_x = u64::from(radius)
-        .checked_mul(scale_x)
-        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
-    let radius_y = u64::from(radius)
-        .checked_mul(scale_y)
-        .ok_or_else(|| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
-    Ok(Some(TransformedRoundedShape { bounds, radius_x, radius_y }))
+    let scale = |radius: u32| -> Result<(u64, u64), CrossPlaneClipError> {
+        let overflow = || CrossPlaneClipError::overflow("cross-plane rounded radius overflowed");
+        Ok((
+            u64::from(radius).checked_mul(scale_x).ok_or_else(overflow)?,
+            u64::from(radius).checked_mul(scale_y).ok_or_else(overflow)?,
+        ))
+    };
+    let [top_left, top_right, bottom_right, bottom_left] = radii.to_array();
+    let (mut top_left, mut top_right, mut bottom_right, mut bottom_left) =
+        (scale(top_left)?, scale(top_right)?, scale(bottom_right)?, scale(bottom_left)?);
+    // A mirrored axis swaps which source corner lands on each side.
+    if transform.m11 < 0 {
+        std::mem::swap(&mut top_left, &mut top_right);
+        std::mem::swap(&mut bottom_left, &mut bottom_right);
+    }
+    if transform.m22 < 0 {
+        std::mem::swap(&mut top_left, &mut bottom_left);
+        std::mem::swap(&mut top_right, &mut bottom_right);
+    }
+    Ok(Some(TransformedRoundedShape {
+        bounds,
+        radii: [top_left, top_right, bottom_right, bottom_left],
+    }))
 }
 
 pub(super) fn transform_paint_rect(
@@ -75,8 +91,10 @@ pub(super) fn clip_chain_fingerprint(chain: &PaintClipChain) -> u64 {
         } else {
             hash = hash.wrapping_mul(1_099_511_628_211);
         }
-        hash ^= u64::from(clip.shape().radius().unwrap_or(0));
-        hash = hash.wrapping_mul(1_099_511_628_211);
+        for radius in clip.shape().radii().unwrap_or_default().to_array() {
+            hash ^= u64::from(radius);
+            hash = hash.wrapping_mul(1_099_511_628_211);
+        }
         let transform = clip.transform();
         for value in
             [transform.m11, transform.m12, transform.m21, transform.m22, transform.tx, transform.ty]

@@ -375,7 +375,7 @@ pub(super) fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) 
         }
         (PaintNode::Rect(previous), PaintNode::Rect(current)) => previous.fill == current.fill,
         (PaintNode::RoundedRect(previous), PaintNode::RoundedRect(current)) => {
-            previous.radius == current.radius
+            previous.radii == current.radii
                 && previous.fill == current.fill
                 && previous.stroke == current.stroke
         }

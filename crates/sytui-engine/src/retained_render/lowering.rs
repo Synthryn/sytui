@@ -39,8 +39,7 @@ pub(super) fn build_paint_nodes(
     let content_bounds = record.content_bounds;
     let style = &record.style;
     let scale = record.scale;
-    // Like CSS, a radius larger than half the shorter side is clamped.
-    let radius = scale.px(style.paint().radius()).min(bounds.width.min(bounds.height) / 2);
+    let radii = device_radii(style, bounds, scale);
     let stacking = StackingMetadata::new(
         record.placement.z_index,
         u64::try_from(record.placement.source_order).unwrap_or(u64::MAX),
@@ -62,7 +61,7 @@ pub(super) fn build_paint_nodes(
                 scale.px(shadow.spread()),
                 resolved_paint_color(shadow.color()),
             )
-            .with_radius(radius)
+            .with_radii(radii)
             .with_inset(inset)
             .with_stacking(stacking),
         )
@@ -105,10 +104,12 @@ pub(super) fn build_paint_nodes(
         .with_stacking(stacking);
         body.push(gradient, rich_budget)?;
     } else if style.paint().background().alpha != 0 {
-        let background = if radius == 0 {
+        let background = if radii.is_zero() {
             PaintNode::rect(bounds, style.paint().background())
         } else {
-            PaintNode::rounded_rect(bounds, radius, style.paint().background())
+            PaintNode::RoundedRect(
+                crate::RoundedRect::new(bounds, 0, style.paint().background()).with_radii(radii),
+            )
         };
         body.push(background.with_stacking(stacking), rich_budget)?;
     }
@@ -153,7 +154,7 @@ pub(super) fn build_paint_nodes(
     if body.nodes.is_empty() && shadow.is_none() {
         return Ok(RichPaintNodes::new());
     }
-    let body = if radius == 0 || body.nodes.is_empty() {
+    let body = if radii.is_zero() || body.nodes.is_empty() {
         body
     } else {
         let scratch = if body.rich {
@@ -166,7 +167,7 @@ pub(super) fn build_paint_nodes(
         } else {
             0
         };
-        let clip = PaintClipChain::from_clip(PaintClip::rounded_rect(bounds, radius))
+        let clip = PaintClipChain::from_clip(PaintClip::rounded_rect_corners(bounds, radii))
             .map_err(|error| FramePipelineError::Graphics(error.into()))?;
         body.wrap(
             |nodes| PaintNode::clip_chain(clip, nodes).with_stacking(stacking),
@@ -379,6 +380,23 @@ fn native_text_source(
         .map_err(|error| FramePipelineError::Graphics(error.into()))
 }
 
+/// Device-pixel corner radii; like CSS, radii that would overlap on a side
+/// shrink proportionally.
+fn device_radii(
+    style: &StyleIR,
+    bounds: PaintRect,
+    scale: super::model::LengthScale,
+) -> crate::CornerRadii {
+    let radii = style.paint().radii();
+    crate::CornerRadii {
+        top_left: scale.px(radii.top_left),
+        top_right: scale.px(radii.top_right),
+        bottom_right: scale.px(radii.bottom_right),
+        bottom_left: scale.px(radii.bottom_left),
+    }
+    .fitted(bounds.width, bounds.height)
+}
+
 fn border_nodes(
     style: &StyleIR,
     bounds: PaintRect,
@@ -387,17 +405,19 @@ fn border_nodes(
 ) -> Vec<PaintNode> {
     let color = style.paint().border().color();
     let widths = style.paint().border().widths();
-    let radius = scale.px(style.paint().radius()).min(bounds.width.min(bounds.height) / 2);
+    let radii = device_radii(style, bounds, scale);
     let uniform = widths.top == widths.right
         && widths.top == widths.bottom
         && widths.top == widths.left
         && widths.top != 0;
     // Straight edge rects clipped to a rounded mask leave gaps at the corners;
     // a uniform rounded border is one ring that follows the curve.
-    if radius != 0 && uniform && color.alpha != 0 {
+    if !radii.is_zero() && uniform && color.alpha != 0 {
         return vec![
             PaintNode::RoundedRect(
-                crate::RoundedRect::new(bounds, radius, color).with_stroke(scale.px(widths.top)),
+                crate::RoundedRect::new(bounds, 0, color)
+                    .with_radii(radii)
+                    .with_stroke(scale.px(widths.top)),
             )
             .with_stacking(stacking),
         ];

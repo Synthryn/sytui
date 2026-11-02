@@ -236,7 +236,9 @@ pub(crate) fn build_composite(
 
 /// Whether the graphics backend paints this node's surface instead of cells.
 fn raster_owns_surface(node: &crate::node::RetainedNode) -> bool {
-    matches!(node.styles.get("radius"), Some(PropertyValue::Integer(radius)) if *radius > 0)
+    ["radius", "radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"]
+        .into_iter()
+        .any(|key| matches!(node.styles.get(key), Some(PropertyValue::Integer(radius)) if *radius > 0))
         || matches!(node.styles.get("gradient"), Some(PropertyValue::Gradient(Some(_))))
         || matches!(node.styles.get("opacity"), Some(PropertyValue::Integer(alpha)) if *alpha < 255)
 }

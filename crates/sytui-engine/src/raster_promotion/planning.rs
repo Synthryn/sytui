@@ -616,7 +616,7 @@ impl ContextFacts {
                         if chain.clips().iter().any(|entry| {
                             matches!(
                                 entry.shape(),
-                                crate::PaintClipShape::RoundedRect { radius, .. } if radius != 0
+                                crate::PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()
                             )
                         }) {
                             self.features |= FACT_ROUNDED_CLIP;

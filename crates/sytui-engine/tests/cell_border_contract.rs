@@ -151,6 +151,10 @@ fn border_only_overlay_is_clipped_and_width_removal_erases_its_cells() {
 }
 
 fn bordered_card(radius: Option<i64>) -> sytui_engine::CommittedFrame {
+    bordered_card_with(radius.map(|radius| ("radius", radius)).into_iter().collect())
+}
+
+fn bordered_card_with(radii: Vec<(&str, i64)>) -> sytui_engine::CommittedFrame {
     let root = handle(1);
     let card = handle(2);
     let mut mutations = vec![
@@ -164,8 +168,8 @@ fn bordered_card(radius: Option<i64>) -> sytui_engine::CommittedFrame {
         ("border", PropertyValue::Text(text("white"))),
         ("background", PropertyValue::Text(text("blue"))),
     ];
-    if let Some(radius) = radius {
-        styles.push(("radius", PropertyValue::Integer(radius)));
+    for (key, radius) in radii {
+        styles.push((key, PropertyValue::Integer(radius)));
     }
     for (name, value) in styles {
         mutations.push(Mutation::SetStyle { handle: card, name: text(name), value });
@@ -201,5 +205,20 @@ fn one_cell_borders_draw_line_glyphs_with_rounded_corners_for_a_radius() {
         let inner = screen.cell(1, 2).expect("inner").style();
         assert_ne!(screen.cell(0, 0).expect("corner").style(), inner, "lines use the border color");
         assert_eq!(screen.text_at(0, 6), None, "the top line stays inside the card");
+    }
+}
+
+#[test]
+fn a_corner_radius_overrides_the_shared_radius_for_its_own_glyph() {
+    // `rounded-lg rounded-tl-none` and `rounded-br-md` alone.
+    for (radii, corners) in [
+        (vec![("radius", 1), ("radiusTopLeft", 0)], ["┌", "╮", "╰", "╯"]),
+        (vec![("radiusBottomRight", 1)], ["┌", "┐", "└", "╯"]),
+    ] {
+        let frame = bordered_card_with(radii.clone());
+        let screen = frame.screen();
+        for ((row, column), glyph) in [(0, 0), (0, 5), (3, 0), (3, 5)].into_iter().zip(corners) {
+            assert_eq!(screen.text_at(row, column), Some(glyph), "{radii:?} at {row},{column}");
+        }
     }
 }

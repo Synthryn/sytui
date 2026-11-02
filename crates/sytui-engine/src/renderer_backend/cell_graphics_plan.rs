@@ -68,7 +68,7 @@ pub enum CellOperation {
     /// Native text content and its policy.
     NativeText { resource: PaintResourceRef, policy: NativeTextPolicy },
     /// Solid or rounded cell paint.
-    Solid { color: PaintColor, alpha: CellAlpha, radius: Option<u32> },
+    Solid { color: PaintColor, alpha: CellAlpha, radius: Option<crate::CornerRadii> },
     /// First-stop gradient cell approximation.
     GradientSolid { color: PaintColor, alpha: CellAlpha },
     /// Hard-shadow cell approximation.

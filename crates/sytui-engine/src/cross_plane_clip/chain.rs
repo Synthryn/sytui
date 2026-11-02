@@ -50,7 +50,7 @@ impl CrossPlaneClipChain {
         let shape_generation = chain
             .clips()
             .iter()
-            .any(|clip| matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0))
+            .any(|clip| matches!(clip.shape(), PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()))
             .then(next_shape_generation)
             .transpose()?
             .unwrap_or(0);
@@ -165,7 +165,7 @@ impl CrossPlaneClipChain {
     #[must_use]
     pub fn has_rounded_clips(&self) -> bool {
         self.chain.clips().iter().any(|clip| {
-            matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+            matches!(clip.shape(), PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero())
         })
     }
 
@@ -182,7 +182,7 @@ impl CrossPlaneClipChain {
             .clips()
             .iter()
             .filter(|clip| {
-                matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+                matches!(clip.shape(), PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero())
             })
             .count()
     }

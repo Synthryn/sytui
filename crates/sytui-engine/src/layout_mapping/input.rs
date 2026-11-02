@@ -446,6 +446,10 @@ impl LayoutMapper {
                 | "shadowInset"
                 | "opacity"
                 | "radius"
+                | "radiusTopLeft"
+                | "radiusTopRight"
+                | "radiusBottomRight"
+                | "radiusBottomLeft"
                 | "shadow"
                 | "textPolicy" => {}
                 _ => {

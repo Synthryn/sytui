@@ -52,7 +52,14 @@ pub(super) fn append(
     let line = crate::render::compact_border_line_style_for_node(node);
     let lines = [top == 1, bottom == 1, left == 1, right == 1];
     if let Some(style) = line {
-        let corners = if rounded(node) { ROUNDED } else { SQUARE };
+        // Corner glyphs in [top-left, top-right, bottom-left, bottom-right] order.
+        let corners = [
+            ("radiusTopLeft", 0),
+            ("radiusTopRight", 1),
+            ("radiusBottomLeft", 2),
+            ("radiusBottomRight", 3),
+        ]
+        .map(|(key, index)| if rounded(node, key) { ROUNDED[index] } else { SQUARE[index] });
         let horizontal = |left_corner: char, right_corner: char| {
             (0..bounds.width)
                 .map(|column| match column {
@@ -98,8 +105,9 @@ pub(super) fn append(
 const SQUARE: [char; 4] = ['┌', '┐', '└', '┘'];
 const ROUNDED: [char; 4] = ['╭', '╮', '╰', '╯'];
 
-fn rounded(node: &crate::node::RetainedNode) -> bool {
-    match node.styles.get("radius") {
+/// Whether one corner is rounded: its own radius key, else the shared radius.
+fn rounded(node: &crate::node::RetainedNode, corner: &str) -> bool {
+    match node.styles.get(corner).or_else(|| node.styles.get("radius")) {
         Some(PropertyValue::Integer(radius)) => *radius > 0,
         Some(PropertyValue::Text(radius)) => !matches!(radius.as_str(), "" | "0" | "none"),
         _ => false,

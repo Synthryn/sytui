@@ -152,7 +152,7 @@ pub(crate) enum CellLoweredOperation {
     /// graphics-capable lowerer. Cell mode intentionally keeps it native.
     NativeText { surface: CellSurface, text: CellTextFallback },
     /// Solid cell approximation for rectangles and rounded rectangles.
-    Solid { color: PaintColor, opacity: CellOpacityFallback, radius: Option<u32> },
+    Solid { color: PaintColor, opacity: CellOpacityFallback, radius: Option<crate::CornerRadii> },
     /// Solid first-stop approximation for a gradient.
     GradientSolid { color: PaintColor, opacity: CellOpacityFallback },
     /// Zero-blur, zero-spread hard-shadow approximation.

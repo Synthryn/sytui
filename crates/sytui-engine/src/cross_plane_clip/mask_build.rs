@@ -51,7 +51,7 @@ pub(super) fn build_rounded_mask(
         .clips()
         .iter()
         .filter(|clip| {
-            matches!(clip.shape(), PaintClipShape::RoundedRect { radius, .. } if radius != 0)
+            matches!(clip.shape(), PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero())
         })
         .count();
     let work = pixels
@@ -67,13 +67,13 @@ pub(super) fn build_rounded_mask(
     }
     let mut mask = CrossPlaneClipMask::new(bounds, chain.depth(), shape_generation)?;
     for clip in chain.clips().iter().copied() {
-        let PaintClipShape::RoundedRect { bounds: clip_bounds, radius } = clip.shape() else {
+        let PaintClipShape::RoundedRect { bounds: clip_bounds, radii } = clip.shape() else {
             continue;
         };
-        if radius == 0 {
+        if radii.is_zero() {
             continue;
         }
-        let Some(shape) = transformed_rounded_shape(clip_bounds, radius, clip.transform())? else {
+        let Some(shape) = transformed_rounded_shape(clip_bounds, radii, clip.transform())? else {
             mask.pixels.fill(0);
             break;
         };
@@ -101,10 +101,9 @@ pub(super) fn build_rounded_mask(
                     i64::from(bounds.x).checked_add(i64::from(x)).ok_or_else(|| {
                         CrossPlaneClipError::overflow("cross-plane mask x overflowed")
                     })?;
-                if !super::rounded::rounded_rect_contains_uniform_scaled(
+                if !super::rounded::rounded_rect_contains_scaled(
                     shape.bounds,
-                    shape.radius_x,
-                    shape.radius_y,
+                    shape.radii,
                     absolute_x,
                     absolute_y,
                 ) {
@@ -119,8 +118,7 @@ pub(super) fn build_rounded_mask(
 #[derive(Clone, Copy)]
 pub(super) struct TransformedRoundedShape {
     pub(super) bounds: PaintRect,
-    pub(super) radius_x: u64,
-    pub(super) radius_y: u64,
+    pub(super) radii: super::rounded::ScaledCornerRadii,
 }
 
 pub(super) fn rounded_corner_conflict(
@@ -130,17 +128,18 @@ pub(super) fn rounded_corner_conflict(
     let Some(visible) = visible else { return Ok(false) };
     let Some(visible_edges) = edges_paint(visible) else { return Ok(false) };
     for clip in chain.clips().iter().copied() {
-        let PaintClipShape::RoundedRect { bounds, radius } = clip.shape() else { continue };
-        if radius == 0 {
+        let PaintClipShape::RoundedRect { bounds, radii } = clip.shape() else { continue };
+        if radii.is_zero() {
             continue;
         }
-        let Some(shape) = transformed_rounded_shape(bounds, radius, clip.transform())? else {
+        let Some(shape) = transformed_rounded_shape(bounds, radii, clip.transform())? else {
             return Ok(false);
         };
         let Some(shape_edges) = edges_paint(shape.bounds) else { return Ok(false) };
-        let radius_x = i64::try_from(shape.radius_x)
+        // The straight edges start past the widest corner on each axis.
+        let radius_x = i64::try_from(shape.radii.iter().map(|radius| radius.0).max().unwrap_or(0))
             .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
-        let radius_y = i64::try_from(shape.radius_y)
+        let radius_y = i64::try_from(shape.radii.iter().map(|radius| radius.1).max().unwrap_or(0))
             .map_err(|_| CrossPlaneClipError::overflow("cross-plane rounded radius overflowed"))?;
         let x_interior = visible_edges.0 >= shape_edges.0 + radius_x
             && visible_edges.2 <= shape_edges.2 - radius_x;

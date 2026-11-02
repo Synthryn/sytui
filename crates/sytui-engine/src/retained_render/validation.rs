@@ -35,6 +35,9 @@ pub(super) const STYLE_BORDER_BOTTOM_WIDTH_CLASS: &str = "border-bottom-width";
 pub(super) const STYLE_BORDER_LEFT_WIDTH_CLASS: &str = "border-left-width";
 pub(super) const STYLE_OVERFLOW: &str = "overflow";
 pub(super) const STYLE_RADIUS: &str = "radius";
+/// Per-corner radius keys, clockwise from the top-left.
+pub(super) const STYLE_CORNER_RADII: [&str; 4] =
+    ["radiusTopLeft", "radiusTopRight", "radiusBottomRight", "radiusBottomLeft"];
 pub(super) const STYLE_OPACITY: &str = "opacity";
 pub(super) const STYLE_SHADOW: &str = "shadow";
 pub(super) const STYLE_GRADIENT: &str = "gradient";
@@ -42,6 +45,18 @@ pub(super) const STYLE_GRADIENT_DIRECTION: &str = "gradientDirection";
 pub(super) const STYLE_SHADOW_INSET: &str = "shadowInset";
 pub(super) const STYLE_GRADIENT_SHAPE: &str = "gradientShape";
 pub(super) const STYLE_TEXT_POLICY: &str = "textPolicy";
+
+fn style_corner_radii(
+    node: &crate::node::RetainedNode,
+) -> Result<[Option<u32>; 4], FramePipelineError> {
+    let mut radii = [None; 4];
+    for (radius, key) in radii.iter_mut().zip(STYLE_CORNER_RADII) {
+        if node.styles.contains_key(key) {
+            *radius = Some(style_u32(node, key)?);
+        }
+    }
+    Ok(radii)
+}
 
 pub(super) fn computed_style(
     node: &crate::node::RetainedNode,
@@ -93,6 +108,8 @@ pub(super) fn computed_style(
         shadow,
         opacity,
     )
+    .map_err(style_error)?
+    .with_corner_radii(style_corner_radii(node)?)
     .map_err(style_error)?
     .with_gradient_direction(style_gradient_direction(node)?)
     .with_gradient_radial(match node.styles.get(STYLE_GRADIENT_SHAPE) {

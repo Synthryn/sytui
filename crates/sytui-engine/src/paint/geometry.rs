@@ -228,6 +228,84 @@ pub type ClipSpace = PaintClipSpace;
 /// Alias for callers using the generic paint coordinate-space spelling.
 pub type PaintCoordinateSpace = PaintClipSpace;
 
+/// Corner radii of a rounded rectangle, clockwise from the top-left.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
+pub struct CornerRadii {
+    /// Top-left corner radius.
+    pub top_left: u32,
+    /// Top-right corner radius.
+    pub top_right: u32,
+    /// Bottom-right corner radius.
+    pub bottom_right: u32,
+    /// Bottom-left corner radius.
+    pub bottom_left: u32,
+}
+
+impl CornerRadii {
+    /// The same radius on every corner.
+    #[must_use]
+    pub const fn uniform(radius: u32) -> Self {
+        Self { top_left: radius, top_right: radius, bottom_right: radius, bottom_left: radius }
+    }
+
+    /// Whether every corner is square.
+    #[must_use]
+    pub const fn is_zero(self) -> bool {
+        self.top_left == 0 && self.top_right == 0 && self.bottom_right == 0 && self.bottom_left == 0
+    }
+
+    /// The largest corner radius.
+    #[must_use]
+    pub const fn max(self) -> u32 {
+        let top = if self.top_left > self.top_right { self.top_left } else { self.top_right };
+        let bottom =
+            if self.bottom_left > self.bottom_right { self.bottom_left } else { self.bottom_right };
+        if top > bottom { top } else { bottom }
+    }
+
+    /// The radii in clockwise order from the top-left.
+    #[must_use]
+    pub const fn to_array(self) -> [u32; 4] {
+        [self.top_left, self.top_right, self.bottom_right, self.bottom_left]
+    }
+
+    /// Scale the radii down, as CSS does, so adjacent corners on one side
+    /// never overlap within a `width` x `height` box.
+    #[must_use]
+    pub fn fitted(self, width: u32, height: u32) -> Self {
+        let sides = [
+            (width, self.top_left, self.top_right),
+            (height, self.top_right, self.bottom_right),
+            (width, self.bottom_right, self.bottom_left),
+            (height, self.bottom_left, self.top_left),
+        ];
+        let mut factor = 1.0_f64;
+        for (length, first, second) in sides {
+            let sum = u64::from(first) + u64::from(second);
+            if sum > u64::from(length) {
+                #[expect(clippy::cast_precision_loss, reason = "radii and sides are small")]
+                let ratio = f64::from(length) / sum as f64;
+                factor = factor.min(ratio);
+            }
+        }
+        if factor >= 1.0 {
+            return self;
+        }
+        #[expect(
+            clippy::cast_possible_truncation,
+            clippy::cast_sign_loss,
+            reason = "a scaled radius is non-negative and no larger than the original"
+        )]
+        let scale = |radius: u32| (f64::from(radius) * factor).floor() as u32;
+        Self {
+            top_left: scale(self.top_left),
+            top_right: scale(self.top_right),
+            bottom_right: scale(self.bottom_right),
+            bottom_left: scale(self.bottom_left),
+        }
+    }
+}
+
 /// Conservative shape retained by an immutable clip chain.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum PaintClipShape {
@@ -237,8 +315,8 @@ pub enum PaintClipShape {
     RoundedRect {
         /// Outer rectangle of the rounded clip.
         bounds: PaintRect,
-        /// Shared corner radius.
-        radius: u32,
+        /// Corner radii.
+        radii: CornerRadii,
     },
     /// A clip that contains no points.
     Empty,
@@ -254,7 +332,13 @@ impl PaintClipShape {
     /// Construct a rounded rectangular shape.
     #[must_use]
     pub const fn rounded_rect(bounds: PaintRect, radius: u32) -> Self {
-        Self::RoundedRect { bounds, radius }
+        Self::RoundedRect { bounds, radii: CornerRadii::uniform(radius) }
+    }
+
+    /// Construct a rounded rectangular shape with independent corners.
+    #[must_use]
+    pub const fn rounded_rect_corners(bounds: PaintRect, radii: CornerRadii) -> Self {
+        Self::RoundedRect { bounds, radii }
     }
 
     /// Construct an explicitly empty shape.
@@ -282,11 +366,11 @@ impl PaintClipShape {
         }
     }
 
-    /// Return the rounded corner radius, if this is a rounded rectangle.
+    /// Return the corner radii, if this is a rounded rectangle.
     #[must_use]
-    pub const fn radius(self) -> Option<u32> {
+    pub const fn radii(self) -> Option<CornerRadii> {
         match self {
-            Self::RoundedRect { radius, .. } => Some(radius),
+            Self::RoundedRect { radii, .. } => Some(radii),
             Self::Rect(_) | Self::Empty => None,
         }
     }
@@ -359,6 +443,12 @@ impl PaintClip {
     #[must_use]
     pub const fn rounded_rect(bounds: PaintRect, radius: u32) -> Self {
         Self::new(PaintClipShape::rounded_rect(bounds, radius))
+    }
+
+    /// Construct a rounded rectangular clip entry with independent corners.
+    #[must_use]
+    pub const fn rounded_rect_corners(bounds: PaintRect, radii: CornerRadii) -> Self {
+        Self::new(PaintClipShape::rounded_rect_corners(bounds, radii))
     }
 
     /// Construct an explicitly empty clip entry.

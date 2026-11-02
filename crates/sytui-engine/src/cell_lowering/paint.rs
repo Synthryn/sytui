@@ -233,7 +233,7 @@ fn lower_node(
             Ok(CellLoweredOperation::Solid {
                 color: rect.fill,
                 opacity: opacity_fallback(combine_alpha(rect.fill.alpha, context.opacity)),
-                radius: Some(rect.radius),
+                radius: Some(rect.radii),
             })
         }
         PaintNode::Gradient(gradient) => {

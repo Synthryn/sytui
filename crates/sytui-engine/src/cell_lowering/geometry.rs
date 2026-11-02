@@ -107,7 +107,7 @@ impl ContextFacts {
                         let rounded = chain.clips().iter().any(|clip| {
                             matches!(
                                 clip.shape(),
-                                crate::PaintClipShape::RoundedRect { radius, .. } if radius != 0
+                                crate::PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()
                             )
                         });
                         self.add_clip(bounds, rounded)?;
@@ -115,7 +115,7 @@ impl ContextFacts {
                             for clip in chain.clips().iter().copied().filter(|clip| {
                                 matches!(
                                     clip.shape(),
-                                    crate::PaintClipShape::RoundedRect { radius, .. } if radius != 0
+                                    crate::PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()
                                 )
                             }) {
                                 let rounded_chain = self.rounded_chain.take().unwrap_or_default();
@@ -283,7 +283,7 @@ fn local_footprint(node: &PaintNode) -> Option<(PaintRect, bool)> {
         PaintNode::CellSurface(surface) => Some((surface.bounds, false)),
         PaintNode::Rect(rect) => (rect.fill.alpha != 0).then_some((rect.bounds, false)),
         PaintNode::RoundedRect(rect) => {
-            (rect.fill.alpha != 0).then_some((rect.bounds, rect.radius != 0))
+            (rect.fill.alpha != 0).then_some((rect.bounds, !rect.radii.is_zero()))
         }
         PaintNode::Gradient(gradient) => gradient
             .stops
@@ -327,7 +327,7 @@ fn child_footprint_context(
                 clip.chain.clips().iter().any(|entry| {
                     matches!(
                         entry.shape(),
-                        crate::PaintClipShape::RoundedRect { radius, .. } if radius != 0
+                        crate::PaintClipShape::RoundedRect { radii, .. } if !radii.is_zero()
                     )
                 }) || clip.chain.clips().iter().any(|entry| !axis_aligned(entry.transform()));
             clip_context(context, bounds, masked, PaintTransform::identity())

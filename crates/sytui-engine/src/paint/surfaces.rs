@@ -1,8 +1,8 @@
 use super::{
     commands::PaintNode,
     geometry::{
-        GradientStop, PaintClipChain, PaintColor, PaintPoint, PaintRect, PaintTransform,
-        StackingMetadata,
+        CornerRadii, GradientStop, PaintClipChain, PaintColor, PaintPoint, PaintRect,
+        PaintTransform, StackingMetadata,
     },
     text::{NativeTextPolicy, NativeTextSource, RasterPromotionMetadata, RasterPromotionReason},
     types::{PaintError, PaintResourceRef},
@@ -231,8 +231,8 @@ impl Rect {
 pub struct RoundedRect {
     /// Rectangle geometry.
     pub bounds: PaintRect,
-    /// Radius shared by all four corners.
-    pub radius: u32,
+    /// Corner radii.
+    pub radii: CornerRadii,
     /// Fill color.
     pub fill: PaintColor,
     /// Ring width painted inside the bounds; zero fills the whole shape.
@@ -247,11 +247,18 @@ impl RoundedRect {
     pub const fn new(bounds: PaintRect, radius: u32, fill: PaintColor) -> Self {
         Self {
             bounds,
-            radius,
+            radii: CornerRadii::uniform(radius),
             fill,
             stroke: 0,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
+    }
+
+    /// Use independent corner radii.
+    #[must_use]
+    pub const fn with_radii(mut self, radii: CornerRadii) -> Self {
+        self.radii = radii;
+        self
     }
 
     /// Paint only a ring `stroke` pixels wide inside the bounds.
@@ -327,8 +334,8 @@ pub struct Shadow {
     pub spread: u32,
     /// Shadow color.
     pub color: PaintColor,
-    /// Corner radius of the shadowed shape before spread.
-    pub radius: u32,
+    /// Corner radii of the shadowed shape before spread.
+    pub radii: CornerRadii,
     /// Paint inside the shape (CSS `inset`) instead of outside it.
     pub inset: bool,
     /// Metadata for a later stacking resolver.
@@ -351,7 +358,7 @@ impl Shadow {
             blur_radius,
             spread,
             color,
-            radius: 0,
+            radii: CornerRadii::uniform(0),
             inset: false,
             stacking: StackingMetadata { z_index: 0, order: 0, context: false },
         }
@@ -360,7 +367,14 @@ impl Shadow {
     /// Follow a rounded source shape.
     #[must_use]
     pub const fn with_radius(mut self, radius: u32) -> Self {
-        self.radius = radius;
+        self.radii = CornerRadii::uniform(radius);
+        self
+    }
+
+    /// Follow a rounded source shape with independent corners.
+    #[must_use]
+    pub const fn with_radii(mut self, radii: CornerRadii) -> Self {
+        self.radii = radii;
         self
     }
 

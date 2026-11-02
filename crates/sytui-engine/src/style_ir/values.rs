@@ -233,6 +233,8 @@ pub(crate) struct StylePaint {
     pub(super) background: PaintColor,
     pub(super) border: StyleBorder,
     pub(super) radius: u32,
+    /// Per-corner overrides of `radius`, clockwise from the top-left.
+    pub(super) corner_radii: [Option<u32>; 4],
     pub(super) gradient: Option<StyleGradientValue>,
     pub(super) gradient_direction: Option<GradientDirection>,
     pub(super) gradient_radial: bool,
@@ -262,6 +264,7 @@ impl StylePaint {
             background,
             border,
             radius,
+            corner_radii: [None; 4],
             gradient,
             gradient_direction: None,
             gradient_radial: false,
@@ -302,6 +305,28 @@ impl StylePaint {
     /// top-left to bottom-right line.
     pub(crate) const fn gradient_direction(&self) -> Option<GradientDirection> {
         self.gradient_direction
+    }
+
+    /// Return the effective corner radii: each corner override, else the
+    /// uniform radius.
+    pub(crate) fn radii(&self) -> crate::CornerRadii {
+        let [top_left, top_right, bottom_right, bottom_left] =
+            self.corner_radii.map(|corner| corner.unwrap_or(self.radius));
+        crate::CornerRadii { top_left, top_right, bottom_right, bottom_left }
+    }
+
+    /// Override individual corner radii, clockwise from the top-left.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error when a corner radius exceeds the style radius limit.
+    pub(crate) fn with_corner_radii(
+        mut self,
+        corner_radii: [Option<u32>; 4],
+    ) -> Result<Self, StyleError> {
+        self.corner_radii = corner_radii;
+        self.validate()?;
+        Ok(self)
     }
 
     /// Whether the shadow paints inside the box (CSS `inset`).
@@ -353,10 +378,10 @@ impl StylePaint {
     /// outside the bounded POC domain.
     pub(crate) fn validate(&self) -> Result<(), StyleError> {
         self.border.validate()?;
-        if self.radius > MAX_STYLE_RADIUS {
+        let radius = self.radii().max().max(self.radius);
+        if radius > MAX_STYLE_RADIUS {
             return Err(StyleError::limit(format!(
-                "style radius {} exceeds maximum {MAX_STYLE_RADIUS}",
-                self.radius
+                "style radius {radius} exceeds maximum {MAX_STYLE_RADIUS}"
             )));
         }
         Ok(())
