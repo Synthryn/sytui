@@ -103,6 +103,7 @@ it("renders a native source with the live viewport and follows its updates", asy
   root.render(
     <view>
       <NativeSource source={source} />
+      <NativeSource source={source} viewport={{ columns: 12, rows: 1 }} />
     </view>,
   );
   const app = createApp({
@@ -115,6 +116,8 @@ it("renders a native source with the live viewport and follows its updates", asy
     await app.start();
     await app.whenIdle();
     expect(screen()).toContain("cols=30 count=0");
+    // An embedder can give the source a smaller viewport than the frame's.
+    expect(screen()).toContain("cols=12 count=0");
     // The host's own render-context fields reach the source, not only the viewport.
     expect(hostFields.at(-1)).toContain("measuredScrollFor");
     count = 1;

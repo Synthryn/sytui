@@ -318,5 +318,6 @@ a native element tree inside a React tree by identity, keeping its controllers,
 viewport factories and overlay invokers. `<NativeSource source={...} />`
 renders a native `AppSource` there with the live viewport after React commits
 and re-renders it when the source notifies; it subscribes while mounted and
-never disposes the source. Native elements route commands by id, so register
+never disposes the source. Pass `viewport` when the source should lay out for a
+smaller area than the frame, such as content above a row of chrome. Native elements route commands by id, so register
 their handlers with the root (`registerAction` or a shared `actionRegistry`).

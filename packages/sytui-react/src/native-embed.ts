@@ -34,6 +34,11 @@ export function NativeElement({ element }: NativeElementProps): ReactElement {
 export interface NativeSourceProps<State> {
   /** A native source; the embedder keeps ownership and disposes it. */
   readonly source: AppSource<State>;
+  /**
+   * The viewport the source renders for, when it is smaller than the frame's
+   * (for example, content above a row of chrome). Defaults to the frame's.
+   */
+  readonly viewport?: Readonly<{ columns: number; rows: number }>;
 }
 
 /**
@@ -43,7 +48,7 @@ export interface NativeSourceProps<State> {
  * re-renders whenever it notifies. The component subscribes while mounted
  * and never disposes the source.
  */
-export function NativeSource<State>({ source }: NativeSourceProps<State>): ReactElement {
+export function NativeSource<State>({ source, viewport }: NativeSourceProps<State>): ReactElement {
   const [version, invalidate] = React.useReducer((value: number) => value + 1, 0);
   React.useEffect(() => source.subscribe(invalidate), [source]);
   // The host context's fields (such as measured scroll) are read live; the
@@ -52,11 +57,11 @@ export function NativeSource<State>({ source }: NativeSourceProps<State>): React
   const element = React.useMemo(
     () =>
       createViewportElement((context) =>
-        source.render(source.getSnapshot(), { ...host, viewport: context.viewport }),
+        source.render(source.getSnapshot(), { ...host, viewport: viewport ?? context.viewport }),
       ),
     // A notification without a new snapshot still re-renders the source.
     // oxlint-disable-next-line react-hooks/exhaustive-deps
-    [source, version, host],
+    [source, version, host, viewport?.columns, viewport?.rows],
   );
   return React.createElement(NativeElement, { element });
 }
