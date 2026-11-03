@@ -45,6 +45,10 @@ fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
 
 /// A 12x3 blue card at the origin holding "Hello" in white, plus extra styles.
 fn card(extra: &[(&str, PropertyValue)]) -> Engine {
+    labelled_card("Hello", extra)
+}
+
+fn labelled_card(label: &str, extra: &[(&str, PropertyValue)]) -> Engine {
     let (root, card) = (handle(1), handle(2));
     let mut mutations = vec![
         Mutation::CreateRoot { handle: root },
@@ -52,7 +56,7 @@ fn card(extra: &[(&str, PropertyValue)]) -> Engine {
         Mutation::SetProperty {
             handle: card,
             name: BoundedText::try_from_str("text", MAX_TEXT_BYTES).expect("name"),
-            value: text("Hello"),
+            value: text(label),
         },
         style(root, "width", PropertyValue::Integer(i64::from(COLUMNS))),
         style(root, "height", PropertyValue::Integer(i64::from(ROWS))),
@@ -281,4 +285,67 @@ fn heavier_weights_put_more_ink_on_the_surface() {
             .sum()
     };
     assert!(ink(900) > ink(300), "weight 900 covers more pixels than weight 300");
+}
+
+/// A one-row card whose rounded corners have `radius` pixels, holding `label`.
+fn button(label: &str, radius: i64) -> Engine {
+    labelled_card(
+        label,
+        &[
+            ("radius", PropertyValue::Integer(radius)),
+            ("height", PropertyValue::Integer(1)),
+            white(),
+        ],
+    )
+}
+
+/// Bounding box `(left, top, right, bottom)` of the surface's light glyph
+/// pixels (the card is dark), or `None` when it carries no glyph ink.
+fn ink_box(resource: &GraphicsFrameResource) -> Option<(u32, u32, u32, u32)> {
+    let ink = (0..resource.height())
+        .flat_map(|y| (0..resource.width()).map(move |x| (x, y)))
+        .filter(|&(x, y)| {
+            let pixel = pixel(resource, x, y);
+            pixel[3] > 0 && pixel[0] > 128
+        })
+        .collect::<Vec<_>>();
+    let xs = ink.iter().map(|&(x, _)| x);
+    let ys = ink.iter().map(|&(_, y)| y);
+    Some((xs.clone().min()?, ys.clone().min()?, xs.max()? + 1, ys.max()? + 1))
+}
+
+#[test]
+fn a_one_row_label_clear_of_a_small_corner_arc_stays_on_cells() {
+    // The text box fills the whole button, so its box corners sit in the
+    // arcs, but the glyph ink stays clear of a four-pixel corner.
+    let mut engine = button("Hello", 4);
+    let frame = frame(&mut engine);
+
+    assert_eq!(shown(&frame), "Hello", "cells draw the label");
+    assert_eq!(ink_box(card_surface(&frame)), None, "the surface carries no second copy");
+}
+
+#[test]
+fn a_one_row_label_in_a_pill_is_one_concealed_copy_over_its_own_cells() {
+    // Radius 16 clamps to the half-height pill whose arcs reach the glyphs.
+    let mut engine = button("Hello", 16);
+    let frame = frame(&mut engine);
+    let ink = ink_box(card_surface(&frame)).expect("the surface draws the label");
+
+    assert_eq!(shown(&frame), "", "cells conceal the label the surface draws");
+    assert_eq!(held(&frame), "Hello");
+    // The one copy stays over the five cells that hold the label.
+    let (left, top, right, bottom) = ink;
+    assert!(right <= 5 * CELL.0 && bottom <= CELL.1, "raster glyph box {ink:?} leaves its cells");
+    assert!(left < CELL.0 && top < CELL.1 / 2, "raster glyphs start at the first cell");
+}
+
+#[test]
+fn promoted_text_never_draws_wider_than_the_cells_that_hold_it() {
+    // Proportional capitals are wider than eight-pixel cells.
+    let mut engine = button("WWWWWW", 16);
+    let frame = frame(&mut engine);
+    let (_, _, right, _) = ink_box(card_surface(&frame)).expect("the surface draws the label");
+
+    assert!(right <= 6 * CELL.0, "ink reaches x={right}, past the six label cells");
 }

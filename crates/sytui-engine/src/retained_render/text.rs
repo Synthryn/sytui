@@ -27,6 +27,11 @@ use crate::{
 /// scaled by the device's pixels per cell height.
 const LOGICAL_CELL_HEIGHT: f32 = 16.0;
 
+/// Cells draw glyph ink at least this fraction of the cell in from its sides
+/// (1/8 of the width) and top and bottom (1/5 of the height).
+const INK_MARGIN_X_DIVISOR: u32 = 8;
+const INK_MARGIN_Y_DIVISOR: u32 = 5;
+
 /// The fonts and glyph cache one engine keeps for its whole life.
 ///
 /// Loaded on first use so engines that never promote text pay nothing.
@@ -132,7 +137,15 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
 /// can draw it should: group opacity or a transform above it, a clip that cuts
 /// into its box (a rounded corner, or any clip it does not fit inside), or
 /// authored display typography. Text fully inside its clips stays on cells.
-pub(super) fn needs_pixels(order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) -> bool {
+///
+/// A rounded corner cuts text only where glyph ink can reach it: cells leave
+/// a margin around their ink, so a one-row label that fills a rounded box
+/// still shows exactly on cells when the arcs stay clear of its glyphs.
+pub(super) fn needs_pixels(
+    order: &PaintOrder<'_>,
+    entry: &PaintOrderEntry<'_>,
+    cell: PixelDimensions,
+) -> bool {
     let PaintNode::NativeTextAnchor(anchor) = entry.node else { return false };
     if anchor
         .promotion
@@ -141,6 +154,7 @@ pub(super) fn needs_pixels(order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) 
     {
         return true;
     }
+    let margin = (cell.width() / INK_MARGIN_X_DIVISOR, cell.height() / INK_MARGIN_Y_DIVISOR);
     let mut current = Some(entry.context);
     while let Some(id) = current {
         let Some(context) = order.context(id) else { return false };
@@ -148,14 +162,15 @@ pub(super) fn needs_pixels(order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) 
             return true;
         }
         let cuts = match context.scope() {
-            Some(PaintStackingScope::Clip(rect)) => !fits(anchor.bounds, rect, [0; 4]),
+            Some(PaintStackingScope::Clip(rect)) => !fits(anchor.bounds, rect, [0; 4], margin),
             Some(PaintStackingScope::ClipChain(chain)) => {
                 chain.clips().iter().any(|clip| match clip.shape() {
-                    PaintClipShape::Rect(rect) => !fits(anchor.bounds, rect, [0; 4]),
+                    PaintClipShape::Rect(rect) => !fits(anchor.bounds, rect, [0; 4], margin),
                     PaintClipShape::RoundedRect { bounds, radii } => !fits(
                         anchor.bounds,
                         bounds,
                         [radii.top_left, radii.top_right, radii.bottom_right, radii.bottom_left],
+                        margin,
                     ),
                     PaintClipShape::Empty => true,
                 })
@@ -171,8 +186,11 @@ pub(super) fn needs_pixels(order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) 
 }
 
 /// Whether `inner` lies inside `outer` with its corners rounded by `radii`
-/// (top-left, top-right, bottom-right, bottom-left).
-fn fits(inner: PaintRect, outer: PaintRect, radii: [u32; 4]) -> bool {
+/// (top-left, top-right, bottom-right, bottom-left). Each radius is limited to
+/// half the box, as the raster draws it, and a rounded corner only has to clear
+/// the part of `inner` that is `margin` (columns, rows of pixels) in from the
+/// box edges: the glyph ink.
+fn fits(inner: PaintRect, outer: PaintRect, radii: [u32; 4], margin: (u32, u32)) -> bool {
     let edge = |origin: i32, extent: u32| i64::from(origin) + i64::from(extent);
     let (left, top) = (i64::from(inner.x), i64::from(inner.y));
     let (right, bottom) = (edge(inner.x, inner.width), edge(inner.y, inner.height));
@@ -181,15 +199,21 @@ fn fits(inner: PaintRect, outer: PaintRect, radii: [u32; 4]) -> bool {
     if left < outer_left || top < outer_top || right > outer_right || bottom > outer_bottom {
         return false;
     }
+    // Ink stays this far inside the box, never past its middle.
+    let ink_x = i64::from(margin.0).min((right - left) / 2);
+    let ink_y = i64::from(margin.1).min((bottom - top) / 2);
+    let (ink_left, ink_top, ink_right, ink_bottom) =
+        (left + ink_x, top + ink_y, right - ink_x, bottom - ink_y);
+    let max_radius = i64::from(outer.width.min(outer.height) / 2);
     // Each rounded corner leaves out the part of the box beyond its arc.
     let corners = [
-        ((left, top), (outer_left, outer_top), (1, 1), radii[0]),
-        ((right, top), (outer_right, outer_top), (-1, 1), radii[1]),
-        ((right, bottom), (outer_right, outer_bottom), (-1, -1), radii[2]),
-        ((left, bottom), (outer_left, outer_bottom), (1, -1), radii[3]),
+        ((ink_left, ink_top), (outer_left, outer_top), (1, 1), radii[0]),
+        ((ink_right, ink_top), (outer_right, outer_top), (-1, 1), radii[1]),
+        ((ink_right, ink_bottom), (outer_right, outer_bottom), (-1, -1), radii[2]),
+        ((ink_left, ink_bottom), (outer_left, outer_bottom), (1, -1), radii[3]),
     ];
     corners.into_iter().all(|(point, corner, (sign_x, sign_y), radius)| {
-        let radius = i64::from(radius);
+        let radius = i64::from(radius).min(max_radius);
         let center = (corner.0 + sign_x * radius, corner.1 + sign_y * radius);
         let (dx, dy) = (center.0 - point.0, center.1 - point.1);
         // Outside the arc's square the box edge itself bounds the point.
@@ -237,7 +261,7 @@ impl<'a> TextRaster<'a> {
     /// has a color and a font to draw them with.
     pub(super) fn will_draw(&self, order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) -> bool {
         matches!(entry.node, PaintNode::NativeTextAnchor(anchor) if self.can_draw(anchor))
-            && needs_pixels(order, entry)
+            && needs_pixels(order, entry, self.cell)
     }
 
     /// Whether this anchor's text can be drawn into a surface.
@@ -301,7 +325,17 @@ impl<'a> TextRaster<'a> {
             // Fit the face's line height to the cell box, then reshape at that size.
             let probe = shape(system, nominal)?;
             let line = probe.ascent() + probe.descent();
-            let shaped = if line > 0.0 { shape(system, nominal * nominal / line)? } else { probe };
+            let mut fitted = if line > 0.0 { nominal * nominal / line } else { nominal };
+            let mut shaped = if line > 0.0 { shape(system, fitted)? } else { probe };
+            // The face is proportional, the cells are not: a run never draws
+            // wider than the cells that hold (and conceal) its text, so its
+            // glyphs stay over their own cells.
+            let wide = shaped.advance() * device_scale;
+            let room = (run.width as f32) * (cell_width as f32);
+            if wide > room && room > 0.0 {
+                fitted *= room / wide;
+                shaped = shape(system, fitted)?;
+            }
             let Some(image) = rasterize(atlas, &shaped, paint.color, device_scale) else {
                 continue;
             };
@@ -327,6 +361,8 @@ impl<'a> TextRaster<'a> {
 struct Run {
     row: usize,
     column: usize,
+    /// Terminal cells the run covers.
+    width: usize,
     text: String,
 }
 
@@ -340,10 +376,12 @@ fn runs(frame: &TextFrame) -> Vec<Run> {
         match runs.last_mut() {
             Some(run) if run.row == span.row() && next_column == span.column() => {
                 run.text.push_str(span.text());
+                run.width += span.width();
             }
             _ => runs.push(Run {
                 row: span.row(),
                 column: span.column(),
+                width: span.width(),
                 text: span.text().to_owned(),
             }),
         }
