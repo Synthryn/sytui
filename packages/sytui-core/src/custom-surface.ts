@@ -297,8 +297,6 @@ export function createCustomSurface<Slot>(
   }
 }
 
-export const createCustomSurfaceExtension = createCustomSurface;
-
 function captureOptions<Slot>(
   options: CustomSurfaceOptions<Slot>,
 ): CapturedCustomSurfaceOptions<Slot> {

@@ -142,9 +142,6 @@ export function createCustomPainter(options: CustomPaintPainterOptions): CustomP
   return result.value;
 }
 
-/** Canvas terminology alias for the retained custom-paint factory. */
-export const createCanvasPainter = createCustomPainter;
-
 class RetainedPainter implements CustomPaintPainter {
   #options: CapturedPainterOptions;
   #payloadKind: CustomPaintPayloadKind | null;
@@ -777,5 +774,3 @@ class RetainedPainter implements CustomPaintPainter {
     return contractSuccess(true);
   }
 }
-
-export const createCustomPaintPainterExtension = createCustomPaintPainter;

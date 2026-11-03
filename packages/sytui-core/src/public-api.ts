@@ -163,12 +163,10 @@ export {
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
 export {
   createCustomSurface,
-  createCustomSurfaceExtension,
   CUSTOM_SURFACE_DEFAULT_LIMITS,
 } from "./custom-surface.ts";
 export {
   createCustomPaintRegistry,
-  createCustomPaintRegistryExtension,
   CURRENT_CUSTOM_PAINT_REVISION,
   CUSTOM_PAINT_CONTRACT_ID,
 } from "./custom-paint.ts";
@@ -193,10 +191,8 @@ export type {
   CustomPaintUsage,
 } from "./custom-paint.ts";
 export {
-  createCanvasPainter,
   createCustomPainter,
   createCustomPaintPainter,
-  createCustomPaintPainterExtension,
   MAX_CUSTOM_PAINT_PAINTER_CLIP_DEPTH,
   MAX_CUSTOM_PAINT_PAINTER_COMMANDS,
   MAX_CUSTOM_PAINT_PAINTER_INVALIDATIONS,
@@ -330,7 +326,6 @@ export {
   styleContrastRatio,
   StyleCompiler,
   toDeclaredStyle,
-  toDeclaredStyleIR03,
 } from "./style.ts";
 export {
   createStyleRegistry,
@@ -491,7 +486,6 @@ export type {
   ColorDepth,
   CompiledDeclaredStyle,
   DeclaredStyleIR,
-  DeclaredStyleIR03,
   ResolvedTheme,
   ResolvedStyleEnvironment,
   StyleAttribute,
@@ -506,7 +500,6 @@ export type {
   StyleGlyphProfile,
   StyleIR,
   StyleLayoutIR,
-  StyleLayoutIR03,
   StyleLayoutPatch,
   StylePaintIR,
   StylePaintPatch,

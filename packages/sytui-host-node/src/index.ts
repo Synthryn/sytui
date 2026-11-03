@@ -308,7 +308,6 @@ export type {
 export {
   commitNativeCustomPaint,
   createNativeCustomPaintRegistry,
-  submitNativeCustomPaint,
 } from "./custom-paint.ts";
 export { admitNativePixelSurface } from "./pixel-surface.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";

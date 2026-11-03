@@ -351,7 +351,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
     "DocumentEditor",
     "ThemePicker",
     "ThemePreview",
-    "Media",
     "Image",
     "DataGrid",
     "VirtualizedList",

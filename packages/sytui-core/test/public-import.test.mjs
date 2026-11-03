@@ -6,7 +6,6 @@ const nativeBackgroundTrace = await import("@sytui/core/_private/native-backgrou
 
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
-  "createCanvasPainter",
   "createCellSurface",
   "createCustomPainter",
   "createCustomPaintRegistry",

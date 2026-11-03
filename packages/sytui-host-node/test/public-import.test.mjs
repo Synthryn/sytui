@@ -55,7 +55,6 @@ test("keeps supported native bridge factories public", async () => {
   for (const name of [
     "createNativeCustomPaintRegistry",
     "commitNativeCustomPaint",
-    "submitNativeCustomPaint",
     "createNativeStyleRegistry",
     "nativeStyleRegistry",
   ]) {

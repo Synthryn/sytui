@@ -210,8 +210,6 @@ export function createCustomPaintRegistry(
   return registry;
 }
 
-export const createCustomPaintRegistryExtension = createCustomPaintRegistry;
-
 export function customPaintRegistrationFor(
   registry: object,
   id: string,

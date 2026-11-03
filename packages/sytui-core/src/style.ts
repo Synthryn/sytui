@@ -77,16 +77,14 @@ export type StyleAttribute = (typeof STYLE_ATTRIBUTES)[number];
 export type ThemeMode = "adaptive" | "dark" | "light";
 export type ColorDepth = "monochrome" | "ansi16" | "ansi256" | "truecolor";
 export type { StyleGradient, StylePaintCellFallback, StyleShadow } from "@sytui/spec";
-export { toDeclaredStyle, toDeclaredStyleIR03 } from "./style-ir.ts";
+export { toDeclaredStyle } from "./style-ir.ts";
 export type {
   CompiledDeclaredStyle,
   DeclaredStyleIR,
-  DeclaredStyleIR03,
   StyleGlyphProfile,
   StyleIR,
   StyleLayoutApproximationEvidence,
   StyleLayoutIR,
-  StyleLayoutIR03,
   StylePaintIR,
   StyleCompilerOptions,
   StyleCompilation,

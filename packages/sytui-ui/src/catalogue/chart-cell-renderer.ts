@@ -242,10 +242,6 @@ export function renderChartCells(
   });
 }
 
-/** Short alias matching the other catalogue render helpers. */
-export const renderChart = renderChartCells;
-export const renderChartCellFallback = chartTabularFallback;
-
 /** Truncate a string at a complete grapheme and terminal-cell boundary. */
 export function truncateChartText(
   value: string,

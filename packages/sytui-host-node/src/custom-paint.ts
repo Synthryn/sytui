@@ -75,9 +75,6 @@ export function commitNativeCustomPaint(
   return adapter.commit(bindNativeCustomPaintRequest(request, adapter.sessionIdentity));
 }
 
-/** Alias emphasizing that the operation crosses the host batch boundary. */
-export const submitNativeCustomPaint = commitNativeCustomPaint;
-
 function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {
   if (value === null || typeof value !== "object") return false;
   return (
