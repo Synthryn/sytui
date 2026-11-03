@@ -474,7 +474,12 @@ function chartVisual(input: ChartVisualInput): ChartVisual {
     input.ownerId,
   );
   const legacyRows = chartLegacyRows(input, statusRows);
-  const cellRows = chartCellRows(input, cellFrame, tooltipDatum);
+  // The rich paint already carries the tooltip anchor; repeating it in the fallback duplicates node ids.
+  const cellRows = chartCellRows(
+    input,
+    cellFrame,
+    acceptedPaint.length > 0 ? undefined : tooltipDatum,
+  );
   const baseRows = chartBaseRows(
     input,
     acceptedPaint,
