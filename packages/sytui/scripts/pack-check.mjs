@@ -647,6 +647,12 @@ const initialStateElement = jsxs("view", {
   ],
 });
 const initialStateFrame = stateRoot(initialStateElement, stateContext);
+assert.ok(initialStateFrame.nativeRoot !== undefined);
+assert.ok(
+  initialStateFrame.nativeRoot.children.some(
+    (child) => child.props.style?.paint?.foreground === "dark-muted",
+  ),
+);
 initialStateFrame.onCommit?.();
 const nextStateElement = jsxs("view", {
   id: 10n,
@@ -701,7 +707,8 @@ const nextStatePaints = [
 assert.ok(nextStatePaints.some((paint) => paint?.foreground === "danger"));
 assert.ok(nextStatePaints.some((paint) => paint?.background === "focus"));
 assert.ok(nextStatePaints.some((paint) => paint?.foreground === "warning"));
-assert.ok(nextStatePaints.some((paint) => paint?.foreground === "dark-muted"));
+// The last element stopped declaring itself disabled, so its committed disabled style is gone.
+assert.ok(!nextStatePaints.some((paint) => paint?.foreground === "dark-muted"));
 `
       : "";
   writeFileSync(

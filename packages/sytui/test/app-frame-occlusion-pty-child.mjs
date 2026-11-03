@@ -28,7 +28,7 @@ const startWide = process.env.SYTUI_TEST_START_WIDE === "1" && !conditionalProbe
 const initialViewport = startWide
   ? APP_FRAME_OCCLUSION_INITIAL_VIEWPORT
   : APP_FRAME_OCCLUSION_VIEWPORT;
-const TARGET = Object.freeze(conditionalProbe ? { column: 7, row: 0 } : { column: 1, row: 11 });
+const TARGET = Object.freeze(conditionalProbe ? { column: 7, row: 0 } : { column: 1, row: 10 });
 const CELL_INDEX = TARGET.row * APP_FRAME_OCCLUSION_VIEWPORT.columns + TARGET.column;
 const noColor = process.env.NO_COLOR === "1";
 const cursorAuthority = process.env.SYTUI_TEST_CURSOR_AUTHORITY ?? "configured";
