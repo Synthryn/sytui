@@ -91,29 +91,67 @@ pub struct WriteReceipt {
     pub writes: usize,
 }
 
+#[cfg(not(test))]
 #[expect(
     clippy::disallowed_methods,
     reason = "A bounded physical-write retry needs a monotonic deadline outside the IO adapter lock."
 )]
+fn now() -> Instant {
+    Instant::now()
+}
+
+#[cfg(not(test))]
+#[expect(
+    clippy::disallowed_methods,
+    reason = "A bounded physical-write retry yields real time to the terminal reader."
+)]
+fn pause(duration: Duration) {
+    std::thread::sleep(duration);
+}
+
+/// Per-thread virtual clock: tests advance time only through `pause`, so retry
+/// deadlines are independent of machine load.
+#[cfg(test)]
+mod virtual_clock {
+    use super::{Duration, Instant};
+    use std::cell::Cell;
+
+    thread_local! {
+        static ORIGIN: Instant = {
+            #[expect(clippy::disallowed_methods, reason = "Anchors the virtual clock once per test thread.")]
+            Instant::now()
+        };
+        static ELAPSED: Cell<Duration> = const { Cell::new(Duration::ZERO) };
+    }
+
+    pub(in crate::lifecycle) fn now() -> Instant {
+        ORIGIN.with(|origin| *origin) + ELAPSED.with(Cell::get)
+    }
+
+    pub(in crate::lifecycle) fn pause(duration: Duration) {
+        ELAPSED.with(|elapsed| elapsed.set(elapsed.get() + duration));
+    }
+}
+
+#[cfg(test)]
+pub(super) use virtual_clock::now;
+#[cfg(test)]
+use virtual_clock::pause;
+
 pub(super) fn retry_deadline(retry_deadline_ms: u64) -> Option<Instant> {
     (retry_deadline_ms > 0)
-        .then(|| Instant::now().checked_add(Duration::from_millis(retry_deadline_ms)))
+        .then(|| now().checked_add(Duration::from_millis(retry_deadline_ms)))
         .flatten()
 }
 
-#[expect(
-    clippy::disallowed_methods,
-    reason = "A bounded physical-write retry waits on a monotonic deadline outside the IO adapter lock."
-)]
 pub(super) fn wait_for_write_retry(deadline: Option<Instant>) -> bool {
-    let Some(remaining) =
-        deadline.and_then(|deadline| deadline.checked_duration_since(Instant::now()))
+    let Some(remaining) = deadline.and_then(|deadline| deadline.checked_duration_since(now()))
     else {
         return false;
     };
     // Let the terminal reader drain before spending another bounded write attempt.
-    std::thread::sleep(remaining.min(Duration::from_millis(1)));
-    deadline.is_some_and(|deadline| Instant::now() < deadline)
+    pause(remaining.min(Duration::from_millis(1)));
+    deadline.is_some_and(|deadline| now() < deadline)
 }
 
 /// Raw, screen, output, and cursor modes represented in the lifecycle restore view.

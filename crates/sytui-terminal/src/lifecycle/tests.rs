@@ -473,11 +473,30 @@ fn bounded_writer_renews_its_stall_deadline_after_progress() {
     }
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    let policy = WritePolicy::new(8, 32).with_retry_deadline_ms(3);
+    let started = super::model::now();
     let receipt = session
-        .write_frame_with_policy(b"abcdefgh", WritePolicy::new(8, 32).with_retry_deadline_ms(3))
+        .write_frame_with_policy(b"abcdefgh", policy)
         .expect("each stall stays within the renewed deadline");
     assert_eq!(receipt, WriteReceipt { bytes: 8, writes: 16 });
+    assert!(
+        super::model::now().duration_since(started) > std::time::Duration::from_millis(3),
+        "total stall time must exceed the deadline for renewal to be proven"
+    );
     session.close().expect("close after draining write");
+
+    // A genuine stall (no progress) still fires once the deadline elapses.
+    let mut io = FakeTerminalIo::default();
+    io.queue_write_result(Ok(1));
+    for _ in 0..16 {
+        io.queue_write_result(Ok(0));
+    }
+    let platform = FakeTerminalPlatform::default();
+    let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
+    let error = session
+        .write_frame_with_policy(b"abcdefgh", policy)
+        .expect_err("a real stall exhausts the renewed deadline");
+    assert_eq!(error, SessionError::Io(TerminalIoError::WouldBlock));
 }
 
 #[test]
@@ -505,13 +524,13 @@ fn bounded_writer_retries_only_with_a_deadline_and_restores_after_cancel() {
     let platform = FakeTerminalPlatform::default();
     let mut session = TerminalSession::open(io, platform).expect("fake platform opens");
     let policy = WritePolicy::new(6, 4).with_retry_deadline_ms(50);
-    let retry_started = std::time::Instant::now();
+    let retry_started = super::model::now();
     let receipt = session
         .write_frame_with_policy(b"abcdef", policy)
         .expect("deadline policy retries the transient WouldBlock");
     assert_eq!(receipt, WriteReceipt { bytes: 6, writes: 2 });
     assert!(
-        retry_started.elapsed() >= std::time::Duration::from_millis(1),
+        super::model::now().duration_since(retry_started) >= std::time::Duration::from_millis(1),
         "a transient full output queue must yield before consuming another write attempt"
     );
     assert_eq!(session.io().write_calls(), 2);
