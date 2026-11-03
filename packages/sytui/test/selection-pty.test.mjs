@@ -19,11 +19,15 @@ const testOptions = Object.freeze({
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
 const WAIT_MS = 15_000;
 
-/** Resolve once `predicate()` holds; reject with `describe()` after WAIT_MS. */
-async function waitFor(predicate, describe) {
+/**
+ * Resolve once `predicate()` holds. Rejects when the child exits first or after
+ * WAIT_MS, with `describe()` as the message.
+ */
+async function waitFor(session, predicate, describe) {
   const deadline = Date.now() + WAIT_MS;
   while (!predicate()) {
-    if (Date.now() > deadline) throw new Error(describe());
+    assert.equal(session.exited, null, `the app exited: ${session.output.slice(-300)}`);
+    assert.ok(Date.now() <= deadline, describe());
     await sleep(10);
   }
 }
@@ -50,22 +54,21 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     env: { ...process.env, COLORTERM: "truecolor", TERM: "xterm-256color", SYTUI_RENDERER: "cell" },
     name: "xterm-256color",
   });
-  let output = "";
-  let exited = null;
+  const session = { output: "", exited: null };
   terminal.onData((chunk) => {
-    output += chunk;
+    session.output += chunk;
   });
   terminal.onExit((event) => {
-    exited = event;
+    session.exited = event;
   });
   try {
+    // The frame is painted cell by cell, then mouse reporting is enabled.
     await waitFor(
-      // The frame is painted cell by cell, then mouse reporting is enabled.
-      () => output.includes("\u001b[?1006h") || exited !== null,
-      () => `the first frame was not written: ${JSON.stringify(output.slice(-300))}`,
+      session,
+      () => session.output.includes("\u001b[?1006h"),
+      () => `the first frame was not written: ${JSON.stringify(session.output.slice(-300))}`,
     );
-    assert.equal(exited, null, `the app exited before its first frame: ${output.slice(-300)}`);
-    const before = output.length;
+    const before = session.output.length;
     // Press on "selectable", drag across "words", release.
     terminal.write("\u001b[<0;1;1M");
     await sleep(100);
@@ -73,13 +76,11 @@ test("a mouse text selection repaints through native-owned output", testOptions,
     await sleep(100);
     terminal.write("\u001b[<0;16;1m");
     // The selected cells are repainted with the selection style (reverse video).
-    const repainted = () => sgrParameters(output.slice(before)).includes("7");
     await waitFor(
-      () => repainted() || exited !== null,
-      () => `no selection repaint: ${JSON.stringify(output.slice(before, before + 400))}`,
+      session,
+      () => sgrParameters(session.output.slice(before)).includes("7"),
+      () => `no selection repaint: ${JSON.stringify(session.output.slice(before, before + 400))}`,
     );
-    assert.equal(exited, null, `the app kept running: ${output.slice(-300)}`);
-    assert.ok(repainted());
   } finally {
     terminal.kill();
   }
