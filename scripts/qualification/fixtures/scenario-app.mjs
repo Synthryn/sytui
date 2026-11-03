@@ -3,13 +3,103 @@
 // The app runs under runApp (default interrupt handling); the harness ends it
 // with Ctrl-C, a signal, or the crash scenario.
 import process from "node:process";
+import { crc32, deflateSync } from "node:zlib";
 import { createAppSource, runApp } from "sytui";
-import { ConfirmDialog, Panel, Stack, Text } from "sytui/ui";
+import {
+  Canvas,
+  ConfirmDialog,
+  Icon,
+  Image,
+  Panel,
+  Stack,
+  Text,
+} from "sytui/ui";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
 const CARD_ID_BASE = 100n;
 // First graphics frame lands ~300ms after startup proof; change state after it.
 const SETTLE_MS = 1500;
+
+/** 8x4 truecolor PNG: left half pure red, right half pure blue. */
+function tinyPng() {
+  const chunk = (type, data) => {
+    const body = Buffer.concat([Buffer.from(type, "latin1"), data]);
+    const out = Buffer.alloc(body.length + 8);
+    out.writeUInt32BE(data.length, 0);
+    body.copy(out, 4);
+    out.writeUInt32BE(crc32(body), body.length + 4);
+    return out;
+  };
+  const header = Buffer.alloc(13);
+  header.writeUInt32BE(8, 0);
+  header.writeUInt32BE(4, 4);
+  header.set([8, 2, 0, 0, 0], 8);
+  const row = Buffer.concat([
+    Buffer.from([0]),
+    ...Array.from({ length: 8 }, (_, x) =>
+      Buffer.from(x < 4 ? [255, 0, 0] : [0, 0, 255]),
+    ),
+  ]);
+  const raw = Buffer.concat(Array.from({ length: 4 }, () => row));
+  return Buffer.concat([
+    Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(raw)),
+    chunk("IEND", Buffer.alloc(0)),
+  ]);
+}
+
+function mediaView() {
+  const label = (text) => Text({ text, className: "fg-muted" });
+  return [
+    Stack({
+      direction: "row",
+      gap: 1,
+      className: "row gap-1",
+      children: [
+        Image({
+          alt: "ALTIMG",
+          cellFallback: "FALLIMG",
+          bounds: { columns: 16, rows: 4 },
+          columns: 16,
+          source: {
+            mimeType: "image/png",
+            data: tinyPng().toString("base64"),
+            width: 8,
+            height: 4,
+          },
+        }),
+        label("<-image"),
+      ],
+    }),
+    Stack({
+      direction: "row",
+      gap: 1,
+      className: "row gap-1",
+      children: [
+        Canvas({
+          width: 16,
+          height: 4,
+          alt: "ALTCANVAS",
+          cellFallback: Text({ text: "FALLCANVAS" }),
+          shapes: [
+            { path: "M 4 4 L 124 4 L 124 60 L 4 60 Z", fill: "#00ff00" },
+          ],
+        }),
+        label("<-canvas"),
+      ],
+    }),
+    Stack({
+      direction: "row",
+      gap: 1,
+      className: "row gap-1",
+      children: [
+        Icon({ name: "check", size: 2, label: "OK", className: "fg-accent" }),
+        label("<-icon"),
+      ],
+    }),
+  ];
+}
 
 function card(index, title, body, variant) {
   return Panel({
@@ -44,11 +134,17 @@ function card(index, title, body, variant) {
 
 function view(state) {
   const radius = state.variant;
-  const children = [Text({ text: "SyTUI qualification", className: "bold fg-accent" })];
-  if (scenario === "scroll") {
+  const children = [
+    Text({ text: "SyTUI qualification", className: "bold fg-accent" }),
+  ];
+  if (scenario === "media") {
+    children.push(...mediaView());
+  } else if (scenario === "scroll") {
     for (let row = 0; row < 3; row += 1) {
       const index = state.offset + row;
-      children.push(card(row, `Session ${index}`, `row ${index} of 40`, radius));
+      children.push(
+        card(row, `Session ${index}`, `row ${index} of 40`, radius),
+      );
     }
   } else if (scenario === "stream") {
     children.push(card(0, "Transcript", state.text, radius));
@@ -73,7 +169,12 @@ function view(state) {
       message: "Overlap the cards?",
     }),
   );
-  return Stack({ direction: "column", gap: 1, className: "col gap-1 p-2 bg-canvas", children });
+  return Stack({
+    direction: "column",
+    gap: 1,
+    className: "col gap-1 p-2 bg-canvas",
+    children,
+  });
 }
 
 const source = createAppSource({
@@ -84,17 +185,24 @@ const source = createAppSource({
 const after = (ms, fn) => setTimeout(fn, ms);
 if (scenario === "scroll") {
   for (let step = 1; step <= 6; step += 1) {
-    after(SETTLE_MS + step * 150, () => source.updateState((s) => ({ ...s, offset: step })));
+    after(SETTLE_MS + step * 150, () =>
+      source.updateState((s) => ({ ...s, offset: step })),
+    );
   }
 } else if (scenario === "stream") {
   for (let step = 1; step <= 40; step += 1) {
     after(SETTLE_MS + step * 25, () =>
-      source.updateState((s) => ({ ...s, text: `${s.text}token${step} `.slice(-90) })),
+      source.updateState((s) => ({
+        ...s,
+        text: `${s.text}token${step} `.slice(-90),
+      })),
     );
   }
 } else if (scenario === "modal") {
   after(SETTLE_MS, () => source.updateState((s) => ({ ...s, modal: true })));
-  after(SETTLE_MS + 800, () => source.updateState((s) => ({ ...s, modal: false })));
+  after(SETTLE_MS + 800, () =>
+    source.updateState((s) => ({ ...s, modal: false })),
+  );
 } else if (scenario === "replace") {
   after(SETTLE_MS, () => source.updateState((s) => ({ ...s, variant: 1 })));
 } else if (scenario === "crash") {

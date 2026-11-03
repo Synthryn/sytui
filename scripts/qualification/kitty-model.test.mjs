@@ -1,8 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { replayGraphics } from "./kitty-model.mjs";
+import { deflateSync } from "node:zlib";
+import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 
-const apc = (control, payload = "") => `\u001b_G${control}${payload ? `;${payload}` : ""}\u001b\\`;
+const apc = (control, payload = "") =>
+  `\u001b_G${control}${payload ? `;${payload}` : ""}\u001b\\`;
 const frameEnd = "\u001b[?2026l";
 const cup = (row, col) => `\u001b[${row};${col}H`;
 
@@ -36,7 +38,10 @@ void test("placing an image that was deleted earlier is a violation in its frame
 
 void test("the placement-after-delete capability probe is recognised, not flagged", () => {
   const replay = replayGraphics(
-    apc("a=T,i=9,p=1,s=1,v=1,c=1,r=1", "AAAA") + apc("a=d,d=I,i=9") + apc("a=p,i=9,p=2") + frameEnd,
+    apc("a=T,i=9,p=1,s=1,v=1,c=1,r=1", "AAAA") +
+      apc("a=d,d=I,i=9") +
+      apc("a=p,i=9,p=2") +
+      frameEnd,
   );
   assert.deepEqual(replay.violations, []);
   assert.deepEqual(replay.negativeProbes, ["9"]);
@@ -44,13 +49,22 @@ void test("the placement-after-delete capability probe is recognised, not flagge
 
 void test("delete semantics: d=i keeps the image, d=I frees it, d=A frees everything", () => {
   const upload = (id) => apc(`a=T,i=${id},p=1,s=1,v=1,c=1,r=1`, "AAAA");
-  const afterSoft = replayGraphics(upload(1) + upload(2) + apc("a=d,d=i,i=1") + frameEnd);
+  const afterSoft = replayGraphics(
+    upload(1) + upload(2) + apc("a=d,d=i,i=1") + frameEnd,
+  );
   assert.deepEqual(afterSoft.leftoverPlacements, ["2/1"]);
   assert.deepEqual(afterSoft.leftoverImages, ["1", "2"]);
-  const afterHard = replayGraphics(upload(1) + upload(2) + apc("a=d,d=I,i=1") + frameEnd);
+  const afterHard = replayGraphics(
+    upload(1) + upload(2) + apc("a=d,d=I,i=1") + frameEnd,
+  );
   assert.deepEqual(afterHard.leftoverImages, ["2"]);
-  const afterAll = replayGraphics(upload(1) + upload(2) + apc("a=d,d=A") + frameEnd);
-  assert.deepEqual([afterAll.leftoverImages, afterAll.leftoverPlacements], [[], []]);
+  const afterAll = replayGraphics(
+    upload(1) + upload(2) + apc("a=d,d=A") + frameEnd,
+  );
+  assert.deepEqual(
+    [afterAll.leftoverImages, afterAll.leftoverPlacements],
+    [[], []],
+  );
 });
 
 void test("re-uploading an id is a replacement, and stale placements stay until deleted", () => {
@@ -65,7 +79,8 @@ void test("re-uploading an id is a replacement, and stale placements stay until 
 });
 
 void test("a placement beyond the viewport after a resize is reported with its frame", () => {
-  const stream = cup(20, 1) + apc("a=T,i=4,p=1,s=1,v=1,c=10,r=6", "AAAA") + frameEnd;
+  const stream =
+    cup(20, 1) + apc("a=T,i=4,p=1,s=1,v=1,c=10,r=6", "AAAA") + frameEnd;
   const replay = replayGraphics(stream, { columns: 80, rows: 24 });
   assert.equal(replay.violations.length, 1);
   assert.match(replay.violations[0], /frame 0: placement 4\/1 exceeds 80x24/u);
@@ -86,4 +101,17 @@ void test("terminal replies in an input-recording transcript are not mistaken fo
   assert.equal(replay.responses, 2);
   assert.deepEqual(replay.unmodelled, []);
   assert.equal(replay.commands.length, 1);
+});
+
+void test("decodeRgbaUploads joins chunks and inflates o=z uploads", () => {
+  const rgba = Buffer.from([255, 0, 0, 255, 0, 0, 255, 255]);
+  const packed = deflateSync(rgba).toString("base64");
+  const half = Math.floor(packed.length / 2);
+  const stream =
+    apc("a=t,f=32,o=z,s=2,v=1,i=9,m=1", packed.slice(0, half)) +
+    apc("m=0", packed.slice(half)) +
+    apc("a=t,f=32,s=1,v=1,i=1", "AAAAAA==");
+  const uploads = decodeRgbaUploads(stream);
+  assert.deepEqual(uploads.get("9"), { width: 2, height: 1, rgba });
+  assert.equal(uploads.get("1").rgba.length, 4);
 });
