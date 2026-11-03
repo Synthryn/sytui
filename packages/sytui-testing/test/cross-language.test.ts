@@ -63,14 +63,7 @@ describe("cross-language conformance corpus", () => {
     const corpus = readCorpus();
     const mismatch = adapter("python", "python", (fixture) => ({
       ...expectedOutput(fixture.expected),
-      limits: {
-        maxBatchBytes: 1048576,
-        maxDiagnosticBytes: 16384,
-        maxEventBytes: 262144,
-        maxPendingCommits: 256,
-        maxRecords: 1,
-        maxTextBytes: 65536,
-      },
+      limits: { ...requireRecord(fixture.expected.limits), maxMediaBytes: 1 },
     }));
     const result = runCrossLanguageConformance(
       [adapter("rust", "rust"), mismatch],
