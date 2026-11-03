@@ -29,7 +29,9 @@ function discoverDocuments(directory = SITE_ROOT) {
     .flatMap((entry) => {
       const path = resolve(directory, entry.name);
       if (entry.isDirectory()) {
-        return entry.name === "assets" || FRAGMENT_DIRECTORIES.has(path) ? [] : discoverDocuments(path);
+        return entry.name === "assets" || FRAGMENT_DIRECTORIES.has(path)
+          ? []
+          : discoverDocuments(path);
       }
       return entry.name.endsWith(".md") ? [path] : [];
     })
