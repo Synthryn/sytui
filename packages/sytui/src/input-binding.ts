@@ -38,6 +38,7 @@ import {
   createClipboardBindingLifecycle,
   dispatchClipboardKey,
   dispatchClipboardKeyAsync,
+  inheritClipboardBindingLifecycle,
   registerClipboardBindingLifecycle,
   type ClipboardBindingLifecycle,
   type SytuiInputClipboard,
@@ -267,6 +268,7 @@ export function createActionInteractionOptions(
     );
   }
   registerClipboardBindingLifecycle(options, clipboardLifecycle);
+  inheritClipboardBindingLifecycle(options, existing);
   return options;
 }
 

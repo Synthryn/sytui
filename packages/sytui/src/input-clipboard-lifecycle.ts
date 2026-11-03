@@ -220,6 +220,46 @@ export function registerClipboardBindingLifecycle(
   if (lifecycle.hasAsyncCapability) CLIPBOARD_LIFECYCLES.set(interactionOptions, lifecycle);
 }
 
+/**
+ * Makes wrapping options own the cleanup of the lifecycle registered on the
+ * options they were derived from, so cleanup is never dropped by a re-wrap.
+ */
+export function inheritClipboardBindingLifecycle(
+  interactionOptions: object,
+  inheritedFrom: object | undefined,
+): void {
+  if (inheritedFrom === undefined) return;
+  const inherited = CLIPBOARD_LIFECYCLES.get(inheritedFrom);
+  if (inherited === undefined) return;
+  const own = CLIPBOARD_LIFECYCLES.get(interactionOptions);
+  if (own === undefined) {
+    CLIPBOARD_LIFECYCLES.set(interactionOptions, inherited);
+    return;
+  }
+  CLIPBOARD_LIFECYCLES.set(interactionOptions, {
+    ...own,
+    get hasAsyncCapability(): boolean {
+      return own.hasAsyncCapability || inherited.hasAsyncCapability;
+    },
+    dispose: () => {
+      const failures: unknown[] = [];
+      for (const lifecycle of [own, inherited]) {
+        try {
+          lifecycle.dispose();
+        } catch (cause: unknown) {
+          failures.push(cause);
+        }
+      }
+      if (failures.length > 0) {
+        throw new AggregateError(
+          failures.slice(0, MAX_CLIPBOARD_CLEANUP_FAILURES),
+          CLIPBOARD_CLEANUP_FAILURE_MESSAGE,
+        );
+      }
+    },
+  });
+}
+
 function sameInputBinding(
   left: SytuiInputBinding | undefined,
   right: SytuiInputBinding | undefined,

@@ -60,5 +60,6 @@ export { dispatchClipboardKey, dispatchClipboardKeyAsync } from "./input-clipboa
 export {
   cleanupInputBindingOperations,
   createClipboardBindingLifecycle,
+  inheritClipboardBindingLifecycle,
   registerClipboardBindingLifecycle,
 } from "./input-clipboard-lifecycle.ts";
