@@ -40,13 +40,13 @@ fn text(value: &str) -> PropertyValue {
 }
 
 /// RGBA of a 16x16 white box with an opaque black inset shadow.
-fn render(offset_x: i32, spread: u32, alpha: u8) -> (u32, Vec<u8>) {
+fn render(offset_x: i32, spread: u32, alpha: u8, blur_radius: u32) -> (u32, Vec<u8>) {
     let root = handle(1);
     let panel = handle(2);
     let shadow = StyleShadowValue::new(
         offset_x,
         0,
-        0,
+        blur_radius,
         spread,
         StylePaintColor::Rgba { red: 0, green: 0, blue: 0, alpha },
     )
@@ -111,7 +111,7 @@ const CLEAR: [u8; 4] = [0, 0, 0, 0];
 #[test]
 fn an_offset_inset_shadow_fills_the_strip_the_hole_uncovers() {
     // Offset 3 to the right: the hole spans x 3..19, so x 0..3 is shadowed.
-    let surface = render(3, 0, 255);
+    let surface = render(3, 0, 255, 0);
     for y in [0, 8, 15] {
         assert_eq!(pixel(&surface, 0, y), BLACK);
         assert_eq!(pixel(&surface, 2, y), BLACK);
@@ -122,7 +122,7 @@ fn an_offset_inset_shadow_fills_the_strip_the_hole_uncovers() {
 
 #[test]
 fn a_negative_offset_shadows_the_opposite_edge() {
-    let surface = render(-3, 0, 255);
+    let surface = render(-3, 0, 255, 0);
     assert_eq!(pixel(&surface, 0, 8), CLEAR);
     assert_eq!(pixel(&surface, 12, 8), CLEAR);
     assert_eq!(pixel(&surface, 13, 8), BLACK);
@@ -132,7 +132,7 @@ fn a_negative_offset_shadows_the_opposite_edge() {
 #[test]
 fn spread_shrinks_the_hole_into_a_ring() {
     // Spread 2 with no offset: the hole spans 2..14 on both axes.
-    let surface = render(0, 2, 255);
+    let surface = render(0, 2, 255, 0);
     assert_eq!(pixel(&surface, 1, 8), BLACK);
     assert_eq!(pixel(&surface, 8, 1), BLACK);
     assert_eq!(pixel(&surface, 14, 8), BLACK);
@@ -142,7 +142,19 @@ fn spread_shrinks_the_hole_into_a_ring() {
 
 #[test]
 fn a_translucent_inset_shadow_keeps_its_alpha() {
-    let surface = render(3, 0, 128);
+    let surface = render(3, 0, 128, 0);
     assert_eq!(pixel(&surface, 1, 8), [0, 0, 0, 128]);
     assert_eq!(pixel(&surface, 8, 8), CLEAR);
+}
+
+#[test]
+fn blur_does_not_invent_transparency_at_the_raster_surface_boundary() {
+    // Spread 8 collapses the 16x16 hole. A constant shadow field stays
+    // constant under blur, including the box and surface boundaries.
+    let surface = render(0, 8, 255, 3);
+    for y in 0..16 {
+        for x in 0..16 {
+            assert_eq!(pixel(&surface, x, y), BLACK, "({x},{y})");
+        }
+    }
 }

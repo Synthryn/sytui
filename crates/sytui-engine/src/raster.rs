@@ -3,6 +3,11 @@
 //! Paint nodes arrive in device pixels. The canvas works in premultiplied RGBA
 //! and converts to the straight-alpha [`RgbaSurface`] the terminal transport
 //! uploads.
+//!
+//! tiny-skia supplies shared fill, inner-border, gradient and rounded-clip
+//! coverage; binary cross-plane masks remain for cell visibility and hit tests.
+//! Shadows rasterize a blur-radius halo before cropping and applying scope
+//! coverage, so offscreen geometry cannot introduce a false blur boundary.
 
 use tiny_skia::{
     BlendMode, Color, FillRule, LinearGradient, Mask, Paint, PathBuilder, Pixmap, PixmapPaint,
@@ -13,6 +18,12 @@ use crate::{
     CornerRadii, EngineError, FramePipelineError, GradientStop, PaintClip, PaintClipShape,
     PaintClipSpace, PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
 };
+
+mod shadow;
+use shadow::{finish_shadow_mask, padded_shadow_mask};
+
+#[cfg(test)]
+mod tests;
 
 /// Largest blur radius a shadow may request.
 pub(crate) const MAX_RASTER_SHADOW_BLUR_RADIUS: u32 = 64;
@@ -115,15 +126,21 @@ impl RasterCanvas {
             return Ok(());
         }
         let local = self.local(bounds)?;
+        let mut paint = Paint::default();
+        paint.set_color(sk_color(color));
+        paint.anti_alias = true;
+        if stroke == 0 && radii.is_zero() {
+            if let Some(rect) = Rect::from_xywh(local.0, local.1, local.2, local.3) {
+                self.pixmap.fill_rect(rect, &paint, Transform::identity(), mask);
+            }
+            return Ok(());
+        }
         let (path, rule) = if stroke == 0 {
             (rounded_rect_path(local, corner_coords(radii)), FillRule::Winding)
         } else {
             (rounded_ring_path(local, corner_coords(radii), coord(stroke)), FillRule::EvenOdd)
         };
         let Some(path) = path else { return Ok(()) };
-        let mut paint = Paint::default();
-        paint.set_color(sk_color(color));
-        paint.anti_alias = true;
         self.pixmap.fill_path(&path, &paint, rule, Transform::identity(), mask);
         Ok(())
     }
@@ -167,9 +184,10 @@ impl RasterCanvas {
         if shadow.inset {
             return self.draw_inset_shadow(shadow, (x, y, width, height), clip);
         }
+        let padding = coord(shadow.blur_radius);
         let shape = (
-            x + coord(shadow.offset.x) - spread,
-            y + coord(shadow.offset.y) - spread,
+            x + padding + coord(shadow.offset.x) - spread,
+            y + padding + coord(shadow.offset.y) - spread,
             width + 2.0 * spread,
             height + 2.0 * spread,
         );
@@ -177,12 +195,9 @@ impl RasterCanvas {
         let radii = corner_coords(shadow.radii)
             .map(|radius| if radius == 0.0 { 0.0 } else { (radius + spread).max(0.0) });
         let Some(path) = rounded_rect_path(shape, radii) else { return Ok(()) };
-        let mut coverage = Mask::new(self.bounds.width, self.bounds.height)
-            .ok_or_else(|| raster_error("shadow mask dimensions are invalid"))?;
+        let mut coverage = padded_shadow_mask(self.bounds, shadow.blur_radius)?;
         coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
-        if shadow.blur_radius > 0 {
-            blur_mask(&mut coverage, shadow.blur_radius);
-        }
+        let mut coverage = finish_shadow_mask(coverage, self.bounds, shadow.blur_radius)?;
         if let Some(clip) = clip {
             for (value, clip) in coverage.data_mut().iter_mut().zip(clip.data()) {
                 *value = multiply(*value, *clip);
@@ -209,31 +224,24 @@ impl RasterCanvas {
     ) -> Result<(), FramePipelineError> {
         let spread = coord(shadow.spread);
         let radii = corner_coords(shadow.radii);
-        let mask = || {
-            Mask::new(self.bounds.width, self.bounds.height)
-                .ok_or_else(|| raster_error("shadow mask dimensions are invalid"))
-        };
-        let mut coverage = mask()?;
-        coverage.data_mut().fill(u8::MAX);
+        let padding = coord(shadow.blur_radius);
+        let mut coverage = padded_shadow_mask(self.bounds, shadow.blur_radius)?;
         let hole = (
-            x + coord(shadow.offset.x) + spread,
-            y + coord(shadow.offset.y) + spread,
+            x + padding + coord(shadow.offset.x) + spread,
+            y + padding + coord(shadow.offset.y) + spread,
             width - 2.0 * spread,
             height - 2.0 * spread,
         );
         if let Some(path) = rounded_rect_path(hole, radii.map(|radius| (radius - spread).max(0.0)))
         {
-            let mut hole = mask()?;
-            hole.fill_path(&path, FillRule::Winding, true, Transform::identity());
-            for (value, hole) in coverage.data_mut().iter_mut().zip(hole.data()) {
-                *value = u8::MAX - *hole;
-            }
+            coverage.fill_path(&path, FillRule::Winding, true, Transform::identity());
         }
-        if shadow.blur_radius > 0 {
-            blur_mask(&mut coverage, shadow.blur_radius);
+        for value in coverage.data_mut() {
+            *value = u8::MAX - *value;
         }
+        let mut coverage = finish_shadow_mask(coverage, self.bounds, shadow.blur_radius)?;
         let Some(shape) = rounded_rect_path((x, y, width, height), radii) else { return Ok(()) };
-        let mut inside = mask()?;
+        let mut inside = padded_shadow_mask(self.bounds, 0)?;
         inside.fill_path(&shape, FillRule::Winding, true, Transform::identity());
         for (value, inside) in coverage.data_mut().iter_mut().zip(inside.data()) {
             *value = multiply(*value, *inside);
