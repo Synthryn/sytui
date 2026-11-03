@@ -250,13 +250,9 @@ describe("host identity reconciliation", () => {
     );
     expect(reordered.handles.get("root/key:second")).toEqual(secondHandle);
     expect(reordered.handles.get("root/key:first")).toEqual(firstHandle);
+    // One move suffices to swap two siblings: the first child goes to the tail.
     expect(reordered.batch.operations).toEqual([
-      {
-        kind: "insert-before",
-        parent: first.handles.get("root"),
-        child: secondHandle,
-        before: firstHandle,
-      },
+      { kind: "append", parent: first.handles.get("root"), child: firstHandle },
       { kind: "commit", transaction: 2n },
     ]);
     expect(new TextDecoder().decode(reordered.encoded)).not.toContain("first");
@@ -1071,7 +1067,7 @@ describe("host identity reconciliation", () => {
     expect(deleted.batch.operations).toEqual(
       expect.arrayContaining([
         expect.objectContaining({ kind: "delete" }),
-        expect.objectContaining({ kind: "insert-before" }),
+        expect.objectContaining({ kind: "append", child: handleA }),
       ]),
     );
   });

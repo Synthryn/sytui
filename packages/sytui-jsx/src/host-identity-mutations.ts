@@ -146,27 +146,27 @@ export function emitOrder(
       operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
       appendHostOrder(state, child.handle);
     }
-    for (let index = 0; index < nextParent.childIdentities.length; index += 1) {
-      const childIdentity = nextParent.childIdentities[index];
-      const child = nextRecords.get(childIdentity);
+    // Walk back to front so each child is placed directly before its already-placed
+    // successor; the placed suffix stays contiguous while earlier children move.
+    let successor: SliceHandle | null = null;
+    for (let index = nextParent.childIdentities.length - 1; index >= 0; index -= 1) {
+      const child = nextRecords.get(nextParent.childIdentities[index] ?? "");
       if (child === undefined) continue;
-      const beforeIdentity = nextParent.childIdentities[index + 1];
-      const before = beforeIdentity === undefined ? null : nextRecords.get(beforeIdentity);
-      if (before === undefined) continue;
-      if (before === null) {
-        if (state.tail === child.handle) continue;
-        operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
-        appendHostOrder(state, child.handle);
-        continue;
+      if (successor === null) {
+        if (state.tail !== child.handle) {
+          operations.push({ kind: "append", parent: nextParent.handle, child: child.handle });
+          appendHostOrder(state, child.handle);
+        }
+      } else if (state.next.get(child.handle) !== successor) {
+        operations.push({
+          kind: "insert-before",
+          parent: nextParent.handle,
+          child: child.handle,
+          before: successor,
+        });
+        insertHostOrderBefore(state, child.handle, successor);
       }
-      if (state.next.get(child.handle) === before.handle) continue;
-      operations.push({
-        kind: "insert-before",
-        parent: nextParent.handle,
-        child: child.handle,
-        before: before.handle,
-      });
-      insertHostOrderBefore(state, child.handle, before.handle);
+      successor = child.handle;
     }
   }
 }
