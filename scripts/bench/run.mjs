@@ -42,7 +42,22 @@ function cargo(args, env = {}) {
 
 function runEngine(options) {
   const json = resolve(os.tmpdir(), `sytui-bench-engine-${process.pid}.json`);
-  const args = ["bench", "-p", "sytui-engine", "--features", "perf-spans", "--bench", "frame_bench", "--jobs", "4", "--", "--frames", String(options.frames), "--json", json];
+  const args = [
+    "bench",
+    "-p",
+    "sytui-engine",
+    "--features",
+    "perf-spans",
+    "--bench",
+    "frame_bench",
+    "--jobs",
+    "4",
+    "--",
+    "--frames",
+    String(options.frames),
+    "--json",
+    json,
+  ];
   if (options.only) args.push("--only", options.only);
   cargo(args);
   return JSON.parse(readFileSync(json, "utf8"));
@@ -56,7 +71,19 @@ export function parseWireLines(stderr) {
 }
 
 function runWire() {
-  const result = cargo(["test", "--release", "-p", "sytui-native-session", "--lib", "--jobs", "4", "kitty_bench", "--", "--ignored", "--nocapture"]);
+  const result = cargo([
+    "test",
+    "--release",
+    "-p",
+    "sytui-native-session",
+    "--lib",
+    "--jobs",
+    "4",
+    "kitty_bench",
+    "--",
+    "--ignored",
+    "--nocapture",
+  ]);
   return parseWireLines(result.stderr);
 }
 
@@ -80,8 +107,13 @@ function main() {
   const options = parseArgs(process.argv.slice(2));
   const engine = runEngine(options);
   const report = {
-    machine: { cpu: os.cpus()[0]?.model, cores: os.cpus().length, platform: `${os.platform()}-${os.arch()}` },
-    method: "median/p95 over measured frames after warm-up; one frame = apply + layout + commit; release profile",
+    machine: {
+      cpu: os.cpus()[0]?.model,
+      cores: os.cpus().length,
+      platform: `${os.platform()}-${os.arch()}`,
+    },
+    method:
+      "median/p95 over measured frames after warm-up; one frame = apply + layout + commit; release profile",
     ...engine,
     wire: options.wire ? runWire() : [],
   };
@@ -94,4 +126,5 @@ function main() {
   }
 }
 
-if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] !== undefined && resolve(process.argv[1]) === fileURLToPath(import.meta.url))
+  main();

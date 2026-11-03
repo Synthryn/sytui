@@ -357,7 +357,7 @@ impl Terminal {
         while let Some(ch) = chars.next() {
             if ch != '\x1b' {
                 let width = if ch >= '\u{1100}' { 2 } else { 1 };
-                self.cells.retain(|&(r, c), _| r != row || c + 1 <= column || c >= column + width);
+                self.cells.retain(|&(r, c), _| r != row || c < column || c >= column + width);
                 self.cells.insert((row, column), (ch.to_string(), sgr.clone()));
                 column += width;
                 continue;
@@ -383,7 +383,7 @@ impl Terminal {
                 }
                 'J' => self.cells.clear(),
                 'h' | 'l' => {}
-                other => panic!("unexpected CSI final byte {other:?}"),
+                other => assert_eq!(other, 'm', "unexpected CSI final byte"),
             }
         }
     }
@@ -450,9 +450,13 @@ fn carried_cursor_and_style_reproduce_the_screen_exactly() {
             if cell.role() != sytui_engine::CellRole::Head {
                 continue;
             }
-            let (glyph, sgr) = terminal.cells.get(&(row, column)).unwrap_or_else(|| {
-                panic!("head cell {row},{column} was never printed: {:?}", second.as_str())
-            });
+            let printed = terminal.cells.get(&(row, column));
+            assert!(
+                printed.is_some(),
+                "head cell {row},{column} was never printed: {:?}",
+                second.as_str()
+            );
+            let (glyph, sgr) = printed.expect("printed head cell");
             assert_eq!(Some(glyph.as_str()), after.cell_text(cell), "glyph at {row},{column}");
             assert_eq!(
                 format!("{sgr}"),

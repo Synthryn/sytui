@@ -15,7 +15,9 @@ test("parseWireLines keeps only the benchmark JSON records from cargo output", (
 });
 
 test("compare pairs scenarios by name and tolerates new ones", () => {
-  const base = { scenarios: [{ name: "a/cell", totalUs: { median: 10, p95: 20 }, bytes: { p95: 5 } }] };
+  const base = {
+    scenarios: [{ name: "a/cell", totalUs: { median: 10, p95: 20 }, bytes: { p95: 5 } }],
+  };
   const now = {
     scenarios: [
       { name: "a/cell", totalUs: { median: 4, p95: 8 }, bytes: { p95: 5 } },

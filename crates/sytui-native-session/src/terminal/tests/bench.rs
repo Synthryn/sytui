@@ -6,6 +6,11 @@
 //! Replays the shared engine workloads through the real native graphics bridge
 //! so the reported bytes are what would be written to the terminal.
 
+#![expect(
+    clippy::disallowed_methods,
+    reason = "The benchmark owns its wall clock and writes its report to stderr."
+)]
+
 use std::{io::Write as _, sync::atomic::AtomicBool, time::Instant};
 
 use sytui_engine::{
@@ -130,7 +135,6 @@ fn run(name: &str, replay: &mut Replay, mut next: impl FnMut(usize) -> Option<Mu
 
 #[test]
 #[ignore = "benchmark: run explicitly in release mode"]
-#[expect(clippy::disallowed_methods, reason = "The benchmark owns its wall clock.")]
 fn kitty_bench() {
     let (mut transcript, initial) = workloads::Transcript::build(COLUMNS, ROWS, 150);
     let mut replay = Replay::new(&initial);
