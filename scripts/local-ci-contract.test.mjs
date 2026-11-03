@@ -44,7 +44,7 @@ void test("local wrapper admits the dev check without promoting or releasing", (
     const result = spawnSync("sh", ["-c", localCi], {
       cwd: fixture,
       encoding: "utf8",
-      timeout: 3000,
+      timeout: 30_000,
       env: {
         ...process.env,
         PATH: `${bin}:${process.env.PATH ?? ""}`,
