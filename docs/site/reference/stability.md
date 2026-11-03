@@ -40,7 +40,6 @@ current Node 22 validation cell.
 | `@sytui/core`, `@sytui/spec`, `@sytui/host-node`, `@sytui/extension-sdk` | Supported (incubation)                                   | Use the root contract for controlled integrations; ordinary apps prefer the facade    |
 | `@sytui/jsx` and `@sytui/ui` implementation packages                     | Supported internally, not an application import contract | Use `sytui` and `sytui/ui` instead                                                    |
 | `@sytui/extension-host`                                                  | Experimental                                             | Require the documented verified artifact, policy, and supported process boundary      |
-| `@sytui/primitives`                                                      | Deferred                                                 | Conformance and renderer experiments only; use `sytui/ui` for application components  |
 
 ## Release words
 

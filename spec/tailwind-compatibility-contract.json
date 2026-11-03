@@ -36,7 +36,6 @@
       "@sytui/extension-sdk",
       "@sytui/host-node",
       "@sytui/jsx",
-      "@sytui/primitives",
       "@sytui/react",
       "@sytui/spec",
       "@sytui/testing",
@@ -58,5 +57,5 @@
     "key": "contract-major-minor",
     "unknown": "fail-closed"
   },
-  "manifestDigest": "1eaac5e00726cff143710772adc815b9991a5b84e019c8b4b973fde44a2f67e4"
+  "manifestDigest": "949ddb60996ad20f6b5d08ca0713c71f84a485810035b22a1b42261392bb19a4"
 }

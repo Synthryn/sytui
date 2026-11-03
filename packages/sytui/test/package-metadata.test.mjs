@@ -45,7 +45,6 @@ const EXPECTED_PACKAGE_NAMES = Object.freeze([
   "@sytui/extension-sdk",
   "@sytui/host-node",
   "@sytui/jsx",
-  "@sytui/primitives",
   "@sytui/react",
   "@sytui/spec",
   "@sytui/testing",

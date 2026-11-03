@@ -849,7 +849,6 @@ void test("repository source profile is stable, shared with builds, and overrida
     for (const sources of received) assert.deepEqual(sources, profile.sourceGlobs);
     assert.deepEqual(profile.sourceGlobs, [
       "packages/sytui-ui/src/**",
-      "packages/sytui-primitives/src/**",
       "packages/sytui/src/**",
       "examples/*/src/**",
     ]);

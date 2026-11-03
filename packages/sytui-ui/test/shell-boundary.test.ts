@@ -47,6 +47,5 @@ describe("@sytui/ui responsive shell boundary", () => {
   it("keeps the responsive policy module graph inside the UI runtime", () => {
     const imports = transitivePackageImports(ENTRYPOINT);
     expect(imports).toContain("@sytui/jsx");
-    expect(imports).not.toContain("@sytui/primitives");
   });
 });

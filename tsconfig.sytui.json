@@ -30,7 +30,6 @@
       "@sytui/react/jsx-runtime": ["./packages/sytui-react/src/jsx-runtime.ts"],
       "@sytui/react/jsx-dev-runtime": ["./packages/sytui-react/src/jsx-dev-runtime.ts"],
       "@sytui/react/*": ["./packages/sytui-react/src/*"],
-      "@sytui/primitives": ["./packages/sytui-primitives/src/index.ts"],
       "@sytui/ui": ["./packages/sytui-ui/src/index.ts"],
       "@sytui/host-node": ["./packages/sytui-host-node/src/index.ts"],
       "@sytui/host-node/_private/custom-surface": [

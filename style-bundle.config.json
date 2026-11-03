@@ -1,10 +1,5 @@
 {
   "sourceProfile": "sdk-style-v1",
-  "sourceGlobs": [
-    "packages/sytui-ui/src/**",
-    "packages/sytui-primitives/src/**",
-    "packages/sytui/src/**",
-    "examples/*/src/**"
-  ],
+  "sourceGlobs": ["packages/sytui-ui/src/**", "packages/sytui/src/**", "examples/*/src/**"],
   "ignoreGlobs": [".worktrees/**", "site/**"]
 }

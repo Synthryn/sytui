@@ -256,7 +256,6 @@ test("keeps public documentation aligned with the facade contracts", () => {
   );
   assert.match(stability, /`10\.0\.17763`/u);
   assert.match(stability, /ConPTY alone\s+does not enable Kitty graphics/u);
-  assert.match(stability, /`@sytui\/primitives`\s+\| Deferred\s+\|/u);
   assert.equal(
     stability.includes(`current core contract is \`sytui.core:${specManifest.revision}\``),
     true,
@@ -518,11 +517,6 @@ test("keeps architecture ownership links and validation commands executable", ()
     ["npm --workspace=@sytui/spec run test", "packages/sytui-spec/package.json", "test"],
     ["npm --workspace=@sytui/testing run test", "packages/sytui-testing/package.json", "test"],
     ["npm --workspace=@sytui/ui run test", "packages/sytui-ui/package.json", "test"],
-    [
-      "npm --workspace=@sytui/primitives run test",
-      "packages/sytui-primitives/package.json",
-      "test",
-    ],
     [
       "npm --workspace=@sytui/extension-sdk run test",
       "packages/sytui-extension-sdk/package.json",

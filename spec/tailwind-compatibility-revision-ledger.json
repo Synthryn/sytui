@@ -526,9 +526,9 @@
       "contractId": "sytui.tailwind.compatibility",
       "revision": "0.32",
       "manifest": "spec/tailwind-compatibility-contract.json",
-      "manifestDigest": "1eaac5e00726cff143710772adc815b9991a5b84e019c8b4b973fde44a2f67e4",
+      "manifestDigest": "949ddb60996ad20f6b5d08ca0713c71f84a485810035b22a1b42261392bb19a4",
       "artifacts": {
-        "manifestSha256": "1f548422d4ba7bf03fe217fcde9a378229781b3652333f590dbf7f7b6a00eec0",
+        "manifestSha256": "174ef56297971b5e34f7dbc08e8d30cd20cb9cd5b2339e64a11959d8a7df75aa",
         "inventory": {
           "path": "spec/tailwind-compat.json",
           "schemaPath": "spec/tailwind-compat.schema.json",
@@ -537,8 +537,8 @@
         },
         "mapping": {
           "path": "spec/tailwind-terminal-mapping.json",
-          "sha256": "319616950f03a6df75fe4d1858f7c42e0aeee1719f7aeb3cd57009991ca9fcef",
-          "mappingDigest": "c87c8b9603e50590b57e622f23d0a3f2fec6c98426d3938fe630eefc7e84af4b"
+          "sha256": "d4e7e47b2105ae50e606ec64a9352e52b6080721c64b176987351cdc13cc1149",
+          "mappingDigest": "c8659fc0839d59e8a684ed54c30fa8e59d7b90010a897549525de027449d1c42"
         }
       }
     }

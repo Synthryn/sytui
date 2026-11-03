@@ -20,15 +20,13 @@ the ownership boundary and contributor workflow.
 | `@sytui/host-node`      | Node process adapter, native loader, and physical output boundary                   |
 | `@sytui/jsx`            | Native JSX runtime and semantic authoring model                                     |
 | `@sytui/controllers`    | Keyboard, pointer, focus, and interaction controllers                               |
-| `@sytui/primitives`     | Private responsive-layout prototype ([README](packages/sytui-primitives/README.md)) |
 | `@sytui/ui`             | Application-facing terminal components and widgets                                  |
 | `@sytui/react`          | Supported React 19 strict-TSX facade ([README](packages/sytui-react/README.md))     |
 | `@sytui/testing`        | Deterministic headless testing and conformance helpers                              |
 | `@sytui/extension-sdk`  | Versioned extension contract                                                        |
 | `@sytui/extension-host` | Supervised extension host for controlled integrations                               |
 
-`@sytui/primitives` remains private for release and renderer conformance; it is
-not an application API. `@sytui/react` is part of the same exact-pinned private
+`@sytui/react` is part of the exact-pinned private
 package closure and targets the existing native semantic host, not React DOM.
 The `sytui` facade remains the native application entry point. Applications should
 not depend on private native renderer or terminal-host internals unless they

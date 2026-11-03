@@ -83,13 +83,6 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     test: "vitest run --config vitest.config.ts",
     "pack:check": "node ../sytui/scripts/pack-check.mjs",
   }),
-  "@sytui/primitives": Object.freeze({
-    build: "tsc -p tsconfig.build.json",
-    lint: "oxlint --type-aware --deny-warnings src test",
-    "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test",
-    test: "vitest run --config vitest.config.ts",
-    "pack:check": "node ../sytui/scripts/pack-check.mjs",
-  }),
   "@sytui/react": Object.freeze({
     build: "tsc -p tsconfig.build.json",
     lint: "oxlint --type-aware --deny-warnings src test",
@@ -124,7 +117,7 @@ const REQUIRED_PACKAGE_RELEASE_SCRIPTS = Object.freeze({
     lint: "oxlint --type-aware --deny-warnings src test scripts",
     "format:check": "oxfmt --config ../../.oxfmtrc.json --check src test scripts",
     "metadata:check": "node --test test/package-metadata.test.mjs",
-    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/primitives-boundary.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty",
+    test: "node ../../scripts/run-prepared-package-tests.mjs && vitest run --config vitest.config.ts && node --test scripts/native-provenance.test.mjs scripts/pack-check.test.mjs test/docs-contract.test.mjs test/public-contract-types.test.mjs test/public-import.test.mjs test/public-cell-frame-projection.test.mjs && node --test --test-concurrency=2 test/starter-import.test.mjs && npm run test:native-selection:pty && npm run test:terminal:pty",
     "pack:check": "npm run metadata:check && node scripts/pack-check.mjs",
   }),
 });

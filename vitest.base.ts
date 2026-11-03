@@ -45,7 +45,6 @@ const packagePaths = {
   jsxDevRuntime: fileURLToPath(
     new URL("./packages/sytui-jsx/src/jsx-dev-runtime.ts", import.meta.url),
   ),
-  primitives: fileURLToPath(new URL("./packages/sytui-primitives/src/index.ts", import.meta.url)),
   ui: fileURLToPath(new URL("./packages/sytui-ui/src/index.ts", import.meta.url)),
   hostNode: fileURLToPath(new URL("./packages/sytui-host-node/src/index.ts", import.meta.url)),
   testing: fileURLToPath(new URL("./packages/sytui-testing/src/index.ts", import.meta.url)),
@@ -77,7 +76,6 @@ export function workspaceSourceAliases(): Array<{ find: RegExp; replacement: str
     { find: /^@sytui\/jsx$/u, replacement: packagePaths.jsx },
     { find: /^@sytui\/jsx\/jsx-runtime$/u, replacement: packagePaths.jsxRuntime },
     { find: /^@sytui\/jsx\/jsx-dev-runtime$/u, replacement: packagePaths.jsxDevRuntime },
-    { find: /^@sytui\/primitives$/u, replacement: packagePaths.primitives },
     { find: /^@sytui\/ui$/u, replacement: packagePaths.ui },
     {
       find: /^@sytui\/host-node\/_private\/render-publication$/u,

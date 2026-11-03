@@ -156,7 +156,6 @@ describe("sytui starter", () => {
     expect(quickstart).toContain("sytui-ui sytui-testing sytui;");
     expect(quickstart).toContain("sytui-extension-sdk");
     expect(quickstart).toContain("sytui-extension-host");
-    expect(quickstart).not.toContain("sytui-primitives");
     expect(quickstart).toContain('"$PACK_DIR"/sytui-*.tgz');
     expect(quickstart).toContain('(cd "$SYTUI_ROOT/packages/$package" && npm pack');
     expect(quickstart).not.toContain('npm --prefix "$SYTUI_ROOT/packages/$package" pack');

@@ -89,6 +89,29 @@ void test("accepts the immutable offline Tailwind compatibility contract", () =>
   assert.ok(contract.packageAgreement.packageNames.includes("@sytui/react"));
 });
 
+void test("preserves the prototype package agreement only in immutable compatibility 0.31", () => {
+  const fixture = writeTailwindCompatibilityFixture();
+  try {
+    const contract = assertTailwindCompatibilityContract(fixture);
+    const path = join(fixture, "spec/tailwind-compatibility-contract-0.31.json");
+    const previous = json(path);
+    assert.equal(previous.revision, "0.31");
+    assert.equal(previous.packageAgreement.packageNames.length, 12);
+    assert.deepEqual(
+      contract.packageAgreement.packageNames,
+      previous.packageAgreement.packageNames.filter((name) => !name.endsWith("/primitives")),
+    );
+    assert.deepEqual(previous.artifacts, contract.artifacts);
+    writeFileSync(path, `${readFileSync(path, "utf8")}\n`);
+    assert.throws(
+      () => assertTailwindCompatibilityContract(fixture),
+      /historical contract sha256 is stale/u,
+    );
+  } finally {
+    rmSync(fixture, { force: true, recursive: true });
+  }
+});
+
 void test("preserves the pre-React package agreement as immutable compatibility 0.23", () => {
   const fixture = writeTailwindCompatibilityFixture();
   try {
