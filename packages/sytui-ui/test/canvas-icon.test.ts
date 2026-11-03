@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Canvas, Icon, Text, encodeCanvasShapes } from "../src/index.ts";
+import { renderNative } from "./helpers.ts";
 import { hostPropertiesFor } from "../../sytui-jsx/src/host-values.ts";
 
 const shapes = [{ path: "M 0 0 L 24 0 L 24 24 Z", fill: "#3b82f6" }] as const;
@@ -76,5 +77,34 @@ describe("Icon", () => {
     expect(() => Icon({ name: "check", size: 0 })).toThrow(/size/u);
     expect(() => Icon({ name: "check", label: "caf\u00e9" })).toThrow(/label/u);
     expect(() => Icon({ name: "check", glyph: "" })).toThrow(/glyph/u);
+  });
+});
+
+const sizes = (element: Parameters<typeof renderNative>[0]) =>
+  renderNative(element, {
+    viewport: { columns: 20, rows: 4 },
+  }).value.result.layout.placements.map((placement) => [
+    placement.rect.width,
+    placement.rect.height,
+  ]);
+
+const cellText = (element: Parameters<typeof renderNative>[0]): string =>
+  renderNative(element, { viewport: { columns: 20, rows: 4 } })
+    .value.cellFrame.spans.map((span) => span.text)
+    .join("");
+
+describe("Rust cell route", () => {
+  const fallback = Text({ text: "AUTHOR" });
+
+  it("admits TS-built Canvas and Icon trees and draws the authored cellFallback", () => {
+    expect(
+      cellText(Canvas({ width: 12, height: 2, alt: "x", shapes, cellFallback: fallback })),
+    ).toBe("AUTHOR");
+    expect(cellText(Icon({ name: "check", size: 3, cellFallback: fallback }))).toBe("AUTHOR");
+  });
+
+  it("keeps the reserved box when there is no fallback", () => {
+    expect(sizes(Canvas({ width: 12, height: 2, alt: "x", shapes }))).toContainEqual([12, 2]);
+    expect(sizes(Icon({ name: "check", size: 2 }))).toContainEqual([4, 2]);
   });
 });

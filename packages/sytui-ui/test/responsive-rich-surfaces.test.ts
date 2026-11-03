@@ -96,7 +96,9 @@ describe("responsive rich surfaces", () => {
         height: { kind: "cells", value: 4 },
       },
     });
-    expect(image.children[0]?.props).toMatchObject({ text: "wide preview" });
+    expect(image.children[0]?.children[0]?.children[0]?.props).toMatchObject({
+      text: "wide preview",
+    });
     expect(image.props.semantics).toMatchObject({
       role: "region",
       value: "wide preview",
