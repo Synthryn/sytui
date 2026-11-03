@@ -741,11 +741,13 @@ pub fn encode_frame_diff_with_options(
     let mut output = String::new();
     let mut spans = Vec::new();
     let mut plain_cursor = PlainCursor::default();
+    let mut carry = TerminalCarry::default();
     let mut replacement_context = ReplacementContext {
         output: ReplacementOutput {
             output: &mut output,
             spans: &mut spans,
             plain_cursor: &mut plain_cursor,
+            carry: &mut carry,
         },
         options,
         columns,
@@ -790,6 +792,7 @@ fn encode_style_replacement(
     context: &mut ReplacementContext<'_>,
     replacement: &StyleSpanReplacement,
 ) -> Result<(), AnsiEncodeError> {
+    *context.output.carry = TerminalCarry::default();
     if replacement.width == 0
         || replacement.row >= context.rows
         || replacement.column >= context.columns
@@ -839,6 +842,20 @@ struct ReplacementOutput<'a> {
     output: &'a mut String,
     spans: &'a mut Vec<AnsiFrameSpan>,
     plain_cursor: &'a mut PlainCursor,
+    carry: &'a mut TerminalCarry,
+}
+
+/// Terminal state the previous positioned patch deliberately left behind.
+///
+/// A patch of single-width ASCII ends with the cursor exactly one cell past
+/// its text on every terminal, and omitting the trailing reset leaves its style
+/// active. The next patch skips the redundant cursor move and style sequence
+/// when it continues from that state. Anything else (wide or non-ASCII text,
+/// tail clears, cursor placement, removals) leaves nothing to carry.
+#[derive(Default)]
+struct TerminalCarry {
+    cursor: Option<(usize, usize)>,
+    style: Option<String>,
 }
 
 struct ReplacementContext<'a> {
@@ -865,9 +882,7 @@ fn encode_replacement(
     if options.plain_output {
         return encode_plain_replacement(&mut context.output, row, column, old_width, new, columns);
     }
-    if options.capabilities.cursor {
-        context.output.output.push_str(&cursor_position(row, column));
-    } else {
+    if !options.capabilities.cursor {
         return encode_non_positioned_replacement(
             &mut context.output,
             row,
@@ -878,6 +893,7 @@ fn encode_replacement(
             columns,
         );
     }
+    let carry = std::mem::take(context.output.carry);
     if let Some(patch) = new {
         if patch.width == 0 || column.saturating_add(patch.width) > columns {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
@@ -885,10 +901,16 @@ fn encode_replacement(
         if old_width > columns.saturating_sub(column) {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
-        context.output.output.push_str(&style_sequence(
+        if carry.cursor != Some((row, column)) {
+            context.output.output.push_str(&cursor_position(row, column));
+        }
+        let style = style_sequence(
             ansi_patch_style(options.styles.get(patch.style), patch.selected),
             options.capabilities.color_depth,
-        ));
+        );
+        if carry.style.as_deref() != Some(style.as_str()) {
+            context.output.output.push_str(&style);
+        }
         let byte_start = context.output.output.len();
         context.output.output.push_str(&patch.text);
         let byte_end = context.output.output.len();
@@ -908,24 +930,30 @@ fn encode_replacement(
                 context.output.output.push(' ');
             }
         }
-        if options.capabilities.cursor && patch.cursor {
+        if patch.cursor {
             context.output.output.push_str(&cursor_position(row, column));
             context.output.output.push_str(SHOW_CURSOR);
         }
-        if !clears_tail || patch.cursor {
+        if !clears_tail && !patch.cursor {
+            // Leave the style active; the next patch resets it, or the frame trailer does.
+            let ascii = patch.text.bytes().all(|byte| (0x20..0x7f).contains(&byte));
+            *context.output.carry = TerminalCarry {
+                cursor: ascii.then_some((row, column.saturating_add(patch.width))),
+                style: Some(style),
+            };
+        } else if patch.cursor {
             context.output.output.push_str(RESET_STYLE);
         }
     } else {
         if old_width > columns.saturating_sub(column) {
             return Err(AnsiEncodeError::InvalidOperation { row, column });
         }
+        context.output.output.push_str(&cursor_position(row, column));
         context.output.output.push_str(RESET_STYLE);
         for _ in 0..old_width {
             context.output.output.push(' ');
         }
-        if options.capabilities.cursor {
-            context.output.output.push_str(HIDE_CURSOR);
-        }
+        context.output.output.push_str(HIDE_CURSOR);
     }
     Ok(())
 }

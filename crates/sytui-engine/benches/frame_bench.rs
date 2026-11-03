@@ -58,6 +58,8 @@ struct Sample {
     resource_bytes: usize,
     resources: usize,
     damage: usize,
+    solved_nodes: usize,
+    intrinsic_misses: usize,
 }
 
 impl Sample {
@@ -71,6 +73,7 @@ struct Session {
     columns: u16,
     rows: u16,
     route: Route,
+    last_ansi: Vec<u8>,
 }
 
 /// Transcript length override: `SYTUI_BENCH_MESSAGES`.
@@ -105,7 +108,8 @@ fn geometry(layout: &sytui_engine::LayoutResult) -> PixelGeometry {
 
 impl Session {
     fn new(route: Route, columns: u16, rows: u16, initial: &[MutationBatch]) -> Self {
-        let mut session = Self { engine: Engine::new(), columns, rows, route };
+        let mut session =
+            Self { engine: Engine::new(), columns, rows, route, last_ansi: Vec::new() };
         for batch in initial {
             session.frame(Some(batch));
         }
@@ -123,9 +127,15 @@ impl Session {
         sample.apply_ns = nanos(started);
         let viewport =
             LayoutViewport { columns: u32::from(self.columns), rows: u32::from(self.rows) };
+        let (solved, misses) = (
+            self.engine.layout_work_stats().solved_nodes,
+            self.engine.intrinsic_measurement_stats().misses,
+        );
         let started = Instant::now();
         let layout = self.engine.layout(viewport).expect("layout");
         sample.layout_ns = nanos(started);
+        sample.solved_nodes = self.engine.layout_work_stats().solved_nodes - solved;
+        sample.intrinsic_misses = self.engine.intrinsic_measurement_stats().misses - misses;
         let mut options = FramePipelineOptions::new(self.columns);
         options.ansi.maximum_bytes = 8 * 1024 * 1024;
         let started = Instant::now();
@@ -139,6 +149,8 @@ impl Session {
         sample.commit_ns = nanos(started);
         sample.stages = perf_spans::take();
         sample.bytes = frame.ansi().bytes().len();
+        self.last_ansi.clear();
+        self.last_ansi.extend_from_slice(frame.ansi().bytes());
         sample.resources = frame.graphics().resources().len();
         sample.resource_bytes = frame.graphics().resource_bytes();
         sample.damage = frame.graphics().damage().len();
@@ -262,15 +274,26 @@ fn measure(
         for (index, sample) in slowest.iter().take(4) {
             let _ = writeln!(
                 std::io::stdout(),
-                "  slow frame {index}: {}us apply {} layout {} commit {} stages {:?} bytes {}",
+                "  slow frame {index}: {}us apply {} layout {} commit {} stages {:?} bytes {} solved {} intrinsic-misses {}",
                 sample.total_ns() / 1_000,
                 sample.apply_ns / 1_000,
                 sample.layout_ns / 1_000,
                 sample.commit_ns / 1_000,
                 sample.stages.map(|nanos| nanos / 1_000),
-                sample.bytes
+                sample.bytes,
+                sample.solved_nodes,
+                sample.intrinsic_misses
             );
         }
+        let head: String = session
+            .last_ansi
+            .iter()
+            .take(700)
+            .flat_map(|b| std::ascii::escape_default(*b))
+            .map(char::from)
+            .collect();
+        let _ =
+            writeln!(std::io::stdout(), "  last ansi ({} bytes): {head}", session.last_ansi.len());
         let _ = writeln!(
             std::io::stdout(),
             "{name}/{}: layout {:?} intrinsic {:?} render-cache {:?}",

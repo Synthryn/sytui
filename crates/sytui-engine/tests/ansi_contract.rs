@@ -34,10 +34,7 @@ fn full_frame_encoding_preserves_exact_control_order_and_reset() {
     let options = AnsiEncodeOptions { full_frame: true, ..AnsiEncodeOptions::default() };
     let frame = encode_frame_diff_with_options(&diff, &options).expect("ANSI");
 
-    assert_eq!(
-        frame.as_str(),
-        "\x1b[2J\x1b[H\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma\x1b[0m\x1b[0m\x1b[?2026l"
-    );
+    assert_eq!(frame.as_str(), "\x1b[2J\x1b[H\x1b[?2026h\x1b[1;1H\x1b[0;39;49ma\x1b[0m\x1b[?2026l");
 }
 
 #[test]
@@ -211,7 +208,7 @@ fn shifted_wide_composition_ansi_clears_then_redraws() {
 
     assert_eq!(
         frame.as_str(),
-        "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[?25l\x1b[1;1H\x1b[0;39;49m界\x1b[0m\x1b[0m\x1b[?2026l"
+        "\x1b[?2026h\x1b[1;2H\x1b[0m  \x1b[?25l\x1b[1;1H\x1b[0;39;49m界\x1b[0m\x1b[?2026l"
     );
 }
 
@@ -341,5 +338,137 @@ fn opaque_fill_restores_background_after_clearing_underlying_text() {
     assert_eq!(
         output.as_str(),
         "\x1b[1;1H\x1b[0;39;48;5;255m  \x1b[0m\x1b[1;3H\x1b[0m \x1b[?25l\x1b[1;3H\x1b[0;39;48;5;255m  \x1b[0m\x1b[0m"
+    );
+}
+
+/// A minimal terminal: cursor moves, SGR state and printed glyphs, one entry per head cell.
+#[derive(Default)]
+struct Terminal {
+    cells: std::collections::BTreeMap<(usize, usize), (String, String)>,
+}
+
+impl Terminal {
+    const PLAIN: &'static str = "0;39;49";
+
+    fn feed(&mut self, bytes: &str) {
+        let (mut row, mut column) = (0_usize, 0_usize);
+        let mut sgr = String::from(Self::PLAIN);
+        let mut chars = bytes.chars().peekable();
+        while let Some(ch) = chars.next() {
+            if ch != '\x1b' {
+                let width = if ch >= '\u{1100}' { 2 } else { 1 };
+                self.cells.retain(|&(r, c), _| r != row || c + 1 <= column || c >= column + width);
+                self.cells.insert((row, column), (ch.to_string(), sgr.clone()));
+                column += width;
+                continue;
+            }
+            assert_eq!(chars.next(), Some('['), "only CSI sequences are expected");
+            let mut parameters = String::new();
+            let final_byte = loop {
+                let next = chars.next().expect("a CSI sequence ends with a final byte");
+                if ('@'..='~').contains(&next) {
+                    break next;
+                }
+                parameters.push(next);
+            };
+            match final_byte {
+                'H' if parameters.is_empty() => (row, column) = (0, 0),
+                'H' => {
+                    let (r, c) = parameters.split_once(';').expect("row;column");
+                    row = r.parse::<usize>().expect("row") - 1;
+                    column = c.parse::<usize>().expect("column") - 1;
+                }
+                'm' => {
+                    sgr = if parameters == "0" { Self::PLAIN.to_owned() } else { parameters };
+                }
+                'J' => self.cells.clear(),
+                'h' | 'l' => {}
+                other => panic!("unexpected CSI final byte {other:?}"),
+            }
+        }
+    }
+}
+
+fn striped(parts: &[(&str, u64)], columns: usize) -> ScreenBuffer {
+    let runs: Vec<TextRun> = parts
+        .iter()
+        .map(|(text, style)| TextRun::new(text, TextStyle::new(*style)).expect("run"))
+        .collect();
+    let text_frame = TextRunBuffer::new(&runs, default_unicode_profile())
+        .expect("text buffer")
+        .layout(columns, TextLayoutOptions::default())
+        .expect("text frame");
+    ScreenBuffer::from_frame(&text_frame).expect("screen")
+}
+
+#[test]
+fn carried_cursor_and_style_reproduce_the_screen_exactly() {
+    // Style 1 plain, 2 red, 3 bold on blue: runs adjacent, split, wide and rewritten.
+    let mut styles = AnsiStyleTable::new();
+    styles.insert(TextStyle::new(1), AnsiStyle::plain());
+    styles.insert(
+        TextStyle::new(2),
+        AnsiStyle { foreground: AnsiColor::Ansi16(1), ..AnsiStyle::plain() },
+    );
+    styles.insert(
+        TextStyle::new(3),
+        AnsiStyle { bold: true, background: AnsiColor::Ansi16(4), ..AnsiStyle::plain() },
+    );
+    let expected_sgr = |style: u64| match style {
+        1 => "0;39;49",
+        2 => "0;31;49",
+        _ => "0;1;39;44",
+    };
+    let options = AnsiEncodeOptions {
+        capabilities: AnsiCapabilities {
+            color_depth: AnsiColorDepth::Ansi16,
+            synchronized_output: true,
+            cursor: true,
+            osc8: false,
+        },
+        styles,
+        ..AnsiEncodeOptions::default()
+    };
+    let before = striped(&[("abcd", 1), ("efgh", 2), ("界", 3), ("ij\n", 1), ("klmnop", 3)], 12);
+    let after = striped(&[("abXd", 1), ("efYh", 1), ("界", 3), ("ij\n", 1), ("kLmnoP", 3)], 12);
+
+    let mut terminal = Terminal::default();
+    let first =
+        encode_frame_diff_with_options(&diff_frames(None, &before).expect("diff"), &options)
+            .expect("first frame");
+    terminal.feed(first.as_str());
+    let second = encode_frame_diff_with_options(
+        &diff_frames(Some(&before), &after).expect("diff"),
+        &options,
+    )
+    .expect("second frame");
+    terminal.feed(second.as_str());
+
+    for row in 0..after.rows() {
+        for column in 0..after.columns() {
+            let Some(cell) = after.cell(row, column) else { continue };
+            if cell.role() != sytui_engine::CellRole::Head {
+                continue;
+            }
+            let (glyph, sgr) = terminal.cells.get(&(row, column)).unwrap_or_else(|| {
+                panic!("head cell {row},{column} was never printed: {:?}", second.as_str())
+            });
+            assert_eq!(Some(glyph.as_str()), after.cell_text(cell), "glyph at {row},{column}");
+            assert_eq!(
+                format!("{sgr}"),
+                expected_sgr(cell.style().id()),
+                "style at {row},{column} in {:?}",
+                second.as_str()
+            );
+        }
+    }
+    // The delta must not repaint what did not change, and adjacent same-style
+    // cells must share one cursor move and one style sequence.
+    assert!(second.as_str().matches("\x1b[1;3H").count() <= 1);
+    assert!(first.as_str().matches("\x1b[1;1H").count() == 1);
+    assert!(
+        first.as_str().matches("\x1b[").count() < before.columns() * before.rows(),
+        "a frame of runs must be cheaper than a move and a style per cell: {:?}",
+        first.as_str()
     );
 }
