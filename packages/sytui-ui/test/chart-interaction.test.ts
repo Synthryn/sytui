@@ -932,8 +932,11 @@ function chartForMode(
   pointerOrigin: Readonly<{ readonly x: number; readonly y: number }>,
 ): UIElement {
   if (mode === "paint") {
+    // The painted node declares the cells the host lays the chart out in.
     return Chart({
-      customPaint: CustomPaint({ node: customPaintNode() }),
+      customPaint: CustomPaint({
+        node: customPaintNode({ ...pointerOrigin, height: 4, width: 8 }),
+      }),
       interaction: controller,
       pointerOrigin,
     });
@@ -1022,13 +1025,15 @@ function tooltipAnchorIds(scene: LoweredScene): readonly string[] {
     .flatMap((node) => (node.anchorId === undefined ? [] : [node.anchorId]));
 }
 
-function customPaintNode(): CustomPaintNode {
+function customPaintNode(
+  rect: CustomPaintNode["bounds"] = { height: 8, width: 20, x: 0, y: 0 },
+): CustomPaintNode {
   const color = { red: 1, green: 2, blue: 3 };
   return {
-    bounds: { height: 8, width: 20, x: 0, y: 0 },
-    clip: { height: 8, width: 20, x: 0, y: 0 },
+    bounds: rect,
+    clip: rect,
     contractId: "sytui.custom-paint",
-    damage: { height: 8, width: 20, x: 0, y: 0 },
+    damage: rect,
     fallback: { cell: { color, kind: "solid" }, kind: "cell" },
     id: "charts.interaction.test",
     kind: "custom-paint",
@@ -1039,6 +1044,6 @@ function customPaintNode(): CustomPaintNode {
     revision: "0.1",
     semantics: { label: "chart", role: "graphic" },
     usage: { payloadBytes: 4, pathCommands: 0, semanticBytes: 5, textBytes: 0 },
-    visibleBounds: { height: 8, width: 20, x: 0, y: 0 },
+    visibleBounds: rect,
   };
 }
