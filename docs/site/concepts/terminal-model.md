@@ -177,8 +177,8 @@ authoring](../getting-started/styling.md) for the utility surface.
 A declared `border-default` with positive border width still draws in the
 terminal foreground; wider default-colored edges use reverse-video blanks.
 This preserves authored borders under `NO_COLOR`. A border color without a
-width on a rounded box is a one-cell rounded line over its outer edge; on a
-square box it paints nothing on either route. Width alone without a
+width on a rounded box is a one-cell rounded line in the padding cell of each
+side that has padding; on a square box it paints nothing on either route. Width alone without a
 border color, `transparent`, and `inherit` do not paint an edge. An explicit
 default background is transparent paint and does not clear a cell underlay.
 

@@ -807,29 +807,37 @@ fn a_wide_terminal_default_border_is_reverse_video_cells() {
 }
 
 #[test]
-fn a_border_color_without_a_width_is_a_one_cell_line_only_on_a_rounded_box() {
+fn a_border_color_without_a_width_is_a_rounded_line_in_the_padding_of_a_rounded_box() {
     // A bare border color is a one-pixel border on the graphics route, drawn
     // only for rounded boxes (square sub-cell edges stay unpainted on both
-    // routes) and reserving no layout cell. On cells the rounded box gets its
-    // one-cell rounded line.
-    for depth in DEPTHS {
+    // routes) and reserving no layout cell. On cells a rounded box gets its
+    // one-cell rounded line in the padding cell of each side, where it cannot
+    // cover content; a box without padding has no cell to draw it in.
+    let card = |padding: i64, radius: i64| {
         let mut mutations = bordered_card(Some("truecolor:94a3b8"), 1);
         mutations.remove(2);
-        let (_, frame) = render(engine_for(mutations.clone(), 6, 4), 6, depth);
-        let drawn: String = (0..4)
-            .flat_map(|row| (0..6).map(move |column| (row, column)))
-            .map(|(row, column)| frame.screen().text_at(row, column).unwrap_or(" "))
-            .collect();
-        assert!(drawn.trim().is_empty(), "a square bare border paints nothing at {depth:?}");
-        mutations.push(style(handle(2), "radius", int(1)));
-        let (_, frame) = render(engine_for(mutations, 6, 4), 6, depth);
-        let screen = frame.screen();
-        let row = |index: usize| -> String {
-            (0..6).map(|column| screen.text_at(index, column).unwrap_or(" ")).collect()
+        mutations.push(style(handle(2), "padding", int(padding)));
+        mutations.push(style(handle(2), "radius", int(radius)));
+        mutations
+    };
+    for depth in DEPTHS {
+        let rows = |mutations: Vec<Mutation>| -> Vec<String> {
+            let (_, frame) = render(engine_for(mutations, 6, 4), 6, depth);
+            (0..4)
+                .map(|row| {
+                    (0..6)
+                        .map(|column| frame.screen().text_at(row, column).unwrap_or(" "))
+                        .collect()
+                })
+                .collect()
         };
-        assert_eq!(row(0), "╭────╮", "{depth:?}");
-        assert_eq!(row(1), "│    │", "{depth:?}");
-        assert_eq!(row(3), "╰────╯", "{depth:?}");
+        for (label, mutations) in [("square", card(1, 0)), ("unpadded", card(0, 1))] {
+            assert!(
+                rows(mutations).iter().all(|row| row.trim().is_empty()),
+                "{label} box paints no line at {depth:?}"
+            );
+        }
+        assert_eq!(rows(card(1, 1)), ["╭────╮", "│    │", "│    │", "╰────╯"], "{depth:?}");
     }
 }
 

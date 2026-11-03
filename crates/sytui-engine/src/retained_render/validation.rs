@@ -80,11 +80,22 @@ pub(super) fn computed_style(
     let background = style_color(node, "background")?;
     let foreground = style_color(node, "foreground")?;
     // A bare border color on a rounded box is the one-pixel ring the graphics
-    // route rasterizes; its cell route draws one rounded line to match. On a
-    // square box the edge is sub-cell and neither route draws it.
+    // route rasterizes. Cells draw it as one rounded line in each side's
+    // padding cell, so the line never covers content; a side without padding
+    // (and every side of a square box, whose edge is sub-cell) draws nothing.
     let rounded = style_u32(node, STYLE_RADIUS)? > 0
         || style_corner_radii(node)?.iter().flatten().any(|radius| *radius > 0);
-    let border_widths = style_border_widths(node, implicit_border_width.max(u32::from(rounded)))?;
+    let padding = layout.padding();
+    let bare = |padding: u32| implicit_border_width.max(u32::from(rounded && padding > 0));
+    let border_widths = style_border_widths(
+        node,
+        LayoutInsets {
+            top: bare(padding.top),
+            right: bare(padding.right),
+            bottom: bare(padding.bottom),
+            left: bare(padding.left),
+        },
+    )?;
     let border =
         StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
     let gradient = style_gradient(node, rich_budget)?;
@@ -275,32 +286,32 @@ fn style_padding_edge(
 
 pub(crate) fn style_border_widths(
     node: &crate::node::RetainedNode,
-    implicit_width: u32,
+    implicit: LayoutInsets,
 ) -> Result<LayoutInsets, FramePipelineError> {
     Ok(LayoutInsets {
         top: style_border_edge(
             node,
             STYLE_BORDER_TOP_WIDTH_CLASS,
             STYLE_BORDER_TOP_WIDTH,
-            implicit_width,
+            implicit.top,
         )?,
         right: style_border_edge(
             node,
             STYLE_BORDER_RIGHT_WIDTH_CLASS,
             STYLE_BORDER_RIGHT_WIDTH,
-            implicit_width,
+            implicit.right,
         )?,
         bottom: style_border_edge(
             node,
             STYLE_BORDER_BOTTOM_WIDTH_CLASS,
             STYLE_BORDER_BOTTOM_WIDTH,
-            implicit_width,
+            implicit.bottom,
         )?,
         left: style_border_edge(
             node,
             STYLE_BORDER_LEFT_WIDTH_CLASS,
             STYLE_BORDER_LEFT_WIDTH,
-            implicit_width,
+            implicit.left,
         )?,
     })
 }

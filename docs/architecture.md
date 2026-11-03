@@ -247,9 +247,9 @@ A declared border color `default` with positive width draws terminal-foreground
 lines (wider edges use reverse-video blanks). This keeps authored borders
 visible when `NO_COLOR` resolves colors to default. A border color without a
 width is the one-pixel ring the graphics route paints on a rounded box; the
-cell route draws it as a one-cell rounded line over the box's outer edge and
-reserves no layout cell. On a square box the sub-cell edge is unpainted on
-both routes. Width alone without a
+cell route draws it as a one-cell rounded line in the padding cell of each side
+that has padding, so it never covers content, and reserves no layout cell. On a
+square box the sub-cell edge is unpainted on both routes. Width alone without a
 declared border color does not invent paint; `transparent` and `inherit` do not
 paint an edge. An explicit `background: default` is alpha-zero paint and does
 not clear a cell underlay.
