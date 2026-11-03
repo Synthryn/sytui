@@ -9,6 +9,8 @@ publish.workspace = true
 
 [features]
 default = []
+# Records per-stage frame timings for `benches/frame_bench.rs`; zero cost when disabled.
+perf-spans = []
 
 [dependencies]
 fontdb = { version = "0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
@@ -24,6 +26,11 @@ unicode-width = { version = "0.2.2", default-features = false, features = ["cjk"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61.2", default-features = false, features = ["Win32_Foundation", "Win32_Storage_FileSystem"] }
+
+[[bench]]
+name = "frame_bench"
+harness = false
+required-features = ["perf-spans"]
 
 [lints]
 workspace = true

@@ -31,6 +31,10 @@ mod motion;
 mod motion_interpolation;
 mod node;
 mod paint;
+#[cfg(feature = "perf-spans")]
+pub mod perf_spans;
+#[cfg(not(feature = "perf-spans"))]
+mod perf_spans;
 mod pixel_geometry;
 mod raster;
 mod raster_promotion;

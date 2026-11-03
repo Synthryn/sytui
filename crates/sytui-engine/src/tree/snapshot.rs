@@ -147,6 +147,7 @@ impl Engine {
                 return Ok(result);
             }
         }
+        let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Layout);
         let (root, mapped_nodes) = LayoutMapper::new(limits)
             .map_state_with_count(&self.state, &BTreeMap::new(), viewport)
             .map_err(LayoutError::from)?;

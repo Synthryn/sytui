@@ -263,6 +263,7 @@ pub(crate) fn build_composite(
     cell_paint: &crate::PaintIR,
     sidecar: Option<CellSidecar>,
 ) -> Result<CompositeFrame, FramePipelineError> {
+    let _span = crate::perf_spans::Span::start(crate::perf_spans::Stage::CellBackend);
     if options.columns == 0 {
         return Err(FramePipelineError::Engine(EngineError::invalid_input(
             "frame columns must be greater than zero",
@@ -356,6 +357,7 @@ pub(crate) fn finish_frame(
     // Control-free output cannot seek back to a changed cell. Rebuild the
     // complete screen for plain or cursor-less routes so the stream remains a
     // usable snapshot instead of a sparse patch.
+    let diff_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Diff);
     let diff = if options.ansi.full_frame
         || options.ansi.plain_output
         || !options.ansi.capabilities.cursor
@@ -366,6 +368,8 @@ pub(crate) fn finish_frame(
     } else {
         diff_frames(previous_screen, screen)?
     };
+    drop(diff_span);
+    let _ansi_span = crate::perf_spans::Span::start(crate::perf_spans::Stage::Ansi);
     let ansi = if previous.is_none()
         && !diff.is_noop()
         && !options.ansi.full_frame
