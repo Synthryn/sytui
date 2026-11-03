@@ -78,7 +78,6 @@ function noopClose(): undefined {
 interface QueuedInteractionDispatch {
   readonly run: () => Promise<void>;
   readonly cancel: (cause: unknown) => void;
-  readonly after: (() => void) | undefined;
 }
 
 interface DeferredInteractionDispatch<Value> {
@@ -87,10 +86,7 @@ interface DeferredInteractionDispatch<Value> {
   readonly reject: (cause?: unknown) => void;
 }
 
-type EnqueueInteractionDispatch = <Value>(
-  operation: () => Promise<Value>,
-  after?: () => void,
-) => Promise<Value>;
+type EnqueueInteractionDispatch = <Value>(operation: () => Promise<Value>) => Promise<Value>;
 
 interface InteractionDispatchQueue {
   readonly enqueue: EnqueueInteractionDispatch;
@@ -252,7 +248,6 @@ function createInteractionDispatchQueue(
 
   const enqueue: EnqueueInteractionDispatch = <Value>(
     operation: () => Promise<Value>,
-    after?: () => void,
   ): Promise<Value> => {
     if (lifecycle.isClosing()) return Promise.reject(interactionLifecycleError());
     if (pending.length + (draining ? 1 : 0) >= MAX_PENDING_INTERACTION_DISPATCHES) {
@@ -271,13 +266,11 @@ function createInteractionDispatchQueue(
         try {
           const guarded = rejectOnClose(Promise.resolve().then(operation));
           result.resolve(await guarded);
-          after?.();
         } catch (cause: unknown) {
           result.reject(cause);
         }
       },
       cancel: (cause: unknown): void => result.reject(cause),
-      after,
     });
     void drain();
     return result.promise;
@@ -494,18 +487,18 @@ export function createSytuiInteractionSurface(
         enqueue.endSynchronous();
       }
     },
-    dispatchAsync: (event: InternalInputParserEvent): Promise<SytuiInteractionDispatchResult> =>
-      enqueue.enqueue(
-        () => host.dispatchAsync(event),
-        () => notifyInterrupt([event]),
-      ),
+    dispatchAsync: (event: InternalInputParserEvent): Promise<SytuiInteractionDispatchResult> => {
+      // Signals close the run immediately: a callback that is itself occupying
+      // the dispatch queue must not wait behind its own slot to request close.
+      notifyInterrupt([event]);
+      return enqueue.enqueue(() => host.dispatchAsync(event));
+    },
     dispatchBatchAsync: (
       events: readonly InternalInputParserEvent[],
-    ): Promise<readonly SytuiInteractionDispatchResult[]> =>
-      enqueue.enqueue(
-        () => host.dispatchBatchAsync(events),
-        () => notifyInterrupt(events),
-      ),
+    ): Promise<readonly SytuiInteractionDispatchResult[]> => {
+      notifyInterrupt(events);
+      return enqueue.enqueue(() => host.dispatchBatchAsync(events));
+    },
     focus: (nodeId: bigint) => host.requestFocus(nodeId),
     focusOnPublish: (nodeId: bigint) => host.requestFocusOnPublication(nodeId),
   });

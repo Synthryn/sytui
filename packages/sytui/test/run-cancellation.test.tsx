@@ -334,4 +334,49 @@ describe("sytui run lifecycle cancellation", () => {
     expect(processHooks.listenerCount("SIGINT")).toBe(0);
     expect(processHooks.listenerCount("SIGTERM")).toBe(0);
   });
+
+  it("closes an owned run from a callback-issued signal without waiting on its own queue slot", async () => {
+    const input = new TestInput();
+    const processHooks = new TestProcessHooks();
+    const handlerStarted = Promise.withResolvers<void>();
+    // eslint-disable-next-line prefer-const -- assigned after createApp returns
+    let selfApp: ReturnType<typeof createApp> | undefined;
+    const app = createApp({
+      advanced: {
+        environment: {
+          inputIsTTY: true,
+          outputIsTTY: true,
+          platform: "linux",
+          rawModeAvailable: true,
+          term: "xterm-256color",
+        },
+        input,
+        interrupts: { process: processHooks },
+        output: new TestOutput(),
+      },
+      interactionOptions: {
+        onKeyAsync: async () => {
+          handlerStarted.resolve();
+          await selfApp?.interaction
+            .dispatchAsync({ routeGeneration: "1", signal: "terminate", type: "signal" })
+            .catch(() => undefined);
+          return true;
+        },
+      },
+      source: staticSource(<text>ready</text>),
+    });
+    selfApp = app;
+
+    const starting = app.start();
+    const running = app.run();
+    await starting;
+    await waitForInputListener(input, running);
+    input.emit("data", Uint8Array.from([0x0d]));
+    await handlerStarted.promise;
+
+    await expect(withTimeout(running)).resolves.toMatchObject({
+      outcome: "terminated",
+      signal: "terminate",
+    });
+  });
 });
