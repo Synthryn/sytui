@@ -91,94 +91,7 @@ fn derive_graphics_plan(
         )))
     })?;
 
-    let mut records = Vec::new();
-    let mut records_rich = false;
-    let mut records_charge = 0;
-    for placement in &layout.placements {
-        let Some(pixel_placement) = geometry.placements().get(placement.source_order) else {
-            return Err(FramePipelineError::Engine(EngineError::internal(
-                "graphics geometry placement disappeared during retained frame build",
-            )));
-        };
-        let Some(source_id) = placement.paint_source_id() else { continue };
-        let Ok(node_id) = NodeId::new(source_id) else {
-            continue;
-        };
-        let Some(node) = state.nodes.get(&node_id) else {
-            continue;
-        };
-        let content_bounds = paint_rect(pixel_placement.content_rect().device());
-        let bounds = paint_rect(pixel_placement.rect().device());
-        if bounds.width == 0 || bounds.height == 0 {
-            continue;
-        }
-        if pixel_placement.clipped_rect().is_none() {
-            continue;
-        }
-        // Shadows extend past the node and are clipped only by the viewport
-        // and ancestor overflow, as in CSS.
-        let Some(clip) = pixel_placement.inherited_clip().map(|value| paint_rect(value.device()))
-        else {
-            continue;
-        };
-        let style = computed_style(node, placement, rich_budget)?;
-        let scale = LengthScale::new(geometry.identity().cell_dimensions().height());
-        let clip = style_clip(&style, bounds, clip, scale)?;
-        records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
-        if records_rich {
-            if let Some(owner) = rich_budget.as_mut() {
-                crate::rich_style_budget::reserve_rich_vector(
-                    &mut records,
-                    1,
-                    &mut records_charge,
-                    *owner,
-                )
-                .map_err(FramePipelineError::Engine)?;
-            }
-        }
-        records.push(PlacementPaint {
-            placement: *placement,
-            node_id,
-            style,
-            bounds,
-            content_bounds,
-            clip,
-            scale,
-        });
-    }
-    let normal_ids = records
-        .iter()
-        .filter(|record| !record.placement.is_overlay)
-        .map(|record| record.placement.id)
-        .collect::<BTreeSet<_>>();
-    let mut children = BTreeMap::<u64, Vec<usize>>::new();
-    for (index, record) in records.iter().enumerate() {
-        if record.placement.is_overlay {
-            continue;
-        }
-        if let Some(owner_id) = record.placement.owner_id {
-            if normal_ids.contains(&owner_id) {
-                children.entry(owner_id).or_default().push(index);
-            }
-        }
-    }
-    let mut paint_nodes = RichPaintNodes::new();
-    for (index, record) in records.iter().enumerate() {
-        let is_child =
-            record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
-        if !is_child || record.placement.is_overlay {
-            paint_nodes.extend(
-                build_paint_nodes(&state.nodes, &records, &children, index, rich_budget)?,
-                rich_budget,
-            )?;
-        }
-    }
-
-    let scratch = paint_nodes.validation_scratch;
-    let paint = with_rich_scratch(rich_budget, scratch, || {
-        crate::PaintIR::from_nodes(paint_nodes.nodes)
-            .map_err(|error| FramePipelineError::Graphics(error.into()))
-    })?;
+    let (paint, scratch) = build_retained_paint(state, layout, geometry, rich_budget)?;
     let promotion = with_rich_scratch(rich_budget, scratch, || {
         paint.plan_raster_promotions_with_profile(profile).map_err(|error| {
             FramePipelineError::Graphics(crate::GraphicsFramePlanError::promotion(&error))
@@ -392,6 +305,105 @@ fn derive_graphics_plan(
         plan.validate().map_err(FramePipelineError::Graphics)
     })?;
     Ok(plan)
+}
+
+/// Build the retained paint list for every visible placement of `layout`, in the device
+/// pixels of `geometry`, with the validation scratch its admission charged.
+fn build_retained_paint(
+    state: &EngineState,
+    layout: &LayoutResult,
+    geometry: &PixelGeometry,
+    rich_budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<(crate::PaintIR, usize), FramePipelineError> {
+    let mut records = Vec::new();
+    let mut records_rich = false;
+    let mut records_charge = 0;
+    for placement in &layout.placements {
+        let Some(pixel_placement) = geometry.placements().get(placement.source_order) else {
+            return Err(FramePipelineError::Engine(EngineError::internal(
+                "graphics geometry placement disappeared during retained frame build",
+            )));
+        };
+        let Some(source_id) = placement.paint_source_id() else { continue };
+        let Ok(node_id) = NodeId::new(source_id) else {
+            continue;
+        };
+        let Some(node) = state.nodes.get(&node_id) else {
+            continue;
+        };
+        let content_bounds = paint_rect(pixel_placement.content_rect().device());
+        let bounds = paint_rect(pixel_placement.rect().device());
+        if bounds.width == 0 || bounds.height == 0 {
+            continue;
+        }
+        if pixel_placement.clipped_rect().is_none() {
+            continue;
+        }
+        // Shadows extend past the node and are clipped only by the viewport
+        // and ancestor overflow, as in CSS.
+        let Some(clip) = pixel_placement.inherited_clip().map(|value| paint_rect(value.device()))
+        else {
+            continue;
+        };
+        let style = computed_style(node, placement, rich_budget)?;
+        let scale = LengthScale::new(geometry.identity().cell_dimensions().height());
+        let clip = style_clip(&style, bounds, clip, scale)?;
+        records_rich |= style.paint().gradient().is_some() || style.paint().shadow().is_some();
+        if records_rich {
+            if let Some(owner) = rich_budget.as_mut() {
+                crate::rich_style_budget::reserve_rich_vector(
+                    &mut records,
+                    1,
+                    &mut records_charge,
+                    *owner,
+                )
+                .map_err(FramePipelineError::Engine)?;
+            }
+        }
+        records.push(PlacementPaint {
+            placement: *placement,
+            node_id,
+            style,
+            bounds,
+            content_bounds,
+            clip,
+            scale,
+        });
+    }
+    let normal_ids = records
+        .iter()
+        .filter(|record| !record.placement.is_overlay)
+        .map(|record| record.placement.id)
+        .collect::<BTreeSet<_>>();
+    let mut children = BTreeMap::<u64, Vec<usize>>::new();
+    for (index, record) in records.iter().enumerate() {
+        if record.placement.is_overlay {
+            continue;
+        }
+        if let Some(owner_id) = record.placement.owner_id {
+            if normal_ids.contains(&owner_id) {
+                children.entry(owner_id).or_default().push(index);
+            }
+        }
+    }
+    let mut paint_nodes = RichPaintNodes::new();
+    for (index, record) in records.iter().enumerate() {
+        let is_child =
+            record.placement.owner_id.is_some_and(|owner_id| normal_ids.contains(&owner_id));
+        if !is_child || record.placement.is_overlay {
+            paint_nodes.extend(
+                build_paint_nodes(&state.nodes, &records, &children, index, rich_budget)?,
+                rich_budget,
+            )?;
+        }
+    }
+
+    let scratch = paint_nodes.validation_scratch;
+    let paint = with_rich_scratch(rich_budget, scratch, || {
+        crate::PaintIR::from_nodes(paint_nodes.nodes)
+            .map_err(|error| FramePipelineError::Graphics(error.into()))
+    })?;
+    Ok((paint, scratch))
 }
 
 /// Expand raster bounds to whole cells. Kitty scales an image to the cells it
