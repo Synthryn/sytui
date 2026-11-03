@@ -22,6 +22,7 @@ import type { NativeSessionHandle, NativeTerminalObservation } from "./native-pu
 import { isLoadedNativeSession } from "./native-session-runtime-private.ts";
 import {
   createTerminalApp,
+  isLifecycleCancellation,
   TerminalAppError,
   type TerminalApp,
   type TerminalAppRenderContext,
@@ -422,7 +423,9 @@ export class TerminalAppFacade<State, Root> {
   }
 
   private recordBackgroundFailure(cause: unknown): void {
-    if (this.#closeOperation !== null) return;
+    // A close the app started itself (EOF, unavailable terminal) cancels a render still in
+    // flight; that cancellation is the close, not a facade failure.
+    if (this.#closeOperation !== null || isLifecycleCancellation(cause)) return;
     this.#lastError = cause;
   }
 

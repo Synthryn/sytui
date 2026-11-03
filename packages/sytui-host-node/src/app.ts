@@ -867,6 +867,6 @@ function isRequestedCloseCancellation(cause: unknown): boolean {
   return nested !== undefined && isRequestedCloseCancellation(nested);
 }
 
-function isLifecycleCancellation(cause: unknown): cause is TerminalAppError {
+export function isLifecycleCancellation(cause: unknown): cause is TerminalAppError {
   return cause instanceof TerminalAppError && LIFECYCLE_CANCELLATIONS.has(cause);
 }
