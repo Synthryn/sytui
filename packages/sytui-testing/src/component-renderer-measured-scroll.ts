@@ -4,7 +4,9 @@ import type {
   NativeGeometryTarget,
 } from "@sytui/host-node";
 import type { AppSource, UIElement } from "@sytui/jsx";
+import type { NativeSurfaceAdmission } from "@sytui/jsx/_internal/semantic-projection";
 
+import { resolveElementTree } from "./component-renderer-commit.ts";
 import type { ComponentTestViewport } from "./component-renderer-types.ts";
 
 export interface ComponentTestMeasuredScroll {
@@ -20,9 +22,14 @@ export class MeasuredScrollContext {
   #commit: NativeAppliedCommit | null = null;
   #artifacts: InputInteractionArtifactSnapshot | null = null;
   readonly #isCurrent: (viewport: ComponentTestViewport) => boolean;
+  readonly #admission: () => NativeSurfaceAdmission | undefined;
 
-  constructor(isCurrent: (viewport: ComponentTestViewport) => boolean) {
+  constructor(
+    isCurrent: (viewport: ComponentTestViewport) => boolean,
+    admission: () => NativeSurfaceAdmission | undefined,
+  ) {
     this.#isCurrent = isCurrent;
+    this.#admission = admission;
   }
 
   record(commit: NativeAppliedCommit, artifacts: InputInteractionArtifactSnapshot): void {
@@ -37,13 +44,19 @@ export class MeasuredScrollContext {
   ): UIElement {
     if (source === null) {
       if (element === null) throw new Error("component test root is missing");
-      return element;
+      return resolveElementTree(element, viewport, this.#admission());
     }
     const context = Object.freeze({
       viewport,
       measuredScrollFor: this.forViewport(viewport),
     });
-    return source.render(source.getSnapshot(), context);
+    // Inputs inside viewport elements (such as an embedded native source) exist only once the
+    // tree is resolved; resolve before input discovery, as the application render root does.
+    return resolveElementTree(
+      source.render(source.getSnapshot(), context),
+      viewport,
+      this.#admission(),
+    );
   }
 
   forViewport(viewport: ComponentTestViewport): ComponentTestMeasuredScrollLookup {
