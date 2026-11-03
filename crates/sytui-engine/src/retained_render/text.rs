@@ -28,7 +28,8 @@ use crate::{
 const LOGICAL_CELL_HEIGHT: f32 = 16.0;
 
 /// Cells draw glyph ink at least this fraction of the cell in from its sides
-/// (1/8 of the width) and top and bottom (1/5 of the height).
+/// (1/8 of the width) and top and bottom (1/5 of the height), rounded up to
+/// whole pixels.
 const INK_MARGIN_X_DIVISOR: u32 = 8;
 const INK_MARGIN_Y_DIVISOR: u32 = 5;
 
@@ -154,7 +155,8 @@ pub(super) fn needs_pixels(
     {
         return true;
     }
-    let margin = (cell.width() / INK_MARGIN_X_DIVISOR, cell.height() / INK_MARGIN_Y_DIVISOR);
+    let margin =
+        (cell.width().div_ceil(INK_MARGIN_X_DIVISOR), cell.height().div_ceil(INK_MARGIN_Y_DIVISOR));
     let mut current = Some(entry.context);
     while let Some(id) = current {
         let Some(context) = order.context(id) else { return false };

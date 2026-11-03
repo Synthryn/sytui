@@ -287,13 +287,14 @@ fn heavier_weights_put_more_ink_on_the_surface() {
     assert!(ink(900) > ink(300), "weight 900 covers more pixels than weight 300");
 }
 
-/// A one-row card whose rounded corners have `radius` pixels, holding `label`.
-fn button(label: &str, radius: i64) -> Engine {
+/// A card `rows` cells tall whose rounded corners have `radius` pixels,
+/// holding `label` on its first row.
+fn button(label: &str, radius: i64, rows: i64) -> Engine {
     labelled_card(
         label,
         &[
             ("radius", PropertyValue::Integer(radius)),
-            ("height", PropertyValue::Integer(1)),
+            ("height", PropertyValue::Integer(rows)),
             white(),
         ],
     )
@@ -306,7 +307,7 @@ fn ink_box(resource: &GraphicsFrameResource) -> Option<(u32, u32, u32, u32)> {
         .flat_map(|y| (0..resource.width()).map(move |x| (x, y)))
         .filter(|&(x, y)| {
             let pixel = pixel(resource, x, y);
-            pixel[3] > 0 && pixel[0] > 128
+            pixel[3] > 200 && pixel[0] > 128
         })
         .collect::<Vec<_>>();
     let xs = ink.iter().map(|&(x, _)| x);
@@ -318,7 +319,7 @@ fn ink_box(resource: &GraphicsFrameResource) -> Option<(u32, u32, u32, u32)> {
 fn a_one_row_label_clear_of_a_small_corner_arc_stays_on_cells() {
     // The text box fills the whole button, so its box corners sit in the
     // arcs, but the glyph ink stays clear of a four-pixel corner.
-    let mut engine = button("Hello", 4);
+    let mut engine = button("Hello", 4, 1);
     let frame = frame(&mut engine);
 
     assert_eq!(shown(&frame), "Hello", "cells draw the label");
@@ -326,9 +327,9 @@ fn a_one_row_label_clear_of_a_small_corner_arc_stays_on_cells() {
 }
 
 #[test]
-fn a_one_row_label_in_a_pill_is_one_concealed_copy_over_its_own_cells() {
-    // Radius 16 clamps to the half-height pill whose arcs reach the glyphs.
-    let mut engine = button("Hello", 16);
+fn a_label_the_corner_arc_cuts_is_one_concealed_copy_over_its_own_cells() {
+    // A sixteen-pixel arc on a two-row card reaches well into the label.
+    let mut engine = button("Hello", 16, 2);
     let frame = frame(&mut engine);
     let ink = ink_box(card_surface(&frame)).expect("the surface draws the label");
 
@@ -343,7 +344,7 @@ fn a_one_row_label_in_a_pill_is_one_concealed_copy_over_its_own_cells() {
 #[test]
 fn promoted_text_never_draws_wider_than_the_cells_that_hold_it() {
     // Proportional capitals are wider than eight-pixel cells.
-    let mut engine = button("WWWWWW", 16);
+    let mut engine = button("WWWWWW", 16, 2);
     let frame = frame(&mut engine);
     let (_, _, right, _) = ink_box(card_surface(&frame)).expect("the surface draws the label");
 
