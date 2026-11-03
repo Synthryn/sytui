@@ -115,6 +115,7 @@ impl SolveContext<'_, '_> {
                         scroll_axes: LayoutScrollAxes::default(),
                         visible: is_visible(clipped_rect),
                         is_overlay: true,
+                        cell_fallback: false,
                         z_index: overlay.z_index,
                         source_order: self.placements.len(),
                     }

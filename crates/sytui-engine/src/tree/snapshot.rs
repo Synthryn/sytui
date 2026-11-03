@@ -33,6 +33,14 @@ fn reserve_paint_cache(
 }
 
 impl Engine {
+    /// Whether a node belongs to a display-only cell fallback subtree.
+    ///
+    /// # Errors
+    /// Rejects stale or foreign handles.
+    pub fn is_cell_fallback_node(&self, handle: HostHandle) -> Result<bool, EngineError> {
+        self.node_ref(handle)?;
+        Ok(self.state.cell_fallback_ancestor(handle.node()).is_some())
+    }
     /// Returns invalidation state for a current-generation retained handle.
     ///
     /// # Errors
@@ -745,7 +753,21 @@ impl EngineState {
                 self.require_handle(scope)?;
             }
         }
-        self.hit_test.replace(regions)
+        if regions.iter().all(|region| {
+            self.cell_fallback_ancestor(region.target.node()).is_none()
+                && self.cell_fallback_ancestor(region.owner.node()).is_none()
+        }) {
+            return self.hit_test.replace(regions);
+        }
+        let eligible: Vec<_> = regions
+            .iter()
+            .filter(|region| {
+                self.cell_fallback_ancestor(region.target.node()).is_none()
+                    && self.cell_fallback_ancestor(region.owner.node()).is_none()
+            })
+            .cloned()
+            .collect();
+        self.hit_test.replace(&eligible)
     }
 
     pub(super) fn hit_test(&self, column: i64, row: i64) -> EngineResult<Option<HitTestResult>> {

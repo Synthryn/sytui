@@ -22,6 +22,9 @@ use super::types::{CommitContext, MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES, PendingInpu
 use super::worker::{EmittedCommand, NativeInputDispatch, NativeInputDispatcher};
 
 pub(super) fn focusable_node(engine: &Engine, handle: HostHandle) -> bool {
+    if engine.is_cell_fallback_node(handle).unwrap_or(true) {
+        return false;
+    }
     engine.node_ref(handle).ok().is_some_and(|node| {
         property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled")
     })
@@ -67,7 +70,7 @@ pub(super) fn authority_snapshot(
         if !node.class_source().is_empty() {
             classes.extend(node.class_source().split_whitespace().map(String::from));
         }
-        if property_bool(node.styles(), "focusable") && !property_bool(node.styles(), "disabled") {
+        if focusable_node(engine, *handle) {
             focus_order.push(handle.node().get().to_string());
         }
         nodes.push(NativeSceneNodeSnapshot {
@@ -79,6 +82,9 @@ pub(super) fn authority_snapshot(
     }
     let mut semantic_nodes = Vec::new();
     for handle in &handles {
+        if engine.is_cell_fallback_node(*handle).unwrap_or(true) {
+            continue;
+        }
         let node = engine.node_ref(*handle).map_err(|error| {
             BindingError::internal(format!("native semantic node failed: {error}"))
         })?;
@@ -193,8 +199,13 @@ fn preflight_authority_snapshot(
     let mut failure = None;
     engine
         .visit_scene(|node| {
-            match projected_node_text_bytes(node, &mut total, &mut semantic_handles, maximum_bytes)
-            {
+            match projected_node_text_bytes(
+                node,
+                &mut total,
+                &mut semantic_handles,
+                maximum_bytes,
+                engine.is_cell_fallback_node(node.handle()).unwrap_or(true),
+            ) {
                 Ok(()) => true,
                 Err(error) => {
                     failure = Some(error);
@@ -216,12 +227,16 @@ fn projected_node_text_bytes(
     total: &mut usize,
     semantic_handles: &mut BTreeSet<u64>,
     maximum_bytes: usize,
+    display_only: bool,
 ) -> BindingResult<()> {
     for class in node.class_source().split_whitespace() {
         add_snapshot_text_len(total, class, maximum_bytes)?;
     }
     if let Some(text) = node.text() {
         add_snapshot_text_len(total, text, maximum_bytes)?;
+    }
+    if display_only {
+        return Ok(());
     }
     let Some(role) = semantic_role_ref(node.properties()) else { return Ok(()) };
     semantic_handles.insert(node.handle().node().get());
@@ -730,5 +745,56 @@ mod tests {
         assert_eq!(text_bytes, MAX_TEXT_BYTES as usize * 3 + 6);
         assert_eq!(snapshot.style.classes, ["p-1", "p-1"]);
         assert!(text_bytes <= MAX_AUTHORITY_SNAPSHOT_TEXT_BYTES);
+    }
+
+    #[test]
+    fn fallback_text_is_display_only_without_duplicate_semantics_or_tab_stops() {
+        let mut engine = Engine::new();
+        let mut operations = vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            Mutation::CreateView { handle: handle(3), parent: handle(2) },
+            Mutation::CreateText {
+                handle: handle(4),
+                parent: handle(3),
+                text: bounded_text("duplicate"),
+            },
+            Mutation::SetProperty {
+                handle: handle(3),
+                name: bounded_text("cellFallback"),
+                value: PropertyValue::Bool(true),
+            },
+        ];
+        for id in [2, 3, 4] {
+            operations.extend([
+                Mutation::SetProperty {
+                    handle: handle(id),
+                    name: bounded_text("semanticRole"),
+                    value: PropertyValue::Text(bounded_text("button")),
+                },
+                Mutation::SetStyle {
+                    handle: handle(id),
+                    name: bounded_text("focusable"),
+                    value: PropertyValue::Bool(true),
+                },
+            ]);
+        }
+        apply(&mut engine, operations, 1);
+        assert!(focusable_node(&engine, handle(2)));
+        assert!(!focusable_node(&engine, handle(3)));
+        assert!(!focusable_node(&engine, handle(4)));
+        let snapshot =
+            authority_snapshot(&engine, 1, &CommitContext::default(), None).expect("snapshot");
+        assert_eq!(snapshot.focus.order, ["2"]);
+        assert!(
+            snapshot.semantic_snapshot.nodes.iter().all(|node| node.id != "3" && node.id != "4")
+        );
+        assert!(
+            snapshot
+                .semantic_snapshot
+                .textual_projection
+                .iter()
+                .all(|text| !text.text.contains("duplicate"))
+        );
     }
 }

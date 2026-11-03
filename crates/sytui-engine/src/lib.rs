@@ -39,6 +39,7 @@ mod render_cache;
 mod responsive_variant;
 mod retained_render;
 mod rgba_surface;
+pub mod rich_media;
 mod rich_style_budget;
 mod runtime;
 mod screen;

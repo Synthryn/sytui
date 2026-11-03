@@ -31,6 +31,7 @@ const NATIVE_SOURCE_TRACKED: &str = "nativeSourceTracked";
 pub(crate) struct CellSidecar {
     text: BTreeMap<u64, TextFrame>,
     overlays: BTreeSet<u64>,
+    pub(super) hidden_fallback_orders: BTreeSet<u64>,
 }
 
 impl CellSidecar {

@@ -351,6 +351,8 @@ pub struct GraphicsFramePlan {
     pub(super) opacity_raster_coverage: BTreeMap<u64, (usize, u64)>,
     /// Text anchors (by placement order) drawn into a visible raster placement.
     pub(super) text_raster_coverage: BTreeMap<u64, (usize, u64)>,
+    /// Retained placement orders owned by accepted raster surfaces.
+    pub(super) raster_coverage: BTreeMap<u64, (usize, u64)>,
     pub(super) damage: Vec<PaintRect>,
     pub(super) damage_plan: Option<crate::CrossPlaneDamagePlan>,
     /// Raster input fingerprint behind each rasterized resource.
@@ -474,6 +476,19 @@ impl GraphicsFramePlan {
 
     pub(crate) fn has_opacity_raster_coverage(&self, opacity_order: u64) -> bool {
         self.opacity_raster_coverage.get(&opacity_order).is_some_and(|(source_order, revision)| {
+            *revision == self.revision
+                && self.placements.iter().any(|placement| {
+                    placement.source_order() == *source_order && placement.is_visible()
+                })
+        })
+    }
+
+    pub(crate) fn record_raster_coverage(&mut self, order: u64, source_order: usize) {
+        self.raster_coverage.insert(order, (source_order, self.revision));
+    }
+
+    pub(crate) fn has_raster_coverage(&self, order: u64) -> bool {
+        self.raster_coverage.get(&order).is_some_and(|(source_order, revision)| {
             *revision == self.revision
                 && self.placements.iter().any(|placement| {
                     placement.source_order() == *source_order && placement.is_visible()

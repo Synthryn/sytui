@@ -473,6 +473,7 @@ impl EngineState {
     }
 
     pub(super) fn validate_invariants(&self) -> EngineResult<()> {
+        self.validate_cell_fallbacks()?;
         let mut reachable = BTreeSet::new();
         for root in &self.roots {
             let root_node = self

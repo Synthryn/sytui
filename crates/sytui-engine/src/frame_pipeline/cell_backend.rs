@@ -230,6 +230,9 @@ impl Lowering<'_> {
     fn visit(&mut self, node: &PaintNode, scope: &mut Scope) -> Result<(), FramePipelineError> {
         let stacking = node.stacking();
         let order = stacking.order;
+        if self.sidecar.hidden_fallback_orders.contains(&order) {
+            return Ok(());
+        }
         let z_index = stacking.z_index;
         match node {
             PaintNode::Clip(clip) => {

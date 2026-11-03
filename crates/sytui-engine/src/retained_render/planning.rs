@@ -136,6 +136,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 visible,
                 opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
                 text_orders: drawn_text_orders(context, &order, text),
+                placement_orders: entries().map(|entry| entry.node.stacking().order).collect(),
                 input,
                 output,
             });
@@ -173,6 +174,11 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 visible,
                 opacity_orders: direct_group_opacity_coverage(&group, &promotion, &order),
                 text_orders: Vec::new(),
+                placement_orders: group
+                    .entries
+                    .iter()
+                    .map(|entry| entry.node.stacking().order)
+                    .collect(),
                 input,
                 output,
             });
@@ -221,6 +227,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
             .with_z_index(i32::try_from(rank).unwrap_or(i32::MAX))
             .with_source_order(source_order);
         plan.push_placement(placement).map_err(FramePipelineError::Graphics)?;
+        for order in item.placement_orders {
+            plan.record_raster_coverage(order, source_order);
+        }
         for opacity_order in opacity_orders {
             plan.record_opacity_raster_coverage(opacity_order, source_order);
         }
@@ -296,6 +305,13 @@ pub(crate) fn build_retained_paint(
         let Some(node) = state.nodes.get(&node_id) else {
             continue;
         };
+        if if geometry.is_some() {
+            state.cell_fallback_ancestor(node_id).is_some()
+        } else {
+            state.cell_replaced_child(node_id)
+        } {
+            continue;
+        }
         let cell_rect =
             |rect: crate::LayoutRect| PaintRect::new(rect.x, rect.y, rect.width, rect.height);
         let content_bounds = pixel_placement.map_or_else(

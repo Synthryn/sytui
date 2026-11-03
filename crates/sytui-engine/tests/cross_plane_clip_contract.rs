@@ -34,6 +34,7 @@ fn placement() -> LayoutPlacement {
         scroll_axes: sytui_engine::LayoutScrollAxes::default(),
         visible: true,
         is_overlay: false,
+        cell_fallback: false,
         z_index: 0,
         source_order: 0,
     }

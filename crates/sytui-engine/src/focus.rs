@@ -461,6 +461,9 @@ fn effectively_inert(index: &impl GeometryLookup, id: u64) -> Result<bool, Geome
         if index.lookup_target(current_id).is_some_and(|target| target.inert) {
             return Ok(true);
         }
+        if index.lookup_placement(current_id).is_some_and(|placement| placement.cell_fallback) {
+            return Ok(true);
+        }
         current = index
             .lookup_placement(current_id)
             .ok_or_else(|| GeometryFailure::invalid("focus geometry ID does not exist"))?

@@ -116,7 +116,8 @@ impl SolveContext<'_, '_> {
             cursor = next_cursor;
         }
         for child in &node.children {
-            if child.position == LayoutPosition::Absolute && !child.overlay {
+            if child.position == LayoutPosition::Absolute && !child.overlay && !child.cell_fallback
+            {
                 let child_box = self.absolute_node_box(child, absolute_containing_block)?;
                 bounds.include_absolute(&child_box, origin_x, origin_y)?;
                 plans.insert(child.id, child_box);
@@ -142,6 +143,23 @@ impl SolveContext<'_, '_> {
             ..absolute_containing_block
         };
         for child in &node.children {
+            if child.cell_fallback {
+                self.place_or_reuse(
+                    child,
+                    NodeBox {
+                        x: origin_x,
+                        y: origin_y,
+                        width: available_width,
+                        height: available_height,
+                    },
+                    NodePlacement {
+                        owner_id: Some(node.id),
+                        inherited_clip: child_clip,
+                        containing_block: None,
+                    },
+                )?;
+                continue;
+            }
             if child.overlay {
                 self.place_overlay_root(child, node.id)?;
                 continue;
@@ -319,7 +337,8 @@ impl SolveContext<'_, '_> {
         }
 
         for child in &node.children {
-            if child.position == LayoutPosition::Absolute && !child.overlay {
+            if child.position == LayoutPosition::Absolute && !child.overlay && !child.cell_fallback
+            {
                 let child_box = self.absolute_node_box(child, absolute_containing_block)?;
                 bounds.include_absolute(&child_box, origin_x, origin_y)?;
                 plans.insert(child.id, child_box);
@@ -345,6 +364,23 @@ impl SolveContext<'_, '_> {
             ..absolute_containing_block
         };
         for child in &node.children {
+            if child.cell_fallback {
+                self.place_or_reuse(
+                    child,
+                    NodeBox {
+                        x: origin_x,
+                        y: origin_y,
+                        width: available_width,
+                        height: available_height,
+                    },
+                    NodePlacement {
+                        owner_id: Some(node.id),
+                        inherited_clip: child_clip,
+                        containing_block: None,
+                    },
+                )?;
+                continue;
+            }
             if child.overlay {
                 self.place_overlay_root(child, node.id)?;
                 continue;

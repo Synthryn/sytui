@@ -388,6 +388,8 @@ pub struct LayoutNode {
     pub align_self: Option<LayoutAlign>,
     /// Whether this retained node is admitted as an intrinsically sized overlay source.
     pub overlay: bool,
+    /// Display-only out-of-flow child filling its immediate parent's content box.
+    pub cell_fallback: bool,
     /// Content overflow policy.
     pub overflow: LayoutOverflow,
     /// Explicit horizontal overflow policy, when a longhand was authored.
@@ -454,6 +456,7 @@ impl LayoutNode {
             align_content: LayoutAlign::default(),
             align_self: None,
             overlay: false,
+            cell_fallback: false,
             overflow: LayoutOverflow::default(),
             overflow_x: None,
             overflow_y: None,
@@ -482,7 +485,7 @@ impl LayoutNode {
     /// Return the authored column gap or the shorthand fallback when it is unset.
     #[must_use]
     pub(crate) const fn is_in_flow(&self) -> bool {
-        !self.overlay && !matches!(self.position, LayoutPosition::Absolute)
+        !self.overlay && !self.cell_fallback && !matches!(self.position, LayoutPosition::Absolute)
     }
 
     pub const fn resolved_column_gap(&self) -> u32 {
@@ -627,6 +630,8 @@ pub struct LayoutPlacement {
     pub visible: bool,
     /// Whether this placement came from the explicit overlay list.
     pub is_overlay: bool,
+    /// Display-only cell fallback root; descendants inherit its input exclusion.
+    pub cell_fallback: bool,
     /// Overlay paint ordering value, or zero for retained nodes.
     pub z_index: i32,
     /// Stable traversal order in the result.
@@ -687,6 +692,7 @@ impl LayoutResult {
             fingerprint_bool(&mut hash, placement.scroll_axes.rows);
             fingerprint_bool(&mut hash, placement.visible);
             fingerprint_bool(&mut hash, placement.is_overlay);
+            fingerprint_bool(&mut hash, placement.cell_fallback);
             fingerprint_i32(&mut hash, placement.z_index);
             fingerprint_u64(&mut hash, u64::try_from(placement.source_order).unwrap_or(u64::MAX));
         }

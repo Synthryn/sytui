@@ -200,6 +200,7 @@ impl LayoutMapper {
             &style_context,
             containing.is_some(),
         )?;
+        node.cell_fallback = crate::rich_media::is_cell_fallback(&retained.properties);
         if is_overlay {
             node.align = LayoutAlign::Start;
             node.overlay = true;

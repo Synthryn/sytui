@@ -85,6 +85,7 @@ impl SolveContext<'_, '_> {
             scroll_axes: scroll_axes(node),
             visible: is_visible(geometry.clipped_rect),
             is_overlay: false,
+            cell_fallback: node.cell_fallback,
             z_index: 0,
             source_order,
         });

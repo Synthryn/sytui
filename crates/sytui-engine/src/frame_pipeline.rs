@@ -284,17 +284,39 @@ pub(crate) fn build_composite(
         )));
     }
     // The graphics layer lays out the same text when it draws promoted text.
-    let sidecar = match sidecar {
+    let mut sidecar = match sidecar {
         Some(sidecar) => sidecar,
         None => cell_text::build_cell_sidecar(state, options, &layout)?,
     };
-    let (raster_orders, raster_text) = match layer {
-        CellLayer::Complete => (BTreeSet::new(), BTreeSet::new()),
+    let (raster_orders, raster_text, raster_node_ids) = match layer {
+        CellLayer::Complete => (BTreeSet::new(), BTreeSet::new(), BTreeSet::new()),
         CellLayer::UnderGraphics { pixel_paint, graphics } => (
             cell_backend::raster_owned_orders(pixel_paint, graphics),
             cell_backend::raster_drawn_text(pixel_paint, graphics),
+            layout
+                .placements
+                .iter()
+                .filter(|placement| {
+                    graphics.has_raster_coverage(placement.source_order as u64)
+                        || graphics.has_opacity_raster_coverage(placement.source_order as u64)
+                })
+                .map(|placement| placement.id)
+                .collect(),
         ),
     };
+    for placement in &layout.placements {
+        let Some(id) =
+            placement.paint_source_id().and_then(|id| sytui_protocol::NodeId::new(id).ok())
+        else {
+            continue;
+        };
+        let Some(fallback) = state.cell_fallback_ancestor(id) else { continue };
+        let parent = state.nodes.get(&fallback).and_then(|node| node.parent);
+        let owned = parent.is_some_and(|parent| raster_node_ids.contains(&parent.get()));
+        if owned {
+            sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
+        }
+    }
     cell_backend::lower_to_composite(
         cell_paint,
         &sidecar,

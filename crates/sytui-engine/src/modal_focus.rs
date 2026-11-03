@@ -59,6 +59,7 @@ mod tests {
                     scroll_axes: LayoutScrollAxes { columns: false, rows: false },
                     visible: true,
                     is_overlay: false,
+                    cell_fallback: false,
                     z_index: 0,
                     source_order,
                 }

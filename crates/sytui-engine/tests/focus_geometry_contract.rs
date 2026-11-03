@@ -26,6 +26,7 @@ fn placement(
         scroll_axes: LayoutScrollAxes { columns: true, rows: true },
         visible: true,
         is_overlay: false,
+        cell_fallback: false,
         z_index: 0,
         source_order: usize::try_from(id).unwrap_or(usize::MAX),
     }

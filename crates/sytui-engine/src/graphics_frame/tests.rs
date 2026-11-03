@@ -281,6 +281,7 @@ fn pixel_scroll_projection_preserves_negative_destination_and_current_clip() {
             scroll_axes: crate::LayoutScrollAxes::default(),
             visible: true,
             is_overlay: false,
+            cell_fallback: false,
             z_index: 0,
             source_order: 0,
         }],
