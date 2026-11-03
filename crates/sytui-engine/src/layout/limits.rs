@@ -140,8 +140,10 @@ impl std::fmt::Display for LayoutError {
 
 impl std::error::Error for LayoutError {}
 
-/// Maximum number of retained intrinsic results admitted by one cache.
-pub const MAX_INTRINSIC_ENTRIES: usize = MAX_LAYOUT_NODES;
+/// Maximum number of retained intrinsic results admitted by one cache: a full
+/// tree measured under a few distinct constraints must stay resident, or every
+/// solve evicts the entries the next solve needs.
+pub const MAX_INTRINSIC_ENTRIES: usize = MAX_LAYOUT_NODES.saturating_mul(4);
 /// Maximum weighted resident cost admitted by one intrinsic cache.
 pub const MAX_INTRINSIC_WEIGHT: usize = MAX_LAYOUT_NODES.saturating_mul(8);
 /// Maximum intrinsic visits admitted by one solve.

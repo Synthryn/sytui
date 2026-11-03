@@ -141,6 +141,70 @@ fn engine_invalidates_intrinsic_results_on_text_and_delete() {
 }
 
 #[test]
+fn one_edit_in_a_large_tree_does_not_evict_the_rest_of_the_cache() {
+    // 1,100 rows of (view, label, label) is 3,301 nodes: under the node limit, but
+    // measured under several constraints each it needs more than one entry per node.
+    const ROWS: u64 = 1_100;
+    let root = handle(1, 1);
+    let list = handle(2, 1);
+    let style = |handle, name: &str, value| Mutation::SetStyle { handle, name: text(name), value };
+    let mut operations = vec![
+        Mutation::CreateRoot { handle: root },
+        style(root, "width", PropertyValue::Integer(40)),
+        style(root, "height", PropertyValue::Integer(10)),
+        Mutation::CreateView { handle: list, parent: root },
+        style(list, "direction", PropertyValue::Text(text("column"))),
+        style(list, "overflow-y", PropertyValue::Text(text("scroll"))),
+        style(list, "height", PropertyValue::Integer(8)),
+    ];
+    let mut last_label = root;
+    for row in 0..ROWS {
+        let view = handle(3 + row * 3, 1);
+        operations.push(Mutation::CreateView { handle: view, parent: list });
+        for column in 0..2 {
+            last_label = handle(4 + row * 3 + column, 1);
+            operations.push(Mutation::CreateText {
+                handle: last_label,
+                parent: view,
+                text: text("label"),
+            });
+        }
+    }
+    let mut engine = Engine::new();
+    let mut transaction = 0;
+    for chunk in operations.chunks(2_000) {
+        transaction += 1;
+        let mut ops = chunk.to_vec();
+        ops.push(Mutation::Commit { transaction: TransactionId::new(transaction).expect("id") });
+        engine.apply_batch(&batch(ops)).expect("tree chunk");
+    }
+    let viewport = LayoutViewport { columns: 40, rows: 10 };
+    engine.layout(viewport).expect("initial layout");
+
+    // The first partial solve warms the constraint variants a steady-state solve uses.
+    let mut edit = |engine: &mut Engine, value: &str, id: u64| {
+        engine
+            .apply_batch(&batch(vec![
+                Mutation::SetText { handle: last_label, text: text(value) },
+                Mutation::Commit { transaction: TransactionId::new(id).expect("id") },
+            ]))
+            .expect("edit");
+        engine.layout(viewport).expect("layout after an edit");
+    };
+    edit(&mut engine, "warm", transaction + 1);
+    let before = engine.intrinsic_measurement_stats();
+    edit(&mut engine, "edited", transaction + 2);
+    let after = engine.intrinsic_measurement_stats();
+
+    assert_eq!(after.evictions, before.evictions, "the working set fits the cache");
+    assert!(
+        after.misses - before.misses < 100,
+        "one edited label re-measures its ancestors only, not the tree: {before:?} -> {after:?}"
+    );
+    assert!(after.hits > before.hits);
+}
+
+#[test]
 fn cache_evicts_by_entry_and_weight_budget() {
     let limits = IntrinsicMeasurementLimits::new(2, 2, 32, 8).expect("bounded cache limits");
     let adapter = LayoutAdapter::with_measurement_limits(limits);

@@ -256,6 +256,16 @@ fn measure(
             samples.extend(sample);
         }
     }
+    if std::env::args().any(|arg| arg == "--stats") {
+        let _ = writeln!(
+            std::io::stdout(),
+            "{name}/{}: layout {:?} intrinsic {:?} render-cache {:?}",
+            session.route.name(),
+            session.engine.layout_work_stats(),
+            session.engine.intrinsic_measurement_stats(),
+            session.engine.render_cache_stats()
+        );
+    }
     if std::env::args().any(|arg| arg == "--show") && session.route == Route::Cell {
         let _ = writeln!(std::io::stdout(), "{}", session.screen_text());
     }
