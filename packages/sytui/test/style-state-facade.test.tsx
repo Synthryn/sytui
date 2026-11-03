@@ -152,14 +152,37 @@ const hoverUtilityElement = (
 );
 
 const opacityStateElement = (
-  <text
-    id={41n}
-    text="opacity"
-    className={cx("fg-accent", "focus:opacity-40", "hover:opacity-80")}
-    semantics={{ role: "button" }}
-    style={{ interaction: { focusable: true } }}
-  />
+  <view id={40n} className="bg-slate-800">
+    <text
+      id={41n}
+      text="opacity"
+      className={cx("text-blue-500", "focus:opacity-40", "hover:opacity-80")}
+      semantics={{ role: "button" }}
+      style={{ interaction: { focusable: true } }}
+    />
+  </view>
 );
+
+const SLATE_800 = "truecolor:1d293d";
+const SLATE_800_CHANNELS = [0x1d, 0x29, 0x3d] as const;
+
+/** `truecolor:rrggbb` composited at `alpha`/255 over slate-800, rounded per channel. */
+function fadeOverSlate(color: string, alpha: number): string {
+  const channels = SLATE_800_CHANNELS.map((under, index) => {
+    const over = Number.parseInt(color.slice(10 + index * 2, 12 + index * 2), 16);
+    const value = Math.floor((over * alpha + under * (255 - alpha) + 127) / 255);
+    return value.toString(16).padStart(2, "0");
+  });
+  return `truecolor:${channels.join("")}`;
+}
+
+function firstSpanStyle(frame: SytuiCellFrame): SytuiCellFrame["styles"][number] {
+  const span = frame.spans[0];
+  const style = frame.styles.find((candidate) => candidate.id === span?.styleId);
+  if (style === undefined) throw new Error("the first span has no style record");
+  expect(frame.spans.map((candidate) => candidate.text).join("")).toContain("opacity");
+  return style;
+}
 
 function pointerMoveReceipt(ownerId: bigint | null, column: number): SytuiInteractionReceipt {
   return {
@@ -270,32 +293,29 @@ describe("public style-state projection", () => {
     expect(nativeStyles(active)).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
   });
 
-  it("keeps opacity text visible when its public focus or hover variant becomes active", async () => {
+  it("fades opacity text into its backdrop when its public focus or hover variant becomes active", async () => {
     const renderRoot = createSytuiRenderRoot({ styleEnvironment: { mouse: true } });
+    const project = async (output: SytuiRenderOutput, columns: number) =>
+      firstSpanStyle(
+        await projectSytuiCellFrame(nativeRootFor(output), { viewport: { columns, rows: 4 } }),
+      );
     const initial = renderRoot(opacityStateElement, baseContext);
     initial.onCommit?.();
-    const inactive = await projectSytuiCellFrame(nativeRootFor(initial), {
-      viewport: { columns: 20, rows: 4 },
-    });
-    expect(inactive.spans.map((span) => span.text).join("")).toContain("opacity");
+    const inactive = await project(initial, 20);
+    expect(inactive.foreground).toMatch(/^truecolor:[0-9a-f]{6}$/u);
+    expect(inactive.background).toBe(SLATE_800);
 
     const focused = renderRoot(opacityStateElement, {
       ...baseContext,
       interaction: { ...baseContext.interaction, focusedNodeId: 41n },
     });
-    const focusedFrame = await projectSytuiCellFrame(nativeRootFor(focused), {
-      viewport: { columns: 20, rows: 4 },
-    });
-    expect(focusedFrame.spans.map((span) => span.text).join("")).toContain("opacity");
+    expect((await project(focused, 20)).foreground).toBe(fadeOverSlate(inactive.foreground, 102));
 
     const hovered = renderRoot(opacityStateElement, {
       ...baseContext,
       events: [pointerMoveReceipt(41n, 0)],
     });
-    const hoveredFrame = await projectSytuiCellFrame(nativeRootFor(hovered), {
-      viewport: { columns: 80, rows: 4 },
-    });
-    expect(hoveredFrame.spans.map((span) => span.text).join("")).toContain("opacity");
+    expect((await project(hovered, 80)).foreground).toBe(fadeOverSlate(inactive.foreground, 204));
   });
 
   it("retains state variants when no-color lowering is enabled", () => {

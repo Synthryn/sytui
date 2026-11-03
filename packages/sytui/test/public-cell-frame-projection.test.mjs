@@ -3,7 +3,7 @@ import test from "node:test";
 
 const { cx, projectSytuiCellFrame, projectSytuiCellFrameWindow } = await import("sytui");
 const { sha256CanonicalJson, validateContractValue } = await import("@sytui/spec");
-const { Panel, Text } = await import("sytui/ui");
+const { Box, Panel, Text } = await import("sytui/ui");
 const { renderMarkdownRowWindow } = await import("@sytui/ui");
 
 function frameSpanOrder(left, right) {
@@ -78,16 +78,56 @@ test("public CellFrame projection rejects stale and forged contract revisions", 
   }
 });
 
-test("public ANSI cell frames no longer reject non-opaque opacity", async () => {
-  for (const columns of [20, 80]) {
-    for (const opacity of [20, 40, 80, 100]) {
-      const frame = await projectSytuiCellFrame(
-        Text({ text: "opacity", className: cx("fg-accent", `opacity-${opacity}`) }),
-        { viewport: { columns, rows: 2 } },
-      );
-      assert.equal(frame.spans.map((span) => span.text).join(""), "opacity");
-    }
+// slate-800 (#1d293d) behind blue-500 (#2b7fff); a group at alpha a composites
+// each channel as (over * a + under * (255 - a) + 127) / 255.
+const SLATE_800 = "truecolor:1d293d";
+const BLUE_500 = "truecolor:2b7fff";
+const BLUE_500_AT_HALF = "truecolor:24549e";
+
+function textStyle(frame, text) {
+  const span = frame.spans.find((candidate) => candidate.text === text[0]);
+  assert.ok(span, `a span starts the text ${text}`);
+  assert.equal(frame.spans.map((candidate) => candidate.text).join(""), text);
+  const style = frame.styles.find((candidate) => candidate.id === span.styleId);
+  assert.ok(style, "the span style is in the frame style table");
+  return style;
+}
+
+function opacityChip(opacity, { backdrop }) {
+  const chip = Box({
+    className: cx("bg-blue-500", `opacity-${opacity}`),
+    children: [Text({ text: "chip" })],
+  });
+  return backdrop ? Box({ className: "bg-slate-800", children: [chip] }) : chip;
+}
+
+test("public cell frames composite group opacity against the nearest opaque backdrop", async () => {
+  for (const [opacity, expected] of [
+    [0, SLATE_800],
+    [50, BLUE_500_AT_HALF],
+    [100, BLUE_500],
+  ]) {
+    const frame = await projectSytuiCellFrame(opacityChip(opacity, { backdrop: true }), {
+      viewport: { columns: 20, rows: 3 },
+    });
+    assert.equal(textStyle(frame, "chip").background, expected, `opacity-${opacity}`);
   }
+});
+
+test("public cell frames reject translucent content over the unknown terminal default", async () => {
+  for (const element of [
+    opacityChip(50, { backdrop: false }),
+    Text({ text: "chip", className: cx("fg-accent", "opacity-50") }),
+  ]) {
+    await assert.rejects(projectSytuiCellFrame(element, { viewport: { columns: 20, rows: 3 } }), {
+      name: "SytuiAppError",
+      code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY",
+    });
+  }
+  const opaque = await projectSytuiCellFrame(opacityChip(100, { backdrop: false }), {
+    viewport: { columns: 20, rows: 3 },
+  });
+  assert.equal(textStyle(opaque, "chip").background, BLUE_500);
 });
 
 test("NO_COLOR opacity shows its content with default colors", async () => {
@@ -100,10 +140,11 @@ test("NO_COLOR opacity shows its content with default colors", async () => {
       styleEnvironment: { noColor: true },
     });
     assert.equal(frame.spans.map((span) => span.text).join(""), "opacity");
-    assert.deepEqual(
-      frame.styles.map((style) => style.foreground),
-      ["default"],
-    );
+    assert.ok(frame.styles.length > 0);
+    for (const style of frame.styles) {
+      assert.equal(style.foreground, "default");
+      assert.equal(style.background, "default");
+    }
   }
 });
 

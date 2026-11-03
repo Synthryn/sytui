@@ -74,6 +74,16 @@ export async function projectCellFrame(
   const viewport = validateViewport(rawViewport);
   const theme = themeInput ?? DEFAULT_THEME;
   const styleEnvironment = styleEnvironmentInput ?? {};
+  const resolvedEnvironment = resolveStyleEnvironment(styleEnvironment, theme.colorDepth);
+  if (!resolvedEnvironment.ok) throw new Error(resolvedEnvironment.error.received.join(", "));
+  // A headless native session has no terminal probe and treats an unstated
+  // color depth as monochrome, which shows group opacity unblended. State the
+  // depth the projection's styles already resolved to so the engine
+  // composites against it.
+  const nativeStyleEnvironment: StyleEnvironment = Object.freeze({
+    ...styleEnvironment,
+    colorDepth: resolvedEnvironment.value.colorDepth,
+  });
   const source = staticProjectionSource(element, viewport);
   const renderer = dependencies.createRenderRoot({
     defaultViewport: viewport,
@@ -116,7 +126,7 @@ export async function projectCellFrame(
       sessionOwnership: "app",
       nativeOutputOwnership: "native",
       theme,
-      styleEnvironment,
+      styleEnvironment: nativeStyleEnvironment,
       nativeOutputAuthority: false,
     });
     await bridge.start();
