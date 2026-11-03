@@ -13,7 +13,7 @@ function clipboardBinding(unsubscribed: { count: number }): SytuiInputBinding {
         unsubscribed.count += 1;
       },
     },
-    clipboard: { capability: { readText: () => "x" } },
+    clipboard: { capability: { readText: () => Promise.reject(new Error("unused")) } },
   };
 }
 
