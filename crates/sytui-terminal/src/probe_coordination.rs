@@ -690,6 +690,7 @@ impl AsyncProbeCoordinator {
 
     /// Change route/session generation and cancel only work owned by the old
     /// generation. Late records remain observable but cannot complete work.
+    /// The new generation gets a fresh startup probe window.
     ///
     /// # Errors
     ///
@@ -721,6 +722,7 @@ impl AsyncProbeCoordinator {
                 generation: probe.generation,
             });
         }
+        self.bounded.restart_startup_window();
         self.generation = generation;
         Ok(events)
     }
@@ -1021,6 +1023,32 @@ mod tests {
         );
         assert!(matches!(
             coordinator.start(spec("after", "x"), b"q", 17),
+            Err(ProbeCoordinationError::Closed)
+        ));
+    }
+
+    #[test]
+    fn a_new_generation_gets_its_own_startup_window_but_close_is_permanent() {
+        let limits = ProbeLimits { max_startup_probes: 2, ..ProbeLimits::DEFAULT };
+        let mut coordinator = AsyncProbeCoordinator::new(limits).expect("limits");
+        for (name, matcher) in [("a", "c"), ("b", "n")] {
+            let probe = coordinator.start(spec(name, matcher), b"q", 0).expect("startup probe");
+            coordinator.cancel(probe.token).expect("cancel");
+        }
+        assert!(matches!(
+            coordinator.start(spec("c", "R"), b"q", 1),
+            Err(ProbeCoordinationError::Limits(ProbeLimitError::StartupExhausted))
+        ));
+
+        coordinator
+            .reconnect(ProbeGeneration::new(1, "route-2").expect("generation"), 2)
+            .expect("reconnect");
+        let fresh = coordinator.start(spec("c", "R"), b"q", 3).expect("fresh window admits");
+        coordinator.cancel(fresh.token).expect("cancel");
+
+        let _ = coordinator.close_with_events();
+        assert!(matches!(
+            coordinator.start(spec("d", "x"), b"q", 4),
             Err(ProbeCoordinationError::Closed)
         ));
     }

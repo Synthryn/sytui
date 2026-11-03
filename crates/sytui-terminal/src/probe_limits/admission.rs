@@ -108,6 +108,20 @@ impl ProbeCoordinator {
         self.mode = ProbeMode::Cell;
     }
 
+    /// Open a fresh startup window for a new route or resize generation.
+    ///
+    /// The startup budget bounds one generation's probe burst, not the session
+    /// lifetime: a geometry change must be able to re-probe. A closed
+    /// coordinator stays closed.
+    pub fn restart_startup_window(&mut self) {
+        if self.closed {
+            return;
+        }
+        if let Ok(startup) = StartupBudget::from_limits(self.limits) {
+            self.startup = startup;
+        }
+    }
+
     /// Admit one probe after checking every scalar and startup bound.
     ///
     /// # Errors

@@ -114,23 +114,28 @@ void test("resize invalidates graphics laid out for the old geometry", { skip },
   assert.deepEqual(analyze(run).leftoverImages, []);
 });
 
-// DEFECT (reported with SYTUI-3143): resize deletes every image (correct) but
-// the app never rebuilds surfaces for the new geometry, so any resize leaves the
-// session on the cell route for good. On Ghostty the window grows after launch,
-// so a physical Ghostty run ends up with no graphics at all.
-void test(
-  "graphics are rebuilt for the new geometry after a resize",
-  { skip, todo: "no surfaces are re-uploaded after a resize at base 530e2c0d" },
-  () => {
-    const run = scenario("cards", { steps: [{ at: 1.8, resize: [70, 20] }] });
-    const resizeAt = run.stepOffsets.find((step) => step.at === 1.8).offset;
-    const replay = analyze(run, { columns: 70, rows: 20 });
-    const rebuilt = replay.placementHistory.filter(
-      (spec) => spec.content && spec.offset > resizeAt,
+void test("graphics are rebuilt for the new geometry after a resize", { skip }, () => {
+  const run = scenario("cards", { steps: [{ at: 1.8, resize: [70, 20] }] });
+  const resizeAt = run.stepOffsets.find((step) => step.at === 1.8).offset;
+  const quitAt = run.stepOffsets.find((step) => step.at === 4).offset;
+  const settled = replayGraphics(
+    run.transcript.subarray(0, quitAt),
+    { columns: 70, rows: 20 },
+    run.frameBoundaries,
+  );
+  assert.deepEqual(settled.violations, []);
+  const rebuilt = settled.placementHistory.filter((spec) => spec.content && spec.offset > resizeAt);
+  assert.ok(rebuilt.length >= 1, "card surfaces are placed again after the resize");
+  const live = settled.livePlacements.filter((spec) => spec.content);
+  assert.ok(live.length >= 1, "graphics are live at the new size");
+  for (const spec of live) {
+    assert.ok(
+      spec.row + spec.r - 1 <= 20 && spec.col + spec.c - 1 <= 70,
+      `placement ${spec.id} fits the 70x20 viewport`,
     );
-    assert.ok(rebuilt.length >= 1);
-  },
-);
+  }
+  assert.deepEqual(analyze(run).leftoverImages, []);
+});
 
 void test("a scrolling list reuses resident card images instead of re-uploading", { skip }, () => {
   const baseline = analyze(scenario("cards"));
