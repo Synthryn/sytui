@@ -30,9 +30,7 @@ function project(root: ReactRoot): SceneSnapshot {
 }
 
 function first(element: UIElement): UIElement {
-  const child = element.children[0];
-  if (child === undefined) throw new Error("missing native catalogue root");
-  return child;
+  return element;
 }
 
 describe("React catalogue bindings", () => {

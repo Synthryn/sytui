@@ -175,9 +175,7 @@ describe("React overlay and scroll catalogue", () => {
       root.render(react);
       for (const columns of [20, 39, 80])
         for (const rows of [8, 24]) {
-          expect(scene(root.source.element, columns, rows)).toEqual(
-            scene(createElement("fragment", {}, native), columns, rows),
-          );
+          expect(scene(root.source.element, columns, rows)).toEqual(scene(native, columns, rows));
         }
     } finally {
       root.unmount();
@@ -322,12 +320,10 @@ describe("React overlay and scroll catalogue", () => {
       ];
       for (const [react, native] of pairs) {
         root.render(react);
-        expect(scene(root.source.element, 80, 24)).toEqual(
-          scene(createElement("fragment", {}, native), 80, 24),
-        );
-        expect(root.source.element.children[0]?.props).not.toHaveProperty("controller");
-        expect(root.source.element.children[0]?.props).not.toHaveProperty("measuredScroll");
-        expect(root.source.element.children[0]?.props).not.toHaveProperty("model");
+        expect(scene(root.source.element, 80, 24)).toEqual(scene(native, 80, 24));
+        expect(root.source.element?.props).not.toHaveProperty("controller");
+        expect(root.source.element?.props).not.toHaveProperty("measuredScroll");
+        expect(root.source.element?.props).not.toHaveProperty("model");
       }
       expect(controller.snapshot.offset).toBe(23);
     } finally {

@@ -126,9 +126,7 @@ describe("React collections", () => {
     try {
       root.render(react);
       for (const columns of [20, 80, 120]) {
-        expect(normalized(root.source.element, columns)).toEqual(
-          normalized(createElement("fragment", {}, native), columns),
-        );
+        expect(normalized(root.source.element, columns)).toEqual(normalized(native, columns));
       }
     } finally {
       root.unmount();
@@ -339,9 +337,7 @@ describe("React collections", () => {
             ? Native.Keymap({ inspection: snapshot })
             : Native.WhichKey({ inspection: snapshot });
         for (const columns of [20, 120]) {
-          expect(normalized(root.source.element, columns)).toEqual(
-            normalized(createElement("fragment", {}, native), columns),
-          );
+          expect(normalized(root.source.element, columns)).toEqual(normalized(native, columns));
         }
       } finally {
         root.unmount();

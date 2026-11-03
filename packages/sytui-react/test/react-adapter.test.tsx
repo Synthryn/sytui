@@ -242,14 +242,7 @@ describe("@sytui/react", () => {
         ]}
       />,
     );
-    expect(root.source.element).toMatchObject({ kind: "fragment", props: {} });
-    expect(root.source.element.children).toHaveLength(1);
-    expect(root.source.element.children.filter((child) => child.kind === "view")).toHaveLength(1);
-    expect(
-      root.source.element.children.find(
-        (child) => child.kind === "view" && child.props.id === hostProps.id,
-      ),
-    ).toMatchObject({
+    expect(root.source.element).toMatchObject({
       kind: "view",
       props: { id: 5n, semantics: hostProps.semantics },
     });
@@ -696,7 +689,7 @@ describe("@sytui/react", () => {
         ["toggle", "keyboard"],
         ["toggle", "pointer"],
       ]);
-      expect(root.source.element.children[0]?.props).not.toHaveProperty("onAction");
+      expect(root.source.element?.props).not.toHaveProperty("onAction");
       root.unmount();
     },
   );
@@ -716,7 +709,7 @@ describe("@sytui/react", () => {
           viewport: { columns: 20, rows: 4 },
         });
         if (!projected.ok) throw new Error(projected.error.code);
-        const bindings = projected.value.nativeRoot.children[0]?.props.bindings;
+        const bindings = projected.value.nativeRoot?.props.bindings;
         if (!Array.isArray(bindings)) throw new Error("missing native bindings");
         const binding: unknown = bindings[0];
         if (typeof binding !== "object" || binding === null) {
@@ -785,9 +778,7 @@ describe("@sytui/react", () => {
       const after = lower(false);
       const nextCommand = after.scene.nodes.find((node) => node.id === "1")?.bindings[0]?.commandId;
       expect(nextCommand).not.toBe(command);
-      expect(after.nativeRoot.children[0]?.props.bindings).toMatchObject([
-        { commandId: nextCommand },
-      ]);
+      expect(after.nativeRoot?.props.bindings).toMatchObject([{ commandId: nextCommand }]);
       await expect(
         root.actionRegistry.dispatch(before.scene, "1", { kind: "keyboard", key: "Enter" }),
       ).resolves.toMatchObject({ ok: false, error: { code: "action-handler-missing" } });

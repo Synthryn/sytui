@@ -113,9 +113,7 @@ describe("React viewport display catalogue", () => {
     try {
       root.render(react);
       for (const columns of [20, 40, 80, 120, 20]) {
-        expect(scene(root.source.element, columns)).toEqual(
-          scene(createElement("fragment", {}, native), columns),
-        );
+        expect(scene(root.source.element, columns)).toEqual(scene(native, columns));
       }
     } finally {
       root.unmount();
@@ -132,9 +130,7 @@ describe("React viewport display catalogue", () => {
         columns: 10,
       });
       for (const columns of [20, 80]) {
-        expect(scene(root.source.element, columns)).toEqual(
-          scene(createElement("fragment", {}, native), columns),
-        );
+        expect(scene(root.source.element, columns)).toEqual(scene(native, columns));
       }
     } finally {
       root.unmount();
@@ -151,14 +147,7 @@ describe("React viewport display catalogue", () => {
       expect(provider.mock.calls[0]?.[0]).toBe("source");
       root.render(<UI.CodeBlock code="source" highlighter={replacement} />);
       expect(scene(root.source.element, 20)).toEqual(
-        scene(
-          createElement(
-            "fragment",
-            {},
-            Native.CodeBlock({ code: "source", highlighter: replacement }),
-          ),
-          20,
-        ),
+        scene(Native.CodeBlock({ code: "source", highlighter: replacement }), 20),
       );
     } finally {
       root.unmount();

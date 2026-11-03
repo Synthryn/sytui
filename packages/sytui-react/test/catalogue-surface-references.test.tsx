@@ -13,9 +13,7 @@ import * as Native from "@sytui/ui";
 import * as UI from "@sytui/react";
 
 function first(element: UIElement): UIElement {
-  const child = element.children[0];
-  if (child === undefined) throw new Error("missing surface");
-  return child;
+  return element;
 }
 
 describe("React opaque native surface references", () => {

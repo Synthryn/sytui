@@ -102,8 +102,7 @@ describe("committed virtual collections", () => {
             ? [Native.Button({ id: 701n, label: item })]
             : Native.Button({ id: 702n, label: item }),
       });
-      const actual = root.source.element.children[0];
-      if (actual === undefined) throw new Error("missing virtual list");
+      const actual = root.source.element;
       expect(normalized(actual)).toEqual(normalized(native));
       render(true);
       const projected = scene(root.source.element);
@@ -170,8 +169,7 @@ describe("committed virtual collections", () => {
                 ? value
                 : "",
         });
-        const actual = root.source.element.children[0];
-        if (actual === undefined) throw new Error("missing grid");
+        const actual = root.source.element;
         expect(normalized(actual)).toEqual(normalized(native));
         render(true);
         const projected = scene(root.source.element);
@@ -228,8 +226,7 @@ describe("committed virtual collections", () => {
         expect(
           scene(native).nodes.filter((node) => node.semantics?.role === "listitem").length,
         ).toBeGreaterThan(0);
-        const actual = root.source.element.children[0];
-        if (actual === undefined) throw new Error("missing virtual list");
+        const actual = root.source.element;
         for (const width of [20, 80])
           expect(normalized(actual, width)).toEqual(normalized(native, width));
       }
@@ -259,8 +256,7 @@ describe("committed virtual collections", () => {
         });
         expect(update).toHaveBeenCalledTimes(1);
         expect(model.state).toEqual(nativeModel.state);
-        const actual = root.source.element.children[0];
-        if (actual === undefined) throw new Error("missing grid");
+        const actual = root.source.element;
         for (const width of [20, 80])
           expect(normalized(actual, width)).toEqual(normalized(native, width));
       }
@@ -316,8 +312,7 @@ describe("committed virtual collections", () => {
         renderCell: () => "unused",
         renderFilter: (context) => createElement("text", { text: String(context.totalRowCount) }),
       });
-      const actual = root.source.element.children[0];
-      if (actual === undefined) throw new Error("missing lazy grid");
+      const actual = root.source.element;
       for (const width of [20, 80, 140])
         expect(normalized(actual, width)).toEqual(normalized(native, width));
       expect(reactRequests).toEqual(nativeRequests);

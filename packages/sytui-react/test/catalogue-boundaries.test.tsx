@@ -1,12 +1,7 @@
 import { StrictMode, type ReactElement } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { DialogController } from "@sytui/controllers";
-import {
-  createElement,
-  lowerSemanticTreeWithMetadata,
-  resolveViewportTree,
-  type UIElement,
-} from "@sytui/jsx";
+import { lowerSemanticTreeWithMetadata, resolveViewportTree, type UIElement } from "@sytui/jsx";
 import * as Native from "@sytui/ui";
 import * as UI from "@sytui/react";
 
@@ -173,8 +168,7 @@ describe("catalogue ownership boundaries", () => {
     const root = UI.createRoot();
     try {
       root.render(<UI.Button label="Save" commandId="save" onAction={action} />);
-      const button = root.source.element.children[0];
-      if (button === undefined) throw new Error("missing button");
+      const button = root.source.element;
       expect(Object.isFrozen(button.props.bindings)).toBe(true);
       expect(Object.isFrozen(Reflect.get(button.props.bindings as object, "0"))).toBe(true);
       expect(() =>
@@ -392,11 +386,7 @@ describe("catalogue ownership boundaries", () => {
     const root = UI.createRoot();
     try {
       root.render(<UI.CompactActions items={items} drawerController={drawer} expanded />);
-      const native = createElement(
-        "fragment",
-        {},
-        Native.CompactActions({ items, drawerController: drawer, expanded: true }),
-      );
+      const native = Native.CompactActions({ items, drawerController: drawer, expanded: true });
       for (const width of [20, 80]) {
         expect(normalized(root.source.element, width)).toEqual(normalized(native, width));
       }

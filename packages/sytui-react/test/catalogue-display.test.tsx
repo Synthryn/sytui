@@ -116,12 +116,11 @@ describe("React stateless display bindings", () => {
     const root = ReactUI.createRoot();
     try {
       root.render(react);
-      const actual = root.source.element.children[0];
-      if (actual === undefined) throw new Error("missing catalogue root");
+      const actual = root.source.element;
       expect(content(actual)).toEqual(content(native));
       // Retained React keys are host identity, not a difference in native content.
       const keyedNative = withReactKeys(native, actual);
-      expect(lower(root.source.element)).toEqual(lower(createElement("fragment", {}, keyedNative)));
+      expect(lower(root.source.element)).toEqual(lower(keyedNative));
     } finally {
       root.unmount();
     }

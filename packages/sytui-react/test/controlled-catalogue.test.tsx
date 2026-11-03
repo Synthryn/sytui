@@ -80,7 +80,7 @@ describe("controlled React catalogue", () => {
         const root = createRoot();
         try {
           root.render(react);
-          const actual = required(root.source.element.children[0]);
+          const actual = required(root.source.element);
           expect(shape(actual)).toEqual(shape(native));
           expect(nodes(actual).every((node) => !("controller" in node.props))).toBe(true);
           for (const [index, node] of nodes(native).entries()) {

@@ -88,9 +88,7 @@ describe("React layout catalogue", () => {
         root.render(react);
         for (const columns of [20, 39, 40, 80, 120]) {
           for (const rows of [5, 24]) {
-            expect(scene(root.source.element, columns, rows)).toEqual(
-              scene(createElement("fragment", {}, native), columns, rows),
-            );
+            expect(scene(root.source.element, columns, rows)).toEqual(scene(native, columns, rows));
           }
         }
       } finally {
@@ -152,9 +150,7 @@ describe("React layout catalogue", () => {
               sidebar: text("Side"),
               children: text("Body"),
             });
-            expect(scene(root.source.element, columns)).toEqual(
-              scene(createElement("fragment", {}, native), columns),
-            );
+            expect(scene(root.source.element, columns)).toEqual(scene(native, columns));
           } finally {
             root.unmount();
           }

@@ -104,9 +104,7 @@ function content(element: UIElement): unknown {
   return { kind: element.kind, props: element.props, children: element.children.map(content) };
 }
 function first(element: UIElement): UIElement {
-  const child = element.children[0];
-  if (child === undefined) throw new Error("missing catalogue root");
-  return child;
+  return element;
 }
 function lower(element: UIElement, focusedNodeId: bigint | null = null): SceneSnapshot {
   const result = lowerSemanticTreeWithMetadata(element, {
@@ -179,14 +177,13 @@ describe("React native media and agent bindings", () => {
     };
     try {
       render(false);
-      const key = first(root.source.element).key;
+      const key = root.source.element.children[0]?.key;
       for (let index = 0; index < 20; index += 1) {
         expect(
           transcript.append({ id: `new-${String(index)}`, content: `update ${String(index)}` }).ok,
         ).toBe(true);
         render(index % 2 === 0);
         const actual = root.source.element.children.find((child) => child.key === key);
-        if (actual === undefined) throw new Error("stream host identity changed");
         const context = { viewport: { columns: 20, rows: 8 } };
         expect(content(resolveViewportElement(actual, context))).toEqual(
           content(

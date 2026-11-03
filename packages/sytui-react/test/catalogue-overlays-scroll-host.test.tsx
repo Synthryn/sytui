@@ -400,8 +400,8 @@ it("preserves native focus and scroll position across keyed React content insert
     await app.whenIdle();
     expect(app.interaction.snapshot.focusedNodeId).toBe(focused);
     expect(controller.snapshot.offset).toBe(3);
-    const area = root.source.element.children[0];
-    expect(area?.props.offsetRow).toBe(3);
+    const area = root.source.element;
+    expect(area.props.offsetRow).toBe(3);
   } finally {
     await app.close();
     root.unmount();
