@@ -48,7 +48,6 @@ pub(crate) struct SizeRat {
 pub(crate) struct ResolvedLength {
     pub(crate) size: Rat,
     pub(crate) grow: Rat,
-    pub(crate) shrink: Rat,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

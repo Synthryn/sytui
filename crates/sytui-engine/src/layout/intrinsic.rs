@@ -277,27 +277,20 @@ impl SolveContext<'_, '_> {
         intrinsic: Rat,
     ) -> Result<ResolvedLength, LayoutError> {
         match length {
-            LayoutLength::Fixed(value) => Ok(ResolvedLength {
-                size: Rat::integer(value),
-                grow: Rat::zero(),
-                shrink: Rat::zero(),
-            }),
+            LayoutLength::Fixed(value) => {
+                Ok(ResolvedLength { size: Rat::integer(value), grow: Rat::zero() })
+            }
             LayoutLength::Percent(value) => Ok(ResolvedLength {
                 size: available.multiply(Rat::from_i128(
                     i128::from(value),
                     i128::from(PERCENT_BASIS_POINTS_PER_HUNDRED),
                 )?)?,
                 grow: Rat::zero(),
-                shrink: Rat::zero(),
             }),
-            LayoutLength::Auto => {
-                Ok(ResolvedLength { size: intrinsic, grow: Rat::zero(), shrink: Rat::zero() })
+            LayoutLength::Auto => Ok(ResolvedLength { size: intrinsic, grow: Rat::zero() }),
+            LayoutLength::Flex { grow, .. } => {
+                Ok(ResolvedLength { size: intrinsic, grow: Rat::integer(grow) })
             }
-            LayoutLength::Flex { grow, shrink } => Ok(ResolvedLength {
-                size: intrinsic,
-                grow: Rat::integer(grow),
-                shrink: Rat::integer(shrink),
-            }),
         }
     }
 }

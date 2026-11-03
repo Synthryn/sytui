@@ -69,8 +69,7 @@ it("adds no layout wrapper around a NativeSource; a React view around it sizes i
   ).toEqual(["n1", "n2", "foot"]);
 });
 
-it("allocates fixed-height siblings in order: later ones are clipped to 0 rows behind an h-full child", () => {
-  // Differs from CSS flexbox, where min-height:auto and flex-shrink keep the marker visible.
+it("keeps fixed siblings visible next to an h-full child: the h-full child shrinks (CSS flex-shrink)", () => {
   expect(
     rows(
       <view className="col">
@@ -79,6 +78,8 @@ it("allocates fixed-height siblings in order: later ones are clipped to 0 rows b
       </view>,
     ),
   ).toEqual(["mark", "b1", "b2", "b3", "b4", "b5"]);
+  // The h-full child is 6 rows in a 6-row viewport; the marker after it takes
+  // one row back, so the child keeps 5 and the marker sits on the last row.
   expect(
     rows(
       <view className="col">
@@ -86,7 +87,7 @@ it("allocates fixed-height siblings in order: later ones are clipped to 0 rows b
         {marker}
       </view>,
     ),
-  ).toEqual(["b1", "b2", "b3", "b4", "b5", "b6"]);
+  ).toEqual(["b1", "b2", "b3", "b4", "b5", "mark"]);
   expect(
     rows(
       <view className="col">
