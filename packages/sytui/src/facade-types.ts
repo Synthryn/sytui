@@ -1,6 +1,6 @@
 import type * as PublicTypes from "./public-types.ts";
 import type { SceneSnapshot } from "@sytui/spec";
-import type { NativeSessionHandle } from "@sytui/host-node";
+import type { NativeRenderFeedbackLoop, NativeSessionHandle } from "@sytui/host-node";
 import type { UIActionRegistry } from "@sytui/jsx";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection } from "./capabilities.ts";
@@ -544,6 +544,12 @@ export interface SytuiAppOptions<State> {
   readonly theme?: PublicTypes.SytuiTheme;
   /** Style capabilities and terminal preferences applied to every rendered frame. */
   readonly styleEnvironment?: PublicTypes.StyleEnvironment;
+  /**
+   * Called once when a render keeps requesting its own next frame (a render
+   * feedback loop), so development builds can surface the cause. Passed to the
+   * native orchestrator unchanged; absent means the loop is not reported.
+   */
+  readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
 }
 
 /** Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the

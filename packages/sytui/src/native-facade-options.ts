@@ -3,6 +3,7 @@ import type {
   InputInteractionHost,
   NodeTerminalHost,
   NativeAppliedCommit,
+  NativeRenderFeedbackLoop,
   NativeOutputWatermark,
   NativeSessionHandle,
   NativeFrameSnapshot,
@@ -38,6 +39,8 @@ export interface NativeFacadeBridgeOptions<State> extends NativeFacadeOutputCont
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   /** Invalidates measured geometry after a newer applied motion frame. */
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
+  /** Reports a render feedback loop detected by the native orchestrator. */
+  readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
   /** Called after native session lease ownership is established. */
   readonly onSessionLease?: (session: NativeSessionHandle) => void;
   /** Releases an acquired session when lease ownership cannot be established. */

@@ -8,6 +8,7 @@ import {
   type NativeOrchestrator,
   type NativeOrchestratorSource,
   type NativeOutputWatermark,
+  type NativeRenderFeedbackLoop,
   type NativeSessionHandle,
   type NativeSessionOwnership,
   type NativeTextSelection,
@@ -133,6 +134,7 @@ interface NativeFacadeStartContext<State> {
   readonly styleEnvironment: StyleEnvironment;
   readonly sessionFactory: () => NativeSessionHandle;
   readonly sessionOwnership: NativeSessionOwnership;
+  readonly onRenderFeedbackLoop: ((loop: NativeRenderFeedbackLoop) => void) | undefined;
   readonly onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly onSessionLeaseFailure: (() => void) | undefined;
   readonly nativeOutputOwnership: "host" | "native";
@@ -505,6 +507,9 @@ function createNativeFacadeStartOrchestrator<State>(
     onInputRecords: context.nativeInputCallbacks.routeNativeInputRecords,
     onResizeAcknowledged: createNativeFacadeResizeAcknowledgementHandler(routeBridge),
     onMotionSettled: (settlement) => reconciler.settleNativeLifecycleMotion(settlement),
+    ...(context.onRenderFeedbackLoop === undefined
+      ? {}
+      : { onRenderFeedbackLoop: context.onRenderFeedbackLoop }),
     onCommitAdmitted: createNativeFacadeCommitAdmissionHandler({
       abortedRootEpochs: context.abortedRootEpochs,
       abortedRecoveryTransactions: context.abortedRecovery,

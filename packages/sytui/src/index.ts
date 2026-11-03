@@ -598,6 +598,9 @@ function createSytuiAppInternal<State>(
         interactionState.app = app;
       },
       ...measured.acceptedCommitCallbacks,
+      ...(options.onRenderFeedbackLoop === undefined
+        ? {}
+        : { onRenderFeedbackLoop: options.onRenderFeedbackLoop }),
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,

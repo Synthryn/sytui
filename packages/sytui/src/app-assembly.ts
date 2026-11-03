@@ -9,6 +9,7 @@ import {
   type InputInteractionHostOptions,
   type InputInteractionArtifactSnapshot,
   type NativeAppliedCommit,
+  type NativeRenderFeedbackLoop,
   type NodeHostReadReceipt,
   type NodeTerminalApp,
   type NodeTerminalOutputOwnership,
@@ -318,6 +319,7 @@ export interface PublicAppAssemblyRequest<State> {
   readonly onInteractionApp: (app: SytuiApp<State>) => void;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
+  readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
   readonly onRead: ((receipt: NodeHostReadReceipt) => void) | undefined;
   readonly parserLimits: Readonly<Partial<InputParserLimits>> | undefined;
   readonly renderRoot: SytuiRenderRoot;
@@ -411,6 +413,7 @@ export function assemblePublicApp<State>(request: PublicAppAssemblyRequest<State
       nativeVectorGraphicsEvidence,
       onAcceptedAppliedCommit: request.onAcceptedAppliedCommit,
       onAcceptedMotionCommit: request.onAcceptedMotionCommit,
+      onRenderFeedbackLoop: request.onRenderFeedbackLoop,
     });
     const selectionPaint = SELECTION_RELAYS.get(request.interaction);
     if (selectionPaint === undefined)

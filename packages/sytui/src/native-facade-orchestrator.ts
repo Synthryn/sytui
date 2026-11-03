@@ -21,6 +21,7 @@ interface NativeFacadeOrchestratorOptions {
   readonly onError: NativeOrchestratorOptions["onError"];
   readonly onInput: NativeOrchestratorOptions["onInput"];
   readonly onInputRecords: NativeSliceInputRecordHandler | undefined;
+  readonly onRenderFeedbackLoop?: NativeOrchestratorOptions["onRenderFeedbackLoop"];
   readonly onMotionSettled?: (settlement: NativeMotionSettlement) => void;
   readonly onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly reconciler: NativeOrchestratorOptions["reconciler"];
@@ -48,6 +49,9 @@ export function createNativeFacadeOrchestrator(
     reconciler: options.reconciler,
     ...(onInput === undefined ? {} : { onInput }),
     ...(onInputRecords === undefined ? {} : { onInputRecords }),
+    ...(options.onRenderFeedbackLoop === undefined
+      ? {}
+      : { onRenderFeedbackLoop: options.onRenderFeedbackLoop }),
     ...(options.onMotionSettled === undefined ? {} : { onMotionSettled: options.onMotionSettled }),
     ...(onResizeAcknowledged === undefined ? {} : { onResizeAcknowledged }),
     onCommitAdmitted: options.onCommitAdmitted,
