@@ -7,6 +7,7 @@ import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
+import { noisePng } from "./fixtures/noise-png.mjs";
 import { ptyUnavailableReason, runScenario } from "./harness.mjs";
 import { decodeRgbaUploads, replayGraphics } from "./kitty-model.mjs";
 import { renderCells } from "./screen-model.mjs";
@@ -513,6 +514,42 @@ void test(
     assert.equal(sum(spark, "bar"), 0, "sparkline box has no chart bars");
   },
 );
+
+void test("a half-mebibyte PNG crosses the wire and renders on the Kitty route", { skip }, () => {
+  // The fixture payload must exceed the old 64 KiB byte-property cap by a wide margin.
+  assert.ok(noisePng(360, 360).length > 500_000);
+  const run = scenario("media-large");
+  assert.equal(run.exit, 0);
+  const replay = analyze(run);
+  assert.deepEqual(replay.violations, []);
+  assert.deepEqual(replay.unmodelled, []);
+  const surfaces = replay.placementHistory.filter((spec) => spec.content);
+  assert.ok(surfaces.length >= 1, "the image is placed as a content surface");
+  const rows = renderCells(run.transcript, VIEWPORT);
+  const screen = rows.join("\n");
+  for (const hidden of ["ALTBIG", "FALLBIG"]) {
+    assert.ok(!screen.includes(hidden), `${hidden} is concealed on the Kitty route`);
+  }
+  const label = locate(rows, "<-big");
+  const uploads = decodeRgbaUploads(run.transcript);
+  const colors = new Set();
+  for (const placement of surfaces) {
+    const upload = uploads.get(placement.id);
+    assert.ok(upload, "the placed surface was uploaded");
+    const cellW = upload.width / placement.c;
+    const cellH = upload.height / placement.r;
+    const left = Math.round((label.col - 16 - placement.col + 1) * cellW);
+    const top = Math.round((label.row + 1 - placement.row) * cellH);
+    for (let y = top; y < Math.round(top + 4 * cellH); y += 1) {
+      for (let x = left; x < Math.round(left + 16 * cellW); x += 1) {
+        const at = (y * upload.width + x) * 4;
+        if (upload.rgba[at + 3] === 255) colors.add(upload.rgba.readUInt32LE(at));
+      }
+    }
+  }
+  // A decoded noise photo has thousands of distinct colors; a blank or fallback box has none.
+  assert.ok(colors.size > 1000, `the decoded PNG pixels reach the terminal (${colors.size})`);
+});
 
 function sum(layers, key) {
   return layers.reduce((total, { counts }) => total + counts[key], 0);

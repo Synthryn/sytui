@@ -6,6 +6,7 @@ import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
 import { createAppSource, runApp } from "sytui";
 import { Canvas, Chart, ConfirmDialog, Icon, Image, Panel, Sparkline, Stack, Text } from "sytui/ui";
+import { noisePng } from "./noise-png.mjs";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
 const CARD_ID_BASE = 100n;
@@ -140,6 +141,21 @@ function chartsView() {
   ];
 }
 
+/** One ~500 KiB PNG: above the old 64 KiB byte property cap, below the 1 MiB media cap. */
+function largeImageView() {
+  const png = noisePng(360, 360);
+  return [
+    Image({
+      alt: "ALTBIG",
+      cellFallback: "FALLBIG",
+      bounds: { columns: 16, rows: 4 },
+      columns: 16,
+      source: { mimeType: "image/png", data: png.toString("base64"), width: 360, height: 360 },
+    }),
+    mediaLabel("<-big"),
+  ];
+}
+
 function card(index, title, body, variant) {
   return Panel({
     id: CARD_ID_BASE + BigInt(index),
@@ -178,6 +194,8 @@ function view(state) {
     children.push(...mediaView());
   } else if (scenario === "charts") {
     children.push(...chartsView());
+  } else if (scenario === "media-large") {
+    children.push(...largeImageView());
   } else if (scenario === "scroll") {
     for (let row = 0; row < 3; row += 1) {
       const index = state.offset + row;
