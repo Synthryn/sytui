@@ -145,14 +145,21 @@ function chartsView() {
 function largeImageView() {
   const png = noisePng(360, 360);
   return [
-    Image({
-      alt: "ALTBIG",
-      cellFallback: "FALLBIG",
-      bounds: { columns: 16, rows: 4 },
-      columns: 16,
-      source: { mimeType: "image/png", data: png.toString("base64"), width: 360, height: 360 },
+    Stack({
+      direction: "row",
+      gap: 1,
+      className: "row gap-1",
+      children: [
+        Image({
+          alt: "ALTBIG",
+          cellFallback: "FALLBIG",
+          bounds: { columns: 16, rows: 4 },
+          columns: 16,
+          source: { mimeType: "image/png", data: png.toString("base64"), width: 360, height: 360 },
+        }),
+        mediaLabel("<-big"),
+      ],
     }),
-    mediaLabel("<-big"),
   ];
 }
 

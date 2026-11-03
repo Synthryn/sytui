@@ -538,7 +538,7 @@ void test("a half-mebibyte PNG crosses the wire and renders on the Kitty route",
     assert.ok(upload, "the placed surface was uploaded");
     const cellW = upload.width / placement.c;
     const cellH = upload.height / placement.r;
-    const left = Math.round((label.col - 16 - placement.col + 1) * cellW);
+    const left = Math.round((label.col - 16 - placement.col) * cellW);
     const top = Math.round((label.row + 1 - placement.row) * cellH);
     for (let y = top; y < Math.round(top + 4 * cellH); y += 1) {
       for (let x = left; x < Math.round(left + 16 * cellW); x += 1) {
