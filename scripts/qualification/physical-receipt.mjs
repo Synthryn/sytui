@@ -118,7 +118,7 @@ async function main() {
     encoding: "utf8",
   }).stdout.trim();
   const dirty =
-    spawnSync("git", ["status", "--porcelain"], {
+    spawnSync("git", ["status", "--porcelain", "--", ".", ":!scripts/qualification/receipts"], {
       cwd: REPOSITORY_ROOT,
       encoding: "utf8",
     }).stdout.trim() !== "";
@@ -129,12 +129,12 @@ async function main() {
   const title = `sytui-receipt-${process.pid}`;
   const pidPath = join(work, "pid");
   const inner = `echo $$ > ${pidPath}; exec env SYTUI_QUAL_SCENARIO=cards ${appNode()} ${SCENARIO_APP}`;
-  const command = `cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; script -q ${transcriptPath} sh -c '${inner}'; touch ${donePath}; sleep 1`;
+  const command = `sleep 2; cd ${REPOSITORY_ROOT}; stty size > ${sizePath}; script -q -k ${transcriptPath} sh -c '${inner}'; touch ${donePath}; sleep 1`;
   const [bin, args] = spec.launch(title, command);
   const child = spawn(bin, args, { stdio: "ignore", detached: true });
   child.unref();
 
-  await sleep(seconds * 500);
+  await sleep(2000 + seconds * 500);
   const id = windowId(spec.owner, title);
   const screenshot = join(work, "window.png");
   let captureError = id ? capture(id, screenshot) : "window not found by CGWindowList";
@@ -146,6 +146,7 @@ async function main() {
   while (!existsSync(donePath) && Date.now() < deadline) {
     await sleep(250);
   }
+  child.kill("SIGTERM");
   const transcript = existsSync(transcriptPath) ? readFileSync(transcriptPath) : Buffer.alloc(0);
   const size = existsSync(sizePath)
     ? readFileSync(sizePath, "utf8").trim().split(" ").map(Number)

@@ -35,6 +35,8 @@ parser.add_argument("--rows", type=int, default=30)
 parser.add_argument("--cell-w", type=int, default=10)
 parser.add_argument("--cell-h", type=int, default=22)
 parser.add_argument("--term", default="xterm-kitty")
+parser.add_argument("--da-extra", default="")
+parser.add_argument("--enoent", default="ENOENT:Image not found")
 parser.add_argument("--silent", action="store_true")
 parser.add_argument("--env", action="append", default=[])
 parser.add_argument("--unset", action="append", default=[])
@@ -43,6 +45,7 @@ parser.add_argument("--marks")
 parser.add_argument("--timeout", type=float, default=15)
 parser.add_argument("command", nargs=argparse.REMAINDER)
 options = parser.parse_args()
+options.da_extra = (";" + options.da_extra).encode() if options.da_extra else b""
 command = options.command[1:] if options.command[:1] == ["--"] else options.command
 steps = sorted(json.loads(options.steps), key=lambda step: step["at"])
 cols, rows = options.cols, options.rows
@@ -117,7 +120,7 @@ def kitty_reply(control):
     ident = b"i=" + image + (b",p=" + pairs[b"p"] if b"p" in pairs and action != b"q" else b"")
     if action == b"p" and image not in images:
         if quiet != b"2":
-            reply(b"\x1b_G" + ident + b";ENOENT:Image not found\x1b\\")
+            reply(b"\x1b_G" + ident + b";" + options.enoent.encode() + b"\x1b\\")
         return
     if action in (b"t", b"T"):
         images.add(image)
@@ -154,7 +157,7 @@ def csi_reply(prefix, params, dollar, final):
     elif final == b"t" and params == b"16":
         reply(b"\x1b[6;%d;%dt" % (options.cell_h, options.cell_w))
     elif final == b"c" and prefix == b"" and params in (b"", b"0"):
-        reply(b"\x1b[?62;22c")
+        reply(b"\x1b[?62;22" + options.da_extra + b"c")
     elif final == b"p" and dollar == b"$" and prefix == b"?":
         reply(b"\x1b[?%s;2$y" % params)
     elif final == b"u" and prefix == b"?":

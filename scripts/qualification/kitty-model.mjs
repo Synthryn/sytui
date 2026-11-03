@@ -59,6 +59,7 @@ export function parseGraphicsStream(bytes, extraBoundaries = []) {
     (a, b) => a - b,
   );
   const commands = [];
+  let responses = 0;
   let frame = 0;
   let cursor;
   let position = 0;
@@ -72,6 +73,12 @@ export function parseGraphicsStream(bytes, extraBoundaries = []) {
       frame += 1;
     }
     const body = text.slice(apc + APC_START.length, end);
+    const controlKeys = parseKeys(body.split(";", 1)[0]);
+    if (controlKeys.a === undefined && controlKeys.m === undefined) {
+      responses += 1; // terminal reply (OK / ENOENT), present in transcripts that record input
+      position = end + ST.length;
+      continue;
+    }
     const semi = body.indexOf(";");
     const keys = parseKeys(semi < 0 ? body : body.slice(0, semi));
     commands.push({
@@ -90,6 +97,7 @@ export function parseGraphicsStream(bytes, extraBoundaries = []) {
   return {
     commands,
     frameCount: boundaries.length + 1,
+    responses,
     altScreenExits: text.split(ALT_SCREEN_EXIT).length - 1,
     boundaries,
   };

@@ -114,6 +114,24 @@ test("resize invalidates graphics laid out for the old geometry", { skip }, () =
   assert.deepEqual(analyze(run).leftoverImages, []);
 });
 
+// DEFECT (reported with SYTUI-3143): resize deletes every image (correct) but
+// the app never rebuilds surfaces for the new geometry, so any resize leaves the
+// session on the cell route for good. On Ghostty the window grows after launch,
+// so a physical Ghostty run ends up with no graphics at all.
+test(
+  "graphics are rebuilt for the new geometry after a resize",
+  { skip, todo: "no surfaces are re-uploaded after a resize at base 530e2c0d" },
+  () => {
+    const run = scenario("cards", { steps: [{ at: 1.8, resize: [70, 20] }] });
+    const resizeAt = run.stepOffsets.find((step) => step.at === 1.8).offset;
+    const replay = analyze(run, { columns: 70, rows: 20 });
+    const rebuilt = replay.placementHistory.filter(
+      (spec) => spec.content && spec.offset > resizeAt,
+    );
+    assert.ok(rebuilt.length >= 1);
+  },
+);
+
 test("a scrolling list reuses resident card images instead of re-uploading", { skip }, () => {
   const baseline = analyze(scenario("cards"));
   const replay = analyze(scenario("scroll"));

@@ -75,3 +75,15 @@ test("unterminated APC and unknown delete forms are not silently accepted", () =
   assert.throws(() => replayGraphics("\u001b_Ga=t,i=1"), /unterminated APC/u);
   assert.equal(replayGraphics(apc("a=d,d=x,x=1")).unmodelled.length, 1);
 });
+
+test("terminal replies in an input-recording transcript are not mistaken for commands", () => {
+  const replay = replayGraphics(
+    apc("a=q,i=33,s=1,v=1,f=24", "AAAA") +
+      apc("i=33", "OK") +
+      apc("i=35,p=3", "ENOENT: image not found") +
+      frameEnd,
+  );
+  assert.equal(replay.responses, 2);
+  assert.deepEqual(replay.unmodelled, []);
+  assert.equal(replay.commands.length, 1);
+});
