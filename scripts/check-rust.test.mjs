@@ -1,10 +1,30 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { runRustChecks } from "./check-rust.mjs";
+import { runRustChecks, workspaceTestBinaries } from "./check-rust.mjs";
 import { runDevCargo, rustDevEnvironment } from "./cargo-dev.mjs";
 import * as lineBreakTableTests from "./generate-linebreak-tables.test.mjs";
 
 void lineBreakTableTests;
+
+const METADATA = {
+  packages: [
+    {
+      name: "pkg-a",
+      targets: [
+        { kind: ["lib"], name: "pkg_a", test: true, doctest: true },
+        { kind: ["test"], name: "contract", test: true, doctest: false },
+      ],
+    },
+  ],
+};
+
+/** A fake cargo that succeeds and answers `metadata` with one small workspace. */
+function fakeCargo(calls = []) {
+  return (actualCommand, args, options) => {
+    calls.push({ actualCommand, args, options });
+    return { status: 0, stdout: args[0] === "metadata" ? JSON.stringify(METADATA) : "" };
+  };
+}
 
 void test("runs the locked Rust gate without shell quoting on Windows and POSIX", () => {
   for (const [platform, command] of [
@@ -22,10 +42,7 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
       root: "test-root",
       platform,
       environment,
-      spawn: (actualCommand, args, options) => {
-        calls.push({ actualCommand, args, options });
-        return { status: 0 };
-      },
+      spawn: fakeCargo(calls),
     });
 
     assert.equal(status, 0);
@@ -47,7 +64,14 @@ void test("runs the locked Rust gate without shell quoting on Windows and POSIX"
             "clippy::all",
           ],
         ],
-        [command, ["test", "--workspace", "--all-features", "--locked"]],
+        [command, ["test", "--workspace", "--all-features", "--locked", "--no-run"]],
+        [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
+        [command, ["test", "--package", "pkg-a", "--all-features", "--locked", "--lib"]],
+        [command, ["test", "--package", "pkg-a", "--all-features", "--locked", "--doc"]],
+        [
+          command,
+          ["test", "--package", "pkg-a", "--all-features", "--locked", "--test", "contract"],
+        ],
         [command, ["metadata", "--no-deps", "--format-version", "1", "--locked"]],
       ],
     );
@@ -86,14 +110,11 @@ void test("local Rust test threads: literal opt-in caps every command", () => {
       root: "test-root",
       platform,
       environment,
-      spawn: (actualCommand, args, options) => {
-        calls.push({ actualCommand, args, options });
-        return { status: 0 };
-      },
+      spawn: fakeCargo(calls),
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 9);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -128,14 +149,11 @@ void test("local Rust test threads: non-literal opt-in preserves inherited threa
       root: "test-root",
       platform: "linux",
       environment,
-      spawn: (actualCommand, args, options) => {
-        calls.push({ actualCommand, args, options });
-        return { status: 0 };
-      },
+      spawn: fakeCargo(calls),
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 9);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -171,14 +189,11 @@ void test("local Rust test threads: absent threads remain absent by default", ()
       root: "test-root",
       platform,
       environment,
-      spawn: (actualCommand, args, options) => {
-        calls.push({ actualCommand, args, options });
-        return { status: 0 };
-      },
+      spawn: fakeCargo(calls),
     });
 
     assert.equal(status, 0);
-    assert.equal(calls.length, 5);
+    assert.equal(calls.length, 9);
     assert.equal(
       calls.every(
         ({ actualCommand, options }) =>
@@ -237,14 +252,11 @@ void test("CI development limits override resource settings without changing fla
   assert.equal(
     runRustChecks({
       environment,
-      spawn: (_command, args, options) => {
-        calls.push({ args, options });
-        return { status: 0 };
-      },
+      spawn: fakeCargo(calls),
     }),
     0,
   );
-  assert.equal(calls.length, 5);
+  assert.equal(calls.length, 9);
   for (const { options } of calls) {
     assert.equal(options.env.CARGO_PROFILE_DEV_DEBUG, "0");
     assert.equal(options.env.CARGO_PROFILE_TEST_DEBUG, "0");
@@ -296,4 +308,63 @@ void test("development Cargo preserves sanitizer arguments and propagates failur
     (caught) => caught === error,
   );
   assert.equal(runDevCargo([], { spawn: () => ({ status: null }) }), 1);
+});
+
+void test("a stalled Rust test binary fails the gate by name and stops the run", () => {
+  const calls = [];
+  const errors = [];
+  const originalError = console.error;
+  console.error = (message) => errors.push(message);
+  let status;
+  try {
+    status = runRustChecks({
+      spawn: (command, args, options) => {
+        calls.push(args);
+        if (args.includes("--doc")) {
+          return {
+            error: Object.assign(new Error("spawnSync cargo ETIMEDOUT"), { code: "ETIMEDOUT" }),
+          };
+        }
+        return fakeCargo()(command, args, options);
+      },
+    });
+  } finally {
+    console.error = originalError;
+  }
+  assert.equal(status, 124);
+  assert.match(errors.join("\n"), /test binary pkg-a:doc-tests stalled/u);
+  assert.equal(
+    calls.some((args) => args.includes("contract")),
+    false,
+    "no binary runs after the stall",
+  );
+});
+
+void test("selects one cargo invocation per workspace test binary", () => {
+  assert.deepEqual(
+    workspaceTestBinaries({
+      packages: [
+        {
+          name: "mixed",
+          targets: [
+            { kind: ["rlib"], name: "mixed", test: true, doctest: true },
+            { kind: ["bin"], name: "tool", test: true, doctest: false },
+            { kind: ["bin"], name: "untested", test: false, doctest: false },
+            { kind: ["example"], name: "demo", test: false, doctest: false },
+            { kind: ["test"], name: "it", test: true, doctest: false },
+          ],
+        },
+        {
+          name: "cdylib-only",
+          targets: [{ kind: ["cdylib"], name: "c", test: false, doctest: false }],
+        },
+      ],
+    }),
+    [
+      { pkg: "mixed", label: "lib", select: ["--lib"] },
+      { pkg: "mixed", label: "doc-tests", select: ["--doc"] },
+      { pkg: "mixed", label: "tool", select: ["--bin", "tool"] },
+      { pkg: "mixed", label: "it", select: ["--test", "it"] },
+    ],
+  );
 });
