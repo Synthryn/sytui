@@ -1,0 +1,77 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { replayGraphics } from "./kitty-model.mjs";
+
+const apc = (control, payload = "") => `\u001b_G${control}${payload ? `;${payload}` : ""}\u001b\\`;
+const frameEnd = "\u001b[?2026l";
+const cup = (row, col) => `\u001b[${row};${col}H`;
+
+test("chunked upload counts once and placement resolves against it", () => {
+  const stream =
+    apc("a=t,f=32,s=1,v=1,i=7,m=1", "AAAA") +
+    apc("m=1", "AAAA") +
+    apc("m=0", "AA") +
+    cup(3, 4) +
+    apc("a=p,i=7,p=1,c=5,r=2,z=-1") +
+    frameEnd;
+  const replay = replayGraphics(stream, { columns: 80, rows: 24 });
+  assert.equal(replay.uploads, 1);
+  assert.deepEqual(replay.violations, []);
+  assert.deepEqual(replay.leftoverPlacements, ["7/1"]);
+  assert.deepEqual(replay.frames[0].placements, 1);
+});
+
+test("placing an image that was deleted earlier is a violation in its frame", () => {
+  const stream =
+    apc("a=t,i=1,s=1,v=1", "AAAA") +
+    apc("a=d,d=I,i=1") +
+    apc("a=t,i=2,s=1,v=1", "AAAA") +
+    frameEnd +
+    apc("a=p,i=1,p=1") +
+    frameEnd;
+  const replay = replayGraphics(stream);
+  assert.equal(replay.violations.length, 1);
+  assert.match(replay.violations[0], /frame 1: placement of unknown image 1/u);
+});
+
+test("the placement-after-delete capability probe is recognised, not flagged", () => {
+  const replay = replayGraphics(
+    apc("a=T,i=9,p=1,s=1,v=1,c=1,r=1", "AAAA") + apc("a=d,d=I,i=9") + apc("a=p,i=9,p=2") + frameEnd,
+  );
+  assert.deepEqual(replay.violations, []);
+  assert.deepEqual(replay.negativeProbes, ["9"]);
+});
+
+test("delete semantics: d=i keeps the image, d=I frees it, d=A frees everything", () => {
+  const upload = (id) => apc(`a=T,i=${id},p=1,s=1,v=1,c=1,r=1`, "AAAA");
+  const afterSoft = replayGraphics(upload(1) + upload(2) + apc("a=d,d=i,i=1") + frameEnd);
+  assert.deepEqual(afterSoft.leftoverPlacements, ["2/1"]);
+  assert.deepEqual(afterSoft.leftoverImages, ["1", "2"]);
+  const afterHard = replayGraphics(upload(1) + upload(2) + apc("a=d,d=I,i=1") + frameEnd);
+  assert.deepEqual(afterHard.leftoverImages, ["2"]);
+  const afterAll = replayGraphics(upload(1) + upload(2) + apc("a=d,d=A") + frameEnd);
+  assert.deepEqual([afterAll.leftoverImages, afterAll.leftoverPlacements], [[], []]);
+});
+
+test("re-uploading an id is a replacement, and stale placements stay until deleted", () => {
+  const stream =
+    apc("a=T,i=3,p=1,s=1,v=1,c=1,r=1", "AAAA") +
+    frameEnd +
+    apc("a=t,i=3,s=1,v=1", "BBBB") +
+    frameEnd;
+  const replay = replayGraphics(stream);
+  assert.equal(replay.frames[1].replacements, 1);
+  assert.deepEqual(replay.leftoverPlacements, ["3/1"]);
+});
+
+test("a placement beyond the viewport after a resize is reported with its frame", () => {
+  const stream = cup(20, 1) + apc("a=T,i=4,p=1,s=1,v=1,c=10,r=6", "AAAA") + frameEnd;
+  const replay = replayGraphics(stream, { columns: 80, rows: 24 });
+  assert.equal(replay.violations.length, 1);
+  assert.match(replay.violations[0], /frame 0: placement 4\/1 exceeds 80x24/u);
+});
+
+test("unterminated APC and unknown delete forms are not silently accepted", () => {
+  assert.throws(() => replayGraphics("\u001b_Ga=t,i=1"), /unterminated APC/u);
+  assert.equal(replayGraphics(apc("a=d,d=x,x=1")).unmodelled.length, 1);
+});
