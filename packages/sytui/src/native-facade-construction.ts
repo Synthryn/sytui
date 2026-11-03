@@ -58,7 +58,6 @@ export class NativeFacadeRuntime<State> {
   readonly nativeOutputOwnership: "host" | "native";
   readonly onAcceptedAppliedCommit: NativeFacadeBridgeOptions<State>["onAcceptedAppliedCommit"];
   readonly onAcceptedMotionCommit: NativeFacadeBridgeOptions<State>["onAcceptedMotionCommit"];
-  readonly onRenderFeedbackLoop: NativeFacadeBridgeOptions<State>["onRenderFeedbackLoop"];
   readonly onSessionLease: ((session: NativeSessionHandle) => void) | undefined;
   readonly onSessionLeaseFailure: (() => void) | undefined;
   readonly setNativePointerInputAdmission: (
@@ -156,7 +155,6 @@ export class NativeFacadeRuntime<State> {
     this.nativeOutputOwnership = options.nativeOutputOwnership ?? "host";
     this.onAcceptedAppliedCommit = options.onAcceptedAppliedCommit;
     this.onAcceptedMotionCommit = options.onAcceptedMotionCommit;
-    this.onRenderFeedbackLoop = options.onRenderFeedbackLoop;
     this.onSessionLease = options.onSessionLease;
     this.onSessionLeaseFailure = options.onSessionLeaseFailure;
     this.setNativePointerInputAdmission =

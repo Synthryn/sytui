@@ -546,8 +546,8 @@ export interface SytuiAppOptions<State> {
   readonly styleEnvironment?: PublicTypes.StyleEnvironment;
   /**
    * Called once when a render keeps requesting its own next frame (a render
-   * feedback loop), so development builds can surface the cause. Passed to the
-   * native orchestrator unchanged; absent means the loop is not reported.
+   * feedback loop), so development builds can surface the cause. Absent means the
+   * loop is not reported.
    */
   readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
 }

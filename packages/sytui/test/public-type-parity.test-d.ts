@@ -30,7 +30,7 @@ const renderContextFromJsx: Omit<FacadeRenderContext, "measuredScrollFor"> = jsx
 const hostRenderContext = useRenderContext<FacadeRenderContext>();
 const hostNativeFrame = hostRenderContext.measuredScrollFor?.("1")?.commit.nativeFrame;
 // @ts-expect-error the host-neutral jsx commit has no `nativeFrame`
-const neutralNativeFrame = useRenderContext().measuredScrollFor?.("1")?.commit.nativeFrame;
+void useRenderContext().measuredScrollFor?.("1")?.commit.nativeFrame;
 
 declare const facadeAppRenderContext: FacadeAppRenderContext;
 declare const jsxAppRenderContext: JsxAppRenderContext;
@@ -56,7 +56,6 @@ const migratedAuthHandler: SytuiAuthActionHandler = (_action, _snapshot) => ({
 });
 
 void hostNativeFrame;
-void neutralNativeFrame;
 void viewportFromFacade;
 void viewportFromJsx;
 void renderContextFromFacade;

@@ -1,4 +1,5 @@
-import { NativeRenderFeedbackDetector, type NativeRenderFeedbackLoop } from "@sytui/host-node";
+import { NativeRenderFeedbackDetector } from "@sytui/host-node";
+import type { SytuiAppOptions } from "./facade-types.ts";
 import type { AppSource } from "./public-types.ts";
 
 /**
@@ -8,12 +9,12 @@ import type { AppSource } from "./public-types.ts";
  * `render` and `subscribe` with the same detector instead.
  */
 export function observeRenderFeedback<State>(
-  source: AppSource<State>,
-  report: ((loop: NativeRenderFeedbackLoop) => void) | undefined,
-): AppSource<State> {
-  if (report === undefined) return source;
+  options: SytuiAppOptions<State>,
+): SytuiAppOptions<State> {
+  const { source, onRenderFeedbackLoop: report } = options;
+  if (report === undefined) return options;
   const detector = new NativeRenderFeedbackDetector(report);
-  return Object.freeze({
+  const observed: AppSource<State> = Object.freeze({
     getSnapshot: (): State => source.getSnapshot(),
     render: (state: State, context?: Parameters<AppSource<State>["render"]>[1]) =>
       detector.render(() => source.render(state, context)),
@@ -22,12 +23,9 @@ export function observeRenderFeedback<State>(
         detector.sourceChanged();
         listener();
       }),
-    ...(source.invalidate === undefined
-      ? {}
-      : {
-          invalidate: source.invalidate.bind(source) as NonNullable<AppSource<State>["invalidate"]>,
-        }),
+    ...(source.invalidate === undefined ? {} : { invalidate: source.invalidate.bind(source) }),
     ...(source.whenIdle === undefined ? {} : { whenIdle: source.whenIdle.bind(source) }),
     dispose: (): void => source.dispose(),
   });
+  return { ...options, source: observed };
 }

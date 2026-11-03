@@ -523,7 +523,7 @@ function createSytuiAppInternal<State>(
       render,
       source: configuredSource,
       theme,
-    } = options;
+    } = observeRenderFeedback(options);
     const advanced = withDefaultNativeSession(options.advanced);
     const jobControlOptions = resolvePublicTerminalPolicy(
       advanced,
@@ -533,11 +533,7 @@ function createSytuiAppInternal<State>(
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
     const measured = createNativeMeasuredScrollContext();
     const inputAttachments = createInputAttachmentManager(explicitInputBindings);
-    const source = createInputAwareSource(
-      observeRenderFeedback(configuredSource, options.onRenderFeedbackLoop),
-      inputAttachments,
-      measured.forViewport,
-    );
+    const source = createInputAwareSource(configuredSource, inputAttachments, measured.forViewport);
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,
@@ -604,9 +600,6 @@ function createSytuiAppInternal<State>(
         interactionState.app = app;
       },
       ...measured.acceptedCommitCallbacks,
-      ...(options.onRenderFeedbackLoop === undefined
-        ? {}
-        : { onRenderFeedbackLoop: options.onRenderFeedbackLoop }),
       onRead: createReadHandler(advanced?.interrupts, advanced?.onRead, lifecycle.requestClose),
       parserLimits: transportParserLimits(configuredKeymap),
       renderRoot: trackedRoot.renderRoot,

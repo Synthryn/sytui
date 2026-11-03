@@ -275,7 +275,6 @@ export class NativeFacadeOperations<State> {
       styleEnvironment: runtime.styleEnvironment,
       sessionFactory: () => runtime.session ?? runtime.sessionFactory(),
       sessionOwnership: runtime.sessionOwnership,
-      onRenderFeedbackLoop: runtime.onRenderFeedbackLoop,
       onSessionLease: runtime.onSessionLease,
       onSessionLeaseFailure: runtime.onSessionLeaseFailure,
       nativeOutputOwnership: runtime.nativeOutputOwnership,

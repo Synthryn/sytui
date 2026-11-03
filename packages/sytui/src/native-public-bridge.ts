@@ -9,7 +9,6 @@ import {
   type NativeOutputProfile,
   type NativeAppliedCommit,
   type NativeRenderBackend,
-  type NativeRenderFeedbackLoop,
   type NativeTerminalObservation,
   type NativeTerminalModes,
   type NodeTerminalApp,
@@ -296,7 +295,6 @@ export function createPublicNativeBridge<State>(
   textSelection?: TextSelectionController,
   onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void,
   onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void,
-  onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void,
 ): NativeFacadeBridge<State> {
   let nativeBridge: NativeFacadeBridge<State> | null = null;
   let closed = false;
@@ -314,7 +312,6 @@ export function createPublicNativeBridge<State>(
     nativeOutputOwnership: nativeSession.terminalOwnership,
     onAcceptedAppliedCommit,
     onAcceptedMotionCommit,
-    ...(onRenderFeedbackLoop === undefined ? {} : { onRenderFeedbackLoop }),
     onSessionLease: (session) => {
       if (nativeSession.terminalOwnership === "native") {
         nativeVectorGraphicsEvidence.bindSession(session);
@@ -532,7 +529,6 @@ export interface PublicNativeAppOptions<State> {
   readonly nativeVectorGraphicsEvidence: NativeVectorGraphicsEvidenceSource;
   readonly onAcceptedAppliedCommit?: (commit: NativeAppliedCommit | null) => void;
   readonly onAcceptedMotionCommit?: (commit: NativeAppliedCommit) => void;
-  readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
   readonly textSelection?: TextSelectionController;
 }
 
@@ -581,7 +577,6 @@ export function attachPublicNativeApp<State>(options: PublicNativeAppOptions<Sta
     options.textSelection,
     options.onAcceptedAppliedCommit,
     options.onAcceptedMotionCommit,
-    options.onRenderFeedbackLoop,
   );
   const pendingRefreshes = new Map<string, Promise<void>>();
   let renderedBackend: NativeRenderBackend | null = null;

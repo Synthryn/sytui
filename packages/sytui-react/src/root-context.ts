@@ -113,6 +113,7 @@ export function RenderContextProvider({
  * `useRenderContext<RenderContext>()` with `RenderContext` from `sytui`,
  * instead of casting the result; the facade renders the root with that type.
  */
+// oxlint-disable-next-line typescript/no-unnecessary-type-parameters -- the caller names the host context the root renders with
 export function useRenderContext<Context extends RenderContext = RenderContext>(): Context {
   const store = React.useContext(StoreContext);
   if (store === null) throw new TypeError("useRenderContext requires a SyTUI React root");
