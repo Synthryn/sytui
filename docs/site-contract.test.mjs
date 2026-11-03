@@ -171,8 +171,8 @@ void test("keeps the first styling sample runnable and advanced guidance linked"
   const source = readFileSync(resolve(SITE, "getting-started/styling.md"), "utf8");
   const responsive = readFileSync(resolve(SITE, "guides/keyboard-pointer-responsive.md"), "utf8");
   assert.match(source, /replace `src\/main\.tsx` with this sample and run `npm start`/u);
-  assert.match(source, /import \{ runApp, staticSource \} from "sytui"/u);
-  assert.match(source, /await runApp\(\{/u);
+  assert.match(source, /import \{ createReactApp \} from "sytui"/u);
+  assert.match(source, /createReactApp\(\{/u);
   assert.match(source, /`className` accepts SyTUI's bounded terminal utility vocabulary/u);
   assert.match(source, /\.\.\/reference\/tailwind-compatibility\.md/u);
   assert.match(

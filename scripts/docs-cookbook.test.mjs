@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { readFileSync } from "node:fs";
+import { readdirSync, readFileSync } from "node:fs";
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createRequire } from "node:module";
 import { availableParallelism } from "node:os";
-import { dirname, resolve } from "node:path";
+import { dirname, relative, resolve } from "node:path";
 import { describe, test } from "node:test";
 import { findBrokenLinks } from "./check-docs.mjs";
 import { configuredWorkerBudget } from "./vitest-worker-budget.mjs";
@@ -16,32 +16,31 @@ const GUIDE_ROOT = resolve(SITE_ROOT, "guides");
 const require = createRequire(import.meta.url);
 const TYPESCRIPT_CLI = resolve(require.resolve("typescript"), "..", "..", "bin", "tsc");
 const TSX_CLI = resolve(dirname(require.resolve("tsx/package.json")), "dist/cli.mjs");
-const GUIDE_FILES = [
-  "index.md",
-  "animation-and-motion.md",
-  "common-workflows.md",
-  "opentui-migration.md",
-  "keyboard-pointer-responsive.md",
-  "responsive-layout.md",
-  "website-chat.md",
-  "agent-integration.md",
-  "web-interactive-composition.md",
-  "forms-editor.md",
-  "navigation-overlays.md",
-  "tables-virtualization.md",
-  "markdown-code-transcript.md",
-  "themes-utilities.md",
-  "tailwind-css-migration.md",
-  "tailwind-showcase.md",
-  "testing.md",
-];
-const COMPILE_DOCUMENTS = [
-  ...GUIDE_FILES.map((file) => ({ file: `guides/${file}`, path: resolve(GUIDE_ROOT, file) })),
-  {
-    file: "getting-started/styling.md",
-    path: resolve(SITE_ROOT, "getting-started/styling.md"),
-  },
-];
+const REACT_RUNTIME = "@sytui/react";
+const NATIVE_RUNTIME = "sytui";
+const REACT_ENTRY = /from\s+["']@sytui\/react["']/u;
+
+// Every markdown page under docs/site is a compile candidate; pages without TypeScript fences are skipped.
+// reference/components holds generated JSX usage fragments (no imports or scope), checked by docs:components:check.
+const FRAGMENT_DIRECTORIES = new Set([resolve(SITE_ROOT, "reference/components")]);
+
+function discoverDocuments(directory = SITE_ROOT) {
+  return readdirSync(directory, { withFileTypes: true })
+    .flatMap((entry) => {
+      const path = resolve(directory, entry.name);
+      if (entry.isDirectory()) {
+        return entry.name === "assets" || FRAGMENT_DIRECTORIES.has(path) ? [] : discoverDocuments(path);
+      }
+      return entry.name.endsWith(".md") ? [path] : [];
+    })
+    .sort();
+}
+
+/** A recipe is a React entry recipe when it imports from `@sytui/react`; it then compiles with the React JSX runtime. */
+function jsxRuntimeFor(source) {
+  return REACT_ENTRY.test(source) ? REACT_RUNTIME : NATIVE_RUNTIME;
+}
+
 const COMPILER_FLAGS = [
   "--ignoreConfig",
   "--noEmit",
@@ -56,8 +55,6 @@ const COMPILER_FLAGS = [
   "force",
   "--jsx",
   "react-jsx",
-  "--jsxImportSource",
-  "sytui",
   "--types",
   "node",
   "--skipLibCheck",
@@ -137,21 +134,35 @@ function runNode(args) {
 
 function compileCookbookRecipes() {
   return withScratchDirectory("sytui-cookbook", async (scratch) => {
-    const fixtures = [];
-    for (const { file, path } of COMPILE_DOCUMENTS) {
-      const guideSnippets = snippets(readFileSync(path, "utf8"));
-      assert.ok(guideSnippets.length > 0, `${file} has no TypeScript recipe`);
-      for (const { language, source, index } of guideSnippets) {
+    const fixturesByRuntime = new Map();
+    for (const path of discoverDocuments()) {
+      const file = relative(SITE_ROOT, path);
+      for (const { language, source, index } of snippets(readFileSync(path, "utf8"))) {
+        const runtime = jsxRuntimeFor(source);
         const fixture = resolve(
           scratch,
           `${file.replaceAll("/", "-")}-recipe-${index + 1}.${recipeExtension(language)}`,
         );
         await writeFile(fixture, source, "utf8");
-        fixtures.push(fixture);
+        fixturesByRuntime.set(runtime, [...(fixturesByRuntime.get(runtime) ?? []), fixture]);
       }
     }
-    const result = await runNode([TYPESCRIPT_CLI, ...COMPILER_FLAGS, ...fixtures]);
-    assert.equal(result.status, 0, `cookbook recipes failed to compile:\n${result.output}`);
+    assert.ok(fixturesByRuntime.get(REACT_RUNTIME)?.length > 0, "no React entry recipe found");
+    assert.ok(fixturesByRuntime.get(NATIVE_RUNTIME)?.length > 0, "no native recipe found");
+    for (const [runtime, fixtures] of fixturesByRuntime) {
+      const result = await runNode([
+        TYPESCRIPT_CLI,
+        ...COMPILER_FLAGS,
+        "--jsxImportSource",
+        runtime,
+        ...fixtures,
+      ]);
+      assert.equal(
+        result.status,
+        0,
+        `cookbook recipes using the ${runtime} JSX runtime failed to compile:\n${result.output}`,
+      );
+    }
   });
 }
 

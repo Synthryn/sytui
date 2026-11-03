@@ -100,11 +100,14 @@ place.
 Use one lifecycle owner and close it from `finally`:
 
 ```tsx
-const app = createReactApp({ element });
+import { createReactApp } from "sytui";
+import { Text } from "@sytui/react";
+
+const app = createReactApp({ element: <Text text="ready" /> });
 try {
   await app.run();
 } finally {
-  await app.dispose();
+  await app.close();
 }
 ```
 
