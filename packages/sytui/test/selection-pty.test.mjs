@@ -60,7 +60,8 @@ test("a mouse text selection repaints through native-owned output", testOptions,
   });
   try {
     await waitFor(
-      () => output.includes("words") || exited !== null,
+      // The frame is painted cell by cell, then mouse reporting is enabled.
+      () => output.includes("\u001b[?1006h") || exited !== null,
       () => `the first frame was not written: ${JSON.stringify(output.slice(-300))}`,
     );
     assert.equal(exited, null, `the app exited before its first frame: ${output.slice(-300)}`);
