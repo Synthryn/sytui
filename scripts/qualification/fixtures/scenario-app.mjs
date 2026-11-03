@@ -5,7 +5,7 @@
 import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
 import { createAppSource, runApp } from "sytui";
-import { Canvas, ConfirmDialog, Icon, Image, Panel, Stack, Text } from "sytui/ui";
+import { Canvas, Chart, ConfirmDialog, Icon, Image, Panel, Sparkline, Stack, Text } from "sytui/ui";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
 const CARD_ID_BASE = 100n;
@@ -93,6 +93,53 @@ function mediaView() {
   ];
 }
 
+function chartsView() {
+  return [
+    Stack({
+      direction: "row",
+      gap: 1,
+      className: "row gap-1",
+      children: [
+        Chart({
+          label: "builds",
+          columns: 20,
+          height: 5,
+          profile: "paint",
+          cellFallback: Text({ text: "FALLCHART" }),
+          series: [
+            {
+              id: "builds",
+              kind: "bar",
+              points: [3, 5, 2, 8].map((value, index) => ({
+                id: `b${String(index)}`,
+                label: `b${String(index)}`,
+                x: index,
+                value,
+              })),
+            },
+          ],
+        }),
+        mediaLabel("<-chart"),
+      ],
+    }),
+    Stack({
+      direction: "row",
+      gap: 1,
+      className: "row gap-1",
+      children: [
+        Sparkline({
+          label: "latency",
+          columns: 16,
+          width: 16,
+          profile: "paint",
+          values: [1, 4, 2, 6, 3, 8, 5, 9],
+        }),
+        mediaLabel("<-spark"),
+      ],
+    }),
+  ];
+}
+
 function card(index, title, body, variant) {
   return Panel({
     id: CARD_ID_BASE + BigInt(index),
@@ -129,6 +176,8 @@ function view(state) {
   const children = [Text({ text: "SyTUI qualification", className: "bold fg-accent" })];
   if (scenario === "media") {
     children.push(...mediaView());
+  } else if (scenario === "charts") {
+    children.push(...chartsView());
   } else if (scenario === "scroll") {
     for (let row = 0; row < 3; row += 1) {
       const index = state.offset + row;

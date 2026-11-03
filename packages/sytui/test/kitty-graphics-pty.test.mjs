@@ -16,6 +16,7 @@ const TIMEOUT_MS = 15_000;
 const SETTLE_MS = 3_000;
 const CHILD = fileURLToPath(new URL("./kitty-graphics-pty-child.mjs", import.meta.url));
 const MEDIA_CHILD = fileURLToPath(new URL("./kitty-graphics-media-child.mjs", import.meta.url));
+const CHARTS_CHILD = fileURLToPath(new URL("./kitty-graphics-charts-child.mjs", import.meta.url));
 const PHASES_CHILD = fileURLToPath(new URL("./kitty-graphics-phases-child.mjs", import.meta.url));
 const PHASE_PREFIX = "\u001b]9;sytui-phase:";
 
@@ -113,6 +114,23 @@ test(
     assert.ok(!text.includes(ESCAPE), "no stray ESC outside complete sequences");
   },
 );
+
+test("Chart and Sparkline upload vector layers as Kitty graphics", testOptions, async () => {
+  const run = await runAgainstKitty({}, { child: CHARTS_CHILD });
+  const surfaces = frameUploads(run);
+  assert.ok(surfaces.length > 0, `no chart surface was uploaded: ${run.summary()}`);
+  assert.ok(hasPixel(surfaces, isChartBar), "chart bar pixels");
+  assert.ok(hasPixel(surfaces, isSparklineLine), "sparkline line pixels");
+  assert.ok(!visibleText(run.output).includes(ESCAPE), "no stray ESC outside complete sequences");
+});
+
+test("Chart and Sparkline keep their cell plots on the cell route", testOptions, async () => {
+  const run = await runAgainstKitty({ SYTUI_RENDERER: "cell" }, { child: CHARTS_CHILD });
+  assert.equal(run.graphicsCommands, 0, run.summary());
+  const text = visibleText(run.output);
+  assert.ok(text.includes("FALLCHART"), `chart fallback is drawn: ${run.summary()}`);
+  assert.match(text, /[▁▂▃▄▅▆▇█]{4}/u, "sparkline block plot is drawn");
+});
 
 /**
  * Run the child in a PTY whose peer answers like a Kitty terminal: window and
@@ -317,6 +335,9 @@ function hasPixel(surfaces, matches) {
   );
 }
 
+const near = (value, target) => Math.abs(value - target) <= 6;
+const isChartBar = ([r, g, b, a]) => a === 255 && near(r, 80) && near(g, 160) && near(b, 220);
+const isSparklineLine = ([r, g, b, a]) => a === 255 && near(r, 80) && near(g, 220) && near(b, 220);
 const isRed = ([r, g, b, a]) => a === 255 && r > 200 && g < 60 && b < 60;
 const isBlue = ([r, g, b, a]) => a === 255 && b > 200 && r < 60 && g < 60;
 const isGreen = ([r, g, b, a]) => a === 255 && g > 200 && r < 60 && b < 60;

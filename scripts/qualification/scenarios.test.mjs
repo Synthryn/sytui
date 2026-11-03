@@ -295,13 +295,15 @@ const boxCells = (rows, origin, box) =>
     .slice(origin.row, origin.row + box.height)
     .map((line) => line.padEnd(origin.col + box.width).slice(origin.col, origin.col + box.width));
 
+const near = (value, target) => Math.abs(value - target) <= 6;
+
 function coverage(upload, placement, origin, box) {
   // Placement cells map linearly onto the uploaded surface.
   const cellW = upload.width / placement.c;
   const cellH = upload.height / placement.r;
   const left = Math.round((origin.col + 1 - placement.col) * cellW);
   const top = Math.round((origin.row + 1 - placement.row) * cellH);
-  const counts = { red: 0, blue: 0, green: 0, opaque: 0 };
+  const counts = { red: 0, blue: 0, green: 0, opaque: 0, bar: 0, line: 0 };
   for (let y = top; y < Math.round(top + box.height * cellH); y += 1) {
     for (let x = left; x < Math.round(left + box.width * cellW); x += 1) {
       const at = (y * upload.width + x) * 4;
@@ -310,6 +312,8 @@ function coverage(upload, placement, origin, box) {
       counts.red += a === 255 && r > 200 && g < 60 && b < 60 ? 1 : 0;
       counts.blue += a === 255 && b > 200 && r < 60 && g < 60 ? 1 : 0;
       counts.green += a === 255 && g > 200 && r < 60 && b < 60 ? 1 : 0;
+      counts.bar += a === 255 && near(r, 80) && near(g, 160) && near(b, 220) ? 1 : 0;
+      counts.line += a === 255 && near(r, 80) && near(g, 220) && near(b, 220) ? 1 : 0;
     }
   }
   return counts;
@@ -406,6 +410,107 @@ void test(
     assert.ok(sum(canvas, "green") > 0, "canvas shows its green shape");
     assert.ok(sum(icon, "opaque") > 0, "icon shows its raster");
     assert.equal(sum(canvas, "red") + sum(canvas, "blue"), 0, "canvas box has no image pixels");
+  },
+);
+
+// Chart and Sparkline with profile="paint": the vector route draws the plot and
+// series as canvas paths; the generated cell plot (or the author's cellFallback)
+// is what the cell route shows. Boxes are 20x5 and 16x1 cells.
+const CHART_BOXES = Object.freeze({
+  chart: { width: 20, height: 5, label: "<-chart" },
+  spark: { width: 16, height: 1, label: "<-spark" },
+});
+
+void test(
+  "chart and sparkline draw vector paths on Kitty and keep their cell plots on cells",
+  { skip },
+  () => {
+    const cellRun = scenario("charts", { env: { SYTUI_RENDERER: "cell" } });
+    const kittyRun = scenario("charts");
+    assert.equal(cellRun.exit, 0);
+    assert.equal(kittyRun.exit, 0);
+
+    assert.equal(analyze(cellRun).commands.length, 0, "SYTUI_RENDERER=cell sends no graphics");
+    const cellRows = renderCells(cellRun.transcript, VIEWPORT);
+    const origins = Object.fromEntries(
+      Object.entries(CHART_BOXES).map(([name, box]) => {
+        const label = locate(cellRows, box.label);
+        return [name, { row: label.row, col: label.col - box.width - 1 }];
+      }),
+    );
+    assert.ok(
+      cellRows.join("\n").includes("FALLCHART"),
+      "the author's chart fallback is the cell route",
+    );
+    assert.deepEqual(
+      locate(cellRows, "FALLCHART"),
+      origins.chart,
+      "chart fallback sits at its box origin",
+    );
+    assert.match(
+      boxCells(cellRows, origins.spark, CHART_BOXES.spark).join(""),
+      /[▁▂▃▄▅▆▇█]{4}/u,
+      "sparkline keeps its block plot on cells",
+    );
+
+    const replay = analyze(kittyRun);
+    assert.deepEqual(replay.violations, []);
+    assert.deepEqual(replay.unmodelled, []);
+    const surfaces = replay.placementHistory.filter((spec) => spec.content);
+    assert.ok(surfaces.length >= 1, "chart surfaces are placed as content images");
+    const kittyRows = renderCells(kittyRun.transcript, VIEWPORT);
+    for (const [name, box] of Object.entries(CHART_BOXES)) {
+      assert.deepEqual(
+        locate(kittyRows, box.label),
+        locate(cellRows, box.label),
+        `${name} label is laid out identically on both routes`,
+      );
+      assert.deepEqual(
+        boxCells(kittyRows, origins[name], box).map((line) => line.trim()),
+        Array(box.height).fill(""),
+        `${name} box holds no cell text under the graphics layer`,
+      );
+    }
+    assert.ok(!kittyRows.join("\n").includes("FALLCHART"), "fallback is concealed on Kitty");
+
+    const uploads = decodeRgbaUploads(kittyRun.transcript);
+    const painted = surfaces.map((placement) => ({
+      placement,
+      upload: uploads.get(placement.id),
+    }));
+    assert.ok(
+      painted.every(({ upload }) => upload),
+      "every placed surface was uploaded",
+    );
+    const covering = (name) => {
+      const box = CHART_BOXES[name];
+      const origin = origins[name];
+      return painted
+        .filter(
+          ({ placement }) =>
+            placement.col <= origin.col + 1 &&
+            placement.row <= origin.row + 1 &&
+            placement.col + placement.c >= origin.col + 1 + box.width &&
+            placement.row + placement.r >= origin.row + 1 + box.height,
+        )
+        .map(({ placement, upload }) => ({
+          placement,
+          z: placement.z,
+          counts: coverage(upload, placement, origin, box),
+        }));
+    };
+    const chart = covering("chart");
+    const spark = covering("spark");
+    for (const layers of [chart, spark]) {
+      assert.ok(layers.length >= 1, "a surface covers the box");
+      assert.ok(
+        layers.every(({ z }) => z < 0),
+        "surfaces sit below text",
+      );
+    }
+    assert.ok(sum(chart, "bar") > 0, "chart draws its bar series in the series color");
+    assert.ok(sum(spark, "line") > 0, "sparkline draws its line in the series color");
+    assert.equal(sum(spark, "bar"), 0, "sparkline box has no chart bars");
   },
 );
 
