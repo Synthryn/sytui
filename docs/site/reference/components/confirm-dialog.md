@@ -6,7 +6,7 @@
 
 Ask for a deliberate confirmation before continuing with a consequential action.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `feedback`
 
 ## Aliases

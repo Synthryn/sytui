@@ -6,7 +6,7 @@
 
 Track agent questions awaiting an answer alongside questions already handled.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `agent`
 
 ## Aliases

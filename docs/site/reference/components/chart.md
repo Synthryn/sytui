@@ -6,7 +6,7 @@
 
 Compare numeric series with a text-first bar chart that remains readable in narrow terminals.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `content`
 
 ## Aliases
@@ -34,6 +34,7 @@ Compare numeric series with a text-first bar chart that remains readable in narr
 | `showValues`      | `boolean`                                                                                                                                       | No       | `Not documented` |
 | `customPaint`     | `null &#124; readonly UIElement[] &#124; UIElement`                                                                                             | No       | `Not documented` |
 | `forceCell`       | `boolean`                                                                                                                                       | No       | `Not documented` |
+| `cellFallback`    | `readonly UIElement[] &#124; UIElement`                                                                                                         | No       | `Not documented` |
 | `mode`            | `"blocks" &#124; "braille" &#124; "table" &#124; "text"`                                                                                        | No       | `Not documented` |
 | `profile`         | `"ascii" &#124; "auto" &#124; "cell" &#124; "paint" &#124; "sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1" &#124; "unicode"` | No       | `Not documented` |
 | `unicodeProfile`  | `"ascii" &#124; "sytui-unicode-17-cjk-wide-v1" &#124; "sytui-unicode-17-narrow-v1" &#124; "unicode"`                                            | No       | `Not documented` |

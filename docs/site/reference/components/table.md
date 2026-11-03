@@ -6,7 +6,7 @@
 
 Read rows and columns in a bounded viewport with optional sticky headers and columns.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `navigation`
 
 ## Aliases

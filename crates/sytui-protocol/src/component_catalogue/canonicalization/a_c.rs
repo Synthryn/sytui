@@ -364,6 +364,7 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "showValues",
             "customPaint",
             "forceCell",
+            "cellFallback",
             "mode",
             "profile",
             "unicodeProfile",

@@ -6,7 +6,7 @@
 
 Label one data-grid column and expose its resize handle when the layout allows it.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `data`
 
 ## Aliases

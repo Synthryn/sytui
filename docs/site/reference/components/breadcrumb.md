@@ -6,7 +6,7 @@
 
 Show the route from a parent location to the current page and let users revisit earlier steps.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `navigation`
 
 ## Aliases

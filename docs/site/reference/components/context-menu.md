@@ -6,7 +6,7 @@
 
 Open actions next to the item they apply to, with keyboard navigation and selection.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `navigation`
 
 ## Aliases

@@ -78,16 +78,11 @@ export { chartTabularFallback, chartTabularRows } from "./chart-model.ts";
 export type { ChartTabularOptions } from "./chart-model.ts";
 export {
   boundChartModel,
-  createChartPaintRenderer,
   createChartRenderer,
   padChartText,
-  renderChart,
-  renderChartCellFallback,
   renderChartCells,
   renderChartPaint,
-  renderChartPaintIR,
   renderChartPaintNodes,
-  renderChartToPaint,
   truncateChartText,
 } from "./chart-renderer.ts";
 export type {
@@ -134,6 +129,11 @@ export interface ChartProps extends UICommonProps {
   readonly customPaint?: UIElement | readonly UIElement[] | null;
   /** Keep the deterministic cell route even when a PaintIR node is supplied. */
   readonly forceCell?: boolean;
+  /**
+   * Author subtree rendered on the cell route (no admitted PaintIR, `forceCell`
+   * or the `cell` profile) in place of the generated rows; layout is unchanged.
+   */
+  readonly cellFallback?: UIElement | readonly UIElement[];
   /** Explicit cell renderer profile; omitted preserves the compact legacy rows. */
   readonly mode?: ChartCellMode;
   readonly profile?: ChartProfile;
@@ -184,6 +184,7 @@ function renderChart(props: ChartProps, ownerId: UIKey | undefined): UIElement {
     showValues = true,
     customPaint,
     forceCell = false,
+    cellFallback,
     mode,
     profile,
     unicodeProfile,
@@ -244,6 +245,7 @@ function renderChart(props: ChartProps, ownerId: UIKey | undefined): UIElement {
     boundedModel: renderModel,
     barWidth,
     compact,
+    cellFallback,
     customPaint,
     emptyLabel: safeEmptyLabel,
     filteredLabel: safeFilteredLabel,
@@ -391,6 +393,7 @@ function renderPoints(model: ChartModel): readonly RenderPoint[] {
 interface ChartVisualInput {
   readonly boundedModel: ChartModel;
   readonly barWidth: number;
+  readonly cellFallback: ChartProps["cellFallback"];
   readonly compact: boolean;
   readonly customPaint: ChartProps["customPaint"];
   readonly emptyLabel: string;
@@ -572,6 +575,9 @@ function chartBaseRows(
         : styled;
     });
   }
+  const authored = authoredCellFallback(input.cellFallback);
+  if (authored.length > 0)
+    return authored.map((row) => applyPartStyle(row, input.partStyles?.fallback));
   if (cellFrame !== undefined) return cellRows;
   return [
     ...legacyRows,
@@ -597,6 +603,15 @@ function chartSummaryParts(
   return input.normalized
     .map((point) => `${point.label}: ${chartPointRenderText(point, input.valueSuffix)}`)
     .concat(state === "filtered" ? [input.filteredLabel] : []);
+}
+
+function authoredCellFallback(value: ChartProps["cellFallback"]): readonly UIElement[] {
+  if (value === undefined) return [];
+  const candidates: readonly unknown[] = Array.isArray(value) ? value : [value];
+  if (!candidates.every(isUIElement)) {
+    throw new TypeError("Chart cellFallback must be a UIElement or an array of UIElements");
+  }
+  return candidates;
 }
 
 function acceptedCustomPaint(

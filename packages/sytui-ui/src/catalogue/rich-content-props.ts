@@ -171,6 +171,7 @@ export const CHART_PROPS = [
   "showValues",
   "customPaint",
   "forceCell",
+  "cellFallback",
   "mode",
   "profile",
   "unicodeProfile",

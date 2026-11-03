@@ -23,7 +23,6 @@ import {
   type ChartRect,
 } from "./chart-axes.ts";
 import {
-  chartTabularFallback,
   decimateChartModel,
   DEFAULT_CHART_DECIMATION_OUTPUT_POINTS,
   type ChartModel,
@@ -104,8 +103,6 @@ export {
   renderChartCells,
   truncateChartText,
 } from "./chart-cell-renderer.ts";
-export const renderChart = renderChartCells;
-export const renderChartCellFallback = chartTabularFallback;
 
 export interface ChartPaintRendererOptions extends ChartGeometryOptions {
   /** Native registry used to admit each retained PaintIR node. */
@@ -268,8 +265,6 @@ export function renderChartPaint(
   });
 }
 
-export const renderChartPaintIR = renderChartPaint,
-  renderChartToPaint = renderChartPaint;
 export function renderChartPaintNodes(
   model: ChartModel,
   options: ChartPaintRendererOptions = {},
@@ -305,8 +300,6 @@ export function createChartRenderer(options: ChartPaintRendererOptions = {}): Ch
     },
   });
 }
-
-export const createChartPaintRenderer = createChartRenderer;
 
 function cellProfile(profile: ChartProfile | undefined): ChartUnicodeProfile | undefined {
   return profile === "ascii" ||

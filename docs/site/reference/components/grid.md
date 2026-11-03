@@ -6,7 +6,7 @@
 
 Place children in a two-dimensional layout that can adapt its visible rows and columns to the viewport.
 
-- **Catalogue revision:** `0.44`
+- **Catalogue revision:** `0.45`
 - **Group:** `layout`
 
 ## Aliases

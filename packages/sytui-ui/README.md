@@ -121,7 +121,11 @@ an output area above 1,000,000 logical cells before materializing rows. Braille
 also checks its derived 2-by-4 dot grid, bounded at 8,000,000 dot entries. These
 are cell and dot-entry counts, not heap-byte limits.
 `profile="ascii"` keeps the visual legible on monochrome terminals. The chart's
-accessible `chart` value always retains the full label/value summary. The
+accessible `chart` value always retains the full label/value summary. Pass
+`cellFallback` (an element or element array, like `Image`'s `cellFallback`) to
+replace the generated rows whenever the cell route is taken (no admitted
+`customPaint`, `forceCell`, or `profile="cell"`); an admitted rich paint always
+wins and layout is unchanged. The
 `bg-surface` class resolves against the active theme; see the
 [theme recipes](#theme-recipes).
 
