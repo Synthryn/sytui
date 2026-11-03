@@ -153,12 +153,14 @@ describe("RichText", () => {
   });
 });
 
-describe("RichText wrapping", () => {
-  const rows = (text: string, width: number, runs?: readonly RichTextRun[]) =>
-    wrapRichTextModel(createRichTextModel(runs ?? [{ text }]), width).map((row) =>
-      row.spans.map((span) => span.text).join(""),
-    );
+/** Each wrapped row's visible text. */
+function rows(text: string, width: number): string[] {
+  return wrapRichTextModel(createRichTextModel([{ text }]), width).map((row) =>
+    row.spans.map((span) => span.text).join(""),
+  );
+}
 
+describe("RichText wrapping", () => {
   it("breaks after whitespace so words stay whole", () => {
     expect(rows("Allows: read allowed/notes.txt", 14)).toEqual([
       "Allows: read ",
