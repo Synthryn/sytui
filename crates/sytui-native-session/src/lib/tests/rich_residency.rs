@@ -516,3 +516,60 @@ fn public_rich_styles_upload_and_place_kitty_graphics() {
     assert!(text.contains("a=p"), "no Kitty placement: {text:?}");
     session.dispose_handle().assert_value("dispose");
 }
+
+/// A 2x1 PNG: opaque red on the left, opaque blue on the right.
+const PNG_RED_BLUE: [u8; 71] = [
+    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
+    0x00, 0x00, 0x00, 0x02, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0xf4, 0x22, 0x7f,
+    0x8a, 0x00, 0x00, 0x00, 0x0e, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0xf8, 0xcf, 0xc0, 0x00,
+    0x42, 0xff, 0x01, 0x0f, 0xf9, 0x03, 0xfd, 0x85, 0x11, 0x99, 0x76, 0x00, 0x00, 0x00, 0x00, 0x49,
+    0x45, 0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
+];
+
+#[test]
+fn public_image_commit_uploads_decoded_pixels_and_places_kitty_graphics() {
+    let session = NativeSession::with_event_limit_and_trusted_graphics(4);
+    let property = |name: &str, value: PropertyValue| Mutation::SetProperty {
+        handle: handle(2),
+        name: BoundedText::try_from_str(name, MAX_TEXT_BYTES).assert_value("name"),
+        value,
+    };
+    let source = sytui_protocol::BoundedBytes::try_from_slice(&PNG_RED_BLUE, MAX_TEXT_BYTES)
+        .assert_value("png");
+    let bytes = wire(
+        1,
+        vec![
+            Mutation::CreateRoot { handle: handle(1) },
+            Mutation::CreateView { handle: handle(2), parent: handle(1) },
+            style(handle(2), "width", PropertyValue::Integer(6)),
+            style(handle(2), "height", PropertyValue::Integer(3)),
+            property("image.source", PropertyValue::Bytes(source)),
+            property(
+                "image.fit",
+                PropertyValue::Text(
+                    BoundedText::try_from_str("fill", MAX_TEXT_BYTES).assert_value("fit"),
+                ),
+            ),
+            property(
+                "image.alt",
+                PropertyValue::Text(
+                    BoundedText::try_from_str("ALTTEXT", MAX_TEXT_BYTES).assert_value("alt"),
+                ),
+            ),
+        ],
+    );
+    session.commit_handle(&bytes).assert_value("admit");
+    assert_eq!(drain_ready_events(&session, 1)[0].transaction, "1");
+    let output = session.drain_output_handle(u32::MAX).assert_value("output");
+    let text = String::from_utf8_lossy(&output);
+    assert!(text.contains("\x1b_G") && text.contains("a=t"), "no Kitty upload: {text:?}");
+    assert!(text.contains("a=p"), "no Kitty placement: {text:?}");
+    assert!(!text.contains("ALTTEXT"), "raster-owned image leaked its cell summary: {text:?}");
+    let plan = session.last_graphics_plan_for_test().assert_value("plan").assert_value("graphics");
+    let resource = plan.resources().first().assert_value("image resource");
+    // Fill fit stretches the 2x1 source: the left edge is red, the right edge blue.
+    let (width, row) = (resource.width() as usize, 0);
+    assert_eq!(resource.rgba()[row * width * 4..][..4], [255, 0, 0, 255]);
+    assert_eq!(resource.rgba()[(row * width + width - 1) * 4..][..4], [0, 0, 255, 255]);
+    session.dispose_handle().assert_value("dispose");
+}

@@ -267,3 +267,17 @@ fn corrupt_sources_degrade_to_alt_or_fallback_without_panicking() {
         assert!(plain(&frame).contains("FB") && !plain(&frame).contains("Bad"));
     }
 }
+
+#[test]
+fn diagnostics_flag_only_undecodable_image_sources() {
+    let codes = |source: &[u8]| {
+        let engine = scene(source, None, None, None);
+        engine.rich_media_diagnostics().iter().map(|d| d.code).collect::<Vec<_>>()
+    };
+    let mut truncated = png();
+    truncated.truncate(20);
+    assert!(codes(&png()).is_empty());
+    for source in [vec![1, 2, 3], truncated, Vec::new()] {
+        assert_eq!(codes(&source), ["SYTUI_IMAGE_DECODE_FAILED"]);
+    }
+}
