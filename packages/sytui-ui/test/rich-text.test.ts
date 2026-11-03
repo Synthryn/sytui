@@ -177,7 +177,7 @@ describe("RichText wrapping", () => {
 
   it("carries a word across styled runs without losing their boundaries", () => {
     const wrapped = wrapRichTextModel(
-      createRichTextModel([{ text: "see " }, { text: "docs", emphasis: ["bold"] }]),
+      createRichTextModel([{ text: "see " }, { text: "docs", kind: "code" }]),
       5,
     );
     expect(wrapped.map((row) => row.spans.map((span) => span.text))).toEqual([["see "], ["docs"]]);
