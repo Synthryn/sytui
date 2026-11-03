@@ -231,8 +231,8 @@ fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
         "bg-linear-1000000 from-[#ff0000]",
         "bg-gradient-to-r/oklch from-[#ff0000]",
         "bg-linear-45/srgb from-[#ff0000]",
-        "bg-radial from-[#ff0000]",
         "bg-radial-[at_50%_50%] from-[#ff0000]",
+        "bg-radial-sm from-[#ff0000]",
         "bg-conic from-[#ff0000]",
         "bg-gradient-to-x from-[#ff0000]",
         // Shadow spellings outside the presets.
@@ -279,6 +279,41 @@ fn tailwind_palette_utilities_match_the_typescript_truecolor_literals() {
 
 fn text(value: &str) -> PropertyValue {
     PropertyValue::Text(BoundedText::try_from_str(value, MAX_TEXT_BYTES).expect("text"))
+}
+
+#[test]
+fn radial_gradients_retain_a_shape_instead_of_a_direction_and_the_last_shape_wins() {
+    let red = rgb(255, 0, 0);
+    let blue = rgb(0, 0, 255);
+    let stops = gradient(&[(0, red), (10_000, blue)]);
+    let radial = styles("bg-radial from-[#ff0000] to-[#0000ff]");
+    assert_eq!(radial.get("gradient"), Some(&stops));
+    assert_eq!(radial.get("gradientShape"), Some(&text("radial")));
+    assert_eq!(radial.get("gradientDirection"), None);
+    // Stops compose independently of order; palette stops resolve as in TypeScript.
+    let palette = styles("to-blue-500 from-red-500 bg-radial");
+    assert_eq!(
+        palette.get("gradient"),
+        Some(&gradient(&[(0, rgb(0xfb, 0x2c, 0x36)), (10_000, rgb(0x2b, 0x7f, 0xff))]))
+    );
+    assert_eq!(palette.get("gradientShape"), Some(&text("radial")));
+    // The later of bg-radial and bg-linear-* decides the shape; the loser leaves no key.
+    let radial_last = styles("bg-linear-to-r bg-radial from-[#ff0000] to-[#0000ff]");
+    assert_eq!(radial_last.get("gradientShape"), Some(&text("radial")));
+    assert_eq!(radial_last.get("gradientDirection"), None);
+    for (source, expected) in [
+        ("bg-radial bg-linear-to-r", "to right"),
+        ("bg-radial bg-linear-45", "45deg"),
+        ("bg-radial -bg-linear-45", "-45deg"),
+    ] {
+        let linear = styles(&format!("{source} from-[#ff0000] to-[#0000ff]"));
+        assert_eq!(linear.get("gradient"), Some(&stops), "{source}");
+        assert_eq!(linear.get("gradientDirection"), Some(&direction(expected)), "{source}");
+        assert_eq!(linear.get("gradientShape"), None, "{source}");
+    }
+    // A shape without stops draws nothing.
+    assert!(styles("bg-radial").is_empty());
+    assert!(styles("bg-radial bg-linear-to-r").is_empty());
 }
 
 /// Unshaded `red`/`green`/`yellow`/`blue`/`magenta`/`cyan`/`gray` are terminal

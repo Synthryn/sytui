@@ -217,17 +217,22 @@ impl StyleValueCompiler<'_> {
                 }
             }
             StyleValueType::Text { .. } => {
-                if entry.name() == "background-gradient-direction" {
-                    super::rich::validate_gradient_direction(value).map_err(|detail| {
-                        compile_error(
-                            StyleValueCompileErrorKind::InvalidValue,
-                            source,
-                            Some(entry.id()),
-                            value,
-                            detail,
-                        )
-                    })?;
-                }
+                let validation = match entry.name() {
+                    "background-gradient-direction" => {
+                        super::rich::validate_gradient_direction(value)
+                    }
+                    "background-gradient-shape" => super::rich::validate_gradient_shape(value),
+                    _ => Ok(()),
+                };
+                validation.map_err(|detail| {
+                    compile_error(
+                        StyleValueCompileErrorKind::InvalidValue,
+                        source,
+                        Some(entry.id()),
+                        value,
+                        detail,
+                    )
+                })?;
                 StyleValue::text(value)
             }
             StyleValueType::Bytes { .. } => {

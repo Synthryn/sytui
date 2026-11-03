@@ -224,6 +224,7 @@ describe("typed inline style builder", () => {
   it("serializes and validates the gradient, per-corner radius and inset-shadow properties", () => {
     const source = defineInlineStyle({
       "background-gradient-direction": "to bottom right",
+      "background-gradient-shape": "radial",
       "gradient-from-color": "surface",
       "border-top-left-radius": 2,
       "box-shadow-inset": true,
@@ -232,7 +233,11 @@ describe("typed inline style builder", () => {
     expect(source).toContain("[box-shadow-inset:true]");
     expect(source).toContain("[gradient-from-color:surface]");
     expect(source).toContain("[background-gradient-direction:to\\ bottom\\ right]");
+    expect(source).toContain("[background-gradient-shape:radial]");
     expect(() => defineInlineStyle({ "background-gradient-direction": "sideways" })).toThrow(
+      "SYTUI_BOUNDARY",
+    );
+    expect(() => defineInlineStyle({ "background-gradient-shape": "conic" })).toThrow(
       "SYTUI_BOUNDARY",
     );
     expect(() => defineInlineStyle({ "border-bottom-left-radius": 40_000 })).toThrow(

@@ -160,8 +160,8 @@ fn quantization_color(index: u8) -> PaintColor {
 
 impl super::StyleIR {
     /// Compose `gradient-{from,via,to}-color` and the direction into the retained
-    /// gradient, as Tailwind's `--tw-gradient-*` variables compose. A direction
-    /// without stops draws nothing; stops without a direction are inert.
+    /// gradient, as Tailwind's `--tw-gradient-*` variables compose. A direction or
+    /// radial shape without stops draws nothing; stops without either are inert.
     pub(super) fn compose_stop_gradient<'value>(
         catalog: &crate::StyleCatalog,
         computed: &impl Fn(crate::StylePropertyId) -> Option<&'value crate::StyleValue>,
@@ -206,9 +206,13 @@ impl super::StyleIR {
         }
         if stops.is_empty() {
             styles.remove("gradientDirection");
+            styles.remove("gradientShape");
             return Ok(());
         }
-        if !styles.contains_key("gradientDirection") {
+        // A radial gradient has no direction; the shape selects it instead.
+        if styles.contains_key("gradientShape") {
+            styles.remove("gradientDirection");
+        } else if !styles.contains_key("gradientDirection") {
             return Ok(());
         }
         let gradient = StyleGradient::try_new(stops)

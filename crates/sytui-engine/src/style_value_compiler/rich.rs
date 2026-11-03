@@ -29,6 +29,15 @@ pub(super) fn validate_gradient_direction(value: &str) -> Result<(), String> {
     }
 }
 
+/// Gradient shapes the renderer paints: a directed line or a centered ellipse.
+pub(super) fn validate_gradient_shape(value: &str) -> Result<(), String> {
+    if matches!(value, "linear" | "radial") {
+        Ok(())
+    } else {
+        Err("gradient shape must be linear or radial".to_owned())
+    }
+}
+
 /// `x y blur spread color`, in logical pixels; the color is a rich paint literal.
 pub(super) fn parse_shadow(value: &str) -> Result<StyleValue, String> {
     let fields = value.split_ascii_whitespace().collect::<Vec<_>>();
@@ -82,10 +91,10 @@ pub(super) fn validate_gradient_stop(value: &str, parsed: &StyleValue) -> Result
 
 /// The rich property a recognizable but unsupported gradient or shadow spelling
 /// would have set. Callers skip exact catalog utilities first, so only
-/// spellings outside the supported subset (`bg-radial`, `bg-linear-45.5`,
+/// spellings outside the supported subset (`bg-radial-[at_50%]`, `bg-linear-45.5`,
 /// interpolation modifiers, `via-none`, `shadow-outline`) reach this.
 pub(super) fn unsupported_rich_utility(body: &str) -> Option<&'static str> {
-    if matches!(body, "bg-radial" | "bg-conic")
+    if body == "bg-conic"
         || body.starts_with("bg-radial-")
         || body.starts_with("bg-conic-")
         || body.starts_with("bg-gradient-")

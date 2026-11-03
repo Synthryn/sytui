@@ -260,6 +260,12 @@ pub(super) fn retained_extra_value(
             }
             _ => Err(StyleError::invalid(format!("style property {name} expects text"))),
         },
+        "background-gradient-shape" => match value {
+            StyleValue::Text(value) if matches!(value.as_str(), "linear" | "radial") => {
+                Ok(PropertyValue::Text(retained_text(value)?))
+            }
+            _ => Err(StyleError::invalid("background-gradient-shape expects linear or radial")),
+        },
         "text-overflow" => match value {
             StyleValue::Enum(value) if value == "ellipsis" => Ok(PropertyValue::Bool(true)),
             StyleValue::Enum(value) if value == "clip" => Ok(PropertyValue::Bool(false)),

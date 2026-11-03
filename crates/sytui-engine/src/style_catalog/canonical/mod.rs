@@ -156,6 +156,18 @@ fn push_retained_parity(builder: &mut CatalogBuilder) {
         StyleInheritance::NotInherited,
         StyleFallbackCategory::CompositedMedia,
     );
+    // Linear gradients set the shape to `linear` so a later or variant-scoped
+    // `bg-linear-*` overrides an earlier `bg-radial`, as the last background-image wins.
+    push_text(
+        builder,
+        "background-gradient-shape",
+        StylePropertyFamily::Paint,
+        StyleInvalidation::Paint,
+        16,
+        "linear",
+        StyleInheritance::NotInherited,
+        StyleFallbackCategory::CompositedMedia,
+    );
 }
 
 /// Return the checked-in canonical `StyleIR` catalog.

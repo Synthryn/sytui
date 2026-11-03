@@ -9,7 +9,7 @@ export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
 export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
 
 /**
- * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.18,
+ * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.19,
  * registry 0.4). Keep this list in lockstep with the Rust catalog: context
  * predicates and explicitly unsupported properties are intentionally absent.
  */
@@ -110,6 +110,7 @@ const TEXT_PROPERTIES = [
   "container-name",
   "font-family",
   "background-gradient-direction",
+  "background-gradient-shape",
 ] as const;
 
 const COLOR_PROPERTIES = ["caret-color", "cursor-color", "outline-color"] as const;
@@ -428,6 +429,7 @@ function validateBooleanValue(property: string, value: unknown): void {
 function textMaxBytes(property: string): number {
   if (property === "container-name") return 64;
   if (property === "background-gradient-direction") return 32;
+  if (property === "background-gradient-shape") return 16;
   return property === "font-family" ? 128 : 4_096;
 }
 
@@ -442,6 +444,9 @@ function validateTextValue(property: string, value: unknown): void {
   }
   if (property === "background-gradient-direction" && !isStyleGradientDirection(value)) {
     invalid("a gradient direction keyword or angle", property);
+  }
+  if (property === "background-gradient-shape" && value !== "linear" && value !== "radial") {
+    invalid("a gradient shape of linear or radial", property);
   }
   for (const character of value) {
     if (character.charCodeAt(0) <= 0x1f || character.charCodeAt(0) === 0x7f) {

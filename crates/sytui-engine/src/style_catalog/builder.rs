@@ -296,6 +296,7 @@ pub(super) fn capability_for(name: &str) -> StyleCapabilityRequirement {
         "opacity"
         | "background-gradient"
         | "background-gradient-direction"
+        | "background-gradient-shape"
         | "gradient-from-color"
         | "gradient-via-color"
         | "gradient-to-color"
@@ -331,6 +332,7 @@ pub(super) fn paint_degradation_for(
         (
             "background-gradient"
             | "background-gradient-direction"
+            | "background-gradient-shape"
             | "gradient-from-color"
             | "gradient-via-color"
             | "gradient-to-color",
@@ -357,6 +359,7 @@ pub(super) fn supported_reason_code(
         (
             "background-gradient"
             | "background-gradient-direction"
+            | "background-gradient-shape"
             | "gradient-from-color"
             | "gradient-via-color"
             | "gradient-to-color",
@@ -404,6 +407,7 @@ pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory
     let specific = match name {
         "background-gradient"
         | "background-gradient-direction"
+        | "background-gradient-shape"
         | "gradient-from-color"
         | "gradient-via-color"
         | "gradient-to-color"
@@ -413,6 +417,7 @@ pub(super) fn degradation_reason_for(name: &str, fallback: StyleFallbackCategory
         }
         "background-gradient"
         | "background-gradient-direction"
+        | "background-gradient-shape"
         | "gradient-from-color"
         | "gradient-via-color"
         | "gradient-to-color" => Some("samples or quantizes the gradient to cell colors"),
@@ -477,6 +482,7 @@ pub(crate) fn retained_style_lowers_property(name: &str) -> bool {
                 | "border-bottom-right-radius"
                 | "border-bottom-left-radius"
                 | "background-gradient-direction"
+                | "background-gradient-shape"
                 | "gradient-from-color"
                 | "gradient-via-color"
                 | "gradient-to-color"

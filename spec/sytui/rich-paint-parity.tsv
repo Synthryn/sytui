@@ -1,4 +1,4 @@
-#keys	borderBottomWidth	borderLeftWidth	borderRightWidth	borderTopWidth	borderWidth	fontFamily	fontSize	fontWeight	gradient	gradientDirection	opacity	radius	radiusBottomLeft	radiusBottomRight	radiusTopLeft	radiusTopRight	shadow	shadowInset
+#keys	borderBottomWidth	borderLeftWidth	borderRightWidth	borderTopWidth	borderWidth	fontFamily	fontSize	fontWeight	gradient	gradientDirection	gradientShape	opacity	radius	radiusBottomLeft	radiusBottomRight	radiusTopLeft	radiusTopRight	shadow	shadowInset
 #defaults	fontFamily=sans	fontSize=1	fontWeight=400	opacity=255	radius=0	shadowInset=false
 rounded-lg border-2 border-t-4 opacity-50 shadow-md font-semibold	borderBottomWidth=2	borderLeftWidth=2	borderRightWidth=2	borderTopWidth=4	borderWidth=2	fontWeight=600	opacity=128	radius=8	shadow=0,4,8,0,#00000073
 rounded-tl-xl rounded-br-sm shadow-inner bg-gradient-to-b from-[#00a6f4] via-[#615fff] to-[#1c398e]	gradient=0:#00a6f4ff,5000:#615fffff,10000:#1c398eff	gradientDirection=to bottom	radiusBottomRight=2	radiusTopLeft=12	shadow=0,2,4,0,#00000066	shadowInset=true
@@ -7,3 +7,8 @@ bg-linear-45 from-[#fb2c36] via-[#00a6f4] to-[#1c398e]	gradient=0:#fb2c36ff,5000
 bg-linear-to-r from-red-500 via-sky-500 to-blue-900	gradient=0:#fb2c36ff,5000:#00a6f4ff,10000:#1c398eff	gradientDirection=to right
 bg-gradient-to-b from-red via-gray to-white	gradient=0:ansi16:1,5000:ansi16:8,10000:ansi16:7	gradientDirection=to bottom
 bg-linear-to-t from-fuchsia to-black	gradient=0:#ff00ffff,10000:ansi16:0	gradientDirection=to top
+bg-radial from-[#fb2c36] to-[#2b7fff]	gradient=0:#fb2c36ff,10000:#2b7fffff	gradientShape=radial
+to-blue-500 from-red-500 bg-radial	gradient=0:#fb2c36ff,10000:#2b7fffff	gradientShape=radial
+bg-linear-to-r bg-radial from-green-500 to-sky-500	gradient=0:#00c950ff,10000:#00a6f4ff	gradientShape=radial
+bg-radial bg-linear-45 from-green-500 to-sky-500	gradient=0:#00c950ff,10000:#00a6f4ff	gradientDirection=45deg
+bg-radial bg-linear-to-r

@@ -422,15 +422,38 @@ impl<'a> StyleValueCompiler<'a> {
                     .first()
                     .map_or_else(Vec::new, |raw| vec![*raw; contract.properties().len()])
             } else {
-                utility_pattern_value(contract.utility(), &body)
-                    .map_or_else(Vec::new, |(_, raw)| vec![raw; contract.properties().len()])
+                // The captured value feeds every property whose contract value is
+                // empty; a non-empty contract value is a fixed companion value.
+                let fixed = (contract.values().len() == contract.properties().len())
+                    .then(|| contract.values());
+                utility_pattern_value(contract.utility(), &body).map_or_else(
+                    Vec::new,
+                    |(_, raw)| {
+                        (0..contract.properties().len())
+                            .map(|index| {
+                                fixed
+                                    .and_then(|values| values.get(index).copied())
+                                    .filter(|value| !value.is_empty())
+                                    .unwrap_or(raw)
+                            })
+                            .collect()
+                    },
+                )
             };
             let values = contract
                 .properties()
                 .iter()
                 .zip(&raws)
                 .map(|(property, raw)| {
-                    utility_value(property, raw).map(std::borrow::Cow::into_owned)
+                    let mut value = utility_value(property, raw)?.into_owned();
+                    // `-bg-linear-45` reverses a bare numeric angle, as in Tailwind.
+                    if contract.utility().starts_with('-')
+                        && *property == "background-gradient-direction"
+                        && raw.bytes().all(|byte| byte.is_ascii_digit())
+                    {
+                        value.insert(0, '-');
+                    }
+                    Some(value)
                 })
                 .collect::<Option<Vec<_>>>()
                 .filter(|values| values.len() == contract.properties().len())
@@ -704,14 +727,7 @@ fn utility_spec(catalog: &StyleCatalog, body: &str) -> Option<UtilitySpec> {
         let Some((kind, raw)) = utility_pattern_value(contract.utility(), body) else {
             continue;
         };
-        let mut value = utility_value(contract.property(), raw)?.into_owned();
-        // `-bg-linear-45` reverses a bare numeric angle, as in Tailwind.
-        if contract.utility().starts_with('-')
-            && contract.property() == "background-gradient-direction"
-            && raw.bytes().all(|byte| byte.is_ascii_digit())
-        {
-            value.insert(0, '-');
-        }
+        let value = utility_value(contract.property(), raw)?.into_owned();
         let (_, value_without_hint) = split_type_hint(&value);
         if value.is_empty() || (kind == "color" && !looks_like_color(value_without_hint)) {
             continue;

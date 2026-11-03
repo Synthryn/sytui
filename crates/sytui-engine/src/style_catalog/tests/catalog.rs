@@ -279,7 +279,7 @@
             catalog
                 .entries()
                 .iter()
-                .all(|entry| matches!(entry.name(), "opacity" | "background-gradient" | "background-gradient-direction" | "gradient-from-color" | "gradient-via-color" | "gradient-to-color" | "box-shadow" | "box-shadow-inset") || !entry.paint_degradation().rich().is_graphics())
+                .all(|entry| matches!(entry.name(), "opacity" | "background-gradient" | "background-gradient-direction" | "background-gradient-shape" | "gradient-from-color" | "gradient-via-color" | "gradient-to-color" | "box-shadow" | "box-shadow-inset") || !entry.paint_degradation().rich().is_graphics())
         );
 
         let radius = catalog.get_by_name(STYLE_CORE_NAMESPACE, "border-radius").expect("radius");
@@ -353,6 +353,7 @@
             } else if matches!(
                 entry.name(),
                 "background-gradient-direction"
+                    | "background-gradient-shape"
                     | "gradient-from-color"
                     | "gradient-via-color"
                     | "gradient-to-color"
@@ -393,6 +394,9 @@
                 StyleValue::Color(PaintColor::rgb(1, 2, 3))
             }
             StyleValue::Text(_) if entry.name().starts_with("grid-") => StyleValue::text("1c"),
+            StyleValue::Text(_) if entry.name() == "background-gradient-shape" => {
+                StyleValue::text("radial")
+            }
             StyleValue::Text(_) => StyleValue::text("changed"),
             StyleValue::Bytes(_) => StyleValue::bytes([1]),
             StyleValue::Enum(value) => entry

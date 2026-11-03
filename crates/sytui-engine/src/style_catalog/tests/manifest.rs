@@ -59,7 +59,7 @@
             "catalog manifest",
         );
         assert_eq!(manifest_string(root, "contractId"), "sytui.style-catalog");
-        assert_eq!(manifest_string(root, "revision"), "0.18");
+        assert_eq!(manifest_string(root, "revision"), "0.19");
         assert_eq!(manifest_string(root, "registryRevision"), "0.5");
         assert_eq!(manifest_string(root, "hashAlgorithm"), "sha256");
         assert_eq!(
@@ -285,7 +285,7 @@
             "catalog golden vector",
         );
         assert_eq!(manifest_string(vector, "id"), "layout-text-cell-catalog");
-        assert_eq!(manifest_string(vector, "catalogRevision"), "0.18");
+        assert_eq!(manifest_string(vector, "catalogRevision"), "0.19");
         assert_eq!(manifest_string(vector, "registryRevision"), "0.5");
         assert_eq!(manifest_field(vector, "entryCount").as_u64(), catalog.len() as u64);
         let binary = decode_hex(manifest_string(vector, "canonicalBytesHex"));
@@ -520,6 +520,14 @@ fn bundle_manifest_rich_vector_matches_the_public_codec() {
     assert_eq!(decoded.programs()[0].declarations()[0].value(),&crate::StyleBundleValue::Static(StyleValue::Gradient(None)));
     assert_eq!(decoded.programs()[0].declarations()[1].value(),&crate::StyleBundleValue::Static(StyleValue::Shadow(None)));
     assert_eq!(decoded.canonical_bytes().expect("encoding"),bytes);
+}
+
+#[test]
+fn historical_catalogue_eighteen_bytes_remain_immutable() {
+    assert_eq!(
+        sha256_hex(include_bytes!("../../../../../spec/sytui/styleir-layout-catalog-0.18.json")),
+        "2dd9ec41aa9fe4ece1e5ec9aefdb0ff713ce2f116585dbc4cc3d138e37a1accf"
+    );
 }
 
 #[test]

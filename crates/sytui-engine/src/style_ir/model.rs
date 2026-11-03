@@ -415,6 +415,7 @@ impl StyleIR {
             "border-bottom-right-radius" => "radiusBottomRight",
             "border-bottom-left-radius" => "radiusBottomLeft",
             "background-gradient-direction" => "gradientDirection",
+            "background-gradient-shape" => "gradientShape",
             "gradient-from-color" => "gradientFromColor",
             "gradient-via-color" => "gradientViaColor",
             "gradient-to-color" => "gradientToColor",
@@ -557,7 +558,9 @@ impl StyleIR {
                 }
                 // Stops are composed into one gradient once every property is seen.
                 "gradient-from-color" | "gradient-via-color" | "gradient-to-color" => continue,
-                "background-gradient-direction" | "box-shadow-inset" => {
+                "background-gradient-direction"
+                | "background-gradient-shape"
+                | "box-shadow-inset" => {
                     let value = computed(property).ok_or_else(|| {
                         StyleError::invalid(format!(
                             "style property {} has no computed value",
@@ -565,8 +568,12 @@ impl StyleIR {
                         ))
                     })?;
                     let value = retained_extra_value(entry.name(), value)?;
-                    // Only an inset shadow carries the flag.
-                    if value == PropertyValue::Bool(false) {
+                    // Only an inset shadow carries the flag, and only a radial
+                    // gradient carries its shape; linear is the absent default.
+                    if value == PropertyValue::Bool(false)
+                        || (entry.name() == "background-gradient-shape"
+                            && value == PropertyValue::Text(retained_text("linear")?))
+                    {
                         continue;
                     }
                     value
