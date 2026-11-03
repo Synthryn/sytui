@@ -1278,6 +1278,7 @@ fn utility_execution_refuses_invalid_inactive_values_and_output_quota_exhaustion
 
 #[path = "tests/assembly.rs"]
 mod assembly;
+mod rich_parity;
 
 #[path = "tests/transition.rs"]
 mod transition;

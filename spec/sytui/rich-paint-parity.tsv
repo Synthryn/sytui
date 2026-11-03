@@ -1,0 +1,6 @@
+#keys	borderBottomWidth	borderLeftWidth	borderRightWidth	borderTopWidth	borderWidth	fontFamily	fontSize	fontWeight	gradient	gradientDirection	opacity	radius	radiusBottomLeft	radiusBottomRight	radiusTopLeft	radiusTopRight	shadow	shadowInset
+#defaults	fontFamily=sans	fontSize=1	fontWeight=400	opacity=255	radius=0	shadowInset=false
+rounded-lg border-2 border-t-4 opacity-50 shadow-md font-semibold	borderBottomWidth=2	borderLeftWidth=2	borderRightWidth=2	borderTopWidth=4	borderWidth=2	fontWeight=600	opacity=128	radius=8	shadow=0,4,8,0,#00000073
+rounded-tl-xl rounded-br-sm shadow-inner bg-gradient-to-b from-[#00a6f4] via-[#615fff] to-[#1c398e]	gradient=0:#00a6f4ff,5000:#615fffff,10000:#1c398eff	gradientDirection=to bottom	radiusBottomRight=2	radiusTopLeft=12	shadow=0,2,4,0,#00000066	shadowInset=true
+bg-gradient-to-r from-[#fb2c36] to-[#2b7fff] shadow-lg opacity-75	gradient=0:#fb2c36ff,10000:#2b7fffff	gradientDirection=to right	opacity=191	shadow=0,8,16,0,#00000080
+bg-linear-45 from-[#fb2c36] via-[#00a6f4] to-[#1c398e]	gradient=0:#fb2c36ff,5000:#00a6f4ff,10000:#1c398eff	gradientDirection=45deg
