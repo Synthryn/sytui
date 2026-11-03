@@ -108,14 +108,28 @@ frame), and it can run more than once per visible frame.
 
 ### Fixed-height siblings next to an `h-full` child
 
-Cell layout allocates a column's (or row's) children in order, each clamped to
-the space remaining. It does not implement CSS `flex-shrink` or
-`min-height: auto`. An `h-full` child takes the parent's whole height, so any
-fixed-height sibling after it (even `h-1` or `min-h-1`) receives 0 rows and
-disappears silently; a fixed sibling before it keeps its rows and the `h-full`
-child is clipped. `flex-shrink` utilities are unsupported. Give the flexible
-child `grow` (or a fraction height) instead of `h-full` so fixed siblings on
-both sides keep their rows and it takes the remainder.
+Cell layout follows CSS flexbox: when children overflow the main axis, every
+item shrinks by `flex-shrink` (default 1) weighted by its base size, but never
+below its automatic minimum. A column of `[h-1 marker, h-full content]` in a
+10-row box therefore gives the marker 1 row and the content 9, whichever order
+they appear in.
+
+The automatic minimum (`min-height: auto` / `min-width: auto`) is the item's
+content size, capped by its specified size:
+
+- Content-sized (`auto`) items never shrink below their content.
+- Fixed-size items (`h-3`, `w-20`) shrink at most to `min(content, specified)`.
+  An empty fixed-size box has no content, so it can shrink to nothing; add
+  `shrink-0` (`flex-shrink: 0`) to keep a spacer or marker at its size.
+- Percentage and `grow` (fraction) sizes are the flexible part of a line and
+  have no content minimum, so `h-full` yields to its fixed siblings.
+- Scroll containers (`overflow: hidden` or `scroll` on the main axis) have no
+  content minimum, and an explicit `min-height` / `min-width` replaces the
+  automatic minimum.
+
+Unlike browsers, a container that itself scrolls along its main axis does not
+shrink its children: list rows keep their specified size and the container
+scrolls. Set `flex-shrink: 0` on any item you never want squeezed.
 
 Route keyboard and pointer input to the same semantic command. Components can
 expose labels, selection, disabled state, focus, and actions without embedding

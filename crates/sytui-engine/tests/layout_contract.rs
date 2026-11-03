@@ -107,6 +107,9 @@ fn percent_vectors_use_canonical_basis_points_and_admit_oversized_values() {
         let mut child = LayoutNode::new(2);
         child.width = LayoutLength::percent(basis_points);
         child.height = LayoutLength::fixed(1);
+        // The vector pins the resolved percentage, not flex-shrink: an
+        // oversized item would otherwise shrink to the container.
+        child.flex_shrink = 0;
         let result = LayoutAdapter::new()
             .solve(&LayoutRequest::new(
                 LayoutViewport { columns, rows: 1 },
@@ -453,6 +456,7 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
     let mut overflowing = LayoutNode::new(2);
     overflowing.width = LayoutLength::fixed(6);
     overflowing.height = LayoutLength::fixed(1);
+    overflowing.flex_shrink = 0;
     let mut clipped_root = root(vec![overflowing], 4, 2);
     clipped_root.overflow = LayoutOverflow::Clip;
     let result = LayoutAdapter::new()
@@ -467,6 +471,7 @@ fn overflow_clips_and_scroll_translates_child_geometry() {
     let mut scrolled = LayoutNode::new(2);
     scrolled.width = LayoutLength::fixed(6);
     scrolled.height = LayoutLength::fixed(1);
+    scrolled.flex_shrink = 0;
     let mut scroll_root = root(vec![scrolled], 4, 2);
     scroll_root.overflow = LayoutOverflow::Clip;
     scroll_root.scroll = LayoutScroll { columns: 2, rows: 0 };
@@ -505,6 +510,7 @@ fn axis_overflow_clips_only_the_selected_axis() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(6);
     child.height = LayoutLength::fixed(6);
+    child.flex_shrink = 0;
 
     let mut root = root(vec![child], 4, 4);
     root.overflow_x = Some(LayoutOverflow::Clip);
@@ -524,6 +530,7 @@ fn explicit_axis_policy_contains_only_scrollable_ranges() {
     let mut child = LayoutNode::new(2);
     child.width = LayoutLength::fixed(8);
     child.height = LayoutLength::fixed(6);
+    child.flex_shrink = 0;
 
     let mut root = root(vec![child], 4, 4);
     root.overflow = LayoutOverflow::Scroll;

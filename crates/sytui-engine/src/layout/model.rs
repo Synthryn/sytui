@@ -352,7 +352,8 @@ pub struct LayoutNode {
     pub flex_basis: LayoutLength,
     /// Positive free-space weight independent of the base size.
     pub flex_grow: u32,
-    /// Negative free-space weight independent of the base size.
+    /// Negative free-space weight, scaled by the base size like CSS
+    /// `flex-shrink`. Defaults to one; zero keeps the item at its base size.
     pub flex_shrink: u32,
     /// Optional minimum width.
     pub min_width: Option<u32>,
@@ -421,6 +422,9 @@ pub struct LayoutNode {
     pub children: Vec<LayoutNode>,
 }
 
+/// Initial `flex-shrink` weight of every layout node.
+pub(crate) const DEFAULT_FLEX_SHRINK: u32 = 1;
+
 impl LayoutNode {
     /// Create a node with safe, intrinsic defaults.
     pub fn new(id: u64) -> Self {
@@ -440,7 +444,7 @@ impl LayoutNode {
             height: LayoutLength::default(),
             flex_basis: LayoutLength::default(),
             flex_grow: 0,
-            flex_shrink: 0,
+            flex_shrink: DEFAULT_FLEX_SHRINK,
             min_width: None,
             max_width: None,
             min_height: None,

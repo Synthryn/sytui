@@ -1,15 +1,16 @@
 use super::context::SolveContext;
 use super::helpers::{
-    cross_margins, effective_cross_align, main_margins_oriented, node_is_wrapped,
+    cross_margins, effective_cross_align, main_margins_oriented, node_is_wrapped, overflow_axes,
 };
 use super::intrinsic::baseline_metric;
 use super::limits::LayoutError;
 use super::measurement::IntrinsicConstraints;
+use super::model::DEFAULT_FLEX_SHRINK;
 use super::model::{
     LayoutAlign, LayoutAxis, LayoutInset, LayoutLength, LayoutNode, LayoutPosition,
     PERCENT_BASIS_POINTS_PER_HUNDRED,
 };
-use super::rat::{Rat, clamp};
+use super::rat::{Rat, clamp, quantize};
 use super::types::{ChildPlacement, NodeBox, Track};
 
 impl SolveContext<'_, '_> {
@@ -20,6 +21,14 @@ impl SolveContext<'_, '_> {
         cross_available: Rat,
     ) -> Result<Vec<Track<'node>>, LayoutError> {
         let mut tracks = Vec::with_capacity(node.children.len());
+        let (parent_horizontal, parent_vertical) = overflow_axes(node);
+        // A container that scrolls along its main axis lets its children
+        // overflow instead of squeezing them to their content minimum.
+        let parent_scrolls_main = match node.direction {
+            LayoutAxis::Row => parent_horizontal,
+            LayoutAxis::Column => parent_vertical,
+        }
+        .contains();
         for child in node.children.iter().filter(|child| child.is_in_flow()) {
             let constraints = match node.direction {
                 LayoutAxis::Row => {
@@ -63,6 +72,32 @@ impl SolveContext<'_, '_> {
                 LayoutLength::Auto
             };
             let resolved = Self::resolve_length(basis_length, main_available, main_intrinsic)?;
+            let (child_horizontal, child_vertical) = overflow_axes(child);
+            let child_scrolls_main = match node.direction {
+                LayoutAxis::Row => child_horizontal,
+                LayoutAxis::Column => child_vertical,
+            }
+            .contains();
+            let main_minimum = match minimum {
+                Some(minimum) => minimum,
+                None => automatic_minimum(
+                    if matches!(main_length, LayoutLength::Flex { .. }) {
+                        main_length
+                    } else {
+                        basis_length
+                    },
+                    main_intrinsic,
+                    maximum,
+                    child_scrolls_main,
+                )?,
+            };
+            let shrink = if parent_scrolls_main {
+                Rat::zero()
+            } else if legacy_flex_shrink_applies(main_length, child.flex_shrink) {
+                Rat::integer(legacy_flex.1)
+            } else {
+                Rat::integer(child.flex_shrink)
+            };
             let (main_before, main_after) =
                 main_margins_oriented(child.margin, node.direction, node.reverse);
             let (cross_before, cross_after) = cross_margins(child.margin, node.direction);
@@ -91,7 +126,7 @@ impl SolveContext<'_, '_> {
             let baseline = baseline_metric(child)?;
             tracks.push(Track {
                 child,
-                main: clamp(resolved.size, Some(minimum.unwrap_or(0)), maximum),
+                main: clamp(resolved.size, Some(main_minimum), maximum),
                 cross,
                 basis: resolved.size,
                 grow: if child.flex_grow == 0 {
@@ -99,12 +134,8 @@ impl SolveContext<'_, '_> {
                 } else {
                     Rat::integer(child.flex_grow)
                 },
-                shrink: if child.flex_shrink == 0 {
-                    resolved.shrink.maximum(Rat::integer(legacy_flex.1))
-                } else {
-                    Rat::integer(child.flex_shrink)
-                },
-                main_minimum: minimum.unwrap_or(0),
+                shrink,
+                main_minimum,
                 main_maximum: maximum,
                 main_before,
                 main_after,
@@ -320,4 +351,35 @@ impl SolveContext<'_, '_> {
         };
         Ok(clamp(size, minimum, maximum))
     }
+}
+
+/// A fraction length carries its own shrink weight; it applies while the
+/// node's `flex-shrink` is still the default of one.
+fn legacy_flex_shrink_applies(main_length: LayoutLength, flex_shrink: u32) -> bool {
+    matches!(main_length, LayoutLength::Flex { .. }) && flex_shrink == DEFAULT_FLEX_SHRINK
+}
+
+/// CSS `min-size: auto` in whole cells.
+///
+/// The minimum is the content size, capped by a fixed specified size and the
+/// maximum size. Scroll containers and flexible lengths (percentages and
+/// fractions) have no content minimum so they remain the shrinkable part of a
+/// line next to fixed or content-sized siblings.
+fn automatic_minimum(
+    basis_length: LayoutLength,
+    content: Rat,
+    maximum: Option<u32>,
+    scroll_container: bool,
+) -> Result<u32, LayoutError> {
+    if scroll_container {
+        return Ok(0);
+    }
+    let content = u32::try_from(quantize(content.maximum(Rat::zero()))?)
+        .map_err(|_| LayoutError::overflow())?;
+    let minimum = match basis_length {
+        LayoutLength::Auto => content,
+        LayoutLength::Fixed(value) => value.min(content),
+        LayoutLength::Percent(_) | LayoutLength::Flex { .. } => 0,
+    };
+    Ok(maximum.map_or(minimum, |maximum| minimum.min(maximum)))
 }
