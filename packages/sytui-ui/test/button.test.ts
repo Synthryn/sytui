@@ -7,6 +7,7 @@ import { Button, Text } from "../src/index.ts";
 import {
   dispatchPair,
   getElementByText,
+  isBorderLine,
   nodeForCommand,
   projectUi,
   renderNative,
@@ -73,12 +74,36 @@ describe("@sytui/ui Button", () => {
     expect(backgrounds(rendered)).toContain(background);
   });
 
+  it.each(["primary", "secondary", "ghost", "danger"] as const)(
+    "outlines the %s variant on cells with a rounded one-cell border",
+    (variant) => {
+      const rendered = renderButton(
+        Button({ label: "Run", variant, children: Text({ text: "Run" }) }),
+        12,
+        3,
+      );
+      const rows = Array.from({ length: 3 }, (_, row) =>
+        rendered.cellFrame.spans
+          .filter((span) => span.row === row)
+          .toSorted((left, right) => left.startColumn - right.startColumn)
+          .map((span) => span.text)
+          .join(""),
+      );
+      expect(rows[0]).toMatch(/^╭─+╮$/u);
+      expect(rows[1]).toMatch(/^│.*│$/u);
+      expect(rows[2]).toMatch(/^╰─+╯$/u);
+      expect(rendered.cellFrame.spans.filter(isBorderLine)).not.toHaveLength(0);
+    },
+  );
+
   it("emphasizes the primary label and leaves a ghost button without a surface", () => {
     const primary = unfocused(
       Button({ label: "Run", variant: "primary", children: Text({ text: "Run" }) }),
     );
     expect(
-      primary.cellFrame.styles.find((style) => style.background === "cyan")?.attributes,
+      primary.cellFrame.styles
+        .filter((style) => style.background === "cyan")
+        .flatMap((style) => style.attributes),
     ).toContain("bold");
     const ghost = unfocused(
       Button({ label: "Run", variant: "ghost", children: Text({ text: "Run" }) }),

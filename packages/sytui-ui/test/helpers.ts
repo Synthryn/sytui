@@ -241,3 +241,8 @@ export async function dispatchPair(
     value: { commandId, inputRoute: "pointer" },
   });
 }
+
+/** Whether a cell-frame span is a border line (box-drawing glyphs) rather than content. */
+export function isBorderLine(span: { readonly text: string }): boolean {
+  return /^[─│╭╮╰╯]+$/u.test(span.text);
+}

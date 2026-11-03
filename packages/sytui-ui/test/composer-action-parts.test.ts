@@ -3,7 +3,13 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_THEME, createStyleCompiler, type StyleTheme } from "@sytui/core";
 import { createActionRegistry, type UIElement } from "@sytui/jsx";
 import { Composer, type ComposerPartStyles } from "../src/index.ts";
-import { childAt, renderNative, requireRender, type NativeRendered } from "./helpers.ts";
+import {
+  childAt,
+  isBorderLine,
+  renderNative,
+  requireRender,
+  type NativeRendered,
+} from "./helpers.ts";
 
 const POLICY_ALIAS_THEME: StyleTheme = {
   ...DEFAULT_THEME,
@@ -69,6 +75,7 @@ function buttonGlyphsForCommand(
     .filter(
       (span) =>
         span.semanticOwner === node.id &&
+        !isBorderLine(span) &&
         span.row >= bounds.y &&
         span.row < bounds.y + bounds.height &&
         span.startColumn >= bounds.x &&

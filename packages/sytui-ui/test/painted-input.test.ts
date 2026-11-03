@@ -4,7 +4,7 @@ import { TextInputController } from "@sytui/controllers";
 import type { AppSource } from "@sytui/jsx";
 import { createComponentTestRenderer } from "@sytui/testing";
 import { Button, Input, Panel } from "../src/index.ts";
-import { renderNative, requireRender, type NativeRendered } from "./helpers.ts";
+import { isBorderLine, renderNative, requireRender, type NativeRendered } from "./helpers.ts";
 
 interface Bounds {
   readonly column: number;
@@ -31,6 +31,7 @@ function inputSpans(
   return frame.spans.filter(
     (span) =>
       span.semanticOwner === nodeId &&
+      !isBorderLine(span) &&
       span.row >= bounds.row &&
       span.row < bounds.row + bounds.height &&
       span.startColumn >= bounds.column &&
