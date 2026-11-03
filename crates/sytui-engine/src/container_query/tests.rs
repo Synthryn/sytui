@@ -605,8 +605,8 @@ fn fractional_scroll_viewport_retains_its_local_scroll_range() {
         .iter()
         .find(|placement| placement.id == 2)
         .expect("fractional scroll placement");
-    assert_eq!(placement.content_rect.width, 2);
-    assert_eq!(placement.scroll_extent.width, 4);
+    assert_eq!(placement.content_rect.width, 1);
+    assert_eq!(placement.scroll_extent.width, 3);
     assert_eq!(placement.scroll_offset.columns, 2);
     ContainerQueryRuntime::new()
         .evaluate(&fractional, &[], &[], 1)

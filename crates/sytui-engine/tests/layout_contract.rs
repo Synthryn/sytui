@@ -1,8 +1,8 @@
 use sytui_engine::{
     LayoutAdapter, LayoutAlign, LayoutAxis, LayoutCondition, LayoutErrorKind, LayoutInset,
-    LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow, LayoutOverlay,
-    LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutScroll, LayoutSize,
-    LayoutViewport,
+    LayoutInsets, LayoutJustify, LayoutLength, LayoutLimits, LayoutNode, LayoutOverflow,
+    LayoutOverlay, LayoutPosition, LayoutPositionInsets, LayoutRect, LayoutRequest, LayoutScroll,
+    LayoutSize, LayoutViewport,
 };
 
 fn root(children: Vec<LayoutNode>, width: u32, height: u32) -> LayoutNode {
@@ -77,7 +77,7 @@ fn absolute_overflow_contributes_to_scroll_bounds_without_joining_flow() {
 }
 
 #[test]
-fn percent_tracks_use_half_to_even_edges_and_conserve_five_cells() {
+fn percent_tracks_round_half_up_edges_and_conserve_five_cells() {
     let mut left = LayoutNode::new(2);
     left.width = LayoutLength::percent(5_000);
     left.height = LayoutLength::fixed(1);
@@ -92,10 +92,11 @@ fn percent_tracks_use_half_to_even_edges_and_conserve_five_cells() {
         ))
         .expect("percent contract should solve");
 
-    assert_eq!(placement(&result, 2).rect.width, 2);
+    // The shared edge at 2.5 rounds up, so the cells split 3 + 2 without gaining or losing one.
+    assert_eq!(placement(&result, 2).rect.width, 3);
     assert_eq!(
         placement(&result, 3).rect,
-        sytui_engine::LayoutRect { x: 2, y: 0, width: 3, height: 1 }
+        sytui_engine::LayoutRect { x: 3, y: 0, width: 2, height: 1 }
     );
 }
 
@@ -163,11 +164,11 @@ fn reverse_tracks_mirror_source_order_without_losing_cells() {
 
     assert_eq!(
         placement(&result, 2).rect,
-        sytui_engine::LayoutRect { x: 2, y: 0, width: 3, height: 1 }
+        sytui_engine::LayoutRect { x: 3, y: 0, width: 2, height: 1 }
     );
     assert_eq!(
         placement(&result, 3).rect,
-        sytui_engine::LayoutRect { x: 0, y: 0, width: 2, height: 1 }
+        sytui_engine::LayoutRect { x: 0, y: 0, width: 3, height: 1 }
     );
 }
 
@@ -886,4 +887,76 @@ fn placements_retain_generation_witnesses_and_hash_deterministically() {
     assert_eq!(first.geometry_hash(), second.geometry_hash());
     assert_eq!(placement(&first, 1).generation, 9);
     assert_eq!(placement(&first, 2).generation, 7);
+}
+
+/// A row of `count` equal flex boxes, each padded by one cell around a flex label.
+fn padded_flex_row(count: u64, columns: u32, gap: u32) -> LayoutRequest {
+    let mut row = root(Vec::new(), columns, 3);
+    row.gap = gap;
+    for index in 0..count {
+        let mut label = LayoutNode::new(100 + index);
+        label.width = LayoutLength::flex(1, 0);
+        label.height = LayoutLength::fixed(1);
+        let mut shell = LayoutNode::new(10 + index);
+        shell.direction = LayoutAxis::Row;
+        shell.width = LayoutLength::flex(1, 0);
+        shell.height = LayoutLength::fixed(3);
+        shell.padding = LayoutInsets { top: 1, right: 1, bottom: 1, left: 1 };
+        shell.children.push(label);
+        row.children.push(shell);
+    }
+    LayoutRequest::new(LayoutViewport { columns, rows: 3 }, row)
+}
+
+fn assert_padding_and_gaps_survive(count: u64, columns: u32, gap: u32) {
+    let result = LayoutAdapter::new()
+        .solve(&padded_flex_row(count, columns, gap))
+        .expect("padded flex row should solve");
+    let mut previous_end = None;
+    let mut total = 0;
+    for index in 0..count {
+        let shell = placement(&result, 10 + index).rect;
+        let label = placement(&result, 100 + index).rect;
+        let context = format!("{count} children, {columns} columns, gap {gap}, child {index}");
+        assert_eq!(label.x, shell.x + 1, "left inset collapsed: {context}");
+        assert_eq!(
+            label.x + i32::try_from(label.width).expect("width fits"),
+            shell.x + i32::try_from(shell.width).expect("width fits") - 1,
+            "right inset collapsed: {context}"
+        );
+        if let Some(end) = previous_end {
+            assert_eq!(
+                shell.x,
+                end + i32::try_from(gap).expect("gap fits"),
+                "gap changed: {context}"
+            );
+        }
+        previous_end = Some(shell.x + i32::try_from(shell.width).expect("width fits"));
+        total += shell.width;
+    }
+    let gaps = gap * u32::try_from(count - 1).expect("count fits");
+    assert_eq!(total + gaps, columns, "cells lost or gained: {count} at {columns} gap {gap}");
+}
+
+#[test]
+fn fractional_flex_children_keep_padding_and_gaps_at_half_cell_boundaries() {
+    // 94 columns, gap 1, four children: each is 22.75 wide, the third starts at x = 47.5 and its
+    // padded label at 48.5, which ties-to-even rounding collapsed onto the same cell.
+    assert_padding_and_gaps_survive(4, 94, 1);
+    let result = LayoutAdapter::new()
+        .solve(&padded_flex_row(4, 94, 1))
+        .expect("gallery-shaped row should solve");
+    assert_eq!(placement(&result, 12).rect.x, 48);
+    assert_eq!(placement(&result, 102).rect.x, 49);
+}
+
+#[test]
+fn fractional_flex_children_preserve_insets_for_every_indivisible_split() {
+    for count in 2..=9 {
+        for columns in (count as u32 * 4)..=(count as u32 * 4 + 40) {
+            for gap in 0..=2 {
+                assert_padding_and_gaps_survive(count, columns, gap);
+            }
+        }
+    }
 }

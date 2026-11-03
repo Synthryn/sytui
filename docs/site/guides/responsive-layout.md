@@ -118,6 +118,10 @@ below 40 columns; keep the drawer state and its commands in application code.
 Terminal caveats:
 
 - Layout units are cells. `columns={40}` is not 40 CSS pixels.
+- Fractional shares (flex growth, percentages) are solved exactly, then each
+  edge rounds to the nearest cell with ties going to the higher cell. A shared
+  edge is rounded once, so sibling widths sum to the parent, and padding,
+  borders and gaps keep their whole-cell sizes at any fractional position.
 - Keep labels and failure/empty states visible at 20 columns; do not rely on
   colour or horizontal clipping to communicate state.
 - This recipe does not imply a browser CSS or pixel renderer. Tailwind

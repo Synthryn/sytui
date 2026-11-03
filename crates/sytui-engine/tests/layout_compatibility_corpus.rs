@@ -175,9 +175,9 @@ fn current_layout_corpus_is_explicit_and_stable_across_two_solves() {
             PlacementRecord {
                 id: 3,
                 owner_id: Some(1),
-                rect: LayoutRect { x: 8, y: 1, width: 4, height: 2 },
-                content_rect: LayoutRect { x: 8, y: 1, width: 4, height: 2 },
-                clipped_rect: Some(LayoutRect { x: 8, y: 1, width: 4, height: 2 }),
+                rect: LayoutRect { x: 8, y: 1, width: 5, height: 2 },
+                content_rect: LayoutRect { x: 8, y: 1, width: 5, height: 2 },
+                clipped_rect: Some(LayoutRect { x: 8, y: 1, width: 5, height: 2 }),
                 visible: true,
                 is_overlay: false,
                 z_index: 0,
@@ -185,9 +185,9 @@ fn current_layout_corpus_is_explicit_and_stable_across_two_solves() {
             PlacementRecord {
                 id: 4,
                 owner_id: Some(1),
-                rect: LayoutRect { x: 14, y: 1, width: 2, height: 2 },
-                content_rect: LayoutRect { x: 14, y: 1, width: 2, height: 2 },
-                clipped_rect: Some(LayoutRect { x: 14, y: 1, width: 2, height: 2 }),
+                rect: LayoutRect { x: 14, y: 1, width: 3, height: 2 },
+                content_rect: LayoutRect { x: 14, y: 1, width: 3, height: 2 },
+                clipped_rect: Some(LayoutRect { x: 14, y: 1, width: 3, height: 2 }),
                 visible: true,
                 is_overlay: false,
                 z_index: 0,
@@ -221,13 +221,13 @@ fn current_focus_and_hit_corpus_preserves_semantic_geometry() {
     let query = FocusQuery::new(&placements, &targets, 2, FocusDirection::Right);
     let candidates = FocusGeometry::candidates(&query).expect("focus corpus should resolve");
     assert_eq!(candidates.iter().map(|candidate| candidate.id).collect::<Vec<_>>(), vec![3, 4]);
-    assert_eq!(candidates[0].visible_rect, LayoutRect { x: 8, y: 1, width: 4, height: 2 });
+    assert_eq!(candidates[0].visible_rect, LayoutRect { x: 8, y: 1, width: 5, height: 2 });
     assert_eq!(candidates[1].source_order, 3);
 
     let mut index = HitTestIndex::new();
     let mut first = HitRegion::new(handle(2), handle(1), InteractionRect::new(2, 1, 4, 1));
     first.paint_order = 1;
-    let mut second = HitRegion::new(handle(3), handle(1), InteractionRect::new(8, 1, 4, 2));
+    let mut second = HitRegion::new(handle(3), handle(1), InteractionRect::new(8, 1, 5, 2));
     second.paint_order = 2;
     let mut overlay = HitRegion::new(handle(90), handle(1), InteractionRect::new(-2, 1, 4, 2));
     overlay.clip_rect = Some(InteractionRect::new(0, 1, 2, 2));

@@ -118,16 +118,20 @@ pub(crate) fn clamp(value: Rat, minimum: Option<u32>, maximum: Option<u32>) -> R
     let value = minimum.map_or(value, |minimum| value.maximum(Rat::integer(minimum)));
     maximum.map_or(value, |maximum| value.minimum(Rat::integer(maximum)))
 }
+/// Rounds a rational cell edge to the nearest integer, ties toward positive infinity.
+///
+/// Rounding is translation-equivariant (`quantize(x + n) == quantize(x) + n` for integral
+/// `n`), so integral paddings, borders, gaps and fixed sizes survive quantization at any
+/// fractional origin, and monotone, so nested boxes stay inside their parents. Ties-to-even
+/// is deliberately avoided: it rounds `51.5` and `52.5` to the same cell and collapses a
+/// one-cell inset.
 pub(crate) fn quantize(value: Rat) -> Result<i128, LayoutError> {
     let quotient = value.numerator.div_euclid(value.denominator);
     let remainder = value.numerator.rem_euclid(value.denominator);
     let doubled = remainder.checked_mul(2).ok_or_else(LayoutError::overflow)?;
-    let rounded = if doubled < value.denominator {
-        quotient
-    } else if doubled > value.denominator || quotient % 2 != 0 {
-        quotient.checked_add(1).ok_or_else(LayoutError::overflow)?
+    if doubled < value.denominator {
+        Ok(quotient)
     } else {
-        quotient
-    };
-    Ok(rounded)
+        quotient.checked_add(1).ok_or_else(LayoutError::overflow)
+    }
 }

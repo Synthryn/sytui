@@ -217,9 +217,9 @@ fn percentage_layout_edges_are_mapped_after_cell_quantization() {
     let pixels = map_layout_to_pixels(&result, Some(&observed), &generation)
         .expect("percentage projection should succeed")
         .expect("percentage witness should enable projection");
-    assert_eq!(pixels.placements()[2].rect().logical().x, 2);
-    assert_eq!(pixels.placements()[2].rect().device().x(), 16);
-    assert_eq!(pixels.placements()[2].rect().device().width(), 24);
+    assert_eq!(pixels.placements()[2].rect().logical().x, 3);
+    assert_eq!(pixels.placements()[2].rect().device().x(), 24);
+    assert_eq!(pixels.placements()[2].rect().device().width(), 16);
 }
 
 #[test]
@@ -241,7 +241,7 @@ fn nested_layout_projection_keeps_fractional_solver_edges_stable() {
         .expect("nested witness should enable projection");
     let parent = pixels.placements().iter().find(|placement| placement.id() == 2);
     let child = pixels.placements().iter().find(|placement| placement.id() == 3);
-    assert_eq!(parent.map(|placement| placement.rect().device().width()), Some(14));
+    assert_eq!(parent.map(|placement| placement.rect().device().width()), Some(21));
     assert_eq!(child.map(|placement| placement.rect().device().width()), Some(7));
 }
 
