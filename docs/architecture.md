@@ -260,6 +260,29 @@ Pixel paint plus actual graphics coverage identifies raster-owned source
 orders so cells do not cover those surfaces. If graphics planning falls back
 to cells, the engine builds the complete cell layer instead.
 
+### Raster groups are content-addressed
+
+Each raster group is identified before any pixel work by a 128-bit hash of its
+paint subtree, taken relative to the group's own origin, plus the device scale
+(cell size). Traversal order, stacking order and node handles are not part of
+the identity, and neither is any RGBA byte. The hash is also the group's
+`PaintResourceRef`, so a card that moves, scrolls, is reordered or returns after
+other content keeps its resource and the terminal re-places it instead of
+receiving it again.
+
+An engine-owned LRU cache (32 MiB, 512 groups) maps identities to rasterized
+pixels. Only groups missing from the cache are rasterized: promoted text
+contexts one after another (they share the engine's font state), rich groups on
+at most four worker threads. Damage is derived from placement and resource
+identity, never from pixel comparison.
+
+Rectangular clips above a group are not painted into its pixels; the placement's
+visible destination crops them, which is what lets a scrolled group keep its
+identity. Rounded and chain clips still shape the pixels and are part of the
+identity. `Engine::raster_cache_stats()` reports hits, rasters, evictions and
+residency. Resource lifetime on the terminal (admission, quota, eviction) is
+owned solely by the Kitty bridge.
+
 ### Rich media and cell fallback
 
 Rust owns rich media; TypeScript only forwards host properties
