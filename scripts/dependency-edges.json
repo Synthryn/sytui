@@ -1,8 +1,8 @@
 {
   "npm": {
-    "@example/sytui-agent-console": ["@sytui/testing", "sytui"],
-    "@example/sytui-pty-smoke": ["sytui"],
-    "@example/sytui-showcase": ["@sytui/testing", "sytui"],
+    "@example/sytui-agent-console": ["@sytui/react", "@sytui/testing", "sytui"],
+    "@example/sytui-pty-smoke": ["@sytui/react", "sytui"],
+    "@example/sytui-showcase": ["@sytui/react", "@sytui/testing", "sytui"],
     "@sytui/controllers": ["@sytui/core"],
     "@sytui/core": ["@sytui/spec"],
     "@sytui/extension-host": [
