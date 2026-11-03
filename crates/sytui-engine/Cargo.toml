@@ -13,6 +13,8 @@ default = []
 [dependencies]
 fontdb = { version = "0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
 harfrust = "0.15.0"
+png = { version = "0.18.0", default-features = false }
+zune-jpeg = { version = "0.5.5", default-features = false, features = ["std"] }
 skrifa = "0.49.0"
 sytui-protocol = { workspace = true }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }

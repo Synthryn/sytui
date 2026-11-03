@@ -20,6 +20,7 @@ mod grid_placement;
 mod handles;
 mod headless;
 mod hit_test;
+mod image_decode;
 mod inspection;
 mod invalidation;
 mod layout;
@@ -188,6 +189,7 @@ pub use hit_test::{
     HitRect, HitRegion, HitTestIndex, HitTestResult, InteractionRect, MAX_HIT_REGIONS,
     PointerEvents, ScrollOffset, VisualLayer,
 };
+pub use image_decode::{DecodedImage, ImageDecodeError, ImageDecodeLimits, decode_image};
 pub use inspection::{
     CURRENT_STYLE_INSPECTION_REVISION, DamageInspection, GraphicsInspectionSnapshot,
     MAX_STYLE_INSPECTION_CONTEXTS, MAX_STYLE_INSPECTION_DIAGNOSTICS, MAX_STYLE_INSPECTION_NODES,
