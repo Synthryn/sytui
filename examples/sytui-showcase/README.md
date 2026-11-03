@@ -8,6 +8,30 @@ The catalogue covers responsive layouts, overlays, controls, rich text,
 transcripts, tables, charts, virtualized lists, themes, and keyboard/pointer
 routes at several viewport sizes.
 
+## Release dashboard
+
+The overview starts with a release dashboard (`src/dashboard.ts`) that shows
+SyTUI's graphics and its cell fallbacks from one tree:
+
+- a gradient hero with `rounded-2xl rounded-tr-none`, `shadow-md`, the bundled
+  `assets/horizon.png` through `Image`, and the four `Button` variants
+  (`primary`, `secondary`, `ghost`, `danger`) with `hover:` and `focus:` states;
+- three `Card` tiles (`radius` 2xl/xl/lg, `elevation` sm/md) with `Icon`s and
+  typography (`size`, `weight`, `family`), the last one with per-corner radii;
+- a `Canvas` throughput chart (smoothed Bezier paths with a translucent area)
+  whose `cellFallback` is a block-character sparkline;
+- a type-and-state card with weights, italic, mono, `opacity-N` swatches, a
+  `Focusable` chip and a gradient progress pill.
+
+The dashboard needs 56 content columns (80 columns and wider). Below 70 inner
+columns it uses compact labels and a smaller image so nothing clips; narrower
+viewports keep the original catalogue first. Every rounded or shadowed surface
+is uploaded to Kitty as width x height x 4 bytes and one frame admits 4 MiB, so
+the dashboard is capped at 104 columns and uses `sm`/`md` shadows.
+
+`scripts/qualification/showcase.test.mjs` runs the built example (`npm run build`
+first) on the Kitty route and the forced `SYTUI_RENDERER=cell` route.
+
 ## Run
 
 Build and run the example from the repository root:

@@ -305,7 +305,13 @@ describe("SyTUI showcase native facade", () => {
         const nativeFrame = requireNativeFrame(renderer);
         expect(nativeFrame).toMatchObject(SHOWCASE_VIEWPORT);
         const painted = captureTerminalPaint(output.bytes);
-        assertTerminalPaintMatchesFrame(renderer.frame, nativeFrame, painted.rows, painted.cells);
+        assertTerminalPaintMatchesFrame(
+          renderer.frame,
+          nativeFrame,
+          painted.rows,
+          painted.cells,
+          entry.styleEnvironment?.ascii === true,
+        );
         const titleStyle = frameStyleAtText(renderer.frame, nativeFrame, "SyTUI showcase");
         expect(titleStyle).toEqual(entry.titleStyle);
         captures.push(titleStyle);
@@ -397,6 +403,19 @@ function captureTerminalPaint(output: Uint8Array): {
   return { rows: terminal.snapshot(), cells };
 }
 
+const ASCII_BORDER_GLYPHS: Readonly<Record<string, string>> = Object.freeze({
+  "╭": ".",
+  "╮": ".",
+  "╰": "'",
+  "╯": "'",
+  "─": "-",
+  "│": "|",
+});
+
+function toAsciiBorders(row: string): string {
+  return Array.from(row, (character) => ASCII_BORDER_GLYPHS[character] ?? character).join("");
+}
+
 function observeTerminalCell(value: string): TerminalModelCellObservation {
   let observation: TerminalModelCellObservation | undefined;
   createTerminalModel(1, 1, { onCell: (cell) => (observation = cell) }).replay(value);
@@ -409,8 +428,13 @@ function assertTerminalPaintMatchesFrame(
   nativeFrame: ShowcaseNativeFrame,
   actualRows: readonly string[],
   actualCells: readonly (readonly (TerminalModelCellObservation | undefined)[])[],
+  ascii = false,
 ): void {
-  const expectedRows = frameRows(nativeFrame);
+  // The reference renderer reports the rounded-corner cell route as box-drawing
+  // glyphs even when the style environment asks for ASCII, while the native
+  // terminal paint honours `ascii`: compare the border ring through its ASCII
+  // equivalents so every other cell is still checked exactly.
+  const expectedRows = ascii ? frameRows(nativeFrame).map(toAsciiBorders) : frameRows(nativeFrame);
   expect(frame.columns).toBe(nativeFrame.columns);
   expect(frame.rows).toBe(nativeFrame.rows);
   expect(frame.cells).toHaveLength(frame.columns * frame.rows);

@@ -5,6 +5,7 @@
   "description": "A complete public SyTUI catalogue showcase",
   "license": "MIT",
   "files": [
+    "assets",
     "dist",
     "README.md",
     "sytui.manifest.json"

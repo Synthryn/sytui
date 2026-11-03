@@ -57,6 +57,7 @@ import {
   renderResponsiveRecipe,
   renderThemePanel,
 } from "./view-controls.ts";
+import { DASHBOARD_MIN_COLUMNS, renderDashboard } from "./dashboard.ts";
 import { createEditorController } from "./editor.ts";
 import { SHOWCASE_THEME } from "./themes.ts";
 
@@ -668,7 +669,14 @@ function renderNavbar(columns: number): UIElement {
 }
 
 function navigationButton(id: string, label: string, commandId: string, text: string): UIElement {
-  return Button({ id, label, commandId, children: Text({ text }) });
+  return Button({
+    id,
+    label,
+    commandId,
+    className: "border-0 rounded-none",
+    style: { layout: { padding: 0 } },
+    children: Text({ text }),
+  });
 }
 
 function renderSidebar(
@@ -776,6 +784,9 @@ function renderMain(
         controller: controllers.tabs,
         className: cx("row", "gap-1", "p-1", "bg-surface", "selected:bg-selection"),
       }),
+      ...(contentColumns >= DASHBOARD_MIN_COLUMNS
+        ? [renderDashboard(state, contentColumns - 2)]
+        : []),
       renderResponsiveRecipe(contentColumns),
       renderThemePanel(contentColumns),
       renderRichStyleComposition(state, contentColumns),

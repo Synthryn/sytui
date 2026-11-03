@@ -166,9 +166,17 @@ describe("SyTUI showcase consumer", () => {
           expect(span.column + span.width).toBeLessThanOrEqual(viewport.columns);
           expect(span.row).toBeLessThan(viewport.rows);
         }
+        // From 56 content columns (80 columns and wider) the release dashboard
+        // heads the overview and pushes the theme panel below the fold; narrower
+        // viewports keep the theme panel as the first content anchor.
+        const dashboardVisible = viewport.columns >= 80;
         const responsiveAnchors =
           viewport.columns >= 40
-            ? ["surfaces", "themes", `${String(viewport.columns)} columns`]
+            ? [
+                "surfaces",
+                dashboardVisible ? "Release 2.4" : "themes",
+                `${String(viewport.columns)} columns`,
+              ]
             : ["palette"];
         for (const responsiveAnchor of responsiveAnchors) {
           expect(frameText(frame)).toContain(responsiveAnchor);
@@ -590,8 +598,10 @@ describe("SyTUI showcase consumer", () => {
 
   it("demonstrates editor selection, clipboard, and IME command affordances", async () => {
     const model = createShowcaseModel();
+    // The release dashboard occupies the first ~30 rows of the overview, so the
+    // standalone editor sits below row 80 and needs a taller viewport to be hit-testable.
     const renderer = testRender(model.source, {
-      viewport: { columns: 120, rows: 80 },
+      viewport: { columns: 120, rows: 120 },
       actions: model.actions,
       theme: SHOWCASE_THEME,
     });
@@ -645,7 +655,9 @@ describe("SyTUI showcase consumer", () => {
     for (const themeCase of themeCases) {
       const model = createShowcaseModel();
       const renderer = testRender(model.source, {
-        viewport: { columns: 80, rows: 32 },
+        // The theme modes panel follows the release dashboard, so it is only
+        // painted in a viewport tall enough to hold both.
+        viewport: { columns: 80, rows: 64 },
         actions: model.actions,
         styleEnvironment: themeCase.environment,
         theme: themeCase.theme,
@@ -718,7 +730,8 @@ describe("SyTUI showcase consumer", () => {
     for (const themeCase of themeCases) {
       const model = createShowcaseModel();
       const renderer = testRender(model.source, {
-        viewport: { columns: 80, rows: 32 },
+        // The rich style composition panel follows the release dashboard.
+        viewport: { columns: 80, rows: 100 },
         actions: model.actions,
         styleEnvironment: themeCase.environment,
         theme: themeCase.theme,
@@ -773,6 +786,9 @@ describe("SyTUI showcase consumer", () => {
     const showcase = createShowcaseApp({
       advanced: {
         environment: {
+          // The display-name input sits below the ~30-row release dashboard and
+          // the other overview panels, so the default 80x64 viewport clips it.
+          dimensions: { columns: 80, rows: 160 },
           inputIsTTY: true,
           outputIsTTY: true,
           platform: "linux",

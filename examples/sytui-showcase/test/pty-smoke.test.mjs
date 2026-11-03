@@ -13,6 +13,8 @@ const nodePty = await loadNodePty();
 const ptyAvailable = canSpawnPty();
 
 const testOptions = { timeout: TIMEOUT_MS + 2_000 };
+// Two sequential overlay captures, each bounded by its own 15 s capture timeout.
+const overlayMatrixOptions = { timeout: 30_000 };
 if (!ptyAvailable) {
   void test("renders the catalogue in a PTY, responds to resize, and exits cleanly", {
     ...testOptions,
@@ -45,13 +47,13 @@ if (!ptyAvailable) {
 
 if (!ptyAvailable) {
   void test("captures public popover and drawer transitions through a bounded PTY matrix", {
-    ...testOptions,
+    ...overlayMatrixOptions,
     skip: "node-pty cannot allocate a local PTY",
   });
 } else {
   void test(
     "captures public popover and drawer transitions through a bounded PTY matrix",
-    testOptions,
+    overlayMatrixOptions,
     async () => {
       for (const testCase of OVERLAY_CASES) {
         const capture = await captureOverlayCase(testCase, nodePty);
