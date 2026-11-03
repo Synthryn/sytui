@@ -78,62 +78,33 @@ test("public CellFrame projection rejects stale and forged contract revisions", 
   }
 });
 
-test("public ANSI cell frames reject active non-opaque opacity with a stable remedy", async () => {
+test("public ANSI cell frames no longer reject non-opaque opacity", async () => {
   for (const columns of [20, 80]) {
-    for (const opacity of [20, 40, 80]) {
-      await assert.rejects(
-        projectSytuiCellFrame(
-          Text({ text: "opacity", className: cx("fg-accent", `opacity-${opacity}`) }),
-          { viewport: { columns, rows: 2 } },
-        ),
-        (error) => {
-          assert.equal(error.code, "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
-          assert.match(error.message, /cannot be represented by ANSI cells/u);
-          assert.match(error.remedy, /opacity-100/u);
-          assert.equal(error.redacted, true);
-          return true;
-        },
+    for (const opacity of [20, 40, 80, 100]) {
+      const frame = await projectSytuiCellFrame(
+        Text({ text: "opacity", className: cx("fg-accent", `opacity-${opacity}`) }),
+        { viewport: { columns, rows: 2 } },
       );
+      assert.equal(frame.spans.map((span) => span.text).join(""), "opacity");
     }
-
-    const opaque = await projectSytuiCellFrame(
-      Text({ text: "opaque", className: cx("fg-accent", "opacity-100") }),
-      { viewport: { columns, rows: 2 } },
-    );
-    assert.equal(opaque.spans.map((span) => span.text).join(""), "opaque");
   }
 });
 
-test("ANSI opacity rejection ignores backdrop certainty and NO_COLOR", async () => {
+test("NO_COLOR opacity shows its content with default colors", async () => {
   for (const className of [
     cx("fg-accent", "opacity-40"),
     cx("fg-accent", "bg-surface", "opacity-40"),
   ]) {
-    await assert.rejects(
-      projectSytuiCellFrame(Text({ text: "opacity", className }), {
-        viewport: { columns: 20, rows: 2 },
-        styleEnvironment: { noColor: true },
-      }),
-      (error) => {
-        assert.equal(error.code, "SYTUI_STYLE_UNSUPPORTED_PROPERTY");
-        assert.match(error.remedy, /opacity-100/u);
-        return true;
-      },
-    );
-  }
-
-  const opaque = await projectSytuiCellFrame(
-    Text({ text: "opaque", className: cx("fg-accent", "opacity-100") }),
-    {
+    const frame = await projectSytuiCellFrame(Text({ text: "opacity", className }), {
       viewport: { columns: 20, rows: 2 },
       styleEnvironment: { noColor: true },
-    },
-  );
-  assert.equal(opaque.spans.map((span) => span.text).join(""), "opaque");
-  assert.deepEqual(
-    opaque.styles.map((style) => style.foreground),
-    ["default"],
-  );
+    });
+    assert.equal(frame.spans.map((span) => span.text).join(""), "opacity");
+    assert.deepEqual(
+      frame.styles.map((style) => style.foreground),
+      ["default"],
+    );
+  }
 });
 
 test("packed facade rejects an invalid projection viewport", async () => {

@@ -270,7 +270,7 @@ describe("public style-state projection", () => {
     expect(nativeStyles(active)).toContainEqual(expect.objectContaining({ foreground: "yellow" }));
   });
 
-  it("rejects opacity only after its public focus or hover variant becomes active", async () => {
+  it("keeps opacity text visible when its public focus or hover variant becomes active", async () => {
     const renderRoot = createSytuiRenderRoot({ styleEnvironment: { mouse: true } });
     const initial = renderRoot(opacityStateElement, baseContext);
     initial.onCommit?.();
@@ -283,17 +283,19 @@ describe("public style-state projection", () => {
       ...baseContext,
       interaction: { ...baseContext.interaction, focusedNodeId: 41n },
     });
-    await expect(
-      projectSytuiCellFrame(nativeRootFor(focused), { viewport: { columns: 20, rows: 4 } }),
-    ).rejects.toMatchObject({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" });
+    const focusedFrame = await projectSytuiCellFrame(nativeRootFor(focused), {
+      viewport: { columns: 20, rows: 4 },
+    });
+    expect(focusedFrame.spans.map((span) => span.text).join("")).toContain("opacity");
 
     const hovered = renderRoot(opacityStateElement, {
       ...baseContext,
       events: [pointerMoveReceipt(41n, 0)],
     });
-    await expect(
-      projectSytuiCellFrame(nativeRootFor(hovered), { viewport: { columns: 80, rows: 4 } }),
-    ).rejects.toMatchObject({ code: "SYTUI_STYLE_UNSUPPORTED_PROPERTY" });
+    const hoveredFrame = await projectSytuiCellFrame(nativeRootFor(hovered), {
+      viewport: { columns: 80, rows: 4 },
+    });
+    expect(hoveredFrame.spans.map((span) => span.text).join("")).toContain("opacity");
   });
 
   it("retains state variants when no-color lowering is enabled", () => {
