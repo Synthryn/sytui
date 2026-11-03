@@ -34,7 +34,6 @@ export interface RenderContext extends JsxRenderContext {
 export type AppRenderContext = RenderContext;
 
 export type SytuiUIElementKind =
-  | "custom-paint"
   | "custom-surface"
   | "fragment"
   | "input"

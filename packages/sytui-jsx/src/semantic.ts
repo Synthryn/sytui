@@ -31,7 +31,6 @@ import type { InputSelection } from "./input-selection.ts";
 
 import { resolveElementActions } from "./element-actions.ts";
 import { resolveViewportElement } from "./elements.ts";
-import { customPaintSemanticSource } from "./custom-paint.ts";
 import { primitiveKind } from "./semantic-primitive-kind.ts";
 import {
   compileUIStyleCompilation,
@@ -573,7 +572,6 @@ function primitiveProps(element: UIElement, columns: number): PrimitiveProps {
       });
     case "text":
       return textProps(props, narrow);
-    case "custom-paint":
     case "fragment":
       return Object.freeze({ kind: "view", label: null });
     case "view":
@@ -694,7 +692,7 @@ function focusedNodeKey(value: bigint | null | undefined): string | null {
 }
 
 function semanticInput(element: UIElement): SemanticInput | null {
-  const source = recordValue(customPaintSemanticSource(element));
+  const source = recordValue(element.props.semantics);
   if (source === null) return null;
   const role = semanticRole(stringValue(source.role));
   if (role === null) throw new SemanticInputError("semantics require a supported role");

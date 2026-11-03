@@ -162,47 +162,6 @@ export {
 } from "./link-policy.ts";
 export type { HyperlinkUriRejection, HyperlinkUriSafety } from "./link-policy.ts";
 export { createCustomSurface, CUSTOM_SURFACE_DEFAULT_LIMITS } from "./custom-surface.ts";
-export {
-  createCustomPaintRegistry,
-  CURRENT_CUSTOM_PAINT_REVISION,
-  CUSTOM_PAINT_CONTRACT_ID,
-} from "./custom-paint.ts";
-export type {
-  CustomPaintCapability,
-  CustomPaintCellFallback,
-  CustomPaintColor,
-  CustomPaintFallback,
-  CustomPaintNativeRegistryAdapter,
-  CustomPaintNode,
-  CustomPaintNodeInput,
-  CustomPaintPathCommand,
-  CustomPaintPayload,
-  CustomPaintPayloadKind,
-  CustomPaintPoint,
-  CustomPaintRect,
-  CustomPaintRegistration,
-  CustomPaintRegistrationInput,
-  CustomPaintRegistry,
-  CustomPaintSemantics,
-  CustomPaintSemanticRole,
-  CustomPaintUsage,
-} from "./custom-paint.ts";
-export {
-  createCustomPainter,
-  createCustomPaintPainter,
-  MAX_CUSTOM_PAINT_PAINTER_CLIP_DEPTH,
-  MAX_CUSTOM_PAINT_PAINTER_COMMANDS,
-  MAX_CUSTOM_PAINT_PAINTER_INVALIDATIONS,
-  MAX_CUSTOM_PAINT_PAINTER_OPERATIONS,
-} from "./custom-painter.ts";
-export type {
-  CustomPaintPainter,
-  CustomPaintPainterInvalidation,
-  CustomPaintPainterInvalidationReason,
-  CustomPaintPainterNode,
-  CustomPaintPainterOptions,
-  CustomPaintPainterProvenance,
-} from "./custom-painter-types.ts";
 export type {
   CustomSurface,
   CustomSurfaceCell,
@@ -235,35 +194,6 @@ export type {
   CellSurfaceFrame,
   CellSurfaceOptions,
 } from "./cell-surface.ts";
-export {
-  createPixelSurface,
-  CURRENT_PIXEL_SURFACE_REVISION,
-  MAX_PIXEL_SURFACE_BYTES,
-  MAX_PIXEL_SURFACE_DIMENSION,
-  MAX_PIXEL_SURFACE_PIXELS,
-  MAX_PIXEL_SURFACE_SEMANTIC_BYTES,
-  MAX_PIXEL_SURFACE_SOURCE_ORDER,
-  MAX_PIXEL_SURFACE_UPDATES_PER_SECOND,
-  PIXEL_SURFACE_CONTRACT_ID,
-  PIXEL_SURFACE_FORMAT,
-  RGBA8_BYTES_PER_PIXEL,
-} from "./pixel-surface.ts";
-export type {
-  PixelSurface,
-  PixelSurfaceAdmission,
-  PixelSurfaceAdmissionOptions,
-  PixelSurfaceCapabilityName,
-  PixelSurfaceCapabilityWitness,
-  PixelSurfaceDisposalReceipt,
-  PixelSurfaceFormat,
-  PixelSurfaceNativeAdmission,
-  PixelSurfaceNativeRaster,
-  PixelSurfaceNativeRequest,
-  PixelSurfaceOptions,
-  PixelSurfaceReplacement,
-  PixelSurfaceResourceIdentity,
-  PixelSurfaceSemanticSource,
-} from "./pixel-surface.ts";
 export type {
   SceneRenderCommandTarget,
   SceneRenderInteraction,

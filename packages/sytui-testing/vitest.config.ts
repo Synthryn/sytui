@@ -40,12 +40,6 @@ export default defineConfig({
         ),
       },
       {
-        find: /^@sytui\/core\/_private\/pixel-surface$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-core/src/pixel-surface-private.ts", import.meta.url),
-        ),
-      },
-      {
         find: /^@sytui\/jsx\/_internal\/semantic-projection$/u,
         replacement: fileURLToPath(
           new URL("../sytui-jsx/src/semantic-projection-internal.ts", import.meta.url),

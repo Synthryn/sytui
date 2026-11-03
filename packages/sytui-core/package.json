@@ -23,10 +23,6 @@
       "types": "./dist/custom-surface-private.d.ts",
       "import": "./dist/custom-surface-private.js"
     },
-    "./_private/pixel-surface": {
-      "types": "./dist/pixel-surface-private.d.ts",
-      "import": "./dist/pixel-surface-private.js"
-    },
     "./_private/native-background-trace": {
       "types": "./dist/native-background-trace-private.d.ts",
       "import": "./dist/native-background-trace-private.js"

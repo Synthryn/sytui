@@ -12,10 +12,6 @@ const packageManifest = JSON.parse(
 test("keeps native bridge implementation types private to the host root", async () => {
   const host = await import("../dist/index.js");
   for (const name of [
-    "NativeCustomPaintMutationReceipt",
-    "NativeCustomPaintMutationRequest",
-    "NativeCustomPaintNodeValue",
-    "NativeCustomPaintRegistryHandle",
     "NativeStyleRegistryConstructor",
     "NativeStyleRegistryHandle",
     "NativeStyleRegistryRegistrationInput",
@@ -52,12 +48,7 @@ test("keeps native StyleIR options public with its factory", () => {
 
 test("keeps supported native bridge factories public", async () => {
   const host = await import("../dist/index.js");
-  for (const name of [
-    "createNativeCustomPaintRegistry",
-    "commitNativeCustomPaint",
-    "createNativeStyleRegistry",
-    "nativeStyleRegistry",
-  ]) {
+  for (const name of ["createNativeStyleRegistry", "nativeStyleRegistry"]) {
     assert.equal(typeof host[name], "function", `missing host export: ${name}`);
   }
 });

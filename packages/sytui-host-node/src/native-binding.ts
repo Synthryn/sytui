@@ -11,21 +11,9 @@ import {
   nativeCustomSurfaceSession,
 } from "./native-custom-surface-private.ts";
 import {
-  bindNativeCustomPaintSession,
-  nativeCustomPaintSession,
-  type NativeCustomPaintNodeRequest,
-  type NativeCustomPaintRegistrationInput,
-  type NativeCustomPaintRegistryHandle,
-} from "./native-custom-paint-private.ts";
-import {
   installNativeLoadedSessionMethods,
   type NativeSessionReceiverGuard,
 } from "./native-loaded-session.ts";
-import {
-  bindNativePixelSurfaceAdapter,
-  nativePixelSurfaceAdapter,
-  recoverNativePixelSurfaceSession,
-} from "./native-pixel-surface-private.ts";
 import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {
   nativeSessionHandle,
@@ -128,11 +116,9 @@ function installLoadedSessionDelegates(
   receiverGuard: NativeSessionReceiverGuard,
 ): void {
   defineLoadedSessionMethod(target, "dispose", receiverGuard, () => {
-    recoverNativePixelSurfaceSession(target);
     handle.dispose();
   });
   defineLoadedSessionMethod(target, "close", receiverGuard, () => {
-    recoverNativePixelSurfaceSession(target);
     handle.close();
   });
   defineLoadedSessionMethod(target, "isDisposed", receiverGuard, () => handle.isDisposed());
@@ -243,14 +229,6 @@ export function loadedNativeSession(
       if (customSurfaceAdapter !== undefined) {
         bindNativeCustomSurfaceSession(this, customSurfaceAdapter);
       }
-      const customPaintAdapter = nativeCustomPaintSession(handle);
-      if (customPaintAdapter !== undefined) {
-        bindNativeCustomPaintSession(this, customPaintAdapter);
-      }
-      const pixelSurfaceAdapter = nativePixelSurfaceAdapter(handle);
-      if (pixelSurfaceAdapter !== undefined) {
-        bindNativePixelSurfaceAdapter(this, pixelSurfaceAdapter);
-      }
       defineProperty(this, "artifactIdentity", {
         configurable: false,
         enumerable: false,
@@ -279,64 +257,6 @@ export function loadedNativeSession(
   freeze(LoadedNativeSession.prototype);
   freeze(LoadedNativeSession);
   return LoadedNativeSession;
-}
-
-/** Guard and isolate the mutable native custom PaintIR registry instance. */
-export function loadedNativeCustomPaintRegistry(
-  nativeRegistryConstructor: new () => unknown,
-  artifactPath: string,
-): new () => NativeCustomPaintRegistryHandle {
-  const LoadedNativeCustomPaintRegistry = class LoadedNativeCustomPaintRegistry implements NativeCustomPaintRegistryHandle {
-    readonly #handle: NativeCustomPaintRegistryHandle;
-
-    constructor() {
-      const value: unknown = new nativeRegistryConstructor();
-      if (!isNativeCustomPaintRegistry(value)) {
-        throw new NativeLoaderError(
-          "SYTUI_NATIVE_ARTIFACT_INVALID",
-          "the native custom PaintIR registry has an invalid shape",
-          artifactPath,
-        );
-      }
-      const receiverGuard = (receiver: unknown): void => {
-        if (receiver !== this) {
-          throw new TypeError(
-            "native custom PaintIR registry method called with an invalid receiver",
-          );
-        }
-      };
-      this.#handle = freeze({
-        instantiate: (request: NativeCustomPaintNodeRequest): unknown => {
-          receiverGuard(this);
-          return Reflect.apply(value.instantiate, value, [request]);
-        },
-        node: (request: NativeCustomPaintNodeRequest): unknown => {
-          receiverGuard(this);
-          return Reflect.apply(value.node, value, [request]);
-        },
-        register: (registration: NativeCustomPaintRegistrationInput): unknown => {
-          receiverGuard(this);
-          return Reflect.apply(value.register, value, [registration]);
-        },
-      });
-      freeze(this);
-    }
-
-    register(registration: NativeCustomPaintRegistrationInput): unknown {
-      return this.#handle.register(registration);
-    }
-
-    instantiate(request: NativeCustomPaintNodeRequest): unknown {
-      return this.#handle.instantiate(request);
-    }
-
-    node(request: NativeCustomPaintNodeRequest): unknown {
-      return this.#handle.node(request);
-    }
-  };
-  freeze(LoadedNativeCustomPaintRegistry.prototype);
-  freeze(LoadedNativeCustomPaintRegistry);
-  return LoadedNativeCustomPaintRegistry;
 }
 
 /** Guard and isolate the mutable native declarative style registry instance. */
@@ -478,21 +398,12 @@ export function loadedNativeMotionAuthoring(
   return LoadedNativeMotionAuthoring;
 }
 
-function isNativeCustomPaintRegistry(value: unknown): value is NativeCustomPaintRegistryHandle {
-  if (value === null || typeof value !== "object") return false;
-  return (
-    typeof nativeCustomPaintMethod(value, "register") === "function" &&
-    typeof nativeCustomPaintMethod(value, "instantiate") === "function" &&
-    typeof nativeCustomPaintMethod(value, "node") === "function"
-  );
-}
-
 function isNativeStyleRegistry(value: unknown): value is NativeStyleRegistryHandle {
   if (value === null || typeof value !== "object") return false;
-  return typeof nativeCustomPaintMethod(value, "register") === "function";
+  return typeof nativeMethod(value, "register") === "function";
 }
 
-function nativeCustomPaintMethod(value: object, key: string): unknown {
+function nativeMethod(value: object, key: string): unknown {
   let current: object | null = value;
   while (current !== null) {
     const descriptor = Object.getOwnPropertyDescriptor(current, key);
@@ -517,8 +428,6 @@ export function asNativeBinding(
   }
   const create = candidate.create;
   const nativeSessionConstructor = candidate.NativeSession;
-  const nativeCustomPaintRegistryConstructor =
-    candidate.NativeCustomPaintRegistry ?? candidate.CustomPaintRegistry;
   const nativeMotionAuthoringConstructor =
     candidate.NativeMotionAuthoring ?? candidate.MotionAuthoring;
   const nativeRetireEntry = candidate.retire_entry ?? candidate.retireEntry;
@@ -530,14 +439,6 @@ export function asNativeBinding(
   };
   const createdBinding: NativeBinding = {
     NativeSession: loadedNativeSession(nativeSessionConstructor, artifactPath, artifactIdentity),
-    ...(typeof nativeCustomPaintRegistryConstructor === "function"
-      ? {
-          NativeCustomPaintRegistry: loadedNativeCustomPaintRegistry(
-            nativeCustomPaintRegistryConstructor,
-            artifactPath,
-          ),
-        }
-      : {}),
     ...loadedNativeStyleRegistryBinding(
       candidate.NativeStyleRegistry ?? candidate.StyleRegistry,
       artifactPath,

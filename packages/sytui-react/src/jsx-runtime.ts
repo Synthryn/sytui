@@ -1,7 +1,6 @@
 import { Fragment, jsx, jsxs } from "react/jsx-runtime";
 import type { JSX as ReactJSX, Key, ReactElement, ReactNode } from "react";
 import type {
-  CustomPaintProps,
   CustomSurfaceProps,
   InputProps,
   OverlayProps,
@@ -31,7 +30,6 @@ export namespace JSX {
     readonly key?: Key;
   }
   export interface IntrinsicElements {
-    readonly "custom-paint": ReactIntrinsicProps<CustomPaintProps>;
     readonly "custom-surface": ReactIntrinsicProps<CustomSurfaceProps>;
     readonly input: ReactIntrinsicProps<InputProps>;
     readonly overlay: ReactIntrinsicProps<OverlayProps>;

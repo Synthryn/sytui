@@ -710,7 +710,6 @@ export function nativeRequiredSessionMethods(
     disposing: boolean;
     wakeHandler: (() => void) | null;
   },
-  recoverPixelSurface: () => void,
   invalidArtifact: NativeArtifactFailure,
 ): NativeRequiredSessionMethods {
   const dispose = value.dispose;
@@ -729,7 +728,6 @@ export function nativeRequiredSessionMethods(
     if (state.disposed || state.disposing) return;
     state.disposing = true;
     try {
-      recoverPixelSurface();
       dispose.call(value);
       state.disposed = true;
     } finally {

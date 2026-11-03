@@ -305,8 +305,6 @@ export type {
   StyleBundleWatcherOptions,
   StyleBundleWatcherSnapshot,
 } from "./style-bundle-watcher.ts";
-export { commitNativeCustomPaint, createNativeCustomPaintRegistry } from "./custom-paint.ts";
-export { admitNativePixelSurface } from "./pixel-surface.ts";
 export { createNativeStyleRegistry, nativeStyleRegistry } from "./style-registry.ts";
 export type { NativeStyleRegistryOptions } from "./style-registry.ts";
 export { createNativeMotionAuthoring, nativeMotionAuthoring } from "./motion.ts";

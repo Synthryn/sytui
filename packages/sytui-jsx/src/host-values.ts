@@ -70,7 +70,6 @@ export function hostPropertiesFor(element: UIElement): ReadonlyMap<string, Slice
   for (const [name, value] of Object.entries(element.props)) {
     if (
       RESERVED_PROP_NAMES.has(name) ||
-      (element.kind === "custom-paint" && (name === "reference" || name === "forceCell")) ||
       ((element.kind === "text" || element.kind === "input") && name === "text")
     )
       continue;

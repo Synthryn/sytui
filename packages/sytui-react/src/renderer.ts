@@ -58,7 +58,6 @@ assertReactCompatibility();
 
 const HOST_CONTEXT: ReactHostContext = Object.freeze({ renderer: "sytui" });
 const SUPPORTED_TYPES = new Set<string>([
-  "custom-paint",
   "custom-surface",
   "input",
   "overlay",

@@ -16,7 +16,6 @@ export function primitiveKind(element: UIElement): SceneNode["kind"] {
       return "ScrollArea";
     case "text":
       return "Text";
-    case "custom-paint":
     case "fragment":
     case "view":
       return "View";

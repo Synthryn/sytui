@@ -18,7 +18,6 @@ export { semanticStyleState } from "./semantic.ts";
 
 export {
   CustomSurface,
-  CustomPaint,
   Fragment,
   Input,
   Overlay,
@@ -26,7 +25,6 @@ export {
   ScrollArea,
   Text,
   View,
-  createCustomPaintElement,
   createElement,
   createElementFallback,
   createViewportElement,
@@ -35,21 +33,7 @@ export {
   jsxs,
   resolveViewportElement,
   resolveViewportTree,
-  mountCustomPaint,
 } from "./elements.ts";
-export {
-  createCustomPaintReference,
-  clearCustomPaintReferences,
-  customPaintReferenceForValue,
-  customPaintReference,
-  customPaintReferenceFor,
-  customPaintValueFor,
-  customPaintValueForReference,
-  releaseCustomPaintReference,
-  snapshotCustomPaintNode,
-} from "./custom-paint.ts";
-export { MAX_CUSTOM_PAINT_REFERENCES } from "./custom-paint.ts";
-export type { CustomPaintReference, CustomPaintProps } from "./custom-paint-types.ts";
 export type { ViewportElementFactory } from "./elements.ts";
 export { mountCustomSurface } from "./custom-surface-mount.ts";
 export type { CustomSurfaceHitBinding, CustomSurfaceMountOptions } from "./custom-surface-mount.ts";

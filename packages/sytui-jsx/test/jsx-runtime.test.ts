@@ -479,9 +479,9 @@ describe("SyTUI native JSX runtime", () => {
       ],
     });
 
-    const customPaint = createElementFallback("custom-paint", { node: null, key: "paint" });
-    expect(customPaint).toMatchObject({ kind: "custom-paint", key: "paint" });
-    expect(customPaint.props).not.toHaveProperty("key");
+    const fallbackKeyed = createElementFallback("view", { key: "keyed" });
+    expect(fallbackKeyed).toMatchObject({ kind: "view", key: "keyed" });
+    expect(fallbackKeyed.props).not.toHaveProperty("key");
 
     const legacy = createElement(
       "view",

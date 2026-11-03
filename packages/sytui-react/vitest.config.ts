@@ -52,12 +52,6 @@ export default defineConfig({
           new URL("../sytui-core/src/custom-surface-private.ts", import.meta.url),
         ),
       },
-      {
-        find: /^@sytui\/core\/_private\/pixel-surface$/u,
-        replacement: fileURLToPath(
-          new URL("../sytui-core/src/pixel-surface-private.ts", import.meta.url),
-        ),
-      },
       ...workspaceSourceAliases(),
     ],
   },

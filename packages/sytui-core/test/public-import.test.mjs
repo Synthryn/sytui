@@ -7,10 +7,6 @@ const nativeBackgroundTrace = await import("@sytui/core/_private/native-backgrou
 const PUBLIC_FACTORIES = Object.freeze([
   "createAccessibilityBridge",
   "createCellSurface",
-  "createCustomPainter",
-  "createCustomPaintRegistry",
-  "createCustomPaintPainter",
-  "createPixelSurface",
   "createSemanticHost",
   "createStyleCompiler",
   "compileKeymap",
@@ -30,6 +26,10 @@ const REMOVED_RETAINED_HOST_EXPORTS = Object.freeze([
   "createMemoryTerminal",
 ]);
 const REMOVED_ENGINE_EXPORTS = Object.freeze([
+  "createCustomPainter",
+  "createCustomPaintPainter",
+  "createCustomPaintRegistry",
+  "createPixelSurface",
   "analyzeLineBreaks",
   "auto",
   "cellWidth",

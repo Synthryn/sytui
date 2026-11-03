@@ -1,7 +1,6 @@
 import type { NativeSessionHandle } from "./native-public-types.ts";
 import type { NativeArtifactIdentity } from "./native-artifact-identity.ts";
 import type { NativeStyleBundleMetadata } from "./native-style-bundle.ts";
-import type { NativeCustomPaintRegistryHandle } from "./native-custom-paint-private.ts";
 import type { NativeStyleRegistryHandle } from "./native-style-registry-private.ts";
 import type { NativeMotionAuthoringHandle } from "./native-motion-private.ts";
 import type {
@@ -40,8 +39,6 @@ export interface NativeBindingCandidate extends Readonly<Record<string, unknown>
   readonly validateStyleBundle?: (...args: readonly unknown[]) => unknown;
   readonly create_sealed_executable?: (...args: readonly unknown[]) => unknown;
   readonly createSealedExecutable?: (...args: readonly unknown[]) => unknown;
-  readonly NativeCustomPaintRegistry?: new () => unknown;
-  readonly CustomPaintRegistry?: new () => unknown;
   readonly NativeStyleRegistry?: new () => unknown;
   readonly StyleRegistry?: new () => unknown;
   readonly NativeMotionAuthoring?: new () => unknown;
@@ -57,8 +54,6 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly dispose: (...args: readonly unknown[]) => unknown;
   readonly isDisposed: (...args: readonly unknown[]) => unknown;
   readonly commit: (...args: readonly unknown[]) => unknown;
-  readonly commit_custom_paint?: (...args: readonly unknown[]) => unknown;
-  readonly commitCustomPaint?: (...args: readonly unknown[]) => unknown;
   readonly start_motion?: (...args: readonly unknown[]) => unknown;
   readonly startMotion?: (...args: readonly unknown[]) => unknown;
   readonly poll_motion?: (...args: readonly unknown[]) => unknown;
@@ -77,26 +72,6 @@ export interface NativeSessionValue extends Readonly<Record<string, unknown>> {
   readonly commitWithContext?: (...args: readonly unknown[]) => unknown;
   readonly render_custom_surface?: (...args: readonly unknown[]) => unknown;
   readonly renderCustomSurface?: (...args: readonly unknown[]) => unknown;
-  readonly pixel_surface_capability?: (...args: readonly unknown[]) => unknown;
-  readonly pixelSurfaceCapability?: (...args: readonly unknown[]) => unknown;
-  readonly pixel_surface_max_resident_bytes?: (...args: readonly unknown[]) => unknown;
-  readonly pixelSurfaceMaxResidentBytes?: (...args: readonly unknown[]) => unknown;
-  readonly admit_pixel_surface?: (...args: readonly unknown[]) => unknown;
-  readonly admitPixelSurface?: (...args: readonly unknown[]) => unknown;
-  readonly prepare_replace_pixel_surface?: (...args: readonly unknown[]) => unknown;
-  readonly prepareReplacePixelSurface?: (...args: readonly unknown[]) => unknown;
-  readonly prepare_pixel_surface_replacement?: (...args: readonly unknown[]) => unknown;
-  readonly preparePixelSurfaceReplacement?: (...args: readonly unknown[]) => unknown;
-  readonly commit_pixel_surface_swap?: (...args: readonly unknown[]) => unknown;
-  readonly commitPixelSurfaceSwap?: (...args: readonly unknown[]) => unknown;
-  readonly commit_pixel_surface_replacement?: (...args: readonly unknown[]) => unknown;
-  readonly commitPixelSurfaceReplacement?: (...args: readonly unknown[]) => unknown;
-  readonly commit_replace_pixel_surface?: (...args: readonly unknown[]) => unknown;
-  readonly commitReplacePixelSurface?: (...args: readonly unknown[]) => unknown;
-  readonly cleanup_pixel_surface?: (...args: readonly unknown[]) => unknown;
-  readonly cleanupPixelSurface?: (...args: readonly unknown[]) => unknown;
-  readonly abort_pixel_surface?: (...args: readonly unknown[]) => unknown;
-  readonly abortPixelSurface?: (...args: readonly unknown[]) => unknown;
   readonly drainEvents: (...args: readonly unknown[]) => unknown;
   readonly pendingEvents: (...args: readonly unknown[]) => unknown;
   readonly failed_commit_transaction?: (...args: readonly unknown[]) => unknown;
@@ -166,7 +141,6 @@ export interface NativeBinding {
   readonly create: (options?: NativeSessionOptions) => NativeSessionHandle;
   readonly validateStyleBundle?: (bytes: Uint8Array) => NativeStyleBundleMetadata;
   readonly createSealedExecutable?: (bytes: Uint8Array) => NativeSealedExecutable;
-  readonly NativeCustomPaintRegistry?: new () => NativeCustomPaintRegistryHandle;
   readonly NativeStyleRegistry?: new () => NativeStyleRegistryHandle;
   readonly NativeMotionAuthoring?: new () => NativeMotionAuthoringHandle;
   readonly retireEntry?: (request: NativeRetirementRequest) => NativeRetirementResult;

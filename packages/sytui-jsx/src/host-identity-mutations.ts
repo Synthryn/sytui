@@ -1,6 +1,5 @@
 import type { SliceHandle, SliceMutation } from "./mutation-slice.ts";
 import { hasRemovedAncestor, hasReplacedAncestor } from "./host-identity-tree.ts";
-import { appendCustomPaintMutation } from "./custom-paint.ts";
 import { appendStyleClassMutation, emitPropertyMap } from "./mutation-batching.ts";
 import { appendHostOrder, createHostOrderState, insertHostOrderBefore } from "./host-order.ts";
 import type { HostRecord, MutableHostIdentityStats } from "./host-identity.ts";
@@ -100,7 +99,6 @@ export function emitCreatesAndUpdates(
       }
       emitPropertyMap(next.handle, next.properties, new Map(), "property", operations);
       emitPropertyMap(next.handle, next.styles, new Map(), "style", operations);
-      appendCustomPaintMutation(operations, next.handle, null, next.element);
       continue;
     }
     stats.updatedNodes += 1;
@@ -126,7 +124,6 @@ export function emitCreatesAndUpdates(
       operations,
       previous.tombstone || (previous.motion !== null && !hasEnabledMotion(next.motion)),
     );
-    appendCustomPaintMutation(operations, next.handle, previous.element, next.element);
   }
 }
 

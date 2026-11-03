@@ -135,9 +135,9 @@ describe("public automatic JSX runtime key normalization", () => {
     expectCompilerCall(fixture, publicJsx(fixture.Probe, {}, undefined), null);
 
     fixture.reset();
-    const paint = publicJsx("custom-paint", { key: "paint", node: null });
-    expect(paint).toMatchObject({ kind: "custom-paint", key: "paint" });
-    expect(paint.props).not.toHaveProperty("key");
+    const keyed = publicJsx("view", { key: "keyed" });
+    expect(keyed).toMatchObject({ kind: "view", key: "keyed" });
+    expect(keyed.props).not.toHaveProperty("key");
 
     expect(() => publicJsx(fixture.Probe, { key: {} }, "third")).toThrow(
       "key must be a string, number, bigint, or null",

@@ -1,8 +1,5 @@
 import { registerCustomSurfaceNativeSession } from "@sytui/core/_private/custom-surface";
-import { bindNativePaintSession } from "./native-custom-paint-session.ts";
 import { nativeSurfaceAdapter } from "./native-custom-surface-session.ts";
-import { recoverNativePixelSurfaceSession } from "./native-pixel-surface-private.ts";
-import { bindNativePixelSurfaceSession } from "./native-pixel-surface-session.ts";
 import { invalidNativeArtifact, NativeLoaderError } from "./native-loader-error.ts";
 import {
   freezeNativeArtifactValue,
@@ -126,7 +123,6 @@ export function nativeSessionHandle(
       artifactPath,
       receiverGuard,
       state,
-      () => recoverNativePixelSurfaceSession(handle),
       invalidNativeArtifact,
     ),
     diagnostics(this: NativeSessionHandle): NativeSessionDiagnostics {
@@ -170,15 +166,6 @@ export function nativeSessionHandle(
     invalidNativeArtifact,
     nativeCustomSurfaceDisposedError,
     registerCustomSurfaceNativeSession,
-  );
-  bindNativePaintSession(createdHandle, value, artifactPath, () => state.disposed);
-  bindNativePixelSurfaceSession(
-    createdHandle,
-    value,
-    artifactPath,
-    () => state.disposed,
-    invalidNativeArtifact,
-    nativeCustomSurfaceDisposedError,
   );
   registerLoadedNativeSession(createdHandle);
   return freezeNativeArtifactValue(createdHandle, artifactIdentity, receiverGuard);

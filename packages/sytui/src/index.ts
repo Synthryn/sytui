@@ -331,7 +331,6 @@ function isPublicUIElement(value: unknown): value is PublicTypes.UIElement {
 
 function isPublicUIElementKind(value: unknown): value is PublicTypes.SytuiUIElementKind {
   return (
-    value === "custom-paint" ||
     value === "custom-surface" ||
     value === "fragment" ||
     value === "input" ||
