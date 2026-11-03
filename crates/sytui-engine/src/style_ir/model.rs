@@ -428,6 +428,8 @@ impl StyleIR {
             "pointer-events" => "pointerEvents",
             "glyph-profile" => "glyphProfile",
             "flex-grow" => "flex-grow",
+            "flex-shrink" => "flex-shrink",
+            "flex-basis" => "flex-basis",
             "justify-content" => "justify",
             "align-items" => "align",
             "text-align" => "textAlign",
@@ -579,11 +581,11 @@ impl StyleIR {
                     value
                 }
                 "opacity" => PropertyValue::Integer(i64::from(self.paint.opacity.value())),
-                "flex-grow" | "overflow-x" | "overflow-y" | "scrollbar-width" | "min-width"
-                | "min-height" | "pointer-events" | "glyph-profile" | "font-weight"
-                | "font-family" | "font-size" | "font-style" | "text-decoration"
-                | "text-overflow" | "text-intensity" | "text-inverse" | "disabled"
-                | "focusable" => {
+                "flex-grow" | "flex-shrink" | "flex-basis" | "overflow-x" | "overflow-y"
+                | "scrollbar-width" | "min-width" | "min-height" | "pointer-events"
+                | "glyph-profile" | "font-weight" | "font-family" | "font-size" | "font-style"
+                | "text-decoration" | "text-overflow" | "text-intensity" | "text-inverse"
+                | "disabled" | "focusable" => {
                     let value = computed(property).ok_or_else(|| {
                         StyleError::invalid(format!(
                             "style property {} has no computed value",

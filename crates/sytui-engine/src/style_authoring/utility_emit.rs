@@ -38,7 +38,13 @@ pub(super) fn apply(
         };
         let body = decoded.as_deref().unwrap_or(raw);
         validate_body(body)?;
-        legacy_grow |= active && body == "grow";
+        if active {
+            match body {
+                "grow" => legacy_grow = true,
+                "grow-0" => legacy_grow = false,
+                _ => {}
+            }
+        }
         let declarations = compilation.into_declarations_admitted(budget)?;
         let declaration_bytes = declarations
             .capacity()

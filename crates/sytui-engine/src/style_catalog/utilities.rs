@@ -7,6 +7,13 @@ pub const STYLE_UTILITY_INVENTORY: &[StyleUtilityContract] = &[
     StyleUtilityContract { utility: "flex-row", properties: &["direction"], values: &["row"] },
     StyleUtilityContract { utility: "flex-col", properties: &["direction"], values: &["column"] },
     StyleUtilityContract { utility: "grow", properties: &["flex-grow"], values: &[] },
+    StyleUtilityContract { utility: "grow-0", properties: &["flex-grow"], values: &["0"] },
+    StyleUtilityContract { utility: "grow-<cells>", properties: &["flex-grow"], values: &[] },
+    StyleUtilityContract { utility: "shrink", properties: &["flex-shrink"], values: &["1"] },
+    StyleUtilityContract { utility: "shrink-0", properties: &["flex-shrink"], values: &["0"] },
+    StyleUtilityContract { utility: "shrink-<cells>", properties: &["flex-shrink"], values: &[] },
+    StyleUtilityContract { utility: "basis-auto", properties: &["flex-basis"], values: &["auto"] },
+    StyleUtilityContract { utility: "basis-<length>", properties: &["flex-basis"], values: &[] },
     StyleUtilityContract {
         utility: "scrollbar-width-<integer>",
         properties: &["scrollbar-width"],

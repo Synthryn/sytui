@@ -384,6 +384,7 @@
             StyleValue::Integer(_) if entry.name() == "tab-size" => StyleValue::Integer(4),
             StyleValue::Integer(_) if entry.name() == "font-weight" => StyleValue::Integer(700),
             StyleValue::Integer(_) if entry.name() == "font-size" => StyleValue::Integer(2),
+            StyleValue::Integer(_) if entry.name() == "flex-shrink" => StyleValue::Integer(0),
             StyleValue::Integer(_) => StyleValue::Integer(1),
             StyleValue::FixedPoint { scale, .. } => {
                 StyleValue::fixed_point(if *scale == 3 { 500 } else { 200 }, *scale)

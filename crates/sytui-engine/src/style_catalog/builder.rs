@@ -460,6 +460,8 @@ pub(crate) fn retained_style_lowers_property(name: &str) -> bool {
         || matches!(
             name,
             "flex-grow"
+                | "flex-shrink"
+                | "flex-basis"
                 | "overflow-x"
                 | "overflow-y"
                 | "scrollbar-width"

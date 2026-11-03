@@ -6,7 +6,7 @@ use super::{
 };
 use crate::LayoutLength;
 
-pub(super) const LAYOUT: [&str; 18] = [
+pub(super) const LAYOUT: [&str; 21] = [
     "direction",
     "width",
     "height",
@@ -25,6 +25,9 @@ pub(super) const LAYOUT: [&str; 18] = [
     "scrollbarWidth",
     "minWidth",
     "minHeight",
+    "flexGrow",
+    "flexShrink",
+    "flexBasis",
 ];
 pub(super) const PAINT: [&str; 14] = [
     "foreground",
@@ -46,7 +49,7 @@ pub(super) const INTERACTION: [&str; 3] = ["disabled", "focusable", "pointerEven
 const OVERFLOW: [&str; 4] = ["clip", "hidden", "scroll", "visible"];
 
 pub(super) struct Patch<'a> {
-    pub(super) layout: Option<Fields<'a, 18>>,
+    pub(super) layout: Option<Fields<'a, 21>>,
     pub(super) paint: Option<Fields<'a, 14>>,
     pub(super) interaction: Option<Fields<'a, 3>>,
     pub(super) glyph_profile: Option<&'a str>,
@@ -110,6 +113,9 @@ fn validate_layout(index: usize, value: StyleAuthoringValue<'_>) -> AuthoringRes
         1 | 2 => {
             length(value)?;
         }
+        20 => {
+            flex_basis(value)?;
+        }
         4 => {
             fields::keyword(
                 value,
@@ -159,6 +165,14 @@ pub(super) fn dimension(
     label: &'static str,
 ) -> AuthoringResult<u32> {
     Ok(fields::integer(value, 0, 32_768, label)?.unsigned_abs())
+}
+
+/// A flex basis is a length that is never a fraction token.
+pub(super) fn flex_basis(value: StyleAuthoringValue<'_>) -> AuthoringResult<LayoutLength> {
+    match length(value)? {
+        LayoutLength::Flex { .. } => Err(AuthoringError::invalid("flex basis fraction")),
+        length => Ok(length),
+    }
 }
 
 pub(super) fn length(value: StyleAuthoringValue<'_>) -> AuthoringResult<LayoutLength> {

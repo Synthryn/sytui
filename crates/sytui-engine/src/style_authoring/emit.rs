@@ -20,7 +20,7 @@ pub(super) fn apply(
 ) -> AuthoringResult<()> {
     let mut inline_overflow = [None; 3];
     if let Some(mut layout) = patch.layout.take() {
-        for index in 0..18 {
+        for index in 0..21 {
             let Some(value) = layout.take(index) else {
                 continue;
             };
@@ -101,6 +101,12 @@ fn layout_value(
                 layer.set(name, StyleValue::Length(LayoutLength::Fixed(value)), budget)?;
             }
         }
+        18 | 19 => layer.set(
+            if index == 18 { "flex-grow" } else { "flex-shrink" },
+            StyleValue::Integer(i64::from(patch::dimension(value, "flex weight")?)),
+            budget,
+        )?,
+        20 => layer.set("flex-basis", StyleValue::Length(patch::flex_basis(value)?), budget)?,
         12 => overflow(fields::text(value, "overflow")?, layer, budget)?,
         15 => layer.set(
             "scrollbar-width",

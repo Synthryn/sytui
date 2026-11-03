@@ -235,6 +235,7 @@ pub(super) fn retained_extra_value(
             _ => Err(StyleError::invalid(format!("style property {name} expects a boolean"))),
         },
         "flex-grow"
+        | "flex-shrink"
         | "scrollbar-width"
         | "font-weight"
         | "font-size"
@@ -245,7 +246,7 @@ pub(super) fn retained_extra_value(
             StyleValue::Integer(value) => Ok(PropertyValue::Integer(*value)),
             _ => Err(StyleError::invalid(format!("style property {name} expects an integer"))),
         },
-        "min-width" | "min-height" => match value {
+        "min-width" | "min-height" | "flex-basis" => match value {
             StyleValue::Length(value) => Ok(PropertyValue::Text(retained_length(*value)?)),
             _ => Err(StyleError::invalid(format!("style property {name} expects a length"))),
         },
