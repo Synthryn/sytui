@@ -257,6 +257,20 @@ fn measure(
         }
     }
     if std::env::args().any(|arg| arg == "--stats") {
+        let mut slowest: Vec<(usize, &Sample)> = samples.iter().enumerate().collect();
+        slowest.sort_by_key(|(_, sample)| std::cmp::Reverse(sample.total_ns()));
+        for (index, sample) in slowest.iter().take(4) {
+            let _ = writeln!(
+                std::io::stdout(),
+                "  slow frame {index}: {}us apply {} layout {} commit {} stages {:?} bytes {}",
+                sample.total_ns() / 1_000,
+                sample.apply_ns / 1_000,
+                sample.layout_ns / 1_000,
+                sample.commit_ns / 1_000,
+                sample.stages.map(|nanos| nanos / 1_000),
+                sample.bytes
+            );
+        }
         let _ = writeln!(
             std::io::stdout(),
             "{name}/{}: layout {:?} intrinsic {:?} render-cache {:?}",

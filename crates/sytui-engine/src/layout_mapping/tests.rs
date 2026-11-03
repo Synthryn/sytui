@@ -238,3 +238,19 @@ fn printable_ascii_measures_like_its_grapheme_segmentation() {
     assert_eq!(text_cells("a\tb").expect("tab"), segmented_text_cells("a\tb").expect("slow"));
     assert_eq!(text_cells("界e\u{301}").expect("wide"), (3, 1));
 }
+
+#[test]
+fn remembered_non_ascii_measurements_stay_exact_past_the_memo_bound() {
+    // More distinct strings than the memo holds, each measured twice: the second
+    // pass mixes surviving and evicted entries and must agree with fresh segmentation.
+    let samples: Vec<String> = (0..5_000).map(|index| format!("界 caf\u{e9} {index}\n•")).collect();
+    for pass in 0..2 {
+        for sample in &samples {
+            assert_eq!(
+                text_cells(sample).expect("memoized"),
+                segmented_text_cells(sample).expect("fresh"),
+                "pass {pass}: {sample:?}"
+            );
+        }
+    }
+}

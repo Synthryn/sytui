@@ -644,16 +644,51 @@ impl LayoutMapper {
     }
 }
 
+/// Entries and key bytes one thread keeps for repeated non-ASCII measurements.
+const TEXT_MEMO_ENTRIES: usize = 4_096;
+const TEXT_MEMO_BYTES: usize = 1 << 20;
+
+#[derive(Default)]
+struct TextCellsMemo {
+    entries: std::collections::HashMap<Box<str>, (usize, usize)>,
+    bytes: usize,
+}
+
+thread_local! {
+    static TEXT_CELLS_MEMO: std::cell::RefCell<TextCellsMemo> =
+        std::cell::RefCell::new(TextCellsMemo::default());
+}
+
+/// Cells `(width, height)` of display text.
+///
 /// Printable ASCII is one single-width cluster per byte under every supported
-/// profile, so it needs no grapheme segmentation. Everything else, and any
-/// input the segmenter would refuse, takes the segmented path.
+/// profile, so it needs no grapheme segmentation. Other text is segmented once
+/// and remembered by exact content in a small per-thread memo: layout re-maps
+/// every node on every solve, and a pure function of the text never goes stale.
+/// Input the segmenter refuses is never remembered, so it keeps failing.
 pub(super) fn text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
     if text.len() <= MAX_UNICODE_INPUT_BYTES
         && text.bytes().all(|byte| (0x20..0x7f).contains(&byte))
     {
         return Ok((text.len(), 1));
     }
-    segmented_text_cells(text)
+    if text.len() > TEXT_MEMO_BYTES {
+        return segmented_text_cells(text);
+    }
+    if let Some(cells) = TEXT_CELLS_MEMO.with(|memo| memo.borrow().entries.get(text).copied()) {
+        return Ok(cells);
+    }
+    let cells = segmented_text_cells(text)?;
+    TEXT_CELLS_MEMO.with(|memo| {
+        let mut memo = memo.borrow_mut();
+        if memo.entries.len() >= TEXT_MEMO_ENTRIES || memo.bytes + text.len() > TEXT_MEMO_BYTES {
+            memo.entries.clear();
+            memo.bytes = 0;
+        }
+        memo.bytes += text.len();
+        memo.entries.insert(text.into(), cells);
+    });
+    Ok(cells)
 }
 
 pub(super) fn segmented_text_cells(text: &str) -> Result<(usize, usize), LayoutMappingError> {
