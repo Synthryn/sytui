@@ -6,7 +6,7 @@
 
 Identify a person with an image or a readable initials fallback, plus optional status markers.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `content`
 
 ## Aliases

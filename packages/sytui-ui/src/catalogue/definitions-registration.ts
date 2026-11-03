@@ -26,7 +26,7 @@ import { SegmentedControl } from "../segmented-control.ts";
 import { Select } from "../select.ts";
 import { SplitPane } from "../split-pane.ts";
 import { ResizableRegion } from "../resizable-region.ts";
-import { Stack, Sidebar, Navbar, Focusable } from "../layout.ts";
+import { Card, Stack, Sidebar, Navbar, Focusable } from "../layout.ts";
 import { Box, Column, Overlay, Row, Spacer } from "../layout-primitives.ts";
 import { Table } from "../table.ts";
 import { Tabs } from "../tabs.ts";
@@ -158,6 +158,10 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     children: sampleText,
   }),
   PANEL_DEFINITION,
+  component(Card, "Card", "layout", ["children", "label", "radius", "elevation"], layoutStates, {
+    children: sampleText,
+    label: "build summary",
+  }),
   component(Focusable, "Focusable", "layout", ["children", "role", "disabled"], interactiveStates, {
     children: sampleText,
   }),
@@ -261,7 +265,9 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     layoutStates,
     { columns: 80, children: sampleText },
   ),
-  component(Text, "Text", "content", ["text", "tone", "style"], contentStates, { text: "Example" }),
+  component(Text, "Text", "content", ["text", "tone", "weight", "italic", "style"], contentStates, {
+    text: "Example",
+  }),
   component(
     RichText,
     "RichText",

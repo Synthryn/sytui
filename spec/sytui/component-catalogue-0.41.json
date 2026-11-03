@@ -1,0 +1,3691 @@
+{
+  "contractId": "sytui.component-catalogue",
+  "revision": "0.41",
+  "hashAlgorithm": "sha256",
+  "digestScope": "canonical-json-with-hash-omitted",
+  "hash": "17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f",
+  "components": [
+    {
+      "name": "Accordion",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Let readers expand only the sections they need from a compact set of content.",
+      "props": ["items", "expandedIds"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["select"],
+      "semantics": ["region", "button"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<Accordion items={[]} />",
+          "title": "Accordion"
+        }
+      ]
+    },
+    {
+      "name": "AgentStream",
+      "aliases": [],
+      "group": "agent",
+      "description": "Follow an agent's ordered activity as entries arrive, with a status and tail-following view.",
+      "props": ["entries", "status", "followTail"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<AgentStream />",
+          "title": "AgentStream"
+        }
+      ]
+    },
+    {
+      "name": "Alert",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Keep an important status message visible in context, distinguished by its severity.",
+      "props": ["message", "tone", "label"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Alert />",
+          "title": "Alert"
+        }
+      ]
+    },
+    {
+      "name": "AppShell",
+      "aliases": [],
+      "group": "layout",
+      "description": "Frame an application with its shared navigation and working area at the current terminal size.",
+      "props": ["columns", "rows", "navbar", "sidebar", "children"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": ["select"],
+      "semantics": ["application"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "children": "Build dashboard",
+            "className": "bg-canvas",
+            "columns": 80,
+            "label": "build dashboard",
+            "rows": 24
+          },
+          "source": "<AppShell className=\"bg-canvas\" columns={80} label=\"build dashboard\" rows={24}>\n  Build dashboard\n</AppShell>",
+          "title": "AppShell"
+        }
+      ]
+    },
+    {
+      "name": "ApprovalQueue",
+      "aliases": [],
+      "group": "agent",
+      "description": "Review pending agent requests together, with a concise empty state when none need attention.",
+      "props": ["requests", "maxVisible", "emptyLabel"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ApprovalQueue />",
+          "title": "ApprovalQueue"
+        }
+      ]
+    },
+    {
+      "name": "AsciiHeading",
+      "aliases": [],
+      "group": "content",
+      "description": "Give a section a prominent text heading using terminal-safe block lettering.",
+      "props": ["text", "label", "font", "columns", "noColor"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "text": "SyTUI",
+            "columns": 80
+          },
+          "source": "<AsciiHeading text={\"SyTUI\"} columns={80} />",
+          "title": "AsciiHeading"
+        }
+      ]
+    },
+    {
+      "name": "Avatar",
+      "aliases": [],
+      "group": "content",
+      "description": "Identify a person with an image or a readable initials fallback, plus optional status markers.",
+      "props": [
+        "source",
+        "alt",
+        "label",
+        "fallback",
+        "initials",
+        "icon",
+        "status",
+        "statusLabel",
+        "badge",
+        "size",
+        "shape",
+        "noColor",
+        "loading",
+        "error",
+        "forceCell",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
+      "parts": ["root", "image", "fallback", "status", "badge"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
+      "events": ["update"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "empty",
+          "props": {
+            "alt": "Alex Kim",
+            "initials": "AK",
+            "size": 2
+          },
+          "source": "<Avatar alt=\"Alex Kim\" initials=\"AK\" size={2} />",
+          "title": "Fallback initials"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Alex Kim",
+            "loading": true,
+            "loadingLabel": "Loading profile...",
+            "size": 2
+          },
+          "source": "<Avatar alt=\"Alex Kim\" loading={true} loadingLabel=\"Loading profile...\" size={2} />",
+          "title": "Loading profile"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Alex Kim",
+            "error": "image decoder unavailable",
+            "errorLabel": "Profile image unavailable",
+            "size": 2
+          },
+          "source": "<Avatar alt=\"Alex Kim\" error=\"image decoder unavailable\" errorLabel=\"Profile image unavailable\" size={2} />",
+          "title": "Unavailable profile"
+        }
+      ]
+    },
+    {
+      "name": "Badge",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Add a compact count, status, or label beside the item it describes.",
+      "props": [
+        "children",
+        "label",
+        "count",
+        "maxCount",
+        "tone",
+        "status",
+        "variant",
+        "removable",
+        "disabled",
+        "focusable",
+        "noColor",
+        "partStyles"
+      ],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root", "icon", "label", "count", "remove"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["activate", "focus", "blur"],
+      "semantics": ["status", "button"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Badge />",
+          "title": "Badge"
+        }
+      ]
+    },
+    {
+      "name": "Box",
+      "aliases": [],
+      "group": "layout",
+      "description": "Group related content inside a named region that can be styled as one surface.",
+      "props": ["children", "label", "partStyles"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Box />",
+          "title": "Box"
+        }
+      ]
+    },
+    {
+      "name": "Breadcrumb",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Show the route from a parent location to the current page and let users revisit earlier steps.",
+      "props": ["items", "label", "currentId", "separator", "children"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "content", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select"],
+      "semantics": ["list"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": [
+              {
+                "id": "home",
+                "label": "Home",
+                "current": true
+              }
+            ]
+          },
+          "source": "<Breadcrumb items={[{\"id\":\"home\",\"label\":\"Home\",\"current\":true}]} />",
+          "title": "Breadcrumb"
+        }
+      ]
+    },
+    {
+      "name": "Button",
+      "aliases": [],
+      "group": "forms",
+      "description": "Offer a clearly labeled action that users can focus, activate, or disable.",
+      "props": ["children", "label", "disabled", "partStyles"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["activate", "focus", "blur"],
+      "semantics": ["button"],
+      "recipes": {
+        "default": "ui-button",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "children": "Run build",
+            "className": "focus:underline",
+            "commandId": "build.run",
+            "label": "run build",
+            "partStyles": {
+              "content": {
+                "className": "bold"
+              }
+            }
+          },
+          "source": "<Button\n  className=\"focus:underline\"\n  commandId=\"build.run\"\n  label=\"run build\"\n  partStyles={{ content: { className: \"bold\" } }}\n>\n  Run build\n</Button>",
+          "title": "Button"
+        }
+      ]
+    },
+    {
+      "name": "CenteredStage",
+      "aliases": [],
+      "group": "layout",
+      "description": "Keep a focused piece of content centered and within a readable maximum width.",
+      "props": ["children", "label", "maxWidth"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<CenteredStage />",
+          "title": "CenteredStage"
+        }
+      ]
+    },
+    {
+      "name": "Chart",
+      "aliases": [],
+      "group": "content",
+      "description": "Compare numeric series with a text-first bar chart that remains readable in narrow terminals.",
+      "props": [
+        "points",
+        "series",
+        "model",
+        "label",
+        "columns",
+        "height",
+        "width",
+        "maxValue",
+        "valueSuffix",
+        "emptyLabel",
+        "invalidLabel",
+        "filteredLabel",
+        "maxInputPoints",
+        "maxOutputPoints",
+        "showValues",
+        "customPaint",
+        "forceCell",
+        "mode",
+        "profile",
+        "unicodeProfile",
+        "maxRows",
+        "showAxes",
+        "showLegend",
+        "interaction",
+        "selection",
+        "activeId",
+        "focusedId",
+        "selectedId",
+        "selectedIds",
+        "pointerOrigin",
+        "interactive",
+        "disabled",
+        "tooltip",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": [
+        "root",
+        "plot",
+        "axes",
+        "axis",
+        "ticks",
+        "tick",
+        "line",
+        "bar",
+        "area",
+        "series",
+        "legend",
+        "summary",
+        "fallback",
+        "target",
+        "focus",
+        "selection",
+        "tooltip"
+      ],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["chart", "listitem", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Chart />",
+          "title": "Chart"
+        }
+      ]
+    },
+    {
+      "name": "Checkbox",
+      "aliases": [],
+      "group": "forms",
+      "description": "Let users independently turn an option on, off, or into an indeterminate state.",
+      "props": [
+        "label",
+        "checked",
+        "defaultChecked",
+        "indeterminate",
+        "disabled",
+        "loading",
+        "error",
+        "noColor",
+        "columns",
+        "unicodeProfile",
+        "commandId",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["activate", "focus", "blur", "change"],
+      "semantics": ["checkbox"],
+      "recipes": {
+        "default": "ui-checkbox",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Checkbox />",
+          "title": "Checkbox"
+        }
+      ]
+    },
+    {
+      "name": "CodeBlock",
+      "aliases": [],
+      "group": "content",
+      "description": "Present source code with optional line numbers, wrapping, and keyboard text selection.",
+      "props": [
+        "code",
+        "language",
+        "label",
+        "maxLines",
+        "columns",
+        "wrap",
+        "lineNumberStart",
+        "linePrefix",
+        "showLineNumbers",
+        "selectable",
+        "focusCommandId",
+        "offsetColumn",
+        "offsetRow",
+        "copyCommandId",
+        "partStyles",
+        "truncated",
+        "highlighter",
+        "noColor"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "line", "lineNumber", "token"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "code": "const value = 1;"
+          },
+          "source": "<CodeBlock code={\"const value = 1;\"} />",
+          "title": "CodeBlock"
+        }
+      ]
+    },
+    {
+      "name": "Column",
+      "aliases": [],
+      "group": "layout",
+      "description": "Arrange child content vertically with a consistent gap between items.",
+      "props": ["children", "gap", "partStyles"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Column />",
+          "title": "Column"
+        }
+      ]
+    },
+    {
+      "name": "Combobox",
+      "aliases": [],
+      "group": "forms",
+      "description": "Search or enter a value while choosing from matching options, including asynchronous results.",
+      "props": [
+        "items",
+        "selectedId",
+        "query",
+        "open",
+        "loading",
+        "error",
+        "disabled",
+        "controller",
+        "queryController",
+        "maxVisibleItems",
+        "freeForm",
+        "autocomplete",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": [
+        "root",
+        "query",
+        "input",
+        "content",
+        "item",
+        "empty",
+        "loading",
+        "error",
+        "popover",
+        "panel",
+        "backdrop"
+      ],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["open", "close", "focus", "blur", "input", "change", "select"],
+      "semantics": ["combobox", "textbox", "dialog", "listbox", "option", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": [],
+            "columns": 80
+          },
+          "source": "<Combobox items={[]} columns={80} />",
+          "title": "Combobox"
+        }
+      ]
+    },
+    {
+      "name": "CommandPalette",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Find and run an available command from a searchable, keyboard-driven overlay.",
+      "props": [
+        "items",
+        "inspection",
+        "commandRegistry",
+        "commandContext",
+        "label",
+        "description",
+        "open",
+        "transparent",
+        "query",
+        "placeholder",
+        "queryLabel",
+        "selectedId",
+        "controller",
+        "queryController",
+        "emptyLabel",
+        "loadingLabel",
+        "errorLabel",
+        "status",
+        "maxResults",
+        "closeCommandId",
+        "dismissible",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "query", "list", "group", "item", "shortcut", "empty"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["open", "close", "focus", "input", "change", "select", "activate"],
+      "semantics": [
+        "dialog",
+        "listbox",
+        "option",
+        "status",
+        "textbox",
+        "list",
+        "listitem",
+        "region"
+      ],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<CommandPalette />",
+          "title": "CommandPalette"
+        }
+      ]
+    },
+    {
+      "name": "CompactActions",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Keep a group of actions in a small footprint and reveal the full set when needed.",
+      "props": ["items", "columns", "rows", "expanded", "open"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": ["focus", "blur", "select", "open", "close"],
+      "semantics": ["list"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "columns": 80,
+            "rows": 8,
+            "items": [
+              {
+                "id": "build",
+                "label": "Build",
+                "commandId": "project.build",
+                "keys": ["b"]
+              }
+            ]
+          },
+          "source": "<CompactActions columns={80} rows={8} items={[{\"id\":\"build\",\"label\":\"Build\",\"commandId\":\"project.build\",\"keys\":[\"b\"]}]} />",
+          "title": "CompactActions"
+        }
+      ]
+    },
+    {
+      "name": "Composer",
+      "aliases": [],
+      "group": "forms",
+      "description": "Draft and submit a message while showing the current sending or availability state.",
+      "props": ["value", "status", "loading", "partStyles"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "editor", "actions", "status", "tools", "tool", "attachments"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "className": "bg-surface border-border",
+            "controller": "TextInputController",
+            "label": "assistant message",
+            "partStyles": {
+              "editor": {
+                "className": "focus:underline"
+              }
+            },
+            "placeholder": "Ask about this build",
+            "submitCommandId": "message.send",
+            "value": "Review the latest build"
+          },
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"Review the latest build\" });\n\nconst composerExample = [\n  <Composer\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"assistant message\"\n    partStyles={{ editor: { className: \"focus:underline\" } }}\n    placeholder=\"Ask about this build\"\n    submitCommandId=\"message.send\"\n    value=\"Review the latest build\"\n  />,\n];",
+          "title": "Composer"
+        }
+      ]
+    },
+    {
+      "name": "ConfirmDialog",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Ask for a deliberate confirmation before continuing with a consequential action.",
+      "props": ["message", "open", "severity"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["open", "close", "update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ConfirmDialog />",
+          "title": "ConfirmDialog"
+        }
+      ]
+    },
+    {
+      "name": "ContextMenu",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Open actions next to the item they apply to, with keyboard navigation and selection.",
+      "props": [
+        "columns",
+        "label",
+        "items",
+        "selectedId",
+        "open",
+        "emptyLabel",
+        "loading",
+        "anchorId",
+        "controller",
+        "openCommandId",
+        "closeCommandId",
+        "selectCommandId"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select", "open", "close"],
+      "semantics": ["list"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<ContextMenu items={[]} />",
+          "title": "ContextMenu"
+        }
+      ]
+    },
+    {
+      "name": "DataGrid",
+      "aliases": [],
+      "group": "data",
+      "description": "Browse large, labeled records with column sizing, sorting, filtering, and loading or empty states.",
+      "props": [
+        "columns",
+        "rows",
+        "source",
+        "dataSource",
+        "queryResource",
+        "viewportColumns",
+        "label",
+        "filterQuery",
+        "filterColumnIds",
+        "sortColumnId",
+        "sortDirection",
+        "sort",
+        "filter",
+        "sorts",
+        "filters",
+        "state",
+        "sortCommandId",
+        "renderFilter",
+        "filterContent",
+        "transformRows",
+        "renderCell",
+        "offsetColumn",
+        "queryOffset",
+        "sourceOffset",
+        "offsetRow",
+        "selectedId",
+        "activeId",
+        "activeRowId",
+        "maxMaterializedRows",
+        "maxVisibleRows",
+        "maxVisibleItems",
+        "rowCommandId",
+        "loadingLabel",
+        "errorLabel",
+        "emptyLabel",
+        "navigation",
+        "controller",
+        "columnModel",
+        "columnState",
+        "initialColumnState",
+        "columnResizeCommandId",
+        "columnResizeStep"
+      ],
+      "states": ["default", "selected", "empty", "loading", "failure"],
+      "parts": ["root", "item"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-selected",
+        "data-empty",
+        "data-loading",
+        "data-failure"
+      ],
+      "events": ["select"],
+      "semantics": ["grid", "region", "row", "columnheader", "cell", "separator", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "empty",
+          "props": {
+            "columns": [
+              {
+                "id": "job",
+                "label": "Job"
+              }
+            ],
+            "rows": [],
+            "label": "jobs",
+            "emptyLabel": "No jobs found",
+            "viewportColumns": 20
+          },
+          "source": "<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} emptyLabel=\"No jobs found\" label=\"jobs\" rows={[]} viewportColumns={20} />",
+          "title": "Empty jobs"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "columns": [
+              {
+                "id": "job",
+                "label": "Job"
+              }
+            ],
+            "label": "jobs",
+            "loadingLabel": "Loading jobs...",
+            "queryResource": "created above",
+            "viewportColumns": 20
+          },
+          "source": "import { createDataGridQueryResource } from \"sytui/ui\";\nconst queryResource = createDataGridQueryResource({\n  reader: async () => ({ rows: [], totalCount: 0, start: 0 }),\n});\nvoid queryResource.request();\n<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} label=\"jobs\" loadingLabel=\"Loading jobs...\" queryResource={queryResource} viewportColumns={20} />",
+          "title": "Loading jobs"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "columns": [
+              {
+                "id": "job",
+                "label": "Job"
+              }
+            ],
+            "label": "jobs",
+            "errorLabel": "Jobs unavailable",
+            "queryResource": "created above",
+            "viewportColumns": 20
+          },
+          "source": "import { createDataGridQueryResource } from \"sytui/ui\";\nconst queryResource = createDataGridQueryResource({\n  reader: () => { throw new Error(\"query unavailable\"); },\n});\nvoid queryResource.request();\n<DataGrid columns={[{ id: \"job\", label: \"Job\" }]} errorLabel=\"Jobs unavailable\" label=\"jobs\" queryResource={queryResource} viewportColumns={20} />",
+          "title": "Failed jobs"
+        }
+      ]
+    },
+    {
+      "name": "DataGridColumnHeader",
+      "aliases": [],
+      "group": "data",
+      "description": "Label one data-grid column and expose its resize handle when the layout allows it.",
+      "props": [
+        "column",
+        "viewportColumns",
+        "compact",
+        "disabled",
+        "focusable",
+        "resizeCommandId",
+        "resizeStep",
+        "label"
+      ],
+      "states": ["default", "focused", "disabled", "narrow"],
+      "parts": ["root", "content", "resizeHandle"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled", "data-narrow"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["columnheader", "separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "column": {
+              "id": "name",
+              "label": "Name",
+              "width": "content",
+              "resizable": true
+            },
+            "viewportColumns": 80
+          },
+          "source": "<DataGridColumnHeader column={{ id: \"name\", label: \"Name\", width: \"content\", resizable: true }} viewportColumns={80} />",
+          "title": "DataGridColumnHeader"
+        }
+      ]
+    },
+    {
+      "name": "Dialog",
+      "aliases": [],
+      "group": "overlays",
+      "description": "Bring temporary content or a decision into focus above the current screen.",
+      "props": [
+        "children",
+        "open",
+        "modal",
+        "dismissible",
+        "closeOnEscape",
+        "closeOnOutsideClick",
+        "title",
+        "descriptionContent",
+        "close",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "overlay", "content", "backdrop", "title", "description", "close"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["open", "close", "focus"],
+      "semantics": ["dialog"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "className": "bg-surface border-border",
+            "closeCommandId": "dialog.close",
+            "controller": "DialogController",
+            "description": "Review the latest build before publishing.",
+            "label": "build details",
+            "partStyles": {
+              "content": {
+                "className": "p-1"
+              }
+            },
+            "title": "Build details"
+          },
+          "source": "import { DialogController } from \"sytui/ui\";\n\nconst controller = new DialogController({ open: true });\n\nconst dialogExample = [\n  <Dialog\n    className=\"bg-surface border-border\"\n    closeCommandId=\"dialog.close\"\n    controller={controller}\n    description=\"Review the latest build before publishing.\"\n    label=\"build details\"\n    partStyles={{ content: { className: \"p-1\" } }}\n    title=\"Build details\"\n  />,\n];",
+          "title": "Dialog"
+        }
+      ]
+    },
+    {
+      "name": "Diff",
+      "aliases": [],
+      "group": "content",
+      "description": "Review changes between two versions of text in a compact, line-oriented view.",
+      "props": ["source", "label", "maxLines"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Diff />",
+          "title": "Diff"
+        }
+      ]
+    },
+    {
+      "name": "Divider",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Separate adjacent content with a horizontal or vertical rule.",
+      "props": ["orientation", "length", "columns"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Divider />",
+          "title": "Divider"
+        }
+      ]
+    },
+    {
+      "name": "DocumentEditor",
+      "aliases": ["DocumentEditorView"],
+      "group": "data",
+      "description": "Edit a document through a controller-backed view with cursor, viewport, and selection state.",
+      "props": ["controller", "viewport", "selection"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "controller": "DocumentEditorController"
+          },
+          "source": "import { DocumentEditorController } from \"sytui/ui\";\n\nconst controller = new DocumentEditorController(\"Example document\");\n\n<DocumentEditor controller={controller} />",
+          "title": "DocumentEditor"
+        }
+      ]
+    },
+    {
+      "name": "Drawer",
+      "aliases": [],
+      "group": "overlays",
+      "description": "Reveal a side panel for related controls or details without replacing the current screen.",
+      "props": [
+        "children",
+        "label",
+        "open",
+        "columns",
+        "invokerId",
+        "side",
+        "size",
+        "panelWidth",
+        "rows",
+        "motion",
+        "reducedMotion",
+        "remoteSession",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content", "backdrop"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["open", "close", "focus"],
+      "semantics": ["menu", "region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Drawer />",
+          "title": "Drawer"
+        }
+      ]
+    },
+    {
+      "name": "Editor",
+      "aliases": [],
+      "group": "forms",
+      "description": "Edit multiline text with a cursor and explicit save or cancel actions.",
+      "props": [
+        "label",
+        "value",
+        "placeholder",
+        "disabled",
+        "height",
+        "columns",
+        "saveCommandId",
+        "cancelCommandId",
+        "loading",
+        "status",
+        "statusMessage",
+        "error",
+        "controller",
+        "cursor",
+        "selectionStart",
+        "selectionEnd",
+        "selection"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Editor />",
+          "title": "Editor"
+        }
+      ]
+    },
+    {
+      "name": "EmptyState",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Explain why a collection has no content and point readers toward a useful next step.",
+      "props": ["label", "message", "description", "partStyles"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": "ui-status-empty",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "message": "Nothing here"
+          },
+          "source": "<EmptyState message={\"Nothing here\"} />",
+          "title": "EmptyState"
+        }
+      ]
+    },
+    {
+      "name": "FailureState",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Explain that content could not be loaded and show the available recovery guidance.",
+      "props": ["label", "message", "description", "partStyles"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": "ui-status-failure",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "message": "Unavailable"
+          },
+          "source": "<FailureState message={\"Unavailable\"} />",
+          "title": "FailureState"
+        }
+      ]
+    },
+    {
+      "name": "Focusable",
+      "aliases": [],
+      "group": "layout",
+      "description": "Make a content region a deliberate stop in keyboard focus and navigation.",
+      "props": ["children", "role", "disabled"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Focusable />",
+          "title": "Focusable"
+        }
+      ]
+    },
+    {
+      "name": "Form",
+      "aliases": [],
+      "group": "forms",
+      "description": "Group related controls as one form with a shared accessible label.",
+      "props": ["children", "label"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Form />",
+          "title": "Form"
+        }
+      ]
+    },
+    {
+      "name": "FormField",
+      "aliases": [],
+      "group": "forms",
+      "description": "Pair a control with its label, instructions, and current validation feedback.",
+      "props": [
+        "children",
+        "label",
+        "description",
+        "help",
+        "required",
+        "error",
+        "warning",
+        "success",
+        "pending",
+        "invalid",
+        "disabled",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": [
+        "root",
+        "label",
+        "control",
+        "description",
+        "help",
+        "error",
+        "warning",
+        "success",
+        "pending"
+      ],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["region", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "label": "Name",
+            "children": "Example"
+          },
+          "source": "<FormField label=\"Name\">\n  <Text text=\"Example\" />\n</FormField>",
+          "title": "FormField"
+        }
+      ]
+    },
+    {
+      "name": "Gauge",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Show where a value sits within a bounded range, with optional thresholds and a readable summary.",
+      "props": [
+        "value",
+        "min",
+        "max",
+        "range",
+        "label",
+        "description",
+        "orientation",
+        "columns",
+        "width",
+        "showValue",
+        "tone",
+        "thresholds",
+        "threshold",
+        "noColor",
+        "reducedMotion",
+        "noMotion"
+      ],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["change", "update"],
+      "semantics": ["progressbar"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Gauge />",
+          "title": "Gauge"
+        }
+      ]
+    },
+    {
+      "name": "Grid",
+      "aliases": [],
+      "group": "layout",
+      "description": "Place children in a two-dimensional layout that can adapt its visible rows and columns to the viewport.",
+      "props": [
+        "children",
+        "label",
+        "columns",
+        "rows",
+        "columnTracks",
+        "rowTracks",
+        "gap",
+        "rowGap",
+        "columnGap",
+        "viewportColumns",
+        "viewportRows",
+        "items",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "row", "cell", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": ["select"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "label": "grid",
+            "columns": [8, 8],
+            "rows": [1],
+            "viewportColumns": 20,
+            "children": ["Grid", "Grid"]
+          },
+          "source": "<Grid label=\"grid\" columns={[8, 8]} rows={[1]} viewportColumns={20}>\n  <Text text=\"Grid\" />\n  <Text text=\"Grid\" />\n</Grid>",
+          "title": "Grid"
+        }
+      ]
+    },
+    {
+      "name": "Image",
+      "aliases": [],
+      "group": "content",
+      "description": "Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.",
+      "props": [
+        "source",
+        "alt",
+        "bounds",
+        "fallback",
+        "fit",
+        "crop",
+        "loading",
+        "error",
+        "loadingLabel",
+        "errorLabel",
+        "forceCell",
+        "profile",
+        "capabilities",
+        "generation",
+        "lease",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
+      "parts": ["root", "content", "placeholder"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
+      "events": ["update"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "empty",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "fallback": "No preview"
+          },
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
+          "title": "Empty preview"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "loading": true,
+            "loadingLabel": "Loading preview..."
+          },
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel=\"Loading preview...\" />",
+          "title": "Loading preview"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "error": "decoder unavailable",
+            "errorLabel": "Preview unavailable"
+          },
+          "source": "<Image alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} error=\"decoder unavailable\" errorLabel=\"Preview unavailable\" />",
+          "title": "Failed preview"
+        }
+      ]
+    },
+    {
+      "name": "Input",
+      "aliases": [],
+      "group": "forms",
+      "description": "Collect short or multiline text with a visible cursor, selection, and optional validation feedback.",
+      "props": [
+        "value",
+        "placeholder",
+        "multiline",
+        "cursor",
+        "selectionStart",
+        "selectionEnd",
+        "selection",
+        "label",
+        "disabled",
+        "readOnly",
+        "error",
+        "invalid",
+        "controller",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "input"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur", "input", "change"],
+      "semantics": ["textbox"],
+      "recipes": {
+        "default": "ui-input",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "className": "bg-surface border-border",
+            "controller": "TextInputController",
+            "label": "search query",
+            "partStyles": {
+              "input": {
+                "className": "focus:underline"
+              }
+            },
+            "placeholder": "Search builds",
+            "value": "release"
+          },
+          "source": "import { TextInputController } from \"sytui/ui\";\n\nconst controller = new TextInputController({ value: \"release\" });\n\nconst inputExample = [\n  <Input\n    className=\"bg-surface border-border\"\n    controller={controller}\n    label=\"search query\"\n    partStyles={{ input: { className: \"focus:underline\" } }}\n    placeholder=\"Search builds\"\n    value=\"release\"\n  />,\n];",
+          "title": "Input"
+        }
+      ]
+    },
+    {
+      "name": "Inspector",
+      "aliases": [],
+      "group": "content",
+      "description": "Present structured values as labeled details, grouped into scannable sections.",
+      "props": ["items", "sections", "columns"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": ["select"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Inspector />",
+          "title": "Inspector"
+        }
+      ]
+    },
+    {
+      "name": "KeyHint",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Show a command's shortcut and whether that shortcut is available in the current environment.",
+      "props": [
+        "route",
+        "routes",
+        "hints",
+        "commandId",
+        "label",
+        "description",
+        "protocol",
+        "platform",
+        "available",
+        "disabled",
+        "separator",
+        "unavailableLabel",
+        "maxRoutes",
+        "wrap",
+        "noColor",
+        "columns",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "key", "separator", "unavailable"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<KeyHint />",
+          "title": "KeyHint"
+        }
+      ]
+    },
+    {
+      "name": "KeyboardLegend",
+      "aliases": [],
+      "group": "content",
+      "description": "List the shortcuts relevant to the current screen, with room for command inspection.",
+      "props": ["items", "inspection", "columns"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": ["select"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<KeyboardLegend />",
+          "title": "KeyboardLegend"
+        }
+      ]
+    },
+    {
+      "name": "Keymap",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Search and inspect the commands and key bindings available to the application.",
+      "props": [
+        "inspection",
+        "commandRegistry",
+        "commandContext",
+        "items",
+        "label",
+        "description",
+        "query",
+        "queryController",
+        "queryLabel",
+        "placeholder",
+        "columns",
+        "maxItems",
+        "activeOnly",
+        "showGroups",
+        "showContext",
+        "protocol"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select"],
+      "semantics": ["region", "list", "listitem", "textbox", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Keymap />",
+          "title": "Keymap"
+        }
+      ]
+    },
+    {
+      "name": "List",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Present a collection as individually selectable items with keyboard navigation.",
+      "props": ["items", "selectedId", "navigation", "partStyles"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select", "scroll"],
+      "semantics": ["list", "listitem"],
+      "recipes": {
+        "default": "ui-menu",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<List items={[]} />",
+          "title": "List"
+        }
+      ]
+    },
+    {
+      "name": "LoadingState",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Keep the user informed while content is being fetched or prepared.",
+      "props": ["label", "message", "description", "partStyles"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": "ui-status-loading",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "message": "Loading"
+          },
+          "source": "<LoadingState message={\"Loading\"} />",
+          "title": "LoadingState"
+        }
+      ]
+    },
+    {
+      "name": "LogViewer",
+      "aliases": ["LogView"],
+      "group": "content",
+      "description": "Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.",
+      "props": [
+        "entries",
+        "lines",
+        "label",
+        "maxMaterialized",
+        "offset",
+        "followTail",
+        "controller",
+        "paused",
+        "filter",
+        "selection",
+        "activeId",
+        "focusedId",
+        "selectedId",
+        "selectedIds",
+        "selectionAnchorId",
+        "selectable",
+        "search",
+        "query",
+        "caseSensitive",
+        "columns",
+        "status",
+        "emptyLabel",
+        "loadingLabel",
+        "errorLabel",
+        "noColor",
+        "navigation"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": ["select"],
+      "semantics": ["log", "listitem", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "entries": [],
+            "columns": 80
+          },
+          "source": "<LogViewer entries={[]} columns={80} />",
+          "title": "LogViewer"
+        }
+      ]
+    },
+    {
+      "name": "Markdown",
+      "aliases": [],
+      "group": "content",
+      "description": "Render Markdown as terminal content, including incrementally arriving source when needed.",
+      "props": [
+        "source",
+        "chunks",
+        "controller",
+        "label",
+        "emptyLabel",
+        "streaming",
+        "highlighter",
+        "theme",
+        "partStyles",
+        "codeBlockIndent"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": [
+        "root",
+        "heading",
+        "link",
+        "linkUrl",
+        "code",
+        "inlineCode",
+        "codeBlock",
+        "codeBlockBorder",
+        "quote",
+        "quoteBorder",
+        "hr",
+        "listBullet",
+        "bold",
+        "italic",
+        "underline",
+        "strike",
+        "strikethrough",
+        "paragraph",
+        "list",
+        "item",
+        "marker"
+      ],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": [
+        "document",
+        "region",
+        "heading",
+        "link",
+        "separator",
+        "list",
+        "listitem",
+        "grid",
+        "row",
+        "columnheader",
+        "cell",
+        "status"
+      ],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Markdown />",
+          "title": "Markdown"
+        }
+      ]
+    },
+    {
+      "name": "Media",
+      "aliases": [],
+      "group": "content",
+      "description": "Show a media resource within terminal-cell bounds while preserving a useful text fallback.",
+      "props": [
+        "source",
+        "alt",
+        "bounds",
+        "fallback",
+        "fit",
+        "crop",
+        "loading",
+        "error",
+        "loadingLabel",
+        "errorLabel",
+        "forceCell",
+        "profile",
+        "capabilities",
+        "generation",
+        "lease",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-empty",
+        "data-truncated",
+        "data-loading",
+        "data-failure"
+      ],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "empty",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "fallback": "No preview"
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} fallback=\"No preview\" />",
+          "title": "Empty preview"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "loading": true,
+            "loadingLabel": "Loading preview..."
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel=\"Loading preview...\" />",
+          "title": "Loading preview"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "alt": "Build preview",
+            "bounds": {
+              "columns": 8,
+              "rows": 3
+            },
+            "error": "decoder unavailable",
+            "errorLabel": "Preview unavailable"
+          },
+          "source": "<Media alt=\"Build preview\" bounds={{ columns: 8, rows: 3 }} error=\"decoder unavailable\" errorLabel=\"Preview unavailable\" />",
+          "title": "Failed preview"
+        }
+      ]
+    },
+    {
+      "name": "Menu",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Offer a labeled set of actions or choices that users can navigate and select.",
+      "props": [
+        "label",
+        "columns",
+        "items",
+        "selectedId",
+        "emptyLabel",
+        "loading",
+        "navigation",
+        "maxVisibleItems",
+        "controller",
+        "selectCommandId",
+        "closeCommandId",
+        "dismissible",
+        "submenuCommandId",
+        "submenuCloseCommandId",
+        "typeahead",
+        "submenuDelay",
+        "submenuCloseDelay",
+        "partStyles",
+        "role"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select"],
+      "semantics": ["list"],
+      "recipes": {
+        "default": "ui-menu",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<Menu items={[]} />",
+          "title": "Menu"
+        }
+      ]
+    },
+    {
+      "name": "Meter",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Show progress toward a known measurement such as storage use or a quota.",
+      "props": ["value", "min", "max", "label", "columns", "width", "unit", "showValue"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["change", "update"],
+      "semantics": ["progressbar"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "value": 0.5,
+            "columns": 80
+          },
+          "source": "<Meter value={0.5} columns={80} />",
+          "title": "Meter"
+        }
+      ]
+    },
+    {
+      "name": "Navbar",
+      "aliases": [],
+      "group": "layout",
+      "description": "Arrange shared navigation or actions across the top of an application view.",
+      "props": ["children", "columns", "label"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Navbar />",
+          "title": "Navbar"
+        }
+      ]
+    },
+    {
+      "name": "Overlay",
+      "aliases": [],
+      "group": "layout",
+      "description": "Place a child surface above the current layout at a chosen stacking layer.",
+      "props": ["children", "layer"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Overlay />",
+          "title": "Overlay"
+        }
+      ]
+    },
+    {
+      "name": "Pagination",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Move through a multi-page result set and expose the current page and available range.",
+      "props": [
+        "page",
+        "pageCount",
+        "label",
+        "columns",
+        "disabled",
+        "showEdges",
+        "selectCommandId",
+        "previousCommandId",
+        "nextCommandId",
+        "firstCommandId",
+        "lastCommandId"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": [],
+      "semantics": ["toolbar", "button"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "page": 1,
+            "pageCount": 1,
+            "columns": 80
+          },
+          "source": "<Pagination page={1} pageCount={1} columns={80} />",
+          "title": "Pagination"
+        }
+      ]
+    },
+    {
+      "name": "Panel",
+      "aliases": [],
+      "group": "layout",
+      "description": "Give a related set of content a labeled surface within the page.",
+      "props": ["children", "label"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "children": "Build overview",
+            "className": "col gap-1 p-1 bg-surface border-border",
+            "label": "build overview"
+          },
+          "source": "<Panel className=\"col gap-1 p-1 bg-surface border-border\" label=\"build overview\">\n  Build overview\n</Panel>",
+          "title": "Panel"
+        }
+      ]
+    },
+    {
+      "name": "Popover",
+      "aliases": [],
+      "group": "overlays",
+      "description": "Reveal a small contextual surface while keeping the surrounding screen in view.",
+      "props": ["children", "open", "role", "partStyles"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content", "backdrop"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["open", "close", "focus"],
+      "semantics": ["dialog", "region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Popover />",
+          "title": "Popover"
+        }
+      ]
+    },
+    {
+      "name": "ProcessView",
+      "aliases": [],
+      "group": "content",
+      "description": "Inspect a process session alongside its output and lifecycle state.",
+      "props": [
+        "controller",
+        "snapshot",
+        "status",
+        "state",
+        "output",
+        "outputChunks",
+        "entries",
+        "lines",
+        "logController",
+        "label",
+        "outputLabel",
+        "maxMaterialized",
+        "offset",
+        "followTail",
+        "paused",
+        "filter",
+        "selection",
+        "activeId",
+        "focusedId",
+        "selectedId",
+        "selectedIds",
+        "selectionAnchorId",
+        "search",
+        "query",
+        "caseSensitive",
+        "selectable",
+        "noColor",
+        "navigation",
+        "showControls",
+        "cancelCommandId",
+        "restartCommandId",
+        "cancelLabel",
+        "restartLabel",
+        "emptyLabel",
+        "loadingLabel",
+        "errorLabel",
+        "message",
+        "partStyles",
+        "columns"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": [
+        "root",
+        "status",
+        "controls",
+        "control",
+        "cancel",
+        "restart",
+        "output",
+        "empty",
+        "error"
+      ],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": ["update", "activate", "focus", "blur"],
+      "semantics": ["region", "status", "toolbar", "log", "listitem"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "status": "idle",
+            "columns": 80
+          },
+          "source": "<ProcessView status={\"idle\"} columns={80} />",
+          "title": "ProcessView"
+        }
+      ]
+    },
+    {
+      "name": "Progress",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Communicate how much of a task is complete, or that its duration is not yet known.",
+      "props": [
+        "value",
+        "min",
+        "max",
+        "indeterminate",
+        "label",
+        "description",
+        "orientation",
+        "columns",
+        "width",
+        "showValue",
+        "frame",
+        "animated",
+        "reducedMotion",
+        "noMotion",
+        "noColor"
+      ],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["change", "update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": "ui-status",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Progress />",
+          "title": "Progress"
+        }
+      ]
+    },
+    {
+      "name": "PromptCompletion",
+      "aliases": [],
+      "group": "agent",
+      "description": "Offer matching completions as a user types a prompt.",
+      "props": ["items", "open", "columns"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["select", "open", "close"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<PromptCompletion />",
+          "title": "PromptCompletion"
+        }
+      ]
+    },
+    {
+      "name": "PromptHistory",
+      "aliases": [],
+      "group": "agent",
+      "description": "Recall an earlier prompt without leaving the active composition flow.",
+      "props": ["entries", "open", "columns"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["open", "close"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<PromptHistory />",
+          "title": "PromptHistory"
+        }
+      ]
+    },
+    {
+      "name": "PromptTools",
+      "aliases": [],
+      "group": "agent",
+      "description": "Bring prompt completion and history controls together beside a prompt editor.",
+      "props": ["completion", "history"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<PromptTools />",
+          "title": "PromptTools"
+        }
+      ]
+    },
+    {
+      "name": "QRCode",
+      "aliases": [],
+      "group": "content",
+      "description": "Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.",
+      "props": [
+        "content",
+        "errorCorrectionLevel",
+        "quietZone",
+        "scale",
+        "columns",
+        "fallbackContent",
+        "label"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "content": "https://sytui.dev",
+            "columns": 80
+          },
+          "source": "<QRCode content={\"https://sytui.dev\"} columns={80} />",
+          "title": "QRCode"
+        }
+      ]
+    },
+    {
+      "name": "QuestionQueue",
+      "aliases": [],
+      "group": "agent",
+      "description": "Track agent questions awaiting an answer alongside questions already handled.",
+      "props": ["pending", "history", "columns"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<QuestionQueue />",
+          "title": "QuestionQueue"
+        }
+      ]
+    },
+    {
+      "name": "Radio",
+      "aliases": [],
+      "group": "forms",
+      "description": "Choose one value from a set of mutually exclusive options.",
+      "props": [
+        "label",
+        "checked",
+        "selected",
+        "disabled",
+        "loading",
+        "error",
+        "columns",
+        "unicodeProfile",
+        "commandId",
+        "value"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur"],
+      "semantics": ["radio"],
+      "recipes": {
+        "default": "ui-radio",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Radio />",
+          "title": "Radio"
+        }
+      ]
+    },
+    {
+      "name": "RadioGroup",
+      "aliases": [],
+      "group": "forms",
+      "description": "Present related mutually exclusive choices together with a single current selection.",
+      "props": [
+        "items",
+        "selectedId",
+        "label",
+        "orientation",
+        "columns",
+        "disabled",
+        "loading",
+        "navigation",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "group", "item", "indicator", "label"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["activate", "focus", "blur", "select", "change"],
+      "semantics": ["region", "radio"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<RadioGroup items={[]} />",
+          "title": "RadioGroup"
+        }
+      ]
+    },
+    {
+      "name": "ResizableRegion",
+      "aliases": [],
+      "group": "layout",
+      "description": "Let users resize one side of a region while respecting its minimum and maximum size.",
+      "props": [
+        "children",
+        "axis",
+        "edge",
+        "size",
+        "sizeCells",
+        "width",
+        "height",
+        "minSize",
+        "maxSize",
+        "minWidth",
+        "maxWidth",
+        "minHeight",
+        "maxHeight",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content", "handle"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["region", "separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ResizableRegion />",
+          "title": "ResizableRegion"
+        }
+      ]
+    },
+    {
+      "name": "ResponsiveShell",
+      "aliases": [],
+      "group": "layout",
+      "description": "Keep navigation and page content usable by switching layout when terminal width is tight.",
+      "props": ["columns", "sidebar", "children", "narrowMode"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "columns": 80,
+            "sidebar": "Navigation",
+            "children": "Build dashboard"
+          },
+          "source": "<ResponsiveShell columns={80} sidebar={<Text text=\"Navigation\" />}>\n  Build dashboard\n</ResponsiveShell>",
+          "title": "ResponsiveShell"
+        }
+      ]
+    },
+    {
+      "name": "RichText",
+      "aliases": [],
+      "group": "content",
+      "description": "Render styled text runs while retaining selection and search highlighting.",
+      "props": ["runs", "spans", "label", "children", "selectable", "selection", "search"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "runs": [
+              {
+                "text": "Example"
+              }
+            ]
+          },
+          "source": "<RichText runs={[{\"text\":\"Example\"}]} />",
+          "title": "RichText"
+        }
+      ]
+    },
+    {
+      "name": "RichTextBlocks",
+      "aliases": [],
+      "group": "content",
+      "description": "Display a sequence of rich text blocks as one readable document or list.",
+      "props": [
+        "blocks",
+        "label",
+        "selectable",
+        "selection",
+        "search",
+        "columns",
+        "gap",
+        "wrap",
+        "noColor",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "paragraph", "list", "item", "marker", "quote"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["document", "list", "listitem", "region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "blocks": [],
+            "columns": 80
+          },
+          "source": "<RichTextBlocks blocks={[]} columns={80} />",
+          "title": "RichTextBlocks"
+        }
+      ]
+    },
+    {
+      "name": "Row",
+      "aliases": [],
+      "group": "layout",
+      "description": "Arrange child content horizontally with a consistent gap between items.",
+      "props": ["children", "gap", "partStyles"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Row />",
+          "title": "Row"
+        }
+      ]
+    },
+    {
+      "name": "ScrollArea",
+      "aliases": [],
+      "group": "layout",
+      "description": "Give oversized content a viewport with independent horizontal and vertical offsets.",
+      "props": ["children", "offsetRow", "offsetColumn"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ScrollArea />",
+          "title": "ScrollArea"
+        }
+      ]
+    },
+    {
+      "name": "ScrollBar",
+      "aliases": [],
+      "group": "layout",
+      "description": "Show and control a content viewport's position, including keyboard or pointer dragging.",
+      "props": [
+        "label",
+        "model",
+        "scrollbar",
+        "controller",
+        "contentSize",
+        "viewportSize",
+        "offset",
+        "trackSize",
+        "columns",
+        "rows",
+        "orientation",
+        "visibility",
+        "disabled",
+        "scrollCommandId",
+        "trackCommandId",
+        "dragCommandId",
+        "showCorner",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "dragging", "disabled"],
+      "parts": ["root", "track", "thumb", "corner"],
+      "dataAttributes": [
+        "data-part",
+        "data-state",
+        "data-focused",
+        "data-dragging",
+        "data-disabled"
+      ],
+      "events": ["focus", "blur", "change", "scroll"],
+      "semantics": ["region", "separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ScrollBar />",
+          "title": "ScrollBar"
+        }
+      ]
+    },
+    {
+      "name": "ScrollBarCorner",
+      "aliases": [],
+      "group": "layout",
+      "description": "Fill the junction where horizontal and vertical scroll bars meet.",
+      "props": ["semantics"],
+      "states": ["default"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state"],
+      "events": [],
+      "semantics": ["separator"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ScrollBarCorner />",
+          "title": "ScrollBarCorner"
+        }
+      ]
+    },
+    {
+      "name": "SecretInput",
+      "aliases": [],
+      "group": "forms",
+      "description": "Accept sensitive text while controlling when it is revealed and whether it can be copied.",
+      "props": [
+        "label",
+        "value",
+        "placeholder",
+        "disabled",
+        "error",
+        "controller",
+        "revealed",
+        "revealMode",
+        "revealCommandId",
+        "allowCopy",
+        "allowCut",
+        "copyCommandId",
+        "cutCommandId",
+        "maxLength",
+        "mask",
+        "columns",
+        "unicodeProfile",
+        "cursor",
+        "selectionStart",
+        "selectionEnd",
+        "selection"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": "ui-input",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<SecretInput />",
+          "title": "SecretInput"
+        }
+      ]
+    },
+    {
+      "name": "SegmentedControl",
+      "aliases": [],
+      "group": "forms",
+      "description": "Switch between a small set of related modes without opening a separate menu.",
+      "props": ["items", "activeId", "orientation"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<SegmentedControl items={[]} />",
+          "title": "SegmentedControl"
+        }
+      ]
+    },
+    {
+      "name": "Select",
+      "aliases": [],
+      "group": "forms",
+      "description": "Choose one or more values from a navigable list, with optional filtering and loading states.",
+      "props": [
+        "label",
+        "items",
+        "selectedId",
+        "selectedIds",
+        "selectionMode",
+        "multiple",
+        "open",
+        "placeholder",
+        "emptyLabel",
+        "maxVisibleItems",
+        "typeahead",
+        "clearable",
+        "clearCommandId",
+        "error",
+        "disabled",
+        "controller",
+        "openCommandId",
+        "closeCommandId",
+        "selectCommandId",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": [
+        "root",
+        "trigger",
+        "triggerContent",
+        "content",
+        "clear",
+        "popover",
+        "panel",
+        "options",
+        "item",
+        "group",
+        "backdrop",
+        "error"
+      ],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["open", "close", "focus", "blur", "select", "change"],
+      "semantics": ["region", "menu", "list", "listitem", "button", "listbox", "option", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<Select items={[]} />",
+          "title": "Select"
+        }
+      ]
+    },
+    {
+      "name": "Sheet",
+      "aliases": [],
+      "group": "overlays",
+      "description": "Bring a focused panel in from an edge for a temporary task or detail view.",
+      "props": [
+        "children",
+        "open",
+        "side",
+        "size",
+        "rows",
+        "motion",
+        "reducedMotion",
+        "remoteSession",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content", "backdrop"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["open", "close", "focus"],
+      "semantics": ["dialog", "menu", "region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Sheet />",
+          "title": "Sheet"
+        }
+      ]
+    },
+    {
+      "name": "Sidebar",
+      "aliases": [],
+      "group": "layout",
+      "description": "Keep secondary navigation alongside the main view, with an expandable width.",
+      "props": ["children", "width", "expanded"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Sidebar />",
+          "title": "Sidebar"
+        }
+      ]
+    },
+    {
+      "name": "Slider",
+      "aliases": [],
+      "group": "forms",
+      "description": "Choose a numeric value along a bounded range using keyboard-friendly increments.",
+      "props": [
+        "value",
+        "defaultValue",
+        "min",
+        "max",
+        "step",
+        "label",
+        "disabled",
+        "loading",
+        "error",
+        "noColor",
+        "columns",
+        "width",
+        "showValue",
+        "commandId",
+        "decreaseCommandId",
+        "increaseCommandId",
+        "minCommandId",
+        "maxCommandId",
+        "setCommandId",
+        "trackCommandId",
+        "dragCommandId",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "track", "fill", "thumb", "value"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["activate", "focus", "blur", "change"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": "ui-status",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Slider />",
+          "title": "Slider"
+        }
+      ]
+    },
+    {
+      "name": "Spacer",
+      "aliases": [],
+      "group": "layout",
+      "description": "Use leftover layout space to push neighboring content apart.",
+      "props": ["style", "className"],
+      "states": ["default"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "className": "grow"
+          },
+          "source": "<Spacer className=\"grow\" />",
+          "title": "Spacer"
+        }
+      ]
+    },
+    {
+      "name": "Sparkline",
+      "aliases": [],
+      "group": "content",
+      "description": "Summarize a numeric series as a compact trend that fits beside related data.",
+      "props": [
+        "series",
+        "values",
+        "label",
+        "alt",
+        "description",
+        "columns",
+        "width",
+        "min",
+        "max",
+        "mode",
+        "emptyLabel",
+        "showSummary",
+        "customPaint",
+        "forceCell",
+        "partStyles"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "plot", "summary"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["chart"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Sparkline />",
+          "title": "Sparkline"
+        }
+      ]
+    },
+    {
+      "name": "Spinner",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Signal that an operation is active when its completion cannot be measured yet.",
+      "props": ["label", "active", "frame", "frames"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Spinner />",
+          "title": "Spinner"
+        }
+      ]
+    },
+    {
+      "name": "SplitPane",
+      "aliases": [],
+      "group": "layout",
+      "description": "Divide a workspace into panes that users can resize to suit the task.",
+      "props": ["panes", "orientation", "split", "splitCells", "initialSplitCells", "partStyles"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "primary", "divider", "secondary"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": ["focus", "blur", "change"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<SplitPane />",
+          "title": "SplitPane"
+        }
+      ]
+    },
+    {
+      "name": "Stack",
+      "aliases": [],
+      "group": "layout",
+      "description": "Arrange child surfaces along a chosen direction with a shared gap.",
+      "props": ["children", "direction", "gap", "partStyles"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Stack />",
+          "title": "Stack"
+        }
+      ]
+    },
+    {
+      "name": "StatusBar",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Keep concise status information and common actions visible along an application edge.",
+      "props": [
+        "items",
+        "label",
+        "separator",
+        "emptyLabel",
+        "compact",
+        "columns",
+        "noColor",
+        "left",
+        "center",
+        "right",
+        "partStyles"
+      ],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root", "left", "center", "right", "item", "value", "separator", "overflow"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update", "activate"],
+      "semantics": ["status", "button"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<StatusBar />",
+          "title": "StatusBar"
+        }
+      ]
+    },
+    {
+      "name": "StatusState",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Use one consistent region to present empty, loading, and failure outcomes for content.",
+      "props": ["kind", "label", "message", "description", "partStyles"],
+      "states": ["default", "empty", "loading", "failure"],
+      "parts": ["root", "message", "description"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "empty",
+          "props": {
+            "kind": "empty",
+            "label": "Job results",
+            "message": "No matching jobs",
+            "description": "Try removing filters"
+          },
+          "source": "<StatusState kind=\"empty\" label=\"Job results\" message=\"No matching jobs\" description=\"Try removing filters\" />",
+          "title": "Empty results"
+        },
+        {
+          "id": "loading",
+          "props": {
+            "kind": "loading",
+            "label": "Job results",
+            "message": "Loading jobs..."
+          },
+          "source": "<StatusState kind=\"loading\" label=\"Job results\" message=\"Loading jobs...\" />",
+          "title": "Loading results"
+        },
+        {
+          "id": "failure",
+          "props": {
+            "kind": "failure",
+            "label": "Job results",
+            "message": "Jobs unavailable",
+            "description": "Retry the request"
+          },
+          "source": "<StatusState kind=\"failure\" label=\"Job results\" message=\"Jobs unavailable\" description=\"Retry the request\" />",
+          "title": "Failed results"
+        }
+      ]
+    },
+    {
+      "name": "StructuredToolParts",
+      "aliases": [],
+      "group": "agent",
+      "description": "Follow the named parts of a structured tool call as they stream into view.",
+      "props": ["parts", "entries", "followTail"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update"],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<StructuredToolParts />",
+          "title": "StructuredToolParts"
+        }
+      ]
+    },
+    {
+      "name": "Switch",
+      "aliases": [],
+      "group": "forms",
+      "description": "Turn a setting on or off when the change takes effect immediately.",
+      "props": [
+        "label",
+        "checked",
+        "defaultChecked",
+        "disabled",
+        "loading",
+        "error",
+        "noColor",
+        "forceCell",
+        "reducedMotion",
+        "columns",
+        "unicodeProfile",
+        "commandId",
+        "partStyles"
+      ],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "track", "thumb", "label"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["activate", "focus", "blur", "change"],
+      "semantics": ["switch"],
+      "recipes": {
+        "default": "ui-switch",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Switch />",
+          "title": "Switch"
+        }
+      ]
+    },
+    {
+      "name": "Table",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Read rows and columns in a bounded viewport with optional sticky headers and columns.",
+      "props": [
+        "columns",
+        "rows",
+        "viewportColumns",
+        "viewportRows",
+        "offsetColumn",
+        "offsetRow",
+        "stickyHeader",
+        "stickyColumns",
+        "fixedColumns",
+        "resizeCommandId",
+        "resizeStep",
+        "selectedId",
+        "loading",
+        "loadingLabel",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "header", "body", "row", "cell", "separator", "empty", "loading"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select"],
+      "semantics": ["grid", "region", "row", "columnheader", "cell", "separator", "status"],
+      "recipes": {
+        "default": "ui-table",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "columns": [],
+            "rows": [],
+            "viewportColumns": 80,
+            "viewportRows": 24
+          },
+          "source": "<Table columns={[]} rows={[]} viewportColumns={80} viewportRows={24} />",
+          "title": "Table"
+        }
+      ]
+    },
+    {
+      "name": "Tabs",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Switch among related panels while keeping their shared context on screen.",
+      "props": ["label", "items", "activeId", "columns", "emptyLabel", "controller", "partStyles"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "tablist", "tab", "tabpanel"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select", "change"],
+      "semantics": ["region", "tablist", "tab", "tabpanel"],
+      "recipes": {
+        "default": "ui-surface",
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": [],
+            "columns": 80
+          },
+          "source": "<Tabs items={[]} columns={80} />",
+          "title": "Tabs"
+        }
+      ]
+    },
+    {
+      "name": "TerminalSurface",
+      "aliases": [],
+      "group": "content",
+      "description": "Embed a terminal session with its live frame, scrollback, and exit or error state.",
+      "props": [
+        "frame",
+        "surface",
+        "scrollback",
+        "controller",
+        "state",
+        "status",
+        "error",
+        "label",
+        "loadingLabel",
+        "exitedLabel",
+        "errorLabel",
+        "unsupportedLabel",
+        "closedLabel",
+        "disclosure",
+        "columns",
+        "rows",
+        "offsetColumn",
+        "offsetRow",
+        "selection",
+        "focused",
+        "profile",
+        "nativeAdmission",
+        "forceCell",
+        "focusCommandId",
+        "copyCommandId",
+        "captureCommandId",
+        "scrollCommandId"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": ["focus", "blur", "input", "change", "scroll"],
+      "semantics": ["region", "row", "cell", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "state": "closed",
+            "columns": 80,
+            "rows": 24
+          },
+          "source": "<TerminalSurface state={\"closed\"} columns={80} rows={24} />",
+          "title": "TerminalSurface"
+        }
+      ]
+    },
+    {
+      "name": "Text",
+      "aliases": [],
+      "group": "content",
+      "description": "Render short copy with a semantic tone or text treatment appropriate to its role.",
+      "props": ["text", "tone", "style"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Text />",
+          "title": "Text"
+        }
+      ]
+    },
+    {
+      "name": "ThemePicker",
+      "aliases": [],
+      "group": "content",
+      "description": "Browse available themes and apply one to the current interface.",
+      "props": ["themes", "selectedId", "columns"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["select"],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "themes": [],
+            "columns": 80
+          },
+          "source": "<ThemePicker themes={[]} columns={80} />",
+          "title": "ThemePicker"
+        }
+      ]
+    },
+    {
+      "name": "ThemePreview",
+      "aliases": [],
+      "group": "content",
+      "description": "Preview a theme against the active terminal environment before choosing it.",
+      "props": ["theme", "environment"],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "theme": {
+              "id": "example",
+              "mode": "dark",
+              "colorDepth": "ansi16",
+              "tokens": {},
+              "glyphs": {}
+            }
+          },
+          "source": "<ThemePreview theme={{\"id\":\"example\",\"mode\":\"dark\",\"colorDepth\":\"ansi16\",\"tokens\":{},\"glyphs\":{}}} />",
+          "title": "ThemePreview"
+        }
+      ]
+    },
+    {
+      "name": "Toast",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Announce a brief status update without interrupting the current task.",
+      "props": ["message", "tone", "label", "open", "dismissible", "reducedMotion", "partStyles"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root", "content", "title", "message", "description", "dismiss"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["open", "close", "focus", "activate"],
+      "semantics": ["status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Toast />",
+          "title": "Toast"
+        }
+      ]
+    },
+    {
+      "name": "ToastStack",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Keep several active notifications together and manage their limited screen space.",
+      "props": ["items", "columns", "emptyLabel", "reducedMotion", "partStyles"],
+      "states": ["default", "loading", "failure"],
+      "parts": ["root", "item", "toast", "content", "dismiss"],
+      "dataAttributes": ["data-part", "data-state", "data-loading", "data-failure"],
+      "events": ["update", "close", "focus", "activate"],
+      "semantics": ["status", "list", "listitem"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<ToastStack />",
+          "title": "ToastStack"
+        }
+      ]
+    },
+    {
+      "name": "Tooltip",
+      "aliases": [],
+      "group": "feedback",
+      "description": "Reveal a short explanation beside its trigger when more context is useful.",
+      "props": ["content", "label", "open", "controller", "reducedMotion", "children"],
+      "states": ["default", "focused", "disabled"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
+      "events": ["open", "close", "focus"],
+      "semantics": ["button", "status"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "id": "tooltip-example",
+            "content": "Help",
+            "open": true,
+            "children": "More details"
+          },
+          "source": "<Tooltip id=\"tooltip-example\" content=\"Help\" open>\n  More details\n</Tooltip>",
+          "title": "Tooltip"
+        }
+      ]
+    },
+    {
+      "name": "Transcript",
+      "aliases": [],
+      "group": "content",
+      "description": "Read a long conversation or event history from a bounded, controller-managed window.",
+      "props": [
+        "entries",
+        "records",
+        "controller",
+        "label",
+        "maxMaterialized",
+        "offset",
+        "followTail",
+        "status",
+        "message",
+        "emptyLabel",
+        "loadingLabel",
+        "errorLabel",
+        "columns",
+        "search",
+        "query",
+        "caseSensitive",
+        "selection",
+        "activeId",
+        "focusedId",
+        "selectedId",
+        "selectedIds",
+        "selectionAnchorId",
+        "selectable",
+        "navigation",
+        "renderRecord",
+        "renderAttachment",
+        "groupBy"
+      ],
+      "states": ["default", "empty", "truncated"],
+      "parts": ["root", "item"],
+      "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],
+      "events": ["focus", "blur", "select", "scroll", "update"],
+      "semantics": ["log", "listitem", "status", "region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Transcript />",
+          "title": "Transcript"
+        }
+      ]
+    },
+    {
+      "name": "Tree",
+      "aliases": [],
+      "group": "navigation",
+      "description": "Navigate hierarchical items while preserving their parent-child relationships.",
+      "props": [
+        "items",
+        "selectedId",
+        "selectedIds",
+        "maxVisibleItems",
+        "controller",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "node", "disclosure", "indent", "icon", "label", "empty"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": ["focus", "blur", "select", "scroll", "change"],
+      "semantics": ["tree", "treeitem"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "items": []
+          },
+          "source": "<Tree items={[]} />",
+          "title": "Tree"
+        }
+      ]
+    },
+    {
+      "name": "VirtualizedList",
+      "aliases": [],
+      "group": "data",
+      "description": "Render only the visible window of a large collection while retaining item selection.",
+      "props": [
+        "source",
+        "viewport",
+        "renderItem",
+        "selection",
+        "selectionController",
+        "activeId",
+        "focusedId",
+        "selectedIds",
+        "selectionAnchorId",
+        "partStyles"
+      ],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root", "viewport", "item", "placeholder"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "source": "virtual source",
+            "viewport": {
+              "columns": 80,
+              "rows": 8
+            },
+            "renderItem": "(value: string) => value"
+          },
+          "source": "const source = { count: 1, getKey: () => \"one\", getItem: () => \"one\" };\n\n<VirtualizedList source={source} viewport={{ columns: 80, rows: 8 }} renderItem={(value: string) => value} />",
+          "title": "VirtualizedList"
+        }
+      ]
+    },
+    {
+      "name": "WhichKey",
+      "aliases": [],
+      "group": "agent",
+      "description": "Show valid follow-up shortcuts after a key prefix has been entered.",
+      "props": ["inspection", "prefix", "columns"],
+      "states": ["default", "selected", "empty"],
+      "parts": ["root"],
+      "dataAttributes": ["data-part", "data-state", "data-selected", "data-empty"],
+      "events": [],
+      "semantics": ["log"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {
+            "inspection": {
+              "legend": [],
+              "layers": [],
+              "truncated": false
+            },
+            "columns": 80
+          },
+          "source": "<WhichKey inspection={{\"legend\":[],\"layers\":[],\"truncated\":false}} columns={80} />",
+          "title": "WhichKey"
+        }
+      ]
+    }
+  ]
+}

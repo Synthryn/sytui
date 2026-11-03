@@ -6,7 +6,7 @@
 
 Edit multiline text with a cursor and explicit save or cancel actions.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `forms`
 
 ## Aliases

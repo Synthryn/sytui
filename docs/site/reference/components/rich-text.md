@@ -6,7 +6,7 @@
 
 Render styled text runs while retaining selection and search highlighting.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `content`
 
 ## Aliases

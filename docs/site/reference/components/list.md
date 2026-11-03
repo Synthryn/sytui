@@ -6,7 +6,7 @@
 
 Present a collection as individually selectable items with keyboard navigation.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `navigation`
 
 ## Aliases

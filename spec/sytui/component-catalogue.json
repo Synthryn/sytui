@@ -1,9 +1,9 @@
 {
   "contractId": "sytui.component-catalogue",
-  "revision": "0.41",
+  "revision": "0.42",
   "hashAlgorithm": "sha256",
   "digestScope": "canonical-json-with-hash-omitted",
-  "hash": "17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f",
+  "hash": "a8abf2ae00343a8a4e4d29130aee07a5e256088109b4a56a2d3334d84f1ef480",
   "components": [
     {
       "name": "Accordion",
@@ -332,7 +332,7 @@
       "aliases": [],
       "group": "forms",
       "description": "Offer a clearly labeled action that users can focus, activate, or disable.",
-      "props": ["children", "label", "disabled", "partStyles"],
+      "props": ["children", "label", "variant", "disabled", "partStyles"],
       "states": ["default", "focused", "disabled"],
       "parts": ["root", "content"],
       "dataAttributes": ["data-part", "data-state", "data-focused", "data-disabled"],
@@ -358,6 +358,30 @@
           },
           "source": "<Button\n  className=\"focus:underline\"\n  commandId=\"build.run\"\n  label=\"run build\"\n  partStyles={{ content: { className: \"bold\" } }}\n>\n  Run build\n</Button>",
           "title": "Button"
+        }
+      ]
+    },
+    {
+      "name": "Card",
+      "aliases": [],
+      "group": "layout",
+      "description": "Set one self-contained piece of content apart on a raised surface.",
+      "props": ["children", "label", "radius", "elevation"],
+      "states": ["default", "focused", "narrow"],
+      "parts": ["root", "content"],
+      "dataAttributes": ["data-part", "data-state", "data-focused", "data-narrow"],
+      "events": [],
+      "semantics": ["region"],
+      "recipes": {
+        "default": null,
+        "precedence": ["defaultRecipe", "className", "style", "partStyles"]
+      },
+      "examples": [
+        {
+          "id": "default",
+          "props": {},
+          "source": "<Card />",
+          "title": "Card"
         }
       ]
     },
@@ -3374,7 +3398,7 @@
       "aliases": [],
       "group": "content",
       "description": "Render short copy with a semantic tone or text treatment appropriate to its role.",
-      "props": ["text", "tone", "style"],
+      "props": ["text", "tone", "weight", "italic", "style"],
       "states": ["default", "empty", "truncated"],
       "parts": ["root"],
       "dataAttributes": ["data-part", "data-state", "data-empty", "data-truncated"],

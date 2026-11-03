@@ -6,7 +6,7 @@
 
 Give oversized content a viewport with independent horizontal and vertical offsets.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `layout`
 
 ## Aliases
@@ -20,6 +20,7 @@ Give oversized content a viewport with independent horizontal and vertical offse
 | `label`           | `string`                                                                                                                                                     | No       | `"scroll area"`           |
 | `offsetColumn`    | `number`                                                                                                                                                     | No       | `0`                       |
 | `offsetRow`       | `number`                                                                                                                                                     | No       | `0`                       |
+| `followEnd`       | `boolean`                                                                                                                                                    | No       | `Not documented`          |
 | `controller`      | `VirtualizationController`                                                                                                                                   | No       | `Not documented`          |
 | `measuredScroll`  | `Readonly<{ readonly controller: VirtualizationController; readonly commit: VirtualizationMeasuredCommit; readonly target: VirtualizationMeasuredTarget; }>` | No       | `Not documented`          |
 | `scrollbar`       | `ScrollBarModel &#124; ScrollBarOptions`                                                                                                                     | No       | `Not documented`          |

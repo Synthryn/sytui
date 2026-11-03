@@ -6,7 +6,7 @@
 
 Review pending agent requests together, with a concise empty state when none need attention.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `agent`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Render short copy with a semantic tone or text treatment appropriate to its role.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `content`
 
 ## Aliases
@@ -24,6 +24,8 @@ Render short copy with a semantic tone or text treatment appropriate to its role
 | `responsive` | `Readonly<{ readonly narrowLabel?: string &#124; undefined; readonly wideLabel?: string &#124; undefined; readonly narrowText?: string &#124; undefined; readonly wideText?: string &#124; undefined; readonly narrowValue?: string &#124; undefined; readonly wideValue?: string &#124; undefined; }>` | No       | `Not documented` |
 | `label`      | `string`                                                                                                                                                                                                                                                                                                | No       | `Not documented` |
 | `tone`       | `"accent" &#124; "danger" &#124; "default" &#124; "muted" &#124; "success"`                                                                                                                                                                                                                             | No       | `"default"`      |
+| `weight`     | `"bold" &#124; "normal"`                                                                                                                                                                                                                                                                                | No       | `"normal"`       |
+| `italic`     | `boolean`                                                                                                                                                                                                                                                                                               | No       | `false`          |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 

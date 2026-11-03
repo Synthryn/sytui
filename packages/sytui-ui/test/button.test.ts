@@ -43,7 +43,60 @@ function paintStyle(
   );
 }
 
+function backgrounds(rendered: NativeRendered): string[] {
+  return rendered.cellFrame.styles.map((style) => style.background);
+}
+
+/** The button under test, after a link that takes the initial focus. */
+function unfocused(button: UIElement): NativeRendered {
+  return renderButton(
+    View({
+      style: { layout: { direction: "column" } },
+      children: [
+        Button({ label: "First", className: "p-0", children: Text({ text: "x" }) }),
+        button,
+      ],
+    }),
+    20,
+    5,
+  );
+}
+
 describe("@sytui/ui Button", () => {
+  // Default theme: surface is black, accent cyan, danger red.
+  it.each([
+    ["secondary", "black"],
+    ["primary", "cyan"],
+    ["danger", "red"],
+  ] as const)("paints the %s variant on its theme surface", (variant, background) => {
+    const rendered = unfocused(Button({ label: "Run", variant, children: Text({ text: "Run" }) }));
+    expect(backgrounds(rendered)).toContain(background);
+  });
+
+  it("emphasizes the primary label and leaves a ghost button without a surface", () => {
+    const primary = unfocused(
+      Button({ label: "Run", variant: "primary", children: Text({ text: "Run" }) }),
+    );
+    expect(
+      primary.cellFrame.styles.find((style) => style.background === "cyan")?.attributes,
+    ).toContain("bold");
+    const ghost = unfocused(
+      Button({ label: "Run", variant: "ghost", children: Text({ text: "Run" }) }),
+    );
+    expect(backgrounds(ghost)).not.toContain("black");
+    // A caller's class still wins over the variant.
+    const overridden = unfocused(
+      Button({
+        label: "Run",
+        variant: "primary",
+        className: "bg-success",
+        children: Text({ text: "Run" }),
+      }),
+    );
+    expect(backgrounds(overridden)).toContain("green");
+    expect(backgrounds(overridden)).not.toContain("cyan");
+  });
+
   it.each(["row", "column"] as const)(
     "keeps the default fill while allowing an active focus width utility to win in a %s layout",
     (direction) => {

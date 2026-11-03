@@ -74,7 +74,7 @@ export const BUTTON_DEFINITION: CatalogueDefinition = definition(
   Button,
   "Button",
   "forms",
-  ["children", "label", "disabled", "partStyles"],
+  ["children", "label", "variant", "disabled", "partStyles"],
   interactiveStates,
   [
     example(

@@ -6,7 +6,7 @@
 
 Keep an important status message visible in context, distinguished by its severity.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `feedback`
 
 ## Aliases

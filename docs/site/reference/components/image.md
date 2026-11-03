@@ -6,7 +6,7 @@
 
 Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `content`
 
 ## Aliases

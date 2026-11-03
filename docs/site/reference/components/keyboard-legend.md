@@ -6,7 +6,7 @@
 
 List the shortcuts relevant to the current screen, with room for command inspection.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `content`
 
 ## Aliases

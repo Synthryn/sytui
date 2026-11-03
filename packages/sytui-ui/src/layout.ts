@@ -14,6 +14,7 @@ import { applyPartStyleToChild, cleanProps } from "./component-utils.ts";
 import type {
   CatalogueComponent,
   ButtonProps,
+  CardProps,
   FocusableProps,
   NavbarProps,
   PanelProps,
@@ -105,6 +106,29 @@ export const Panel: CatalogueComponent<PanelProps> = (props: PanelProps): UIElem
   );
 };
 
+/**
+ * A surface for one self-contained piece of content. Its radius and
+ * elevation use the theme's scales: graphics terminals round the corners and
+ * draw the shadow, while cells keep a square border.
+ */
+export const Card: CatalogueComponent<CardProps> = (props: CardProps): UIElement => {
+  const { children, label = "card", radius = "lg", elevation = "md", className, ...rest } = props;
+  const surface = mergeUIClassName(
+    `col gap-1 px-1 bg-surface fg-text border border-border rounded-${radius}`,
+    elevation === "none" ? undefined : `shadow-${elevation}`,
+  );
+  return NativeView(
+    cleanProps({
+      ...rest,
+      children,
+      label,
+      className: mergeUIClassName(surface, className),
+      style: mergeLayoutDefaults(rest.style, { direction: "column" }),
+      semantics: withRole(rest.semantics, "region", label),
+    }),
+  );
+};
+
 export const Focusable: CatalogueComponent<FocusableProps> = (props: FocusableProps): UIElement => {
   const { children, label = "focusable", role = "region", disabled = false, ...rest } = props;
   return NativeView(
@@ -119,4 +143,12 @@ export const Focusable: CatalogueComponent<FocusableProps> = (props: FocusablePr
   );
 };
 
-export type { ButtonProps, FocusableProps, NavbarProps, PanelProps, SidebarProps, StackProps };
+export type {
+  ButtonProps,
+  CardProps,
+  FocusableProps,
+  NavbarProps,
+  PanelProps,
+  SidebarProps,
+  StackProps,
+};

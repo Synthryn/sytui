@@ -6,7 +6,7 @@
 
 Draft and submit a message while showing the current sending or availability state.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `forms`
 
 ## Aliases

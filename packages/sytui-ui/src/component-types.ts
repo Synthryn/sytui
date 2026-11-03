@@ -80,6 +80,7 @@ export type TreePartStyles = UIPartStyles<
 export interface StackProps extends UICommonProps {
   /** Accessible name for the stack boundary when it is exposed as a region. */
   readonly label?: string;
+  /** Main axis of the children. Defaults to "column". */
   readonly direction?: "column" | "row";
   readonly gap?: number;
   readonly partStyles?: LayoutPartStyles;
@@ -111,14 +112,34 @@ export interface PanelProps extends UICommonProps {
   readonly label?: string;
 }
 
+/** Corner radius steps of the theme's radius scale. */
+export type CardRadius = "none" | "sm" | "md" | "lg" | "xl" | "2xl" | "full";
+
+/** Shadow steps of the theme's elevation scale. */
+export type CardElevation = "none" | "sm" | "md" | "lg" | "xl";
+
+export interface CardProps extends UICommonProps {
+  /** Accessible name for the card region. */
+  readonly label?: string;
+  /** Corner rounding on graphics terminals; cells keep square borders. Defaults to "lg". */
+  readonly radius?: CardRadius;
+  /** Drop shadow on graphics terminals; cells draw none. Defaults to "md". */
+  readonly elevation?: CardElevation;
+}
+
 export interface FocusableProps extends UICommonProps {
   readonly label?: string;
   readonly role?: UISemantics["role"];
   readonly disabled?: boolean;
 }
 
+/** Visual emphasis of a button. */
+export type ButtonVariant = "primary" | "secondary" | "ghost" | "danger";
+
 export interface ButtonProps extends FocusableProps {
   readonly commandId?: string;
+  /** Visual emphasis: the main action, an ordinary one, a quiet one or a destructive one. Defaults to "secondary". */
+  readonly variant?: ButtonVariant;
   readonly partStyles?: ButtonPartStyles;
 }
 
@@ -127,6 +148,10 @@ export type TextProps = NativeTextProps &
     /** Accessible name for a text surface when it participates in a composite. */
     readonly label?: string;
     readonly tone?: "default" | "muted" | "accent" | "danger" | "success";
+    /** Font weight; terminals render "bold" as bold cells. Defaults to "normal". */
+    readonly weight?: "normal" | "bold";
+    /** Render italic where the terminal supports it. Defaults to false. */
+    readonly italic?: boolean;
   };
 
 export interface InputProps extends NativeInputProps {

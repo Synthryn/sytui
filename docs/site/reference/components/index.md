@@ -8,8 +8,8 @@ and examples stay searchable and linkable without a second source of truth.
 
 ## Catalogue identity
 
-- **Revision:** `0.41`
-- **Hash:** `17bc42c62059ba4a4caebd4c1d8f7bcc96175e64f4a827a5fa8a72aa8823461f`
+- **Revision:** `0.42`
+- **Hash:** `a8abf2ae00343a8a4e4d29130aee07a5e256088109b4a56a2d3334d84f1ef480`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Shared UI props
@@ -63,6 +63,7 @@ Every component also accepts these common props from `UICommonProps`.
 
 - [`AppShell`](app-shell.md) - Frame an application with its shared navigation and working area at the current terminal size.
 - [`Box`](box.md) - Group related content inside a named region that can be styled as one surface.
+- [`Card`](card.md) - Set one self-contained piece of content apart on a raised surface.
 - [`CenteredStage`](centered-stage.md) - Keep a focused piece of content centered and within a readable maximum width.
 - [`Column`](column.md) - Arrange child content vertically with a consistent gap between items.
 - [`Focusable`](focusable.md) - Make a content region a deliberate stop in keyboard focus and navigation.

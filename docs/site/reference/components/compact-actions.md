@@ -6,7 +6,7 @@
 
 Keep a group of actions in a small footprint and reveal the full set when needed.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `navigation`
 
 ## Aliases

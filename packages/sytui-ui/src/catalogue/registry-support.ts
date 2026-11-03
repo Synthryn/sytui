@@ -38,6 +38,7 @@ const CATALOGUE_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
   Breadcrumb:
     "Show the route from a parent location to the current page and let users revisit earlier steps.",
   Button: "Offer a clearly labeled action that users can focus, activate, or disable.",
+  Card: "Set one self-contained piece of content apart on a raised surface.",
   CenteredStage: "Keep a focused piece of content centered and within a readable maximum width.",
   Chart:
     "Compare numeric series with a text-first bar chart that remains readable in narrow terminals.",

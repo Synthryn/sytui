@@ -54,6 +54,7 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     role = "button",
     disabled = false,
     commandId = "button.activate",
+    variant = "secondary",
     bindings,
     partStyles,
     ...rest
@@ -65,7 +66,9 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
   );
   const unavailable = disabledByAuthoring(disabled, rootStyle, rest.semantics);
   const visualClassName = mergeUIClassName(
-    rootStyle?.recipe === undefined ? UI_THEME_CLASS_NAMES["ui-button"] : undefined,
+    rootStyle?.recipe === undefined
+      ? mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], BUTTON_VARIANT_CLASS_NAMES[variant])
+      : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
   return NativeView(
@@ -92,10 +95,19 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
   );
 };
 
+/** Utilities each variant adds over the button recipe; secondary is the recipe itself. */
+const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<NonNullable<ButtonProps["variant"]>, string>> =
+  Object.freeze({
+    primary: "bg-accent border-accent bold",
+    secondary: "",
+    ghost: "bg-transparent",
+    danger: "bg-danger border-danger",
+  });
+
 export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement => {
   // Retain the content default separately from an explicit selection choice.
-  const { tone = "default", selectable = true, ...rest } = props;
-  const style =
+  const { tone = "default", selectable = true, weight = "normal", italic = false, ...rest } = props;
+  const toned =
     tone === "muted"
       ? mergePaint(rest.style, {
           foreground: "muted",
@@ -112,6 +124,10 @@ export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement
                   : undefined;
           return foreground === undefined ? rest.style : mergePaint(rest.style, { foreground });
         })();
+  let emphasis = toned?.paint?.emphasis;
+  if (weight === "bold") emphasis = appendEmphasis(emphasis, "bold");
+  if (italic) emphasis = appendEmphasis(emphasis, "italic");
+  const style = emphasis === toned?.paint?.emphasis ? toned : mergePaint(toned, { emphasis });
   const element = NativeText(cleanProps({ ...rest, selectable, style }));
   return props.selectable === undefined ? retainDefaultTextSelection(element) : element;
 };

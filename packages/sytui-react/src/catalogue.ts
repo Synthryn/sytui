@@ -67,6 +67,7 @@ export const catalogueBindings = {
   Grid: Native.Grid,
   Navbar: Native.Navbar,
   Panel: Native.Panel,
+  Card: Native.Card,
   Radio: nativeBinding<Native.RadioProps>(Native.Radio),
   Row: Native.Row,
   SecretInput: nativeBinding<Native.SecretInputProps>(Native.SecretInput),
@@ -200,6 +201,7 @@ export const FormField = bind<Native.FormFieldProps>("FormField");
 export const Input = bind<Native.InputProps>("Input");
 export const LoadingState = bind<Native.LoadingStateProps>("LoadingState");
 export const Panel = bind<Native.PanelProps>("Panel");
+export const Card = bind<Native.CardProps>("Card");
 export const Radio = bind<Native.RadioProps>("Radio");
 export const Row = bind<Native.RowProps>("Row");
 export const SecretInput = bind<Native.SecretInputProps>("SecretInput");

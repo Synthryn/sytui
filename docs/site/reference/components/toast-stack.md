@@ -6,7 +6,7 @@
 
 Keep several active notifications together and manage their limited screen space.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `feedback`
 
 ## Aliases

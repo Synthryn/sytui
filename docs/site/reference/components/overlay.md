@@ -6,7 +6,7 @@
 
 Place a child surface above the current layout at a chosen stacking layer.
 
-- **Catalogue revision:** `0.41`
+- **Catalogue revision:** `0.42`
 - **Group:** `layout`
 
 ## Aliases

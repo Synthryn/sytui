@@ -1,4 +1,4 @@
-export { Stack, Sidebar, Navbar, Panel, Focusable } from "./layout.ts";
+export { Stack, Sidebar, Navbar, Panel, Card, Focusable } from "./layout.ts";
 export { CenteredStage } from "./centered-stage.ts";
 export { ResizableRegion } from "./resizable-region.ts";
 export type {
@@ -148,6 +148,10 @@ export type {
   MenuPartStyles,
   NavbarProps,
   PanelProps,
+  CardProps,
+  CardRadius,
+  CardElevation,
+  ButtonVariant,
   PopoverProps,
   PopoverPartStyles,
   PopoverRole,

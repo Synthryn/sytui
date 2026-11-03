@@ -49,6 +49,7 @@ const EXPECTED_COMPONENT_NAMES = [
   "Box",
   "Breadcrumb",
   "Button",
+  "Card",
   "CenteredStage",
   "Chart",
   "Checkbox",

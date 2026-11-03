@@ -108,8 +108,8 @@ registrations change as the React tree changes. `createApp` accepts the same
 
 ## Catalogue migration slice
 
-The current catalogue contains 100 declarations, all bound for React:
-thirty-three layout, display and controlled bindings, nineteen media, paint and
+The current catalogue contains 101 declarations, all bound for React:
+thirty-four layout, display and controlled bindings, nineteen media, paint and
 agent surfaces, sixteen live viewport display components, fourteen overlay and
 scroll components, and eighteen collection and navigation components.
 Their props derive from the existing native exported props, with React
