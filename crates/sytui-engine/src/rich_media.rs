@@ -28,6 +28,48 @@ pub fn is_cell_fallback(properties: &BTreeMap<String, PropertyValue>) -> bool {
     matches!(properties.get(CELL_FALLBACK), Some(PropertyValue::Bool(true)))
 }
 
+/// Cell-fallback containers of one retained tree, and the parents that own one.
+///
+/// Built once per frame (or validation) pass; trees without fallbacks, the
+/// common case, answer every query without walking ancestors.
+#[derive(Debug, Default)]
+pub(crate) struct CellFallbackIndex {
+    fallbacks: std::collections::BTreeSet<NodeId>,
+    parents: std::collections::BTreeSet<NodeId>,
+}
+
+impl CellFallbackIndex {
+    /// The nearest fallback container at or above `id`.
+    pub(crate) fn ancestor(&self, state: &EngineState, id: NodeId) -> Option<NodeId> {
+        if self.fallbacks.is_empty() {
+            return None;
+        }
+        let mut current = Some(id);
+        while let Some(id) = current {
+            if self.fallbacks.contains(&id) {
+                return Some(id);
+            }
+            current = state.nodes.get(&id)?.parent;
+        }
+        None
+    }
+
+    /// Whether `id` sits under a parent that owns a fallback and is not that fallback itself.
+    pub(crate) fn replaced_child(&self, state: &EngineState, id: NodeId) -> bool {
+        if self.fallbacks.is_empty() {
+            return false;
+        }
+        let mut current = id;
+        while let Some(parent) = state.nodes.get(&current).and_then(|node| node.parent) {
+            if self.parents.contains(&parent) {
+                return !self.fallbacks.contains(&current);
+            }
+            current = parent;
+        }
+        false
+    }
+}
+
 impl EngineState {
     pub(crate) fn cell_fallback_ancestor(&self, id: NodeId) -> Option<NodeId> {
         let mut current = Some(id);
@@ -49,18 +91,16 @@ impl EngineState {
         })
     }
 
-    pub(crate) fn cell_replaced_child(&self, id: NodeId) -> bool {
-        let mut current = id;
-        while let Some(parent) = self.nodes.get(&current).and_then(|node| node.parent) {
-            if self.has_cell_fallback(parent) {
-                return !self
-                    .nodes
-                    .get(&current)
-                    .is_some_and(|node| is_cell_fallback(&node.properties));
+    /// Index every cell-fallback container once so per-node queries avoid rescanning siblings.
+    pub(crate) fn cell_fallback_index(&self) -> CellFallbackIndex {
+        let mut index = CellFallbackIndex::default();
+        for node in self.nodes.values() {
+            if is_cell_fallback(&node.properties) {
+                index.fallbacks.insert(node.handle.node());
+                index.parents.extend(node.parent);
             }
-            current = parent;
         }
-        false
+        index
     }
 
     /// Whether the raster layer draws the content a fallback container replaces:
@@ -105,6 +145,7 @@ impl EngineState {
     }
 
     pub(crate) fn validate_cell_fallbacks(&self) -> Result<(), EngineError> {
+        let index = self.cell_fallback_index();
         for node in self.nodes.values() {
             if let Some(marker) = node.properties.get(CELL_FALLBACK) {
                 if !matches!(marker, PropertyValue::Bool(_)) {
@@ -115,11 +156,11 @@ impl EngineState {
                 if node.kind != NodeKind::View || node.parent.is_none() {
                     return Err(EngineError::invalid_input("cellFallback must mark a child View"));
                 }
-                if node.parent.and_then(|id| self.cell_fallback_ancestor(id)).is_some() {
+                if node.parent.and_then(|id| index.ancestor(self, id)).is_some() {
                     return Err(EngineError::invalid_input("cellFallback subtrees cannot nest"));
                 }
             }
-            if self.cell_fallback_ancestor(node.handle.node()).is_some()
+            if index.ancestor(self, node.handle.node()).is_some()
                 && matches!(node.properties.get("overlay"), Some(PropertyValue::Bool(true)))
             {
                 return Err(EngineError::invalid_input(

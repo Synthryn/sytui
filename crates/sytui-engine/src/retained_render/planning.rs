@@ -243,6 +243,7 @@ pub(crate) fn build_retained_paint(
     let mut records = Vec::new();
     let mut records_rich = false;
     let mut records_charge = 0;
+    let fallbacks = state.cell_fallback_index();
     for placement in &layout.placements {
         let pixel_placement = match geometry {
             Some(geometry) => {
@@ -262,9 +263,9 @@ pub(crate) fn build_retained_paint(
             continue;
         };
         if if geometry.is_some() {
-            state.cell_fallback_ancestor(node_id).is_some()
+            fallbacks.ancestor(state, node_id).is_some()
         } else {
-            state.cell_replaced_child(node_id)
+            fallbacks.replaced_child(state, node_id)
         } {
             continue;
         }

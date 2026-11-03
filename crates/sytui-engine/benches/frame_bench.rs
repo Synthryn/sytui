@@ -125,21 +125,6 @@ impl Session {
             LayoutViewport { columns: u32::from(self.columns), rows: u32::from(self.rows) };
         let started = Instant::now();
         let layout = self.engine.layout(viewport).expect("layout");
-        if std::env::var("SYTUI_BENCH_DEBUG").is_ok() {
-            for p in layout.placements.iter().take(14) {
-                let r = p.rect;
-                let _ = writeln!(
-                    std::io::stderr(),
-                    "id {} owner {:?} rect {},{} {}x{}",
-                    p.id,
-                    p.owner_id,
-                    r.x,
-                    r.y,
-                    r.width,
-                    r.height
-                );
-            }
-        }
         sample.layout_ns = nanos(started);
         let mut options = FramePipelineOptions::new(self.columns);
         options.ansi.maximum_bytes = 8 * 1024 * 1024;

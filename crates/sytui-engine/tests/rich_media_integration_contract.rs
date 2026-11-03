@@ -363,3 +363,37 @@ fn layout_is_identical_between_the_cell_route_and_the_kitty_route() {
         }
     }
 }
+
+#[test]
+fn cell_route_paints_only_the_fallback_under_an_owning_parent_at_any_depth() {
+    // ROOT -> A [AA, group[DEEP], fallback[FB], ZZ] and B [BB]: A owns a fallback, B does not.
+    let (a, group, deep, fallback, fallback_text, b) = (10, 11, 12, 13, 14, 15);
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(ROOT) },
+        Mutation::CreateView { handle: handle(a), parent: handle(ROOT) },
+        Mutation::CreateText { handle: handle(20), parent: handle(a), text: text("AA") },
+        Mutation::CreateView { handle: handle(group), parent: handle(a) },
+        Mutation::CreateText { handle: handle(deep), parent: handle(group), text: text("DEEP") },
+        Mutation::CreateView { handle: handle(fallback), parent: handle(a) },
+        Mutation::CreateText {
+            handle: handle(fallback_text),
+            parent: handle(fallback),
+            text: text("FB"),
+        },
+        property(fallback, "cellFallback", PropertyValue::Bool(true)),
+        Mutation::CreateText { handle: handle(21), parent: handle(a), text: text("ZZ") },
+        Mutation::CreateView { handle: handle(b), parent: handle(ROOT) },
+        Mutation::CreateText { handle: handle(22), parent: handle(b), text: text("BB") },
+    ];
+    mutations.extend(size(ROOT, 12, 8));
+    let mut engine = Engine::new();
+    apply(&mut engine, mutations);
+    engine.layout(LayoutViewport { columns: 12, rows: 8 }).expect("layout");
+    let frame = engine.commit_frame_with_options(FramePipelineOptions::new(12)).expect("cells");
+    let output = plain(&frame);
+    assert!(output.contains("FB"), "the fallback paints: {output:?}");
+    assert!(output.contains("BB"), "a parent without a fallback paints normally: {output:?}");
+    for replaced in ["AA", "DEEP", "ZZ"] {
+        assert!(!output.contains(replaced), "{replaced} is replaced by the fallback: {output:?}");
+    }
+}

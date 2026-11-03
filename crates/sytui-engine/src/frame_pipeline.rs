@@ -305,13 +305,14 @@ pub(crate) fn build_composite(
                 .collect(),
         ),
     };
+    let fallbacks = state.cell_fallback_index();
     for placement in &layout.placements {
         let Some(id) =
             placement.paint_source_id().and_then(|id| sytui_protocol::NodeId::new(id).ok())
         else {
             continue;
         };
-        let Some(fallback) = state.cell_fallback_ancestor(id) else { continue };
+        let Some(fallback) = fallbacks.ancestor(state, id) else { continue };
         let owned = state.cell_fallback_owned(fallback, &raster_node_ids);
         if owned {
             sidecar.hidden_fallback_orders.insert(placement.source_order as u64);
