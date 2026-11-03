@@ -76,7 +76,14 @@ describe("component renderer error boundaries", () => {
         ],
     });
 
-    const record = errorRecord("code", "op", ["x"], [causeCode(cause)], "remedy", cause);
+    const record = errorRecord(
+      "component-test-render-failed",
+      "op",
+      ["x"],
+      [causeCode(cause)],
+      "remedy",
+      cause,
+    );
 
     expect(JSON.stringify(record)).not.toContain(secret);
     expect(causeCode(cause)).not.toContain(secret);
