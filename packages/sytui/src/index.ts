@@ -64,6 +64,7 @@ import {
 } from "./app-assembly.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
+import { observeRenderFeedback } from "./render-feedback-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 import { projectRenderTree } from "./semantic-render-lowering.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
@@ -134,6 +135,7 @@ export type {
   SytuiControllerSourceOptions,
 } from "./controller-source.ts";
 export * from "./theme.ts";
+export type { NativeRenderFeedbackLoop } from "@sytui/host-node";
 
 export { DEFAULT_RESOURCE_PROFILE };
 export { DEFAULT_FOOTER_HEIGHT };
@@ -531,7 +533,11 @@ function createSytuiAppInternal<State>(
     const explicitInputBindings = normalizeInputBindings(inputBinding, configuredInputBindings);
     const measured = createNativeMeasuredScrollContext();
     const inputAttachments = createInputAttachmentManager(explicitInputBindings);
-    const source = createInputAwareSource(configuredSource, inputAttachments, measured.forViewport);
+    const source = createInputAwareSource(
+      observeRenderFeedback(configuredSource, options.onRenderFeedbackLoop),
+      inputAttachments,
+      measured.forViewport,
+    );
     const interactionLifecycle = createSytuiInteractionLifecycle();
     const { canonicalRenderOptions, styledMouseEnvironment } = preparePublicRenderOptions(
       render,

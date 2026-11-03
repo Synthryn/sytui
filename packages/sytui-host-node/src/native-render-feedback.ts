@@ -45,6 +45,22 @@ export class NativeRenderFeedbackDetector {
     }
   }
 
+  /**
+   * Runs one synchronous render for a host that renders outside `reconcile`. The
+   * bracket stays open until the microtasks the render queued have run, so a
+   * subscriber notified from one of them counts as the render's own request.
+   */
+  render<Value>(run: () => Value): Value {
+    this.#reconciling = true;
+    try {
+      return run();
+    } finally {
+      queueMicrotask(() => {
+        this.#reconciling = false;
+      });
+    }
+  }
+
   /** Called for every source change notification. */
   sourceChanged(): void {
     if (!this.#reconciling) {

@@ -10,6 +10,7 @@ import type {
   UIActionContext as JsxActionContext,
   UIViewport as JsxViewport,
 } from "@sytui/jsx";
+import { useRenderContext } from "@sytui/react";
 import type { SytuiAuthActionContext, SytuiAuthActionHandler } from "../src/adapters.ts";
 
 declare const facadeViewport: FacadeViewport;
@@ -23,6 +24,13 @@ declare const jsxRenderContext: JsxRenderContext;
 // so only its direction toward the host-neutral context holds; the rest is shared.
 const renderContextFromFacade: JsxRenderContext = facadeRenderContext;
 const renderContextFromJsx: Omit<FacadeRenderContext, "measuredScrollFor"> = jsxRenderContext;
+
+// A facade app names its context type once; `nativeFrame` exists only on the native applied
+// commit, so reading it from the hook result needs no cast. The default stays host-neutral.
+const hostRenderContext = useRenderContext<FacadeRenderContext>();
+const hostNativeFrame = hostRenderContext.measuredScrollFor?.("1")?.commit.nativeFrame;
+// @ts-expect-error the host-neutral jsx commit has no `nativeFrame`
+const neutralNativeFrame = useRenderContext().measuredScrollFor?.("1")?.commit.nativeFrame;
 
 declare const facadeAppRenderContext: FacadeAppRenderContext;
 declare const jsxAppRenderContext: JsxAppRenderContext;
@@ -47,6 +55,8 @@ const migratedAuthHandler: SytuiAuthActionHandler = (_action, _snapshot) => ({
   outcome: "completed",
 });
 
+void hostNativeFrame;
+void neutralNativeFrame;
 void viewportFromFacade;
 void viewportFromJsx;
 void renderContextFromFacade;
