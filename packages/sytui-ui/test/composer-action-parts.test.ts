@@ -160,7 +160,7 @@ describe("@sytui/ui Composer submit and cancel parts", () => {
     const sendGlyphs = buttonGlyphsForCommand(sendFrame, "message.send");
     expect(sendGlyphs.text).toBe("Send");
     expect(sendGlyphs.styles).toContainEqual(
-      expect.objectContaining({ foreground: "white", background: "truecolor:ff0000" }),
+      expect.objectContaining({ foreground: "white", background: "red" }),
     );
     expect(targetForCommand(sendFrame, "message.send")).toMatchObject({
       disabled: false,
