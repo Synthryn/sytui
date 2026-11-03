@@ -59,6 +59,35 @@ element with `className` (for example `<view className="col h-2 overflow-hidden"
 overflow is visible by default, so clip explicitly when the wrapper is smaller
 than the content.
 
+### Frame-consistent host context
+
+`useRenderContext()` also exposes the host's per-frame fields, such as
+`measuredScrollFor`, which describe the last accepted terminal geometry. A
+lookup is valid only for the frame it was created for, so a component that
+reads one while rendering (for example to apply a queued scroll) must render
+inside that frame. Once the host renders a root through `createReactApp` or
+`root.source`:
+
+- State changes that do not come from an action (timers, subscriptions,
+  `useSyncExternalStore` stores, effects) wait for the next host frame. React
+  asks the host for that frame and renders against the context the host passes
+  to it, so the component reads the current lookup.
+- Action callbacks (`onAction`, `actions`) still commit before the action
+  resolves, because the next input must reach current callbacks. That render
+  happens between frames and sees the previous frame's context. Components
+  that read a host field in such a render render again in the next frame, with
+  that frame's context. When a field is unavailable (`null`), keep the pending
+  work queued rather than consuming it; it is applied by the next frame's
+  render.
+- `root.render()` and `root.flush()` are explicit synchronous calls and behave
+  like an action's render.
+- Transition and `Suspense` retry renders use React's own scheduler and are
+  not tied to a frame.
+
+The facade's context type with `measuredScrollFor` is `RenderContext` from
+`sytui`; `@sytui/react`'s `useRenderContext()` is typed with the viewport only,
+so cast it where you read host fields.
+
 ### Observing the resolved scene
 
 Pass `onResolved(tree, { viewport })` to `createReactApp` or `createRoot` to

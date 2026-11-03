@@ -100,6 +100,8 @@ interface OwnedAction {
 
 interface ListenerEntry {
   readonly listener: ReactRootListener;
+  /** The listener is the host's frame subscription (`source.subscribe`). */
+  readonly host: boolean;
   active: boolean;
 }
 
@@ -130,18 +132,22 @@ class SytuiReactRoot implements ReactRoot {
     this.#host = createReactHostRoot(
       () => this.#commit(),
       (error) => this.#captureFailure(error),
+      {
+        active: () => this.#frameGated(),
+        requestFrame: () => this.#requestFrame(),
+      },
     );
     const currentElement = (): UIElement => this.currentElement();
     const onResolved = options.onResolved;
     this.#source = Object.freeze({
       getSnapshot: (): null => null,
-      subscribe: (listener: () => void): (() => void) => this.subscribe(() => listener()),
+      subscribe: (listener: () => void): (() => void) => this.#subscribe(() => listener(), true),
       render: (_state: null, context: RenderContext | undefined): UIElement => {
-        // A new viewport or host context re-renders the components that read
-        // it before this frame is lowered.
-        if (context !== undefined && this.#context.update(context) && this.#status === "active") {
-          this.flush();
-        }
+        // The frame's host context is adopted before React renders, and all
+        // work React held for the frame (state changes, a new viewport) renders
+        // against it before this frame is lowered.
+        if (context !== undefined) this.#context.update(context);
+        if (this.#status === "active") this.#context.runRender("frame", () => this.flush());
         const element = currentElement();
         if (onResolved === undefined) return element;
         const viewport = this.#context.get().viewport;
@@ -192,7 +198,9 @@ class SytuiReactRoot implements ReactRoot {
   render(element: ReactNode): void {
     this.assertActive("render");
     try {
-      this.#host.render(withRenderContext(this.#context, element));
+      this.#context.runRender("eager", () =>
+        this.#host.render(withRenderContext(this.#context, element)),
+      );
     } catch (cause: unknown) {
       const error = this.fail("render", cause);
       this.#closeFailedHost();
@@ -207,7 +215,7 @@ class SytuiReactRoot implements ReactRoot {
   flush(): void {
     this.assertActive("flush");
     try {
-      this.#host.flush();
+      this.#context.runRender("eager", () => this.#host.flush());
     } catch (cause: unknown) {
       const error = this.fail("flush", cause);
       this.#closeFailedHost();
@@ -237,16 +245,18 @@ class SytuiReactRoot implements ReactRoot {
         throw this.disposedError("action");
       }
       let pending: Promise<void> = Promise.resolve();
-      this.#host.flushSync(() => {
-        pending = Promise.resolve(current.handler(context));
-      });
+      this.#context.runRender("eager", () =>
+        this.#host.flushSync(() => {
+          pending = Promise.resolve(current.handler(context));
+        }),
+      );
       if (this.#status !== "active") {
         this.#closeFailedHost();
         throw this.#error ?? adapterError("action", null);
       }
       await pending;
       if (this.#status !== "active") throw this.disposedError("action");
-      this.#host.flush();
+      this.#context.runRender("eager", () => this.#host.flush());
       if (this.#status !== "active") throw this.disposedError("action");
     };
     owned = { handler, lease: null, wrapper };
@@ -258,6 +268,10 @@ class SytuiReactRoot implements ReactRoot {
   }
 
   subscribe(listener: ReactRootListener): () => void {
+    return this.#subscribe(listener, false);
+  }
+
+  #subscribe(listener: ReactRootListener, host: boolean): () => void {
     if (this.#status !== "active") return () => undefined;
     if (typeof listener !== "function") {
       throw new ReactAdapterError(
@@ -273,7 +287,7 @@ class SytuiReactRoot implements ReactRoot {
         "remove an existing listener before subscribing again",
       );
     }
-    const entry: ListenerEntry = { listener, active: true };
+    const entry: ListenerEntry = { listener, host, active: true };
     this.#listeners.push(entry);
     return () => {
       if (!entry.active) return;
@@ -354,24 +368,37 @@ class SytuiReactRoot implements ReactRoot {
       }
       this.#element = element;
       this.#revision += 1n;
-      const snapshot = this.snapshot;
-      for (const entry of this.#listeners.slice()) {
-        if (!entry.active) continue;
-        let result: void | Promise<void>;
-        try {
-          result = entry.listener(snapshot);
-        } catch (cause: unknown) {
-          this.#quarantineListener(entry, cause);
-          continue;
-        }
-        if (isThenable(result)) {
-          void Promise.resolve(result)
-            .then(undefined, (cause: unknown) => this.#quarantineListener(entry, cause))
-            .catch(() => undefined);
-        }
-      }
+      this.#notify(false);
     } catch (cause: unknown) {
       this.fail("commit", cause);
+    }
+  }
+
+  #frameGated(): boolean {
+    return this.#status === "active" && this.#listeners.some((entry) => entry.host);
+  }
+
+  /** Wake the host: React holds work that renders only inside the next frame. */
+  #requestFrame(): void {
+    if (this.#status === "active") this.#notify(true);
+  }
+
+  #notify(hostOnly: boolean): void {
+    const snapshot = this.snapshot;
+    for (const entry of this.#listeners.slice()) {
+      if (!entry.active || (hostOnly && !entry.host)) continue;
+      let result: void | Promise<void>;
+      try {
+        result = entry.listener(snapshot);
+      } catch (cause: unknown) {
+        this.#quarantineListener(entry, cause);
+        continue;
+      }
+      if (isThenable(result)) {
+        void Promise.resolve(result)
+          .then(undefined, (cause: unknown) => this.#quarantineListener(entry, cause))
+          .catch(() => undefined);
+      }
     }
   }
 

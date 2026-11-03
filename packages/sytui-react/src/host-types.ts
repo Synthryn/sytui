@@ -59,6 +59,16 @@ interface ReactHostText {
 type ReactHostNode = ReactHostElement | ReactHostText;
 type ReactHostParent = ReactHostElement | ReactHostRoot;
 
+/**
+ * Lets a root hold React's scheduled work until the host renders a frame.
+ * While `active()`, scheduled work waits for `flush()`; `requestFrame()` asks
+ * the host for that frame.
+ */
+export interface ReactHostFrameGate {
+  active(): boolean;
+  requestFrame(): void;
+}
+
 export interface ReactHostRootController {
   render(element: ReactNode): void;
   flush(): void;

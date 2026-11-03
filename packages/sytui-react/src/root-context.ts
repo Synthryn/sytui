@@ -10,11 +10,18 @@ const DEFAULT_CONTEXT: RenderContext = Object.freeze({
  * The render context the host last rendered the root with. Components
  * re-render when the viewport changes. Other host fields, such as a measured
  * scroll reader recreated every frame, are read live from the latest context
- * so they never trigger a render of their own.
+ * so they never trigger a render of their own, with one exception: a field
+ * read outside a host frame is the previous frame's, so the components that
+ * read it render again in the next frame, against that frame's context.
  */
+type RenderMode = "idle" | "frame" | "eager";
+
 export class RenderContextStore {
   #latest: RenderContext = DEFAULT_CONTEXT;
   #snapshot: RenderContext = DEFAULT_CONTEXT;
+  #fields = "";
+  #mode: RenderMode = "idle";
+  #staleRead = false;
   readonly #listeners = new Set<() => void>();
 
   readonly subscribe = (listener: () => void): (() => void) => {
@@ -24,13 +31,43 @@ export class RenderContextStore {
 
   readonly get = (): RenderContext => this.#snapshot;
 
+  /**
+   * Run React's `render` as part of a host frame (the context last recorded by
+   * `update`) or as an eager render outside any frame. Host fields read by an
+   * eager render are the previous frame's.
+   */
+  runRender(mode: "frame" | "eager", render: () => void): void {
+    const previous = this.#mode;
+    if (mode === "eager" && previous !== "idle") {
+      render();
+      return;
+    }
+    this.#mode = mode;
+    try {
+      render();
+    } finally {
+      this.#mode = previous;
+    }
+  }
+
   /** Record `next`; returns whether components must re-render. */
   update(next: RenderContext): boolean {
     const previous = this.#snapshot.viewport;
     this.#latest = next;
-    if (previous.columns === next.viewport.columns && previous.rows === next.viewport.rows) {
+    // A host field appearing or disappearing needs a new snapshot, since the
+    // snapshot exposes only the fields of the context it was built from.
+    const fields = Object.keys(next).toSorted().join();
+    const stale = this.#staleRead;
+    this.#staleRead = false;
+    if (
+      previous.columns === next.viewport.columns &&
+      previous.rows === next.viewport.rows &&
+      fields === this.#fields &&
+      !stale
+    ) {
       return false;
     }
+    this.#fields = fields;
     this.#snapshot = this.#liveSnapshot(next);
     for (const listener of this.#listeners) listener();
     return true;
@@ -42,7 +79,10 @@ export class RenderContextStore {
       if (key === "viewport") continue;
       Object.defineProperty(snapshot, key, {
         enumerable: true,
-        get: (): unknown => Reflect.get(this.#latest, key),
+        get: (): unknown => {
+          if (this.#mode === "eager") this.#staleRead = true;
+          return Reflect.get(this.#latest, key);
+        },
       });
     }
     return Object.freeze(snapshot);

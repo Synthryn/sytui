@@ -12,7 +12,11 @@ import type { CataloguePreparation, PreparedCatalogue } from "./catalogue-virtua
 import { nativeProps, replaceProps, retainActions } from "./host-actions.ts";
 import { createContext, type ReactNode } from "react";
 import ReactReconciler from "react-reconciler";
-import { ConcurrentRoot, DefaultEventPriority } from "react-reconciler/constants.js";
+import {
+  ConcurrentRoot,
+  DefaultEventPriority,
+  DiscreteEventPriority,
+} from "react-reconciler/constants.js";
 import { createElement, type UIElement, type UIPropValue } from "@sytui/jsx";
 import { retainElementHostBoundary } from "@sytui/jsx/_internal/semantic-projection";
 
@@ -34,6 +38,7 @@ import type {
   ReactActionResolver,
   ReactPrimitiveHandle,
   ReactHostRoot,
+  ReactHostFrameGate,
   ReactHostElement,
   ReactHostText,
   ReactHostNode,
@@ -47,6 +52,7 @@ export type {
   ReactActionResolver,
   ReactPrimitiveHandle,
   ReactHostRootController,
+  ReactHostFrameGate,
 } from "./host-types.ts";
 assertReactCompatibility();
 
@@ -62,6 +68,10 @@ const SUPPORTED_TYPES = new Set<string>([
   "view",
 ]);
 let currentUpdatePriority = DefaultEventPriority;
+const INACTIVE_GATE: ReactHostFrameGate = Object.freeze({
+  active: (): boolean => false,
+  requestFrame: (): void => undefined,
+});
 
 /*
  * React 19.3 reads these transition hooks even for renderers that do not
@@ -332,12 +342,40 @@ const hostConfig: HostConfig = {
   },
 };
 
-const reconciler = ReactReconciler(hostConfig);
+/**
+ * Each root owns its reconciler so its scheduling can follow the host's frames
+ * without delaying other roots: a gated root runs React's scheduled work from
+ * `flush()` (called while the host renders a frame) instead of a microtask.
+ */
+function createReconciler(gate: ReactHostFrameGate, deferred: Array<() => void>) {
+  return ReactReconciler({
+    ...hostConfig,
+    scheduleMicrotask(fn) {
+      if (!gate.active()) {
+        queueMicrotask(fn);
+        return;
+      }
+      deferred.push(fn);
+      gate.requestFrame();
+    },
+    resolveUpdatePriority() {
+      // Updates of a frame-gated root use the synchronous lane so the frame,
+      // not React's own scheduler task, renders them.
+      return gate.active() && currentUpdatePriority === DefaultEventPriority
+        ? DiscreteEventPriority
+        : currentUpdatePriority;
+    },
+  });
+}
+type Reconciler = ReturnType<typeof createReconciler>;
 
 export function createReactHostRoot(
   onCommit: () => void,
   onError: (error: unknown) => void,
+  gate: ReactHostFrameGate = INACTIVE_GATE,
 ): ReactHostRootController {
+  const deferred: Array<() => void> = [];
+  const reconciler = createReconciler(gate, deferred);
   const container: ReactHostRoot = { kind: "root", children: [], onCommit, nextKey: 0n };
   const rootCandidate: unknown = reconciler.createContainer(
     container,
@@ -357,18 +395,21 @@ export function createReactHostRoot(
   return Object.freeze({
     render(element: ReactNode): void {
       reconciler.updateContainerSync(element, root, null);
-      flushReconciler();
+      runDeferred(deferred);
+      flushReconciler(reconciler);
     },
     flush(): void {
-      flushReconciler();
+      runDeferred(deferred);
+      flushReconciler(reconciler);
     },
     flushSync(action: () => void): void {
       reconciler.flushSyncFromReconciler(action);
-      flushReconciler();
+      flushReconciler(reconciler);
     },
     unmount(): void {
       reconciler.updateContainerSync(null, root, null);
-      flushReconciler();
+      runDeferred(deferred);
+      flushReconciler(reconciler);
     },
     toElement(resolveAction: ReactActionResolver): UIElement {
       return rootToElement(container, resolveAction);
@@ -376,7 +417,11 @@ export function createReactHostRoot(
   });
 }
 
-function flushReconciler(): void {
+function runDeferred(deferred: Array<() => void>): void {
+  for (const task of deferred.splice(0)) task();
+}
+
+function flushReconciler(reconciler: Reconciler): void {
   reconciler.flushSyncWork();
   reconciler.flushPassiveEffects();
   reconciler.flushSyncWork();
