@@ -792,7 +792,7 @@ fn encode_style_replacement(
     context: &mut ReplacementContext<'_>,
     replacement: &StyleSpanReplacement,
 ) -> Result<(), AnsiEncodeError> {
-    *context.output.carry = TerminalCarry::default();
+    let carried = std::mem::take(context.output.carry);
     if replacement.width == 0
         || replacement.row >= context.rows
         || replacement.column >= context.columns
@@ -817,6 +817,9 @@ fn encode_style_replacement(
             context.options.capabilities.color_depth,
         ));
     } else {
+        if carried.style.is_some() {
+            context.output.output.push_str(RESET_STYLE);
+        }
         plain_position(
             context.output.output,
             context.output.plain_cursor,
@@ -1025,12 +1028,24 @@ fn encode_non_positioned_replacement(
     if new.is_some() && old_width > columns.saturating_sub(column) {
         return Err(AnsiEncodeError::InvalidOperation { row, column });
     }
+    // Line breaks and gap fill are unstyled: close any style the previous patch left active
+    // unless this patch starts exactly where that one ended.
+    let adjacent = context.plain_cursor.initialized
+        && context.plain_cursor.row == row
+        && context.plain_cursor.column == column;
+    let mut active = std::mem::take(&mut context.carry.style);
+    if !adjacent && active.take().is_some() {
+        context.output.push_str(RESET_STYLE);
+    }
     plain_position(context.output, context.plain_cursor, row, column);
     if let Some(patch) = new {
-        context.output.push_str(&style_sequence(
+        let style = style_sequence(
             ansi_patch_style(options.styles.get(patch.style), patch.selected),
             options.capabilities.color_depth,
-        ));
+        );
+        if active.as_deref() != Some(style.as_str()) {
+            context.output.push_str(&style);
+        }
         let byte_start = context.output.len();
         context.output.push_str(&patch.text);
         let byte_end = context.output.len();
@@ -1049,13 +1064,16 @@ fn encode_non_positioned_replacement(
             for _ in 0..old_width.saturating_sub(patch.width) {
                 context.output.push(' ');
             }
+        } else {
+            // Leave the style active; the next patch continues it, resets it, or the frame
+            // trailer does.
+            context.carry.style = Some(style);
         }
         context.plain_cursor.column = column.saturating_add(old_width.max(patch.width));
-        if !clears_tail {
+    } else {
+        if active.is_some() {
             context.output.push_str(RESET_STYLE);
         }
-    } else {
-        context.output.push_str(RESET_STYLE);
         for _ in 0..old_width {
             context.output.push(' ');
         }
