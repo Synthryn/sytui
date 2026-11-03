@@ -468,7 +468,7 @@ describe("@sytui/ui Button", () => {
     // The bordered button paints a plain border style and the label style in the
     // same colours; the focus emphasis lands on the label.
     const focusedAttributes = focusedRender.cellFrame.styles
-      .filter((style) => style.foreground === "yellow" && style.background === "red")
+      .filter((style) => `${style.foreground}/${style.background}` === "yellow/red")
       .flatMap((style) => style.attributes);
     expect(focusedAttributes).toContain("inverse");
     expect(focusedAttributes).toContain("underline");
