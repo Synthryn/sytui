@@ -14,6 +14,9 @@ pub(crate) mod image_producer;
 mod lowering;
 mod model;
 mod planning;
+mod raster_cache;
+mod raster_key;
+mod rasterize;
 mod rich_nodes;
 mod text;
 mod validation;
@@ -25,4 +28,7 @@ mod tests;
 mod icon_tests;
 
 pub(crate) use planning::{build_retained_paint, derive_graphics_plan_with_budget};
+pub(crate) use raster_cache::RasterCache;
+pub use raster_cache::RasterCacheStats;
+pub(crate) use rasterize::RasterResources;
 pub(crate) use text::{TextFonts, TextRaster};

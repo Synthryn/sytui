@@ -6,11 +6,11 @@ use sytui_engine::{
     CustomPaintPayloadKind, CustomPaintRegistration, CustomPaintRegistry, CustomPaintSemanticRole,
     CustomPaintSemantics, CustomRasterSurfaceInput, CustomSurfaceAdmission, CustomSurfaceLedger,
     CustomSurfaceLimits, CustomSurfacePoint, CustomSurfaceRect, CustomSurfaceResourceErrorKind,
-    CustomSurfaceUpdateRate, GraphicsBudget, GraphicsEvictionManager, GraphicsEvictionPolicy,
-    GraphicsFramePlan, KittyRasterAuthorization, LayoutResult, LayoutViewport, NativeTextSource,
-    PaintColor, PaintIR, PaintNode, PaintRect, PaintResourceRef, PixelDimensions, PixelGeometry,
-    PixelGeometryConfidence, PixelGeometryEvidence, PixelGeometryEvidenceSource,
-    PixelGeometryGeneration, PixelGeometryIdentity, PixelGeometryWitness, RasterPromotionProfile,
+    CustomSurfaceUpdateRate, GraphicsBudget, GraphicsFramePlan, KittyRasterAuthorization,
+    LayoutResult, LayoutViewport, NativeTextSource, PaintColor, PaintIR, PaintNode, PaintRect,
+    PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryConfidence,
+    PixelGeometryEvidence, PixelGeometryEvidenceSource, PixelGeometryGeneration,
+    PixelGeometryIdentity, PixelGeometryWitness, RasterPromotionProfile,
 };
 
 fn kitty_authorization(identity: &PixelGeometryIdentity) -> KittyRasterAuthorization {
@@ -783,7 +783,7 @@ fn atomic_append_preserves_existing_categorized_damage() -> Result<(), Box<dyn E
 }
 
 #[test]
-fn per_surface_cleanup_does_not_remove_other_resources() -> Result<(), Box<dyn Error>> {
+fn per_surface_cleanup_damage_covers_only_the_torn_down_placement() -> Result<(), Box<dyn Error>> {
     let registry = registry(CustomPaintFallback::cell(CustomPaintCellFallback::solid(
         PaintColor::rgb(1, 2, 3),
     )))?;
@@ -822,123 +822,10 @@ fn per_surface_cleanup_does_not_remove_other_resources() -> Result<(), Box<dyn E
     )?;
     let second = second.raster().expect("second raster");
 
-    let mut manager = GraphicsEvictionManager::with_policy(
-        budget,
-        GraphicsEvictionPolicy::new(sytui_engine::MAX_GRAPHICS_EVICTION_GRACE_FRAMES)?,
-    )?;
-    manager.prepare_reconcile(&first_plan)?;
-    let first_result = manager.pending_result().cloned().expect("first pending");
-    for deletion in first_result.terminal_deletions() {
-        manager.acknowledge_terminal_deletion(first_result.token(), deletion.id())?;
-    }
-    for reclaim in first_result.resource_reclaims() {
-        manager.acknowledge_resource_reclaim(first_result.token(), reclaim.resource())?;
-    }
-    manager.commit_reconcile()?;
-    manager.prepare_reconcile(&second_plan)?;
-    let second_result = manager.pending_result().cloned().expect("second pending");
-    for deletion in second_result.terminal_deletions() {
-        manager.acknowledge_terminal_deletion(second_result.token(), deletion.id())?;
-    }
-    for reclaim in second_result.resource_reclaims() {
-        manager.acknowledge_resource_reclaim(second_result.token(), reclaim.resource())?;
-    }
-    manager.commit_reconcile()?;
-
-    let cleanup = second.prepare_cleanup(&mut manager, 3)?;
     let cleanup_damage = second.cleanup_damage_plan()?;
     assert!(cleanup_damage.raster().is_noop());
     assert!(!cleanup_damage.placement().is_noop());
     assert!(!cleanup_damage.cleanup().is_noop());
-    assert_eq!(cleanup.terminal_deletions().len(), 1);
-    assert_eq!(cleanup.resource_reclaims().len(), 1);
-    assert_eq!(cleanup.resource_reclaims()[0].resource(), second.resource());
     assert_ne!(first.resource(), second.resource());
-    for deletion in cleanup.terminal_deletions() {
-        manager.acknowledge_terminal_deletion(cleanup.token(), deletion.id())?;
-    }
-    for reclaim in cleanup.resource_reclaims() {
-        manager.acknowledge_resource_reclaim(cleanup.token(), reclaim.resource())?;
-    }
-    manager.commit_reconcile()?;
-    assert_eq!(manager.stats().resources, 1);
-    Ok(())
-}
-
-#[test]
-fn per_surface_cleanup_keeps_a_shared_resource_for_other_placements() -> Result<(), Box<dyn Error>>
-{
-    let fallback =
-        CustomPaintFallback::cell(CustomPaintCellFallback::solid(PaintColor::rgb(1, 2, 3)));
-    let first_registry = registry(fallback.clone())?;
-    let second_registry = other_registry(fallback)?;
-    let bounds = PaintRect::new(0, 0, 2, 1);
-    let first_node = node(&first_registry, bounds)?;
-    let second_node = other_node(&second_registry, bounds)?;
-    let budget = GraphicsBudget::default();
-    let (mut first_plan, capabilities, _) = scoped_plan(&first_node, budget)?;
-    let mut ledger = CustomSurfaceLedger::new();
-    let first_admission = ledger.admit_raster_surface(
-        &first_node,
-        raster_input(
-            PaintResourceRef::image(21, 1)?,
-            bounds,
-            CustomSurfaceUpdateRate::default(),
-            0,
-        )?
-        .with_placement_id(101),
-        &mut first_plan,
-        Some(&capabilities),
-    )?;
-    let first = first_admission.raster().expect("first raster");
-    let (mut second_plan, second_capabilities, _) = scoped_plan(&second_node, budget)?;
-    let second_admission = ledger.admit_raster_surface(
-        &second_node,
-        raster_input(
-            PaintResourceRef::image(21, 1)?,
-            bounds,
-            CustomSurfaceUpdateRate::default(),
-            0,
-        )?
-        .with_placement_id(102),
-        &mut second_plan,
-        Some(&second_capabilities),
-    )?;
-    assert!(second_admission.is_raster());
-
-    let mut combined = GraphicsFramePlan::empty_with_budget(budget)?;
-    combined.push_raster_surface(
-        first_plan.resources()[0].clone(),
-        first_plan.placements()[0],
-        [bounds],
-    )?;
-    combined.push_raster_surface(
-        second_plan.resources()[0].clone(),
-        second_plan.placements()[0],
-        [],
-    )?;
-    let mut manager = GraphicsEvictionManager::with_policy(
-        budget,
-        GraphicsEvictionPolicy::new(sytui_engine::MAX_GRAPHICS_EVICTION_GRACE_FRAMES)?,
-    )?;
-    manager.prepare_reconcile(&combined)?;
-    let accepted = manager.pending_result().cloned().expect("accepted shared plan");
-    for deletion in accepted.terminal_deletions() {
-        manager.acknowledge_terminal_deletion(accepted.token(), deletion.id())?;
-    }
-    for reclaim in accepted.resource_reclaims() {
-        manager.acknowledge_resource_reclaim(accepted.token(), reclaim.resource())?;
-    }
-    manager.commit_reconcile()?;
-
-    let cleanup = first.prepare_cleanup(&mut manager, 2)?;
-    assert_eq!(cleanup.terminal_deletions().len(), 1);
-    assert!(cleanup.resource_reclaims().is_empty());
-    for deletion in cleanup.terminal_deletions() {
-        manager.acknowledge_terminal_deletion(cleanup.token(), deletion.id())?;
-    }
-    manager.commit_reconcile()?;
-    assert_eq!(manager.stats().resources, 1);
-    assert_eq!(manager.stats().placements, 1);
     Ok(())
 }

@@ -6,19 +6,21 @@ use sytui_protocol::NodeId;
 use super::damage::{coalesce_damage, damage_regions, placement_damage_bounds};
 use super::lowering::{
     build_paint_nodes, context_clip_until, context_has_raster_output, context_visible_bounds,
-    effective_context_opacity, opacity_owner_context, raster_graphics_group, raster_input_key,
-    raster_promotion_context,
+    effective_context_opacity, opacity_owner_context,
 };
 use super::model::{
-    DirectRasterGroup, LengthScale, PlacementPaint, RasterOutput, RasterizedContext,
-    intersect_rect, paint_rect, resource_generation, union_rect,
+    DirectRasterGroup, LengthScale, PlacementPaint, RasterizedContext, intersect_rect, paint_rect,
+    union_rect,
 };
+use super::raster_cache::RasterOutput;
+use super::raster_key::raster_key;
+use super::rasterize::{Candidate, RasterResources, Source, resolve};
 use super::text::TextRaster;
 use super::validation::{computed_style, style_clip};
 use crate::{
     EngineError, EngineState, FramePipelineError, GraphicsBudget, GraphicsFramePlacement,
-    GraphicsFramePlan, GraphicsFrameResource, LayoutResult, PaintNode, PaintOrder, PaintRect,
-    PaintResourceRef, PixelGeometry, RasterPromotionContext, RasterPromotionProfile,
+    GraphicsFramePlan, LayoutResult, PaintNode, PaintOrder, PaintRect, PixelGeometry,
+    RasterPromotionContext, RasterPromotionProfile,
 };
 
 /// Build a graphics artifact under an explicit renderer-neutral budget.
@@ -33,7 +35,7 @@ pub(crate) fn derive_graphics_plan_with_budget(
     profile: RasterPromotionProfile,
     revision: u64,
     budgets: (GraphicsBudget, &mut Option<&mut dyn crate::RichStyleBudget>),
-    text: &mut TextRaster<'_>,
+    resources: &mut RasterResources<'_, '_>,
 ) -> Result<GraphicsFramePlan, FramePipelineError> {
     let (budget, rich_budget) = budgets;
     budget.validate().map_err(|error| {
@@ -84,12 +86,13 @@ pub(crate) fn derive_graphics_plan_with_budget(
     } else {
         Vec::new()
     };
-    if profile.raster.is_supported() {
-        let cell = geometry.identity().cell_dimensions();
-        preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell, text)?;
-    }
-    let mut raster_items = Vec::new();
     let cell = geometry.identity().cell_dimensions();
+    if profile.raster.is_supported() {
+        preflight_raster_work(&promotion, &order, &direct_graphics, budget, cell, resources.text)?;
+    }
+    // Identity first: every group is addressed by its content before any
+    // pixel work, and only content the cache has not seen is rasterized.
+    let mut candidates = Vec::new();
     if profile.raster.is_supported() {
         for context in promotion.promotions() {
             // A context is atomic at the graphics boundary.  If any native
@@ -103,31 +106,36 @@ pub(crate) fn derive_graphics_plan_with_budget(
             }) {
                 continue;
             }
-            if !context_has_raster_output(context, &order, text) {
+            if !context_has_raster_output(context, &order, resources.text) {
                 continue;
             }
             let bounds = align_to_cells(context.bounds(), cell)?;
-            let entries = || {
-                order
-                    .entries()
-                    .iter()
-                    .filter(|entry| context.source_orders().contains(&entry.source_order))
-            };
-            let input = raster_input_key(entries(), context.context(), bounds, &order, Some(text));
-            let output = match previous.and_then(|plan| plan.resource_for_raster_input(input)) {
-                Some(resource) => RasterOutput::Reused { resource: resource.clone(), bounds },
-                None => match raster_promotion_context(context, bounds, &order, budget, text)? {
-                    Some(surface) => RasterOutput::Fresh(surface),
-                    None => continue,
-                },
-            };
-            let visible = context_visible_bounds(
-                &order,
+            let key = raster_key(
+                context_entries(context, &order),
                 context.context(),
-                output.bounds(),
-                paint_rect(geometry.device_bounds()),
-            )?;
-            raster_items.push(RasterizedContext {
+                bounds,
+                &order,
+                Some(resources.text),
+                cell,
+            );
+            candidates.push(Candidate { source: Source::Context(context), bounds, key });
+        }
+        for group in &direct_graphics {
+            let bounds = align_to_cells(group.bounds, cell)?;
+            let key = raster_key(group.entries.iter(), group.context, bounds, &order, None, cell);
+            candidates.push(Candidate { source: Source::Group(group), bounds, key });
+        }
+    }
+    let outputs = resolve(&candidates, &order, budget, resources)?;
+    let device = paint_rect(geometry.device_bounds());
+    let mut raster_items = Vec::new();
+    for (candidate, output) in candidates.iter().zip(outputs) {
+        let RasterOutput::Surface(resource) = output else { continue };
+        let visible =
+            context_visible_bounds(&order, candidate.source.context(), candidate.bounds, device)?;
+        let bounds = candidate.bounds;
+        raster_items.push(match candidate.source {
+            Source::Context(context) => RasterizedContext {
                 source_order: context.source_order(),
                 painter_position: first_painter_position(
                     &painter,
@@ -135,54 +143,31 @@ pub(crate) fn derive_graphics_plan_with_budget(
                 ),
                 visible,
                 opacity_orders: opacity_orders_covered_by_context(&order, context.context()),
-                text_orders: drawn_text_orders(context, &order, text),
-                placement_orders: entries().map(|entry| entry.node.stacking().order).collect(),
-                input,
-                output,
-            });
-        }
-        for group in direct_graphics {
-            let bounds = align_to_cells(group.bounds, cell)?;
-            let input = raster_input_key(group.entries.iter(), group.context, bounds, &order, None);
-            let output = match previous.and_then(|plan| plan.resource_for_raster_input(input)) {
-                Some(resource) => RasterOutput::Reused { resource: resource.clone(), bounds },
-                None => {
-                    match raster_graphics_group(
-                        &group.entries,
-                        group.context,
-                        bounds,
-                        &order,
-                        budget,
-                    )? {
-                        Some(surface) => RasterOutput::Fresh(surface),
-                        None => continue,
-                    }
-                }
-            };
-            let visible = context_visible_bounds(
-                &order,
-                group.context,
-                output.bounds(),
-                paint_rect(geometry.device_bounds()),
-            )?;
-            raster_items.push(RasterizedContext {
+                text_orders: drawn_text_orders(context, &order, resources.text),
+                placement_orders: context_entries(context, &order)
+                    .map(|entry| entry.node.stacking().order)
+                    .collect(),
+                bounds,
+                resource,
+            },
+            Source::Group(group) => RasterizedContext {
                 source_order: group.source_order,
                 painter_position: first_painter_position(
                     &painter,
                     group.entries.iter().map(|entry| entry.source_order),
                 ),
                 visible,
-                opacity_orders: direct_group_opacity_coverage(&group, &promotion, &order),
+                opacity_orders: direct_group_opacity_coverage(group, &promotion, &order),
                 text_orders: Vec::new(),
                 placement_orders: group
                     .entries
                     .iter()
                     .map(|entry| entry.node.stacking().order)
                     .collect(),
-                input,
-                output,
-            });
-        }
+                bounds,
+                resource,
+            },
+        });
     }
     // Surfaces stack in the painter order of the nodes they own, so a nested
     // context never sorts below base content an ancestor layer sits above.
@@ -190,7 +175,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
 
     let mut plan = with_rich_scratch(rich_budget, scratch, || {
         GraphicsFramePlan::for_geometry_with_budget(geometry, budget)
-            .and_then(|plan| plan.with_shared_paint_profile(snapshot.paint.clone(), profile))
+            .and_then(|plan| {
+                plan.with_shared_paint_promotion(snapshot.paint.clone(), profile, promotion)
+            })
             .map_err(FramePipelineError::Graphics)
     })?
     .with_revision(revision);
@@ -199,7 +186,6 @@ pub(crate) fn derive_graphics_plan_with_budget(
         let source_order = item.source_order;
         let opacity_orders = item.opacity_orders;
         let text_orders = item.text_orders;
-        let bounds = item.output.bounds();
         let placement_id = u64::try_from(source_order)
             .ok()
             .and_then(|value| value.checked_add(1))
@@ -207,19 +193,9 @@ pub(crate) fn derive_graphics_plan_with_budget(
         // Resources are content-addressed: a surface that only moves keeps its
         // identity, so the terminal re-places it instead of uploading it again,
         // and identical surfaces share one upload.
-        let resource = match item.output {
-            RasterOutput::Fresh(surface) => {
-                let generation = resource_generation(&surface);
-                let reference = PaintResourceRef::image(generation, generation)
-                    .map_err(|error| FramePipelineError::Graphics(error.into()))?;
-                GraphicsFrameResource::from_surface_owned_with_budget(reference, surface, budget)
-                    .map_err(FramePipelineError::Graphics)?
-            }
-            RasterOutput::Reused { resource, .. } => resource,
-        };
-        let reference = resource.resource();
-        plan.push_resource(resource).map_err(FramePipelineError::Graphics)?;
-        plan.record_raster_input(item.input, reference);
+        let bounds = item.bounds;
+        let reference = item.resource.resource();
+        plan.push_resource(item.resource).map_err(FramePipelineError::Graphics)?;
         // The surface covers its whole destination; the terminal adapter
         // derives the source crop for the visible part itself.
         let placement = GraphicsFramePlacement::new(placement_id, reference, bounds)
@@ -434,6 +410,14 @@ fn align_to_cells(
 }
 
 /// Placement orders of the text anchors in `context` that its surface draws.
+/// Paint entries a promoted context owns, in stacking order.
+fn context_entries<'o, 'a>(
+    context: &'o RasterPromotionContext,
+    order: &'o PaintOrder<'a>,
+) -> impl Iterator<Item = &'o crate::PaintOrderEntry<'a>> {
+    order.entries().iter().filter(|entry| context.source_orders().contains(&entry.source_order))
+}
+
 fn drawn_text_orders(
     context: &RasterPromotionContext,
     order: &PaintOrder<'_>,

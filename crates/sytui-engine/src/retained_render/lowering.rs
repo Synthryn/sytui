@@ -1,6 +1,6 @@
 use super::rich_nodes::RichPaintNodes;
 use crate::paint::style_color::resolved_paint_color;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 
 use sytui_protocol::PropertyValue;
 
@@ -275,9 +275,9 @@ fn raster_group<'a, 'b: 'a>(
         }
         let mask = match masks.entry(entry.context) {
             std::collections::btree_map::Entry::Occupied(slot) => slot.into_mut(),
-            std::collections::btree_map::Entry::Vacant(slot) => {
-                slot.insert(scope_mask(order, entry.context, Some(root), bounds)?)
-            }
+            std::collections::btree_map::Entry::Vacant(slot) => slot.insert(
+                crate::raster::clip_mask(bounds, scope_shapes(order, entry.context, Some(root)))?,
+            ),
         }
         .as_ref();
         let target = layers.last_mut().map_or(&mut base, |(_, canvas, _)| canvas);
@@ -293,7 +293,7 @@ fn raster_group<'a, 'b: 'a>(
     while !layers.is_empty() {
         pop_layer(&mut layers, &mut base);
     }
-    if let Some(mask) = scope_mask(order, root, None, bounds)? {
+    if let Some(mask) = crate::raster::clip_mask(bounds, group_mask_shapes(order, root))? {
         base.apply_mask(&mask);
     }
     base.scale_opacity(effective_context_opacity(order, root));
@@ -307,7 +307,7 @@ fn pop_layer(layers: &mut Vec<(crate::PaintContextId, RasterCanvas, u8)>, base: 
 }
 
 /// Opacity contexts strictly inside `root` that enclose `context`, outermost first.
-fn opacity_path(
+pub(super) fn opacity_path(
     order: &PaintOrder<'_>,
     context: crate::PaintContextId,
     root: crate::PaintContextId,
@@ -328,13 +328,12 @@ fn opacity_path(
     path
 }
 
-/// Antialiased coverage of every clip scope from `context` up to `stop`.
-fn scope_mask(
-    order: &PaintOrder<'_>,
+/// Clip shapes of every scope from `context` up to, excluding, `stop`.
+pub(super) fn scope_shapes<'a>(
+    order: &PaintOrder<'a>,
     context: crate::PaintContextId,
     stop: Option<crate::PaintContextId>,
-    bounds: PaintRect,
-) -> Result<Option<tiny_skia::Mask>, FramePipelineError> {
+) -> Vec<ClipShape<'a>> {
     let mut shapes = Vec::new();
     let mut current = Some(context);
     while let Some(id) = current {
@@ -342,16 +341,47 @@ fn scope_mask(
             break;
         }
         let Some(value) = order.context(id) else { break };
-        match value.scope() {
-            Some(crate::PaintStackingScope::Clip(rect)) => shapes.push(ClipShape::Rect(rect)),
-            Some(crate::PaintStackingScope::ClipChain(chain)) => {
-                shapes.extend(chain.clips().iter().map(ClipShape::Paint));
-            }
-            None => {}
-        }
+        extend_scope_shapes(&mut shapes, value.scope());
         current = value.parent();
     }
-    crate::raster::clip_mask(bounds, shapes)
+    shapes
+}
+
+fn extend_scope_shapes<'a>(
+    shapes: &mut Vec<ClipShape<'a>>,
+    scope: Option<crate::PaintStackingScope<'a>>,
+) {
+    match scope {
+        Some(crate::PaintStackingScope::Clip(rect)) => shapes.push(ClipShape::Rect(rect)),
+        Some(crate::PaintStackingScope::ClipChain(chain)) => {
+            shapes.extend(chain.clips().iter().map(ClipShape::Paint));
+        }
+        None => {}
+    }
+}
+
+/// Clips that shape a group's pixels: those of the group's root context and
+/// its ancestors that are not plain rectangles. A rectangular clip only hides
+/// pixels the placement's visible destination already crops, so leaving it out
+/// lets a group that moves under a fixed viewport keep its pixels.
+pub(super) fn group_mask_shapes<'a>(
+    order: &PaintOrder<'a>,
+    root: crate::PaintContextId,
+) -> Vec<ClipShape<'a>> {
+    let mut shapes = scope_shapes(order, root, None);
+    shapes.retain(|shape| !is_plain_rect(shape));
+    shapes
+}
+
+fn is_plain_rect(shape: &ClipShape<'_>) -> bool {
+    match shape {
+        ClipShape::Rect(_) => true,
+        ClipShape::Paint(clip) => {
+            matches!(clip.shape(), crate::PaintClipShape::Rect(_))
+                && clip.transform() == crate::PaintTransform::identity()
+                && clip.space() == crate::PaintClipSpace::Local
+        }
+    }
 }
 
 pub(super) fn context_has_raster_output(
@@ -471,60 +501,6 @@ fn border_nodes(
             PaintNode::Rect(rect).with_stacking(stacking)
         })
         .collect()
-}
-
-/// Fingerprint everything a raster group's pixels depend on: its bounds, each
-/// painted node and owning context, and every context from those up to the
-/// root (clips, transforms, opacity). Equal fingerprints rasterize equally.
-pub(super) fn raster_input_key<'a, 'b: 'a>(
-    entries: impl Iterator<Item = &'a crate::PaintOrderEntry<'b>>,
-    root: crate::PaintContextId,
-    bounds: PaintRect,
-    order: &PaintOrder<'_>,
-    text: Option<&TextRaster<'_>>,
-) -> u64 {
-    use std::fmt::Write as _;
-    use std::hash::Hasher as _;
-
-    struct HashWriter(std::collections::hash_map::DefaultHasher);
-    impl std::fmt::Write for HashWriter {
-        fn write_str(&mut self, text: &str) -> std::fmt::Result {
-            self.0.write(text.as_bytes());
-            Ok(())
-        }
-    }
-    let mut writer = HashWriter(std::collections::hash_map::DefaultHasher::new());
-    let mut contexts = BTreeSet::new();
-    contexts.insert(root);
-    // Formatting into a hasher cannot fail.
-    let _ = write!(writer, "{bounds:?}{root:?}");
-    for entry in entries {
-        let _ = write!(writer, "{:?}{:?}", entry.context, entry.node);
-        if let (PaintNode::NativeTextAnchor(anchor), Some(text)) = (entry.node, text) {
-            let _ = write!(writer, "{}", text.fingerprint(anchor));
-        }
-        contexts.insert(entry.context);
-    }
-    let mut visited = BTreeSet::new();
-    for context in contexts {
-        let mut current = Some(context);
-        while let Some(id) = current.filter(|id| visited.insert(*id)) {
-            let Some(value) = order.context(id) else { break };
-            // Only what shapes descendants' pixels; sibling items do not.
-            let _ = write!(
-                writer,
-                "{id:?}{:?}{}{:?}{:?}{:?}{}",
-                value.kind(),
-                value.opacity(),
-                value.transform(),
-                value.clip_rect(),
-                value.clip_chain(),
-                value.is_isolated(),
-            );
-            current = value.parent();
-        }
-    }
-    writer.0.finish()
 }
 
 pub(super) fn raster_promotion_context(

@@ -3,10 +3,7 @@ use super::{
     model::{CustomCellSurface, CustomRasterSurface, CustomSurfaceResourceError},
     validation::paint_contains_node,
 };
-use crate::{
-    GraphicsEvictionError, GraphicsEvictionManager, GraphicsEvictionResult, GraphicsFramePlan,
-    PaintNode,
-};
+use crate::{GraphicsFramePlan, PaintNode};
 
 impl CustomCellSurface {
     /// Materialize the universal cell `PaintIR` node.
@@ -63,23 +60,6 @@ impl CustomRasterSurface {
             .map_err(CustomSurfaceResourceError::from)?;
         plan.merge_damage_plan(damage_plan).map_err(CustomSurfaceResourceError::from)?;
         Ok(index)
-    }
-
-    /// Prepare normal graphics teardown through the shared eviction ledger.
-    ///
-    /// The returned result still requires the manager's normal terminal and
-    /// resource acknowledgements before it can be committed.
-    ///
-    /// # Errors
-    ///
-    /// Returns an error when the cleanup epoch is stale, another cleanup is
-    /// pending, or the manager rejects the empty replacement plan.
-    pub fn prepare_cleanup(
-        &self,
-        manager: &mut GraphicsEvictionManager,
-        epoch: u64,
-    ) -> Result<GraphicsEvictionResult, GraphicsEvictionError> {
-        manager.prepare_surface_cleanup(epoch, self.resource(), self.placement.id())
     }
 
     /// Return categorized damage for tearing down this surface.

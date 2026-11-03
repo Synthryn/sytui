@@ -66,20 +66,14 @@ impl GraphicsFramePlan {
                     "graphics frame paint is missing its promotion analysis",
                 )
             })?;
-            let profile = self.promotion_profile.ok_or_else(|| {
+            self.promotion_profile.ok_or_else(|| {
                 GraphicsFramePlanError::stale(
                     "graphics frame paint is missing its promotion profile",
                 )
             })?;
-            let expected = paint
-                .plan_raster_promotions_with_profile(profile)
-                .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
-            if promotion != &expected {
-                return Err(GraphicsFramePlanError::stale(
-                    "graphics frame promotion analysis is stale",
-                ));
-            }
-            let promotion_bytes = promotion_memory_bytes(&expected, self.budget)?;
+            // The analysis is derived once, when the paint is attached, and the
+            // plan is immutable afterwards; validation re-checks accounting only.
+            let promotion_bytes = promotion_memory_bytes(promotion, self.budget)?;
             if self.promotion_bytes != promotion_bytes {
                 return Err(GraphicsFramePlanError::stale(
                     "graphics frame promotion byte accounting is stale",

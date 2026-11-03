@@ -38,6 +38,9 @@ pub struct Engine {
     /// Fonts and glyphs for text drawn into promoted raster surfaces; kept
     /// beside the state so one frame can read the tree while drawing with them.
     text_fonts: crate::retained_render::TextFonts,
+    /// Rasterized groups addressed by content, so moved or returning content
+    /// is placed again instead of painted again.
+    raster_cache: crate::retained_render::RasterCache,
 }
 
 impl Engine {
@@ -57,7 +60,11 @@ impl Clone for Engine {
         #[cfg(test)]
         record_engine_state_clone_for_test();
 
-        Self { state: self.state.clone(), text_fonts: self.text_fonts.clone() }
+        Self {
+            state: self.state.clone(),
+            text_fonts: self.text_fonts.clone(),
+            raster_cache: self.raster_cache.clone(),
+        }
     }
 }
 

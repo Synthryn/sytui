@@ -35,20 +35,7 @@ impl GraphicsFramePlan {
             raster_coverage: BTreeMap::new(),
             damage: Vec::new(),
             damage_plan: None,
-            raster_inputs: Vec::new(),
         }
-    }
-
-    /// Remember the raster input that produced `resource`, so a later frame
-    /// with the same input reuses it without rasterizing or hashing again.
-    pub(crate) fn record_raster_input(&mut self, input: u64, resource: PaintResourceRef) {
-        self.raster_inputs.push((input, resource));
-    }
-
-    /// The resource this frame rasterized from exactly `input`.
-    pub(crate) fn resource_for_raster_input(&self, input: u64) -> Option<&GraphicsFrameResource> {
-        let (_, reference) = self.raster_inputs.iter().find(|(key, _)| *key == input)?;
-        self.resources.iter().find(|resource| resource.resource() == *reference)
     }
 
     /// Construct a plan bound to the supplied current pixel geometry.
@@ -253,17 +240,21 @@ impl GraphicsFramePlan {
         paint: PaintIR,
         profile: crate::RasterPromotionProfile,
     ) -> Result<Self, GraphicsFramePlanError> {
-        self.with_shared_paint_profile(std::sync::Arc::new(paint), profile)
-    }
-
-    pub(crate) fn with_shared_paint_profile(
-        mut self,
-        paint: std::sync::Arc<PaintIR>,
-        profile: crate::RasterPromotionProfile,
-    ) -> Result<Self, GraphicsFramePlanError> {
+        let paint = std::sync::Arc::new(paint);
         let promotion = paint
             .plan_raster_promotions_with_profile(profile)
             .map_err(|error| GraphicsFramePlanError::promotion(&error))?;
+        self.with_shared_paint_promotion(paint, profile, promotion)
+    }
+
+    /// Attach a paint snapshot together with the promotion analysis the caller
+    /// already derived from it, so the analysis runs once per frame.
+    pub(crate) fn with_shared_paint_promotion(
+        mut self,
+        paint: std::sync::Arc<PaintIR>,
+        profile: crate::RasterPromotionProfile,
+        promotion: crate::RasterPromotionPlan,
+    ) -> Result<Self, GraphicsFramePlanError> {
         let promotion_bytes = promotion_memory_bytes(&promotion, self.budget)?;
         self.check_aggregate_decoded_bytes(self.resource_bytes, promotion_bytes)?;
         self.opacity_raster_coverage.clear();
@@ -292,7 +283,7 @@ impl GraphicsFramePlan {
             .enumerate()
             .find(|(_, existing)| existing.resource() == resource.resource())
         {
-            if existing != &resource {
+            if !std::sync::Arc::ptr_eq(&existing.rgba, &resource.rgba) && existing != &resource {
                 return Err(GraphicsFramePlanError::stale(
                     "graphics frame resource identity has different content",
                 ));

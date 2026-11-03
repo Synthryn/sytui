@@ -536,7 +536,10 @@ impl Engine {
             profile,
             self.state.revision,
             (budget, rich_budget),
-            &mut text,
+            &mut crate::retained_render::RasterResources {
+                text: &mut text,
+                cache: &mut self.raster_cache,
+            },
         ) {
             Ok(graphics) => graphics,
             Err(FramePipelineError::Graphics(error)) if error.is_cell_safe_limit() => {
@@ -614,6 +617,12 @@ impl Engine {
             .as_ref()
             .map_or(Some(0), |paint| paint.rich_style_bytes())
             .ok_or_else(paint_storage_overflow)
+    }
+
+    /// Return raster-cache counters and current bounded residency.
+    #[must_use]
+    pub const fn raster_cache_stats(&self) -> crate::RasterCacheStats {
+        self.raster_cache.stats()
     }
 
     /// Return render-cache counters and current bounded residency.

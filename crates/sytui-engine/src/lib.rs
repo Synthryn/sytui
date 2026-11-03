@@ -12,7 +12,7 @@ mod focus;
 mod frame_diff;
 mod frame_pipeline;
 mod graphics_budget;
-mod graphics_eviction;
+mod graphics_content_hash;
 mod graphics_frame;
 mod grid;
 mod grid_intrinsic;
@@ -147,18 +147,7 @@ pub use graphics_budget::{
     MAX_GRAPHICS_IN_FLIGHT_UPLOADS, MAX_GRAPHICS_INFLIGHT_UPLOADS, MAX_GRAPHICS_PIXELS,
     MAX_GRAPHICS_PLACEMENTS, MAX_GRAPHICS_RESOURCES, MAX_GRAPHICS_SURFACES, MAX_GRAPHICS_WIDTH,
 };
-#[expect(
-    deprecated,
-    reason = "re-export the deprecated cleanup-generation compatibility alias"
-)]
-pub use graphics_eviction::{
-    DEFAULT_GRAPHICS_EVICTION_GRACE_FRAMES, GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsCleanupToken,
-    GraphicsEvictionError, GraphicsEvictionErrorKind, GraphicsEvictionManager,
-    GraphicsEvictionPolicy, GraphicsEvictionResult, GraphicsEvictionStats,
-    GraphicsResidencyResource, GraphicsResourceContentHash, GraphicsResourceReclaim,
-    GraphicsTerminalPlacementDeletion, MAX_GRAPHICS_CLEANUP_GENERATION,
-    MAX_GRAPHICS_EVICTION_GRACE_FRAMES,
-};
+pub use graphics_content_hash::{GRAPHICS_RESOURCE_DIGEST_BYTES, GraphicsResourceContentHash};
 pub use graphics_frame::{
     GraphicsFrameCrop, GraphicsFramePlacement, GraphicsFramePlan, GraphicsFramePlanError,
     GraphicsFramePlanErrorKind, GraphicsFrameResource, MAX_GRAPHICS_FRAME_BYTES,
@@ -311,6 +300,7 @@ pub use responsive_variant::{
     ResponsiveVariantErrorKind, ResponsiveVariantEvaluation, ResponsiveVariantProgram,
     compile_responsive_variants,
 };
+pub use retained_render::RasterCacheStats;
 pub use rgba_surface::{
     MAX_RGBA_SURFACE_BYTES, MAX_RGBA_SURFACE_DIMENSION, MAX_RGBA_SURFACE_MEMORY_BYTES,
     MAX_RGBA_SURFACE_PIXELS, OffscreenRgbaSurface, OffscreenSurface, OffscreenSurfaceError,

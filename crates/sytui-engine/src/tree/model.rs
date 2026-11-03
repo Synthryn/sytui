@@ -22,6 +22,7 @@ impl Engine {
         Self {
             state: EngineState::new(limits, IntrinsicMeasurementLimits::default()),
             text_fonts: crate::retained_render::TextFonts::default(),
+            raster_cache: crate::retained_render::RasterCache::default(),
         }
     }
 
@@ -30,6 +31,7 @@ impl Engine {
         Self {
             state: EngineState::new(Limits::default(), measurement_limits),
             text_fonts: crate::retained_render::TextFonts::default(),
+            raster_cache: crate::retained_render::RasterCache::default(),
         }
     }
 
@@ -41,6 +43,7 @@ impl Engine {
         Self {
             state: EngineState::new(limits, measurement_limits),
             text_fonts: crate::retained_render::TextFonts::default(),
+            raster_cache: crate::retained_render::RasterCache::default(),
         }
     }
 

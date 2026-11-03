@@ -1,7 +1,7 @@
 use sytui_protocol::NodeId;
 
+use crate::PaintRect;
 use crate::style_ir::StyleIR;
-use crate::{PaintRect, RgbaSurface};
 
 #[derive(Clone, Debug)]
 pub(super) struct PlacementPaint {
@@ -54,25 +54,10 @@ pub(super) struct RasterizedContext {
     /// Placement orders of the text anchors drawn into this surface.
     pub(super) text_orders: Vec<u64>,
     pub(super) placement_orders: Vec<u64>,
-    /// Fingerprint of everything the raster output depends on.
-    pub(super) input: u64,
-    pub(super) output: RasterOutput,
-}
-
-/// A context's pixels: freshly rasterized, or the previous frame's resource
-/// for an identical raster input.
-pub(super) enum RasterOutput {
-    Fresh(RgbaSurface),
-    Reused { resource: crate::GraphicsFrameResource, bounds: PaintRect },
-}
-
-impl RasterOutput {
-    pub(super) fn bounds(&self) -> PaintRect {
-        match self {
-            Self::Fresh(surface) => surface.absolute_bounds(),
-            Self::Reused { bounds, .. } => *bounds,
-        }
-    }
+    /// Destination of the whole raster surface.
+    pub(super) bounds: PaintRect,
+    /// Content-addressed pixels, shared with the raster cache.
+    pub(super) resource: crate::GraphicsFrameResource,
 }
 
 pub(super) struct DirectRasterGroup<'a> {
@@ -135,14 +120,4 @@ pub(super) fn contains_rect(container: PaintRect, value: PaintRect) -> bool {
         && i64::from(value.y) >= i64::from(container.y)
         && value_right <= container_right
         && value_bottom <= container_bottom
-}
-
-pub(super) fn resource_generation(surface: &RgbaSurface) -> u64 {
-    let mut hash = 14_695_981_039_346_656_037_u64;
-    for byte in surface.data() {
-        hash ^= u64::from(*byte);
-        hash = hash.wrapping_mul(1_099_511_628_211);
-    }
-    let hash = hash ^ u64::from(surface.width()).rotate_left(17) ^ u64::from(surface.height());
-    if hash == 0 { 1 } else { hash }
 }

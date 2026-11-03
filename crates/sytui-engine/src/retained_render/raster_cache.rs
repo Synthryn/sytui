@@ -1,0 +1,180 @@
+//! Bounded, least-recently-used cache of rasterized groups.
+//!
+//! A group is addressed by its content (`RasterKey`), never by where it sits in
+//! the traversal or the frame, so a group that only moved, scrolled back into
+//! view, or reappears after other work is re-placed instead of painted again.
+
+use std::collections::BTreeMap;
+
+use super::raster_key::RasterKey;
+use crate::GraphicsFrameResource;
+
+/// Decoded bytes the cache may retain across frames.
+pub(crate) const RASTER_CACHE_MAX_BYTES: usize = 32 * 1024 * 1024;
+/// Groups the cache may retain across frames, including blank ones.
+pub(crate) const RASTER_CACHE_MAX_ENTRIES: usize = 512;
+
+/// Raster cache counters and current residency.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct RasterCacheStats {
+    /// Groups served from the cache without rasterizing.
+    pub hits: usize,
+    /// Groups rasterized because no cached output matched their content.
+    pub rasters: usize,
+    /// Cached groups dropped to satisfy the entry or byte bounds.
+    pub evictions: usize,
+    /// Groups currently resident.
+    pub entries: usize,
+    /// Decoded RGBA bytes currently resident.
+    pub bytes: usize,
+}
+
+/// What rasterizing one group produced.
+#[derive(Clone, Debug)]
+pub(super) enum RasterOutput {
+    /// Visible pixels, shared with every frame that places them.
+    Surface(GraphicsFrameResource),
+    /// The group paints nothing visible.
+    Blank,
+}
+
+impl RasterOutput {
+    fn bytes(&self) -> usize {
+        match self {
+            Self::Surface(resource) => resource.byte_len(),
+            Self::Blank => 0,
+        }
+    }
+}
+
+#[derive(Debug)]
+struct Slot {
+    output: RasterOutput,
+    tick: u64,
+}
+
+/// LRU cache bounded by entry count and decoded bytes.
+#[derive(Debug)]
+pub(crate) struct RasterCache {
+    slots: BTreeMap<RasterKey, Slot>,
+    recency: BTreeMap<u64, RasterKey>,
+    tick: u64,
+    max_bytes: usize,
+    max_entries: usize,
+    stats: RasterCacheStats,
+}
+
+impl Default for RasterCache {
+    fn default() -> Self {
+        Self::with_bounds(RASTER_CACHE_MAX_BYTES, RASTER_CACHE_MAX_ENTRIES)
+    }
+}
+
+impl Clone for RasterCache {
+    /// A cloned engine rasterizes into its own cache; resident groups are
+    /// never shared.
+    fn clone(&self) -> Self {
+        Self::with_bounds(self.max_bytes, self.max_entries)
+    }
+}
+
+impl RasterCache {
+    pub(crate) fn with_bounds(max_bytes: usize, max_entries: usize) -> Self {
+        Self {
+            slots: BTreeMap::new(),
+            recency: BTreeMap::new(),
+            tick: 0,
+            max_bytes,
+            max_entries,
+            stats: RasterCacheStats::default(),
+        }
+    }
+
+    pub(crate) const fn stats(&self) -> RasterCacheStats {
+        self.stats
+    }
+
+    /// Return the cached output for `key` and mark it most recently used.
+    pub(super) fn get(&mut self, key: RasterKey) -> Option<RasterOutput> {
+        let tick = self.next_tick();
+        let slot = self.slots.get_mut(&key)?;
+        self.recency.remove(&slot.tick);
+        slot.tick = tick;
+        self.recency.insert(tick, key);
+        self.stats.hits = self.stats.hits.saturating_add(1);
+        Some(slot.output.clone())
+    }
+
+    /// Retain a freshly rasterized output, then evict least-recently-used
+    /// groups until the bounds hold. Groups touched this frame are the newest
+    /// and are dropped last.
+    pub(super) fn insert(&mut self, key: RasterKey, output: RasterOutput) {
+        self.stats.rasters = self.stats.rasters.saturating_add(1);
+        let tick = self.next_tick();
+        self.stats.bytes = self.stats.bytes.saturating_add(output.bytes());
+        if let Some(old) = self.slots.insert(key, Slot { output, tick }) {
+            self.recency.remove(&old.tick);
+            self.stats.bytes = self.stats.bytes.saturating_sub(old.output.bytes());
+        }
+        self.recency.insert(tick, key);
+        while self.slots.len() > self.max_entries || self.stats.bytes > self.max_bytes {
+            let Some((_, oldest)) = self.recency.pop_first() else { break };
+            if let Some(slot) = self.slots.remove(&oldest) {
+                self.stats.bytes = self.stats.bytes.saturating_sub(slot.output.bytes());
+                self.stats.evictions = self.stats.evictions.saturating_add(1);
+            }
+        }
+        self.stats.entries = self.slots.len();
+    }
+
+    fn next_tick(&mut self) -> u64 {
+        self.tick = self.tick.saturating_add(1);
+        self.tick
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{GraphicsFrameResource, PaintResourceRef};
+
+    fn key(value: u64) -> RasterKey {
+        RasterKey::from_parts(value, value)
+    }
+
+    fn surface(id: u64, side: u32) -> RasterOutput {
+        let bytes = vec![255; usize::try_from(side * side * 4).expect("size")];
+        let resource = PaintResourceRef::image(id, id).expect("resource");
+        RasterOutput::Surface(
+            GraphicsFrameResource::new(resource, side, side, bytes).expect("surface"),
+        )
+    }
+
+    #[test]
+    fn least_recently_used_group_is_evicted_when_bytes_are_exceeded() {
+        // Three 4x4 surfaces are 64 bytes each; two fit.
+        let mut cache = RasterCache::with_bounds(128, 16);
+        cache.insert(key(1), surface(1, 4));
+        cache.insert(key(2), surface(2, 4));
+        assert!(cache.get(key(1)).is_some(), "touching key 1 makes key 2 the oldest");
+        cache.insert(key(3), surface(3, 4));
+        assert!(cache.get(key(2)).is_none(), "the untouched group was evicted");
+        assert!(cache.get(key(1)).is_some());
+        assert!(cache.get(key(3)).is_some());
+        let stats = cache.stats();
+        assert_eq!((stats.entries, stats.bytes, stats.evictions), (2, 128, 1));
+    }
+
+    #[test]
+    fn entry_bound_applies_to_blank_groups_and_replacement_keeps_bytes_exact() {
+        let mut cache = RasterCache::with_bounds(1 << 20, 2);
+        cache.insert(key(1), RasterOutput::Blank);
+        cache.insert(key(2), RasterOutput::Blank);
+        cache.insert(key(3), RasterOutput::Blank);
+        assert!(cache.get(key(1)).is_none());
+        assert_eq!(cache.stats().entries, 2);
+        cache.insert(key(2), surface(2, 4));
+        cache.insert(key(2), surface(2, 4));
+        assert_eq!(cache.stats().bytes, 64, "replacing an entry does not double count it");
+    }
+}

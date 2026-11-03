@@ -4,9 +4,7 @@
 )]
 
 use sytui_engine::{
-    Engine, GraphicsEvictionManager, GraphicsEvictionPolicy, GraphicsFramePlacement,
-    GraphicsFramePlan, GraphicsFrameResource, LayoutViewport, LayoutWorkStats, PaintRect,
-    PaintResourceRef, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
+    Engine, LayoutViewport, LayoutWorkStats, PixelDimensions, PixelGeometry, PixelGeometryEvidence,
     PixelGeometryGeneration, PixelGeometryWitness, RenderCacheStats, Runtime,
     RuntimeSessionOptions,
 };
@@ -20,13 +18,10 @@ const VIEWPORT_ROWS: u32 = 8;
 const LOGICAL_ROWS: u32 = 48;
 const OFFSCREEN_LOGICAL_ROWS: u32 = 4_800;
 const VISIBLE_ROWS: usize = 8;
-const RESOURCE_WINDOW: usize = 4;
-const RESOURCE_GRACE: usize = 2;
 const MAX_IDLE_OUTPUT_BYTES: usize = 0;
 const MAX_LOCALIZED_DIFF_OPERATIONS: usize = 4;
 const MAX_LOCALIZED_DAMAGE_REGIONS: usize = 2;
 const MAX_CACHED_MOVEMENT_SOLVED_NODES: usize = VISIBLE_ROWS + 16;
-const MAX_RESIDENT_RESOURCES: usize = RESOURCE_WINDOW + RESOURCE_GRACE;
 const MAX_VISIBLE_LIST_WORK: usize = VISIBLE_ROWS;
 const MAX_STARTUP_OUTPUT_BYTES: usize = 16 * 1024;
 
@@ -50,11 +45,6 @@ fn text(value: &str) -> BoundedText {
 
 fn style(handle: HostHandle, name: &str, value: PropertyValue) -> Mutation {
     Mutation::SetStyle { handle, name: text(name), value }
-}
-
-fn resource_budget() -> sytui_engine::GraphicsBudget {
-    sytui_engine::GraphicsBudget::with_bounds(16, 64, 4, 4, 16, 8, 8, 8, 1)
-        .expect("resource budget")
 }
 
 fn scene_batch(session: SessionId, logical_rows: u32, transaction: u64) -> MutationBatch {
@@ -122,46 +112,6 @@ fn materialized_scene_work(logical_rows: u32) -> SceneWork {
         layout: engine.layout_work_stats(),
         materialized_rows,
     }
-}
-
-fn resource_plan(offset: usize, revision: u64) -> GraphicsFramePlan {
-    let mut plan = GraphicsFramePlan::empty_with_budget(resource_budget())
-        .expect("graphics plan")
-        .with_revision(revision);
-    for index in offset..offset + RESOURCE_WINDOW {
-        let resource = PaintResourceRef::image(u64::try_from(index + 1).expect("resource ID"), 1)
-            .expect("resource reference");
-        let surface = GraphicsFrameResource::new(
-            resource,
-            1,
-            1,
-            [u8::try_from(index).expect("resource color"), 0, 0, 255],
-        )
-        .expect("resource surface");
-        plan.push_resource(surface).expect("resource admission");
-        plan.push_placement(GraphicsFramePlacement::new(
-            u64::try_from(index + 1).expect("placement ID"),
-            resource,
-            PaintRect::new(i32::try_from(index).expect("placement column"), 0, 1, 1),
-        ))
-        .expect("placement admission");
-    }
-    plan
-}
-
-fn acknowledge_cleanup(manager: &mut GraphicsEvictionManager) {
-    let result = manager.pending_result().cloned().expect("pending cleanup");
-    for deletion in result.terminal_deletions() {
-        manager
-            .acknowledge_terminal_deletion(result.token(), deletion.id())
-            .expect("terminal acknowledgement");
-    }
-    for reclaim in result.resource_reclaims() {
-        manager
-            .acknowledge_resource_reclaim(result.token(), reclaim.resource())
-            .expect("resource acknowledgement");
-    }
-    manager.commit_reconcile().expect("cleanup commit");
 }
 
 fn geometry(layout: &sytui_engine::LayoutResult) -> PixelGeometry {
@@ -272,19 +222,6 @@ fn representative_scene_has_bounded_output_and_resources() {
     assert!(after_cached_layout.partial_solves > 0);
     assert!(after_cached_layout.reused_nodes >= VISIBLE_ROWS - 1);
     assert!(after_cached_layout.solved_nodes <= MAX_CACHED_MOVEMENT_SOLVED_NODES);
-
-    let policy = GraphicsEvictionPolicy::new(RESOURCE_GRACE as u64).expect("eviction policy");
-    let budget = resource_budget();
-    let mut manager = GraphicsEvictionManager::with_policy(budget, policy).expect("manager");
-    let mut max_resident = 0;
-    for offset in 0..32 {
-        let plan = resource_plan(offset, u64::try_from(offset + 1).expect("revision"));
-        manager.prepare_reconcile(&plan).expect("resource reconcile");
-        acknowledge_cleanup(&mut manager);
-        max_resident = max_resident.max(manager.stats().resources);
-        assert_eq!(manager.stats().placements, RESOURCE_WINDOW);
-    }
-    assert!(max_resident <= MAX_RESIDENT_RESOURCES);
 
     let small_scene = materialized_scene_work(LOGICAL_ROWS);
     let large_scene = materialized_scene_work(OFFSCREEN_LOGICAL_ROWS);
