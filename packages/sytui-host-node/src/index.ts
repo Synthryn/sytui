@@ -479,6 +479,7 @@ export type {
   NativeOrchestratorSourceChange,
   NativeOrchestratorSourceCommit,
 } from "./native-orchestrator-contract.ts";
+export type { NativeRenderFeedbackLoop } from "./native-render-feedback.ts";
 export {
   CONPTY_ADAPTER,
   DEFAULT_TERMINAL_DIMENSIONS,

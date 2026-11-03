@@ -18,6 +18,7 @@ import type {
 } from "./native.ts";
 import { snapshotNativeCommitSubmission } from "./native-recovery-snapshot.ts";
 import { snapshotNativeMotionIntents } from "./native-motion-intent-snapshot.ts";
+import type { NativeRenderFeedbackLoop } from "./native-render-feedback.ts";
 import { isNativeUint8Array } from "./native-safe.ts";
 
 export interface NativeOrchestratorSourceChange {
@@ -159,6 +160,11 @@ export interface NativeOrchestratorOptions {
   /** Schedules one native motion deadline; the return value cancels it. */
   readonly scheduleMotionWake?: (delayMs: number, task: () => void) => () => void;
   readonly onError?: (error: unknown) => void | Promise<void>;
+  /**
+   * Reports once per streak that the render keeps invalidating its own source, so an idle app
+   * commits forever and starves everything that waits for quiet. Development diagnostic only.
+   */
+  readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
 }
 
 const EMPTY_NATIVE_MOTION_INTENTS: readonly NativeMotionIntent[] = Object.freeze([]);

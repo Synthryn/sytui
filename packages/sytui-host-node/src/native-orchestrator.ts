@@ -21,6 +21,7 @@ import { NativeMotionOrchestrator } from "./native-motion-orchestrator.ts";
 import { createNativeOrchestratorSchedulers } from "./native-orchestrator-scheduler.ts";
 import type { NativeMotionIntent } from "@sytui/jsx";
 import { NativeRecoveryFence } from "./native-recovery-fence.ts";
+import { NativeRenderFeedbackDetector } from "./native-render-feedback.ts";
 import {
   createNativeOrchestratorInputTransport,
   type NativeOrchestratorInputTransport,
@@ -108,6 +109,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
   readonly #shouldAdmitCommit: NativeOrchestratorOptions["shouldAdmitCommit"];
   readonly #onResizeAcknowledged: NativeOrchestratorOptions["onResizeAcknowledged"];
   readonly #onTerminalFailure: NativeOrchestratorOptions["onTerminalFailure"];
+  readonly #renderFeedback: NativeRenderFeedbackDetector;
   readonly #unsubscribe: () => void;
   #unsubscribed = false;
   #slice!: NativeSliceScheduler;
@@ -161,6 +163,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
       onFatal: (error) => this.#scheduleFatalDisposal(error),
       onSettled: options.onMotionSettled,
     });
+    this.#renderFeedback = new NativeRenderFeedbackDetector(options.onRenderFeedbackLoop);
     this.#callbackRegistry = options.callbackRegistry;
     this.#onInput = options.onInput;
     this.#onInputRecords = options.onInputRecords;
@@ -224,6 +227,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
     this.#slice = schedulers.slice;
     try {
       this.#unsubscribe = options.source.subscribe((commit) => {
+        this.#renderFeedback.sourceChanged();
         this.#request({ kind: "source", commit });
       });
     } catch (error: unknown) {
@@ -485,7 +489,7 @@ export class NativeOrchestrator implements NativeOrchestratorScheduler {
         // Keep detached native evidence private from user reconciliation.
         const reason = initial ? INITIAL_REASON : cloneNativeReconcileReason(this.#latestReason);
         const result = normalizeNativeOrchestratorReconcileResult(
-          await this.#reconciler.reconcile(reason, this.#reconcileContext),
+          await this.#renderFeedback.reconcile(this.#reconciler, reason, this.#reconcileContext),
         );
         await this.#handoffMotionIntents(result, reason);
         const submission = result.submission;
