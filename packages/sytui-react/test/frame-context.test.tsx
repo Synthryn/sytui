@@ -35,6 +35,7 @@ function setup() {
     /** Renders that had a scroll queued but no current geometry to apply it with. */
     blindRenders: 0,
     appliedWith: 0,
+    lastTransaction: null as string | null,
   };
   function Log(): ReactElement {
     const [tick, setTick] = useState(0);
@@ -42,6 +43,10 @@ function setup() {
     probe.bump = () => bump.current((value) => value + 1);
     const { measuredScrollFor } = useRenderContext();
     const measured = measuredScrollFor?.(AREA_ID.toString(10)) ?? null;
+    // The hook's own type must carry a commit the controller accepts, without a cast.
+    const commit: Parameters<VirtualizationController["syncMeasuredCommit"]>[0] | null =
+      measured?.commit ?? null;
+    probe.lastTransaction = commit?.transaction ?? null;
     if (probe.queued !== null) {
       if (measured === null) probe.blindRenders += 1;
       else {
@@ -64,7 +69,6 @@ function setup() {
         <ScrollArea
           id={AREA_ID}
           controller={controller}
-          measuredScroll={measured === null ? undefined : { controller, ...measured }}
           style={{ layout: { height: { kind: "cells", value: 5 } } }}
         >
           {Array.from({ length: 40 }, (_, index) => (
@@ -115,7 +119,7 @@ it("renders a state change of an unrelated source with the next frame's measured
   }
 });
 
-it("applies a scroll queued by an action once a frame carries current measured scroll", async () => {
+it("applies a scroll queued by an action in the action's own render", async () => {
   const { controller, probe, Log } = setup();
   const { app, root } = await start(<Log />);
   try {
@@ -129,9 +133,12 @@ it("applies a scroll queued by an action once a frame carries current measured s
       await app.whenIdle();
       expect(probe.queued).toBeNull();
     });
-    // The action's own render has the previous frame's reader, which no
-    // longer matches the applied scene; the next frame renders it again.
+    // The action's render runs between frames with the previous frame's
+    // reader, which resolves against the latest accepted commit, so it is not
+    // blind and consumes the queued scroll itself.
+    expect(probe.blindRenders).toBe(0);
     expect(probe.appliedWith).toBe(1);
+    expect(probe.lastTransaction).not.toBeNull();
     expect(controller.snapshot.offset).toBe(12);
   } finally {
     await app.close();
