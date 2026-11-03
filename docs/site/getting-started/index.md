@@ -4,7 +4,7 @@ This onboarding path is for a source checkout, not an npm registry install.
 SyTUI packages are private and are not published to npm; a separate app needs
 local packages built from a checkout.
 
-Build a small terminal app from the checkout, then grow it into a stateful
+Build a React 19 terminal app with `createReactApp`, then grow it into a stateful
 dashboard. Follow the pages in order:
 
 1. [Build your first app](first-app.md)
@@ -35,7 +35,7 @@ npm run bootstrap -- ./hello-sytui
 ```
 
 The command builds the checkout, verifies the packed facade, creates the
-starter application, packs all ten local runtime packages into a temporary
+starter application, packs the local runtime closure into a temporary
 directory, and installs those archives with npm's offline mode. It then runs
 the generated app's `check` script against the packed consumer. No registry is
 contacted, package install scripts are not run, and no package lock is written.

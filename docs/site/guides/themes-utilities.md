@@ -2,7 +2,7 @@
 
 ## Choose a semantic token vocabulary
 
-The default theme declares exactly these semantic tokens. The value in the
+The default TypeScript theme declares these semantic tokens. The value in the
 second column is the default dark-profile terminal color before the host lowers
 it for the active route; adaptive light mode supplies its own branch values:
 
@@ -28,6 +28,13 @@ application can add or override it. Keep these names in `className` values:
 `fg-TOKEN`, `bg-TOKEN`, and `border-TOKEN` resolve semantic paint without
 coupling a component to one terminal palette.
 
+The Rust class runtime also seeds its default theme with the 286 shaded
+Tailwind palette tokens, such as `red-500` and `sky-50`, as opaque truecolor
+values. Application tokens can override these by name. Unshaded names such as
+`red`, `blue`, and `white` retain their Rust terminal-name meaning; they are not
+seeded palette tokens. Palette gradient stops do not support slash-alpha forms
+such as `red-500/50`.
+
 ## Name terminal styling semantically
 
 Use `defineTheme` for semantic tokens and `cx` for conditional utility
@@ -40,6 +47,9 @@ The compiler lowers this bounded vocabulary to terminal layout and paint. It is
 not a DOM or browser CSS runtime, but the separate Tailwind/CSS compatibility
 boundary can parse selected v4 theme, utility, and declaration inputs with
 explicit diagnostics.
+
+For accepted font weights, families, and sizes—and their current cell-only text
+behavior—see [typography, graphics, and cell fallbacks](typography-graphics.md).
 
 These TSX examples require project-level `jsxImportSource: "sytui"`. See
 [Build your first app](../getting-started/first-app.md#project-jsx-configuration).

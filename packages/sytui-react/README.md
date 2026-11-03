@@ -77,11 +77,12 @@ try {
 The app owns one persistent React root and the host's terminal lifecycle.
 Closing the app unmounts React and releases effects and owned action leases.
 Pass theme, keymap, stable actions and interaction options directly to
-`createReactApp`; it shares `createApp`'s caller-owned process signal policy.
+`createReactApp`. The caller owns process-signal handling.
 
 ## Supported surface
 
-- `createRoot`, `ReactRoot`, root snapshots/listeners and `ReactAdapterError`.
+- Lower-level integrations can use `createRoot`, `ReactRoot`, root
+  snapshots/listeners and `ReactAdapterError`; new apps use `createReactApp`.
   `render` and `flush` publish committed trees. `unmount` is idempotent and
   releases effects, subscriptions, listeners and owned action leases.
 - Intrinsics: `view`, `text`, `input`, `scroll-area`, `overlay`, `portal`,
@@ -306,11 +307,11 @@ node replaces its closure without remounting its controller.
 `ReactRoot.source` and `ReactAppSource` are migration-compatibility types for
 connecting this React facade to the existing native host. They are marked
 `@deprecated` to bound that transition, not to recommend a custom source API.
-Applications should author React trees and pass the supplied bridge unchanged;
-do not implement, subclass or extend an AppSource for React. AppSource retirement
-is a separate change. `@sytui/ui` factories return semantic elements, not React
-components; do not render them as React components. Import catalogue bindings
-from `@sytui/react`; use supported intrinsics for other React-authored surfaces.
+Applications should pass React trees to `createReactApp`; it wires the bridge
+and action registry internally. Do not implement, subclass, or extend an
+`AppSource` for React. `@sytui/ui` factories return native semantic elements,
+not React components. Import catalogue bindings from `@sytui/react`; use
+supported intrinsics for other React-authored surfaces.
 
 While an application moves to React, `<NativeElement element={...} />` places
 a native element tree inside a React tree by identity, keeping its controllers,
@@ -318,5 +319,7 @@ viewport factories and overlay invokers. `<NativeSource source={...} />`
 renders a native `AppSource` there with the live viewport after React commits
 and re-renders it when the source notifies; it subscribes while mounted and
 never disposes the source. Pass `viewport` when the source should lay out for a
-smaller area than the frame, such as content above a row of chrome. Native elements route commands by id, so register
-their handlers with the root (`registerAction` or a shared `actionRegistry`).
+smaller area than the frame, such as content above a row of chrome. Native
+elements route commands by ID; pass their stable handlers in
+`createReactApp({ element, actions })`. The embedder disposes the external source
+after closing the app.

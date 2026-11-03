@@ -1,17 +1,22 @@
 # Terminal model
 
-SyTUI renders a semantic scene into terminal cells. The terminal model keeps
-application intent separate from terminal bytes so the same screen can remain
-readable when optional controls are unavailable.
+SyTUI renders a semantic scene into terminal cells and, with current graphics
+proof, pixel surfaces. Application intent stays separate from terminal bytes
+so the same screen can remain readable when optional controls are unavailable.
 
 ## From TSX to a frame
 
 1. TypeScript renders a component tree through `sytui` and `sytui/ui`.
 2. The native runtime admits the semantic tree and resolves state, focus,
    layout, styles, and hit targets.
-3. Rust produces a cell-first frame: bounded text, Unicode-safe widths, style,
-   and semantic ownership are retained together.
-4. The terminal session chooses a route-scoped output profile and commits
+3. Rust builds a bounded `PaintList` retained in every committed frame's
+   `FramePaintSnapshot`, including cell-only and graphics-budget fallback frames.
+   Native text display, semantic, copy/search channels and source mappings use
+   shared immutable storage across frames.
+4. The cell backend lowers cell-coordinate paint plus a `CellSidecar` of shaped
+   text and overlay membership to surfaces, a screen buffer, diff, and ANSI.
+   Graphics planning consumes device-pixel paint when the route has proof.
+5. The terminal session chooses a route-scoped output profile and commits
    bytes only after the frame and route evidence are valid.
 
 TypeScript owns components, application state, and actions. Rust owns retained
@@ -79,11 +84,57 @@ current terminal: cell and window pixel geometry, RGBA upload, static
 placement and cleanup, all for the current session, route and resize
 generation. Proof is probed on a direct terminal and over SSH. Inside `tmux`,
 `zellij`, `screen` or Mosh, and whenever proof is missing, rejected or stale,
-the same layout renders with cells: rounded box-drawing frames, solid
-backgrounds and no translucency. Layout, focus order and hit regions never
-change between the two.
+the same layout uses the cell backend. Layout, focus order and hit regions do
+not change merely because graphics are unavailable.
 
 Set `SYTUI_RENDERER=cell` to skip graphics probing and always render cells.
+
+The Kitty route builds both device-pixel paint and, on a render-cache miss,
+transient cell-coordinate paint. Their geometry, length scaling and implicit
+border widths differ: pixel paint cannot supply faithful cell borders/radii
+without pixel-to-cell guessing. Shared native text sources avoid duplicating
+their channel storage. Pixel paint and actual raster coverage identify the
+surfaces that cells must leave to graphics.
+
+### Cell degradation rules
+
+| Rich paint      | Cell output                                                                                                                                                      |
+| --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rounded borders | Rounded box-drawing corners; ASCII corners when requested. Rounded clips bound content by a rectangle, not a curved mask.                                        |
+| Borders         | One-cell edge lines; wider edges become solid fills.                                                                                                             |
+| Gradients       | Per-cell sampled backgrounds, converted to the negotiated color depth.                                                                                           |
+| Shadows         | Omitted.                                                                                                                                                         |
+| Opacity         | Composited over a known opaque backdrop. Colored output with an unknown backdrop reports `SYTUI_STYLE_UNSUPPORTED_PROPERTY`; monochrome keeps content unblended. |
+| Bold / italic   | Terminal emphasis.                                                                                                                                               |
+| Custom visuals  | Authored cell fallback, or a semantic `label[: value]` summary in the reserved box.                                                                              |
+
+These approximations are not pixel parity. In particular, content over a
+gradient uses its center color as the compositing backdrop.
+
+Paint carries `PaintColor.palette` (`Default`, `Ansi16`, `Ansi256`) alongside
+RGBA. Fills and borders keep an authored palette entry while compositing has
+not changed its RGB; border paint also carries the ASCII glyph choice. The
+`CellSidecar` supplies wrapping, input scrolling, caret, selection and text-run
+styles, not a separate fill/border style path.
+
+### Upload budgets and residency
+
+The terminal bridge admits at most 4 MiB of new decoded uploads per frame,
+with an aggregate 8 MiB framed-upload ceiling and 16 MiB decoded-image
+residency quota. Resident images do not consume upload allowance. Visible
+resources take priority over overscan, with least-recently-used residency
+evicted within those classes; placements are deleted before their images.
+
+Deferred uploads preserve supplied cells and retry on a later submitted plan,
+without waiting for an upload slot. They do not schedule their own frame.
+Graphics-mode cells can be underlays, so budget deferral does not guarantee a
+complete visual fallback; over-quota working sets can churn.
+
+Resize invalidates the old geometry and reopens a bounded probe startup window
+for the new generation. Graphics can rebuild once new proof arrives rather
+than staying permanently on cells. See the [terminal route qualification
+matrix](../support/terminal-routes.md) for protocol evidence and pending physical
+pixel and SSH checks.
 
 ## Style environment and no-color negotiation
 
@@ -122,6 +173,12 @@ compiled normally, then lower their color paint to the terminal default.
 Focus, hover, selected, and active state cues retain `inverse`, while disabled
 content retains `dim`, so state remains observable without color. See [style
 authoring](../getting-started/styling.md) for the utility surface.
+
+A declared `border-default` with positive border width still draws in the
+terminal foreground; wider default-colored edges use reverse-video blanks.
+This preserves authored borders under `NO_COLOR`. Width alone without a
+border color, `transparent`, and `inherit` do not paint an edge. An explicit
+default background is transparent paint and does not clear a cell underlay.
 
 ## Native artifact selection
 

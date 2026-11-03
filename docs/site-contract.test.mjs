@@ -222,14 +222,26 @@ void test("documents showcase prerequisites, run command, and visual target", ()
 void test("documents web-to-terminal and relationship authoring boundaries", () => {
   const firstApp = readFileSync(resolve(SITE, "getting-started/first-app.md"), "utf8");
   const migration = readFileSync(resolve(SITE, "guides/tailwind-css-migration.md"), "utf8");
-  assert.match(firstApp, /terminal-cell application, not a browser or drop-in DOM renderer/u);
-  assert.match(firstApp, /native\s+Rust runtime owns[\s\S]*layout in terminal cells/u);
+  assert.match(firstApp, /not a browser or DOM renderer/u);
+  assert.match(
+    firstApp,
+    /native\s+Rust runtime owns retained semantics, layout, Unicode-safe text/u,
+  );
   assert.match(firstApp, /`app\.styleEnvironment` reports/u);
   assert.match(firstApp, /Cell\s+output is the portable baseline/u);
-  assert.match(firstApp, /semantic command IDs rather than browser event\s+handlers/u);
-  assert.match(firstApp, /Keyboard and pointer\s+routes can then reach the same handler/u);
-  assert.match(firstApp, /`@sytui\/react` is a supported React 19 strict-TSX facade/u);
-  assert.match(firstApp, /does not provide a DOM, browser event model/u);
+  assert.match(firstApp, /semantic\s+action contexts, not browser events/u);
+  assert.match(firstApp, /commandId="counter\.increment"/u);
+  assert.match(firstApp, /Keyboard and pointer routes\s+reach the same committed callback/u);
+  assert.match(firstApp, /Do not add `onClick` or `onKeyDown` browser callbacks/u);
+  const configuration = JSON.parse(firstApp.match(/```json\s+([\s\S]*?)```/u)?.[1] ?? "null");
+  assert.deepEqual(configuration.compilerOptions, {
+    strict: true,
+    jsx: "react-jsx",
+    jsxImportSource: "@sytui/react",
+  });
+  assert.match(firstApp, /import \{ createReactApp \} from "sytui"/u);
+  assert.match(firstApp, /`createReactApp` owns exactly one React root/u);
+  assert.match(firstApp, /Closing the app unmounts the tree, cleans effects and subscriptions/u);
   assert.match(migration, /not a drop-in browser renderer/u);
   assert.match(
     migration,

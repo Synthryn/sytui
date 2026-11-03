@@ -1,8 +1,9 @@
 # `sytui/ui` catalogue
 
-Import application components from `sytui/ui`. The catalogue is the local,
-versioned source of truth for component names, authoring props, states, examples,
-and replaceable surface contracts. Component names below are public exports, not
+Import React application bindings from `@sytui/react`; native semantic factories
+remain available from `sytui/ui` for existing integrations. Both use this local,
+versioned catalogue of component names, authoring props, states, examples, and
+replaceable surface contracts. Names below are public exports, not
 implementation import paths.
 
 ## Catalogue identity and integrity

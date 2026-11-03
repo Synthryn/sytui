@@ -1,38 +1,47 @@
 # `sytui` facade
 
-The `sytui` package is the preferred application boundary. It connects a TSX
-`AppSource` to the native host; application code owns state, components, and
-actions while the runtime owns terminal rendering and lifecycle details.
+The `sytui` package is the preferred application boundary. Use
+`createReactApp({ element })` with React catalogue bindings from `@sytui/react`.
+React owns state, components, and effects; the native host owns terminal
+rendering and lifecycle details. Source-backed APIs remain for existing
+integrations, not as the entry point for new applications.
 
 ## Quick scan
 
-| Surface                                                                    | What it covers                                                                           | Status                      |
-| -------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- | --------------------------- |
-| `sytui`                                                                    | `createApp`, `runApp`, sources, actions, themes, input, render options, and public types | Supported (incubation)      |
-| `sytui/ui`                                                                 | Standard component catalogue; see the [catalogue index](ui.md)                           | Supported (incubation)      |
-| `sytui/starter`                                                            | Deterministic starter generator for a new empty directory                                | Private incubation aid      |
-| `sytui/jsx-runtime` and `sytui/jsx-dev-runtime`                            | JSX compiler targets selected by TypeScript                                              | Public compiler entries     |
-| `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui`, and implementation subpaths | Lower-level host or implementation packages                                              | Not an application contract |
+| Surface                                                                    | What it covers                                                             | Status                      |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------------------- | --------------------------- |
+| `sytui`                                                                    | `createReactApp`, actions, themes, input, render options, and public types | Supported (incubation)      |
+| `@sytui/react`                                                             | React 19 catalogue bindings, hooks, and native-source embedding            | Supported (incubation)      |
+| `sytui/ui`                                                                 | Standard component catalogue; see the [catalogue index](ui.md)             | Supported (incubation)      |
+| `sytui/starter`                                                            | Deterministic starter generator for a new empty directory                  | Private incubation aid      |
+| `sytui/jsx-runtime` and `sytui/jsx-dev-runtime`                            | JSX compiler targets selected by TypeScript                                | Public compiler entries     |
+| `@sytui/host-node`, `@sytui/jsx`, `@sytui/ui`, and implementation subpaths | Lower-level host or implementation packages                                | Not an application contract |
 
 ## Lifecycle choice
 
-| Choose                              | Ownership                                                    | Typical use                      |
-| ----------------------------------- | ------------------------------------------------------------ | -------------------------------- |
-| `runApp({ source, ...options })`    | SyTUI runs the app and installs its default interrupt policy | A top-level terminal application |
-| `createApp({ source, ...options })` | The caller explicitly runs, steps, and closes the app        | An embedding application or test |
+| Choose                                    | Ownership                                                                                | Typical use                         |
+| ----------------------------------------- | ---------------------------------------------------------------------------------------- | ----------------------------------- |
+| `createReactApp({ element, ...options })` | The app owns one React root; the caller runs and closes the app and owns process signals | New terminal applications           |
+| `createApp({ source, ...options })`       | The caller supplies a native source and explicitly runs and closes the app               | Existing source integrations        |
+| `runApp({ source, ...options })`          | Runs a native-source app with the default interrupt policy                               | Existing source runner integrations |
 
-Both return the documented app contract. `close()` and `dispose()` are
-idempotent; use one terminal lifecycle owner and close it in `finally`.
+`createReactApp` accepts theme, keymap, actions, interaction and advanced host
+options without manual root/source/action-registry wiring. Its returned app
+supports `start`, `step`, `run`, `invalidate`, `whenIdle`, `close`, and `dispose`.
+Closing unmounts React and releases effects, subscriptions, and owned action
+registrations. `close()` and `dispose()` are idempotent; use one terminal
+lifecycle owner and close it in `finally`. An external source embedded through
+`NativeSource` remains caller-owned and must be disposed separately.
 
 ## Public groups
 
-| Group                       | Start with                                                  | Canonical detail                                                                                                  |
-| --------------------------- | ----------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
-| App lifecycle and sources   | `createApp`, `runApp`, `staticSource`, `createAppSource`    | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
-| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`          | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
-| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                  | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
-| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters | [Adapter contracts](adapters.md)                                                                                  |
-| Terminal clipboard          | `app.clipboard.write`                                       | [Clipboard writes](#clipboard-writes)                                                                             |
+| Group                       | Start with                                                                                                      | Canonical detail                                                                                                  |
+| --------------------------- | --------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------- |
+| App lifecycle and sources   | `createReactApp`, `NativeSource` (`@sytui/react`); native integration helpers `staticSource`, `createAppSource` | [Lifecycle and ownership](../concepts/lifecycle.md) and [getting started](../getting-started/index.md)            |
+| Keymaps and interaction     | `compileKeymap`, `defineKeymap`, `app.interaction`                                                              | [Common workflows](../guides/common-workflows.md) and [navigation and overlays](../guides/navigation-overlays.md) |
+| Themes and terminal styling | `defineTheme`, `createThemeProvider`, `cx`                                                                      | [Themes and utilities](../guides/themes-utilities.md) and [terminal model](../concepts/terminal-model.md)         |
+| Caller-owned integrations   | Auth, settings, extension, editor, and transaction adapters                                                     | [Adapter contracts](adapters.md)                                                                                  |
+| Terminal clipboard          | `app.clipboard.write`                                                                                           | [Clipboard writes](#clipboard-writes)                                                                             |
 
 ## Application focus
 

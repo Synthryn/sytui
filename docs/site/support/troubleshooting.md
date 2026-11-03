@@ -100,7 +100,7 @@ place.
 Use one lifecycle owner and close it from `finally`:
 
 ```tsx
-const app = createApp({ source });
+const app = createReactApp({ element });
 try {
   await app.run();
 } finally {
@@ -108,9 +108,9 @@ try {
 }
 ```
 
-Use `createApp` when the caller owns signals or terminal modes. Use `runApp`
-only when SyTUI owns the run's interrupt policy, or set
-`advanced.interrupts: { signalPolicy: "caller" }` for an explicit handoff.
+`createReactApp` leaves process-signal ownership to the caller. Existing
+native-source integrations using `runApp` instead receive its default interrupt
+policy unless they set `advanced.interrupts: { signalPolicy: "caller" }`.
 `close()` and `dispose()` are idempotent; teardown restores owned modes in
 reverse order. If both the main run and cleanup fail, inspect the
 `AggregateError` rather than discarding either failure.

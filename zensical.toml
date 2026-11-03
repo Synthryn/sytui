@@ -30,6 +30,7 @@ nav = [
     "guides/navigation-overlays.md",
     "guides/tables-virtualization.md",
     "guides/themes-utilities.md",
+    "guides/typography-graphics.md",
     "guides/testing.md",
     "guides/website-chat.md",
     "guides/agent-integration.md",

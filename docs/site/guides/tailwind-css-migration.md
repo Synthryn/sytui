@@ -160,10 +160,13 @@ the `shadow` presets through `shadow-2xl` and `shadow-inner`, linear and radial
 gradients (`bg-gradient-to-*`, `bg-linear-*`, `bg-radial` with opaque
 `from-`/`via-`/`to-` colors), semantic colors such as `bg-surface`, and terminal
 emphasis such as `bold` have documented routes. Rich paint draws on graphics
-terminals; cells keep the solid background, square corners or no shadow.
-Tailwind classes that describe browser layout or paint - `grid`,
-`backdrop-blur`, and most typography scale utilities - are listed as
-unsupported unless the reference gives a different route.
+terminals; cells sample gradients, approximate rounded borders with glyphs,
+and omit shadows. Font weights 100–900, `font-sans`, `font-mono`, and
+`text-xs` through `text-9xl` are accepted authored intent with cell
+approximations, not automatic raster text. See
+[typography, graphics, and cell fallbacks](typography-graphics.md).
+Browser-only classes such as `grid` and `backdrop-blur` remain unsupported
+unless the reference gives a different route.
 
 Do not infer support from a familiar spelling. Search the concrete listing,
 then check its cell and rich routes. The reference is generated from the

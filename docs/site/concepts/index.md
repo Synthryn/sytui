@@ -24,14 +24,14 @@ TypeScript and TSX
 
 The public boundary is intentionally small:
 
-- import lifecycle and source helpers from `sytui`;
-- import catalogue components from `sytui/ui`;
-- keep state, subscriptions, and domain effects in the application;
+- import `createReactApp` from `sytui` and catalogue bindings from `@sytui/react`;
+- keep state, subscriptions, and domain effects in React or caller-owned stores;
 - let the native runtime own retained scene semantics, layout, Unicode-safe
   text and cells, frame rendering, terminal modes, and input parsing.
 
-SyTUI does not require React, a browser, a DOM, or an external UI framework.
-There is no JavaScript renderer fallback. Use package roots rather than
+React is the application authoring layer, not a terminal renderer. There is no
+browser, DOM, or JavaScript renderer fallback. Native sources and `sytui/ui`
+remain available for existing integrations. Use package roots rather than
 implementation subpaths; the [public reference](../reference/index.md) lists
 the supported entrypoints.
 
@@ -46,10 +46,12 @@ the supported entrypoints.
 
 ## State and actions stay semantic
 
-Use `createAppSource` for stateful screens. A source renders a snapshot and
-notifies the app when that snapshot changes; `setState` replaces the state and
-`updateState` derives a replacement from the current state. Both notify
-subscribers synchronously and are ignored after the source is disposed.
+Use React state and effects for new screens. `createReactApp({ element })` owns
+one persistent React root; closing the app unmounts it and releases effects and
+subscriptions. Use `useRenderContext` from `@sytui/react` for the live viewport.
+
+Existing integrations can embed a native `AppSource` with `NativeSource`.
+The embedder retains source ownership and must dispose it separately.
 
 Route keyboard and pointer input to the same semantic command. Components can
 expose labels, selection, disabled state, focus, and actions without embedding

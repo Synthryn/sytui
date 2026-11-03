@@ -5,8 +5,11 @@ counter proves that a semantic handler was reached, but it is not application
 state. Treat no-op or local-counter handlers as layout/routing checks, not as
 connected production interaction tests.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
-[Build your first app](first-app.md#project-jsx-configuration).
+These are native-source integration tests, using the existing
+`renderComponent` API and `jsxImportSource: "sytui"` in a separate test project.
+They do not compile with the React JSX runtime used by the new-app tutorial.
+For React app ownership, test `createReactApp` with injected input/output and
+assert state updates and effect cleanup when the app closes.
 
 ```tsx
 import { renderComponent } from "@sytui/testing";

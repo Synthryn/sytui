@@ -29,7 +29,7 @@ sytui-napi (thin Rust Node-API binding)
     v
 sytui-native-session (Rust native session implementation core)
     |
-    +--> sytui-engine    (retained tree -> layout -> text/cells -> render)
+    +--> sytui-engine    (retained tree -> layout -> PaintList -> text/cells + graphics)
     +--> sytui-frontend  (owner-thread frontend dispatch)
     +--> sytui-protocol  (encoded mutation/event values and spec revisions)
     +--> sytui-terminal  (terminal lifecycle, input parsing, capabilities, IO)
@@ -104,10 +104,9 @@ policy.
 
 ## Renderer seams: shipped and gated
 
-The current renderer is cell-native and has two additive input paths: the
-retained scene path and the separately admitted custom-surface path. The names
-below are the source seams to preserve; they are not permission to add a
-second renderer in TypeScript.
+The renderer derives cell and graphics output from bounded native paint lists.
+The retained scene and separately admitted custom surfaces meet at native paint
+and resource admission, not at a second renderer in TypeScript.
 
 ### Shipped seams
 
@@ -139,11 +138,13 @@ HostIdentityReconciler.reconcile
        -> LayoutMapper::map_state_with_count
        -> LayoutAdapter::solve_incremental_with_cache
   -> Engine::commit_frame_with_options
+       -> retained_render::build_retained_paint -> FramePaintSnapshot
        -> frame_pipeline::build_composite
-       -> TextRunBuffer::new -> TextRunBuffer::layout
-       -> PaintSurface -> compose -> CompositeFrame
-  -> frame_pipeline::finish_frame
-       -> diff_frames -> encode_frame_diff_with_options -> AnsiFrame
+            -> CellSidecar (text layout and overlay membership)
+            -> cell_backend (cell-coordinate PaintList -> PaintSurface)
+            -> compose -> CompositeFrame / ScreenBuffer
+       -> frame_pipeline::finish_frame
+            -> diff_frames -> encode_frame_diff_with_options -> AnsiFrame
   -> write_commit_output -> NativeTerminal::write_frame
        -> NativeTerminal::take_output
        -> SessionState.output: OutputRecord
@@ -165,9 +166,109 @@ the frame payload.
 New capability or graphics contracts must first gain an explicit versioned
 contract, an owning package or crate, bounded admission, and an independent
 validation path. Extend the existing capability snapshot, native `PaintIR`,
-`DeclaredStyleIR`, renderer backend, or custom-surface artifact only at the
+`DeclaredStyleIR`, cell/graphics lowering, or custom-surface artifact only at the
 seams above. Do not add an alternate TS renderer, a new layout paint input, or
 a direct terminal writer as a shortcut.
+
+### Paint snapshots and native text
+
+Every accepted `CommittedFrame` carries a `FramePaintSnapshot`, including
+cell-only frames and graphics-budget fallbacks. It holds an immutable
+`Arc<PaintIR>` (`PaintList`) and an optional pixel-geometry identity: absent for
+cell-coordinate paint, present for device-pixel paint. Graphics planning
+consumes this snapshot rather than rebuilding its paint. Retained paint is
+charged to the rich-style residency budget for both the frame and engine cache.
+Paint admission limits apply even when graphics are unavailable.
+
+`NativeTextSource` shares display, semantic, copy, and search channels as
+`Arc<str>`, and source mappings as `Arc<[PaintTextRange]>`. Equal channels share
+storage; the per-node `NativeTextSourceCache` reuses sources across frames and
+is invalidated by text/source mutations and node removal. Raster promotion
+does not discard those semantic channels; it does lose native terminal text
+selection for the rasterized glyphs.
+
+### Cell lowering and degradation
+
+The cell backend walks the paint tree, not a second retained-style paint path.
+`Rect::border_edge` distinguishes border edges from fills;
+`NativeTextAnchor` locates text. A per-frame `CellSidecar`, keyed by placement
+source order (`stacking.order`), supplies shaped `TextFrame`s and overlay
+membership. It preserves wrapping, wide graphemes, input viewport/scroll,
+caret, selection, source maps, and bounded overlay deduplication. It is not
+stored on the snapshot. Text layout still reads retained nodes and their
+text-run styles; fill/border palette identity and border glyph profiles travel
+on paint nodes.
+
+| Paint feature               | Cell result                                                                                                                                                                                                             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Rectangular / rounded clips | Bounding-box clipping; rounded radii choose border corners, not a curved content mask.                                                                                                                                  |
+| Borders and radii           | One-cell edges use box-drawing lines; rounded corners use `╭╮╰╯`. `glyphProfile: ascii` uses `+` or `.` / `'` corners. Wider edges use solid cells.                                                                     |
+| Linear / radial gradients   | Background sampled per cell, then encoded at the selected color depth; monochrome emits no color codes.                                                                                                                 |
+| Shadows                     | Omitted.                                                                                                                                                                                                                |
+| Group opacity               | Fills, borders, gradients, and text composite against a known opaque backdrop. Colored output without one raises `SYTUI_STYLE_UNSUPPORTED_PROPERTY` with an opaque-backdrop remedy. Monochrome keeps content unblended. |
+| Bold / italic               | Terminal SGR emphasis.                                                                                                                                                                                                  |
+| Custom paint                | Authored `Solid` / `Text` fallback; `Unsupported` uses a semantic `label[: value]` summary in the reserved box.                                                                                                         |
+
+Gradient-backed content uses the gradient's center color as its backdrop;
+partial-alpha borders do not track every gradient sample. These are cell
+approximations, not pixel-equivalent compositing.
+
+`PaintColor.palette` optionally records `Default`, `Ansi16(index)`, or
+`Ansi256(index)` alongside RGBA. Named palette entries retain terminal palette
+identity for fills/borders while their RGB is unchanged by compositing; pixel
+rendering still uses their resolved RGB. Border nodes also carry `ascii_lines`.
+
+A declared border color `default` with positive width draws terminal-foreground
+lines (wider edges use reverse-video blanks). This keeps authored borders
+visible when `NO_COLOR` resolves colors to default. Width alone without a
+declared border color does not invent paint; `transparent` and `inherit` do not
+paint an edge. An explicit `background: default` is alpha-zero paint and does
+not clear a cell underlay.
+
+### Why Kitty builds pixel paint and cell paint
+
+The graphics route retains device-pixel paint for raster planning. On a
+render-cache miss it also builds transient cell-coordinate paint for the cell
+layer. Bounds and clips come from different geometries; lengths use identity
+cell scaling versus device-pixel scaling; implicit border widths differ.
+Inferring cells from pixel paint would reintroduce sub-cell border/radius
+heuristics. Native text sources are already shared between the builds.
+
+Pixel paint plus actual graphics coverage identifies raster-owned source
+orders so cells do not cover those surfaces. If graphics planning falls back
+to cells, the engine builds the complete cell layer instead.
+
+### Kitty transfer and residency
+
+The terminal's `KittyFrameBridge` owns terminal image lifetime. It admits at
+most 4 MiB of new decoded uploads per submitted frame, validates an aggregate
+8 MiB framed-upload ceiling, and bounds decoded image residency to 16 MiB.
+Already resident images consume no upload allowance. Visible resources precede
+overscan; within each class newcomers and most-recently-used resources take
+priority over older residency. Retirement deletes placements before images.
+
+Deferred resources omit graphics placements while preserving supplied cell
+bytes and capability evidence. They retry only when another frame supplies
+the plan; the bridge does not schedule a retry. Graphics-mode cells may be
+underlays, so transfer deferral is not a promise of complete visual cell
+fallback. A working set larger than the quota can churn. Missing visible
+resource generations remain validation errors, not budget deferrals.
+
+### Native rendering module map
+
+| Module                                               | Responsibility                                                                                    |
+| ---------------------------------------------------- | ------------------------------------------------------------------------------------------------- |
+| `tree/snapshot.rs`                                   | Frame admission, paint retention, render-cache selection, cell/pixel builds.                      |
+| `retained_render`                                    | Post-layout paint construction and graphics-plan derivation.                                      |
+| `paint`                                              | Bounded renderer-neutral nodes, colors, geometry, resources, native-text channels.                |
+| `tree/native_text_cache.rs`                          | Shared per-node native text sources.                                                              |
+| `frame_pipeline.rs`                                  | Committed snapshot, cell-layer selection, diff and ANSI finishing.                                |
+| `frame_pipeline/cell_backend.rs`                     | Paint-tree walk, gradients, opacity and custom cell fallbacks.                                    |
+| `frame_pipeline/cell_border.rs`                      | Paint-edge/ring conversion to border glyphs and fills.                                            |
+| `frame_pipeline/cell_text.rs`                        | `CellSidecar`, shaped text, bounded overlay text planning.                                        |
+| `raster_promotion`, `graphics_frame`, `text_raster`  | Raster ownership, graphics resources and native text rasterization.                               |
+| `cell_lowering`                                      | Paint footprints / graphical classification used by raster promotion; test-only style conversion. |
+| `sytui-terminal` `kitty/placement/frame_plan/bridge` | Upload admission, residency recency, placement and image retirement.                              |
 
 ## Commit, wake, and drain flow
 

@@ -87,24 +87,20 @@ props changes the terminal route.
 Tailwind/CSS `transition-*`, `duration-*`, `delay-*`, `ease-*`, and bounded
 `animate-*` classes are admitted only through the Rust-backed motion authoring
 adapter. The public `sytui` facade installs that adapter when the application
-starts, so ordinary application code keeps using `sytui` and `sytui/ui`:
-
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
-[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
+starts. Use the [React JSX configuration](../getting-started/first-app.md#project-jsx-configuration):
 
 ```tsx
-import { createApp, staticSource } from "sytui";
-import { Text } from "sytui/ui";
+import { createReactApp } from "sytui";
+import { Text } from "@sytui/react";
 
-const source = staticSource(
-  Text({
-    className: "transition-opacity duration-200 ease-out",
-    text: "syncing",
-  }),
-);
-const app = createApp({
-  source,
+const app = createReactApp({
+  element: <Text className="transition-opacity duration-200 ease-out" text="syncing" />,
 });
+try {
+  await app.run();
+} finally {
+  await app.close();
+}
 ```
 
 Do not import `@sytui/host-node`, `@sytui/jsx`, or `@sytui/ui` for ordinary

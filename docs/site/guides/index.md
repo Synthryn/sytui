@@ -14,26 +14,36 @@ Use the guide that matches the task in front of you:
 - **Show data:** use [tables and virtualization](tables-virtualization.md).
 - **Render output:** use [Markdown, code, and transcripts](markdown-code-transcript.md).
 - **Keep a visual system:** use [themes and utilities](themes-utilities.md).
+- **Choose text and graphics fallbacks:** use [typography, graphics, and cell fallbacks](typography-graphics.md).
 - **Migrate from OpenTUI:** use the [Core and React migration matrix](opentui-migration.md).
 - **Migrate Tailwind or CSS:** use [the bounded migration guide](tailwind-css-migration.md).
 - **Walk through a rich showcase:** use [the Tailwind showcase migration](tailwind-showcase.md).
 - **Run the component catalogue example:** use the [showcase run guide](showcase.md).
 - **Prove behavior:** use the [testing recipe](testing.md).
 
-The smallest public screen uses only the facade and catalogue:
-
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
-[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
+Start a React application with the facade and catalogue bindings. Use the
+[React JSX configuration](../getting-started/first-app.md#project-jsx-configuration).
 
 ```tsx
-import { runApp, staticSource } from "sytui";
-import { Text } from "sytui/ui";
+import { createReactApp } from "sytui";
+import { Text } from "@sytui/react";
 
-await runApp({ source: staticSource(<Text>hello</Text>) });
+const app = createReactApp({ element: <Text text="hello" /> });
+try {
+  await app.run();
+} finally {
+  await app.close();
+}
 ```
 
 The package-owned detailed guides remain in the checkout. This index keeps the
 site entry point task-first without copying those long references.
+
+Some detailed recipes retain native `sytui/ui` trees and `AppSource` stores for
+existing integrations and headless tests. Those snippets require
+`jsxImportSource: "sytui"`, not the React JSX runtime. To reuse such a source in
+a React app, embed it with `NativeSource` and dispose the external source after
+closing the app; see the [React SDK guide](https://github.com/Synthryn/sytui/blob/dev/packages/sytui-react/README.md).
 
 ## Why CSS-like customization matters
 

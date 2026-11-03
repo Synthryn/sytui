@@ -1,47 +1,56 @@
 # sytui
 
-The private SyTUI convenience entry point for TypeScript applications. It
-connects a JSX `AppSource` to the canonical `@sytui/host-node` lifecycle and
-renderer; it does not implement a second renderer or terminal backend.
+The private SyTUI convenience entry point for TypeScript and React 19
+applications. `createReactApp` owns one React root and connects its semantic
+tree to the canonical `@sytui/host-node` lifecycle and renderer; React does not
+implement a second terminal renderer.
 
-The facade package includes the standard `sytui/ui` component library. Apps
-can replace those components with another library while continuing to use the
-same public facade and JSX runtime.
+Use catalogue bindings from `@sytui/react`. Existing native integrations can
+continue using `sytui/ui` and source helpers, or embed a native source through
+`NativeSource` while retaining its disposal ownership.
 
-For native JSX, set the compiler options once in the consumer's `tsconfig.json`:
+For new React apps, set the compiler options in the consumer's `tsconfig.json`:
 
 ```json
 {
   "compilerOptions": {
     "jsx": "react-jsx",
-    "jsxImportSource": "sytui"
+    "jsxImportSource": "@sytui/react"
   }
 }
 ```
 
-For React authoring, use `jsxImportSource: "@sytui/react"` instead and follow
-the [React SDK guide](../sytui-react/README.md). Both supported paths use the
-same native host; the examples below use native JSX.
+Install the matching React 19 SDK dependencies from the private bundle and
+follow the [React SDK guide](../sytui-react/README.md).
 
 ```tsx
-import { runApp, staticSource } from "sytui";
-import { Text } from "sytui/ui";
+import { createReactApp } from "sytui";
+import { Text } from "@sytui/react";
 
-await runApp({ source: staticSource(<Text>hello</Text>) });
+const app = createReactApp({ element: <Text text="hello" /> });
+try {
+  await app.run();
+} finally {
+  await app.close();
+}
 ```
 
 ## Tailwind-like terminal styling
 
 UI components accept a `className` string containing SyTUI's bounded utility
 vocabulary. It is inspired by Tailwind, but it is not browser Tailwind: there
-is no DOM, CSS parser, stylesheet cascade, or runtime CSS dependency. Utilities
-compile to SyTUI's typed terminal layout and paint representation before a
-scene is rendered.
+is no DOM or browser stylesheet cascade. A separate bounded Tailwind/CSS
+compatibility parser accepts selected theme, utility, and declaration inputs.
+Utilities compile to typed native layout and paint before the scene is rendered.
 
 Literal `className` values check one or two utility bodies and a small set of
 three-body layout or paint forms. Use `cx` for other three-or-more utility
 chains or dynamic values; a statically non-whitespace first value produces a
 required composed class, while conditional-only compositions remain optional.
+
+The native-tree snippets below use `jsxImportSource: "sytui"` and `sytui/ui`;
+do not compile them with the React JSX runtime. New application trees instead
+use `@sytui/react` bindings with the React configuration above.
 
 ```tsx
 import { cx } from "sytui";
@@ -106,8 +115,7 @@ const theme = defineTheme({
 });
 ```
 
-Pass it in the options to `createApp` or `runApp`, for example
-`createApp({ source, theme })`. `fg-brand`, `bg-surface`, and
+Pass it to `createReactApp({ element, theme })`. `fg-brand`, `bg-surface`, and
 similar utilities refer to declared semantic tokens; `card` expands to its
 bounded utility list. Aliases are acyclic terminal-style macros, not arbitrary
 CSS or selector rules. See the [public API guide](./docs/api.md) for the full
@@ -120,17 +128,18 @@ queued bodies out in normal flow so retained notices do not occlude one
 another. The queue never starts hidden wall-clock timers; applications decide
 when a notification expires or is dismissed.
 
-`createAppSource({ initialState, render })` adds a small synchronous state
-store for applications that need updates. Call `source.setState(next)` to
-replace the snapshot or `source.updateState(updater)` to derive one from the
-current snapshot; subscribed apps repaint through the same host owned by
-`runApp`. Both helpers return the public `AppSource` contract; no terminal or
-writer object is exposed.
+For existing native-source integrations,
+`createAppSource({ initialState, render })` provides a synchronous store. Call
+`source.setState(next)` to replace the snapshot or `source.updateState(updater)`
+to derive one. `createApp`/`runApp` consume this `AppSource` without exposing a
+terminal writer. New React screens use React state and effects instead.
 
-The package is incubator-only and private while SyTUI's public contracts are
-developed. `runApp` owns process interrupt handlers and consumes raw Ctrl-C
-before it can reach application handlers. `createApp` is the equivalent
-caller-managed lifecycle and does not install process handlers:
+The package remains private while the public contracts develop.
+`createReactApp` accepts theme, keymap, actions, interaction, and advanced host
+options; callers own process signals and close the app in `finally`. Closing
+unmounts React and cleans effects, subscriptions, and owned action leases.
+The existing `runApp` source runner instead installs process interrupt handlers
+and consumes raw Ctrl-C before application handlers.
 
 For a five-minute stateful dashboard using the same public contract, see
 [`docs/quickstart.md`](./docs/quickstart.md). The example uses a semantic
@@ -150,6 +159,8 @@ supported for controlled use versus what is not yet a release promise.
 The [product guide](./docs/product-guide.md) lists the complete catalogue and
 tested recipes for DataGrid, document editing, Markdown, media, diagnostics,
 accessibility, and extensions.
+
+The following is an existing native-source lifecycle, not the new-app entry:
 
 ```tsx
 import { createApp, createAppSource } from "sytui";
@@ -181,10 +192,10 @@ rich-content surfaces such as `Markdown`, `CodeBlock`, `Transcript`, and
 `VirtualizedList`. The root facade also exports the theme helpers
 `defineTheme`, `createThemeProvider`, `token`, and `glyph`.
 
-The package root is the public convenience surface: `createApp`, `runApp`,
-`createSytuiApp`, `runSytuiApp`, and `createSytuiRenderRoot` are the runtime
-entrypoints, with their `Sytui*`, source, and render types. Low-level terminal
-assembly remains private to the facade. After building, run
+The package root exports `createReactApp` and `ReactAppOptions` for applications.
+Existing source and lower-level host entrypoints remain for controlled
+integrations. Low-level terminal assembly stays private to the facade. After
+building, run
 `node --test test/public-import.test.mjs` to verify the compiled root import.
 
 Takeover integrations can use `createSytuiAuthAdapter`,
@@ -221,9 +232,9 @@ test command runs the compiled import check after the source suite.
 ## Starter application
 
 While the package set is private, the facade includes an extraction-ready
-starter generator. It writes a small TSX application that uses only the
-documented `sytui` and `sytui/ui` surfaces; it never installs dependencies or
-overwrites a non-empty directory:
+starter generator. It writes a small TSX application with a `createReactApp`
+entry point and a native source embedded through `NativeSource`; it never
+installs dependencies or overwrites a non-empty directory:
 
 ```sh
 sytui starter ./my-terminal-app
@@ -231,13 +242,12 @@ sytui starter ./my-terminal-app
 
 The generated project contains a strict `tsconfig.json`, a responsive
 `AppShell` with filled navbar/content/status regions, an inline semantic theme
-extended with `withUIThemeGlyphs`, and a caller-owned `runApp` entrypoint. It
-uses the public `sytui` facade and replaceable `sytui/ui` components; generated
-application sources do not import `@sytui/*` packages. Its starter add-task
-action dispatches through one shared keyboard/pointer command on the compact
-`Composer`, whose controlled input is attached through the public
-`createInputRef` API, so the generated `runApp` call needs no numeric scene ID
-or input binding.
+extended with `withUIThemeGlyphs`, and a caller-owned `createReactApp` lifecycle.
+The generated entry imports React and `@sytui/react`; its native source module
+uses `sytui/ui` and native JSX. Its starter add-task action dispatches through
+one shared keyboard/pointer command on the compact `Composer`, whose controlled
+input uses the public `createInputRef` API. No numeric scene ID or manual input
+binding is needed at the app entry point.
 The generated application sources contain no scene-ID literals or manual
 subscriptions; the companion test discovers the input by its accessible role
 and drives it through the isolated `@sytui/testing` user-event API.
@@ -248,10 +258,9 @@ this private incubation channel; it does not suggest a registry install.
 The generated screen also demonstrates the typed `cx` composition helper and
 visible loading and failure states, so strict packed consumers can start from
 an honest async/error interaction pattern rather than only a happy path.
-Its runtime imports resolve to the packed native facade and `sytui/ui` entry
-point; generated tests run with `npm test` under Node or `npm run test:bun`
-under Bun, including a native-backed start/run and EOF smoke. No generated
-application source imports an implementation package.
+Its runtime imports resolve to the packed native facade, React bindings, and
+`sytui/ui`. Generated tests run with `npm test` under Node or `npm run test:bun`
+under Bun, including a native-backed start/run and EOF smoke.
 Embedders can use the same deterministic generator via `sytui/starter`:
 
 ```ts

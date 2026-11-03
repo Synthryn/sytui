@@ -21,46 +21,60 @@ depend on exact boundaries.
 
 ## Matrix
 
-| Route                      | Version / host                    | Evidence                                                                                                                                                                                                                       | Result                                                      |
-| -------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
-| Kitty, macOS               | kitty 0.49.2, darwin-arm64        | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                                                           | Graphics route, 3 uploads, no violations, no leftovers      |
-| Ghostty, macOS             | Ghostty 1.3.1, darwin-arm64       | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                                                               | Graphics route, 3 uploads, no violations, no leftovers      |
-| Kitty, Linux Xvfb          | not run                           | No Linux/Xvfb host was available when this was written. The headless PTY rows stand in for protocol behavior only.                                                                                                             | **Unqualified**                                             |
-| WezTerm                    | not installed                     | Placement and z-order behavior is unrecorded.                                                                                                                                                                                  | **Cell route** until a WezTerm receipt exists               |
-| Non-graphics terminal      | `TERM=xterm-256color`, no replies | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                                                                      | Cell route, passes                                          |
-| Kitty-named, never answers | `TERM=xterm-kitty`, no replies    | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                                                          | Cell route, passes                                          |
-| tmux                       | tmux 3.8                          | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.                                                  | Cell route, passes                                          |
-| SSH forced PTY             | `ssh -tt localhost`               | `routes.test.mjs` runs it when `ssh -o BatchMode=yes localhost true` succeeds. On the qualification Mac it fails (`Permission denied (publickey,password,keyboard-interactive)`), so the row is skipped and **not exercised**. | **Unqualified** until a key-authenticated host is available |
-| Mosh                       | mosh installed, no server session | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                                                                 | **Cell route** by documentation only                        |
+| Route                      | Version / host                    | Evidence                                                                                                                                                                                | Result                                                                                                                        |
+| -------------------------- | --------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------- |
+| Kitty, macOS               | kitty 0.49.2, darwin-arm64        | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                    | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission). |
+| Ghostty, macOS             | Ghostty 1.3.1, darwin-arm64       | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                        | Transcript: graphics route, 3 uploads, no violations or leftovers. **Physical pixels pending** (Screen Recording permission). |
+| Kitty, Linux Xvfb          | not run                           | No Linux/Xvfb host was available when this was written. The headless PTY rows stand in for protocol behavior only.                                                                      | **Unqualified**                                                                                                               |
+| WezTerm                    | not installed                     | Placement and z-order behavior is unrecorded.                                                                                                                                           | **Cell route** until a WezTerm receipt exists                                                                                 |
+| Non-graphics terminal      | `TERM=xterm-256color`, no replies | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                               | Cell route, passes                                                                                                            |
+| Kitty-named, never answers | `TERM=xterm-kitty`, no replies    | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                   | Cell route, passes                                                                                                            |
+| tmux                       | tmux 3.8                          | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.           | Cell route, passes                                                                                                            |
+| SSH forced PTY             | `ssh -tt localhost`               | `routes.test.mjs` runs it when `ssh -o BatchMode=yes localhost true` succeeds. Qualification Mac authentication failed (`Permission denied (publickey,password,keyboard-interactive)`). | **Pending / unqualified** until key authentication is available; skipped, not exercised.                                      |
+| Mosh                       | mosh installed, no server session | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                          | **Cell route** by documentation only                                                                                          |
 
 ## Scenarios
 
 All scenarios drive `scripts/qualification/fixtures/scenario-app.mjs` under
 `runApp` and are in `scripts/qualification/scenarios.test.mjs`.
 
-| Scenario                   | Assertion                                                                                                                                        |
-| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
-| Startup with proof         | Cells paint first; probes complete (one expected `ENOENT` placement probe); card surfaces are uploaded below text (`z < 0`) inside the viewport. |
-| Startup without proof      | No APC at all on a non-graphics terminal; screen matches the cell golden.                                                                        |
-| Resize                     | Every placement for the old geometry is deleted; none survives outside the new viewport.                                                         |
-| Scrolling list             | Content-only updates reuse resident surfaces (no extra uploads).                                                                                 |
-| Modal overlap              | The dialog gets its own surface and retires it; nothing leaks.                                                                                   |
-| Rapid streaming updates    | 40 token updates cause at most one re-upload of the surfaces; resident images stay bounded.                                                      |
-| Image replacement          | A paint change uploads fresh surfaces and deletes the superseded placements in the same frame.                                                   |
-| Normal exit (Ctrl-C key)   | All images deleted; alternate screen left exactly once.                                                                                          |
-| SIGINT, SIGTERM            | All images deleted, mouse tracking off, alternate screen left; the process then dies of the signal.                                              |
-| Crash (uncaught exception) | All images deleted and the terminal restored before the error text.                                                                              |
-| SIGKILL                    | **Documented limit:** no handler can run, so uploaded images stay resident in the terminal until it resets or the pane closes.                   |
+| Scenario                   | Assertion                                                                                                                                                                               |
+| -------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Startup with proof         | Cells paint first; probes complete (one expected `ENOENT` placement probe); card surfaces are uploaded below text (`z < 0`) inside the viewport.                                        |
+| Startup without proof      | No APC at all on a non-graphics terminal; screen matches the cell golden.                                                                                                               |
+| Resize                     | Old-geometry placements are deleted; graphics are rebuilt and live after a 100x30 to 70x20 resize. Placement origins are inside the new viewport; full extent clipping is not asserted. |
+| Scrolling list             | Content-only updates reuse resident surfaces (no extra uploads).                                                                                                                        |
+| Modal overlap              | The dialog gets its own surface and retires it; nothing leaks.                                                                                                                          |
+| Rapid streaming updates    | 40 token updates cause at most one re-upload of the surfaces; resident images stay bounded.                                                                                             |
+| Image replacement          | A paint change uploads fresh surfaces and deletes the superseded placements in the same frame.                                                                                          |
+| Normal exit (Ctrl-C key)   | All images deleted; alternate screen left exactly once.                                                                                                                                 |
+| SIGINT, SIGTERM            | All images deleted, mouse tracking off, alternate screen left; the process then dies of the signal.                                                                                     |
+| Crash (uncaught exception) | All images deleted and the terminal restored before the error text.                                                                                                                     |
+| SIGKILL                    | **Documented limit:** no handler can run, so uploaded images stay resident in the terminal until it resets or the pane closes.                                                          |
 
-## Open defects found by the harness
+## Resize recovery
 
-These are encoded as `todo` tests: they run, report, and do not fail the suite.
-Remove the `todo` when the product behavior is fixed.
+The initial harness found that resize deleted old images but exhausted the
+session-lifetime startup probe budget, leaving the session on cells. The fix
+reopens a bounded startup window on each probe-generation reconnect (resize
+and route changes); a closed coordinator remains closed. Probing stays on the
+worker/input path without blocking.
 
-- **No surface rebuild after resize.** Resize correctly deletes all images, but no
-  surface is uploaded for the new geometry. A session that is ever resized stays
-  on the cell route. Ghostty opens its window at a small size and then grows it,
-  so a receipt taken without waiting for the window to settle ends in cells.
+`graphics are rebuilt for the new geometry after a resize` is now a regular
+regression test, not a `todo`. It checks post-resize placement history and live
+graphics before exit. The fixture has fixed-width cards that can overflow the
+new viewport, so it checks placement origins, not full extent containment.
+There is no resize debounce; a resize storm can re-probe each generation.
+
+The resize-fix builder reported `npm run qualification`: 27 tests, 25 passed,
+one SSH skip and one modal-stacking `todo`. This is headless/protocol evidence,
+not a new physical pixel receipt; the committed macOS receipts predate the fix.
+
+## Open defect found by the harness
+
+One modal-stacking `todo` remains in `scenarios.test.mjs`; it runs without
+failing the suite.
+
 - **Modal stacking.** The dialog surface is placed at `z=-3`, below the `z=-2/-1`
   images of the cards it covers. On a terminal that honors z-order, covered card
   images draw over the dialog's surface. Physical pixel confirmation is pending.
@@ -91,3 +105,7 @@ The headless runner needs Python 3 (PTY), Node 22.x for the native host
 (`SYTUI_QUAL_NODE` overrides discovery; `mise` is searched), and optionally tmux,
 ImageMagick, and key-authenticated `ssh localhost`. Set `SYTUI_QUAL_UPDATE=1` to
 rewrite the cell golden after an intended layout change.
+
+The fixture uses `runApp` for signal/failure cleanup. Lower-level `createApp`
+alone does not install those handlers. Backend-switch and reattach scenarios
+are not covered by this harness.

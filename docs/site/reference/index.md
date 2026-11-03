@@ -18,12 +18,12 @@ for details.
 
 ## Import boundary
 
-| Label           | Meaning                                                              | Use                                                                                  |
-| --------------- | -------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| **Public**      | Documented application import                                        | `sytui`, `sytui/ui`, `sytui/starter`, and the documented JSX runtime entries         |
-| **Controlled**  | Root package intended for private integration or tests               | `@sytui/controllers`, `@sytui/testing`, and explicitly documented adapter boundaries |
-| **Private**     | Workspace package or implementation path, even when it has an export | Do not import it from ordinary application code                                      |
-| **Unsupported** | No compatibility promise; a route or runtime may be refused          | Do not infer support from a green local test                                         |
+| Label           | Meaning                                                              | Use                                                                                      |
+| --------------- | -------------------------------------------------------------------- | ---------------------------------------------------------------------------------------- |
+| **Public**      | Documented application import                                        | `sytui`, `@sytui/react`, `sytui/ui`, `sytui/starter`, and documented JSX runtime entries |
+| **Controlled**  | Root package intended for private integration or tests               | `@sytui/controllers`, `@sytui/testing`, and explicitly documented adapter boundaries     |
+| **Private**     | Workspace package or implementation path, even when it has an export | Do not import it from ordinary application code                                          |
+| **Unsupported** | No compatibility promise; a route or runtime may be refused          | Do not infer support from a green local test                                             |
 
 SyTUI is currently **private incubation alpha**. No package is stable or
 published to a public registry. See [stability and release terminology](stability.md)
