@@ -160,7 +160,12 @@ void test("completed Rust qualification records every original gate", () => {
       runRecordedRust({
         ...dependencies,
         environment: {},
-        spawn: () => ({ status: 0, signal: null }),
+        // `cargo metadata` output drives the per-binary test runs, so it must parse.
+        spawn: () => ({
+          status: 0,
+          signal: null,
+          stdout: JSON.stringify({ packages: [{ name: "p", targets: [{ kind: ["lib"] }] }] }),
+        }),
       }),
       0,
     );
