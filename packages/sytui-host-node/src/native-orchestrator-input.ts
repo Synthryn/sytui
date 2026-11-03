@@ -31,7 +31,6 @@ export function createNativeOrchestratorInputTransport<TReason>(
 ): NativeOrchestratorInputTransport {
   const pump = new NativeInputPump({
     wakeSlice: () => getSlice().wake(),
-    waitForSliceIdle: () => getSlice().waitForIdle(),
     isClosed: () => scheduler.closed,
     drain: () => fence.drainDeferredInputs(),
     onError,
@@ -52,12 +51,17 @@ export function createNativeOrchestratorInputTransport<TReason>(
 
 interface NativeInputPumpOptions {
   readonly wakeSlice: () => Promise<unknown>;
-  readonly waitForSliceIdle: () => Promise<void>;
   readonly isClosed: () => boolean;
   readonly drain: () => Promise<void>;
   readonly onError: (error: unknown) => void;
 }
 
+/**
+ * Delivers fence-queued input after one native drain has routed it. It never waits for the
+ * slice to go idle: an app that commits continuously (streaming output) is never idle, and
+ * input must not starve behind it. Ordering against commits is the fence's publication
+ * watermark, which holds an input until the commit it was admitted for is published.
+ */
 class NativeInputPump {
   readonly #options: NativeInputPumpOptions;
   #scheduled = false;
@@ -72,7 +76,6 @@ class NativeInputPump {
     void Promise.resolve()
       .then(async () => {
         await this.#options.wakeSlice();
-        await this.#options.waitForSliceIdle();
         this.#scheduled = false;
         return this.#options.isClosed() ? undefined : this.#options.drain();
       })
