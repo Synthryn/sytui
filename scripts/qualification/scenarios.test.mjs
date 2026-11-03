@@ -136,6 +136,24 @@ void test("graphics are rebuilt for the new geometry after a resize", { skip }, 
   assert.deepEqual(analyze(run).leftoverImages, []);
 });
 
+// Direct paint is grouped per owner but never across another surface in
+// painter order: each card's shadow and its surface are separate images and
+// the images stack left to right (shadow, card, next shadow, next card, ...).
+// Identical shadows and identical cards share one upload each.
+void test("card shadows and surfaces stack in painter order, one pair per card", { skip }, () => {
+  const replay = analyze(scenario("cards"));
+  const images = replay.placementHistory.filter((spec) => spec.content && spec.c > 0);
+  assert.equal(images.length, 6, "three cards, each with its own shadow and surface");
+  const stacked = images.toSorted((a, b) => a.z - b.z);
+  for (let index = 1; index < stacked.length; index += 1) {
+    assert.ok(
+      stacked[index].col >= stacked[index - 1].col,
+      `image ${stacked[index].id} stacks above the ones to its left`,
+    );
+  }
+  assert.equal(replay.contentUploads, 2, "shadow and card each upload once for all three cards");
+});
+
 void test("a scrolling list reuses resident card images instead of re-uploading", { skip }, () => {
   const baseline = analyze(scenario("cards"));
   const replay = analyze(scenario("scroll"));
