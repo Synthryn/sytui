@@ -1,0 +1,93 @@
+# Terminal route qualification matrix
+
+SyTUI renders rich surfaces (rounded cards, shadows, gradients) as Kitty graphics
+images when the terminal proves it can show them, and as cells everywhere else.
+This page records which routes have been qualified, with what evidence, and
+which rows are documented cell routes instead. It describes the qualification
+harness in `scripts/qualification/`; it is not a promise about unlisted terminals.
+
+## Evidence kinds
+
+| Kind                | Produced by                                                                | What it proves                                                                                                                                                                                |
+| ------------------- | -------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| Headless            | `npm run qualification`                                                    | A real SyTUI app runs under a PTY that answers like a Kitty-class terminal (or never answers). A protocol model replays the APC output and checks uploads, placements, and deletes per frame. |
+| Physical transcript | `npm run qualification:receipt -- --terminal kitty\|ghostty`               | The same app runs inside the real terminal under `script -k`; the raw bytes the app wrote **and** the terminal's replies are recorded and replayed through the model.                         |
+| Physical pixels     | the same receipt, when macOS allows `screencapture` on the terminal window | Pixel assertions at the card's placement coordinates (cell size from the grid, card rectangle from the transcript).                                                                           |
+
+A frame in the headless model is a run of output between idle gaps of at least
+12 ms, plus any `CSI ? 2026 l` marker. The host does not emit synchronized
+output yet, so frame counts are approximate; the invariants asserted do not
+depend on exact boundaries.
+
+## Matrix
+
+| Route                      | Version / host                    | Evidence                                                                                                                                                                                                                       | Result                                                      |
+| -------------------------- | --------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | ----------------------------------------------------------- |
+| Kitty, macOS               | kitty 0.49.2, darwin-arm64        | Receipt `scripts/qualification/receipts/kitty-kitty_0.49.2_created_by_Kovid_Goyal-bf7ab2f405c3.json`                                                                                                                           | Graphics route, 3 uploads, no violations, no leftovers      |
+| Ghostty, macOS             | Ghostty 1.3.1, darwin-arm64       | Receipt `scripts/qualification/receipts/ghostty-Ghostty_1.3.1-bf7ab2f405c3.json`                                                                                                                                               | Graphics route, 3 uploads, no violations, no leftovers      |
+| Kitty, Linux Xvfb          | not run                           | No Linux/Xvfb host was available when this was written. The headless PTY rows stand in for protocol behavior only.                                                                                                             | **Unqualified**                                             |
+| WezTerm                    | not installed                     | Placement and z-order behavior is unrecorded.                                                                                                                                                                                  | **Cell route** until a WezTerm receipt exists               |
+| Non-graphics terminal      | `TERM=xterm-256color`, no replies | Headless scenario `startup without graphics proof`: zero APC bytes and a committed cell golden (`fixtures/golden/cards-cell-100x30.txt`).                                                                                      | Cell route, passes                                          |
+| Kitty-named, never answers | `TERM=xterm-kitty`, no replies    | Headless scenario `a Kitty-named terminal that never answers probes`.                                                                                                                                                          | Cell route, passes                                          |
+| tmux                       | tmux 3.8                          | `routes.test.mjs` runs the app in a real tmux pane and reads the pane program's own output through `pipe-pane`: no surface uploads, cards present as text via `capture-pane`.                                                  | Cell route, passes                                          |
+| SSH forced PTY             | `ssh -tt localhost`               | `routes.test.mjs` runs it when `ssh -o BatchMode=yes localhost true` succeeds. On the qualification Mac it fails (`Permission denied (publickey,password,keyboard-interactive)`), so the row is skipped and **not exercised**. | **Unqualified** until a key-authenticated host is available |
+| Mosh                       | mosh installed, no server session | Not exercised. Mosh does not carry APC graphics, so the route is expected to behave like the non-graphics row.                                                                                                                 | **Cell route** by documentation only                        |
+
+## Scenarios
+
+All scenarios drive `scripts/qualification/fixtures/scenario-app.mjs` under
+`runApp` and are in `scripts/qualification/scenarios.test.mjs`.
+
+| Scenario                   | Assertion                                                                                                                                        |
+| -------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Startup with proof         | Cells paint first; probes complete (one expected `ENOENT` placement probe); card surfaces are uploaded below text (`z < 0`) inside the viewport. |
+| Startup without proof      | No APC at all on a non-graphics terminal; screen matches the cell golden.                                                                        |
+| Resize                     | Every placement for the old geometry is deleted; none survives outside the new viewport.                                                         |
+| Scrolling list             | Content-only updates reuse resident surfaces (no extra uploads).                                                                                 |
+| Modal overlap              | The dialog gets its own surface and retires it; nothing leaks.                                                                                   |
+| Rapid streaming updates    | 40 token updates cause at most one re-upload of the surfaces; resident images stay bounded.                                                      |
+| Image replacement          | A paint change uploads fresh surfaces and deletes the superseded placements in the same frame.                                                   |
+| Normal exit (Ctrl-C key)   | All images deleted; alternate screen left exactly once.                                                                                          |
+| SIGINT, SIGTERM            | All images deleted, mouse tracking off, alternate screen left; the process then dies of the signal.                                              |
+| Crash (uncaught exception) | All images deleted and the terminal restored before the error text.                                                                              |
+| SIGKILL                    | **Documented limit:** no handler can run, so uploaded images stay resident in the terminal until it resets or the pane closes.                   |
+
+## Open defects found by the harness
+
+These are encoded as `todo` tests: they run, report, and do not fail the suite.
+Remove the `todo` when the product behavior is fixed.
+
+- **No surface rebuild after resize.** Resize correctly deletes all images, but no
+  surface is uploaded for the new geometry. A session that is ever resized stays
+  on the cell route. Ghostty opens its window at a small size and then grows it,
+  so a receipt taken without waiting for the window to settle ends in cells.
+- **Modal stacking.** The dialog surface is placed at `z=-3`, below the `z=-2/-1`
+  images of the cards it covers. On a terminal that honors z-order, covered card
+  images draw over the dialog's surface. Physical pixel confirmation is pending.
+
+## Physical pixel capture on this Mac
+
+`physical-receipt.mjs` launches the terminal, finds its window, and calls
+`screencapture -l <window>`. On the qualification Mac every capture fails with
+`could not create image from window` (and `could not create image from display`
+for the whole screen): the process hierarchy that runs the agent has no Screen
+Recording permission, which only the logged-in user can grant in System
+Settings. Receipts therefore record `status: "capture-unavailable"` with that
+error, keep the raw transcript (`*.transcript.gz`) and its SHA-256, and still
+assert the byte-level properties. Re-run the receipt from a terminal that has
+Screen Recording permission to turn the pixel assertions on; a receipt only
+reaches `status: "pass"` when the card rectangle's center differs from the
+canvas beside it.
+
+## Running
+
+```sh
+npm run qualification                                   # headless + tmux (~50 s, sequential)
+npm run qualification:receipt -- --terminal kitty       # writes scripts/qualification/receipts/
+npm run qualification:receipt -- --terminal ghostty
+```
+
+The headless runner needs Python 3 (PTY), Node 22.x for the native host
+(`SYTUI_QUAL_NODE` overrides discovery; `mise` is searched), and optionally tmux,
+ImageMagick, and key-authenticated `ssh localhost`. Set `SYTUI_QUAL_UPDATE=1` to
+rewrite the cell golden after an intended layout change.
