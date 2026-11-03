@@ -27,8 +27,8 @@ describe("React native source migration", () => {
       render: () =>
         Button({
           id: "toggle",
-          label: open ? "Close" : "Open",
-          commandId: open ? "close" : "open",
+          label: labels[Number(open)],
+          commandId: commands[Number(open)],
         }),
     });
     const app = createReactApp({
