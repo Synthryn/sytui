@@ -66,7 +66,9 @@ than the content.
 are typed on the hook itself (`RenderContext` from `@sytui/jsx`, extended by
 `sytui`'s `RenderContext`), and the commit it returns is accepted by
 `ScrollArea.measuredScroll` and `VirtualizationController.syncMeasuredCommit`
-without a cast.
+without a cast. The hook returns the host-neutral context by default; an app
+under the `sytui` facade reads the native applied commit by naming the type,
+`useRenderContext<RenderContext>()` with `RenderContext` from `sytui`.
 
 `measuredScrollFor(id)` resolves when you call it, against the latest accepted
 commit. A lookup returns a node's geometry only while that commit matches the

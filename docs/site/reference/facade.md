@@ -57,6 +57,26 @@ is refused while a dispatch or render owns input; `app.interaction.focusOnPublis
 is safe there and focuses the target when the next publication commits, if it is
 eligible in that publication. Call `app.invalidate()` when nothing else renders.
 
+## Render feedback loop diagnostic
+
+A render that invalidates its own source (a subscriber notified while the frame
+renders) schedules the next frame from inside the previous one, so an idle app
+commits forever. Pass `onRenderFeedbackLoop` to `createApp` or `createReactApp`
+in development to find the cause; it is called once per streak with
+`{ consecutiveFrames }` after 64 consecutive self-requested frames, and never in
+production unless you pass it. Source changes that arrive between renders
+(timers, streams, input) end the streak and are never reported.
+
+```ts
+const app = createReactApp({
+  element,
+  ...(process.env.NODE_ENV !== "production" && {
+    onRenderFeedbackLoop: ({ consecutiveFrames }) =>
+      console.error(`render feedback loop: ${consecutiveFrames} frames`),
+  }),
+});
+```
+
 ## Clipboard writes
 
 `await app.clipboard.write(text)` sends OSC 52 through the native terminal

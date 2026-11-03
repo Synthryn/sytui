@@ -100,7 +100,9 @@ Pass theme, keymap, stable actions and interaction options directly to
   including StrictMode effect cycles. Other React hooks come from `react`.
 - `useRenderContext()` returns the context the host renders the root with:
   the live viewport and typed host fields such as `measuredScrollFor`, which
-  needs no cast. Components re-render when the viewport changes, before that
+  needs no cast. The default type is host-neutral; under the `sytui` facade call
+  `useRenderContext<RenderContext>()` (`RenderContext` from `sytui`) for the
+  native applied commit. Components re-render when the viewport changes, before that
   frame is lowered; other fields are read live and do not trigger renders.
 - `actions`, `actionRegistry` and `registerAction` support application-owned
   stable command handlers without `onAction`. Exact leases prevent an old

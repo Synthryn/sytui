@@ -107,9 +107,16 @@ export function RenderContextProvider({
 /**
  * The context the host renders with: the live viewport and any host-supplied
  * fields such as measured scroll. Components re-render when it changes.
+ *
+ * The root is host-neutral, so the default type is the `@sytui/jsx` context.
+ * An app running under the `sytui` facade names the precise host type once,
+ * `useRenderContext<RenderContext>()` with `RenderContext` from `sytui`,
+ * instead of casting the result; the facade renders the root with that type.
  */
-export function useRenderContext(): RenderContext {
+export function useRenderContext<Context extends RenderContext = RenderContext>(): Context {
   const store = React.useContext(StoreContext);
   if (store === null) throw new TypeError("useRenderContext requires a SyTUI React root");
-  return React.useSyncExternalStore(store.subscribe, store.get, store.get);
+  // The store holds whatever context the owning host rendered with; the caller
+  // names the host's context type, which must extend the jsx context.
+  return React.useSyncExternalStore(store.subscribe, store.get, store.get) as Context;
 }
