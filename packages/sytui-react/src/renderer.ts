@@ -561,7 +561,8 @@ function rootToElement(root: ReactHostRoot, resolveAction: ReactActionResolver):
     .map((child) => hostNodeToElement(child, resolveAction));
   // A plain source's root element is the scene root; match that instead of
   // nesting top-level content in an auto-sized fragment.
-  if (children.length === 1) return children[0] as UIElement;
+  const [only] = children;
+  if (children.length === 1 && only !== undefined) return only;
   if (children.length === 0) return createElement("fragment", {}, children);
   return createElement("view", { className: "col w-full h-full" }, children);
 }

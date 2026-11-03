@@ -103,6 +103,10 @@ const cases: readonly [string, ReactElement, UIElement][] = [
 function content(element: UIElement): unknown {
   return { kind: element.kind, props: element.props, children: element.children.map(content) };
 }
+function defined<T>(value: T | undefined): T {
+  if (value === undefined) throw new Error("expected a defined value");
+  return value;
+}
 function first(element: UIElement): UIElement {
   return element;
 }
@@ -185,7 +189,7 @@ describe("React native media and agent bindings", () => {
         render(index % 2 === 0);
         const actual = root.source.element.children.find((child) => child.key === key);
         const context = { viewport: { columns: 20, rows: 8 } };
-        expect(content(resolveViewportElement(actual, context))).toEqual(
+        expect(content(resolveViewportElement(defined(actual), context))).toEqual(
           content(
             resolveViewportElement(
               Native.Transcript({ controller: transcript, maxMaterialized: 1, offset: 0 }),
