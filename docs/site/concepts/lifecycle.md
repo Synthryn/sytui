@@ -70,8 +70,8 @@ semantic command handlers in `actions`. `useRenderContext()` from
 `@sytui/react` supplies the live viewport. React subscriptions re-render the
 same root; application code does not implement a source or copy its registry.
 Non-action state changes render in the next host frame, so a component that
-reads per-frame host fields such as `measuredScrollFor` sees the current frame's
-context ([details](index.md#frame-consistent-host-context)).
+reads host fields such as `measuredScrollFor` sees the current frame's context
+([details](index.md#frame-consistent-host-context)).
 
 Input callbacks may update state or call `app.invalidate()`. A `null`
 invalidate result inside a callback is not a publication acknowledgement. Do

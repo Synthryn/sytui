@@ -19,13 +19,16 @@ const viewportFromJsx: FacadeViewport = jsxViewport;
 
 declare const facadeRenderContext: FacadeRenderContext;
 declare const jsxRenderContext: JsxRenderContext;
+// The facade context narrows the host-neutral measured-scroll commit to the native one,
+// so only its direction toward the host-neutral context holds; the rest is shared.
 const renderContextFromFacade: JsxRenderContext = facadeRenderContext;
-const renderContextFromJsx: FacadeRenderContext = jsxRenderContext;
+const renderContextFromJsx: Omit<FacadeRenderContext, "measuredScrollFor"> = jsxRenderContext;
 
 declare const facadeAppRenderContext: FacadeAppRenderContext;
 declare const jsxAppRenderContext: JsxAppRenderContext;
 const appRenderContextFromFacade: JsxAppRenderContext = facadeAppRenderContext;
-const appRenderContextFromJsx: FacadeAppRenderContext = jsxAppRenderContext;
+const appRenderContextFromJsx: Omit<FacadeAppRenderContext, "measuredScrollFor"> =
+  jsxAppRenderContext;
 
 type ActionContextWithoutLifecycle = Omit<FacadeActionContext, "signal">;
 declare const facadeActionContext: ActionContextWithoutLifecycle;

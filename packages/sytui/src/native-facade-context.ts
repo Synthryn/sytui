@@ -76,29 +76,30 @@ export function nativeFacadeMeasuredScrollIndex(
   return Object.freeze({ commit, targets });
 }
 
+/**
+ * Resolve one public node id against the accepted commit, its artifacts and the
+ * viewport of the render asking. Any mismatch (another session, scene revision
+ * or viewport size) yields `null`, never geometry for a different scene.
+ */
 export function nativeFacadeMeasuredScrollFor(
   index: NativeFacadeMeasuredScrollIndex | null,
   artifacts: InputInteractionArtifactSnapshot | null,
   publicTargetIds: ReadonlySet<string>,
-  viewport: UIViewport | null | undefined,
-  isCurrent: () => boolean,
-): SytuiMeasuredScrollLookup {
+  viewport: UIViewport,
+  publicNodeId: string,
+): SytuiMeasuredScroll | null {
   if (
     index === null ||
     artifacts === null ||
-    viewport === null ||
-    viewport === undefined ||
     artifacts.sessionGeneration !== index.commit.sessionGeneration ||
     artifacts.sceneRevision !== index.commit.sceneRevision ||
     viewport.columns !== index.commit.columns ||
-    viewport.rows !== index.commit.rows
+    viewport.rows !== index.commit.rows ||
+    !publicTargetIds.has(publicNodeId)
   ) {
-    return () => null;
+    return null;
   }
-  return (publicNodeId) => {
-    if (!isCurrent() || !publicTargetIds.has(publicNodeId)) return null;
-    return index.targets.get(publicNodeId) ?? null;
-  };
+  return index.targets.get(publicNodeId) ?? null;
 }
 
 export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollContext {
@@ -153,20 +154,12 @@ export function createNativeMeasuredScrollContext(): NativeFacadeMeasuredScrollC
     get artifacts(): InputInteractionArtifactSnapshot | null {
       return artifacts;
     },
+    // Resolved when called, so a lookup kept past its frame (an eager render
+    // between frames) reads the latest accepted commit instead of going stale.
     forViewport: (viewport: UIViewport | null | undefined) => {
-      const acceptedIndex = index;
-      const acceptedArtifacts = artifacts;
-      const acceptedTargetIds = publicTargetIds;
-      return nativeFacadeMeasuredScrollFor(
-        acceptedIndex,
-        acceptedArtifacts,
-        acceptedTargetIds,
-        viewport,
-        () =>
-          index === acceptedIndex &&
-          artifacts === acceptedArtifacts &&
-          publicTargetIds === acceptedTargetIds,
-      );
+      if (viewport === null || viewport === undefined) return (): null => null;
+      return (publicNodeId: string) =>
+        nativeFacadeMeasuredScrollFor(index, artifacts, publicTargetIds, viewport, publicNodeId);
     },
     recordArtifacts: (nextArtifacts: InputInteractionArtifactSnapshot | null) => {
       if (nextArtifacts === null) return;

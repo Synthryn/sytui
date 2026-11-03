@@ -11,8 +11,11 @@ const DEFAULT_CONTEXT: RenderContext = Object.freeze({
  * re-render when the viewport changes. Other host fields, such as a measured
  * scroll reader recreated every frame, are read live from the latest context
  * so they never trigger a render of their own, with one exception: a field
- * read outside a host frame is the previous frame's, so the components that
- * read it render again in the next frame, against that frame's context.
+ * read outside a host frame comes from the previous frame's context, so the
+ * components that read it render again in the next frame, against that
+ * frame's context. A host whose lookups resolve against its latest state (the
+ * facade's `measuredScrollFor`) makes that eager read current; a host whose
+ * lookups are frame-bound relies on the re-render.
  */
 type RenderMode = "idle" | "frame" | "eager";
 

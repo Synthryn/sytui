@@ -18,9 +18,72 @@ export interface UIViewport {
   readonly rows: number;
 }
 
-/** Host-neutral context for source renders. */
+/** Generation-bound owner of one measured scroll placement. */
+export interface UIMeasuredScrollTarget {
+  readonly node: string;
+  readonly generation: string;
+  readonly nativeNode: string;
+}
+
+/**
+ * Applied-commit fields a source needs to consume host-measured scroll geometry.
+ * A host's richer commit type is assignable to it, and it is accepted by
+ * `ScrollArea.measuredScroll` and `VirtualizationController.syncMeasuredCommit`.
+ */
+export interface UIMeasuredScrollCommit {
+  readonly transaction: string;
+  readonly sessionGeneration: string;
+  readonly sceneRevision: string;
+  readonly rootEpoch: string;
+  readonly columns: number;
+  readonly rows: number;
+  readonly geometry?: Readonly<{
+    readonly witness?: Readonly<{
+      readonly transaction: string;
+      readonly sessionGeneration: string;
+      readonly sceneRevision: string;
+      readonly rootEpoch: string;
+      readonly columns: number;
+      readonly rows: number;
+    }>;
+    readonly placements: readonly Readonly<{
+      readonly node: string;
+      readonly generation: string;
+      readonly nativeNode: string;
+      readonly owner?: string | null;
+      readonly nativeOwner?: string | null;
+      readonly visible?: boolean;
+      readonly isOverlay?: boolean;
+      readonly rect?: Readonly<{ readonly row?: number; readonly height: number }>;
+      readonly contentRect: Readonly<{ readonly row?: number; readonly height: number }>;
+      readonly scrollExtent: Readonly<{ readonly height: number }>;
+      readonly scrollOffset: Readonly<{ readonly rows: number }>;
+      readonly visibleChildAnchor?: Readonly<{
+        readonly child: UIMeasuredScrollTarget;
+        readonly intraChildRow: number;
+        readonly viewportRow: number;
+      }> | null;
+    }>[];
+  }>;
+}
+
+/** One accepted scroll witness and its generation-bound owner target. */
+export interface UIMeasuredScroll {
+  readonly commit: UIMeasuredScrollCommit;
+  readonly target: UIMeasuredScrollTarget;
+}
+
+/** Resolve measured scroll geometry for one canonical public decimal node id. */
+export type UIMeasuredScrollLookup = (publicNodeId: string) => UIMeasuredScroll | null;
+
+/** Context for source renders: the viewport plus fields the host supplies per frame. */
 export interface RenderContext {
   readonly viewport: UIViewport;
+  /**
+   * Rust-applied scroll geometry from the host's latest accepted commit,
+   * resolved when called; absent when the host measures nothing.
+   */
+  readonly measuredScrollFor?: UIMeasuredScrollLookup;
 }
 
 /** Familiar alias for callers that prefer an app-specific name. */

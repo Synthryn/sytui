@@ -1,8 +1,15 @@
 import { describe, expect, it } from "vitest";
 import type { ContractResult } from "@sytui/spec";
-import type { NativeAppliedCommit, NativeGeometryTarget } from "@sytui/host-node";
+import type { NativeAppliedCommit } from "@sytui/host-node";
 import { ScrollArea, Text } from "@sytui/ui";
-import type { AppSource, RenderContext, UIActionContext, UIElement } from "@sytui/jsx";
+import type {
+  AppSource,
+  RenderContext,
+  UIActionContext,
+  UIElement,
+  UIMeasuredScroll,
+  UIMeasuredScrollLookup,
+} from "@sytui/jsx";
 
 import {
   prepareComponentRender,
@@ -22,20 +29,10 @@ interface ScrollState {
   readonly offset: number;
 }
 
-interface MeasuredScroll {
-  readonly commit: NativeAppliedCommit;
-  readonly target: NativeGeometryTarget;
-}
-
-type MeasuredScrollLookup = (publicNodeId: string) => MeasuredScroll | null;
-
-type MeasuredRenderContext = RenderContext &
-  Readonly<{ readonly measuredScrollFor?: MeasuredScrollLookup }>;
-
 interface RenderObservation {
-  readonly foreign: MeasuredScroll | null;
-  readonly lookup: MeasuredScrollLookup | undefined;
-  readonly measured: MeasuredScroll | null;
+  readonly foreign: UIMeasuredScroll | null;
+  readonly lookup: UIMeasuredScrollLookup | undefined;
+  readonly measured: UIMeasuredScroll | null;
   readonly viewport: RenderContext["viewport"];
 }
 
@@ -58,7 +55,7 @@ function scrollSource(initialOffset: number): ScrollSourceHarness {
     text: Array.from({ length: ROW_COUNT }, (_, index) => `row ${index}`).join("\n"),
   });
 
-  const render = (snapshot: ScrollState, context?: MeasuredRenderContext): UIElement => {
+  const render = (snapshot: ScrollState, context?: RenderContext): UIElement => {
     const lookup = context?.measuredScrollFor;
     const measured = lookup?.(SCROLL_NODE_ID) ?? null;
     const placement = measured?.commit.geometry?.placements.find(

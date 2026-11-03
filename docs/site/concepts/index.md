@@ -61,32 +61,37 @@ than the content.
 
 ### Frame-consistent host context
 
-`useRenderContext()` also exposes the host's per-frame fields, such as
-`measuredScrollFor`, which describe the last accepted terminal geometry. A
-lookup is valid only for the frame it was created for, so a component that
-reads one while rendering (for example to apply a queued scroll) must render
-inside that frame. Once the host renders a root through `createReactApp` or
-`root.source`:
+`useRenderContext()` also exposes the host's fields, such as
+`measuredScrollFor`, which describe the last accepted terminal geometry. They
+are typed on the hook itself (`RenderContext` from `@sytui/jsx`, extended by
+`sytui`'s `RenderContext`), and the commit it returns is accepted by
+`ScrollArea.measuredScroll` and `VirtualizationController.syncMeasuredCommit`
+without a cast.
+
+`measuredScrollFor(id)` resolves when you call it, against the latest accepted
+commit. A lookup returns a node's geometry only while that commit matches the
+viewport and scene of the render that obtained the lookup; after a resize it
+returns `null` until a commit for the new size is accepted. A component that
+reads one while rendering (for example to apply a queued scroll) therefore sees
+current geometry in a frame render and in an action's render alike. Once the
+host renders a root through `createReactApp` or `root.source`:
 
 - State changes that do not come from an action (timers, subscriptions,
   `useSyncExternalStore` stores, effects) wait for the next host frame. React
   asks the host for that frame and renders against the context the host passes
-  to it, so the component reads the current lookup.
+  to it.
 - Action callbacks (`onAction`, `actions`) still commit before the action
   resolves, because the next input must reach current callbacks. That render
-  happens between frames and sees the previous frame's context. Components
-  that read a host field in such a render render again in the next frame, with
-  that frame's context. When a field is unavailable (`null`), keep the pending
-  work queued rather than consuming it; it is applied by the next frame's
-  render.
+  happens between frames with the previous frame's context. Its
+  `measuredScrollFor` still reads the latest accepted commit, but its viewport
+  is the previous frame's. Components that read a host field in such a render
+  also render again in the next frame, with that frame's context. When a lookup
+  returns `null`, keep the pending work queued rather than consuming it; it is
+  applied by the next frame's render.
 - `root.render()` and `root.flush()` are explicit synchronous calls and behave
   like an action's render.
 - Transition and `Suspense` retry renders use React's own scheduler and are
   not tied to a frame.
-
-The facade's context type with `measuredScrollFor` is `RenderContext` from
-`sytui`; `@sytui/react`'s `useRenderContext()` is typed with the viewport only,
-so cast it where you read host fields.
 
 ### Observing the resolved scene
 

@@ -238,10 +238,11 @@ for a keyed fixed-height list with bounded viewport and overscan.
 
 ## Wire measured scroll geometry
 
-Use `measuredScrollFor` to retrieve prior Rust-applied geometry for a matching
+Use `measuredScrollFor` to retrieve Rust-applied geometry for a matching
 `ScrollArea`. The lookup key is the public node ID in canonical unsigned
-decimal form; its result is `null` until an accepted apply has a matching
-target.
+decimal form. The lookup reads the latest accepted apply when you call it; its
+result is `null` until that apply has a matching target and matches the
+render's viewport and scene.
 
 ```ts
 import { createApp, createAppSource } from "sytui";

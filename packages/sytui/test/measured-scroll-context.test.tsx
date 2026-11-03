@@ -87,7 +87,12 @@ describe("public measured scroll render context", () => {
       expect(evidence.measured.some((value) => value === null)).toBe(true);
       expect(evidence.foreign).toEqual(evidence.foreign.map(() => null));
       expect(session.commits.length - commitsBeforeUpdate).toBeLessThanOrEqual(2);
-      expect(requireLookup(evidence.lookups.at(0))("211")).toBeNull();
+      // A lookup kept past its frame follows the latest accepted commit.
+      const retained = requireMeasured(requireLookup(evidence.lookups.at(0))("211"));
+      expect(retained.commit.transaction).not.toBe(
+        requireMeasured(evidence.measured.at(-1)).commit.transaction,
+      );
+      expect(retained.target.node).toBe("211");
 
       const measured = requireMeasured(evidence.measured.at(-1));
       const witness = measured.commit.geometry?.witness;

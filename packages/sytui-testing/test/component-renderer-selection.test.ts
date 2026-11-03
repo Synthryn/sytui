@@ -1,5 +1,5 @@
 import { ScrollArea, Text } from "@sytui/ui";
-import type { AppSource, RenderContext, UIElement } from "@sytui/jsx";
+import type { AppSource, RenderContext, UIElement, UIMeasuredScrollCommit } from "@sytui/jsx";
 import { createComponentTestPerformanceObserver } from "../src/index.ts";
 import { testRender } from "../src/component-renderer.ts";
 import { describe, expect, it } from "vitest";
@@ -147,21 +147,14 @@ describe("component native selection presentation", () => {
   });
 });
 
-type MeasuredSelectionContext = RenderContext &
-  Readonly<{
-    readonly measuredScrollFor?: (
-      node: string,
-    ) => Readonly<{ readonly commit: NativeAppliedCommit }> | null;
-  }>;
-
 function observedSelectionSource(): Readonly<{
   source: AppSource<null>;
   refresh: () => void;
-  measured: () => NativeAppliedCommit | null;
+  measured: () => UIMeasuredScrollCommit | null;
 }> {
   const listeners = new Set<() => void>();
-  let measured: NativeAppliedCommit | null = null;
-  const render = (_state: null, context?: MeasuredSelectionContext): UIElement => {
+  let measured: UIMeasuredScrollCommit | null = null;
+  const render = (_state: null, context?: RenderContext): UIElement => {
     measured = context?.measuredScrollFor?.("211")?.commit ?? null;
     return ScrollArea({
       id: 211n,

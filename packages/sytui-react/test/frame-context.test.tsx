@@ -3,7 +3,7 @@ import { useRef, useState, type ReactElement } from "react";
 import { afterEach, expect, it, vi } from "vitest";
 import { VirtualizationController } from "@sytui/controllers";
 import { Button, ScrollArea, createRoot, useRenderContext } from "@sytui/react";
-import { createApp, type RenderContext } from "../../sytui/src/index.ts";
+import { createApp } from "../../sytui/src/index.ts";
 
 afterEach(() => {
   vi.unstubAllEnvs();
@@ -40,8 +40,7 @@ function setup() {
     const [tick, setTick] = useState(0);
     const bump = useRef(setTick);
     probe.bump = () => bump.current((value) => value + 1);
-    // The facade's context carries host fields beyond the viewport.
-    const { measuredScrollFor } = useRenderContext() as RenderContext;
+    const { measuredScrollFor } = useRenderContext();
     const measured = measuredScrollFor?.(AREA_ID.toString(10)) ?? null;
     if (probe.queued !== null) {
       if (measured === null) probe.blindRenders += 1;
@@ -65,6 +64,7 @@ function setup() {
         <ScrollArea
           id={AREA_ID}
           controller={controller}
+          measuredScroll={measured === null ? undefined : { controller, ...measured }}
           style={{ layout: { height: { kind: "cells", value: 5 } } }}
         >
           {Array.from({ length: 40 }, (_, index) => (
