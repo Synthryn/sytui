@@ -5,7 +5,18 @@
 import process from "node:process";
 import { crc32, deflateSync } from "node:zlib";
 import { createAppSource, runApp } from "sytui";
-import { Canvas, Chart, ConfirmDialog, Icon, Image, Panel, Sparkline, Stack, Text } from "sytui/ui";
+import {
+  Button,
+  Canvas,
+  Chart,
+  ConfirmDialog,
+  Icon,
+  Image,
+  Panel,
+  Sparkline,
+  Stack,
+  Text,
+} from "sytui/ui";
 import { noisePng } from "./noise-png.mjs";
 
 const scenario = process.env.SYTUI_QUAL_SCENARIO ?? "cards";
@@ -194,6 +205,28 @@ function card(index, title, body, variant) {
   });
 }
 
+/** One-row rounded buttons; the second sits in a faded group, so its label needs pixels. */
+function buttonsView() {
+  const oneRow = { layout: { height: { kind: "cells", value: 1 }, padding: 0 } };
+  const button = (label, className) =>
+    Button({
+      label,
+      commandId: "noop",
+      variant: "secondary",
+      style: oneRow,
+      className,
+      children: Text({ text: label }),
+    });
+  return [
+    Stack({
+      direction: "row",
+      gap: 2,
+      className: "row gap-2",
+      children: [button("Plain", undefined), button("Faded", "opacity-80")],
+    }),
+  ];
+}
+
 function view(state) {
   const radius = state.variant;
   const children = [Text({ text: "SyTUI qualification", className: "bold fg-accent" })];
@@ -203,6 +236,8 @@ function view(state) {
     children.push(...chartsView());
   } else if (scenario === "media-large") {
     children.push(...largeImageView());
+  } else if (scenario === "buttons") {
+    children.push(...buttonsView());
   } else if (scenario === "scroll") {
     for (let row = 0; row < 3; row += 1) {
       const index = state.offset + row;
@@ -269,4 +304,4 @@ if (scenario === "scroll") {
   });
 }
 
-await runApp({ source, actions: {} });
+await runApp({ source, actions: { noop() {} } });
