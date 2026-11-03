@@ -170,8 +170,8 @@ fn scrolling_paints_only_the_card_that_enters_the_viewport() {
     apply(&mut engine, 2, vec![property(handle(LIST), "offsetRow", CARD_ROWS)]);
     let (scrolled, painted) = rasters_for(&mut engine);
     assert_eq!(painted, 1, "only the entering card is new content");
-    let new: Vec<_> = resources(&scrolled).difference(&resources(&first)).copied().collect();
-    assert_eq!(new.len(), 1, "and it is the only resource to upload");
+    let new = resources(&scrolled).difference(&resources(&first)).count();
+    assert_eq!(new, 1, "and it is the only resource to upload");
     assert_eq!(scrolled.graphics().resources().len(), 3);
 
     // Scrolling back shows content the cache still holds.
@@ -188,8 +188,7 @@ fn one_changed_card_paints_once_and_leaves_the_others_alone() {
     apply(&mut engine, 2, vec![style(card(1), "background", text("green"))]);
     let (changed, painted) = rasters_for(&mut engine);
     assert_eq!(painted, 1);
-    let new: Vec<_> = resources(&changed).difference(&resources(&first)).copied().collect();
-    assert_eq!(new.len(), 1);
+    assert_eq!(resources(&changed).difference(&resources(&first)).count(), 1);
     assert_eq!(resources(&changed).intersection(&resources(&first)).count(), 2);
 
     apply(&mut engine, 3, vec![style(card(1), "background", text("blue"))]);
