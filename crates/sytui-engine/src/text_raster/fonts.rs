@@ -1,0 +1,349 @@
+//! Font database: bundled OFL faces, user fonts, system fonts, fallback.
+
+use std::collections::HashMap;
+use std::path::Path;
+use std::sync::Arc;
+
+use fontdb::{Database, Family, ID, Query, Source, Stretch, Style, Weight};
+use harfrust::Tag;
+use skrifa::Font;
+
+const INTER: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable.ttf");
+const INTER_ITALIC: &[u8] = include_bytes!("../../assets/fonts/Inter-Variable-Italic.ttf");
+const MONO: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable.ttf");
+const MONO_ITALIC: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable-Italic.ttf");
+const CJK: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-Subset.otf");
+const ARABIC: &[u8] = include_bytes!("../../assets/fonts/NotoSansArabic-Subset.ttf");
+
+/// Lowest and highest CSS-style weight accepted by [`FontRequest`].
+pub(super) const MIN_WEIGHT: u16 = 100;
+/// Highest CSS-style weight accepted by [`FontRequest`].
+pub(super) const MAX_WEIGHT: u16 = 900;
+
+/// Error from loading fonts or resolving a request.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FontError {
+    /// A requested weight is outside 100-900.
+    WeightOutOfRange(u16),
+    /// A font file or directory could not be read.
+    Unreadable(String),
+    /// No loaded face can render the request, not even the bundled fallback.
+    NoFace,
+}
+
+impl core::fmt::Display for FontError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::WeightOutOfRange(w) => write!(f, "font weight {w} is outside 100-900"),
+            Self::Unreadable(path) => write!(f, "font path {path} is unreadable"),
+            Self::NoFace => f.write_str("no font face available"),
+        }
+    }
+}
+
+impl std::error::Error for FontError {}
+
+/// Family selection for a [`FontRequest`].
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum FontFamily {
+    /// Bundled proportional sans family.
+    Sans,
+    /// Bundled monospace family.
+    Mono,
+    /// A family name resolved through user and system fonts first.
+    Named(String),
+}
+
+/// Weight, style and family of requested text.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct FontRequest {
+    /// Primary family; bundled faces always follow it in the fallback chain.
+    pub family: FontFamily,
+    /// CSS-style weight, 100-900.
+    pub weight: u16,
+    /// Select the italic face when the family has one.
+    pub italic: bool,
+}
+
+impl FontRequest {
+    /// Regular-weight upright bundled sans.
+    pub fn sans() -> Self {
+        Self { family: FontFamily::Sans, weight: 400, italic: false }
+    }
+
+    /// Regular-weight upright bundled mono.
+    pub fn mono() -> Self {
+        Self { family: FontFamily::Mono, weight: 400, italic: false }
+    }
+
+    /// Same request at another weight.
+    #[must_use]
+    pub fn with_weight(mut self, weight: u16) -> Self {
+        self.weight = weight;
+        self
+    }
+
+    /// Same request, italic.
+    #[must_use]
+    pub fn italic(mut self) -> Self {
+        self.italic = true;
+        self
+    }
+}
+
+/// Identity of a face instance: database face plus applied weight.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(super) struct FaceKey {
+    pub(super) id: ID,
+    pub(super) weight: u16,
+}
+
+/// One face at one weight, ready for shaping and outline drawing.
+pub struct LoadedFace {
+    pub(super) key: FaceKey,
+    pub(super) font: Font,
+    pub(super) units_per_em: f32,
+    pub(super) ascent: f32,
+    pub(super) descent: f32,
+}
+
+impl LoadedFace {
+    /// Whether the face maps `ch` to a real glyph.
+    pub fn covers(&self, ch: char) -> bool {
+        self.font.charmap().map_unicode(ch).is_some_and(|g| g.to_u32() != 0)
+    }
+
+    /// Ascent above the baseline in design units per em.
+    pub fn ascent_em(&self) -> f32 {
+        self.ascent / self.units_per_em
+    }
+
+    /// Descent below the baseline (positive) in design units per em.
+    pub fn descent_em(&self) -> f32 {
+        self.descent / self.units_per_em
+    }
+}
+
+struct BundledFamilies {
+    sans: String,
+    mono: String,
+    cjk: String,
+    arabic: String,
+}
+
+/// Font database with bundled faces, user paths and optional system fonts.
+pub struct FontSystem {
+    db: Database,
+    bundled: BundledFamilies,
+    faces: HashMap<FaceKey, Arc<LoadedFace>>,
+    system_fallback: HashMap<char, Option<ID>>,
+    system_loaded: bool,
+}
+
+impl Default for FontSystem {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl FontSystem {
+    /// Database containing only the bundled OFL faces.
+    pub fn new() -> Self {
+        let mut db = Database::new();
+        let mut family_of = |data: &'static [u8]| -> String {
+            let ids = db.load_font_source(Source::Binary(Arc::new(data)));
+            ids.first()
+                .and_then(|id| db.face(*id))
+                .and_then(|face| face.families.first())
+                .map(|(name, _)| name.clone())
+                .unwrap_or_default()
+        };
+        let sans = family_of(INTER);
+        family_of(INTER_ITALIC);
+        let mono = family_of(MONO);
+        family_of(MONO_ITALIC);
+        let cjk = family_of(CJK);
+        let arabic = family_of(ARABIC);
+        Self {
+            db,
+            bundled: BundledFamilies { sans, mono, cjk, arabic },
+            faces: HashMap::new(),
+            system_fallback: HashMap::new(),
+            system_loaded: false,
+        }
+    }
+
+    /// Adds one user font file (TTF, OTF or collection).
+    ///
+    /// # Errors
+    ///
+    /// [`FontError::Unreadable`] when the file cannot be read or holds no face.
+    pub fn add_font_file(&mut self, path: &Path) -> Result<(), FontError> {
+        let before = self.db.len();
+        self.db
+            .load_font_file(path)
+            .map_err(|_| FontError::Unreadable(path.display().to_string()))?;
+        if self.db.len() == before {
+            return Err(FontError::Unreadable(path.display().to_string()));
+        }
+        self.system_fallback.clear();
+        Ok(())
+    }
+
+    /// Adds every font found under a user directory.
+    ///
+    /// # Errors
+    ///
+    /// [`FontError::Unreadable`] when the directory yields no faces.
+    pub fn add_font_dir(&mut self, dir: &Path) -> Result<(), FontError> {
+        let before = self.db.len();
+        self.db.load_fonts_dir(dir);
+        if self.db.len() == before {
+            return Err(FontError::Unreadable(dir.display().to_string()));
+        }
+        self.system_fallback.clear();
+        Ok(())
+    }
+
+    /// Enables the system font fallback (scans installed fonts once).
+    pub fn load_system_fonts(&mut self) {
+        if !self.system_loaded {
+            self.db.load_system_fonts();
+            self.system_loaded = true;
+            self.system_fallback.clear();
+        }
+    }
+
+    /// Number of faces in the database (bundled included).
+    pub fn face_count(&self) -> usize {
+        self.db.len()
+    }
+
+    fn query(&self, family: &Family<'_>, weight: u16, italic: bool) -> Option<ID> {
+        let families = [*family];
+        self.db.query(&Query {
+            families: &families,
+            weight: Weight(weight),
+            stretch: Stretch::Normal,
+            style: if italic { Style::Italic } else { Style::Normal },
+        })
+    }
+
+    fn query_name(&self, name: &str, weight: u16, italic: bool) -> Option<ID> {
+        // A bundled generic request must not accept a face of another family.
+        let id = self.query(&Family::Name(name), weight, italic)?;
+        let face = self.db.face(id)?;
+        face.families.iter().any(|(n, _)| n.eq_ignore_ascii_case(name)).then_some(id)
+    }
+
+    /// Resolves the ordered fallback chain for a request.
+    ///
+    /// # Errors
+    ///
+    /// [`FontError::WeightOutOfRange`] or [`FontError::NoFace`].
+    pub(super) fn chain(
+        &mut self,
+        request: &FontRequest,
+    ) -> Result<Vec<Arc<LoadedFace>>, FontError> {
+        if !(MIN_WEIGHT..=MAX_WEIGHT).contains(&request.weight) {
+            return Err(FontError::WeightOutOfRange(request.weight));
+        }
+        let (w, it) = (request.weight, request.italic);
+        let mut ids: Vec<ID> = Vec::new();
+        let push = |id: Option<ID>, ids: &mut Vec<ID>| {
+            if let Some(id) = id.filter(|id| !ids.contains(id)) {
+                ids.push(id);
+            }
+        };
+        let (sans, mono, cjk, arabic) = (
+            self.bundled.sans.clone(),
+            self.bundled.mono.clone(),
+            self.bundled.cjk.clone(),
+            self.bundled.arabic.clone(),
+        );
+        match &request.family {
+            FontFamily::Sans => push(self.query_name(&sans, w, it), &mut ids),
+            FontFamily::Mono => push(self.query_name(&mono, w, it), &mut ids),
+            FontFamily::Named(name) => {
+                push(self.query_name(name, w, it), &mut ids);
+                push(self.query_name(&sans, w, it), &mut ids);
+            }
+        }
+        push(self.query_name(&sans, w, it), &mut ids);
+        push(self.query_name(&cjk, w, false), &mut ids);
+        push(self.query_name(&arabic, w, false), &mut ids);
+        ids.into_iter()
+            .map(|id| self.load(id, w))
+            .collect::<Option<Vec<_>>>()
+            .ok_or(FontError::NoFace)
+    }
+
+    /// First system face covering `ch`, when system fonts are enabled.
+    pub(super) fn system_face_for(
+        &mut self,
+        ch: char,
+        weight: u16,
+        italic: bool,
+    ) -> Option<Arc<LoadedFace>> {
+        if !self.system_loaded {
+            return None;
+        }
+        let found = match self.system_fallback.get(&ch) {
+            Some(found) => *found,
+            None => {
+                let ids: Vec<ID> = self.db.faces().map(|face| face.id).collect();
+                let wanted_style = if italic { Style::Italic } else { Style::Normal };
+                let mut best: Option<(u32, ID)> = None;
+                for id in ids {
+                    let Some(face) = self.load(id, 400) else { continue };
+                    if !face.covers(ch) {
+                        continue;
+                    }
+                    let info = self.db.face(id)?;
+                    let rank = u32::from(info.style != wanted_style) * 1000
+                        + u32::from(info.weight.0).abs_diff(u32::from(weight)) / 10;
+                    if best.is_none_or(|(r, _)| rank < r) {
+                        best = Some((rank, id));
+                    }
+                }
+                let found = best.map(|(_, id)| id);
+                self.system_fallback.insert(ch, found);
+                found
+            }
+        };
+        self.load(found?, weight)
+    }
+
+    /// Loads a face instance; variable weight axes are set for `weight`.
+    fn load(&mut self, id: ID, weight: u16) -> Option<Arc<LoadedFace>> {
+        let key = FaceKey { id, weight };
+        if let Some(face) = self.faces.get(&key) {
+            return Some(face.clone());
+        }
+        let (source, index) = self.db.face_source(id)?;
+        let base = match source {
+            Source::Binary(data) => Font::new(data, index),
+            Source::SharedFile(_, data) => Font::new(data, index),
+            Source::File(path) => Font::new(std::fs::read(path).ok()?, index),
+        }?;
+        let font = match base.axes().get_by_tag(Tag::new(b"wght")) {
+            Some(axis) => {
+                let value = f32::from(weight).clamp(axis.min_value(), axis.max_value());
+                base.instance_builder().variations([(Tag::new(b"wght"), value)]).build()
+            }
+            None => base,
+        };
+        let metrics = font.metrics();
+        let units_per_em = f32::from(metrics.units_per_em);
+        let line = metrics.hhea_line.or(metrics.typo_line)?;
+        let face = Arc::new(LoadedFace {
+            key,
+            font,
+            units_per_em,
+            ascent: line.ascender.to_f32(),
+            descent: -line.descender.to_f32(),
+        });
+        self.faces.insert(key, face.clone());
+        Some(face)
+    }
+}

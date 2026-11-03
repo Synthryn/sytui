@@ -67,6 +67,7 @@ mod style_value_compiler;
 mod style_value_residency;
 mod text_cache;
 mod text_delta;
+mod text_raster;
 mod text_runs;
 mod tree;
 mod unicode;
@@ -482,6 +483,10 @@ pub use text_cache::{
 };
 pub use text_delta::{
     MAX_TEXT_DELTA_BYTES, TextDelta, TextDeltaBuffer, TextDeltaError, TextDeltaReceipt,
+};
+pub use text_raster::{
+    FontError, FontFamily, FontFeature, FontRequest, FontSystem, GlyphAtlas, LoadedFace,
+    RasterText, SearchMatch, ShapeError, ShapedGlyph, ShapedText, rasterize,
 };
 pub use text_runs::{
     CellGrid, CellRole, CellSpan, CursorLocation, CursorShape, GlyphId, MAX_TEXT_BUFFER_BYTES,

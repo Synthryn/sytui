@@ -1,0 +1,321 @@
+use std::path::PathBuf;
+
+use super::*;
+
+const SANS_16: f32 = 16.0;
+const NO_CALT: FontFeature = FontFeature { tag: *b"calt", value: 0 };
+
+fn shape(system: &mut FontSystem, text: &str, request: &FontRequest, size: f32) -> ShapedText {
+    system.shape(text, request, size, &[]).expect("shape")
+}
+
+fn ink(image: &RasterText) -> u64 {
+    image.rgba.chunks_exact(4).map(|px| u64::from(px[3])).sum()
+}
+
+fn golden_path(name: &str) -> PathBuf {
+    PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .join("tests/fixtures/text_raster")
+        .join(format!("{name}.rgba"))
+}
+
+fn encode(image: &RasterText) -> Vec<u8> {
+    let mut out = Vec::with_capacity(16 + image.rgba.len());
+    for v in [image.width as i32, image.height as i32, image.origin_x, image.origin_y] {
+        out.extend_from_slice(&v.to_le_bytes());
+    }
+    out.extend_from_slice(&image.rgba);
+    out
+}
+
+struct Case {
+    name: &'static str,
+    text: &'static str,
+    request: FontRequest,
+    size: f32,
+    scale: f32,
+}
+
+fn case(name: &'static str, text: &'static str, request: FontRequest, size: f32) -> Case {
+    Case { name, text, request, size, scale: 2.0 }
+}
+
+/// Fixed golden corpus rendered at 2x.
+fn corpus() -> Vec<Case> {
+    vec![
+        case("latin", "Hamburgefonstiv 0123 jqy", FontRequest::sans(), 16.0),
+        case(
+            "latin_bold_italic",
+            "Weight 900 italic",
+            FontRequest::sans().with_weight(900).italic(),
+            16.0,
+        ),
+        case("cjk", "你好，世界 mixed ab", FontRequest::sans(), 16.0),
+        case("combining", "e\u{301} a\u{308} o\u{302}\u{323}", FontRequest::sans(), 20.0),
+        case("ligature_mono", "-> => != <= ===", FontRequest::mono(), 16.0),
+        case("ligature_sans", "a->b", FontRequest::sans(), 20.0),
+        case("arabic", "مرحبا بالعالم", FontRequest::sans(), 20.0),
+    ]
+}
+
+fn render(
+    system: &mut FontSystem,
+    text: &str,
+    request: &FontRequest,
+    size: f32,
+    scale: f32,
+) -> RasterText {
+    let shaped = system.shape(text, request, size, &[]).expect("shape");
+    rasterize(&mut GlyphAtlas::default(), &shaped, [20, 40, 220, 255], scale).expect("raster")
+}
+
+#[test]
+fn goldens_match_for_latin_cjk_combining_ligature_and_arabic() {
+    let mut system = FontSystem::new();
+    for Case { name, text, request, size, scale } in corpus() {
+        let image = render(&mut system, text, &request, size, scale);
+        let expected = std::fs::read(golden_path(name)).expect("golden present");
+        let actual = encode(&image);
+        assert_eq!(expected.len(), actual.len(), "{name}: size/header mismatch");
+        assert_eq!(expected[..16], actual[..16], "{name}: dimensions or origin changed");
+        let worst = expected[16..]
+            .iter()
+            .zip(&actual[16..])
+            .map(|(a, b)| a.abs_diff(*b))
+            .max()
+            .unwrap_or(0);
+        assert!(worst <= 2, "{name}: pixels drifted by {worst}");
+        assert!(ink(&image) > 0, "{name}: blank image");
+    }
+}
+
+#[test]
+#[ignore = "rewrites the golden fixtures; run deliberately with --ignored"]
+fn regenerate_goldens() {
+    let mut system = FontSystem::new();
+    for Case { name, text, request, size, scale } in corpus() {
+        let image = render(&mut system, text, &request, size, scale);
+        let path = golden_path(name);
+        std::fs::create_dir_all(path.parent().expect("parent")).expect("mkdir");
+        std::fs::write(path, encode(&image)).expect("write golden");
+    }
+}
+
+#[test]
+fn ligature_cluster_maps_two_source_graphemes_to_one_glyph() {
+    let mut system = FontSystem::new();
+    let text = "a->b";
+    let with = shape(&mut system, text, &FontRequest::sans(), SANS_16);
+    let without = system.shape(text, &FontRequest::sans(), SANS_16, &[NO_CALT]).expect("shape");
+    assert_eq!(with.glyphs().len(), 3, "arrow ligature is one glyph");
+    assert_eq!(without.glyphs().len(), 4);
+    let arrow = with.glyphs()[1];
+    assert_eq!(with.cluster_bytes(&arrow), 1..3);
+    assert_eq!(with.cluster_glyph_count(&arrow), 1);
+    // The interior caret splits the ligature evenly; it is a real boundary.
+    let (start, mid, end) = (
+        with.caret_x(1).expect("start"),
+        with.caret_x(2).expect("interior"),
+        with.caret_x(3).expect("end"),
+    );
+    assert!((mid - (start + end) / 2.0).abs() < 0.01);
+    assert_eq!(with.byte_at_x(mid + 0.2), 2);
+    assert_eq!(with.text_between(start + 0.1, end - 0.1), "->");
+    // Selecting only the first half of the ligature yields the first scalar.
+    assert_eq!(with.text_between(start, mid), "-");
+    // Rendering differs from the unligated string.
+    let mut atlas = GlyphAtlas::default();
+    let a = rasterize(&mut atlas, &with, [0, 0, 0, 255], 1.0).expect("a");
+    let b = rasterize(&mut atlas, &without, [0, 0, 0, 255], 1.0).expect("b");
+    assert_ne!(a.rgba, b.rgba);
+}
+
+#[test]
+fn combining_sequence_is_one_selectable_grapheme() {
+    let mut system = FontSystem::new();
+    let text = "e\u{301}x";
+    let shaped = shape(&mut system, text, &FontRequest::sans(), SANS_16);
+    assert_eq!(shaped.caret_x(1), None, "inside a grapheme");
+    assert!(shaped.caret_x(3).is_some());
+    assert_eq!(shaped.text_between(0.0, shaped.caret_x(3).expect("x") + 0.1), "e\u{301}");
+    // A search for the bare base or the bare mark must not split the grapheme.
+    assert!(shaped.find("e").is_empty());
+    assert!(shaped.find("\u{301}").is_empty());
+    let hits = shaped.find("e\u{301}");
+    assert_eq!(hits.len(), 1);
+    assert_eq!(hits[0].bytes, 0..3);
+    assert_eq!(shaped.find("x")[0].bytes, 3..4);
+}
+
+#[test]
+fn cjk_falls_back_to_bundled_face_and_maps_utf8_ranges() {
+    let mut system = FontSystem::new();
+    let text = "ab你好c";
+    let shaped = shape(&mut system, text, &FontRequest::sans(), SANS_16);
+    assert_eq!(shaped.glyphs().len(), 5);
+    let widths: Vec<f32> = shaped.glyphs().windows(2).map(|w| w[1].x - w[0].x).collect();
+    assert!((widths[2] - SANS_16).abs() < 0.01, "CJK advances one em: {widths:?}");
+    let (x0, x1) = (shaped.caret_x(2).expect("你"), shaped.caret_x(8).expect("c"));
+    assert_eq!(shaped.text_between(x0 + 1.0, x1 - 1.0), "你好");
+    let hit = &shaped.find("好")[0];
+    assert_eq!(hit.bytes, 5..8);
+    assert_eq!(hit.spans.len(), 1);
+    assert!((hit.spans[0].0 - (x0 + SANS_16)).abs() < 0.01);
+    assert!((hit.spans[0].1 - x1).abs() < 0.01);
+}
+
+#[test]
+fn search_spans_equal_caret_geometry_and_skip_overlaps() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "Hello hello", &FontRequest::sans(), SANS_16);
+    let hits = shaped.find("llo");
+    assert_eq!(hits.iter().map(|h| h.bytes.clone()).collect::<Vec<_>>(), vec![2..5, 8..11]);
+    let (lo, hi) = (shaped.caret_x(2).expect("lo"), shaped.caret_x(5).expect("hi"));
+    assert_eq!(hits[0].spans, vec![(lo, hi)]);
+    let all = shaped.spans_for(0..11).expect("all");
+    assert_eq!(all.len(), 1);
+    assert!((all[0].1 - shaped.advance()).abs() < 0.01 && all[0].0.abs() < 0.01);
+    let aaa = shape(&mut system, "aaaa", &FontRequest::sans(), SANS_16);
+    assert_eq!(aaa.find("aa").len(), 2, "matches do not overlap");
+}
+
+#[test]
+fn caret_roundtrip_holds_for_every_boundary_in_mixed_text() {
+    let mut system = FontSystem::new();
+    let text = "Ab->e\u{301}你好 x";
+    let shaped = shape(&mut system, text, &FontRequest::mono(), SANS_16);
+    let mut boundaries: Vec<usize> = text.char_indices().map(|(i, _)| i).collect();
+    boundaries.push(text.len());
+    let mut roundtrips = 0;
+    for byte in boundaries {
+        if let Some(x) = shaped.caret_x(byte) {
+            assert_eq!(shaped.byte_at_x(x), byte, "byte {byte} at x {x}");
+            roundtrips += 1;
+        }
+    }
+    assert_eq!(roundtrips, 10, "all grapheme boundaries (9 graphemes + end)");
+}
+
+#[test]
+fn arabic_is_shaped_right_to_left_with_maps_into_the_source() {
+    let mut system = FontSystem::new();
+    let text = "سلام";
+    let shaped = shape(&mut system, text, &FontRequest::sans(), 20.0);
+    assert!(!shaped.glyphs().is_empty());
+    // Contextual shaping: glyph count differs from scalar count or forms differ,
+    // but every glyph still maps into the source.
+    for glyph in shaped.glyphs() {
+        let range = shaped.cluster_bytes(glyph);
+        assert!(range.end <= text.len() && text.is_char_boundary(range.start));
+    }
+    // Logical start is on the right edge in RTL.
+    assert!(shaped.caret_x(0).expect("start") > shaped.caret_x(text.len()).expect("end"));
+    assert_eq!(shaped.text_between(-1.0, shaped.advance() + 1.0), text);
+    let lam_alef = shaped.find("لا");
+    assert_eq!(lam_alef.len(), 1, "lam+alef is inside سلام");
+    assert_eq!(lam_alef[0].bytes, 2..6);
+    assert_eq!(lam_alef[0].spans.len(), 1);
+    assert_eq!(shaped.find(text)[0].spans.len(), 1);
+}
+
+#[test]
+fn weights_from_100_to_900_thicken_strokes_monotonically() {
+    let mut system = FontSystem::new();
+    let mut previous = 0;
+    for weight in [100, 300, 500, 700, 900] {
+        let request = FontRequest::sans().with_weight(weight);
+        let image = render(&mut system, "Hlmn", &request, 24.0, 1.0);
+        let total = ink(&image);
+        assert!(total > previous, "weight {weight} must add ink ({total} <= {previous})");
+        previous = total;
+    }
+    let regular = render(&mut system, "Hlmn", &FontRequest::sans(), 24.0, 1.0);
+    let italic = render(&mut system, "Hlmn", &FontRequest::sans().italic(), 24.0, 1.0);
+    assert_ne!(regular.rgba, italic.rgba);
+}
+
+#[test]
+fn weight_outside_css_range_is_rejected() {
+    let mut system = FontSystem::new();
+    for weight in [0, 99, 901] {
+        let result = system.shape("x", &FontRequest::sans().with_weight(weight), 16.0, &[]);
+        assert!(
+            matches!(result, Err(ShapeError::Font(FontError::WeightOutOfRange(w))) if w == weight)
+        );
+    }
+    assert_eq!(
+        system.shape("a\nb", &FontRequest::sans(), 16.0, &[]).err(),
+        Some(ShapeError::LineBreak)
+    );
+    assert_eq!(
+        system.shape("a", &FontRequest::sans(), 0.0, &[]).err(),
+        Some(ShapeError::InvalidSize)
+    );
+}
+
+#[test]
+fn atlas_keys_on_glyph_size_scale_and_subpixel_phase() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "iiii", &FontRequest::sans(), SANS_16);
+    let mut atlas = GlyphAtlas::default();
+    rasterize(&mut atlas, &shaped, [0, 0, 0, 255], 1.0).expect("first");
+    // Four pens at fractional advances land on distinct quarter-pixel phases.
+    let first = atlas.rasterized();
+    assert!((2..=4).contains(&first), "phases cached separately, got {first}");
+    rasterize(&mut atlas, &shaped, [255, 0, 0, 255], 1.0).expect("same key set, other color");
+    assert_eq!(atlas.rasterized(), first, "color never keys the atlas");
+    rasterize(&mut atlas, &shaped, [0, 0, 0, 255], 2.0).expect("scale");
+    assert!(atlas.rasterized() > first, "device scale is part of the key");
+    let before = atlas.rasterized();
+    let bigger = shape(&mut system, "iiii", &FontRequest::sans(), 18.0);
+    rasterize(&mut atlas, &bigger, [0, 0, 0, 255], 1.0).expect("size");
+    assert!(atlas.rasterized() > before, "logical size is part of the key");
+}
+
+#[test]
+fn atlas_evicts_least_recently_used_glyphs_under_budget() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "abcdefghijklmnopqrstuvwxyz", &FontRequest::sans(), 32.0);
+    let mut atlas = GlyphAtlas::with_budget(2_000);
+    let image = rasterize(&mut atlas, &shaped, [0, 0, 0, 255], 1.0).expect("raster");
+    assert!(ink(&image) > 0);
+    assert!(atlas.len() < 26, "budget bounds the cache, held {}", atlas.len());
+    assert!(!atlas.is_empty());
+    // Output is identical whether glyphs came from the cache or were re-rasterized.
+    let again = rasterize(&mut atlas, &shaped, [0, 0, 0, 255], 1.0).expect("raster");
+    assert_eq!(image, again);
+}
+
+#[test]
+fn image_covers_ink_overhang_and_layout_box() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "fj", &FontRequest::sans().italic(), 40.0);
+    let image =
+        rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 1.0).expect("raster");
+    assert!(image.origin_y < 0, "ascender above baseline");
+    assert!(image.width as f32 >= shaped.advance().ceil());
+    assert!(i64::from(image.height) >= (shaped.ascent() + shaped.descent()).floor() as i64);
+    // Premultiplied invariant: no channel exceeds alpha.
+    assert!(image.rgba.chunks_exact(4).all(|px| px[..3].iter().all(|c| *c <= px[3])));
+    assert!(rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 0.0).is_none());
+}
+
+#[test]
+fn user_font_file_is_loaded_and_preferred_by_family_name() {
+    let mut system = FontSystem::new();
+    let before = system.face_count();
+    let missing = system.add_font_file(std::path::Path::new("/nonexistent/none.ttf"));
+    assert!(matches!(missing, Err(FontError::Unreadable(_))));
+    assert_eq!(system.face_count(), before);
+    let dir = PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("assets/fonts");
+    system.add_font_dir(&dir).expect("assets directory holds fonts");
+    assert!(system.face_count() > before, "directory scan adds faces");
+    let named = FontRequest {
+        family: FontFamily::Named("JetBrains Mono".into()),
+        weight: 400,
+        italic: false,
+    };
+    let shaped = shape(&mut system, "iW", &named, SANS_16);
+    let advance = shaped.glyphs()[1].x - shaped.glyphs()[0].x;
+    assert!((advance - 0.6 * SANS_16).abs() < 0.2, "monospace advance, got {advance}");
+}

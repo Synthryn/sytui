@@ -1,0 +1,415 @@
+//! Shaping with fallback runs and source-cluster maps.
+
+use std::ops::Range;
+use std::sync::Arc;
+
+use harfrust::{Buffer, Direction, Feature, ShapeOptions, ShaperFont, Tag};
+use unicode_segmentation::UnicodeSegmentation;
+
+use super::fonts::{FaceKey, FontError, FontRequest, FontSystem, LoadedFace};
+
+/// Maximum source bytes shaped as one string.
+pub(super) const MAX_SHAPED_BYTES: usize = 1 << 16;
+
+/// OpenType feature setting such as `calt=0` or `liga=1`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct FontFeature {
+    /// Four-byte OpenType tag.
+    pub tag: [u8; 4],
+    /// Feature value; 0 disables, 1 enables.
+    pub value: u32,
+}
+
+/// Failure to shape a string.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum ShapeError {
+    /// Font resolution failed.
+    Font(FontError),
+    /// Source exceeds [`MAX_SHAPED_BYTES`].
+    TooLong(usize),
+    /// Size is not a finite positive number.
+    InvalidSize,
+    /// Text contains a line break; shape one line at a time.
+    LineBreak,
+    /// The shaper rejected a run.
+    Shaper,
+}
+
+impl core::fmt::Display for ShapeError {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        match self {
+            Self::Font(error) => error.fmt(f),
+            Self::TooLong(n) => write!(f, "text of {n} bytes exceeds {MAX_SHAPED_BYTES}"),
+            Self::InvalidSize => f.write_str("font size must be finite and positive"),
+            Self::LineBreak => f.write_str("text contains a line break"),
+            Self::Shaper => f.write_str("shaper rejected the text run"),
+        }
+    }
+}
+
+impl std::error::Error for ShapeError {}
+
+impl From<FontError> for ShapeError {
+    fn from(error: FontError) -> Self {
+        Self::Font(error)
+    }
+}
+
+/// One positioned glyph in logical pixels, relative to the line origin and
+/// baseline (y grows downward).
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct ShapedGlyph {
+    /// Index into the faces used by the shaped text.
+    pub(super) face: usize,
+    /// Glyph id in that face.
+    pub glyph: u32,
+    /// Pen x including the shaper offset.
+    pub x: f32,
+    /// Pen y including the shaper offset.
+    pub y: f32,
+    /// Index of the source cluster this glyph belongs to.
+    pub cluster: usize,
+}
+
+#[derive(Clone, Debug)]
+struct Cluster {
+    bytes: Range<usize>,
+    glyphs: Range<usize>,
+    x0: f32,
+    x1: f32,
+    rtl: bool,
+}
+
+/// Pixel slot of one source grapheme.
+#[derive(Clone, Debug)]
+struct Slot {
+    bytes: Range<usize>,
+    lo: f32,
+    hi: f32,
+    rtl: bool,
+}
+
+impl Slot {
+    fn leading(&self) -> f32 {
+        if self.rtl { self.hi } else { self.lo }
+    }
+
+    fn trailing(&self) -> f32 {
+        if self.rtl { self.lo } else { self.hi }
+    }
+}
+
+/// A search hit: source byte range plus the pixel spans it covers.
+#[derive(Clone, Debug, PartialEq)]
+pub struct SearchMatch {
+    /// Matched source byte range, on grapheme boundaries.
+    pub bytes: Range<usize>,
+    /// Merged horizontal spans `(x0, x1)` of the match, in logical pixels.
+    pub spans: Vec<(f32, f32)>,
+}
+
+/// Shaped single-line text with source maps.
+pub struct ShapedText {
+    source: String,
+    size: f32,
+    faces: Vec<Arc<LoadedFace>>,
+    glyphs: Vec<ShapedGlyph>,
+    clusters: Vec<Cluster>,
+    /// Grapheme slots sorted by source byte offset.
+    slots: Vec<Slot>,
+    advance: f32,
+    ascent: f32,
+    descent: f32,
+}
+
+impl FontSystem {
+    /// Shapes one line of `text` at `size` logical pixels.
+    ///
+    /// Each grapheme uses the first face in the request's fallback chain that
+    /// covers all of its scalars, then a system face when enabled, then the
+    /// primary face (`.notdef`).  Cluster values passed to the shaper are
+    /// source byte offsets, so every output glyph maps back to the source.
+    ///
+    /// # Errors
+    ///
+    /// See [`ShapeError`].
+    pub fn shape(
+        &mut self,
+        text: &str,
+        request: &FontRequest,
+        size: f32,
+        features: &[FontFeature],
+    ) -> Result<ShapedText, ShapeError> {
+        if !size.is_finite() || size <= 0.0 {
+            return Err(ShapeError::InvalidSize);
+        }
+        if text.len() > MAX_SHAPED_BYTES {
+            return Err(ShapeError::TooLong(text.len()));
+        }
+        if text.chars().any(|c| matches!(c, '\n' | '\r' | '\u{2028}' | '\u{2029}')) {
+            return Err(ShapeError::LineBreak);
+        }
+        let chain = self.chain(request)?;
+        let features: Vec<Feature> =
+            features.iter().map(|f| Feature::new(Tag::new(&f.tag), f.value, ..)).collect();
+        let mut out = ShapedText {
+            source: text.to_owned(),
+            size,
+            faces: Vec::new(),
+            glyphs: Vec::new(),
+            clusters: Vec::new(),
+            slots: Vec::new(),
+            advance: 0.0,
+            ascent: chain.first().map_or(0.0, |f| f.ascent_em() * size),
+            descent: chain.first().map_or(0.0, |f| f.descent_em() * size),
+        };
+        let mut runs: Vec<(Arc<LoadedFace>, Range<usize>)> = Vec::new();
+        for (start, grapheme) in text.grapheme_indices(true) {
+            let face = self.face_for(grapheme, &chain, request);
+            match runs.last_mut() {
+                Some((last, range)) if last.key == face.key => range.end = start + grapheme.len(),
+                _ => runs.push((face, start..start + grapheme.len())),
+            }
+        }
+        for (face, range) in runs {
+            out.push_run(text, &face, range, size, &features)?;
+        }
+        out.finish_slots();
+        Ok(out)
+    }
+
+    fn face_for(
+        &mut self,
+        grapheme: &str,
+        chain: &[Arc<LoadedFace>],
+        request: &FontRequest,
+    ) -> Arc<LoadedFace> {
+        let probe: Vec<char> = grapheme.chars().filter(|c| !is_default_ignorable(*c)).collect();
+        if let Some(face) = chain.iter().find(|face| probe.iter().all(|c| face.covers(*c))) {
+            return face.clone();
+        }
+        let system =
+            probe.first().and_then(|c| self.system_face_for(*c, request.weight, request.italic));
+        if let Some(face) = system {
+            return face;
+        }
+        chain[0].clone()
+    }
+}
+
+fn is_default_ignorable(c: char) -> bool {
+    matches!(c, '\u{200B}'..='\u{200F}' | '\u{2060}'..='\u{2064}' | '\u{FE00}'..='\u{FE0F}' | '\u{FEFF}')
+}
+
+impl ShapedText {
+    fn push_run(
+        &mut self,
+        text: &str,
+        face: &Arc<LoadedFace>,
+        range: Range<usize>,
+        size: f32,
+        features: &[Feature],
+    ) -> Result<(), ShapeError> {
+        let mut buffer = Buffer::new();
+        for (offset, ch) in text[range.clone()].char_indices() {
+            buffer.push(
+                u32::from(ch),
+                u32::try_from(range.start + offset).map_err(|_| ShapeError::Shaper)?,
+            );
+        }
+        buffer.guess_segment_properties();
+        if buffer.direction() == Direction::Invalid {
+            buffer.set_direction(Direction::LeftToRight);
+        }
+        let rtl = buffer.direction() == Direction::RightToLeft;
+        let shaper_font = ShaperFont::new(&face.font);
+        harfrust::shape(&shaper_font, &mut buffer, ShapeOptions::new().features(features))
+            .map_err(|_| ShapeError::Shaper)?;
+        let face_index = self.face_index(face);
+        let k = size / face.units_per_em;
+        let infos = buffer.glyph_infos();
+        let positions = buffer.glyph_positions();
+        let mut values: Vec<usize> = infos.iter().map(|i| i.cluster as usize).collect();
+        values.sort_unstable();
+        values.dedup();
+        let mut pen = self.advance;
+        let mut run_clusters: Vec<Cluster> = Vec::new();
+        for (info, pos) in infos.iter().zip(positions) {
+            let start = info.cluster as usize;
+            let glyph_index = self.glyphs.len();
+            if run_clusters.last().is_none_or(|c| c.bytes.start != start) {
+                let end = values
+                    .get(values.partition_point(|v| *v <= start))
+                    .copied()
+                    .unwrap_or(range.end);
+                run_clusters.push(Cluster {
+                    bytes: start..end,
+                    glyphs: glyph_index..glyph_index,
+                    x0: pen,
+                    x1: pen,
+                    rtl,
+                });
+            }
+            let cluster_index = self.clusters.len() + run_clusters.len() - 1;
+            self.glyphs.push(ShapedGlyph {
+                face: face_index,
+                glyph: info.glyph_id,
+                x: pen + pos.x_offset as f32 * k,
+                y: -(pos.y_offset as f32) * k,
+                cluster: cluster_index,
+            });
+            pen += pos.x_advance as f32 * k;
+            if let Some(cluster) = run_clusters.last_mut() {
+                cluster.glyphs.end = glyph_index + 1;
+                cluster.x1 = pen;
+            }
+        }
+        self.advance = pen;
+        self.ascent = self.ascent.max(face.ascent_em() * size);
+        self.descent = self.descent.max(face.descent_em() * size);
+        self.clusters.extend(run_clusters);
+        Ok(())
+    }
+
+    fn face_index(&mut self, face: &Arc<LoadedFace>) -> usize {
+        let key: FaceKey = face.key;
+        self.faces.iter().position(|f| f.key == key).unwrap_or_else(|| {
+            self.faces.push(face.clone());
+            self.faces.len() - 1
+        })
+    }
+
+    fn finish_slots(&mut self) {
+        let mut slots: Vec<Slot> = Vec::new();
+        for cluster in &self.clusters {
+            let slice = &self.source[cluster.bytes.clone()];
+            let graphemes: Vec<(usize, &str)> = slice.grapheme_indices(true).collect();
+            let n = graphemes.len().max(1) as f32;
+            let width = cluster.x1 - cluster.x0;
+            for (i, (offset, grapheme)) in graphemes.iter().enumerate() {
+                let (a, b) = (width * i as f32 / n, width * (i + 1) as f32 / n);
+                let (lo, hi) = if cluster.rtl {
+                    (cluster.x1 - b, cluster.x1 - a)
+                } else {
+                    (cluster.x0 + a, cluster.x0 + b)
+                };
+                let start = cluster.bytes.start + offset;
+                slots.push(Slot { bytes: start..start + grapheme.len(), lo, hi, rtl: cluster.rtl });
+            }
+        }
+        slots.sort_by_key(|s| s.bytes.start);
+        self.slots = slots;
+    }
+
+    /// Source string this text was shaped from.
+    pub fn source(&self) -> &str {
+        &self.source
+    }
+
+    /// Logical font size in pixels.
+    pub fn size(&self) -> f32 {
+        self.size
+    }
+
+    /// Total advance in logical pixels.
+    pub fn advance(&self) -> f32 {
+        self.advance
+    }
+
+    /// Maximum ascent above the baseline over all used faces.
+    pub fn ascent(&self) -> f32 {
+        self.ascent
+    }
+
+    /// Maximum descent below the baseline over all used faces.
+    pub fn descent(&self) -> f32 {
+        self.descent
+    }
+
+    /// Positioned glyphs in visual run order.
+    pub fn glyphs(&self) -> &[ShapedGlyph] {
+        &self.glyphs
+    }
+
+    /// Source byte range of the cluster that produced `glyph`.
+    pub fn cluster_bytes(&self, glyph: &ShapedGlyph) -> Range<usize> {
+        self.clusters[glyph.cluster].bytes.clone()
+    }
+
+    /// Number of glyphs in the cluster that produced `glyph`.
+    pub fn cluster_glyph_count(&self, glyph: &ShapedGlyph) -> usize {
+        let range = &self.clusters[glyph.cluster].glyphs;
+        range.end - range.start
+    }
+
+    pub(super) fn faces(&self) -> &[Arc<LoadedFace>] {
+        &self.faces
+    }
+
+    /// X of the caret at source byte `byte`, if it is a grapheme boundary.
+    pub fn caret_x(&self, byte: usize) -> Option<f32> {
+        if byte == self.source.len() {
+            return Some(self.slots.last().map_or(0.0, Slot::trailing));
+        }
+        let index = self.slots.binary_search_by_key(&byte, |s| s.bytes.start).ok()?;
+        Some(self.slots[index].leading())
+    }
+
+    /// Nearest grapheme boundary (source byte) to pixel `x`.
+    pub fn byte_at_x(&self, x: f32) -> usize {
+        let end = self.slots.last().map(|s| (self.source.len(), s.trailing()));
+        self.slots
+            .iter()
+            .map(|s| (s.bytes.start, s.leading()))
+            .chain(end)
+            .min_by(|a, b| (a.1 - x).abs().total_cmp(&(b.1 - x).abs()))
+            .map_or(0, |c| c.0)
+    }
+
+    /// Pixel spans covered by the source range `bytes`, merged.
+    ///
+    /// Returns `None` when an end is not a grapheme boundary.
+    pub fn spans_for(&self, bytes: Range<usize>) -> Option<Vec<(f32, f32)>> {
+        self.caret_x(bytes.start)?;
+        self.caret_x(bytes.end)?;
+        let mut spans: Vec<(f32, f32)> = Vec::new();
+        for slot in &self.slots {
+            if slot.bytes.start < bytes.start || slot.bytes.end > bytes.end {
+                continue;
+            }
+            match spans.last_mut() {
+                Some(last) if (last.1 - slot.lo).abs() < 0.01 => last.1 = slot.hi,
+                Some(last) if (last.0 - slot.hi).abs() < 0.01 => last.0 = slot.lo,
+                _ => spans.push((slot.lo, slot.hi)),
+            }
+        }
+        Some(spans)
+    }
+
+    /// Source text selected by dragging between pixels `x0` and `x1`.
+    pub fn text_between(&self, x0: f32, x1: f32) -> &str {
+        let (a, b) = (self.byte_at_x(x0), self.byte_at_x(x1));
+        &self.source[a.min(b)..a.max(b)]
+    }
+
+    /// Non-overlapping occurrences of `needle` that start and end on grapheme
+    /// boundaries, with their pixel spans.
+    pub fn find(&self, needle: &str) -> Vec<SearchMatch> {
+        let mut found = Vec::new();
+        if needle.is_empty() {
+            return found;
+        }
+        let mut from = 0;
+        while let Some(rel) = self.source[from..].find(needle) {
+            let start = from + rel;
+            let end = start + needle.len();
+            if let Some(spans) = self.spans_for(start..end) {
+                found.push(SearchMatch { bytes: start..end, spans });
+                from = end;
+            } else {
+                from = start + self.source[start..].chars().next().map_or(1, char::len_utf8);
+            }
+        }
+        found
+    }
+}

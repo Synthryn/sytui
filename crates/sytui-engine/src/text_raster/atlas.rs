@@ -1,0 +1,289 @@
+//! Glyph coverage atlas and RGBA text composition.
+
+use std::collections::HashMap;
+use std::sync::Arc;
+
+use skrifa::GlyphId;
+use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
+use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
+
+use super::fonts::{FaceKey, LoadedFace};
+use super::shaping::ShapedText;
+
+/// Horizontal subpixel phases per pixel.
+const PHASES: u8 = 4;
+/// Default atlas budget in coverage bytes.
+const DEFAULT_BUDGET: usize = 4 << 20;
+/// Largest device pixel size rasterized (guards allocation).
+const MAX_DEVICE_SIZE: f32 = 1024.0;
+/// Largest composed image edge in pixels.
+const MAX_IMAGE_EDGE: i32 = 16_384;
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+struct GlyphKey {
+    face: FaceKey,
+    glyph: u32,
+    /// Logical size in 1/64 px.
+    size: u32,
+    /// Device scale in 1/64.
+    scale: u32,
+    phase: u8,
+}
+
+/// Coverage of one glyph at one phase; `left`/`top` are relative to the
+/// integer pen position on the baseline (y grows downward).
+struct GlyphBitmap {
+    left: i32,
+    top: i32,
+    width: u32,
+    height: u32,
+    coverage: Vec<u8>,
+}
+
+struct Entry {
+    bitmap: Arc<GlyphBitmap>,
+    used: u64,
+}
+
+/// Bounded cache of glyph coverage bitmaps keyed by
+/// `(face, glyph, logical size, device scale, subpixel phase)`.
+pub struct GlyphAtlas {
+    entries: HashMap<GlyphKey, Entry>,
+    bytes: usize,
+    budget: usize,
+    tick: u64,
+    rasterized: u64,
+}
+
+impl Default for GlyphAtlas {
+    fn default() -> Self {
+        Self::with_budget(DEFAULT_BUDGET)
+    }
+}
+
+impl GlyphAtlas {
+    /// Atlas that evicts least-recently-used glyphs above `budget` bytes.
+    pub fn with_budget(budget: usize) -> Self {
+        Self { entries: HashMap::new(), bytes: 0, budget, tick: 0, rasterized: 0 }
+    }
+
+    /// Number of cached glyph bitmaps.
+    pub fn len(&self) -> usize {
+        self.entries.len()
+    }
+
+    /// Whether the atlas holds no glyph.
+    pub fn is_empty(&self) -> bool {
+        self.entries.is_empty()
+    }
+
+    /// Glyph outlines rasterized since creation (cache misses).
+    pub fn rasterized(&self) -> u64 {
+        self.rasterized
+    }
+
+    fn get(&mut self, key: GlyphKey, face: &LoadedFace, px: f32) -> Arc<GlyphBitmap> {
+        self.tick += 1;
+        if let Some(entry) = self.entries.get_mut(&key) {
+            entry.used = self.tick;
+            return entry.bitmap.clone();
+        }
+        let bitmap =
+            Arc::new(raster_glyph(face, key.glyph, px, f32::from(key.phase) / f32::from(PHASES)));
+        self.rasterized += 1;
+        self.bytes += bitmap.coverage.len();
+        self.entries.insert(key, Entry { bitmap: bitmap.clone(), used: self.tick });
+        self.evict(key);
+        bitmap
+    }
+
+    fn evict(&mut self, keep: GlyphKey) {
+        while self.bytes > self.budget && self.entries.len() > 1 {
+            let oldest = self
+                .entries
+                .iter()
+                .filter(|(k, _)| **k != keep)
+                .min_by_key(|(_, e)| e.used)
+                .map(|(k, _)| *k);
+            let Some(oldest) = oldest else { break };
+            if let Some(entry) = self.entries.remove(&oldest) {
+                self.bytes -= entry.bitmap.coverage.len();
+            }
+        }
+    }
+}
+
+/// Path sink scaling font units to pixels with y flipped and an x phase.
+struct Sink(PathBuilder, f32, f32);
+
+impl Sink {
+    fn p(&self, x: f32, y: f32) -> (f32, f32) {
+        (x * self.1 + self.2, -y * self.1)
+    }
+}
+
+impl PathSink for Sink {
+    fn move_to(&mut self, x: f32, y: f32) {
+        let (x, y) = self.p(x, y);
+        self.0.move_to(x, y);
+    }
+    fn line_to(&mut self, x: f32, y: f32) {
+        let (x, y) = self.p(x, y);
+        self.0.line_to(x, y);
+    }
+    fn quad_to(&mut self, cx0: f32, cy0: f32, x: f32, y: f32) {
+        let (a, b) = self.p(cx0, cy0);
+        let (x, y) = self.p(x, y);
+        self.0.quad_to(a, b, x, y);
+    }
+    fn curve_to(&mut self, cx0: f32, cy0: f32, cx1: f32, cy1: f32, x: f32, y: f32) {
+        let (a, b) = self.p(cx0, cy0);
+        let (c, d) = self.p(cx1, cy1);
+        let (x, y) = self.p(x, y);
+        self.0.cubic_to(a, b, c, d, x, y);
+    }
+    fn close(&mut self) {
+        self.0.close();
+    }
+}
+
+fn empty_bitmap() -> GlyphBitmap {
+    GlyphBitmap { left: 0, top: 0, width: 0, height: 0, coverage: Vec::new() }
+}
+
+fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitmap {
+    let Ok(id) = u16::try_from(glyph).map(GlyphId::from) else { return empty_bitmap() };
+    let outlines = face.font.outline_glyphs();
+    let Some(outline) = outlines.get(id) else { return empty_bitmap() };
+    let scale = px / face.units_per_em;
+    let mut sink = Sink(PathBuilder::new(), scale, phase);
+    if outline.draw(&DrawOptions::new(), DrawMemory::Scratch, &mut sink).is_err() {
+        return empty_bitmap();
+    }
+    let Some(path) = sink.0.finish() else { return empty_bitmap() };
+    let b = path.bounds();
+    let left = b.left().floor() as i32 - 1;
+    let top = b.top().floor() as i32 - 1;
+    let right = b.right().ceil() as i32 + 1;
+    let bottom = b.bottom().ceil() as i32 + 1;
+    let (Ok(width), Ok(height)) = (u32::try_from(right - left), u32::try_from(bottom - top)) else {
+        return empty_bitmap();
+    };
+    let Some(mut pixmap) = Pixmap::new(width, height) else { return empty_bitmap() };
+    let mut paint = Paint::default();
+    paint.set_color_rgba8(255, 255, 255, 255);
+    paint.anti_alias = true;
+    pixmap.fill_path(
+        &path,
+        &paint,
+        FillRule::Winding,
+        Transform::from_translate(-(left as f32), -(top as f32)),
+        None,
+    );
+    let coverage = pixmap.data().chunks_exact(4).map(|px| px[3]).collect();
+    GlyphBitmap { left, top, width, height, coverage }
+}
+
+/// Premultiplied RGBA text image positioned relative to the line origin
+/// (left edge of the first advance, alphabetic baseline).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RasterText {
+    /// X of the image's left edge relative to the origin, device pixels.
+    pub origin_x: i32,
+    /// Y of the image's top edge relative to the baseline, device pixels
+    /// (negative above the baseline).
+    pub origin_y: i32,
+    /// Image width in pixels.
+    pub width: u32,
+    /// Image height in pixels.
+    pub height: u32,
+    /// Row-major premultiplied RGBA8.
+    pub rgba: Vec<u8>,
+}
+
+/// Rasterizes shaped text with a straight-alpha RGBA `color`.
+///
+/// `scale` is the device-pixels-per-logical-pixel factor.  The image covers
+/// the union of the layout box (advance by ascent+descent) and all glyph ink,
+/// so overshoot and italic overhang are never clipped.  Returns `None` when
+/// the scale is invalid or the image would exceed the size limits.
+pub fn rasterize(
+    atlas: &mut GlyphAtlas,
+    text: &ShapedText,
+    color: [u8; 4],
+    scale: f32,
+) -> Option<RasterText> {
+    let px = text.size() * scale;
+    if !scale.is_finite() || scale <= 0.0 || px > MAX_DEVICE_SIZE {
+        return None;
+    }
+    let quant = |v: f32| (v * 64.0).round() as u32;
+    let mut placed: Vec<(i32, i32, Arc<GlyphBitmap>)> = Vec::with_capacity(text.glyphs().len());
+    let mut bounds = (
+        0,
+        (-text.ascent() * scale).floor() as i32,
+        (text.advance() * scale).ceil() as i32,
+        (text.descent() * scale).ceil() as i32,
+    );
+    for glyph in text.glyphs() {
+        let face = text.faces().get(glyph.face)?;
+        let x = glyph.x * scale;
+        let ix = x.floor();
+        let phase = (((x - ix) * f32::from(PHASES)) as u8).min(PHASES - 1);
+        let key = GlyphKey {
+            face: face.key,
+            glyph: glyph.glyph,
+            size: quant(text.size()),
+            scale: quant(scale),
+            phase,
+        };
+        let bitmap = atlas.get(key, face, px);
+        if bitmap.width == 0 {
+            continue;
+        }
+        let gx = ix as i32 + bitmap.left;
+        let gy = (glyph.y * scale).round() as i32 + bitmap.top;
+        bounds = (
+            bounds.0.min(gx),
+            bounds.1.min(gy),
+            bounds.2.max(gx + bitmap.width as i32),
+            bounds.3.max(gy + bitmap.height as i32),
+        );
+        placed.push((gx, gy, bitmap));
+    }
+    let (w, h) = (bounds.2 - bounds.0, bounds.3 - bounds.1);
+    if w <= 0 || h <= 0 || w > MAX_IMAGE_EDGE || h > MAX_IMAGE_EDGE {
+        return None;
+    }
+    let (width, height) = (u32::try_from(w).ok()?, u32::try_from(h).ok()?);
+    let mut rgba = vec![0u8; width as usize * height as usize * 4];
+    for (gx, gy, bitmap) in &placed {
+        blend(&mut rgba, width, (gx - bounds.0, gy - bounds.1), bitmap, color);
+    }
+    Some(RasterText { origin_x: bounds.0, origin_y: bounds.1, width, height, rgba })
+}
+
+fn div255(v: u32) -> u32 {
+    (v + 127) / 255
+}
+
+fn blend(dst: &mut [u8], width: u32, at: (i32, i32), glyph: &GlyphBitmap, color: [u8; 4]) {
+    let [r, g, b, a] = color.map(u32::from);
+    for row in 0..glyph.height as usize {
+        for col in 0..glyph.width as usize {
+            let coverage = u32::from(glyph.coverage[row * glyph.width as usize + col]);
+            if coverage == 0 {
+                continue;
+            }
+            let alpha = div255(coverage * a);
+            let src = [div255(r * alpha), div255(g * alpha), div255(b * alpha), alpha];
+            let x = at.0 as usize + col;
+            let y = at.1 as usize + row;
+            let offset = (y * width as usize + x) * 4;
+            for (channel, s) in dst[offset..offset + 4].iter_mut().zip(src) {
+                let d = u32::from(*channel);
+                *channel = (s + div255(d * (255 - alpha))).min(255) as u8;
+            }
+        }
+    }
+}
