@@ -141,6 +141,7 @@ export function renderDataGridHeader(
         cleanProps({
           ...(headerId === undefined ? {} : { id: headerId }),
           label: `${label} columns`,
+          className: "fg-heading bold",
           children: hasPinnedColumns(regions)
             ? dataGridRegionChildren(headerCells, columns, regions, undefined, label, offsetColumn)
             : headerCells,

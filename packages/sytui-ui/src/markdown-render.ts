@@ -167,6 +167,8 @@ function renderBlock(
         NativeView,
         {
           children: [responsiveInline(tokens, index, `${key}:inline`, options)],
+          // Headings stand out from body text: the heading colour for the top levels, bold for all.
+          className: block.level <= 2 ? "fg-heading bold" : "bold",
           style: mergeLayout(undefined, {
             direction: "row",
             width: fraction(1),

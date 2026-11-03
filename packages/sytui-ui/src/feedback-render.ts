@@ -343,22 +343,17 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
     restorationTarget,
     unavailable,
   );
+  // The text lines stack tight; the blank row is kept between them and the actions.
   const bodyChildren: UIChild[] = [
-    Text({ text: title, tone: toneTextTone(tone) }),
-    Text({ text: message }),
+    confirmationText({ title, tone, message, details, dialogDescription, loading, children }),
   ];
-  for (const detail of boundedDetails(details))
-    bodyChildren.push(Text({ text: detail, tone: "muted" }));
-  if (dialogDescription !== undefined)
-    bodyChildren.push(Text({ text: dialogDescription, tone: "muted" }));
-  if (loading) bodyChildren.push(Text({ text: "loading...", tone: "muted" }));
-  if (children !== undefined) bodyChildren.push(children);
   bodyChildren.push(
     NativeView({
       children: [
         Button({
           ...(confirmId === undefined ? {} : { id: confirmId }),
           label: confirmText,
+          variant: severity === "destructive" ? "danger" : "primary",
           commandId: confirmCommandId,
           disabled: confirmUnavailable,
           semantics: { role: "button", state: { selected: defaultAction === "confirm" } },
@@ -395,6 +390,29 @@ export const ConfirmDialog: CatalogueComponent<ConfirmDialogProps> = (
   });
   return confirmationInvoker(overlay, restorationTarget, sourceSemantics);
 };
+
+/** The title, message, details and caller content of a confirmation, one line each. */
+function confirmationText(options: {
+  readonly title: string;
+  readonly tone: FeedbackTone;
+  readonly message: string;
+  readonly details: ConfirmDialogProps["details"];
+  readonly dialogDescription: string | undefined;
+  readonly loading: boolean;
+  readonly children: UIChild | undefined;
+}): UIElement {
+  const lines: UIChild[] = [
+    Text({ text: options.title, tone: toneTextTone(options.tone), weight: "bold" }),
+    Text({ text: options.message }),
+  ];
+  for (const detail of boundedDetails(options.details))
+    lines.push(Text({ text: detail, tone: "muted" }));
+  if (options.dialogDescription !== undefined)
+    lines.push(Text({ text: options.dialogDescription, tone: "muted" }));
+  if (options.loading) lines.push(Text({ text: "loading...", tone: "muted" }));
+  if (options.children !== undefined) lines.push(options.children);
+  return NativeView({ children: lines, style: { layout: { direction: "column", gap: 0 } } });
+}
 
 function confirmationInvoker(
   overlay: UIElement,

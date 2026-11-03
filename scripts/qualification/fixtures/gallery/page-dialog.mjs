@@ -14,6 +14,8 @@ export const dialogPage = {
       title: Text({ text: "Rename project", weight: "bold" }),
       description: "Choose a new name for this project",
       columns: 56,
+      placementColumn: 24,
+      placementRow: 8,
       children: column([
         Text({ text: "Projects are renamed everywhere they are referenced." }),
         row([

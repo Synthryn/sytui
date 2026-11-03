@@ -645,7 +645,7 @@ function switchTrack(options: {
       {
         layout: { direction: "row", width: cells(4), height: cells(1), overflow: "clip" },
         interaction: { disabled: true, focusable: false, pointerEvents: "none" },
-        ...(options.noColor ? {} : { paint: { background: "muted", foreground: "muted" } }),
+        ...(options.noColor ? {} : { paint: { background: "border", foreground: "border" } }),
       },
       options.partStyles?.track?.style,
     ) ?? {};

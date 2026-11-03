@@ -17,11 +17,22 @@ export const overlaysPage = {
       [
         column([
           caption("menu"),
-          Menu({ label: "File menu", items: MENU, selectedId: "rename", columns: 28 }),
+          Menu({
+            label: "File menu",
+            items: MENU,
+            selectedId: "rename",
+            columns: 28,
+            style: { layout: { width: { kind: "cells", value: 28 } } },
+          }),
         ]),
         column([
           caption("context menu"),
-          ContextMenu({ label: "Context", items: MENU.slice(0, 3), columns: 24 }),
+          ContextMenu({
+            label: "Context",
+            items: MENU.slice(0, 3),
+            columns: 24,
+            style: { layout: { width: { kind: "cells", value: 24 } } },
+          }),
         ]),
       ],
       4,

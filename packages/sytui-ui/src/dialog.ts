@@ -14,6 +14,7 @@ import { createActionBinding } from "./actions.ts";
 import { mergeUIStyle } from "./component-helpers.ts";
 import {
   closedOverlayStyle,
+  DIALOG_SURFACE_CLASS_NAME,
   dialogSemantics,
   invokerRelationshipGenerated,
   mergeDialogStyle,
@@ -28,7 +29,7 @@ import type {
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
-import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
+import { mergeUIClassName } from "./theme.ts";
 
 type DialogStyleParts = BaseDialogPartStyles &
   UIPartStyles<"overlay" | "title" | "description" | "close">;
@@ -69,10 +70,6 @@ export interface DialogProps extends UICommonProps {
   readonly controller?: DialogController;
   readonly partStyles?: DialogStyleParts;
 }
-
-/** The dialog recipe with its parts stacked tight: title, text and actions are one line each. */
-const DIALOG_SURFACE_CLASS_NAME =
-  mergeUIClassName(UI_THEME_CLASS_NAMES["ui-dialog"], "gap-0") ?? "";
 
 /** Creates a modal-capable overlay with a stable dialog role. */
 export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIElement =>

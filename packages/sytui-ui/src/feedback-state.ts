@@ -1,5 +1,6 @@
 import type { UISemantics, UIKey, UIStyle } from "@sytui/jsx";
 import { mergeInteraction, mergeLayout } from "./component-helpers.ts";
+import { DIALOG_SURFACE_CLASS_NAME } from "./dialog-style.ts";
 import { UI_THEME_CLASS_NAMES } from "./theme.ts";
 import type { ConfirmDialogSeverity, FeedbackTone } from "./feedback-model.ts";
 
@@ -31,11 +32,10 @@ export function confirmationClassName(
     tone === "danger" ? "border-danger" : tone === "success" ? "border-success" : "border-accent";
   return [
     transparent
-      ? UI_THEME_CLASS_NAMES["ui-dialog"]
-          .split(" ")
+      ? DIALOG_SURFACE_CLASS_NAME.split(" ")
           .filter((token) => !token.startsWith("bg-"))
           .join(" ")
-      : UI_THEME_CLASS_NAMES["ui-dialog"],
+      : DIALOG_SURFACE_CLASS_NAME,
     border,
     loading ? "dim" : undefined,
     !loading && disabled ? UI_THEME_CLASS_NAMES["ui-disabled"] : undefined,

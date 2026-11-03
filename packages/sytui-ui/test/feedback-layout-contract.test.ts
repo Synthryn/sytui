@@ -63,6 +63,14 @@ describe("@sytui/ui feedback and layout contracts", () => {
       .className;
     expect(danger).toContain("border-danger");
     expect(danger).toMatch(/ underline$/u);
+    // Every tone frames the surface in its own colour; warning is not folded into accent.
+    for (const [tone, border] of [
+      ["info", "border-accent"],
+      ["success", "border-success"],
+      ["warning", "border-warning"],
+    ] as const) {
+      expect(Alert({ tone, message: "m" }).props.className).toContain(border);
+    }
     const loading = Toast({ loading: true, className: "underline", message: "working" }).props
       .className;
     expect(loading).toContain("border-accent");

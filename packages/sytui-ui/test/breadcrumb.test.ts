@@ -29,6 +29,27 @@ describe("@sytui/ui Breadcrumb", () => {
     });
   });
 
+  it("keeps each ancestor link as wide as its label with the separators beside it", () => {
+    const rendered = renderNative(
+      Breadcrumb({
+        items: [
+          { id: "a", label: "home", commandId: "go" },
+          { id: "b", label: "projects", commandId: "go" },
+          { id: "c", label: "sytui" },
+        ],
+      }),
+      { viewport: { columns: 60, rows: 4 } },
+    ).value;
+    const rects = ["home", "projects"].map((name) => {
+      const node = rendered.scene.nodes.find((candidate) => candidate.semantics?.name === name);
+      return rendered.result.layout.placements.find((item) => item.id === node?.id)?.rect;
+    });
+    // A stretched link would claim a share of the 60 columns; a link is its label.
+    expect(rects.map((rect) => rect?.width)).toEqual([4, 8]);
+    // The row reads as one path: "home › projects › sytui".
+    expect(rendered.cellFrame.spans.map((span) => span.text).join("")).toContain("home›projects›");
+  });
+
   it("keeps path materialization bounded and renders inside narrow viewports", () => {
     const breadcrumb = Breadcrumb({
       items: Array.from({ length: MAX_BREADCRUMB_ITEMS + 3 }, (_, index) => ({

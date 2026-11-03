@@ -6,7 +6,10 @@ export const shellPage = {
   render: () => [
     AppShell({
       columns: 100,
-      rows: 26,
+      rows: 30,
+      style: {
+        layout: { width: { kind: "cells", value: 100 }, height: { kind: "cells", value: 30 } },
+      },
       navbar: Navbar({
         label: "Top bar",
         columns: 100,

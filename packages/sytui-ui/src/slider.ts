@@ -360,7 +360,7 @@ function sliderTrack(options: {
           overflow: "clip",
         },
         interaction: { disabled: trackDisabled, focusable: false },
-        ...(options.noColor ? {} : { paint: { background: "muted", foreground: "muted" } }),
+        ...(options.noColor ? {} : { paint: { background: "border", foreground: "border" } }),
       },
       options.partStyles?.track?.style,
     ) ?? {},

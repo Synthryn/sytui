@@ -110,6 +110,10 @@ describe("@sytui/ui Button", () => {
         .filter((style) => style.background === "cyan")
         .flatMap((style) => style.attributes),
     ).toContain("bold");
+    // The label takes the surface colour: the default light text is unreadable on the accent fill.
+    expect(primary.cellFrame.styles.find((style) => style.background === "cyan")?.foreground).toBe(
+      "black",
+    );
     const ghost = unfocused(
       Button({ label: "Run", variant: "ghost", children: Text({ text: "Run" }) }),
     );
@@ -285,6 +289,21 @@ describe("@sytui/ui Button", () => {
     expect(node.style.layout.width).toEqual({ kind: "fraction", weight: 1 });
     expect(placement?.rect.width).toBe(columns);
   });
+
+  it.each([
+    ["primary", "cyan"],
+    ["danger", "red"],
+  ] as const)(
+    "drops the %s fill while the button is disabled so its muted label stays readable",
+    (variant, fill) => {
+      const enabled = unfocused(Button({ label: "Run", variant, children: Text({ text: "Run" }) }));
+      const disabled = unfocused(
+        Button({ label: "Run", variant, disabled: true, children: Text({ text: "Run" }) }),
+      );
+      expect(backgrounds(enabled)).toContain(fill);
+      expect(backgrounds(disabled)).not.toContain(fill);
+    },
+  );
 
   it.each(["row", "column"] as const)(
     "keeps an authored w-auto intrinsic in a %s layout",

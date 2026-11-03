@@ -13,6 +13,8 @@ export const confirmPage = {
       tone: "danger",
       open: true,
       columns: 56,
+      placementColumn: 24,
+      placementRow: 8,
     }),
   ],
 };

@@ -1,5 +1,17 @@
 import type { UIKey, UISemantics, UIStyle } from "@sytui/jsx";
 
+import { UI_THEME_CLASS_NAMES } from "./theme-model.ts";
+
+/**
+ * The dialog recipe for a surface whose parts take focus themselves: the root keeps
+ * no focus variant (focus moving into the dialog would repaint it a second time and
+ * recolour the tone border), and its title, text and actions stack tight.
+ */
+export const DIALOG_SURFACE_CLASS_NAME = [
+  ...UI_THEME_CLASS_NAMES["ui-dialog"].split(" ").filter((token) => !token.startsWith("focus:")),
+  "gap-0",
+].join(" ");
+
 export function closedOverlayStyle(): UIStyle {
   return {
     layout: {

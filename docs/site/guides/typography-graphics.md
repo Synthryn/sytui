@@ -99,7 +99,9 @@ they are not a browser image decoder.
 `Image`. Its `initials`/`fallback` identity text becomes the image's
 `cellFallback`; keep identity and status understandable without a photograph
 or color. Avatar's `fallback` prop remains its own API; Image uses
-`cellFallback`.
+`cellFallback`. `size` is the avatar's height in rows and its width is twice
+that, so the avatar is square (or round, from size 3) in pixels rather than a
+tall ellipse.
 
 ## Canvas and Icon
 

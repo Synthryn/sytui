@@ -226,7 +226,8 @@ export function tableHeader(options: TableHeaderOptions): UIElement {
     cleanProps({
       ...(headerId === undefined ? {} : { id: headerId }),
       label: `${label} ${compact ? "records" : "columns"}`,
-      className: partStyles?.header?.className,
+      // Column headings stand apart from the rows under them.
+      className: mergeUIClassName("fg-heading bold", partStyles?.header?.className),
       children:
         compact || (stickyRegions.left.length === 0 && stickyRegions.right.length === 0)
           ? headerChildren
