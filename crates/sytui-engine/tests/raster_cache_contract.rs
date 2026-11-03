@@ -211,3 +211,46 @@ fn identity_follows_content_not_traversal_order() {
     assert_eq!(painted, 0, "reordering paints nothing");
     assert_eq!(resources(&reordered), resources(&first));
 }
+
+#[test]
+fn text_the_surface_does_not_draw_never_changes_its_identity() {
+    // A rounded, shadowed card whose label is drawn by cells, as in an app.
+    let mut engine = scene(2, distinct_radius);
+    let label = handle(100);
+    apply(
+        &mut engine,
+        2,
+        vec![
+            Mutation::CreateText {
+                handle: label,
+                parent: card(0),
+                text: BoundedText::try_from_str("first", MAX_TEXT_BYTES).expect("label"),
+            },
+            style(card(0), "shadow", {
+                PropertyValue::Shadow(Some(
+                    sytui_protocol::StyleShadowValue::new(
+                        1,
+                        1,
+                        2,
+                        0,
+                        sytui_protocol::StylePaintColor::Ansi16(0),
+                    )
+                    .expect("shadow"),
+                ))
+            }),
+            Mutation::Append { parent: card(0), child: label },
+        ],
+    );
+    let (first, _) = rasters_for(&mut engine);
+    apply(
+        &mut engine,
+        3,
+        vec![Mutation::SetText {
+            handle: label,
+            text: BoundedText::try_from_str("second", MAX_TEXT_BYTES).expect("label"),
+        }],
+    );
+    let (second, painted) = rasters_for(&mut engine);
+    assert_eq!(painted, 0, "a label change repaints no surface");
+    assert_eq!(resources(&second), resources(&first), "and uploads nothing");
+}

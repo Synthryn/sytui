@@ -124,11 +124,12 @@ fn clip_shape(hasher: &mut KeyHasher, shape: &ClipShape<'_>, origin: (i32, i32))
 /// does not draw contribute nothing.
 fn node(
     hasher: &mut KeyHasher,
-    node: &PaintNode,
+    entry: &PaintOrderEntry<'_>,
+    order: &PaintOrder<'_>,
     origin: (i32, i32),
     text: Option<&TextRaster<'_>>,
 ) {
-    match node {
+    match entry.node {
         PaintNode::Rect(rect) => {
             hasher.write_u8(10);
             hasher.rect(rect.bounds, origin);
@@ -179,12 +180,13 @@ fn node(
             image.decoded.as_ref().map(|decoded| decoded.content_hash).hash(hasher);
         }
         PaintNode::NativeTextAnchor(anchor) => {
-            hasher.write_u8(16);
-            hasher.rect(anchor.bounds, origin);
-            anchor.baseline.hash(hasher);
-            hasher.debug(&anchor.policy);
-            hasher.debug(&anchor.source);
-            if let Some(text) = text {
+            // Text the surface does not draw (cells show it) is not its pixels.
+            if let Some(text) = text.filter(|text| text.will_draw(order, entry)) {
+                hasher.write_u8(16);
+                hasher.rect(anchor.bounds, origin);
+                anchor.baseline.hash(hasher);
+                hasher.debug(&anchor.policy);
+                hasher.debug(&anchor.source);
                 let _ = write!(hasher, "{}", text.fingerprint(anchor));
             }
         }
@@ -236,7 +238,7 @@ pub(super) fn raster_key<'a, 'b: 'a>(
             scope.key().id
         });
         hasher.write_u64(scope);
-        node(&mut hasher, entry.node, origin, text);
+        node(&mut hasher, entry, order, origin, text);
     }
     hasher.key()
 }
