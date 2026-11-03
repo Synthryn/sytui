@@ -45,8 +45,19 @@ There are no `sytui/controllers`, `sytui/actions`, `sytui/themes`, or
 
 ## Application lifecycle
 
-The two primary lifecycle functions are aliases with different naming
-conventions:
+New applications use `createReactApp({ element, ...options })` from `sytui`.
+Import components from `@sytui/react` and select that package as the JSX import
+source. The returned `SytuiApp<null>` owns one persistent React root; closing
+or disposing the app unmounts it and releases effects and action registrations.
+Construction failure also unmounts the root. React hooks own application state.
+
+`ReactAppOptions` accepts all `SytuiAppOptions<null>` options except `source`:
+`element: ReactNode` replaces it. Theme, keymap, actions, input bindings,
+interaction options and advanced host options retain the existing semantics.
+Like `createApp`, this entrypoint leaves process signal ownership to the caller.
+Use `try { await app.run(); } finally { await app.close(); }`.
+
+The following source-backed entrypoints remain for downstream migration:
 
 - `runApp({ source, ...options })` creates and runs an app, then resolves with
   the run receipt. It installs the default interrupt handling for the run.

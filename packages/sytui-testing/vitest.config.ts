@@ -18,6 +18,22 @@ export default defineConfig({
   resolve: {
     alias: [
       {
+        find: /^@sytui\/react$/u,
+        replacement: fileURLToPath(new URL("../sytui-react/src/index.ts", import.meta.url)),
+      },
+      {
+        find: /^@sytui\/host-node\/_private\/native-input-publication$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-host-node/src/native-input-publication-private.ts", import.meta.url),
+        ),
+      },
+      {
+        find: /^@sytui\/host-node\/_private\/native-cell-opacity-error$/u,
+        replacement: fileURLToPath(
+          new URL("../sytui-host-node/src/native-cell-opacity-error-private.ts", import.meta.url),
+        ),
+      },
+      {
         find: /^@sytui\/core\/_private\/custom-surface$/u,
         replacement: fileURLToPath(
           new URL("../sytui-core/src/custom-surface-private.ts", import.meta.url),

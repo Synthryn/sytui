@@ -357,9 +357,12 @@ function packageManifest(packageName: string): string {
         check: "npm test",
       },
       dependencies: {
+        "@sytui/react": "0.0.0",
+        react: "19.3.0",
         sytui: "0.0.0",
       },
       devDependencies: {
+        "@types/react": "19.3.0",
         "@sytui/testing": "0.0.0",
         "@types/node": "^22.0.0",
         typescript: "^5.9.0",
@@ -443,9 +446,9 @@ The generated \`src/app.tsx\` is deliberately small but interactive. It has a
 semantic theme, filled application chrome, overview/activity tabs, responsive
 split cards, and a compact Composer with one typed add-task action. Keep
 application state and actions there, replace the catalogue components with your
-own library when needed, and keep terminal ownership at the \`runApp\` boundary
+own library when needed, and keep terminal ownership at the \`createReactApp\` boundary
 in \`src/main.tsx\`. The Composer is attached with the public \`createInputRef\`
-API, so \`runApp\` discovers its controller without a numeric scene ID, manual
+API, so the app discovers its controller without a numeric scene ID, manual
 subscription, or an \`inputBinding\` option. Run \`npm test\` under Node to
 exercise the source through the deterministic \`@sytui/testing\` renderer at
 120x24, 80x24, 40x18, and 20x18, including keyboard and pointer actions, Escape
@@ -673,16 +676,21 @@ function starterTaskPanelSource(): string {
 }
 
 function starterMainSource(): string {
-  return `import { runApp } from "sytui";
+  return `import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
+import { createReactApp } from "sytui";
 import { STARTER_THEME, actions, disposeStarter, source } from "./app.js";
 
+const app = createReactApp({
+  element: createElement(() => NativeSource({ source })),
+  actions,
+  theme: STARTER_THEME,
+});
 try {
-  await runApp({
-    actions,
-    source,
-    theme: STARTER_THEME,
-  });
+  await app.run();
 } finally {
+  await app.close();
+  source.dispose?.();
   disposeStarter();
 }
 `;
@@ -695,14 +703,16 @@ function starterBunSmokeSource(): string {
   return `import assert from "node:assert/strict";
 import { PassThrough } from "node:stream";
 import test from "node:test";
-import { createApp } from "sytui";
+import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
+import { createReactApp } from "sytui";
 import { STARTER_THEME, disposeStarter, source } from "../dist/app.js";
 
 test("starter starts and runs through the public facade under Bun", async () => {
   const input = new PassThrough();
   const output = new PassThrough();
-  const app = createApp({
-    source,
+  const app = createReactApp({
+    element: createElement(NativeSource, { source }),
     theme: STARTER_THEME,
     advanced: {
       input,

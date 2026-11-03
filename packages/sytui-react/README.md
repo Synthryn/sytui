@@ -37,8 +37,8 @@ types, including React fragments, StrictMode and Suspense.
 
 ```tsx
 import { useState, type ReactElement } from "react";
-import { Button, createRoot } from "@sytui/react";
-import { runApp } from "sytui";
+import { Button } from "@sytui/react";
+import { createReactApp } from "sytui";
 
 function Counter(): ReactElement {
   const [count, setCount] = useState(0);
@@ -66,19 +66,18 @@ function Counter(): ReactElement {
   );
 }
 
-const root = createRoot();
-root.render(<Counter />);
+const app = createReactApp({ element: <Counter /> });
 try {
-  await runApp({ source: root.source, actions: root.actionRegistry });
+  await app.run();
 } finally {
-  root.unmount();
+  await app.close();
 }
 ```
 
-The host owns terminal setup and shutdown; interrupt the application normally
-to exit. Pass the registry itself, not a copied command map: committed callback
-registrations change as the React tree changes. `createApp` accepts the same
-`source` and `actions` pair when explicit start/close control is needed.
+The app owns one persistent React root and the host's terminal lifecycle.
+Closing the app unmounts React and releases effects and owned action leases.
+Pass theme, keymap, stable actions and interaction options directly to
+`createReactApp`; it shares `createApp`'s caller-owned process signal policy.
 
 ## Supported surface
 

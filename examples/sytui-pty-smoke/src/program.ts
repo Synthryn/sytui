@@ -1,5 +1,7 @@
+import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
 import {
-  createApp,
+  createReactApp,
   defineTheme,
   type AppSource,
   type RenderContext,
@@ -171,7 +173,7 @@ function renderSmokeView(
 
 export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise<void> {
   const source = createSmokeSource();
-  let app: SytuiApp<SmokeState> | undefined;
+  let app: SytuiApp<null> | undefined;
   const keepAlive = mode === "job-control" ? setInterval(() => undefined, 1_000) : undefined;
   const processLike = globalThis as typeof globalThis & {
     readonly process?: Readonly<{
@@ -255,7 +257,10 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
       },
     },
   } satisfies SytuiAppOptions<SmokeState>;
-  app = createApp(appOptions);
+  app = createReactApp({
+    ...appOptions,
+    element: createElement(NativeSource<SmokeState>, { source }),
+  });
   try {
     const receipt = await app.run();
     const expectedOutcome = mode === "eof" ? "eof" : "closed";
@@ -269,6 +274,7 @@ export async function runSmokeApp(mode: SmokeExitMode = readExitMode()): Promise
       throw new Error("PTY smoke close was not idempotent");
     }
   } finally {
+    source.dispose?.();
     if (keepAlive !== undefined) clearInterval(keepAlive);
   }
 }

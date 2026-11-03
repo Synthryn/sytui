@@ -708,6 +708,8 @@ export function createApp<State>(options: SytuiAppOptions<State>): SytuiApp<Stat
   return createSytuiApp(options);
 }
 
+export { createReactApp, type ReactAppOptions } from "./react-app.ts";
+
 /** Run the default SyTUI application entry point until it exits. */
 export function runApp<State>(options: SytuiAppOptions<State>): Promise<SytuiRunReceipt> {
   return runSytuiApp(options);

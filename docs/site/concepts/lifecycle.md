@@ -1,136 +1,122 @@
 # Lifecycle
 
-One application owns one SyTUI session. The session connects application
-state and actions to a native terminal host, then restores every mode it
-owned. Keep raw mode, process signals, terminal restoration, and stdin
-parsing out of nested components.
+One application owns one persistent React root and one SyTUI session. React
+owns state, effects and component evaluation; the native host owns layout,
+input routing and terminal output. Keep raw mode, process signals, terminal
+restoration and stdin parsing out of nested components.
 
 ## Choose an owner
 
-`runApp({ source, ...options })` creates and runs an app, then resolves with a
-run receipt. It installs the default interrupt handling for the run.
+Use `createReactApp({ element, ...options })` from `sytui`. Call `run`, `start`,
+`step` and `close` or `dispose` on the returned app. Theme, keymap, actions,
+interaction and advanced host options have the same semantics as `createApp`.
+The caller owns process signals; this entrypoint does not install the signal
+handlers supplied by the legacy `runApp` runner.
 
-`createApp({ source, ...options })` creates an app for a caller-owned
-lifecycle. Call `run`, `start`, `step`, and `close` or `dispose` explicitly;
-the caller owns interrupt handling, and `createApp` does not install process
-signal handlers. The explicit-name aliases `runSytuiApp` and `createSytuiApp`
-have the same behavior.
+```tsx
+import { createReactApp } from "sytui";
+import { Text } from "@sytui/react";
 
-Use `createApp` when an embedding application already owns process signals or
-terminal modes. A high-level runner that must leave process signals with its
-caller can set `advanced.interrupts: { signalPolicy: "caller" }`. Do not add a
-second terminal renderer or lifecycle around an app.
+const app = createReactApp({ element: <Text text="ready" /> });
+try {
+  await app.run();
+} finally {
+  await app.close();
+}
+```
+
+Configure `jsxImportSource: "@sytui/react"`; see
+[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
+Do not create a second root or terminal renderer around this app.
 
 ## A run from start to close
 
 ```text
-create source
+createReactApp -> mount React tree
     |
-start host -> initial snapshot
+start host -> initial frame
     |
-step / run: state -> scene -> layout -> frame -> route-scoped output
-    |             ^                         |
-input events ----+-------------------------+
+step / run: React state -> scene -> layout -> frame -> route-scoped output
+    |                        ^                      |
+input events ----------------+----------------------+
     |
-close / dispose -> detach source -> restore owned modes -> receipt
+close / dispose -> unmount React -> restore owned modes -> receipt
 ```
 
 The returned app exposes:
 
 - `start()` to initialize the host and return a snapshot;
 - `step()` to advance one deterministic host step;
-- `run()` to continue until the source or host closes;
+- `run()` to continue until the host closes;
 - `close()` and `dispose()` as idempotent close operations;
 - `invalidate()` to request a repaint after an external change;
 - `whenIdle()` to join queued rendering and native input completion, from
   outside the input callback;
-- `interaction` for typed keyboard, text, paste, pointer, focus, and resize
-  dispatch;
+- `interaction` for typed keyboard, text, paste, pointer, focus and resize;
 - `styleEnvironment` for resolved terminal style capabilities.
 
-`app.styleEnvironment` is the host-resolved, read-only snapshot used by the
-source render context. It exposes the route's observable style decisions,
-including `noColor`, `colorDepth`, and `ascii`; it is the right place to report
-why a screen is using a plain or monochrome presentation. See [style
-environment and no-color negotiation](terminal-model.md#style-environment-and-no-color-negotiation)
-for the `NO_COLOR`, `COLORTERM`, `TERM`, and non-TTY rules.
+Closing releases React effects, subscriptions and root-owned action leases.
+Construction failure also unmounts the React tree. A caller-supplied action
+registry remains caller-owned; the root releases only its own registrations.
+
+`app.styleEnvironment` is the host-resolved read-only style snapshot, including
+`noColor`, `colorDepth` and `ascii`. See
+[style environment and no-color negotiation](terminal-model.md#style-environment-and-no-color-negotiation).
 
 ## State and actions
 
-`staticSource(element)` adapts a fixed element or a render function. For a
-stateful app, `createAppSource` owns the snapshot and subscription plumbing:
+Use React state/hooks and catalogue `onAction` callbacks, or pass stable
+semantic command handlers in `actions`. `useRenderContext()` from
+`@sytui/react` supplies the live viewport. React subscriptions re-render the
+same root; application code does not implement a source or copy its registry.
 
-These TSX examples require project-level `jsxImportSource: "sytui"`. See
-[Build your first app](../getting-started/first-app.md#project-jsx-configuration).
+Input callbacks may update state or call `app.invalidate()`. A `null`
+invalidate result inside a callback is not a publication acknowledgement. Do
+not await `app.whenIdle()` or cleanup from the callback being processed; await
+idle after it returns, then close the app.
 
-```tsx
-import { createApp, createAppSource } from "sytui";
-import { Text } from "sytui/ui";
+Define semantic commands once in the keymap and use the same registry for
+keyboard, visible legends and command-palette rows. A pending multi-stroke
+route has a bounded timeout; show its `pendingDisplay` and offer Escape as the
+safe cancellation path. Do not parse escape sequences in a component.
 
-type State = Readonly<{ status: string }>;
+## Existing source-backed integrations
 
-const source = createAppSource<State>({
-  initialState: { status: "ready" },
-  render: (state) => <Text text={state.status} tone="accent" />,
-});
-
-const app = createApp({ source });
-source.updateState((state) => ({ status: `${state.status} -> running` }));
-
-try {
-  await app.run();
-} finally {
-  await app.dispose();
-}
-```
-
-`setState` accepts a replacement state value. `updateState` accepts an updater
-function and derives a replacement from the current state. Both operations
-notify subscribers synchronously and are ignored after the source has been
-disposed. The normal lifecycle disposes the source at most once.
-
-Input callbacks can also update the source with `updateState` or call
-`app.invalidate()` to request a repaint. A `null` invalidate result inside a
-callback is not a publication acknowledgement. Do not await `app.whenIdle()`
-or app cleanup from the callback being processed; the caller can await idle
-after it returns, then close the app and restore the terminal modes it owns.
-
-Define semantic commands once in the keymap and use the same command registry
-for keyboard dispatch, visible legends, and command-palette rows. A pending
-multi-stroke route has a bounded timeout; show its `pendingDisplay` and offer
-Escape as the safe cancellation path. Do not parse escape sequences in a
-component or maintain a second action route for pointer input.
+`createApp`, `createSytuiApp`, `runApp`, `runSytuiApp`, `createAppSource` and
+`createRoot` remain available while downstream SyPi migrates. They are not the
+new-application authoring model. `NativeSource` can temporarily embed an
+existing native screen in the owned React tree. It subscribes while mounted
+but never disposes its source; the embedding owner must do so separately.
 
 ## Input, output, and cleanup
 
 The native host parses bounded CSI, OSC, DCS, APC, UTF-8, paste, text, mouse,
-focus, replies, resize, signals, EOF, and unsupported controls. Unsupported
-controls are consumed as controls and never become application text. A route
-generation quarantines delayed bytes from a previous terminal owner.
+focus, replies, resize, signals, EOF and unsupported controls. Unsupported
+controls never become application text. A route generation quarantines delayed
+bytes from a previous terminal owner.
 
-The session commits a frame only when its route, capability epoch, and output
-queue are valid. After resize, route change, suspend/resume, or uncertain
-output, it requires a complete frame before advancing its recovery baseline.
-Close restores owned modes in reverse order and reports cleanup failures
-instead of swallowing them.
+The session commits a frame only when its route, capability epoch and output
+queue are valid. After resize, route change, suspend/resume or uncertain output,
+it requires a complete frame before advancing its recovery baseline. Close
+restores owned modes in reverse order and reports cleanup failures.
 
-For an SSH-like route, `@sytui/host-node` accepts a caller-owned duplex stream
-through `createSshRemoteSession`. `createSshSessionServer` only admits channels
+For SSH-like routes, `@sytui/host-node` accepts a caller-owned duplex stream
+through `createSshRemoteSession`. `createSshSessionServer` admits only channels
 that the caller has already authenticated. It creates one isolated session per
-channel, forwards only the bounded terminal environment allowlist, and never
-listens on a socket or ends/destroys the caller-owned channel.
-Disconnect callbacks are detached after cleanup, so a rejected or
-never-settling callback cannot hold leases or server admission open.
+channel, forwards only the bounded terminal environment allowlist and never
+listens on a socket or ends the caller-owned channel. Disconnect callbacks are
+detached after cleanup, so rejected or pending callbacks cannot hold leases or
+server admission open.
 
 ## Errors are part of the lifecycle
 
-Render, input, write, route, capability, and terminal failures use typed errors
-or receipts. Host errors expose a stable `code`, `expected`, `received`, and
-actionable `remedy`. If cleanup also fails, the primary failure and cleanup
-failure remain together as an `AggregateError`.
+Render, input, write, route, capability and terminal failures use typed errors
+or receipts. Host errors expose stable `code`, `expected`, `received` and
+`remedy` fields. If cleanup also fails, the primary and cleanup failures remain
+together as an `AggregateError`.
 
-A run returns an explicit `closed`, `eof`, or `unavailable` outcome. An
-unobserved source refresh failure remains available through `lastError`, and
-`whenIdle()` waits for queued source renders. Use the error code and remedy in
+A run returns an explicit `closed`, `eof` or `unavailable` outcome. An unobserved
+refresh failure remains available through `lastError`; `whenIdle()` waits for
+queued rendering. Use the error code and remedy in
 [troubleshooting](../support/troubleshooting.md) rather than guessing from an
-emulator name or runtime brand.
+emulator or runtime name.

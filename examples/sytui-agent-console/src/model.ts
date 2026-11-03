@@ -1,5 +1,7 @@
+import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
 import {
-  createSytuiApp,
+  createReactApp,
   createAppSource,
   createControllerSource,
   createInputRef,
@@ -66,7 +68,7 @@ export type AgentConsoleOptions = Omit<
 };
 
 export interface AgentConsoleApp {
-  readonly app: SytuiApp<AgentConsoleState>;
+  readonly app: SytuiApp<null>;
   readonly model: AgentConsoleModel;
   readonly close: () => ReturnType<SytuiApp<AgentConsoleState>["close"]>;
 }
@@ -565,7 +567,7 @@ function disposeModel(
 export function createAgentConsoleApp(options: AgentConsoleOptions = {}): AgentConsoleApp {
   const model = createAgentConsoleModel();
   const { clipboard, ...appOptions } = options;
-  const app = createSytuiApp({
+  const app = createReactApp({
     ...appOptions,
     actions: model.actions,
     interactionOptions: createClipboardInteractionOptions(
@@ -573,7 +575,7 @@ export function createAgentConsoleApp(options: AgentConsoleOptions = {}): AgentC
       model.controllers.editor,
       clipboard,
     ),
-    source: model.source,
+    element: createElement(NativeSource<AgentConsoleState>, { source: model.source }),
   });
   return Object.freeze({
     app,

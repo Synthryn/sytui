@@ -1,5 +1,7 @@
+import { createElement } from "react";
+import { NativeSource } from "@sytui/react";
 import {
-  createApp,
+  createReactApp,
   createAppSource,
   createControllerSource,
   createInputRef,
@@ -180,7 +182,7 @@ export type ShowcaseOptions = Omit<
 >;
 
 export interface ShowcaseApp {
-  readonly app: SytuiApp<ShowcaseState>;
+  readonly app: SytuiApp<null>;
   readonly model: ShowcaseModel;
   readonly close: () => ReturnType<SytuiApp<ShowcaseState>["close"]>;
 }
@@ -446,10 +448,10 @@ function dispatchOrThrow<T>(
 
 export function createShowcaseApp(options: ShowcaseOptions = {}): ShowcaseApp {
   const model = createShowcaseModel();
-  const app = createApp({
+  const app = createReactApp({
     ...options,
     actions: model.actions,
-    source: model.source,
+    element: createElement(NativeSource<ShowcaseState>, { source: model.source }),
     theme: options.theme ?? SHOWCASE_THEME,
   });
   return Object.freeze({
