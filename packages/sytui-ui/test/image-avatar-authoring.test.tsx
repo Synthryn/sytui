@@ -84,7 +84,8 @@ describe("Avatar shape", () => {
       expect(output.cellFrame.spans.map((span) => span.text).join("")).toContain("JD");
       const avatar = output.scene.nodes.find((node) => node.semantics?.name === "Jane");
       const placement = output.result.layout.placements.find((item) => item.id === avatar?.id);
-      expect(placement?.rect).toMatchObject({ width: 6, height: 6 });
+      // Six rows reserve twelve columns so the avatar is square in pixels.
+      expect(placement?.rect).toMatchObject({ width: 12, height: 6 });
     }
   });
 });

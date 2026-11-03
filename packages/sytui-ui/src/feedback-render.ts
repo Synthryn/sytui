@@ -247,7 +247,7 @@ function toastSurfaceChildren(
         style: {
           layout: {
             direction: surfaceStyle.layout?.direction ?? "column",
-            gap: sourceStyle?.layout?.gap ?? 1,
+            gap: sourceStyle?.layout?.gap ?? 0,
             overflow: surfaceStyle.layout?.overflow ?? "clip",
           },
         },
@@ -458,7 +458,11 @@ function feedbackChildren(options: FeedbackChildrenOptions): UIChild[] {
   if (options.title !== undefined)
     content.push(
       applyPartStyle(
-        Text({ text: options.title, tone: toneTextTone(options.tone) }),
+        Text({
+          text: options.title,
+          tone: toneTextTone(options.tone),
+          ...(options.tone === "warning" ? { className: "fg-warning" } : {}),
+        }),
         options.partStyles?.title,
       ),
     );
@@ -484,6 +488,8 @@ function feedbackChildren(options: FeedbackChildrenOptions): UIChild[] {
           label,
           commandId: options.closeCommandId,
           disabled: options.unavailable,
+          // Beside text the dismiss action hugs its label; narrow layouts keep it full width.
+          ...(options.narrow ? {} : { className: "w-auto" }),
           ...(options.narrow
             ? {
                 style: {

@@ -64,7 +64,7 @@ describe("@sytui/ui semantic visual recipes", () => {
     });
 
     expect(focusedButton.cellFrame.styles).toContainEqual(
-      expect.objectContaining({ background: "yellow", attributes: ["inverse"] }),
+      expect.objectContaining({ background: "black", attributes: ["inverse"] }),
     );
 
     const disabledButton = render(

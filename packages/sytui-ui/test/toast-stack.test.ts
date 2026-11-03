@@ -131,8 +131,8 @@ describe("ToastStack", () => {
   });
 
   it.each([
-    [20, [0, 10]],
-    [80, [1, 11]],
+    [20, [0, 8]],
+    [80, [1, 9]],
   ] as const)(
     "renders each queued body at distinct positions on %d columns",
     (columns, expectedPositions) => {

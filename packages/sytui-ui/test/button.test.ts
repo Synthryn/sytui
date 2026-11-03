@@ -54,7 +54,12 @@ function unfocused(button: UIElement): NativeRendered {
     View({
       style: { layout: { direction: "column" } },
       children: [
-        Button({ label: "First", className: "p-0", children: Text({ text: "x" }) }),
+        Button({
+          label: "First",
+          variant: "ghost",
+          className: "p-0",
+          children: Text({ text: "x" }),
+        }),
         button,
       ],
     }),

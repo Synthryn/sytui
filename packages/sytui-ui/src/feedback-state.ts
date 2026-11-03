@@ -122,14 +122,18 @@ export function dialogSemantics(
   };
 }
 
+/** Alerts and toasts: a rounded, bordered card whose border carries the tone. */
+const FEEDBACK_SURFACE_CLASS_NAME = "col p-1 bg-surface fg-text rounded-lg";
+const FEEDBACK_TONE_BORDERS: Readonly<Record<FeedbackTone, string>> = Object.freeze({
+  info: "border-accent",
+  success: "border-success",
+  warning: "border-warning",
+  danger: "border-danger",
+});
+
 export function feedbackClassName(tone: FeedbackTone, loading: boolean, disabled: boolean): string {
-  const surface = loading
-    ? UI_THEME_CLASS_NAMES["ui-loading"]
-    : tone === "danger"
-      ? UI_THEME_CLASS_NAMES["ui-error"]
-      : UI_THEME_CLASS_NAMES["ui-status"];
-  const toneBorder =
-    tone === "success" ? "border-success" : tone === "warning" ? "border-accent" : undefined;
+  const surface = loading ? UI_THEME_CLASS_NAMES["ui-loading"] : FEEDBACK_SURFACE_CLASS_NAME;
+  const toneBorder = loading ? undefined : FEEDBACK_TONE_BORDERS[tone];
   return [
     surface,
     toneBorder,

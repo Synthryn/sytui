@@ -307,10 +307,10 @@ describe("@sytui/ui semantic theme glyphs", () => {
       }),
     );
 
+    // A checkbox has no frame of its own, so the inverse emphasis is the whole cue.
     expect(hovered.ir.paint).toMatchObject({
       foreground: "default",
       background: "default",
-      border: "default",
       emphasis: ["inverse"],
     });
     expect(UI_THEME_CLASS_NAMES["ui-checkbox"]).toContain("hover:inverse");

@@ -155,6 +155,7 @@ function badgeRenderModel(props: BadgeProps): BadgeRenderModel {
   const removeLabel = boundedText(sourceRemoveLabel, MAX_BADGE_LABEL_LENGTH, `remove ${label}`);
   return {
     children: badgeContent({
+      toneClassName: noColor ? undefined : badgeToneClassName(tone),
       children,
       countText: presentation.countText,
       icon,
@@ -254,7 +255,18 @@ function badgeInteraction(options: {
   };
 }
 
+/**
+ * The pill is a flat tag: a rounded one-row surface behind coloured text makes the
+ * renderer draw that text twice, so the tag stays square on both routes.
+ * The tone colours the label text itself. A foreground inherited from a rounded
+ * one-row surface makes the renderer draw the text twice, so it is not set on the root.
+ */
+function badgeToneClassName(tone: NonNullable<BadgeProps["tone"]>): string | undefined {
+  return tone === "default" ? undefined : `fg-${tone}`;
+}
+
 function badgeContent(options: {
+  readonly toneClassName: string | undefined;
   readonly children: UIChild | undefined;
   readonly countText: string | undefined;
   readonly defaultIcon: string | undefined;
@@ -269,23 +281,34 @@ function badgeContent(options: {
   readonly removeLabel: string;
   readonly unavailable: boolean;
 }): UIChild[] {
-  const content: UIChild[] = [];
+  // Side padding utilities are not honoured by the native layout, so the pill's
+  // horizontal inset is one space cell on each side of the content.
+  const content: UIChild[] = [Text({ text: " " })];
   if (options.icon !== undefined || options.defaultIcon !== undefined) {
     const iconChild =
       options.icon === undefined
-        ? applyPartStyle(Text({ text: `${options.defaultIcon ?? ""} ` }), options.partStyles?.icon)
+        ? applyPartStyle(
+            Text({ text: `${options.defaultIcon ?? ""} `, className: options.toneClassName }),
+            options.partStyles?.icon,
+          )
         : applyPartStyleToChild(options.icon, options.partStyles?.icon);
     if (iconChild !== undefined) content.push(iconChild);
     if (options.icon !== undefined) content.push(Text({ text: " " }));
   }
   content.push(
     options.children === undefined
-      ? applyPartStyle(Text({ text: options.label }), options.partStyles?.label)
+      ? applyPartStyle(
+          Text({ text: options.label, className: options.toneClassName }),
+          options.partStyles?.label,
+        )
       : options.children,
   );
   if (options.countText !== undefined) {
     content.push(
-      applyPartStyle(Text({ text: ` (${options.countText})` }), options.partStyles?.count),
+      applyPartStyle(
+        Text({ text: ` (${options.countText})`, className: options.toneClassName }),
+        options.partStyles?.count,
+      ),
     );
   }
   if (options.removable) {
@@ -302,6 +325,7 @@ function badgeContent(options: {
       }),
     );
   }
+  if (!options.removable) content.push(Text({ text: " " }));
   return content;
 }
 
@@ -429,15 +453,15 @@ function badgeClassName(
   if (style?.recipe !== undefined) return undefined;
   switch (tone) {
     case "accent":
-      return "row p-0 fg-accent border-accent focus:inverse hover:inverse disabled:dim disabled:fg-muted";
+      return "row p-0 bg-raised focus:inverse hover:inverse disabled:dim disabled:fg-muted";
     case "success":
-      return "row p-0 fg-success border-success focus:inverse hover:inverse disabled:dim disabled:fg-muted";
+      return "row p-0 bg-raised focus:inverse hover:inverse disabled:dim disabled:fg-muted";
     case "warning":
-      return "row p-0 fg-warning border-warning focus:inverse hover:inverse disabled:dim disabled:fg-muted";
+      return "row p-0 bg-raised focus:inverse hover:inverse disabled:dim disabled:fg-muted";
     case "danger":
-      return "row p-0 fg-danger border-danger focus:inverse hover:inverse disabled:dim disabled:fg-muted";
+      return "row p-0 bg-raised focus:inverse hover:inverse disabled:dim disabled:fg-muted";
     case "default":
-      return "row p-0 fg-text border-border focus:inverse hover:inverse disabled:dim disabled:fg-muted";
+      return "row p-0 bg-raised focus:inverse hover:inverse disabled:dim disabled:fg-muted";
   }
 }
 

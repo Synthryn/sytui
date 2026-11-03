@@ -17,7 +17,8 @@ describe("avatar surfaces", () => {
 
     expect(avatar.props.style).toMatchObject({
       layout: {
-        width: { kind: "cells", value: 3 },
+        // A cell is about twice as tall as wide: `size` rows take `2 * size` columns.
+        width: { kind: "cells", value: 6 },
         height: { kind: "cells", value: 3 },
         overflow: "clip",
       },
@@ -74,11 +75,12 @@ describe("avatar surfaces", () => {
 
     expect(avatar.props.style).toMatchObject({
       layout: {
-        width: { kind: "cells", value: 1 },
+        width: { kind: "cells", value: 2 },
         height: { kind: "cells", value: 1 },
       },
     });
-    expect(getElementByText(avatar, "A")).toMatchObject({ kind: "text", props: { text: "A" } });
+    // Two columns hold two initials; the fallback text is capped at both columns and length.
+    expect(getElementByText(avatar, "AB")).toMatchObject({ kind: "text", props: { text: "AB" } });
   });
 
   it("replaces failed images with the caller icon without a layout shift", () => {
@@ -92,7 +94,7 @@ describe("avatar surfaces", () => {
     expect(getElementByText(avatar, "?")).toMatchObject({ kind: "text", props: { text: "?" } });
     expect(avatar.props.style).toMatchObject({
       layout: {
-        width: { kind: "cells", value: 2 },
+        width: { kind: "cells", value: 4 },
         height: { kind: "cells", value: 2 },
       },
     });
@@ -103,16 +105,16 @@ describe("avatar surfaces", () => {
 
   it("bounds malformed and oversized sizes", () => {
     expect(Avatar({ alt: "one", size: 0 }).props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 1 }, height: { kind: "cells", value: 1 } },
+      layout: { width: { kind: "cells", value: 2 }, height: { kind: "cells", value: 1 } },
     });
     expect(Avatar({ alt: "two", size: MAX_AVATAR_SIZE + 1 }).props.style).toMatchObject({
       layout: {
-        width: { kind: "cells", value: MAX_AVATAR_SIZE },
+        width: { kind: "cells", value: MAX_AVATAR_SIZE * 2 },
         height: { kind: "cells", value: MAX_AVATAR_SIZE },
       },
     });
     expect(Avatar({ alt: "three", size: Number.NaN }).props.style).toMatchObject({
-      layout: { width: { kind: "cells", value: 2 }, height: { kind: "cells", value: 2 } },
+      layout: { width: { kind: "cells", value: 4 }, height: { kind: "cells", value: 2 } },
     });
   });
 

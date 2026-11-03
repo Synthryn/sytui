@@ -28,7 +28,7 @@ import type {
 import { boundedColumns, responsiveMode } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
 import { withModalBackdrop } from "./shell-render-helpers.ts";
-import { mergeUIClassName } from "./theme.ts";
+import { mergeUIClassName, UI_THEME_CLASS_NAMES } from "./theme.ts";
 
 type DialogStyleParts = BaseDialogPartStyles &
   UIPartStyles<"overlay" | "title" | "description" | "close">;
@@ -70,10 +70,20 @@ export interface DialogProps extends UICommonProps {
   readonly partStyles?: DialogStyleParts;
 }
 
+/** The dialog recipe with its parts stacked tight: title, text and actions are one line each. */
+const DIALOG_SURFACE_CLASS_NAME =
+  mergeUIClassName(UI_THEME_CLASS_NAMES["ui-dialog"], "gap-0") ?? "";
+
 /** Creates a modal-capable overlay with a stable dialog role. */
-export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIElement => {
+export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIElement =>
+  dialogSurface(props, DIALOG_SURFACE_CLASS_NAME);
+
+/** The dialog overlay on a caller-chosen default surface; edge sheets use a flat panel. */
+export function dialogSurface(props: DialogProps, surfaceClassName: string): UIElement {
   if (props.columns === undefined)
-    return withResponsiveColumns(props, (resolvedProps) => Dialog(resolvedProps));
+    return withResponsiveColumns(props, (resolvedProps) =>
+      dialogSurface(resolvedProps, surfaceClassName),
+    );
   const {
     children,
     label = "dialog",
@@ -140,7 +150,7 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
       layer: resolvedLayer,
       className: mergeUIClassName(
         mergeUIClassName(
-          rootStyle?.recipe === undefined && !transparent ? "bg-surface" : undefined,
+          rootStyle?.recipe === undefined && !transparent ? surfaceClassName : undefined,
           rest.className,
         ),
         rootPart?.className,
@@ -156,7 +166,7 @@ export const Dialog: CatalogueComponent<DialogProps> = (props: DialogProps): UIE
         generatedRelationship: invokerRelationshipGenerated(rest.semantics, restorationTarget),
         invokerId: restorationTarget,
       });
-};
+}
 
 function resolveDialogLayer(
   layer: NonNullable<DialogProps["layer"]>,

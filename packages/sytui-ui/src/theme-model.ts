@@ -97,25 +97,25 @@ export const UI_THEME_CLASS_NAMES: Readonly<Record<UIThemeRecipeName, string>> =
     "col p-1 bg-surface fg-text border-border rounded-lg shadow-lg focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-table":
     "col bg-surface fg-text border-border focus:border-focus focus:inverse hover:border-focus hover:inverse selected:bg-selection selected:inverse active:bg-selection active:border-focus active:inverse active:underline",
-  "ui-status": "row gap-1 p-1 bg-surface fg-text border-border",
+  "ui-status": "row gap-1 p-1 bg-surface fg-text border-border rounded-md",
   "ui-error":
-    "col gap-1 p-1 bg-surface fg-danger border-danger bold disabled:dim disabled:fg-muted",
+    "col p-1 bg-surface fg-danger border-danger rounded-lg bold disabled:dim disabled:fg-muted",
   "ui-loading":
-    "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:inverse disabled:fg-muted",
+    "col p-1 bg-surface fg-accent border-accent rounded-lg dim disabled:dim disabled:inverse disabled:fg-muted",
   "ui-disabled": "dim fg-muted",
   "ui-button":
-    "row p-1 fg-text bg-surface border-border rounded-md focus:bg-focus focus:inverse focus:fg-text selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "row p-1 fg-text bg-surface border-border rounded-md focus:border-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-input":
     "p-1 fg-text bg-surface border-border rounded-md focus:border-focus focus:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-radio":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "row gap-1 p-0 fg-text focus:bg-selection focus:inverse selected:bg-selection selected:inverse hover:bg-raised hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-checkbox":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+    "row gap-1 p-0 fg-text focus:bg-selection focus:inverse selected:bg-selection selected:inverse hover:bg-raised hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
   "ui-switch":
-    "row p-1 fg-text bg-surface border-border focus:bg-focus focus:inverse selected:bg-selection selected:inverse hover:border-focus hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
-  "ui-status-empty": "col gap-1 p-1 fg-text bg-surface border-border",
-  "ui-status-loading": "col gap-1 p-1 fg-text bg-surface border-accent",
-  "ui-status-failure": "col gap-1 p-1 fg-text bg-surface border-danger",
+    "row gap-1 p-0 fg-text focus:bg-selection focus:inverse selected:bg-selection selected:inverse hover:bg-raised hover:inverse active:bg-selection active:border-focus active:inverse active:underline disabled:dim disabled:fg-muted",
+  "ui-status-empty": "col p-1 fg-text bg-surface border-border rounded-lg",
+  "ui-status-loading": "col p-1 fg-text bg-surface border-accent rounded-lg",
+  "ui-status-failure": "col p-1 fg-text bg-surface border-danger rounded-lg",
 });
 
 // Elevation shared with the shadow-lg and shadow-xl utilities.
@@ -256,13 +256,19 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   "ui-status": {
     base: {
       layout: { direction: "row", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      paint: { foreground: "text", background: "surface", border: "border", radius: 6 },
     },
   },
   "ui-error": {
     base: {
-      layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "danger", background: "surface", border: "danger", emphasis: ["bold"] },
+      layout: { direction: "column", padding: 1 },
+      paint: {
+        foreground: "danger",
+        background: "surface",
+        border: "danger",
+        radius: 8,
+        emphasis: ["bold"],
+      },
     },
     variants: [
       {
@@ -274,8 +280,14 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
   "ui-loading": {
     base: {
-      layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "accent", background: "surface", border: "accent", emphasis: ["dim"] },
+      layout: { direction: "column", padding: 1 },
+      paint: {
+        foreground: "accent",
+        background: "surface",
+        border: "accent",
+        radius: 8,
+        emphasis: ["dim"],
+      },
     },
     variants: [
       {
@@ -297,7 +309,7 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
       {
         name: "focus",
         when: { state: { focus: true } },
-        style: { paint: { background: "focus", emphasis: ["inverse"], foreground: "text" } },
+        style: { paint: { border: "focus", emphasis: ["inverse"] } },
       },
       {
         name: "hover",
@@ -355,19 +367,19 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
   "ui-radio": {
     base: {
-      layout: { direction: "row", padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      layout: { direction: "row", gap: 1, padding: 0 },
+      paint: { foreground: "text" },
     },
     variants: [
       {
         name: "focus",
         when: { state: { focus: true } },
-        style: { paint: { background: "focus", emphasis: ["inverse"] } },
+        style: { paint: { background: "selection", emphasis: ["inverse"] } },
       },
       {
         name: "hover",
         when: { state: { hover: true } },
-        style: { paint: { border: "focus", emphasis: ["inverse"] } },
+        style: { paint: { background: "raised", emphasis: ["inverse"] } },
       },
       {
         name: "selected",
@@ -390,19 +402,19 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
   "ui-checkbox": {
     base: {
-      layout: { direction: "row", padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      layout: { direction: "row", gap: 1, padding: 0 },
+      paint: { foreground: "text" },
     },
     variants: [
       {
         name: "focus",
         when: { state: { focus: true } },
-        style: { paint: { background: "focus", emphasis: ["inverse"] } },
+        style: { paint: { background: "selection", emphasis: ["inverse"] } },
       },
       {
         name: "hover",
         when: { state: { hover: true } },
-        style: { paint: { border: "focus", emphasis: ["inverse"] } },
+        style: { paint: { background: "raised", emphasis: ["inverse"] } },
       },
       {
         name: "selected",
@@ -425,19 +437,19 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
   "ui-switch": {
     base: {
-      layout: { direction: "row", padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      layout: { direction: "row", gap: 1, padding: 0 },
+      paint: { foreground: "text" },
     },
     variants: [
       {
         name: "focus",
         when: { state: { focus: true } },
-        style: { paint: { background: "focus", emphasis: ["inverse"] } },
+        style: { paint: { background: "selection", emphasis: ["inverse"] } },
       },
       {
         name: "hover",
         when: { state: { hover: true } },
-        style: { paint: { border: "focus", emphasis: ["inverse"] } },
+        style: { paint: { background: "raised", emphasis: ["inverse"] } },
       },
       {
         name: "selected",
@@ -460,20 +472,20 @@ export const UI_THEME_RECIPES: Readonly<Record<UIThemeRecipeName, StyleRecipe>> 
   },
   "ui-status-empty": {
     base: {
-      layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "border" },
+      layout: { direction: "column", padding: 1 },
+      paint: { foreground: "text", background: "surface", border: "border", radius: 8 },
     },
   },
   "ui-status-loading": {
     base: {
-      layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "accent" },
+      layout: { direction: "column", padding: 1 },
+      paint: { foreground: "text", background: "surface", border: "accent", radius: 8 },
     },
   },
   "ui-status-failure": {
     base: {
-      layout: { direction: "column", gap: 1, padding: 1 },
-      paint: { foreground: "text", background: "surface", border: "danger" },
+      layout: { direction: "column", padding: 1 },
+      paint: { foreground: "text", background: "surface", border: "danger", radius: 8 },
     },
   },
 });

@@ -35,11 +35,12 @@ describe("@sytui/ui Dialog", () => {
       children: Text({ text: "Proceed?" }),
     });
 
+    // Dialog recipe first, then the caller's part class so it wins the cascade.
+    expect(dialog.props.className).toMatch(/^col .*bg-raised .*rounded-xl .* border-danger$/u);
     expect(dialog).toMatchObject({
       kind: "overlay",
       props: {
         layer: "modal",
-        className: "bg-surface border-danger",
         semantics: {
           role: "dialog",
           name: "dialog",

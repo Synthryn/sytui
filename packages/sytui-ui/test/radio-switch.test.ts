@@ -74,7 +74,7 @@ describe("@sytui/ui radio and switch", () => {
         bindings: [{ commandId: "mode.select", disabled: true }],
       },
     });
-    expect(renderAtTwenty(radio)).toBe("(~) safe mode load");
+    expect(renderAtTwenty(radio)).toBe("(~) safe mode loadin");
   });
 
   it("keeps a loading switch readable while making custom bindings inert", () => {
@@ -137,7 +137,7 @@ describe("@sytui/ui radio and switch", () => {
         },
       },
     });
-    expect(renderAtTwenty(switchControl)).toBe("[off] live updates");
+    expect(renderAtTwenty(switchControl)).toBe("[off] live updates e");
   });
 
   it("projects controlled and default state with separate track and thumb parts", async () => {

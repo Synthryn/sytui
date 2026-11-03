@@ -12,7 +12,7 @@ import {
 import { createActionBinding } from "./actions.ts";
 import { mergeUIStyle } from "./component-helpers.ts";
 import { cleanProps } from "./component-utils.ts";
-import { Dialog, type DialogProps } from "./dialog.ts";
+import { dialogSurface, type DialogProps } from "./dialog.ts";
 import type { CatalogueComponent, DialogPartStyles } from "./component-types.ts";
 import { boundedColumns, boundedRows } from "./catalogue/shell-policy.ts";
 import { withResponsiveColumns } from "./responsive.ts";
@@ -89,24 +89,27 @@ export const Sheet: CatalogueComponent<SheetProps> = (props: SheetProps): UIElem
   const staticPresentation =
     _motion === "none" || _reducedMotion === true || _remoteSession === true;
   const semantics = sheetSemantics(rest.semantics, sourceDescription, staticPresentation);
-  const sheet = Dialog({
-    ...rest,
-    ...(columns === undefined ? {} : { columns }),
-    children: children === undefined ? [backdrop] : [children, backdrop],
-    label,
-    description: sourceDescription,
-    open,
-    controller,
-    invokerId,
-    closeCommandId,
-    closeOnEscape: closeOnEscape ?? dismissible,
-    closeOnOutsideClick: closeOnOutsideClick ?? false,
-    dismissible,
-    partStyles: withoutContentStyle(partStyles),
-    style: sheetStyle(rest.style, direction),
-    semantics,
-    bindings,
-  });
+  const sheet = dialogSurface(
+    {
+      ...rest,
+      ...(columns === undefined ? {} : { columns }),
+      children: children === undefined ? [backdrop] : [children, backdrop],
+      label,
+      description: sourceDescription,
+      open,
+      controller,
+      invokerId,
+      closeCommandId,
+      closeOnEscape: closeOnEscape ?? dismissible,
+      closeOnOutsideClick: closeOnOutsideClick ?? false,
+      dismissible,
+      partStyles: withoutContentStyle(partStyles),
+      style: sheetStyle(rest.style, direction),
+      semantics,
+      bindings,
+    },
+    "bg-surface",
+  );
   if (sheet.kind !== "overlay") return sheet;
   const body = sheet.children.filter((child) => !isBackdrop(child));
   const panel = sheetPanel(body, side, size, partStyles?.content);

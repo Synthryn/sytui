@@ -128,7 +128,9 @@ describe("@sytui/ui overlays and editing", () => {
       children: Text({ text: "popover" }),
     });
 
-    expect(opaqueDialog.props.className).toBe("bg-surface");
+    // The dialog recipe fills with the raised surface and rounds and frames it.
+    expect(opaqueDialog.props.className).toContain("bg-raised");
+    expect(opaqueDialog.props.className).toContain("rounded-xl");
     expect(transparentDialog.props.className).toBeUndefined();
     expect(opaquePopover.props.className).toBe("bg-surface");
     expect(transparentPopover.props.className).toBeUndefined();

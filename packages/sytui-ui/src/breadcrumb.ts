@@ -83,6 +83,8 @@ export const Breadcrumb: CatalogueComponent<BreadcrumbProps> = (
           children: Text({ text: safeLabel }),
           commandId: item.commandId ?? "breadcrumb.navigate",
           disabled: item.disabled,
+          // A link, not a framed control: hug the label and drop the button chrome.
+          className: "w-auto border-0 bg-transparent rounded-none fg-muted hover:fg-text",
           style: { layout: { padding: 0 } },
         }),
         id,

@@ -65,9 +65,14 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
     partStyles?.root?.className,
   );
   const unavailable = disabledByAuthoring(disabled, rootStyle, rest.semantics);
+  // A disabled filled variant drops its fill: muted text on an accent or danger
+  // background is unreadable, so it falls back to the quiet surface.
+  const variantClassName = unavailable
+    ? BUTTON_DISABLED_VARIANT_CLASS_NAMES[variant]
+    : BUTTON_VARIANT_CLASS_NAMES[variant];
   const visualClassName = mergeUIClassName(
     rootStyle?.recipe === undefined
-      ? mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], BUTTON_VARIANT_CLASS_NAMES[variant])
+      ? mergeUIClassName(UI_THEME_CLASS_NAMES["ui-button"], variantClassName)
       : undefined,
     unavailable ? "dim fg-muted" : undefined,
   );
@@ -95,14 +100,27 @@ export const Button: CatalogueComponent<ButtonProps> = (props: ButtonProps): UIE
   );
 };
 
-/** Utilities each variant adds over the button recipe; secondary is the recipe itself. */
+/**
+ * Utilities each variant adds over the button recipe; secondary is the recipe itself.
+ * Filled variants take the surface colour as their label colour: it is the token a
+ * theme already keeps legible against its accent and danger fills.
+ */
 const BUTTON_VARIANT_CLASS_NAMES: Readonly<Record<NonNullable<ButtonProps["variant"]>, string>> =
   Object.freeze({
-    primary: "bg-accent border-accent bold",
+    primary: "bg-accent border-accent fg-surface bold",
     secondary: "",
     ghost: "bg-transparent",
-    danger: "bg-danger border-danger",
+    danger: "bg-danger border-danger fg-surface bold",
   });
+
+const BUTTON_DISABLED_VARIANT_CLASS_NAMES: Readonly<
+  Record<NonNullable<ButtonProps["variant"]>, string>
+> = Object.freeze({
+  primary: "bg-surface border-border",
+  secondary: "",
+  ghost: "bg-transparent",
+  danger: "bg-surface border-border",
+});
 
 export const Text: CatalogueComponent<TextProps> = (props: TextProps): UIElement => {
   // Retain the content default separately from an explicit selection choice.

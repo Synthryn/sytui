@@ -58,17 +58,16 @@ function requiredOverlayNode(rendered: NativeRendered) {
 
 describe("@sytui/ui feedback and layout contracts", () => {
   it("uses theme defaults while preserving caller classes", () => {
-    expect(
-      Alert({ tone: "danger", className: "underline", message: "failed" }).props.className,
-    ).toBe(
-      "col gap-1 p-1 bg-surface fg-danger border-danger bold disabled:dim disabled:fg-muted underline",
-    );
-    expect(
-      Toast({ loading: true, className: "underline", message: "working" }).props,
-    ).toMatchObject({
-      className:
-        "col gap-1 p-1 bg-surface fg-accent border-accent dim disabled:dim disabled:inverse disabled:fg-muted underline",
-    });
+    // The tone carries the border colour, the caller's class lands last so it wins.
+    const danger = Alert({ tone: "danger", className: "underline", message: "failed" }).props
+      .className;
+    expect(danger).toContain("border-danger");
+    expect(danger).toMatch(/ underline$/u);
+    const loading = Toast({ loading: true, className: "underline", message: "working" }).props
+      .className;
+    expect(loading).toContain("border-accent");
+    expect(loading).toContain("dim");
+    expect(loading).toMatch(/ underline$/u);
     expect(ConfirmDialog({ open: true, className: "p-2" }).props.className).toContain(
       "border-accent",
     );

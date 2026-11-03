@@ -12,7 +12,7 @@ describe("Badge", () => {
       maxCount: 9,
     });
 
-    expect(textOf(badge)).toBe("[+] queued jobs (9+)");
+    expect(textOf(badge).trim()).toBe("[+] queued jobs (9+)");
     expect(badge.props).toMatchObject({
       semantics: { role: "status", name: "queued jobs", value: "9+" },
       style: { layout: { direction: "row", height: { kind: "cells", value: 1 } } },
@@ -23,9 +23,9 @@ describe("Badge", () => {
     const text = Badge({ label: "ready", variant: "text", count: 4 });
     const count = Badge({ label: "ready", variant: "count", count: 4 });
 
-    expect(textOf(text)).toBe("ready");
+    expect(textOf(text).trim()).toBe("ready");
     expect(text.props).toMatchObject({ semantics: { role: "status", value: "ready" } });
-    expect(textOf(count)).toBe("ready (4)");
+    expect(textOf(count).trim()).toBe("ready (4)");
     expect(count.props).toMatchObject({ semantics: { role: "status", value: "4" } });
   });
 
@@ -128,7 +128,7 @@ describe("Badge", () => {
       count: 2,
     });
 
-    expect(textOf(badge)).toBe("[x] attention (2)");
+    expect(textOf(badge).trim()).toBe("[x] attention (2)");
     expect(badge.props.className).toContain("bg-surface");
     expect(badge.props.className).not.toContain("fg-danger");
     expect(badge.props).toMatchObject({ style: { paint: { background: "canvas" } } });

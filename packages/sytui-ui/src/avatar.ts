@@ -9,7 +9,13 @@ import { Text } from "./controls.ts";
 import { mergeUIClassName } from "./theme.ts";
 
 export const DEFAULT_AVATAR_SIZE = 2;
-export const MAX_AVATAR_SIZE = 512;
+/**
+ * A cell is about twice as tall as it is wide, so `size` rows need `size * 2`
+ * columns to paint a circle or a square instead of a tall ellipse.
+ */
+const AVATAR_CELL_ASPECT = 2;
+const MIN_ROUND_AVATAR_SIZE = 3;
+export const MAX_AVATAR_SIZE = 256;
 export const MAX_AVATAR_FALLBACK_LENGTH = 2;
 export const MAX_AVATAR_LABEL_LENGTH = 4_096;
 
@@ -86,14 +92,15 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
     ...rest
   } = props;
   const size = boundedAvatarSize(sourceSize);
+  const columns = size * AVATAR_CELL_ASPECT;
   const shape = avatarShape(sourceShape);
   const status = normalizedAvatarStatus(sourceStatus);
   const alt = boundedAvatarText(sourceAlt ?? sourceLabel, "avatar");
-  const fallbackText = avatarFallbackText(initials, fallback, alt, size);
+  const fallbackText = avatarFallbackText(initials, fallback, alt, columns);
   const image = Image({
     ...rest,
     alt,
-    bounds: { columns: size, rows: size },
+    bounds: { columns, rows: size },
     crop,
     error,
     errorLabel,
@@ -117,14 +124,16 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
   const authoredRootStyle = mergeUIStyle(sourceStyle, partStyles?.root?.style);
   const rootStyle = mergeLayout(authoredRootStyle, {
     direction: authoredRootStyle?.layout?.direction ?? "row",
+    align: authoredRootStyle?.layout?.align ?? avatarAlign(size),
+    justify: authoredRootStyle?.layout?.justify ?? "center",
     height: cells(size),
     overflow: "clip",
-    width: cells(size),
+    width: cells(columns),
   });
   const semantics = avatarSemantics(sourceSemantics, image, alt, status, statusLabel);
   const defaultClassName = mergeUIClassName(
     avatarClassName(noColor, authoredRootStyle),
-    shape === "circle" ? "rounded-full" : "rounded-none",
+    avatarRadius(shape, size),
   );
   return NativeView(
     cleanProps({
@@ -143,6 +152,24 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
     }),
   );
 };
+
+/**
+ * Centre the label vertically. A one-row label in a two-row box has a half-row
+ * remainder that the layout currently drops together with the text, so that
+ * size keeps the label on its first row.
+ */
+function avatarAlign(size: number): "center" | "start" {
+  return size === 2 ? "start" : "center";
+}
+
+/**
+ * A circle needs a row above and below its label: rounding a surface whose label
+ * sits on its first or last row makes the renderer draw the label twice, so
+ * the one- and two-row sizes stay square-cornered.
+ */
+function avatarRadius(shape: AvatarShape, size: number): string {
+  return shape === "circle" && size >= MIN_ROUND_AVATAR_SIZE ? "rounded-full" : "rounded-none";
+}
 
 function avatarShape(value: AvatarShape | undefined): AvatarShape {
   return value === "square" ? "square" : "circle";
