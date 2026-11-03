@@ -267,3 +267,60 @@ fn pinned_cross_language_canvas_bytes_are_encoded_and_decoded() {
         vec![shape]
     );
 }
+fn foreground(color: &str) -> Mutation {
+    Mutation::SetStyle {
+        handle: handle(2),
+        name: text("foreground"),
+        value: PropertyValue::Text(text(color)),
+    }
+}
+fn inked(frame: &sytui_engine::CommittedFrame) -> bool {
+    frame.graphics().resources().iter().any(|r| r.rgba().chunks_exact(4).any(|p| p[3] != 0))
+}
+#[test]
+fn icon_without_a_drawable_foreground_stays_on_cells_and_an_rgb_one_is_raster_owned() {
+    let mut engine = scene(icon("check", false, ""), false);
+    let frame = pixels(&mut engine);
+    assert!(frame.graphics().placements().is_empty(), "nothing to composite");
+    assert!(!inked(&frame));
+    assert!(plain(&frame).contains("LABEL"), "{:?}", plain(&frame));
+    let mut engine = scene(icon("check", true, "\u{f00c}"), false);
+    assert!(plain(&pixels(&mut engine)).contains('\u{f00c}'));
+    // An author fallback still wins over the icon's own cell label.
+    let mut engine = scene(icon("check", false, ""), true);
+    let output = plain(&pixels(&mut engine));
+    assert!(output.contains("AUTHOR") && !output.contains("LABEL"), "{output:?}");
+
+    let mut properties = icon("check", false, "");
+    properties.push(foreground("truecolor:ff0000"));
+    let mut engine = scene(properties, false);
+    let frame = pixels(&mut engine);
+    assert!(!frame.graphics().placements().is_empty());
+    assert!(inked(&frame));
+    assert!(!plain(&frame).contains("LABEL"));
+}
+#[test]
+fn canvas_of_undrawable_shapes_keeps_its_summary_and_a_mixed_canvas_is_promoted() {
+    let shape = |color: PaintColor| {
+        let mut shape = Path::new(
+            PaintRect::new(0, 0, 1, 1),
+            vec![C::MoveTo(256, 256), C::LineTo(4096, 256), C::LineTo(4096, 4096), C::Close],
+        );
+        shape.fill = Some(PathFill { color, rule: PathFillRule::NonZero });
+        shape
+    };
+    let clear = shape(PaintColor::rgba(0, 0, 0, 0));
+    let red = shape(PaintColor::rgb(255, 0, 0));
+    let bytes = sytui_engine::canvas_path::encode(&[clear.clone(), clear.clone()]).expect("encode");
+    let mut engine = scene(canvas(&bytes), false);
+    let frame = pixels(&mut engine);
+    assert!(frame.graphics().placements().is_empty());
+    assert!(plain(&frame).contains("SUMMARY"));
+
+    let bytes = sytui_engine::canvas_path::encode(&[clear, red]).expect("encode");
+    let mut engine = scene(canvas(&bytes), false);
+    let frame = pixels(&mut engine);
+    assert!(!frame.graphics().placements().is_empty());
+    assert!(inked(&frame));
+    assert!(!plain(&frame).contains("SUMMARY"));
+}

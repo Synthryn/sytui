@@ -40,7 +40,8 @@ pub(super) fn raster_owned_orders(
             PaintNode::ClipChain(chain) => {
                 chain.chain.clips().iter().any(|clip| clip.shape().radii().is_some())
             }
-            PaintNode::Path(_) | PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
+            PaintNode::Path(path) => path.is_drawable(),
+            PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
             PaintNode::Image(image) => {
                 image.decoded.is_some() && graphics.has_raster_coverage(image.stacking.order)
             }

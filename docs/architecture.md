@@ -313,6 +313,13 @@ one- or two-cell `icon.glyph` when `icon.nerdFont` is true and it fits the
 content width, then `icon.label` (ASCII, at most 128 characters), then
 `[icon-name]`.
 
+**Undrawable paths stay on cells.** A `Path` is raster-owned only if it has a
+fill, or a stroke of positive width, whose color has alpha above zero. An icon
+with no resolvable foreground (the terminal default) or a canvas whose shapes
+all have transparent colors therefore claims no raster ownership: cells keep
+the glyph, label, or summary, the same way promoted text with no color to
+composite stays on cells. A canvas with at least one drawable shape is promoted.
+
 ### Kitty transfer and residency
 
 The terminal's `KittyFrameBridge` owns terminal image lifetime. It admits at

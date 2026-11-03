@@ -770,7 +770,8 @@ fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrde
         }
         PaintNode::RoundedRect(rect) => !rect.radii.is_zero(),
         PaintNode::Image(image) => image.decoded.is_some(),
-        PaintNode::Path(_) | PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
+        PaintNode::Path(path) => path.is_drawable(),
+        PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
         _ => false,
     }
 }

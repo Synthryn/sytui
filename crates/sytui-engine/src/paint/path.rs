@@ -87,6 +87,14 @@ impl Path {
         }
     }
 
+    /// Whether painting this path inks any pixel: a fill or a positive-width
+    /// stroke with a color that can be composited (alpha above zero).
+    #[must_use]
+    pub fn is_drawable(&self) -> bool {
+        self.fill.is_some_and(|fill| fill.color.alpha != 0)
+            || self.stroke.is_some_and(|stroke| stroke.width > 0 && stroke.color.alpha != 0)
+    }
+
     /// Validate bounded geometry independently of paint-list resource admission.
     ///
     /// # Errors

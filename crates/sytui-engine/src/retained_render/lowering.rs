@@ -363,12 +363,7 @@ pub(super) fn context_has_raster_output(
         order.entries().iter().any(|entry| {
             entry.source_order == *source_order
                 && match entry.node {
-                    PaintNode::Path(path) => {
-                        path.fill.is_some_and(|fill| fill.color.alpha != 0)
-                            || path
-                                .stroke
-                                .is_some_and(|stroke| stroke.width > 0 && stroke.color.alpha != 0)
-                    }
+                    PaintNode::Path(path) => path.is_drawable(),
                     PaintNode::Rect(rect) => rect.fill.alpha != 0,
                     PaintNode::RoundedRect(rect) => rect.fill.alpha != 0,
                     PaintNode::Gradient(gradient) => {
