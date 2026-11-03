@@ -425,24 +425,13 @@ fn drawn_text_orders(
     order: &PaintOrder<'_>,
     text: &TextRaster<'_>,
 ) -> Vec<u64> {
-    context_anchors(context, order)
-        .filter(|anchor| text.can_draw(anchor))
-        .map(|anchor| anchor.stacking.order)
-        .collect()
-}
-
-fn context_anchors<'a>(
-    context: &'a RasterPromotionContext,
-    order: &'a PaintOrder<'_>,
-) -> impl Iterator<Item = &'a crate::NativeTextAnchor> + 'a {
     order
         .entries()
         .iter()
         .filter(|entry| context.source_orders().contains(&entry.source_order))
-        .filter_map(|entry| match entry.node {
-            PaintNode::NativeTextAnchor(anchor) => Some(anchor),
-            _ => None,
-        })
+        .filter(|entry| text.will_draw(order, entry))
+        .map(|entry| entry.node.stacking().order)
+        .collect()
 }
 
 pub(super) fn painter_positions(order: &PaintOrder<'_>) -> BTreeMap<usize, usize> {

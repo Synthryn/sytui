@@ -277,7 +277,11 @@ fn raster_group<'a, 'b: 'a>(
         .as_ref();
         let target = layers.last_mut().map_or(&mut base, |(_, canvas, _)| canvas);
         match (entry.node, text.as_deref_mut()) {
-            (PaintNode::NativeTextAnchor(anchor), Some(text)) => text.draw(target, anchor, mask)?,
+            (PaintNode::NativeTextAnchor(anchor), Some(text)) => {
+                if text.will_draw(order, entry) {
+                    text.draw(target, anchor, mask)?;
+                }
+            }
             (node, _) => target.draw(node, mask)?,
         }
     }
@@ -360,7 +364,7 @@ pub(super) fn context_has_raster_output(
                         gradient.stops.iter().any(|stop| stop.color.alpha != 0)
                     }
                     PaintNode::Shadow(shadow) => shadow.color.alpha != 0,
-                    PaintNode::NativeTextAnchor(anchor) => text.can_draw(anchor),
+                    PaintNode::NativeTextAnchor(_) => text.will_draw(order, entry),
                     PaintNode::Image(_)
                     | PaintNode::CellSurface(_)
                     | PaintNode::Clip(_)

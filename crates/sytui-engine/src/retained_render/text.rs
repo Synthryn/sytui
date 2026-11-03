@@ -18,7 +18,9 @@ use crate::raster::RasterCanvas;
 use crate::{
     AnsiColor, AnsiStyleTable, EngineError, EngineState, FontFamily, FontRequest, FontSystem,
     FramePipelineError, FramePipelineOptions, GlyphAtlas, LayoutPlacement, LayoutResult,
-    NativeTextAnchor, PixelDimensions, TextFrame, rasterize,
+    NativeTextAnchor, PaintClipShape, PaintNode, PaintOrder, PaintOrderEntry, PaintRect,
+    PaintStackingScope, PaintTransform, PixelDimensions, RasterPromotionReason, TextFrame,
+    rasterize,
 };
 
 /// Logical pixels of one cell's height; shaped text is fitted to it and
@@ -126,6 +128,75 @@ pub(super) fn has_display_typography(node: &crate::node::RetainedNode) -> bool {
     weight || family || display_size(node) > 1
 }
 
+/// Whether terminal cells could not show this text exactly, so a surface that
+/// can draw it should: group opacity or a transform above it, a clip that cuts
+/// into its box (a rounded corner, or any clip it does not fit inside), or
+/// authored display typography. Text fully inside its clips stays on cells.
+pub(super) fn needs_pixels(order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) -> bool {
+    let PaintNode::NativeTextAnchor(anchor) = entry.node else { return false };
+    if anchor
+        .promotion
+        .as_ref()
+        .is_some_and(|reasons| reasons.contains(RasterPromotionReason::DisplayTypography))
+    {
+        return true;
+    }
+    let mut current = Some(entry.context);
+    while let Some(id) = current {
+        let Some(context) = order.context(id) else { return false };
+        if context.opacity() != u8::MAX || context.transform() != PaintTransform::identity() {
+            return true;
+        }
+        let cuts = match context.scope() {
+            Some(PaintStackingScope::Clip(rect)) => !fits(anchor.bounds, rect, [0; 4]),
+            Some(PaintStackingScope::ClipChain(chain)) => {
+                chain.clips().iter().any(|clip| match clip.shape() {
+                    PaintClipShape::Rect(rect) => !fits(anchor.bounds, rect, [0; 4]),
+                    PaintClipShape::RoundedRect { bounds, radii } => !fits(
+                        anchor.bounds,
+                        bounds,
+                        [radii.top_left, radii.top_right, radii.bottom_right, radii.bottom_left],
+                    ),
+                    PaintClipShape::Empty => true,
+                })
+            }
+            None => false,
+        };
+        if cuts {
+            return true;
+        }
+        current = context.parent();
+    }
+    false
+}
+
+/// Whether `inner` lies inside `outer` with its corners rounded by `radii`
+/// (top-left, top-right, bottom-right, bottom-left).
+fn fits(inner: PaintRect, outer: PaintRect, radii: [u32; 4]) -> bool {
+    let edge = |origin: i32, extent: u32| i64::from(origin) + i64::from(extent);
+    let (left, top) = (i64::from(inner.x), i64::from(inner.y));
+    let (right, bottom) = (edge(inner.x, inner.width), edge(inner.y, inner.height));
+    let (outer_left, outer_top) = (i64::from(outer.x), i64::from(outer.y));
+    let (outer_right, outer_bottom) = (edge(outer.x, outer.width), edge(outer.y, outer.height));
+    if left < outer_left || top < outer_top || right > outer_right || bottom > outer_bottom {
+        return false;
+    }
+    // Each rounded corner leaves out the part of the box beyond its arc.
+    let corners = [
+        ((left, top), (outer_left, outer_top), (1, 1), radii[0]),
+        ((right, top), (outer_right, outer_top), (-1, 1), radii[1]),
+        ((right, bottom), (outer_right, outer_bottom), (-1, -1), radii[2]),
+        ((left, bottom), (outer_left, outer_bottom), (1, -1), radii[3]),
+    ];
+    corners.into_iter().all(|(point, corner, (sign_x, sign_y), radius)| {
+        let radius = i64::from(radius);
+        let center = (corner.0 + sign_x * radius, corner.1 + sign_y * radius);
+        let (dx, dy) = (center.0 - point.0, center.1 - point.1);
+        // Outside the arc's square the box edge itself bounds the point.
+        dx * sign_x <= 0 || dy * sign_y <= 0 || dx * dx + dy * dy <= radius * radius
+    })
+}
+
 /// Everything needed to draw promoted text for one graphics frame.
 pub(crate) struct TextRaster<'a> {
     state: &'a EngineState,
@@ -160,6 +231,13 @@ impl<'a> TextRaster<'a> {
         let order = usize::try_from(anchor.stacking.order).ok()?;
         let placement = self.layout.placements.iter().find(|value| value.source_order == order)?;
         Some((node, placement))
+    }
+
+    /// Whether this entry's text is drawn into a surface: it needs pixels and
+    /// has a color and a font to draw them with.
+    pub(super) fn will_draw(&self, order: &PaintOrder<'_>, entry: &PaintOrderEntry<'_>) -> bool {
+        matches!(entry.node, PaintNode::NativeTextAnchor(anchor) if self.can_draw(anchor))
+            && needs_pixels(order, entry)
     }
 
     /// Whether this anchor's text can be drawn into a surface.

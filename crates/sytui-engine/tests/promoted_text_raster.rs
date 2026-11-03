@@ -166,6 +166,30 @@ fn text_in_a_rounded_clip_is_drawn_into_the_clipped_surface() {
 }
 
 #[test]
+fn text_inside_a_rounded_clip_that_it_does_not_touch_stays_on_cells() {
+    // One cell of padding keeps the text box clear of the corners, so cells
+    // show it exactly and the surface carries only the card.
+    let mut engine = card(&[
+        ("radius", PropertyValue::Integer(16)),
+        ("height", PropertyValue::Integer(5)),
+        ("padding", PropertyValue::Integer(1)),
+        white(),
+    ]);
+    let frame = frame(&mut engine);
+    let surface = card_surface(&frame);
+
+    // The text box (one cell in from every edge) is the plain card color.
+    let bare = (CELL.0..surface.width() - CELL.0).all(|x| {
+        (CELL.1..surface.height() - CELL.1).all(|y| pixel(surface, x, y) == [32, 64, 128, 255])
+    });
+    assert!(bare, "no glyph pixels on the surface");
+    let row_one: String = (0..usize::from(COLUMNS))
+        .map(|column| frame.screen().text_at(1, column).unwrap_or(" "))
+        .collect();
+    assert_eq!(row_one.trim(), "Hello", "cells draw the text inside the padding");
+}
+
+#[test]
 fn promoted_text_still_copies_from_its_source() {
     let mut engine = card(&[("opacity", PropertyValue::Integer(128)), white()]);
     let frame = frame(&mut engine);
