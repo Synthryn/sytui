@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { Text } from "@sytui/ui";
-import { createApp, createAppSource, type NativeRenderFeedbackLoop } from "../src/index.ts";
+import { createApp, createAppSource, type SytuiRenderFeedbackLoop } from "../src/index.ts";
 import { registerLoadedNativeSession } from "../../sytui-host-node/src/native.ts";
 import { appOptions, TestInput, TestOutput } from "./public-facade-fixtures.tsx";
 import { FramedFakeNativeSession } from "./native-facade-fixtures.ts";
@@ -22,7 +22,7 @@ function loopingSource(stopAfter: number) {
 
 async function runLoop(
   stopAfter: number,
-  onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void,
+  onRenderFeedbackLoop?: (loop: SytuiRenderFeedbackLoop) => void,
 ): Promise<number> {
   const session = new FramedFakeNativeSession();
   registerLoadedNativeSession(session);
@@ -44,7 +44,7 @@ async function runLoop(
 
 describe("createApp onRenderFeedbackLoop", () => {
   it("reports a render that keeps invalidating its own source", async () => {
-    const loops: NativeRenderFeedbackLoop[] = [];
+    const loops: SytuiRenderFeedbackLoop[] = [];
     const frames = await runLoop(150, (loop) => loops.push(loop));
     expect(frames).toBe(150);
     expect(loops).toHaveLength(1);
@@ -52,7 +52,7 @@ describe("createApp onRenderFeedbackLoop", () => {
   });
 
   it("stays silent for a bounded render sequence below the threshold", async () => {
-    const loops: NativeRenderFeedbackLoop[] = [];
+    const loops: SytuiRenderFeedbackLoop[] = [];
     await runLoop(20, (loop) => loops.push(loop));
     expect(loops).toEqual([]);
   });

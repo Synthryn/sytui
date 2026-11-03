@@ -135,7 +135,6 @@ export type {
   SytuiControllerSourceOptions,
 } from "./controller-source.ts";
 export * from "./theme.ts";
-export type { NativeRenderFeedbackLoop } from "@sytui/host-node";
 
 export { DEFAULT_RESOURCE_PROFILE };
 export { DEFAULT_FOOTER_HEIGHT };

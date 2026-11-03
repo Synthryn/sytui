@@ -1,6 +1,6 @@
 import type * as PublicTypes from "./public-types.ts";
 import type { SceneSnapshot } from "@sytui/spec";
-import type { NativeRenderFeedbackLoop, NativeSessionHandle } from "@sytui/host-node";
+import type { NativeSessionHandle } from "@sytui/host-node";
 import type { UIActionRegistry } from "@sytui/jsx";
 import type { SytuiActionHandlers, SytuiActionPolicy, SytuiInputBinding } from "./input-binding.ts";
 import type { SytuiCapabilityInspection } from "./capabilities.ts";
@@ -518,6 +518,12 @@ export type SytuiNativeOnlyRenderOutput = SytuiRenderOutputLifecycle &
 
 export type SytuiRenderOutput = SytuiFramedRenderOutput | SytuiNativeOnlyRenderOutput;
 
+/** Evidence passed to `onRenderFeedbackLoop` when a render keeps asking for its own next frame. */
+export interface SytuiRenderFeedbackLoop {
+  /** Frames in a row whose render invalidated the source before it finished. */
+  readonly consecutiveFrames: number;
+}
+
 /** Explicit high-level options for the standard SyTUI application facade. */
 export interface SytuiAppOptions<State> {
   readonly source: PublicTypes.AppSource<State>;
@@ -549,7 +555,7 @@ export interface SytuiAppOptions<State> {
    * feedback loop), so development builds can surface the cause. Absent means the
    * loop is not reported.
    */
-  readonly onRenderFeedbackLoop?: (loop: NativeRenderFeedbackLoop) => void;
+  readonly onRenderFeedbackLoop?: (loop: SytuiRenderFeedbackLoop) => void;
 }
 
 /** Outcome of one clipboard write. OSC 52 has no reply, so acceptance by the
