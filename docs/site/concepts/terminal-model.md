@@ -101,15 +101,15 @@ surfaces that cells must leave to graphics.
 | Rich paint      | Cell output                                                                                                                                                      |
 | --------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Rounded borders | Rounded box-drawing corners; ASCII corners when requested. Rounded clips bound content by a rectangle, not a curved mask.                                        |
-| Borders         | One-cell edge lines; wider edges become solid fills.                                                                                                             |
+| Borders         | One-cell edge lines, including a rounded box's border color without a width; wider edges become solid fills.                                                     |
 | Gradients       | Per-cell sampled backgrounds, converted to the negotiated color depth.                                                                                           |
 | Shadows         | Omitted.                                                                                                                                                         |
 | Opacity         | Composited over a known opaque backdrop. Colored output with an unknown backdrop reports `SYTUI_STYLE_UNSUPPORTED_PROPERTY`; monochrome keeps content unblended. |
 | Bold / italic   | Terminal emphasis.                                                                                                                                               |
 | Custom visuals  | Authored cell fallback, or a semantic `label[: value]` summary in the reserved box.                                                                              |
 
-These approximations are not pixel parity. In particular, content over a
-gradient uses its center color as the compositing backdrop.
+These approximations are not pixel parity. In particular, a group opened
+over a gradient fades into the gradient color at the group's middle cell.
 
 Paint carries `PaintColor.palette` (`Default`, `Ansi16`, `Ansi256`) alongside
 RGBA. Fills and borders keep an authored palette entry while compositing has
@@ -176,7 +176,9 @@ authoring](../getting-started/styling.md) for the utility surface.
 
 A declared `border-default` with positive border width still draws in the
 terminal foreground; wider default-colored edges use reverse-video blanks.
-This preserves authored borders under `NO_COLOR`. Width alone without a
+This preserves authored borders under `NO_COLOR`. A border color without a
+width on a rounded box is a one-cell rounded line over its outer edge; on a
+square box it paints nothing on either route. Width alone without a
 border color, `transparent`, and `inherit` do not paint an edge. An explicit
 default background is transparent paint and does not clear a cell underlay.
 

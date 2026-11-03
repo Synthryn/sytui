@@ -107,6 +107,7 @@ pub(super) fn lower_to_composite(
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
         borders: BTreeMap::new(),
+        backdrop: Backdrop::new(columns, rows),
         empty: empty_surface_frame(profile)?,
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
@@ -123,8 +124,9 @@ struct Scope {
     clip: PaintRect,
     /// Product of the enclosing group opacities; `u8::MAX` outside any group.
     alpha: u8,
-    /// The nearest opaque color painted behind the outermost enclosing group,
-    /// or behind the node when no group encloses it.
+    /// The opaque color behind the outermost enclosing group, taken when the
+    /// group opened. Outside any group the backdrop is read per cell from
+    /// what the walk has painted there.
     base: Option<Rgb>,
     /// The unfaded color of the content painted so far inside the group.
     layer: Option<Rgb>,
@@ -147,16 +149,62 @@ struct Shaded {
     content: Rgb,
 }
 
+/// The visible color of every cell the walk has painted so far: the backdrop
+/// a later translucent paint composites against. It is per cell, so a paint
+/// is never composited against a sibling it does not overlap.
+struct Backdrop {
+    columns: usize,
+    rows: usize,
+    cells: Vec<Option<Rgb>>,
+}
+
+impl Backdrop {
+    fn new(columns: usize, rows: usize) -> Self {
+        Self { columns, rows, cells: vec![None; columns.saturating_mul(rows)] }
+    }
+
+    fn index(&self, x: i32, y: i32) -> Option<usize> {
+        let (x, y) = (usize::try_from(x).ok()?, usize::try_from(y).ok()?);
+        (x < self.columns && y < self.rows).then(|| y * self.columns + x)
+    }
+
+    /// The color at the middle cell of `rect`.
+    fn at(&self, rect: PaintRect) -> Option<Rgb> {
+        let middle_x = rect.x.saturating_add(i32::try_from(rect.width / 2).unwrap_or(0));
+        let middle_y = rect.y.saturating_add(i32::try_from(rect.height / 2).unwrap_or(0));
+        self.cells.get(self.index(middle_x, middle_y)?).copied().flatten()
+    }
+
+    fn paint(&mut self, rect: PaintRect, color: Rgb) {
+        for row in 0..rect.height {
+            let y = rect.y.saturating_add(i32::try_from(row).unwrap_or(i32::MAX));
+            for column in 0..rect.width {
+                let x = rect.x.saturating_add(i32::try_from(column).unwrap_or(i32::MAX));
+                if let Some(index) = self.index(x, y) {
+                    self.cells[index] = Some(color);
+                }
+            }
+        }
+    }
+}
+
 /// Composite one color of alpha `alpha` into the scope.
 ///
-/// Outside a group the color blends over the base. Inside a group it blends
-/// over the group's content so far, then the whole group fades into the base.
+/// Outside a group the color blends over `backdrop`, what lies behind it on
+/// screen. Inside a group it blends over the group's content so far, then the
+/// whole group fades into the color behind the group.
 /// Returns `None` for a fully transparent color.
-fn shade(scope: &Scope, color: Rgb, alpha: u8) -> Result<Option<Shaded>, FramePipelineError> {
+fn shade(
+    scope: &Scope,
+    backdrop: Option<Rgb>,
+    color: Rgb,
+    alpha: u8,
+) -> Result<Option<Shaded>, FramePipelineError> {
     if alpha == 0 {
         return Ok(None);
     }
-    let need_base = || scope.base.ok_or_else(cell_opacity_unsupported);
+    let base = if scope.in_group() { scope.base } else { backdrop };
+    let need_base = || base.ok_or_else(cell_opacity_unsupported);
     if !scope.in_group() {
         let visible = if alpha == u8::MAX { color } else { mix(color, need_base()?, alpha) };
         return Ok(Some(Shaded { visible, content: visible }));
@@ -170,12 +218,10 @@ fn shade(scope: &Scope, color: Rgb, alpha: u8) -> Result<Option<Shaded>, FramePi
     Ok(Some(Shaded { visible: mix(content, base, scope.alpha), content }))
 }
 
-/// Make a painted color the backdrop for what the same scope paints next.
+/// Make a painted color the content later paint in the same group blends over.
 const fn adopt(scope: &mut Scope, shaded: Shaded) {
     if scope.in_group() {
         scope.layer = Some(shaded.content);
-    } else {
-        scope.base = Some(shaded.visible);
     }
 }
 
@@ -216,6 +262,7 @@ struct Lowering<'a> {
     /// Boxes of placements the graphics layer owns, in paint order.
     raster_boxes: Vec<PaintRect>,
     borders: BTreeMap<u64, BorderBox>,
+    backdrop: Backdrop,
     empty: TextFrame,
 }
 
@@ -276,6 +323,10 @@ impl Lowering<'_> {
                     if !self.raster_orders.contains(&order)
                         && self.depth != AnsiColorDepth::Monochrome
                     {
+                        if !scope.in_group() {
+                            inner.base = intersect(scope.clip, group.bounds)
+                                .and_then(|visible| self.backdrop.at(visible));
+                        }
                         inner.alpha = mul255(scope.alpha, group.opacity);
                         inner.layer = None;
                     }
@@ -284,9 +335,14 @@ impl Lowering<'_> {
             }
             PaintNode::Rect(rect) => match rect.border_edge {
                 Some(edge) => {
-                    if let Some(border) =
-                        self.border(order, scope, z_index, rect.fill, rect.ascii_lines)?
-                    {
+                    if let Some(border) = self.border(
+                        order,
+                        scope,
+                        z_index,
+                        rect.bounds,
+                        rect.fill,
+                        rect.ascii_lines,
+                    )? {
                         border.set_edge(edge, rect.bounds);
                     }
                 }
@@ -298,7 +354,7 @@ impl Lowering<'_> {
                     self.note_box(order, rect.bounds);
                     self.fill(order, z_index, scope, rect.bounds, rect.fill)?;
                 } else if let Some(ring) =
-                    self.border(order, scope, z_index, rect.fill, rect.ascii_lines)?
+                    self.border(order, scope, z_index, rect.bounds, rect.fill, rect.ascii_lines)?
                 {
                     ring.set_ring(rect.bounds, rect.stroke, rect.radii);
                 }
@@ -360,6 +416,7 @@ impl Lowering<'_> {
         order: u64,
         scope: &Scope,
         z_index: i32,
+        bounds: PaintRect,
         color: PaintColor,
         ascii: bool,
     ) -> Result<Option<&mut BorderBox>, FramePipelineError> {
@@ -374,7 +431,11 @@ impl Lowering<'_> {
                     entry.insert(BorderBox::terminal_default(scope.clip, z_index))
                 } else {
                     let rgb = (color.red, color.green, color.blue);
-                    let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(None) };
+                    let behind =
+                        intersect(scope.clip, bounds).and_then(|visible| self.backdrop.at(visible));
+                    let Some(shaded) = shade(scope, behind, rgb, color.alpha)? else {
+                        return Ok(None);
+                    };
                     let (red, green, blue) = shaded.visible;
                     entry.insert(BorderBox::new(
                         PaintColor::rgb(red, green, blue),
@@ -416,12 +477,14 @@ impl Lowering<'_> {
             return Ok(());
         }
         let rgb = (color.red, color.green, color.blue);
-        let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(()) };
+        let behind = self.backdrop.at(rect);
+        let Some(shaded) = shade(scope, behind, rgb, color.alpha)? else { return Ok(()) };
         // A palette color keeps its palette identity while nothing composited it.
         let (red, green, blue) = shaded.visible;
         let style =
             palette_style(color.palette, PaintColor::rgb(red, green, blue), true, self.depth);
         self.push_background(order, z_index, rect, style);
+        self.backdrop.paint(rect, shaded.visible);
         adopt(scope, shaded);
         Ok(())
     }
@@ -445,7 +508,12 @@ impl Lowering<'_> {
             for column in 0..rect.width {
                 let x = rect.x + i32::try_from(column).unwrap_or(0);
                 let [red, green, blue, alpha] = sample_gradient(gradient, x, y);
-                let shaded = shade(scope, (red, green, blue), alpha)?.map(|shaded| shaded.visible);
+                let behind = self.backdrop.at(PaintRect::new(x, y, 1, 1));
+                let shaded =
+                    shade(scope, behind, (red, green, blue), alpha)?.map(|shaded| shaded.visible);
+                if let Some(color) = shaded {
+                    self.backdrop.paint(PaintRect::new(x, y, 1, 1), color);
+                }
                 run = match (run, shaded) {
                     (Some((cells, color)), Some(next)) if color == next && cells.y == y => {
                         Some((PaintRect::new(cells.x, y, cells.width + 1, 1), color))
@@ -467,10 +535,13 @@ impl Lowering<'_> {
                 self.push_background(order, z_index, cells, rgb_background(color, self.depth));
             }
         }
-        // Content inside the gradient sees the color at its middle.
-        let middle = sample_gradient_at(gradient, 0.5, 0.5);
-        if let Some(shaded) = shade(scope, (middle[0], middle[1], middle[2]), middle[3])? {
-            adopt(scope, shaded);
+        // Content inside a group over the gradient blends over its middle color.
+        if scope.in_group() {
+            let middle = sample_gradient_at(gradient, 0.5, 0.5);
+            if let Some(shaded) = shade(scope, None, (middle[0], middle[1], middle[2]), middle[3])?
+            {
+                adopt(scope, shaded);
+            }
         }
         Ok(())
     }

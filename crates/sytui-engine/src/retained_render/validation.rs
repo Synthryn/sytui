@@ -79,7 +79,12 @@ pub(super) fn computed_style(
     .map_err(style_error)?;
     let background = style_color(node, "background")?;
     let foreground = style_color(node, "foreground")?;
-    let border_widths = style_border_widths(node, implicit_border_width)?;
+    // A bare border color on a rounded box is the one-pixel ring the graphics
+    // route rasterizes; its cell route draws one rounded line to match. On a
+    // square box the edge is sub-cell and neither route draws it.
+    let rounded = style_u32(node, STYLE_RADIUS)? > 0
+        || style_corner_radii(node)?.iter().flatten().any(|radius| *radius > 0);
+    let border_widths = style_border_widths(node, implicit_border_width.max(u32::from(rounded)))?;
     let border =
         StyleBorder::try_new(border_widths, style_color(node, "border")?).map_err(style_error)?;
     let gradient = style_gradient(node, rich_budget)?;

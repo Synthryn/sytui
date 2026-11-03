@@ -289,7 +289,8 @@ pub(crate) fn build_retained_paint(
             continue;
         };
         // Without a pixel witness one authored length unit is one cell, and a
-        // border color alone reserves no layout cell, so it paints no edge.
+        // border color alone reserves no layout cell, so only a rounded box
+        // draws it (see `computed_style`).
         let style = computed_style(node, placement, u32::from(geometry.is_some()), rich_budget)?;
         let scale = LengthScale::new(
             geometry.map_or(LengthScale::LOGICAL_PIXELS_PER_CELL_HEIGHT, |geometry| {

@@ -231,8 +231,11 @@ on paint nodes.
 | Bold / italic               | Terminal SGR emphasis.                                                                                                                                                                                                  |
 | Custom paint                | Authored `Solid` / `Text` fallback; `Unsupported` uses a semantic `label[: value]` summary in the reserved box.                                                                                                         |
 
-Gradient-backed content uses the gradient's center color as its backdrop;
-partial-alpha borders do not track every gradient sample. These are cell
+The backdrop is read per cell from what was painted there, so a translucent
+swatch never composites against an unrelated sibling; gradient-backed content
+sees the gradient color of its own cells, and a group opened over a gradient
+fades into the color at the group's middle cell. Partial-alpha borders sample
+the backdrop once, at the middle of their box. These are cell
 approximations, not pixel-equivalent compositing.
 
 `PaintColor.palette` optionally records `Default`, `Ansi16(index)`, or
@@ -242,7 +245,11 @@ rendering still uses their resolved RGB. Border nodes also carry `ascii_lines`.
 
 A declared border color `default` with positive width draws terminal-foreground
 lines (wider edges use reverse-video blanks). This keeps authored borders
-visible when `NO_COLOR` resolves colors to default. Width alone without a
+visible when `NO_COLOR` resolves colors to default. A border color without a
+width is the one-pixel ring the graphics route paints on a rounded box; the
+cell route draws it as a one-cell rounded line over the box's outer edge and
+reserves no layout cell. On a square box the sub-cell edge is unpainted on
+both routes. Width alone without a
 declared border color does not invent paint; `transparent` and `inherit` do not
 paint an edge. An explicit `background: default` is alpha-zero paint and does
 not clear a cell underlay.

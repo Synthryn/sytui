@@ -526,6 +526,50 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
 }
 
 #[test]
+fn sibling_opacity_swatches_composite_against_their_parent_not_each_other() {
+    // A blue backdrop holds four adjacent (255, 0, 0) swatches at alpha 255,
+    // 191, 128 and 64, in a row with one cell between them. Each swatch fades
+    // into the blue behind it: (255*a + 0*(255-a) + 127)/255 for red and
+    // (0*a + 255*(255-a) + 127)/255 for blue. The opaque swatch must not
+    // become the backdrop of the ones after it.
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        style(handle(1), "background", word("truecolor:0000ff")),
+        style(handle(1), "direction", word("row")),
+        style(handle(1), "gap", int(1)),
+    ];
+    let alphas = [255_i64, 191, 128, 64];
+    for (index, alpha) in alphas.iter().enumerate() {
+        let swatch = handle(2 + u64::try_from(index).expect("index"));
+        mutations.push(Mutation::CreateView { handle: swatch, parent: handle(1) });
+        mutations.push(style(swatch, "background", word("truecolor:ff0000")));
+        mutations.push(style(swatch, "opacity", int(*alpha)));
+        mutations.push(Mutation::Append { parent: handle(1), child: swatch });
+        mutations.extend(size(swatch, 2, 1));
+    }
+    mutations.extend(size(handle(1), 11, 1));
+    let expected = [(255, 0, 0), (191, 0, 64), (128, 0, 127), (64, 0, 191)];
+    let (_, frame) = render(engine_for(mutations, 11, 1), 11, AnsiColorDepth::TrueColor);
+    let table = AnsiStyleTable::new();
+    for (index, (red, green, blue)) in expected.into_iter().enumerate() {
+        for offset in 0..2 {
+            let cell = frame.screen().cell(0, index * 3 + offset).expect("swatch cell");
+            assert_eq!(
+                table.get(cell.style()).background,
+                AnsiColor::TrueColor { red, green, blue },
+                "swatch {index} (alpha {}) cell {offset}",
+                alphas[index]
+            );
+        }
+        let gap = frame.screen().cell(0, index * 3 + 2);
+        if index < 3 {
+            let gap = table.get(gap.expect("gap cell").style());
+            assert_eq!(gap.background, AnsiColor::TrueColor { red: 0, green: 0, blue: 255 });
+        }
+    }
+}
+
+#[test]
 fn group_opacity_without_a_known_backdrop_is_an_explicit_diagnostic_on_colored_output() {
     let mut mutations = vec![
         Mutation::CreateRoot { handle: handle(1) },
@@ -759,6 +803,33 @@ fn a_wide_terminal_default_border_is_reverse_video_cells() {
             assert!(style(r, c).reverse, "{depth:?} edge cell {r},{c} is reversed");
             assert_eq!(style(r, c).foreground, AnsiColor::Default);
         }
+    }
+}
+
+#[test]
+fn a_border_color_without_a_width_is_a_one_cell_line_only_on_a_rounded_box() {
+    // A bare border color is a one-pixel border on the graphics route, drawn
+    // only for rounded boxes (square sub-cell edges stay unpainted on both
+    // routes) and reserving no layout cell. On cells the rounded box gets its
+    // one-cell rounded line.
+    for depth in DEPTHS {
+        let mut mutations = bordered_card(Some("truecolor:94a3b8"), 1);
+        mutations.remove(2);
+        let (_, frame) = render(engine_for(mutations.clone(), 6, 4), 6, depth);
+        let drawn: String = (0..4)
+            .flat_map(|row| (0..6).map(move |column| (row, column)))
+            .map(|(row, column)| frame.screen().text_at(row, column).unwrap_or(" "))
+            .collect();
+        assert!(drawn.trim().is_empty(), "a square bare border paints nothing at {depth:?}");
+        mutations.push(style(handle(2), "radius", int(1)));
+        let (_, frame) = render(engine_for(mutations, 6, 4), 6, depth);
+        let screen = frame.screen();
+        let row = |index: usize| -> String {
+            (0..6).map(|column| screen.text_at(index, column).unwrap_or(" ")).collect()
+        };
+        assert_eq!(row(0), "╭────╮", "{depth:?}");
+        assert_eq!(row(1), "│    │", "{depth:?}");
+        assert_eq!(row(3), "╰────╯", "{depth:?}");
     }
 }
 
