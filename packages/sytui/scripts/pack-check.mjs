@@ -968,7 +968,7 @@ export function runPackCheck(
   const tarballs = new Map();
   const packedManifests = new Map();
   const consumerDevDependencies =
-    target.manifest.name === "@sytui/react"
+    target.manifest.name === "@sytui/react" || target.manifest.name === "sytui"
       ? { [REACT_TYPE_PACKAGE_NAME]: REACT_TYPE_PACKAGE_VERSION }
       : {};
   const additionalRegistryPackages = Object.keys(consumerDevDependencies);
