@@ -264,6 +264,11 @@ pub(crate) fn compact_border_line_style_for_node(
     ))
 }
 
+/// A compact style that swaps the default foreground and background.
+pub(crate) const fn compact_reverse_style() -> TextStyle {
+    TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_INVERSE)
+}
+
 /// A compact style painting an opaque RGB color as the background or foreground.
 pub(crate) fn compact_rgb_style(red: u8, green: u8, blue: u8, background: bool) -> TextStyle {
     let field = compact_color_field(CompactColor::TrueColor { red, green, blue });

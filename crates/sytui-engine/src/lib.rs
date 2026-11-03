@@ -263,7 +263,7 @@ pub use paint::{
     PaintPromotionReason, PaintRect, PaintResourceId, PaintResourceKind, PaintResourceRef,
     PaintResourceTable, PaintShadow, PaintStack, PaintStacking, PaintStackingContext,
     PaintStackingContextKind, PaintStackingScope, PaintTextRange, PaintTransform,
-    PaintTraversalEvent, PromotionMetadata, PromotionReason, RasterPromotionMetadata,
+    PaintTraversalEvent, PaletteColor, PromotionMetadata, PromotionReason, RasterPromotionMetadata,
     RasterPromotionReason, Rect, ResourceRef, RoundedRect, SemanticTextMetadata, Shadow,
     SourceRange, StackingContextKind, StackingMetadata, StackingScope, TextPromotionMetadata,
     TextPromotionReason, TextRenderingPolicy, TextSource, TextSourceRange, Transform,

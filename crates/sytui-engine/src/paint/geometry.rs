@@ -72,6 +72,21 @@ impl PaintRect {
     }
 }
 
+/// A color the author named from the terminal's own palette.
+///
+/// RGBA cannot say "the terminal's blue" or "the terminal's foreground", so a
+/// color keeps the name next to the RGB it resolves to; backends that can
+/// address the palette use it, the rest paint the RGB.
+#[derive(Clone, Copy, Debug, Eq, Hash, PartialEq)]
+pub enum PaletteColor {
+    /// The terminal's own foreground or background; no RGB is known.
+    Default,
+    /// One of the sixteen base ANSI colors.
+    Ansi16(u8),
+    /// One of the 256 indexed ANSI colors.
+    Ansi256(u8),
+}
+
 /// An RGBA color independent of terminal color depth.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq, Hash)]
 pub struct PaintColor {
@@ -83,19 +98,38 @@ pub struct PaintColor {
     pub blue: u8,
     /// Alpha channel (0 is transparent and 255 is opaque).
     pub alpha: u8,
+    /// The terminal palette entry the author named, when there was one.
+    ///
+    /// [`PaletteColor::Default`] colors are transparent: a fill leaves the
+    /// terminal's own background, and a border draws in the terminal's own
+    /// foreground.
+    pub palette: Option<PaletteColor>,
 }
 
 impl PaintColor {
     /// Construct an opaque RGB color.
     #[must_use]
     pub const fn rgb(red: u8, green: u8, blue: u8) -> Self {
-        Self { red, green, blue, alpha: u8::MAX }
+        Self { red, green, blue, alpha: u8::MAX, palette: None }
     }
 
     /// Construct an RGBA color.
     #[must_use]
     pub const fn rgba(red: u8, green: u8, blue: u8, alpha: u8) -> Self {
-        Self { red, green, blue, alpha }
+        Self { red, green, blue, alpha, palette: None }
+    }
+
+    /// The terminal's own foreground or background, as authored with `default`.
+    #[must_use]
+    pub const fn terminal_default() -> Self {
+        Self { red: 0, green: 0, blue: 0, alpha: 0, palette: Some(PaletteColor::Default) }
+    }
+
+    /// Record the palette entry this color was named by.
+    #[must_use]
+    pub const fn with_palette(mut self, palette: PaletteColor) -> Self {
+        self.palette = Some(palette);
+        self
     }
 }
 

@@ -2395,7 +2395,7 @@ fn typed_rich_geometry(engine: &mut Engine) -> PixelGeometry {
 
 #[test]
 fn typed_rich_values_preserve_palette_geometry_and_removal_damage() {
-    use sytui_engine::{PaintColor, PaintPoint, PaintRect};
+    use sytui_engine::{PaintColor, PaintPoint, PaintRect, PaletteColor};
     use sytui_protocol::StylePaintColor;
     let root = handle(1);
     let gradient = typed_gradient(&[
@@ -2431,16 +2431,25 @@ fn typed_rich_values_preserve_palette_geometry_and_removal_damage() {
         gradient_node.stops.iter().map(|stop| stop.position).collect::<Vec<_>>(),
         vec![0, 0, 10000]
     );
-    assert_eq!(gradient_node.stops[0].color, PaintColor::rgb(59, 142, 234));
+    assert_eq!(
+        gradient_node.stops[0].color,
+        PaintColor::rgb(59, 142, 234).with_palette(PaletteColor::Ansi16(12))
+    );
     assert_eq!(gradient_node.stops[1].color, PaintColor::rgba(1, 2, 3, 128));
-    assert_eq!(gradient_node.stops[2].color, PaintColor::rgb(255, 0, 215));
+    assert_eq!(
+        gradient_node.stops[2].color,
+        PaintColor::rgb(255, 0, 215).with_palette(PaletteColor::Ansi256(200))
+    );
     let shadow_node = paint
         .iter()
         .find_map(|node| if let PaintNode::Shadow(value) = node { Some(value) } else { None })
         .expect("shadow node");
     assert_eq!(shadow_node.offset, PaintPoint::new(-1, 2));
     assert_eq!((shadow_node.blur_radius, shadow_node.spread), (3, 4));
-    assert_eq!(shadow_node.color, PaintColor::rgb(59, 142, 234));
+    assert_eq!(
+        shadow_node.color,
+        PaintColor::rgb(59, 142, 234).with_palette(PaletteColor::Ansi16(12))
+    );
     for (transaction, update, has_gradient) in [
         (2, style(root, "gradient", PropertyValue::Gradient(None)), false),
         (3, style(root, "gradient", gradient), true),

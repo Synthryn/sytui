@@ -5,7 +5,7 @@ use crate::style_ir::{
 };
 use crate::{
     EngineError, FramePipelineError, LayoutAxis, LayoutInsets, LayoutLength, LayoutOverflow,
-    NativeTextPolicy, PaintColor, PaintPoint, PaintRect, StackingMetadata,
+    NativeTextPolicy, PaintColor, PaintPoint, PaintRect, PaletteColor, StackingMetadata,
 };
 use sytui_protocol::PropertyValue;
 use sytui_protocol::{StyleGradientValue, StyleShadowValue};
@@ -358,33 +358,39 @@ fn parse_color(value: &str) -> Option<PaintColor> {
         .or_else(|| value.strip_prefix("ansi256-"))
         .and_then(|value| value.parse::<u8>().ok())
     {
-        let (red, green, blue) = ansi256_rgb(index);
-        return Some(PaintColor::rgb(red, green, blue));
+        return Some(palette_color(PaletteColor::Ansi256(index), index));
     }
     if let Some(name) = value.strip_prefix("ansi16:").or_else(|| value.strip_prefix("ansi16-")) {
         return parse_color(name);
     }
-    let color = match value.as_str() {
-        "default" | "inherit" | "transparent" => return Some(PaintColor::default()),
-        "black" => (0, 0, 0),
-        "red" => (205, 49, 49),
-        "green" => (13, 188, 121),
-        "yellow" => (229, 229, 16),
-        "blue" => (36, 114, 200),
-        "magenta" | "purple" => (188, 63, 188),
-        "cyan" => (17, 168, 205),
-        "white" => (229, 229, 229),
-        "bright-black" | "gray" | "grey" => (102, 102, 102),
-        "bright-red" => (241, 76, 76),
-        "bright-green" => (35, 209, 139),
-        "bright-yellow" => (255, 255, 85),
-        "bright-blue" => (59, 142, 234),
-        "bright-magenta" => (214, 112, 214),
-        "bright-cyan" => (41, 184, 219),
-        "bright-white" => (255, 255, 255),
+    let index = match value.as_str() {
+        "default" => return Some(PaintColor::terminal_default()),
+        "inherit" | "transparent" => return Some(PaintColor::default()),
+        "black" => 0,
+        "red" => 1,
+        "green" => 2,
+        "yellow" => 3,
+        "blue" => 4,
+        "magenta" | "purple" => 5,
+        "cyan" => 6,
+        "white" => 7,
+        "bright-black" | "gray" | "grey" => 8,
+        "bright-red" => 9,
+        "bright-green" => 10,
+        "bright-yellow" => 11,
+        "bright-blue" => 12,
+        "bright-magenta" => 13,
+        "bright-cyan" => 14,
+        "bright-white" => 15,
         _ => return parse_hex_color(&value),
     };
-    Some(PaintColor::rgb(color.0, color.1, color.2))
+    Some(palette_color(PaletteColor::Ansi16(index), index))
+}
+
+/// The RGB of a palette entry, tagged with the entry it came from.
+fn palette_color(palette: PaletteColor, index: u8) -> PaintColor {
+    let (red, green, blue) = ansi256_rgb(index);
+    PaintColor::rgb(red, green, blue).with_palette(palette)
 }
 
 fn parse_hex_color(value: &str) -> Option<PaintColor> {

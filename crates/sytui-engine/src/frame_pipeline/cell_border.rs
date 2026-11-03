@@ -43,6 +43,10 @@ pub(super) struct BorderBox {
     color: PaintColor,
     /// Whether `color` is the authored border color, so a palette color applies.
     exact: bool,
+    /// The border is authored in the terminal's own foreground: lines draw
+    /// with the default foreground and wide edges as reverse video, so the
+    /// structure survives where no color is available.
+    terminal_default: bool,
     radii: CornerRadii,
     clip: PaintRect,
     z_index: i32,
@@ -50,7 +54,21 @@ pub(super) struct BorderBox {
 
 impl BorderBox {
     pub(super) const fn new(color: PaintColor, exact: bool, clip: PaintRect, z_index: i32) -> Self {
-        Self { edges: [None; 4], color, exact, radii: CornerRadii::uniform(0), clip, z_index }
+        Self {
+            edges: [None; 4],
+            color,
+            exact,
+            terminal_default: false,
+            radii: CornerRadii::uniform(0),
+            clip,
+            z_index,
+        }
+    }
+
+    pub(super) const fn terminal_default(clip: PaintRect, z_index: i32) -> Self {
+        let mut border = Self::new(PaintColor::rgba(0, 0, 0, 0), false, clip, z_index);
+        border.terminal_default = true;
+        border
     }
 
     pub(super) fn set_edge(&mut self, edge: BorderEdge, rect: PaintRect) {
@@ -125,7 +143,11 @@ impl BorderBox {
             height: self.clip.height,
         };
         let drawn = [top == 1, bottom == 1, left == 1, right == 1];
-        let line = exact_style(colors.border_line.filter(|_| self.exact), self.color, false);
+        let line = if self.terminal_default {
+            TextStyle::default()
+        } else {
+            exact_style(colors.border_line.filter(|_| self.exact), self.color, false)
+        };
         let corners = [
             self.radii.top_left,
             self.radii.top_right,
@@ -158,7 +180,11 @@ impl BorderBox {
                 surfaces.push(self.line_surface(&text, line, edge, clip, order, layer, profile)?);
             }
         }
-        let fill = exact_style(colors.border_fill.filter(|_| self.exact), self.color, true);
+        let fill = if self.terminal_default {
+            crate::render::compact_reverse_style()
+        } else {
+            exact_style(colors.border_fill.filter(|_| self.exact), self.color, true)
+        };
         let frame = empty_surface_frame(profile)?;
         for (edge, drawn) in edges.into_iter().zip(drawn) {
             if edge.width == 0 || edge.height == 0 || drawn {

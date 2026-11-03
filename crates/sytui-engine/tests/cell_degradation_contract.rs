@@ -615,3 +615,100 @@ fn a_custom_paint_without_a_cell_fallback_reads_as_its_semantic_summary() {
         }
     }
 }
+
+/// A 6x4 card whose border is authored with `border_color` (when given).
+fn bordered_card(border_color: Option<&str>, width: i64) -> Vec<Mutation> {
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "borderWidth", int(width)),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    if let Some(color) = border_color {
+        mutations.push(style(handle(2), "border", word(color)));
+    }
+    mutations.extend(size(handle(1), 6, 4));
+    mutations.extend(size(handle(2), 6, 4));
+    mutations
+}
+
+#[test]
+fn a_border_authored_as_the_terminal_default_draws_default_foreground_lines() {
+    // The TS style environment resolves every color to `default` under
+    // NO_COLOR; the border is still the card's structure.
+    for depth in DEPTHS {
+        let (ansi, frame) = render(engine_for(bordered_card(Some("default"), 1), 6, 4), 6, depth);
+        let screen = frame.screen();
+        let row = |index: usize| -> String {
+            (0..6).map(|column| screen.text_at(index, column).unwrap_or(" ")).collect()
+        };
+        assert_eq!(row(0), "┌────┐", "{depth:?}");
+        assert_eq!(row(1), "│    │", "{depth:?}");
+        assert_eq!(row(3), "└────┘", "{depth:?}");
+        let table = AnsiStyleTable::new();
+        for (r, c) in [(0, 0), (0, 3), (2, 0), (3, 5)] {
+            let style = table.get(screen.cell(r, c).expect("edge cell").style());
+            assert_eq!(style.foreground, AnsiColor::Default, "{depth:?} {r},{c}");
+            assert_eq!(style.background, AnsiColor::Default, "{depth:?} {r},{c}");
+            assert!(!style.reverse, "a one-cell line is a glyph, not reverse video");
+        }
+        let bytes_with_color = sgr_lists(&ansi)
+            .iter()
+            .flatten()
+            .any(|part| matches!(part.as_str(), "38" | "48") || part.starts_with('9'));
+        assert!(!bytes_with_color, "default-foreground lines need no color SGR at {depth:?}");
+    }
+}
+
+#[test]
+fn a_wide_terminal_default_border_is_reverse_video_cells() {
+    for depth in DEPTHS {
+        let (_, frame) = render(engine_for(bordered_card(Some("default"), 2), 6, 4), 6, depth);
+        let screen = frame.screen();
+        let table = AnsiStyleTable::new();
+        let style = |r: usize, c: usize| table.get(screen.cell(r, c).expect("cell").style());
+        // Rows 0-1 and 2-3 are the top and bottom edges; columns 0-1 and 4-5 the sides.
+        for (r, c) in [(0, 2), (1, 3), (2, 2), (3, 3), (1, 0)] {
+            assert!(style(r, c).reverse, "{depth:?} edge cell {r},{c} is reversed");
+            assert_eq!(style(r, c).foreground, AnsiColor::Default);
+        }
+    }
+}
+
+#[test]
+fn a_border_without_a_declared_visible_color_paints_no_edge() {
+    // Width alone, or an explicit `transparent`, declares no line to draw.
+    for color in [None, Some("transparent")] {
+        for depth in DEPTHS {
+            let (_, frame) = render(engine_for(bordered_card(color, 1), 6, 4), 6, depth);
+            let screen = frame.screen();
+            let table = AnsiStyleTable::new();
+            for (r, c) in [(0, 0), (0, 3), (2, 0), (3, 5)] {
+                let cell = screen.cell(r, c).expect("edge cell");
+                assert_eq!(cell.style(), screen.cell(1, 1).expect("inner").style());
+                let style = table.get(cell.style());
+                assert!(!style.reverse, "{color:?} {depth:?}");
+                assert!(
+                    matches!(screen.text_at(r, c), None | Some(" ")),
+                    "{color:?} {depth:?} drew {:?} at {r},{c}",
+                    screen.text_at(r, c)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn a_rounded_terminal_default_border_keeps_its_rounded_corners() {
+    for depth in DEPTHS {
+        let mut mutations = bordered_card(Some("default"), 1);
+        mutations.push(style(handle(2), "radius", int(2)));
+        let (_, frame) = render(engine_for(mutations, 6, 4), 6, depth);
+        let screen = frame.screen();
+        let row = |index: usize| -> String {
+            (0..6).map(|column| screen.text_at(index, column).unwrap_or(" ")).collect()
+        };
+        assert_eq!(row(0), "╭────╮", "{depth:?}");
+        assert_eq!(row(3), "╰────╯", "{depth:?}");
+    }
+}

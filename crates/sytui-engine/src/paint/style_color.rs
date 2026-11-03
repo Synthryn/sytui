@@ -1,12 +1,15 @@
-use crate::PaintColor;
+use crate::{PaintColor, PaletteColor};
 
 pub(crate) fn resolved_paint_color(value: sytui_protocol::StylePaintColor) -> PaintColor {
     match value {
-        sytui_protocol::StylePaintColor::TerminalDefault => PaintColor::default(),
-        sytui_protocol::StylePaintColor::Ansi16(index)
-        | sytui_protocol::StylePaintColor::Ansi256(index) => {
+        sytui_protocol::StylePaintColor::TerminalDefault => PaintColor::terminal_default(),
+        sytui_protocol::StylePaintColor::Ansi16(index) => {
             let (red, green, blue) = ansi256_rgb(index);
-            PaintColor::rgb(red, green, blue)
+            PaintColor::rgb(red, green, blue).with_palette(PaletteColor::Ansi16(index))
+        }
+        sytui_protocol::StylePaintColor::Ansi256(index) => {
+            let (red, green, blue) = ansi256_rgb(index);
+            PaintColor::rgb(red, green, blue).with_palette(PaletteColor::Ansi256(index))
         }
         sytui_protocol::StylePaintColor::Rgba { red, green, blue, alpha } => {
             PaintColor::rgba(red, green, blue, alpha)

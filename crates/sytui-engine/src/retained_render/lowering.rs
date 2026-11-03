@@ -617,9 +617,11 @@ pub(super) fn border_rects(
         bottom: scale.px(cells.bottom),
         left: scale.px(cells.left),
     };
-    if border.color().alpha == 0
-        || (widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0)
-    {
+    // A border authored in the terminal's own foreground has no RGBA to paint,
+    // but cell renderers still draw its lines.
+    let drawn =
+        border.color().alpha != 0 || border.color().palette == Some(crate::PaletteColor::Default);
+    if !drawn || (widths.top == 0 && widths.right == 0 && widths.bottom == 0 && widths.left == 0) {
         return Vec::new();
     }
     let right = i32::try_from(bounds.width).ok().and_then(|width| bounds.x.checked_add(width));

@@ -18,8 +18,8 @@ use super::{
 use crate::{
     CompositeClip, CompositeFrame, CornerRadii, CustomPaintCellFallback, CustomPaintFallback,
     EngineError, GradientStop, GraphicsFramePlan, LayoutRect, NativeTextAnchor, PaintColor,
-    PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, TextFrame, TextLayoutOptions,
-    TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer, compose,
+    PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, PaletteColor, TextFrame,
+    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer, compose,
 };
 
 type Rgb = (u8, u8, u8);
@@ -297,7 +297,8 @@ impl Lowering<'_> {
     }
 
     /// The border being gathered for a placement, unless the graphics layer
-    /// paints it or its color is transparent.
+    /// paints it or its color is transparent. A border authored in the
+    /// terminal's own foreground is transparent paint that still draws.
     fn border(
         &mut self,
         order: u64,
@@ -312,15 +313,19 @@ impl Lowering<'_> {
         let border = match self.borders.entry(order) {
             std::collections::btree_map::Entry::Occupied(entry) => entry.into_mut(),
             std::collections::btree_map::Entry::Vacant(entry) => {
-                let rgb = (color.red, color.green, color.blue);
-                let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(None) };
-                let (red, green, blue) = shaded.visible;
-                entry.insert(BorderBox::new(
-                    PaintColor::rgb(red, green, blue),
-                    shaded.visible == rgb,
-                    scope.clip,
-                    z_index,
-                ))
+                if color.alpha == 0 && color.palette == Some(PaletteColor::Default) {
+                    entry.insert(BorderBox::terminal_default(scope.clip, z_index))
+                } else {
+                    let rgb = (color.red, color.green, color.blue);
+                    let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(None) };
+                    let (red, green, blue) = shaded.visible;
+                    entry.insert(BorderBox::new(
+                        PaintColor::rgb(red, green, blue),
+                        shaded.visible == rgb,
+                        scope.clip,
+                        z_index,
+                    ))
+                }
             }
         };
         if let Some(radii) = radii {
