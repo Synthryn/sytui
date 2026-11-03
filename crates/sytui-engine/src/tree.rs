@@ -40,6 +40,13 @@ pub struct Engine {
     text_fonts: crate::retained_render::TextFonts,
 }
 
+impl Engine {
+    /// Inspect bounded media failures without changing layout or frame state.
+    pub fn rich_media_diagnostics(&self) -> Vec<crate::RichMediaDiagnostic> {
+        crate::rich_media_diagnostics::collect(&self.state)
+    }
+}
+
 #[cfg(test)]
 std::thread_local! {
     static ENGINE_STATE_CLONE_COUNT: std::cell::Cell<usize> = const { std::cell::Cell::new(0) };

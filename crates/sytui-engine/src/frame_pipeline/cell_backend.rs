@@ -307,14 +307,14 @@ impl Lowering<'_> {
             PaintNode::Path(path) => {
                 if !self.raster_orders.contains(&order) {
                     if let Some(alt) = &path.alt {
-                        self.summary(
-                            order,
-                            z_index,
-                            scope,
-                            path.bounds,
-                            alt,
-                            TextStyle::default(),
-                        )?;
+                        let (bounds, summary) = self
+                            .sidecar
+                            .icon_cells
+                            .get(&order)
+                            .map_or((path.bounds, alt.as_str()), |(bounds, glyph)| {
+                                (*bounds, glyph.as_deref().unwrap_or(alt))
+                            });
+                        self.summary(order, z_index, scope, bounds, summary, TextStyle::default())?;
                     }
                 }
             }

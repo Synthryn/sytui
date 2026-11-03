@@ -136,6 +136,8 @@ pub(super) fn build_paint_nodes(
         }
         body.push(PaintNode::custom(custom.clone().with_stacking(stacking)), rich_budget)?;
     }
+    super::canvas_producer::append(state, record, stacking, &mut body, rich_budget)?;
+    super::icon_producer::append(state, record, stacking, &mut body, rich_budget)?;
     if let Some(text) = text_for_node(node) {
         // A focused empty input still anchors its caret.
         let focused_input = node.kind == crate::NodeKind::Text

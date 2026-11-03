@@ -32,6 +32,7 @@ pub(crate) struct CellSidecar {
     text: BTreeMap<u64, TextFrame>,
     overlays: BTreeSet<u64>,
     pub(super) hidden_fallback_orders: BTreeSet<u64>,
+    pub(super) icon_cells: BTreeMap<u64, (crate::PaintRect, Option<String>)>,
 }
 
 impl CellSidecar {
@@ -68,6 +69,27 @@ pub(crate) fn build_cell_sidecar(
             continue;
         };
         let order = u64::try_from(placement.source_order).unwrap_or(u64::MAX);
+        if node.properties.contains_key(crate::rich_media::ICON_NAME) {
+            let bounds = placement.content_rect;
+            let glyph = match (
+                node.properties.get(crate::rich_media::ICON_NERD_FONT),
+                node.properties.get(crate::rich_media::ICON_GLYPH),
+            ) {
+                (Some(PropertyValue::Bool(true)), Some(PropertyValue::Text(glyph))) => {
+                    let clusters = crate::segment_utf8(glyph.as_str().as_bytes(), options.profile);
+                    let width = options.profile.cell_width(glyph.as_str());
+                    (clusters.clusters().len() == 1
+                        && (1..=2).contains(&width)
+                        && width <= bounds.width as usize)
+                        .then(|| glyph.as_str().to_owned())
+                }
+                _ => None,
+            };
+            sidecar.icon_cells.insert(
+                order,
+                (crate::PaintRect::new(bounds.x, bounds.y, bounds.width, bounds.height), glyph),
+            );
+        }
         let frame = if placement.is_overlay {
             sidecar.overlays.insert(order);
             let text = visibility.and_then(|_| {

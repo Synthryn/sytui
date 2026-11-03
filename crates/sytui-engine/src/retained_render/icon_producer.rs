@@ -1,0 +1,62 @@
+use super::{canvas_producer::scale_path, model::PlacementPaint, rich_nodes::RichPaintNodes};
+use crate::{FramePipelineError, PaintNode, PaintRect, StackingMetadata, paint::Path};
+use sytui_protocol::PropertyValue;
+
+pub(super) fn append(
+    state: &crate::EngineState,
+    record: &PlacementPaint,
+    stacking: StackingMetadata,
+    body: &mut RichPaintNodes,
+    budget: &mut Option<&mut dyn crate::RichStyleBudget>,
+) -> Result<(), FramePipelineError> {
+    let node = &state.nodes[&record.node_id];
+    if node.kind != crate::NodeKind::View {
+        return Ok(());
+    }
+    let Some(PropertyValue::Text(name)) = node.properties.get(crate::rich_media::ICON_NAME) else {
+        return Ok(());
+    };
+    let bounds = record.content_bounds;
+    let side = bounds.width.min(bounds.height);
+    let square = PaintRect::new(
+        bounds.x.saturating_add(i32::try_from((bounds.width - side) / 2).unwrap_or(i32::MAX)),
+        bounds.y.saturating_add(i32::try_from((bounds.height - side) / 2).unwrap_or(i32::MAX)),
+        side,
+        side,
+    );
+    let color = record.style.paint().foreground();
+    let mut path = crate::icons::path(name.as_str(), square, color)
+        .unwrap_or_else(|| Path::new(bounds, Vec::new()));
+    scale_path(&mut path, |value| {
+        let scaled = (i64::from(value) * i64::from(side) + 12) / 24;
+        i32::try_from(scaled).unwrap_or(i32::MAX)
+    });
+    // Cell summaries use the whole reserved box, not the fitted square.
+    if !state.has_cell_fallback(record.node_id) {
+        path.alt = Some(label(node, name.as_str()));
+    }
+    path.stacking = stacking;
+    body.push(PaintNode::Path(path), budget)?;
+    Ok(())
+}
+
+pub(crate) fn label(node: &crate::node::RetainedNode, name: &str) -> String {
+    if let Some(PropertyValue::Text(label)) = node.properties.get(crate::rich_media::ICON_LABEL) {
+        if !label.as_str().is_empty() {
+            return label
+                .as_str()
+                .chars()
+                .filter(char::is_ascii)
+                .filter(|c| !c.is_ascii_control())
+                .take(128)
+                .collect();
+        }
+    }
+    format!(
+        "[{}]",
+        name.chars()
+            .filter(|c| c.is_ascii_alphanumeric() || *c == '-')
+            .take(64)
+            .collect::<String>()
+    )
+}
