@@ -336,35 +336,37 @@ describe("native facade input overlay clearing", () => {
       scene: (value: string): UIElement =>
         View({
           children: Dialog({
-            style: {
-              layout: {
-                direction: "row",
-                width: { kind: "percent", basisPoints: 10_000 },
-                height: { kind: "cells", value: 3 },
+            children: View({
+              style: {
+                layout: {
+                  direction: "row",
+                  width: { kind: "percent", basisPoints: 10_000 },
+                  height: { kind: "cells", value: 3 },
+                },
               },
-            },
-            children: [
-              Input({
-                id: 101n,
-                value,
-                style: {
-                  layout: {
-                    width: { kind: "fraction", weight: 1 },
-                    height: { kind: "cells", value: 3 },
+              children: [
+                Input({
+                  id: 101n,
+                  value,
+                  style: {
+                    layout: {
+                      width: { kind: "fraction", weight: 1 },
+                      height: { kind: "cells", value: 3 },
+                    },
                   },
-                },
-              }),
-              Input({
-                id: 102n,
-                value: "stable",
-                style: {
-                  layout: {
-                    width: { kind: "fraction", weight: 1 },
-                    height: { kind: "cells", value: 3 },
+                }),
+                Input({
+                  id: 102n,
+                  value: "stable",
+                  style: {
+                    layout: {
+                      width: { kind: "fraction", weight: 1 },
+                      height: { kind: "cells", value: 3 },
+                    },
                   },
-                },
-              }),
-            ],
+                }),
+              ],
+            }),
           }),
         }),
     },
