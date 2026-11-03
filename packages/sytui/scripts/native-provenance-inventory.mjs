@@ -27,6 +27,7 @@ const UNICODE_LINE_BREAK_SOURCE_PATH = join(
   "spec/sytui/unicode/LineBreak-17.0.0.txt",
 );
 const UNICODE_LICENSE_PATH = join(REPOSITORY_ROOT, "spec/sytui/unicode/UNICODE-LICENSE.txt");
+const BUNDLED_FONT_DIRECTORY = join(REPOSITORY_ROOT, "crates/sytui-engine/assets/fonts");
 const NATIVE_PACKAGE_NAME = provenanceSchema.packageName;
 const NATIVE_CRATE_NAME = provenanceSchema.crate;
 const LOCKED_DEPENDENCY_ROOT = "sytui-napi";
@@ -465,7 +466,13 @@ function packageLicenseFiles(entry, files) {
   return records;
 }
 
-function packageRecord(entry, dependencies, features, checksums) {
+/** Cargo still accepts the deprecated `A/B` form, which SPDX defines as `A OR B`. */
+function modernLicenseExpression(expression) {
+  return typeof expression === "string" ? expression.replace(/\s*\/\s*/gu, " OR ") : expression;
+}
+
+function packageRecord(manifestEntry, dependencies, features, checksums) {
+  const entry = { ...manifestEntry, license: modernLicenseExpression(manifestEntry.license) };
   const checksum = checksums.get(`${entry.name}@${entry.version}`);
   if (entry.source !== CRATES_IO_SOURCE || checksum === undefined) {
     throw new Error(`native provenance package ${entry.name} is not a locked registry package`);
@@ -703,6 +710,18 @@ export function renderNativeNotice(inventory) {
     unicodeLicense,
     "",
   );
+  lines.push("# Bundled fonts", "");
+  const fontLicenses = readdirSync(BUNDLED_FONT_DIRECTORY)
+    .filter((name) => name.startsWith("LICENSE-") && name.endsWith(".txt"))
+    .toSorted();
+  for (const name of fontLicenses) {
+    lines.push(
+      `## ${name.slice("LICENSE-".length, -".txt".length)} (SIL Open Font License 1.1)`,
+      "",
+      readFileSync(join(BUNDLED_FONT_DIRECTORY, name), "utf8").trimEnd(),
+      "",
+    );
+  }
   return `${lines.join("\n").trimEnd()}\n`;
 }
 

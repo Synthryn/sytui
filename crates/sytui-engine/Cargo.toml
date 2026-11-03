@@ -11,6 +11,9 @@ publish.workspace = true
 default = []
 
 [dependencies]
+fontdb = { version = "0.24.0", default-features = false, features = ["std", "fs", "memmap"] }
+harfrust = "0.15.0"
+skrifa = "0.49.0"
 sytui-protocol = { workspace = true }
 tiny-skia = { version = "0.12.0", default-features = false, features = ["std", "simd"] }
 unicode-segmentation = { version = "1.13.3", default-features = false }
