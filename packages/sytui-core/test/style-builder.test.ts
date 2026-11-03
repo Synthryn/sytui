@@ -221,6 +221,25 @@ describe("typed inline style builder", () => {
     expect(() => sourceAtLimit.build()).toThrow("SYTUI_BOUNDARY_MALFORMED_VALUE");
   });
 
+  it("serializes and validates the gradient, per-corner radius and inset-shadow properties", () => {
+    const source = defineInlineStyle({
+      "background-gradient-direction": "to bottom right",
+      "gradient-from-color": "surface",
+      "border-top-left-radius": 2,
+      "box-shadow-inset": true,
+    });
+    expect(source).toContain("[border-top-left-radius:2]");
+    expect(source).toContain("[box-shadow-inset:true]");
+    expect(source).toContain("[gradient-from-color:surface]");
+    expect(source).toContain("[background-gradient-direction:to\\ bottom\\ right]");
+    expect(() => defineInlineStyle({ "background-gradient-direction": "sideways" })).toThrow(
+      "SYTUI_BOUNDARY",
+    );
+    expect(() => defineInlineStyle({ "border-bottom-left-radius": 40_000 })).toThrow(
+      "SYTUI_BOUNDARY",
+    );
+  });
+
   it("keeps the builder catalog synchronized with the canonical registry", () => {
     const actual = INLINE_STYLE_CATALOG.toSorted((left, right) =>
       compareNames(left.name, right.name),

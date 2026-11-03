@@ -1,5 +1,6 @@
 import type { LengthValue } from "@sytui/spec";
 
+import { isStyleGradientDirection } from "./style-gradient-direction.ts";
 import { invalid, validateColorReference, validateLength } from "./style-validation.ts";
 
 /** Maximum UTF-8 bytes accepted by the Rust tokenizer for one utility token. */
@@ -8,7 +9,7 @@ export const MAX_INLINE_STYLE_TOKEN_BYTES = 128;
 export const MAX_INLINE_STYLE_SOURCE_BYTES = 16_384;
 
 /**
- * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.12,
+ * Generated from `spec/sytui/styleir-layout-catalog.json` (catalog 0.18,
  * registry 0.4). Keep this list in lockstep with the Rust catalog: context
  * predicates and explicitly unsupported properties are intentionally absent.
  */
@@ -81,6 +82,10 @@ const INTEGER_PROPERTIES = [
   "cell-min-height",
   "cell-max-height",
   "border-radius",
+  "border-top-left-radius",
+  "border-top-right-radius",
+  "border-bottom-right-radius",
+  "border-bottom-left-radius",
   "scrollbar-width",
   "font-weight",
   "font-size",
@@ -94,6 +99,7 @@ const BOOLEAN_PROPERTIES = [
   "cursor-blink",
   "disabled",
   "focusable",
+  "box-shadow-inset",
 ] as const;
 
 const TEXT_PROPERTIES = [
@@ -103,10 +109,18 @@ const TEXT_PROPERTIES = [
   "grid-auto-rows",
   "container-name",
   "font-family",
+  "background-gradient-direction",
 ] as const;
 
 const COLOR_PROPERTIES = ["caret-color", "cursor-color", "outline-color"] as const;
-const SEMANTIC_COLOR_PROPERTIES = ["color", "background-color", "border-color"] as const;
+const SEMANTIC_COLOR_PROPERTIES = [
+  "color",
+  "background-color",
+  "border-color",
+  "gradient-from-color",
+  "gradient-via-color",
+  "gradient-to-color",
+] as const;
 const FIXED_POINT_PROPERTIES = ["line-height", "opacity"] as const;
 
 const ENUM_VALUES = {
@@ -413,6 +427,7 @@ function validateBooleanValue(property: string, value: unknown): void {
 
 function textMaxBytes(property: string): number {
   if (property === "container-name") return 64;
+  if (property === "background-gradient-direction") return 32;
   return property === "font-family" ? 128 : 4_096;
 }
 
@@ -424,6 +439,9 @@ function validateTextValue(property: string, value: unknown): void {
     new TextEncoder().encode(value).length > maxBytes
   ) {
     invalid(`text of at most ${maxBytes} UTF-8 bytes`, property);
+  }
+  if (property === "background-gradient-direction" && !isStyleGradientDirection(value)) {
+    invalid("a gradient direction keyword or angle", property);
   }
   for (const character of value) {
     if (character.charCodeAt(0) <= 0x1f || character.charCodeAt(0) === 0x7f) {
@@ -468,7 +486,6 @@ function integerBounds(property: string): readonly [number, number] {
   if (property === "tab-size") return [4, 4];
   if (property === "font-weight") return [100, 900];
   if (property === "font-size") return [1, 9];
-  if (property === "border-radius") return [0, 32_768];
   return [0, 32_768];
 }
 
