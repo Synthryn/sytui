@@ -2,7 +2,7 @@
 
 import { createHash } from "node:crypto";
 import { Buffer } from "node:buffer";
-import { readFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { pathToFileURL } from "node:url";
 
 import { createNativeSession } from "@sytui/host-node";
@@ -131,7 +131,7 @@ export function denseCommunityFeed({ columns, offsetRow = 0, updated = false }) 
   );
 }
 
-export async function runDenseCommunityFixture() {
+export async function runDenseCommunityFixture({ regenerate = false } = {}) {
   const startedAt = process.hrtime.bigint();
   const session = createNativeSession({ headless: true });
   const reconciler = new IncrementalComponentReconciler({ styleRuntime: "rust", session: 1n });
@@ -199,14 +199,15 @@ export async function runDenseCommunityFixture() {
       }
       const mutationSha256 = sha256(bytes);
       const operationBytesHex = Buffer.from(bytes).toString("hex");
-      assertExpectedOperation(step.expected, {
-        nodes,
-        operations: operationCount,
-        mutationBytes: byteCount,
-        mutationSha256,
-        operationBytesHex,
-        sourceTransaction: sourceTransaction.toString(),
-      });
+      if (!regenerate)
+        assertExpectedOperation(step.expected, {
+          nodes,
+          operations: operationCount,
+          mutationBytes: byteCount,
+          mutationSha256,
+          operationBytesHex,
+          sourceTransaction: sourceTransaction.toString(),
+        });
       const admissionStartedAt = process.hrtime.bigint();
       const acknowledgement = session.commit(bytes);
       const rustAdmissionNs = process.hrtime.bigint() - admissionStartedAt;
@@ -260,7 +261,7 @@ export async function runDenseCommunityFixture() {
         if (post === undefined) throw new Error("compact fixture post is missing");
         assertCompactFrame(applied.nativeFrame, post, compact);
       }
-      assertExpectedRustReceipt(step.expected?.rustReceipt, applied);
+      if (!regenerate) assertExpectedRustReceipt(step.expected?.rustReceipt, applied);
 
       phases.push({
         name: step.name,
@@ -270,6 +271,7 @@ export async function runDenseCommunityFixture() {
         operations: operationCount,
         mutationBytes: byteCount,
         mutationSha256,
+        operationHex: operationBytesHex,
         sourceTransaction: sourceTransaction.toString(),
         acknowledgement,
         applied: {
@@ -482,6 +484,32 @@ function isMain() {
 }
 
 if (isMain()) {
-  const output = await runDenseCommunityFixture();
-  process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+  if (process.argv.includes("--write")) {
+    const output = await runDenseCommunityFixture({ regenerate: true });
+    const path = new URL("./dense-community-fixture.json", import.meta.url);
+    const source = JSON.parse(readFileSync(path, "utf8"));
+    for (const phase of output.phases) {
+      const step = source.steps.find(({ name }) => name === phase.name);
+      if (step === undefined) throw new Error(`fixture step is missing: ${phase.name}`);
+      step.expected = {
+        nodes: phase.nodes,
+        operations: phase.operations,
+        mutationBytes: phase.mutationBytes,
+        mutationSha256: phase.mutationSha256,
+        operationHex: phase.operationHex,
+        rustReceipt: {
+          transaction: phase.applied.transaction,
+          columns: phase.applied.columns,
+          rows: phase.applied.rows,
+          frameHash: phase.applied.frameHash,
+          geometryHash: phase.applied.geometryHash,
+        },
+        sourceTransaction: phase.sourceTransaction,
+      };
+    }
+    writeFileSync(path, JSON.stringify(source, null, 2) + "\n");
+  } else {
+    const output = await runDenseCommunityFixture();
+    process.stdout.write(JSON.stringify(output, null, 2) + "\n");
+  }
 }

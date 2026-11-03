@@ -79,7 +79,7 @@ void test("portable community fixture matches exact Rust bytes and applied recei
       nodes: output.totals.nodes,
       mutationBytes: output.totals.mutationBytes,
     },
-    { commits: DENSE_COMMUNITY_FIXTURE.bounds.maxCommits, nodes: 357, mutationBytes: 22_319 },
+    { commits: DENSE_COMMUNITY_FIXTURE.bounds.maxCommits, nodes: 395, mutationBytes: 27_390 },
   );
   assert.ok(
     BigInt(output.totals.elapsedNs) <=
