@@ -17,7 +17,6 @@ Place children in a two-dimensional layout that can adapt its visible rows and c
 
 | Prop              | Type                                                                                                                 | Required | Default          |
 | ----------------- | -------------------------------------------------------------------------------------------------------------------- | -------- | ---------------- |
-| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
 | `label`           | `string`                                                                                                             | No       | `Not documented` |
 | `columns`         | `readonly GridTrack[]`                                                                                               | No       | `Not documented` |
 | `rows`            | `readonly GridTrack[]`                                                                                               | No       | `Not documented` |
@@ -30,6 +29,7 @@ Place children in a two-dimensional layout that can adapt its visible rows and c
 | `viewportRows`    | `number`                                                                                                             | No       | `Not documented` |
 | `items`           | `readonly GridItem[]`                                                                                                | No       | `Not documented` |
 | `partStyles`      | `Readonly<Partial<Record<"cell" &#124; "item" &#124; "root" &#124; "row", UIPartStyle>>>`                            | No       | `Not documented` |
+| `children`        | `null &#124; string &#124; number &#124; bigint &#124; false &#124; true &#124; readonly UIChild[] &#124; UIElement` | No       | `Not documented` |
 
 All components also accept the [shared UI props](index.md#shared-ui-props).
 
