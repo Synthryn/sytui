@@ -205,8 +205,12 @@ function card(index, title, body, variant) {
   });
 }
 
-/** One-row rounded buttons; the second sits in a faded group, so its label needs pixels. */
-function buttonsView() {
+/**
+ * One-row rounded buttons; the second sits in a faded group, so its label needs pixels.
+ * `rowClass` styles the row: without a background class the backdrop is the
+ * default theme's terminal-default canvas, which a faded group cannot composite against.
+ */
+function buttonsView(rowClass, fade) {
   const oneRow = { layout: { height: { kind: "cells", value: 1 }, padding: 0 } };
   const button = (label, className) =>
     Button({
@@ -221,10 +225,8 @@ function buttonsView() {
     Stack({
       direction: "row",
       gap: 2,
-      // An opaque backdrop: a faded group composites against what lies behind it,
-      // and the default theme's canvas is the terminal's own (unknown) background.
-      className: "row gap-2 bg-slate-800",
-      children: [button("Plain", undefined), button("Faded", "opacity-80")],
+      className: rowClass,
+      children: [button("Plain", undefined), button("Faded", fade)],
     }),
   ];
 }
@@ -239,7 +241,10 @@ function view(state) {
   } else if (scenario === "media-large") {
     children.push(...largeImageView());
   } else if (scenario === "buttons") {
-    children.push(...buttonsView());
+    // An opaque backdrop: a faded group composites against what lies behind it.
+    children.push(...buttonsView("row gap-2 bg-slate-800", "opacity-80"));
+  } else if (scenario === "buttons-default-canvas") {
+    children.push(...buttonsView("row gap-2", "opacity-50"));
   } else if (scenario === "scroll") {
     for (let row = 0; row < 3; row += 1) {
       const index = state.offset + row;
