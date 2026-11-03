@@ -221,7 +221,9 @@ function buttonsView() {
     Stack({
       direction: "row",
       gap: 2,
-      className: "row gap-2",
+      // An opaque backdrop: a faded group composites against what lies behind it,
+      // and the default theme's canvas is the terminal's own (unknown) background.
+      className: "row gap-2 bg-slate-800",
       children: [button("Plain", undefined), button("Faded", "opacity-80")],
     }),
   ];
