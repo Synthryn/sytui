@@ -55,6 +55,7 @@ fn corpus() -> Vec<Case> {
         case("ligature_mono", "-> => != <= ===", FontRequest::mono(), 16.0),
         case("ligature_sans", "a->b", FontRequest::sans(), 20.0),
         case("arabic", "مرحبا بالعالم", FontRequest::sans(), 20.0),
+        case("emoji", "Ship it 😀👍🚀 ok", FontRequest::sans(), 20.0),
         case("bidi_ltr_paragraph", "Hello مرحبا بالعالم World 123", FontRequest::sans(), 20.0),
         case("bidi_rtl_paragraph", "مرحبا Hello World بالعالم", FontRequest::sans(), 20.0),
     ]
@@ -454,4 +455,124 @@ fn bracket_in_a_right_to_left_run_is_mirrored() {
     let ltr_close = ltr.glyphs()[2].glyph;
     assert_eq!(glyph_of(open), ltr_close, "'(' uses the mirrored glyph");
     assert_eq!(glyph_of(close), ltr_open, "')' uses the mirrored glyph");
+}
+
+const EMOJI_LINE: &str = "😀👍🚀";
+
+fn pixel(image: &RasterText, x: i32, y: i32) -> [u8; 4] {
+    let (col, row) = (x - image.origin_x, y - image.origin_y);
+    assert!(col >= 0 && row >= 0, "({x}, {y}) is outside the image");
+    let at = (row as usize * image.width as usize + col as usize) * 4;
+    [image.rgba[at], image.rgba[at + 1], image.rgba[at + 2], image.rgba[at + 3]]
+}
+
+#[test]
+fn emoji_render_in_their_own_colors_whatever_the_text_color() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, EMOJI_LINE, &FontRequest::sans(), 20.0);
+    let mut atlas = GlyphAtlas::default();
+    let blue = rasterize(&mut atlas, &shaped, [20, 40, 220, 255], 2.0).expect("blue text");
+    let red = rasterize(&mut atlas, &shaped, [220, 20, 20, 255], 2.0).expect("red text");
+    assert_eq!(blue, red, "color glyphs ignore the text color");
+    // The face is a real emoji: opaque pixels with strong yellow (the face
+    // and the rocket flame carry R and G high with B low) are present.
+    let yellow = blue
+        .rgba
+        .chunks_exact(4)
+        .filter(|px| px[3] == 255 && px[0] > 200 && px[1] > 150 && px[2] < 90)
+        .count();
+    assert!(yellow > 100, "yellow emoji pixels: {yellow}");
+    // And not a single-color silhouette: many distinct opaque colors.
+    let distinct: std::collections::HashSet<[u8; 3]> = blue
+        .rgba
+        .chunks_exact(4)
+        .filter(|px| px[3] == 255)
+        .map(|px| [px[0], px[1], px[2]])
+        .collect();
+    assert!(distinct.len() > 20, "distinct colors: {}", distinct.len());
+}
+
+#[test]
+fn text_alpha_is_the_opacity_of_a_color_glyph() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "😀", &FontRequest::sans(), 20.0);
+    let mut atlas = GlyphAtlas::default();
+    let full = rasterize(&mut atlas, &shaped, [255, 255, 255, 255], 2.0).expect("opaque");
+    let half = rasterize(&mut atlas, &shaped, [255, 255, 255, 128], 2.0).expect("translucent");
+    assert_eq!(full.rgba.len(), half.rgba.len());
+    for (a, b) in full.rgba.chunks_exact(4).zip(half.rgba.chunks_exact(4)) {
+        // Premultiplied: every channel scales by 128/255.
+        for channel in 0..4 {
+            let expected = (u32::from(a[channel]) * 128 + 127) / 255;
+            assert!(u32::from(b[channel]).abs_diff(expected) <= 1, "{a:?} vs {b:?}");
+        }
+    }
+}
+
+#[test]
+fn emoji_sit_on_the_baseline_and_do_not_replace_text_glyphs() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "a😀b", &FontRequest::sans(), 20.0);
+    assert_eq!(shaped.faces().len(), 2, "sans for the letters, the emoji face for the emoji");
+    let emoji = shaped
+        .glyphs()
+        .iter()
+        .find(|glyph| shaped.cluster_bytes(glyph).start == 1)
+        .expect("emoji glyph");
+    assert_eq!(shaped.cluster_bytes(emoji), 1..5);
+    assert_ne!(emoji.face, shaped.glyphs()[0].face);
+    // The emoji advance is about one em, wider than a lowercase letter.
+    let a = span(&shaped, "a");
+    let face = span(&shaped, "😀");
+    assert!(face.1 - face.0 > (a.1 - a.0) * 1.5, "{face:?} vs {a:?}");
+    let image =
+        rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 0, 255], 1.0).expect("raster");
+    assert!(image.origin_y < 0 && image.origin_y + image.height as i32 > 0, "spans the baseline");
+}
+
+#[test]
+fn emoji_presentation_selector_draws_a_red_heart_whatever_the_text_color() {
+    let mut system = FontSystem::new();
+    let shaped = shape(&mut system, "\u{2764}\u{FE0F}", &FontRequest::sans(), 20.0);
+    let image =
+        rasterize(&mut GlyphAtlas::default(), &shaped, [0, 0, 255, 255], 2.0).expect("raster");
+    let red = image
+        .rgba
+        .chunks_exact(4)
+        .filter(|px| px[3] == 255 && px[0] > 180 && px[1] < 100 && px[2] < 100)
+        .count();
+    assert!(red > 100, "red heart pixels: {red}");
+}
+
+fn colr_fixture() -> FontSystem {
+    let mut system = FontSystem::new();
+    system
+        .add_font_file(
+            &PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+                .join("tests/fixtures/text_raster/colr-v0-test.ttf"),
+        )
+        .expect("COLR fixture");
+    system
+}
+
+#[test]
+fn colr_v0_layers_paint_with_their_cpal_colors() {
+    // Fixture design (1000 upem): "red" covers x 100..500, "blue" x 500..900,
+    // both y 0..700. At 20 px (scale 1) the red layer is 2..10 px right of
+    // the origin, the blue one 10..18, and both rise 14 px above the baseline.
+    let mut system = colr_fixture();
+    let request = FontRequest {
+        family: FontFamily::Named("SyTUI COLR Test".into()),
+        weight: 400,
+        italic: false,
+    };
+    let shaped = shape(&mut system, "\u{E000}", &request, 20.0);
+    let image =
+        rasterize(&mut GlyphAtlas::default(), &shaped, [0, 255, 0, 255], 1.0).expect("raster");
+    assert_eq!(pixel(&image, 6, -7), [255, 0, 0, 255], "red layer");
+    assert_eq!(pixel(&image, 14, -7), [0, 0, 255, 255], "blue layer");
+    assert_eq!(pixel(&image, 0, -7)[3], 0, "left of the layers");
+    assert_eq!(pixel(&image, 6, 3)[3], 0, "below the baseline");
+    // The text color is not used: no green anywhere.
+    assert!(image.rgba.chunks_exact(4).all(|px| px[1] == 0));
 }

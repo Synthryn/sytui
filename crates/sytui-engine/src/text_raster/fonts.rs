@@ -14,6 +14,7 @@ const MONO: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable.tt
 const MONO_ITALIC: &[u8] = include_bytes!("../../assets/fonts/JetBrainsMono-Variable-Italic.ttf");
 const CJK: &[u8] = include_bytes!("../../assets/fonts/NotoSansSC-Subset.otf");
 const ARABIC: &[u8] = include_bytes!("../../assets/fonts/NotoSansArabic-Subset.ttf");
+const EMOJI: &[u8] = include_bytes!("../../assets/fonts/NotoColorEmoji-Subset.ttf");
 
 /// Lowest and highest CSS-style weight accepted by [`FontRequest`].
 pub(super) const MIN_WEIGHT: u16 = 100;
@@ -113,6 +114,11 @@ impl LoadedFace {
         self.font.charmap().map_unicode(ch).is_some_and(|g| g.to_u32() != 0)
     }
 
+    /// Whether the face has color glyph tables (`COLR` or bitmap strikes).
+    pub fn has_color(&self) -> bool {
+        !self.font.bitmap_strikes().is_empty() || !self.font.color_glyphs().is_empty()
+    }
+
     /// Ascent above the baseline in design units per em.
     pub fn ascent_em(&self) -> f32 {
         self.ascent / self.units_per_em
@@ -129,14 +135,16 @@ struct BundledFamilies {
     mono: String,
     cjk: String,
     arabic: String,
+    emoji: String,
 }
 
 /// Font database with bundled faces, user paths and optional system fonts.
 pub struct FontSystem {
     db: Database,
     bundled: BundledFamilies,
+    emoji_id: Option<ID>,
     faces: HashMap<FaceKey, Arc<LoadedFace>>,
-    system_fallback: HashMap<char, Option<ID>>,
+    system_fallback: HashMap<(char, bool), Option<ID>>,
     system_loaded: bool,
 }
 
@@ -164,9 +172,15 @@ impl FontSystem {
         family_of(MONO_ITALIC);
         let cjk = family_of(CJK);
         let arabic = family_of(ARABIC);
+        let emoji = family_of(EMOJI);
+        let emoji_id = db
+            .faces()
+            .find(|face| face.families.iter().any(|(name, _)| name.eq_ignore_ascii_case(&emoji)))
+            .map(|face| face.id);
         Self {
             db,
-            bundled: BundledFamilies { sans, mono, cjk, arabic },
+            bundled: BundledFamilies { sans, mono, cjk, arabic, emoji },
+            emoji_id,
             faces: HashMap::new(),
             system_fallback: HashMap::new(),
             system_loaded: false,
@@ -214,6 +228,12 @@ impl FontSystem {
         }
     }
 
+    /// The bundled color emoji face in `chain`, when present.
+    pub(super) fn emoji_face(&self, chain: &[Arc<LoadedFace>]) -> Option<Arc<LoadedFace>> {
+        let id = self.emoji_id?;
+        chain.iter().find(|face| face.key.id == id).cloned()
+    }
+
     /// Number of faces in the database (bundled included).
     pub fn face_count(&self) -> usize {
         self.db.len()
@@ -255,11 +275,12 @@ impl FontSystem {
                 ids.push(id);
             }
         };
-        let (sans, mono, cjk, arabic) = (
+        let (sans, mono, cjk, arabic, emoji) = (
             self.bundled.sans.clone(),
             self.bundled.mono.clone(),
             self.bundled.cjk.clone(),
             self.bundled.arabic.clone(),
+            self.bundled.emoji.clone(),
         );
         match &request.family {
             FontFamily::Sans => push(self.query_name(&sans, w, it), &mut ids),
@@ -272,23 +293,26 @@ impl FontSystem {
         push(self.query_name(&sans, w, it), &mut ids);
         push(self.query_name(&cjk, w, false), &mut ids);
         push(self.query_name(&arabic, w, false), &mut ids);
+        push(self.query_name(&emoji, w, false), &mut ids);
         ids.into_iter()
             .map(|id| self.load(id, w))
             .collect::<Option<Vec<_>>>()
             .ok_or(FontError::NoFace)
     }
 
-    /// First system face covering `ch`, when system fonts are enabled.
+    /// First system face covering `ch`, when system fonts are enabled; with
+    /// `color` only faces that carry color glyphs qualify.
     pub(super) fn system_face_for(
         &mut self,
         ch: char,
         weight: u16,
         italic: bool,
+        color: bool,
     ) -> Option<Arc<LoadedFace>> {
         if !self.system_loaded {
             return None;
         }
-        let found = match self.system_fallback.get(&ch) {
+        let found = match self.system_fallback.get(&(ch, color)) {
             Some(found) => *found,
             None => {
                 let ids: Vec<ID> = self.db.faces().map(|face| face.id).collect();
@@ -296,7 +320,7 @@ impl FontSystem {
                 let mut best: Option<(u32, ID)> = None;
                 for id in ids {
                     let Some(face) = self.load(id, 400) else { continue };
-                    if !face.covers(ch) {
+                    if !face.covers(ch) || (color && !face.has_color()) {
                         continue;
                     }
                     let info = self.db.face(id)?;
@@ -307,7 +331,7 @@ impl FontSystem {
                     }
                 }
                 let found = best.map(|(_, id)| id);
-                self.system_fallback.insert(ch, found);
+                self.system_fallback.insert((ch, color), found);
                 found
             }
         };

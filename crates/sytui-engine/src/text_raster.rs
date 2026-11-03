@@ -14,6 +14,10 @@
 //!   `(face, glyph, logical size, device scale, subpixel phase)` composed into
 //!   premultiplied RGBA that the existing raster canvas can consume.
 //!
+//! Color glyphs (`COLR`/`CPAL` layers, `sbix`/`CBDT` bitmaps) keep their own
+//! colors: a bundled Noto Color Emoji subset covers common emoji and system
+//! faces with color tables cover the rest.
+//!
 //! The module is deliberately leaf-level: promotion wiring lives in the frame
 //! pipeline and retained renderer.  Callers shape single-line text; line
 //! breaking stays with layout.  Mixed-direction lines are reordered with the
@@ -21,6 +25,7 @@
 //! caret, selection and search map back to logical source offsets.
 
 mod atlas;
+mod color;
 mod fonts;
 mod shaping;
 #[cfg(test)]

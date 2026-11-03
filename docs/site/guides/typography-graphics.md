@@ -61,8 +61,12 @@ admission/refusal rules.
 The raster API shapes single lines; layout owns wrapping. Mixed-direction
 lines are reordered with the Unicode Bidirectional Algorithm, and caret,
 selection and search still map to logical source offsets (a selection that
-crosses a direction change covers separate visual spans). Color emoji are not
-supported, and regular-only fallback faces do not synthesize bold or italic. The bundled CJK font is a
+crosses a direction change covers separate visual spans). Color emoji render in
+their own colors from the bundled Noto Color Emoji subset (about 140 common
+emoji; the text alpha is their opacity) or, for any other emoji, from a system
+face with `COLR` v0/v1, `sbix` or `CBDT` color glyphs when system fonts are
+enabled; sweep gradients paint as their first color stop. Regular-only fallback
+faces do not synthesize bold or italic. The bundled CJK font is a
 subset; unrepresented glyphs need an explicitly loaded fallback or become
 missing glyphs.
 

@@ -7,6 +7,7 @@ use skrifa::GlyphId;
 use skrifa::font::glyph::outline::{DrawMemory, DrawOptions, PathSink};
 use tiny_skia::{FillRule, Paint, PathBuilder, Pixmap, Transform};
 
+use super::color::color_glyph;
 use super::fonts::{FaceKey, LoadedFace};
 use super::shaping::ShapedText;
 
@@ -37,7 +38,10 @@ struct GlyphBitmap {
     top: i32,
     width: u32,
     height: u32,
-    coverage: Vec<u8>,
+    /// One coverage byte per pixel, or premultiplied RGBA when `color`.
+    pixels: Vec<u8>,
+    /// A color glyph keeps its own colors; the text color only sets opacity.
+    color: bool,
 }
 
 struct Entry {
@@ -91,7 +95,7 @@ impl GlyphAtlas {
         let bitmap =
             Arc::new(raster_glyph(face, key.glyph, px, f32::from(key.phase) / f32::from(PHASES)));
         self.rasterized += 1;
-        self.bytes += bitmap.coverage.len();
+        self.bytes += bitmap.pixels.len();
         self.entries.insert(key, Entry { bitmap: bitmap.clone(), used: self.tick });
         self.evict(key);
         bitmap
@@ -107,7 +111,7 @@ impl GlyphAtlas {
                 .map(|(k, _)| *k);
             let Some(oldest) = oldest else { break };
             if let Some(entry) = self.entries.remove(&oldest) {
-                self.bytes -= entry.bitmap.coverage.len();
+                self.bytes -= entry.bitmap.pixels.len();
             }
         }
     }
@@ -148,11 +152,21 @@ impl PathSink for Sink {
 }
 
 fn empty_bitmap() -> GlyphBitmap {
-    GlyphBitmap { left: 0, top: 0, width: 0, height: 0, coverage: Vec::new() }
+    GlyphBitmap { left: 0, top: 0, width: 0, height: 0, pixels: Vec::new(), color: false }
 }
 
 fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitmap {
     let Ok(id) = u16::try_from(glyph).map(GlyphId::from) else { return empty_bitmap() };
+    if let Some(color) = color_glyph(face, id, px, phase) {
+        return GlyphBitmap {
+            left: color.left,
+            top: color.top,
+            width: color.width,
+            height: color.height,
+            pixels: color.rgba,
+            color: true,
+        };
+    }
     let outlines = face.font.outline_glyphs();
     let Some(outline) = outlines.get(id) else { return empty_bitmap() };
     let scale = px / face.units_per_em;
@@ -180,8 +194,8 @@ fn raster_glyph(face: &LoadedFace, glyph: u32, px: f32, phase: f32) -> GlyphBitm
         Transform::from_translate(-(left as f32), -(top as f32)),
         None,
     );
-    let coverage = pixmap.data().chunks_exact(4).map(|px| px[3]).collect();
-    GlyphBitmap { left, top, width, height, coverage }
+    let pixels = pixmap.data().chunks_exact(4).map(|px| px[3]).collect();
+    GlyphBitmap { left, top, width, height, pixels, color: false }
 }
 
 /// Premultiplied RGBA text image positioned relative to the line origin
@@ -271,18 +285,28 @@ fn blend(dst: &mut [u8], width: u32, at: (i32, i32), glyph: &GlyphBitmap, color:
     let [r, g, b, a] = color.map(u32::from);
     for row in 0..glyph.height as usize {
         for col in 0..glyph.width as usize {
-            let coverage = u32::from(glyph.coverage[row * glyph.width as usize + col]);
-            if coverage == 0 {
-                continue;
-            }
-            let alpha = div255(coverage * a);
-            let src = [div255(r * alpha), div255(g * alpha), div255(b * alpha), alpha];
+            let index = row * glyph.width as usize + col;
+            let src = if glyph.color {
+                let px = &glyph.pixels[index * 4..index * 4 + 4];
+                if px[3] == 0 {
+                    continue;
+                }
+                // The glyph keeps its colors; the text alpha is its opacity.
+                [0, 1, 2, 3].map(|channel| div255(u32::from(px[channel]) * a))
+            } else {
+                let coverage = u32::from(glyph.pixels[index]);
+                if coverage == 0 {
+                    continue;
+                }
+                let alpha = div255(coverage * a);
+                [div255(r * alpha), div255(g * alpha), div255(b * alpha), alpha]
+            };
             let x = at.0 as usize + col;
             let y = at.1 as usize + row;
             let offset = (y * width as usize + x) * 4;
             for (channel, s) in dst[offset..offset + 4].iter_mut().zip(src) {
                 let d = u32::from(*channel);
-                *channel = (s + div255(d * (255 - alpha))).min(255) as u8;
+                *channel = (s + div255(d * (255 - src[3]))).min(255) as u8;
             }
         }
     }
