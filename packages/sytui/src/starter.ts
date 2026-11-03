@@ -424,7 +424,7 @@ set -eu
 SYTUI_ROOT=/absolute/path/to/sytui
 APP_ROOT=/absolute/path/to/generated-app
 PACK_DIR="$(mktemp -d)"
-for package in sytui-spec sytui-core sytui-controllers sytui-extension-sdk sytui-extension-host sytui-host-node sytui-jsx sytui-ui sytui-testing sytui; do
+for package in sytui-spec sytui-core sytui-controllers sytui-extension-sdk sytui-extension-host sytui-host-node sytui-jsx sytui-ui sytui-react sytui-testing sytui; do
   npm --prefix "$SYTUI_ROOT/packages/$package" run build --silent
   (cd "$SYTUI_ROOT/packages/$package" && npm pack \\
     --ignore-scripts --pack-destination "$PACK_DIR" --silent
@@ -436,7 +436,9 @@ npm --prefix "$APP_ROOT" run check
 \`\`\`
 
 The checkout's normal development dependencies must already be available
-locally for the TypeScript compiler. The install command never contacts a
+locally for the TypeScript compiler, and the offline npm cache must hold
+the React runtime (\`react\` and \`react-reconciler\`) that \`@sytui/react\`
+resolves. The install command never contacts a
 registry, runs package install hooks, or publishes an archive. Run the app with
 \`npm --prefix "$APP_ROOT" start\` (it rebuilds before starting), or use
 \`npm --prefix "$APP_ROOT" run start:bun\` under Bun, then remove \`$PACK_DIR\`
