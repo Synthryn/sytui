@@ -345,7 +345,7 @@ function imageFallback(media, columns) {
     alt: media.alt,
     bounds: media.bounds,
     columns,
-    fallback: media.fallback,
+    cellFallback: media.fallback,
     forceCell: true,
     profile: "cell",
   });
