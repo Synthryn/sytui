@@ -7,8 +7,8 @@ export type AvatarProps = Omit<Native.AvatarProps, "icon" | "badge"> & {
   readonly badge?: ReactNode;
 };
 
-export const Avatar = bind<AvatarProps>("Avatar", ["icon", "badge"], ["lease"]);
-export const Image = bind<Native.ImageProps>("Image", [], ["lease"]);
+export const Avatar = bind<AvatarProps>("Avatar", ["icon", "badge"]);
+export const Image = bind<Native.ImageProps>("Image");
 export const Chart = bind<Native.ChartProps>(
   "Chart",
   ["cellFallback"],

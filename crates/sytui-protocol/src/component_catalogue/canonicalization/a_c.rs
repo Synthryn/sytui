@@ -156,7 +156,6 @@ pub(super) const ENTRIES: &[ComponentCatalogueMetadata] = &[
             "noColor",
             "loading",
             "error",
-            "forceCell",
             "partStyles",
         ],
         states: &["default", "empty", "truncated", "loading", "failure"],

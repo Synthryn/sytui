@@ -20,7 +20,6 @@ import {
   Input,
   Markdown,
   MarkdownController,
-  createMediaCapabilityHandoff,
   createMediaSource,
   DocumentEditor,
   LoadingState,
@@ -132,21 +131,7 @@ export function markdownRecipe(): UIElement {
 
 export function mediaRecipe(): UIElement {
   const source = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
-  const handoff = createMediaCapabilityHandoff({
-    capabilities: { images: true },
-    acquire: () => ({ id: "preview-1", release: (): void => undefined }),
-  });
-  const lease = handoff.acquire(source, { columns: 20, rows: 8 }, "1");
-  const view = Image({
-    source,
-    alt: "build preview",
-    bounds: { columns: 20, rows: 8 },
-    capabilities: handoff.capabilities,
-    generation: "1",
-    ...(lease === null ? {} : { lease }),
-  });
-  lease?.release();
-  handoff.dispose();
+  const view = Image({ source, alt: "build preview", bounds: { columns: 20, rows: 8 } });
   return view;
 }
 

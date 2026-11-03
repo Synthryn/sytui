@@ -334,42 +334,14 @@ const recoveredTransaction = packedValue(
 assert.equal(recoveredTransaction.value, "recovered");
 
 const mediaSource = takeoverUi.createMediaSource({ mimeType: "image/png", data: "AAAA" });
-const mediaHandoff = takeoverUi.createMediaCapabilityHandoff({
-  capabilities: { images: true },
-  acquire: (request) => ({
-    id: "packed-media-1",
-    protocol: request.protocol,
-    release: () => {
-      mediaReleaseCount += 1;
-    },
-  }),
-});
-let mediaReleaseCount = 0;
 const mediaBounds = { columns: 8, rows: 3 };
-const mediaLease = mediaHandoff.acquire(mediaSource, mediaBounds, "1");
-assert.ok(mediaLease, "media host lease was not issued");
 const nativeMedia = takeoverUi.Image({
   alt: "packed preview",
   bounds: mediaBounds,
-  capabilities: mediaHandoff.capabilities,
-  generation: "1",
-  lease: mediaLease,
   source: mediaSource,
 });
-assert.equal(nativeMedia.children[0]?.kind, "custom-surface");
-mediaLease.release();
-assert.equal(mediaReleaseCount, 1);
-const fallbackMedia = takeoverUi.Image({
-  alt: "packed preview",
-  bounds: mediaBounds,
-  capabilities: mediaHandoff.capabilities,
-  generation: "1",
-  lease: mediaLease,
-  source: mediaSource,
-});
-assert.equal(fallbackMedia.children[0]?.kind, "text");
-const renderMediaLease = mediaHandoff.acquire(mediaSource, mediaBounds, "1");
-assert.ok(renderMediaLease, "media render lease was not issued");
+assert.equal(nativeMedia.children[0]?.kind, "view");
+assert.ok(nativeMedia.children[0]?.props["image.source"] instanceof Uint8Array);
 
 const inputController = new takeoverUi.TextInputController({ value: "draft" });
 const transcriptController = new takeoverUi.TranscriptController({
@@ -477,9 +449,6 @@ const takeoverSource = takeoverFacade.createAppSource({
           alt: "packed preview",
           bounds: mediaBounds,
           source: mediaSource,
-          capabilities: mediaHandoff.capabilities,
-          generation: "1",
-          lease: renderMediaLease,
         }),
       ],
     });
@@ -650,9 +619,6 @@ for (const viewport of [
 }
 
 assert.deepEqual(packedInput.rawModes, [true, false]);
-renderMediaLease.release();
-assert.equal(mediaReleaseCount, 2);
-mediaHandoff.dispose();
 assert.equal(inputController.dispose().ok, true);
 assert.equal(inputController.dispatch({ kind: "command", commandId: "input.insert", text: "late" }).ok, false);
 

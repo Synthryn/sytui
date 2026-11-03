@@ -90,7 +90,6 @@ import {
   Tooltip,
   Tree,
   createActionRegistry,
-  createMediaCapabilityHandoff,
   createMediaSource,
   createExtensionScope,
   CATALOGUE,
@@ -202,18 +201,6 @@ const externalEditorReceipt = externalEditorAdapter.handoff({
 
 const mediaSource = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
 const mediaBounds = { columns: 4, rows: 2 } as const;
-const mediaHandoff = createMediaCapabilityHandoff({
-  capabilities: { images: true, maxPayloadBytes: 128, maxPixels: 256 },
-  acquire: (request) => ({ id: `product-media/${request.generation}`, release: () => undefined }),
-});
-const mediaLease = mediaHandoff.acquire(mediaSource, mediaBounds, "1");
-const deniedMediaHandoff = createMediaCapabilityHandoff({
-  capabilities: { images: false },
-  acquire: () => {
-    throw new Error("disabled media must not acquire");
-  },
-});
-const deniedMediaLease = deniedMediaHandoff.acquire(mediaSource, mediaBounds, "1");
 
 const testingRenderer = renderComponent(
   () => View({ children: NativeText({ text: "product diagnostic" }) }),
@@ -355,9 +342,6 @@ const componentRecipes: readonly UIElement[] = [
         Image({
           alt: "preview unavailable",
           bounds: mediaBounds,
-          capabilities: mediaHandoff.capabilities,
-          generation: "1",
-          ...(mediaLease === null ? {} : { lease: mediaLease }),
           source: mediaSource,
         }),
         Image({ alt: "image unavailable", bounds: { columns: 2, rows: 1 } }),
@@ -536,9 +520,6 @@ const hostPolicy: ComponentHostPolicy = {
 const hostAdmission = admitComponentHost(componentManifest, hostPolicy);
 const budget = runnerBudget(resourceProfile);
 
-mediaLease?.release();
-mediaHandoff.dispose();
-deniedMediaHandoff.dispose();
 authAdapter.dispose();
 settingsSource.dispose();
 externalEditorAdapter.dispose();
@@ -564,7 +545,6 @@ void [
   serializedRenderDiagnostic,
   nativeCapture,
   NATIVE_TEST_CAPTURE_SCHEMA,
-  deniedMediaLease,
   redactedJson,
   redactedText,
   chartTheme,

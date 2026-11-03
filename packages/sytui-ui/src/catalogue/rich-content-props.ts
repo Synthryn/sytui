@@ -79,11 +79,6 @@ export const IMAGE_PROPS = [
   "error",
   "loadingLabel",
   "errorLabel",
-  "forceCell",
-  "profile",
-  "capabilities",
-  "generation",
-  "lease",
   "partStyles",
 ] as const;
 

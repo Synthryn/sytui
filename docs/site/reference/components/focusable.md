@@ -6,7 +6,7 @@
 
 Make a content region a deliberate stop in keyboard focus and navigation.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `layout`
 
 ## Aliases

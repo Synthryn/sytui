@@ -6,7 +6,7 @@
 
 Keep a focused piece of content centered and within a readable maximum width.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `layout`
 
 ## Aliases

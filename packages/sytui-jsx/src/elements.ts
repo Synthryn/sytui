@@ -293,6 +293,10 @@ function normalizePropValue(value: unknown, depth = 0, active?: Set<object>): UI
     typeof value === "string"
   )
     return value;
+  if (value instanceof Uint8Array) {
+    if (value.byteLength > 1024 * 1024) throw new UIInputError("byte property exceeds 1 MiB");
+    return value.slice();
+  }
   if (depth > MAX_PROP_DEPTH || typeof value !== "object")
     throw new UIInputError("props must contain bounded terminal-safe values");
   const seen = active ?? new Set<object>();

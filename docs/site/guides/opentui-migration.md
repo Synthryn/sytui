@@ -46,9 +46,9 @@ SyTUI details.
 
 - **Images:** OpenTUI's Core `ImageRenderable` and React/Solid `<image>` render image
   data using Kitty, Sixel, or Unicode blocks. In SyTUI, use [`Image`](../reference/components/image.md) with a
-  host-provided `MediaCapabilities` and a matching active `MediaLease`.
-  Preserve meaningful `alt` text and explicit cell `bounds`; without the
-  admitted capability and lease, SyTUI renders sanitized `alt` text. This does
+  retained PNG or JPEG source.
+  Preserve meaningful `alt` text and explicit cell `bounds`; on cell-only
+  routes, SyTUI renders sanitized `alt` text. This does
   not claim OpenTUI protocol or transport parity.
 - **Embedded terminal:** OpenTUI's [`EmbeddedTerminalRenderable`][OpenTUI embedded terminal] parses child VT output into a terminal screen in the render
   tree; it is not a process or PTY and is unavailable in OpenTUI React/Solid.
@@ -62,85 +62,33 @@ SyTUI details.
   [`ToastStack`](../reference/components/toast-stack.md) are in-terminal UI
   surfaces, not desktop notifications.
 
-### Host-owned Media handoff
+### Retained image routing
 
-The public UI package does not discover graphics support, decode images, or
-write terminal protocol bytes. The native host probes the active route and
-emits admitted Kitty graphics. A caller supplying an `Image` source must arrange
-decoding and a matching lease through a host-owned handoff. This integration
-adapter supplies capabilities, a decimal session generation, and the lease callback:
+The public UI package does not discover graphics support or write terminal
+protocol bytes. `Image` submits the PNG or JPEG bytes as a retained property;
+the Rust engine decodes and caches them, then selects graphics or cells
+without changing layout:
 
 ```ts
-import {
-  createMediaCapabilityHandoff,
-  createMediaSource,
-  Image,
-  type MediaCapabilities,
-  type MediaHostLease,
-  type MediaRequest,
-} from "sytui/ui";
+import { createMediaSource, Image } from "sytui/ui";
 
-type TerminalMediaRoute = {
-  readonly generation: string;
-  readonly capabilities: MediaCapabilities;
-  acquire(request: MediaRequest): MediaHostLease | null;
-};
-
-export function createBuildPreview(route: TerminalMediaRoute, pngBase64: string) {
+export function createBuildPreview(pngBase64: string) {
   const source = createMediaSource({ mimeType: "image/png", data: pngBase64 });
-  const bounds = { columns: 14, rows: 5 };
-  const cancellation = new AbortController();
-  const handoff = createMediaCapabilityHandoff({
-    capabilities: route.capabilities,
-    acquire: (request) => route.acquire(request),
-  });
-  const lease = handoff.acquire(source, bounds, route.generation, cancellation.signal);
-  const view = Image({
+  return Image({
     alt: "Build preview",
-    bounds,
-    capabilities: handoff.capabilities,
+    bounds: { columns: 14, rows: 5 },
     columns: 20,
     cellFallback: "No preview",
-    generation: route.generation,
-    ...(lease === null ? {} : { lease }),
     source,
   });
-
-  return {
-    view,
-    cancel(): void {
-      cancellation.abort();
-    },
-    release(): void {
-      lease?.release();
-    },
-    dispose(): void {
-      handoff.dispose();
-    },
-  };
 }
 ```
 
-`TerminalMediaRoute` is the application's adapter, not a SyTUI host API. Its
-capability snapshot and `acquire` callback must belong to the same active
-output route; use the current decimal session generation (for example, `"7"`)
-for both acquisition and rendering. It must be `"0"` or 1-20 digits without a
-leading zero. The host callback owns decoding and protocol output, must honor
-`request.signal` and `request.limits`, and returns a releaseable surface lease
-only when that output route supports `request.protocol`; otherwise return
-`null`. Pass the full image's standard base64 payload as `pngBase64`. A changed
-source, bounds, or session needs a new lease.
-
-For SSH, tmux without graphics passthrough, or any route without confirmed
-graphics support, report `{ images: false, profile: "cell" }`. The handoff then
-does not call `acquire`, and `Image` renders its bounded `cellFallback` text (the
-`alt` text by default). Do not infer graphics support from `TERM` or a terminal
-name. With no source or matching lease the cell fallback remains visible;
-`loading` and `error`/`errorLabel` select the loading and failure placeholders.
-Call `cancel()` to abort host work, `release()` after removing that surface, or
-`dispose()` when its owner closes. Disposal may throw `MediaCleanupError` with
-unresolved leases in its receipt; retain the returned preview and retry
-`dispose()` if the host can recover.
+No lease, capability handoff or session generation is needed. On cell-only
+routes (SSH, tmux without graphics passthrough) `Image` renders its bounded
+`cellFallback` text (the `alt` text by default). A source that fails to decode
+degrades the same way; `loading` and `error`/`errorLabel` select the loading and
+failure placeholders. GIF, WebP and payloads over the wire limit are refused.
 
 These are candidate concepts, not drop-in replacements. The generated
 [`sytui/ui` catalogue] is authoritative for the current names and contracts;

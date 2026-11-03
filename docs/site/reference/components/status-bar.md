@@ -6,7 +6,7 @@
 
 Keep concise status information and common actions visible along an application edge.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `feedback`
 
 ## Aliases

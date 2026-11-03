@@ -41,6 +41,7 @@ export type SytuiUIPropValue =
   | null
   | number
   | string
+  | Uint8Array
   | readonly SytuiUIPropValue[]
   | Readonly<{ readonly [key: string]: SytuiUIPropValue }>;
 

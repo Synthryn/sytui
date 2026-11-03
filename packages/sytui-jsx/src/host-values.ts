@@ -133,6 +133,7 @@ function appendSemanticTextProperty(
 
 function scalarPropertyValue(value: UIPropValue, label: string): SlicePropertyValue | null {
   if (value === null) return null;
+  if (value instanceof Uint8Array) return { kind: "bytes", value };
   if (typeof value === "boolean") return { kind: "bool", value };
   if (typeof value === "string") return { kind: "text", value };
   if (typeof value === "bigint") return integerPropertyValue(value, label);
@@ -144,7 +145,7 @@ function scalarPropertyValue(value: UIPropValue, label: string): SlicePropertyVa
   }
   throw new HostIdentityError(
     "host-identity-invalid",
-    `${label} must be null, boolean, integer, or text`,
+    `${label} must be null, boolean, integer, text, or bytes`,
   );
 }
 
@@ -365,5 +366,10 @@ function recordValue(value: UIPropValue): Readonly<Record<string, UIPropValue>> 
 }
 
 function isPropertyRecord(value: UIPropValue): value is Readonly<Record<string, UIPropValue>> {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof Uint8Array)
+  );
 }

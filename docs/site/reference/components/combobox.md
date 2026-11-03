@@ -6,7 +6,7 @@
 
 Search or enter a value while choosing from matching options, including asynchronous results.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `forms`
 
 ## Aliases

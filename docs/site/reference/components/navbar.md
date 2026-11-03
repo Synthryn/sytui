@@ -6,7 +6,7 @@
 
 Arrange shared navigation or actions across the top of an application view.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `layout`
 
 ## Aliases

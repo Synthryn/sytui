@@ -405,43 +405,28 @@ bounded semantic text value and an explicit limitation disclosure for framework
 copy/search. This metadata is not an OS accessibility bridge, and unsupported
 desktop or screen-reader behavior must not be inferred from it.
 
-## Image and capability fallback
+## Image and cell fallback
 
-`Image` is a host-neutral surface. It does not
-decode bytes or emit a terminal protocol itself. Provide an accessible `alt`,
-explicit cell `bounds`, a validated base64 source, and a host-owned lease:
+`Image` is a retained image surface. Provide an accessible `alt`, explicit cell
+`bounds`, and a base64 PNG or JPEG source; Rust decodes, caches and places it
+with the chosen `fit`, using graphics when the terminal supports them:
 
 ```ts
-import { Image, createMediaCapabilityHandoff, createMediaSource } from "sytui/ui";
+import { Image, createMediaSource } from "sytui/ui";
 
 const source = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
-const sessionGeneration = "1";
-const decoder = {
-  acquire: () => ({ id: "preview-1", release: (): void => undefined }),
-};
-const handoff = createMediaCapabilityHandoff({
-  capabilities: { images: true },
-  acquire: (request) => decoder.acquire(request),
-});
-const lease = handoff.acquire(source, { columns: 20, rows: 8 }, sessionGeneration);
 const view = Image({
   source,
   alt: "build preview",
   bounds: { columns: 20, rows: 8 },
-  capabilities: handoff.capabilities,
-  generation: sessionGeneration,
-  ...(lease === null ? {} : { lease }),
+  cellFallback: "build preview",
 });
 void view;
 ```
 
-Images are denied unless the host capability and a matching active lease are
-present. Missing capability, stale generation, forged or mismatched leases,
-unsupported metadata, cancellation, and oversized payloads fall back to the
-sanitized alt text. The payload, dimensions, decoded pixels, surface cells,
-and release attempts are bounded. Release is idempotent; unresolved cleanup is
-reported by `MediaCleanupError` and can be retried through a later disposal.
-Dispose the handoff after the owning session has released its leases.
+On cells, `cellFallback` (default `alt`) fills the reserved box. GIF, WebP and
+payloads above the wire limit (64 KiB) are refused with a clear error; sources
+that fail to decode degrade to the same fallback.
 
 ## Diagnostics and visual inspection
 

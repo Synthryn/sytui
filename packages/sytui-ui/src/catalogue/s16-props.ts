@@ -117,6 +117,5 @@ export const AVATAR_PROPS = [
   "noColor",
   "loading",
   "error",
-  "forceCell",
   "partStyles",
 ] as const;

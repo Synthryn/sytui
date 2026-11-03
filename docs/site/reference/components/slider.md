@@ -6,7 +6,7 @@
 
 Choose a numeric value along a bounded range using keyboard-friendly increments.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `forms`
 
 ## Aliases

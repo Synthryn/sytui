@@ -6,7 +6,7 @@
 
 Set one self-contained piece of content apart on a raised surface.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `layout`
 
 ## Aliases

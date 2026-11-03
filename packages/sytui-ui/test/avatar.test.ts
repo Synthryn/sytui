@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
 
 import { Avatar, MAX_AVATAR_SIZE } from "../src/avatar.ts";
-import { createMediaCapabilityHandoff } from "../src/media.ts";
-import { getElementById, getElementByText, projectUi } from "./helpers.ts";
+import { getElementByText, projectUi } from "./helpers.ts";
 
 const SOURCE = Object.freeze({ mimeType: "image/png" as const, data: "iVBORw0KGgo=" });
 
@@ -34,20 +33,10 @@ describe("avatar surfaces", () => {
     expect(() => projectUi(avatar)).not.toThrow();
   });
 
-  it("composes a matching image lease without changing the avatar shape", () => {
-    const handoff = createMediaCapabilityHandoff({
-      capabilities: { images: true },
-      acquire: () => ({ id: "avatar/image", release() {} }),
-    });
-    const bounds = { columns: 4, rows: 4 } as const;
-    const lease = requireLease(handoff.acquire(SOURCE, bounds, "1"));
-
+  it("composes retained image intent without changing the avatar shape", () => {
     const avatar = Avatar({
       alt: "Jane Doe",
       badge: "3",
-      capabilities: handoff.capabilities,
-      generation: "1",
-      lease,
       shape: "circle",
       size: 4,
       source: SOURCE,
@@ -60,9 +49,9 @@ describe("avatar surfaces", () => {
     });
 
     expect(avatar.props.className).toContain("row");
-    expect(getElementById(avatar, "avatar/image")).toMatchObject({
-      kind: "custom-surface",
-      props: { className: "border-border", id: "avatar/image" },
+    expect(avatar.children[0]?.props).toMatchObject({
+      className: "border-border",
+      "image.source": Uint8Array.of(137, 80, 78, 71, 13, 10, 26, 10),
     });
     expect(getElementByText(avatar, "×")).toMatchObject({
       kind: "text",
@@ -72,9 +61,6 @@ describe("avatar surfaces", () => {
       kind: "text",
       props: { className: "fg-danger", text: "3" },
     });
-
-    lease.release();
-    handoff.dispose();
   });
 
   it("uses square cell degradation and keeps initials bounded", () => {
@@ -144,10 +130,3 @@ describe("avatar surfaces", () => {
     });
   });
 });
-
-function requireLease(
-  lease: ReturnType<ReturnType<typeof createMediaCapabilityHandoff>["acquire"]>,
-) {
-  if (lease === null) throw new Error("missing image lease");
-  return lease;
-}

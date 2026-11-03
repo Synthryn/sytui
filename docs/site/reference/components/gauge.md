@@ -6,7 +6,7 @@
 
 Show where a value sits within a bounded range, with optional thresholds and a readable summary.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `feedback`
 
 ## Aliases

@@ -6,7 +6,7 @@
 
 Offer a labeled set of actions or choices that users can navigate and select.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `navigation`
 
 ## Aliases

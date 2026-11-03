@@ -6,7 +6,7 @@
 
 Separate adjacent content with a horizontal or vertical rule.
 
-- **Catalogue revision:** `0.46`
+- **Catalogue revision:** `0.47`
 - **Group:** `feedback`
 
 ## Aliases

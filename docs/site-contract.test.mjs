@@ -79,7 +79,7 @@ void test("maps current OpenTUI media and notification features without parity c
   const guide = readFileSync(resolve(SITE, "guides/opentui-migration.md"), "utf8");
   assert.match(guide, /`ImageRenderable`/u);
   assert.match(guide, /React\/Solid `<image>`/u);
-  assert.match(guide, /host-provided `MediaCapabilities` and a matching active `MediaLease`/u);
+  assert.match(guide, /retained PNG or JPEG source/u);
   assert.match(guide, /sanitized `alt` text/u);
   assert.match(guide, /`EmbeddedTerminalRenderable`/u);
   assert.match(guide, /deferred under `SYTUI-1535`/u);

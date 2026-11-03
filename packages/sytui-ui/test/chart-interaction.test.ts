@@ -750,7 +750,11 @@ function isPropArray(value: UIPropValue | undefined): value is readonly UIPropVa
 }
 
 function propRecord(value: UIPropValue | undefined): Readonly<Record<string, UIPropValue>> | null {
-  return value !== undefined && typeof value === "object" && value !== null && !isPropArray(value)
+  return value !== undefined &&
+    typeof value === "object" &&
+    value !== null &&
+    !isPropArray(value) &&
+    !(value instanceof Uint8Array)
     ? value
     : null;
 }

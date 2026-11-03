@@ -1,5 +1,5 @@
-import { assert, describe, expect, it } from "vitest";
-import { Image, Avatar, createMediaCapabilityHandoff } from "../src/index.ts";
+import { describe, expect, it } from "vitest";
+import { Image, Avatar } from "../src/index.ts";
 import { renderNative, requireRender } from "./helpers.ts";
 
 function render(element: Parameters<typeof renderNative>[0]) {
@@ -55,32 +55,16 @@ describe("Image cellFallback", () => {
     ).toContain("Photo failed");
   });
 
-  it("returns to cellFallback after releasing the matching host lease", () => {
-    const source = { mimeType: "image/png", data: "iVBORw0KGgo=" } as const;
-    const bounds = { columns: 18, rows: 2 };
-    const handoff = createMediaCapabilityHandoff({
-      capabilities: { images: true },
-      acquire: () => ({ id: "image/authoring", release() {} }),
-    });
-    const lease = handoff.acquire(source, bounds, "1");
-    assert(lease !== null, "expected host lease");
-    try {
-      const props = {
-        alt: "Photo",
-        bounds,
-        source,
-        lease,
-        generation: "1",
-        columns: 20,
-        capabilities: handoff.capabilities,
-        cellFallback: "Photo unavailable",
-      } as const;
-      expect(Image(props).children.some((child) => child.kind === "custom-surface")).toBe(true);
-      lease.release();
-      expect(painted(<Image {...props} />)).toContain("Photo unavailable");
-    } finally {
-      handoff.dispose();
-    }
+  it("keeps fallback on cells while submitting retained image bytes", () => {
+    const props = {
+      source: { mimeType: "image/png", data: "iVBORw0KGgo=" },
+      alt: "Photo",
+      bounds: { columns: 18, rows: 2 },
+      columns: 20,
+      cellFallback: "Photo unavailable",
+    } as const;
+    expect(Image(props).children[0]?.props["image.source"]).toBeInstanceOf(Uint8Array);
+    expect(painted(<Image {...props} />)).toContain("Photo unavailable");
   });
 });
 

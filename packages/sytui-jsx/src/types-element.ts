@@ -85,6 +85,7 @@ export type UIPropValue =
   | null
   | number
   | string
+  | Uint8Array
   | readonly UIPropValue[]
   | Readonly<{ readonly [key: string]: UIPropValue }>;
 

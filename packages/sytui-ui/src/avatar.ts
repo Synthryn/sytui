@@ -4,15 +4,7 @@ import { View as NativeView, type UIChild, type UICommonProps, type UIElement } 
 import { cells, mergeLayout, mergeUIStyle, withRole } from "./component-helpers.ts";
 import { applyPartStyle, applyPartStyleToChild, cleanProps } from "./component-utils.ts";
 import type { CatalogueComponent, UIPartStyles } from "./component-types.ts";
-import {
-  Image,
-  type ImageCrop,
-  type ImageFit,
-  type MediaCapabilities,
-  type MediaLease,
-  type MediaProfile,
-  type MediaResourceDescriptor,
-} from "./media.ts";
+import { Image, type ImageCrop, type ImageFit, type MediaSource } from "./media.ts";
 import { Text } from "./controls.ts";
 import { mergeUIClassName } from "./theme.ts";
 
@@ -42,18 +34,13 @@ export type AvatarPartStyles = UIPartStyles<"root" | "image" | "fallback" | "sta
 export interface AvatarProps extends UICommonProps {
   readonly alt?: string;
   readonly label?: string;
-  readonly source?: MediaResourceDescriptor;
-  readonly capabilities?: MediaCapabilities;
-  readonly generation?: string;
-  readonly lease?: MediaLease;
+  readonly source?: MediaSource;
   readonly fit?: ImageFit;
   readonly crop?: ImageCrop;
   readonly loading?: boolean;
   readonly error?: string;
   readonly loadingLabel?: string;
   readonly errorLabel?: string;
-  readonly forceCell?: boolean;
-  readonly profile?: MediaProfile;
   readonly fallback?: string;
   readonly initials?: string;
   /** A caller-owned icon shown when the image path is unavailable. */
@@ -80,17 +67,12 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
     alt: sourceAlt,
     label: sourceLabel,
     source,
-    capabilities,
-    generation,
-    lease,
     fit,
     crop,
     loading = false,
     error,
     loadingLabel,
     errorLabel,
-    forceCell,
-    profile,
     fallback,
     initials,
     icon,
@@ -112,22 +94,21 @@ export const Avatar: CatalogueComponent<AvatarProps> = (props: AvatarProps): UIE
     ...rest,
     alt,
     bounds: { columns: size, rows: size },
-    capabilities,
     crop,
     error,
     errorLabel,
     fit,
-    forceCell,
     cellFallback: fallbackText,
-    generation,
-    lease,
     loading,
     loadingLabel,
-    profile,
     semantics: sourceSemantics,
     source,
   });
-  const imageChild = image.children[0] ?? fallbackTextElement(fallbackText);
+  const imageContent = image.children[0];
+  const imageChild =
+    imageContent?.props["image.source"] === undefined
+      ? fallbackTextElement(fallbackText)
+      : imageContent;
   const content = avatarContent(imageChild, icon, noColor, partStyles);
   const statusChild = avatarStatusChild(status, noColor, partStyles?.status);
   const badgeChild = applyPartStyleToChild(badge, partStyles?.badge);
@@ -177,7 +158,7 @@ function avatarContent(
   noColor: boolean,
   partStyles: AvatarPartStyles | undefined,
 ): UIChild {
-  return imageChild.kind === "custom-surface"
+  return imageChild.props["image.source"] !== undefined
     ? applyPartStyle(imageChild, partStyles?.image)
     : fallbackChild(icon, imageChild, noColor, partStyles?.fallback);
 }

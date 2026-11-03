@@ -340,41 +340,14 @@ test("runs takeover, media, native harness, diagnostics, and redaction recipes",
 
   const source = ui.createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
   const bounds = { columns: 4, rows: 2 };
-  let acquisitions = 0;
-  let releases = 0;
-  const handoff = ui.createMediaCapabilityHandoff({
-    capabilities: { images: true },
-    acquire(request) {
-      acquisitions += 1;
-      assert.equal(request.protocol, ui.MEDIA_SURFACE_PROTOCOL);
-      return { id: "product-media/1", release: () => (releases += 1) };
-    },
-  });
-  try {
-    const lease = requireNonNull(handoff.acquire(source, bounds, "1"), "media lease was denied");
-    const media = ui.Image({
-      alt: "preview",
-      bounds,
-      capabilities: handoff.capabilities,
-      generation: "1",
-      lease,
-      source,
-    });
-    assert.equal(media.children[0]?.kind, "custom-surface");
-    assert.equal(acquisitions, 1);
-    lease.release();
-    assert.equal(releases, 1);
-  } finally {
-    handoff.dispose();
-  }
-  const denied = ui.createMediaCapabilityHandoff({
-    capabilities: { images: false },
-    acquire: () => {
-      throw new Error("disabled media must not acquire");
-    },
-  });
-  assert.equal(denied.acquire(source, bounds, "1"), null);
-  denied.dispose();
+  const media = ui.Image({ alt: "preview", bounds, columns: 20, source });
+  const [mediaContent] = media.children;
+  assert.equal(mediaContent?.kind, "view");
+  assert.deepEqual(
+    Array.from(mediaContent.props["image.source"]),
+    [137, 80, 78, 71, 13, 10, 26, 10],
+  );
+  assert.equal(mediaContent.children[0]?.props.cellFallback, true);
 
   const renderer = testing.renderComponent(() => ui.Text({ text: "private product text" }), {
     viewport: { columns: 20, rows: 4 },
@@ -454,11 +427,6 @@ function requireSuccess(result) {
   assert.equal(result.ok, true);
   if (!result.ok) throw new Error(result.error.code);
   return result.value;
-}
-
-function requireNonNull(value, message) {
-  assert.notEqual(value, null, message);
-  return value;
 }
 
 function productAuthAction(action, snapshot) {

@@ -1,17 +1,12 @@
-import type { MediaDisposalReceipt, MediaLeaseReleaseReceipt } from "./media.ts";
+import { SLICE_MAX_BYTES } from "@sytui/jsx";
 
-/** Maximum encoded payload accepted at the public media boundary. */
-export const MAX_MEDIA_PAYLOAD_BYTES = 4 * 1024 * 1024;
+/**
+ * Maximum decoded payload: the engine decodes at most 1 MiB, but one byte
+ * property (and one batch's text budget) carries at most `SLICE_MAX_BYTES`.
+ */
+export const MAX_MEDIA_PAYLOAD_BYTES = Math.min(1024 * 1024, SLICE_MAX_BYTES);
 const MAX_MEDIA_ENCODED_LENGTH = Math.ceil((MAX_MEDIA_PAYLOAD_BYTES * 4) / 3) + 4;
-const MEDIA_MIME_TYPES = Object.freeze([
-  "image/gif",
-  "image/jpeg",
-  "image/png",
-  "image/webp",
-] as const);
-
-/** Neutral protocol understood by a host-owned media renderer. */
-export const MEDIA_SURFACE_PROTOCOL = "sytui.media/0.1";
+const MEDIA_MIME_TYPES = Object.freeze(["image/jpeg", "image/png"] as const);
 
 /** Maximum decoded pixel count a host decoder may be asked to materialize. */
 export const MAX_MEDIA_DECODE_PIXELS = 4 * 1024 * 1024;
@@ -25,8 +20,6 @@ export const MAX_MEDIA_ALT_LENGTH = 16_384;
 export const MAX_MEDIA_DIMENSION = 512;
 /** Maximum terminal-cell area for one media surface. */
 export const MAX_MEDIA_SURFACE_CELLS = 512 * 512;
-/** Maximum number of host release attempts for one media lease. */
-export const MAX_MEDIA_RELEASE_ATTEMPTS = 3;
 
 export type MediaMimeType = (typeof MEDIA_MIME_TYPES)[number];
 
@@ -39,19 +32,6 @@ export interface MediaSource {
   readonly width?: number;
   /** Optional intrinsic height in pixels, bounded before host decoding. */
   readonly height?: number;
-}
-
-/** Cleanup failure retaining the host leases that still need recovery. */
-export class MediaCleanupError extends AggregateError {
-  readonly receipt: MediaDisposalReceipt;
-  readonly unresolved: readonly MediaLeaseReleaseReceipt[];
-
-  constructor(failures: readonly unknown[], receipt: MediaDisposalReceipt) {
-    super(failures, "media host cleanup failed");
-    this.name = "MediaCleanupError";
-    this.receipt = receipt;
-    this.unresolved = receipt.unresolved;
-  }
 }
 
 export class MediaInputError extends Error {
@@ -103,7 +83,7 @@ export function createMediaSource(input: MediaSource): MediaSource {
       "invalid-media-mime",
       "one of the supported image MIME types",
       typeof mimeType === "string" ? mimeType : "unknown",
-      "provide a PNG, JPEG, GIF, or WebP source",
+      "provide a PNG or JPEG source; GIF and WebP are not supported",
     );
   }
   if (
@@ -146,9 +126,6 @@ export function createMediaSource(input: MediaSource): MediaSource {
     mimeType,
   });
 }
-
-/** Compatibility spelling for callers that name the payload a resource. */
-export type MediaResourceDescriptor = MediaSource;
 
 function validResourceDimensions(width: unknown, height: unknown): boolean {
   if (width === undefined && height === undefined) return true;

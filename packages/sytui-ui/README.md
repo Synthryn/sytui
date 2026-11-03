@@ -383,25 +383,14 @@ discarded; the previous bounded page remains visible while loading or after an
 error. `retry()` and `cancel()` provide explicit recovery without a second
 application cache or generation adapter.
 
-`Image` is a host-neutral, capability-gated image
-surface. Supply explicit terminal-cell `bounds`, an accessible `alt`, and a
-validated base64 `source`; without an explicit host image capability it renders
-the alt text inside the same bounded surface. Capabilities alone never activate
-a native surface: pass an active lease from `createMediaCapabilityHandoff`,
-along with its matching session `generation`. The handoff binds each lease to
-the validated source, cell bounds, generation, and `sytui.media/0.1` protocol;
-stale, reused, forged, or mismatched leases fall back to the alt text.
-`createMediaCapabilityHandoff` lets a host-owned decoder acquire release-once
-leases while keeping terminal protocol bytes outside the public UI package.
-Pass an optional `AbortSignal` to `handoff.acquire` to cancel decoding and
-release the host lease safely.
-`Image` accepts no protocol or ANSI input, and payloads are bounded before a
-decoder is called. Host release failures retain the lease until the host
-acknowledges cleanup; callers may retry up to the bounded release-attempt
-limit. If handoff disposal still has unresolved leases, it throws a
-`MediaCleanupError` whose `receipt.unresolved` entries identify each lease,
-attempt count, and terminal or retryable failure state. A later disposal call
-retries unresolved leases, while terminal failures stop making host calls.
+`Image` accepts an accessible `alt`, terminal-cell `bounds`, and a base64 PNG
+or JPEG `source` (at most 1 MiB of decoded payload bytes). GIF and WebP are
+rejected. Rust decodes and caches the source, applies `fit` and optional
+source-pixel `crop`, and selects graphics or cells without changing layout.
+On the cell route, `cellFallback` (or `alt`) remains inside the reserved box.
+Loading and error labels replace the fallback while suppressing image bytes.
+No leases, capability handoffs, session generations, or terminal protocol
+markers are required by application code.
 
 For bounded visualization descriptors created with `@sytui/core`, use the
 re-exported `mountCustomSurface(surface, slot, options)` helper. It keeps the
