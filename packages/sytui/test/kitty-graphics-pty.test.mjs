@@ -121,12 +121,15 @@ test(
  */
 async function runAgainstKitty(environment, { child = CHILD, until = null } = {}) {
   assert.ok(nodePty, "node-pty is required");
+  // NO_COLOR deliberately selects the cell route; the qualification must not
+  // inherit it from the invoking shell.
+  const { NO_COLOR: _inheritedNoColor, ...inherited } = process.env;
   const terminal = nodePty.spawn(process.execPath, [child], {
     cols: COLUMNS,
     rows: ROWS,
     cwd: fileURLToPath(new URL("../../..", import.meta.url)),
     env: {
-      ...process.env,
+      ...inherited,
       ...environment,
       COLORTERM: "truecolor",
       TERM: "xterm-kitty",
