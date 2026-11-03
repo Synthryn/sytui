@@ -368,7 +368,7 @@ discarded; the previous bounded page remains visible while loading or after an
 error. `retry()` and `cancel()` provide explicit recovery without a second
 application cache or generation adapter.
 
-`Media` (also exported as `Image`) is a host-neutral, capability-gated image
+`Image` is a host-neutral, capability-gated image
 surface. Supply explicit terminal-cell `bounds`, an accessible `alt`, and a
 validated base64 `source`; without an explicit host image capability it renders
 the alt text inside the same bounded surface. Capabilities alone never activate
@@ -380,7 +380,7 @@ stale, reused, forged, or mismatched leases fall back to the alt text.
 leases while keeping terminal protocol bytes outside the public UI package.
 Pass an optional `AbortSignal` to `handoff.acquire` to cancel decoding and
 release the host lease safely.
-`Media` accepts no protocol or ANSI input, and payloads are bounded before a
+`Image` accepts no protocol or ANSI input, and payloads are bounded before a
 decoder is called. Host release failures retain the lease until the host
 acknowledges cleanup; callers may retry up to the bounded release-attempt
 limit. If handoff disposal still has unresolved leases, it throws a

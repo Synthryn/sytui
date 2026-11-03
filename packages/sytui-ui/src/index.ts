@@ -69,7 +69,7 @@ import { Dialog } from "./dialog.ts";
 import { Drawer, Sheet } from "./drawer.ts";
 import { Slider } from "./slider.ts";
 import { Grid } from "./grid.ts";
-import { Image, Media } from "./media.ts";
+import { Image } from "./media.ts";
 import {
   cx,
   MAX_CLASS_NAME_LENGTH,
@@ -312,7 +312,6 @@ export {
   ToastStack,
   Tree,
   Image,
-  Media,
 };
 export * from "./compact-actions.ts";
 export * from "./catalogue/manifest.ts";

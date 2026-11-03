@@ -16,7 +16,7 @@ import {
   type TranscriptController,
   type TranscriptEntry,
 } from "@sytui/controllers";
-import { Media } from "./media.ts";
+import { Image } from "./media.ts";
 import { RichText, type RichTextRun } from "./rich-text.ts";
 import { actionBindings, collectionActionId, cleanProps, scopedView } from "./component-utils.ts";
 import { fraction, mergeInteraction, mergeLayout, withSelection } from "./component-helpers.ts";
@@ -455,7 +455,7 @@ function transcriptAttachments(
 
 function transcriptMedia(attachment: TranscriptAttachment): UIElement {
   const { id: _id, label: _label, ...props } = attachment;
-  return Media(props);
+  return Image(props);
 }
 
 function asTranscriptChild(child: UIChild): UIElement {

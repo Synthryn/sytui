@@ -349,7 +349,7 @@ and responsive contracts:
   `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, and
   `SplitPane`.
 - Text and rich content: `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`,
-  `Transcript`, `LogViewer`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`,
+  `Transcript`, `LogViewer`, `Inspector`, `Chart`, `KeyboardLegend`,
   `Image`, and `ThemePreview`.
 - Forms and editing: `Input`, `Editor`, `DocumentEditor`, `Composer`, `Form`,
   `FormField`, `Button`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`,

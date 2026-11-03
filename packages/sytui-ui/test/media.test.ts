@@ -5,7 +5,6 @@ import {
   MEDIA_SURFACE_PROTOCOL,
   MAX_MEDIA_PAYLOAD_BYTES,
   MAX_MEDIA_RELEASE_ATTEMPTS,
-  Media,
   MediaCleanupError,
   MediaInputError,
   createMediaCapabilityHandoff,
@@ -25,7 +24,7 @@ const BOUNDS = Object.freeze({ columns: 12, rows: 6 });
 
 describe("media surfaces", () => {
   it("renders readable text when host media capability is absent", () => {
-    const media = Media({
+    const media = Image({
       alt: "architecture\u001b[31m diagram",
       source: SOURCE,
       bounds: BOUNDS,
@@ -79,7 +78,7 @@ describe("media surfaces", () => {
       ),
     ).toBe("cell");
 
-    const forced = Media({
+    const forced = Image({
       ...intent,
       capabilities: handoff.capabilities,
       forceCell: true,
@@ -105,7 +104,7 @@ describe("media surfaces", () => {
     expect(acquisitions).toBe(0);
     expect(
       childAt(
-        Media({
+        Image({
           alt: "cell fallback",
           bounds: BOUNDS,
           capabilities: handoff.capabilities,
@@ -152,10 +151,10 @@ describe("media surfaces", () => {
   });
 
   it("uses bounded readable alt and fallback text in a tiny cell surface", () => {
-    const media = Media({
+    const media = Image({
       alt: " ",
       bounds: { columns: 1, rows: 1 },
-      fallback: " ",
+      cellFallback: " ",
     });
 
     expect(media.props.style).toMatchObject({
@@ -315,7 +314,7 @@ describe("media surfaces", () => {
     expect(requests).toEqual([`7:${MEDIA_SURFACE_PROTOCOL}`]);
     expect(
       childAt(
-        Media({
+        Image({
           alt: "architecture diagram",
           source: SOURCE,
           bounds: BOUNDS,
@@ -360,9 +359,9 @@ describe("media surfaces", () => {
     const lease = handoff.acquire(SOURCE, BOUNDS, "8");
     const activeLease = requireLease(lease);
 
-    const render = (overrides: Partial<Parameters<typeof Media>[0]> = {}) =>
+    const render = (overrides: Partial<Parameters<typeof Image>[0]> = {}) =>
       childAt(
-        Media({
+        Image({
           alt: "architecture diagram",
           source: SOURCE,
           bounds: BOUNDS,
@@ -413,7 +412,7 @@ describe("media surfaces", () => {
     ).toThrow(MediaInputError);
     expect(
       childAt(
-        Media({
+        Image({
           alt: "unsafe payload",
           source: { mimeType: "image/png", data: "\u001b[31m" },
           bounds: BOUNDS,
@@ -425,10 +424,10 @@ describe("media surfaces", () => {
   });
 
   it("sanitizes hostile semantic metadata without changing the visible fallback", () => {
-    const media = Media({
+    const media = Image({
       alt: "safe preview",
       bounds: BOUNDS,
-      fallback: "fallback\u001b]8;;https://evil.example\u0007text",
+      cellFallback: "fallback\u001b]8;;https://evil.example\u0007text",
       semantics: {
         description: "description\u001b[31m",
         name: "name\u202Ehidden",
@@ -459,7 +458,7 @@ describe("media surfaces", () => {
       }),
     ).toThrow(MediaInputError);
 
-    const media = Media({
+    const media = Image({
       alt: "unsupported decoder",
       bounds: BOUNDS,
       capabilities: {

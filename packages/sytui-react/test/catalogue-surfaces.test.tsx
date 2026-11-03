@@ -30,11 +30,6 @@ const cases: readonly [string, ReactElement, UIElement][] = [
     Native.Image({ alt: "Diagram", bounds: { columns: 8, rows: 4 } }),
   ],
   [
-    "Media",
-    <UI.Media alt="Diagram" bounds={{ columns: 8, rows: 4 }} />,
-    Native.Media({ alt: "Diagram", bounds: { columns: 8, rows: 4 } }),
-  ],
-  [
     "Chart",
     <UI.Chart points={[{ id: "a", label: "a", value: 3 }]} />,
     Native.Chart({ points: [{ id: "a", label: "a", value: 3 }] }),
@@ -211,8 +206,7 @@ describe("React native media and agent bindings", () => {
 
   it.each(
     cases.filter(
-      ([name]) =>
-        !["Avatar", "Image", "Media", "Sparkline", "Inspector", "TerminalSurface"].includes(name),
+      ([name]) => !["Avatar", "Image", "Sparkline", "Inspector", "TerminalSurface"].includes(name),
     ),
   )(
     "dispatches %s semantic callbacks once across keyed reorder and StrictMode",

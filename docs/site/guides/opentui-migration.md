@@ -45,8 +45,7 @@ SyTUI details.
 ### Rich media and terminal features
 
 - **Images:** OpenTUI's Core `ImageRenderable` and React/Solid `<image>` render image
-  data using Kitty, Sixel, or Unicode blocks. In SyTUI, use [`Image`](../reference/components/image.md)
-  (also exported as [`Media`](../reference/components/media.md)) with a
+  data using Kitty, Sixel, or Unicode blocks. In SyTUI, use [`Image`](../reference/components/image.md) with a
   host-provided `MediaCapabilities` and a matching active `MediaLease`.
   Preserve meaningful `alt` text and explicit cell `bounds`; without the
   admitted capability and lease, SyTUI renders sanitized `alt` text. This does
@@ -74,7 +73,7 @@ capabilities, a decimal session generation, and the host lease callback:
 import {
   createMediaCapabilityHandoff,
   createMediaSource,
-  Media,
+  Image,
   type MediaCapabilities,
   type MediaHostLease,
   type MediaRequest,
@@ -95,12 +94,12 @@ export function createBuildPreview(route: TerminalMediaRoute, pngBase64: string)
     acquire: (request) => route.acquire(request),
   });
   const lease = handoff.acquire(source, bounds, route.generation, cancellation.signal);
-  const view = Media({
+  const view = Image({
     alt: "Build preview",
     bounds,
     capabilities: handoff.capabilities,
     columns: 20,
-    fallback: "No preview",
+    cellFallback: "No preview",
     generation: route.generation,
     ...(lease === null ? {} : { lease }),
     source,
@@ -133,7 +132,7 @@ source, bounds, or session needs a new lease.
 
 For SSH, tmux without graphics passthrough, or any route without confirmed
 graphics support, report `{ images: false, profile: "cell" }`. The handoff then
-does not call `acquire`, and `Media` renders its bounded `fallback` text (the
+does not call `acquire`, and `Image` renders its bounded `cellFallback` text (the
 `alt` text by default). Do not infer graphics support from `TERM` or a terminal
 name. With no source or matching lease the cell fallback remains visible;
 `loading` and `error`/`errorLabel` select the loading and failure placeholders.

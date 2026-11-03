@@ -4,7 +4,6 @@ export const validSurfaces = (
   <>
     <UI.Avatar initials="AB" badge={<text>Online</text>} icon={<text>A</text>} />
     <UI.Image alt="Diagram" bounds={{ columns: 8, rows: 4 }} />
-    <UI.Media alt="Diagram" bounds={{ columns: 8, rows: 4 }} />
     <UI.Chart points={[]} />
     <UI.Sparkline values={[0, null, Number.NaN]} />
     <UI.TerminalSurface state="loading" />
@@ -38,8 +37,6 @@ const extra = { missing: true };
 export const avatarExtra = <UI.Avatar {...extra} />;
 // @ts-expect-error Unknown props and extra-only spreads remain rejected.
 export const imageExtra = <UI.Image alt="x" bounds={{ columns: 1, rows: 1 }} {...extra} />;
-// @ts-expect-error Unknown props and extra-only spreads remain rejected.
-export const mediaExtra = <UI.Media alt="x" bounds={{ columns: 1, rows: 1 }} {...extra} />;
 // @ts-expect-error Unknown props and extra-only spreads remain rejected.
 export const chartExtra = <UI.Chart {...extra} />;
 // @ts-expect-error Unknown props and extra-only spreads remain rejected.

@@ -78,7 +78,7 @@ import { synchronizedDefinitions } from "./synchronized-definitions.ts";
 import { dataDefinitions } from "./definitions-registration-data.ts";
 import { agentDefinitions } from "./definitions-registration-agent.ts";
 import { feedbackDefinitions } from "./definitions-registration-feedback.ts";
-import { MEDIA_STATE_DEFINITIONS, MEDIA_STATES } from "./lifecycle-state-definitions.ts";
+import { IMAGE_STATE_DEFINITIONS, IMAGE_STATES } from "./lifecycle-state-definitions.ts";
 import type { CatalogueContract, CatalogueDefinition } from "./registry-types.ts";
 import {
   collectionStates,
@@ -383,7 +383,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     },
     { theme },
   ),
-  ...MEDIA_STATE_DEFINITIONS,
+  ...IMAGE_STATE_DEFINITIONS,
   BUTTON_DEFINITION,
   INPUT_DEFINITION,
   component(Editor, "Editor", "forms", EDITOR_PROPS, interactiveStates, {
@@ -447,7 +447,7 @@ export const DEFINITIONS: readonly CatalogueDefinition[] = Object.freeze([
     },
     { items: [] },
   ),
-  ...s16FollowupDefinitions(MEDIA_STATES, collectionStates),
+  ...s16FollowupDefinitions(IMAGE_STATES, collectionStates),
   component(
     SegmentedControl,
     "SegmentedControl",

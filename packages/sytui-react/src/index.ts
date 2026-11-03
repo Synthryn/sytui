@@ -85,7 +85,6 @@ export {
   Image,
   Inspector,
   LogViewer,
-  Media,
   ProcessView,
   PromptCompletion,
   PromptHistory,

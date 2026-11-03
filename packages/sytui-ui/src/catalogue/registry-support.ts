@@ -93,8 +93,6 @@ const CATALOGUE_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
     "Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.",
   Markdown:
     "Render Markdown as terminal content, including incrementally arriving source when needed.",
-  Media:
-    "Show a media resource within terminal-cell bounds while preserving a useful text fallback.",
   Menu: "Offer a labeled set of actions or choices that users can navigate and select.",
   Meter: "Show progress toward a known measurement such as storage use or a quota.",
   Navbar: "Arrange shared navigation or actions across the top of an application view.",

@@ -5,7 +5,7 @@ import type {
   TranscriptEntryKind,
   TranscriptKey,
 } from "@sytui/controllers";
-import type { MediaProps } from "./media.ts";
+import type { ImageProps } from "./media.ts";
 import { MAX_RICH_TEXT_LENGTH, MAX_RICH_TEXT_RUNS, type RichTextRun } from "./rich-text.ts";
 
 export type TranscriptAuthor =
@@ -16,7 +16,7 @@ export type TranscriptAuthor =
       readonly name?: string;
     }>;
 
-export type TranscriptAttachment = Omit<MediaProps, "children" | "id"> & {
+export type TranscriptAttachment = Omit<ImageProps, "children" | "id"> & {
   readonly id?: TranscriptKey;
   readonly label?: string;
 };

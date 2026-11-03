@@ -9,7 +9,7 @@ and examples stay searchable and linkable without a second source of truth.
 ## Catalogue identity
 
 - **Revision:** `0.44`
-- **Hash:** `417afe9c0749fcebcf6c693f6b7e553cb113925a6b77fe72f567414ac3732bb5`
+- **Hash:** `fca45c3caff28057f2eaf36d4e612049374bb4f56bcd37c251c3b53c61992758`
 - **Source:** `spec/sytui/component-catalogue.json`
 
 ## Shared UI props
@@ -94,7 +94,6 @@ Every component also accepts these common props from `UICommonProps`.
 - [`KeyboardLegend`](keyboard-legend.md) - List the shortcuts relevant to the current screen, with room for command inspection.
 - [`LogViewer`](log-viewer.md) - Inspect a bounded, searchable stream of log entries with filters, selection, and tail following.
 - [`Markdown`](markdown.md) - Render Markdown as terminal content, including incrementally arriving source when needed.
-- [`Media`](media.md) - Show a media resource within terminal-cell bounds while preserving a useful text fallback.
 - [`ProcessView`](process-view.md) - Inspect a process session alongside its output and lifecycle state.
 - [`QRCode`](qr-code.md) - Encode short text or a link as a terminal-renderable QR pattern with an error-correction level.
 - [`RichText`](rich-text.md) - Render styled text runs while retaining selection and search highlighting.

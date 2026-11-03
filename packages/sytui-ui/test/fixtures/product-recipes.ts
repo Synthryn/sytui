@@ -70,7 +70,6 @@ import {
   LoadingState,
   LogViewer,
   Markdown,
-  Media,
   Menu,
   Meter,
   Panel,
@@ -353,7 +352,7 @@ const componentRecipes: readonly UIElement[] = [
           columns: 20,
         }),
         Inspector({ label: "Inspect", items: [{ id: "status", label: "status", value: "ready" }] }),
-        Media({
+        Image({
           alt: "preview unavailable",
           bounds: mediaBounds,
           capabilities: mediaHandoff.capabilities,

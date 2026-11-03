@@ -86,7 +86,6 @@ const EXPECTED_COMPONENT_NAMES = [
   "LoadingState",
   "LogViewer",
   "Markdown",
-  "Media",
   "Menu",
   "Meter",
   "Navbar",
@@ -377,10 +376,10 @@ void test("publishes focused public examples with styling and cookbook recipes",
     );
   }
 
-  const mediaPage = files.get("media.md");
-  assert.ok(mediaPage, "Media reference is missing");
+  const imagePage = files.get("image.md");
+  assert.ok(imagePage, "Image reference is missing");
   assert.match(
-    mediaPage,
+    imagePage,
     /\[Media source and lease handoff cookbook\]\(\.\.\/\.\.\/guides\/opentui-migration\.md#host-owned-media-handoff\)/u,
   );
 });

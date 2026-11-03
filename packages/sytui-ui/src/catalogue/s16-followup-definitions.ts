@@ -1,7 +1,7 @@
 import { Avatar } from "../avatar.ts";
 import { Combobox } from "../combobox.ts";
 import { RadioGroup } from "../radio-group.ts";
-import { MEDIA_DATA_ATTRIBUTES } from "./lifecycle-state-definitions.ts";
+import { IMAGE_DATA_ATTRIBUTES } from "./lifecycle-state-definitions.ts";
 import { component, definition, example, withCatalogueStateMetadata } from "./registry-support.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
 import { AVATAR_PROPS, COMBOBOX_PROPS, RADIO_GROUP_PROPS } from "./s16-props.ts";
@@ -60,7 +60,7 @@ export function s16FollowupDefinitions(
         "content",
         AVATAR_PROPS,
         contentStates,
-        MEDIA_DATA_ATTRIBUTES,
+        IMAGE_DATA_ATTRIBUTES,
       ),
     ),
     component(

@@ -89,7 +89,6 @@ export const catalogueBindings = {
   Image: nativeBinding<Native.ImageProps>(Native.Image),
   Inspector: nativeBinding<Native.InspectorProps>(Native.Inspector),
   LogViewer: nativeBinding<Native.LogViewerProps>(Native.LogViewer),
-  Media: nativeBinding<Native.MediaProps>(Native.Media),
   ProcessView: nativeBinding<Native.ProcessViewProps>(Native.ProcessView),
   PromptCompletion: nativeBinding<Native.PromptCompletionProps>(Native.PromptCompletion),
   PromptHistory: nativeBinding<Native.PromptHistoryProps>(Native.PromptHistory),

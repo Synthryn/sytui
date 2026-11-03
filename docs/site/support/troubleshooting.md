@@ -117,7 +117,7 @@ reverse order. If both the main run and cleanup fail, inspect the
 
 ## Rich content is missing
 
-`Media` and `Image` require all of the following: a host image capability, a
+`Image` requires all of the following: a host image capability, a
 matching active lease, an explicit cell `bounds`, a validated base64 source,
 and an accessible `alt`. Missing capability, stale generation, mismatched
 lease, unsupported metadata, cancellation, and oversized payloads fall back to

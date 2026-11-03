@@ -118,7 +118,7 @@ test("keeps public documentation aligned with the facade contracts", () => {
     "## DataGrid and large data",
     "## Editor and document editing",
     "## Markdown and rich content",
-    "## Media and capability fallback",
+    "## Image and capability fallback",
     "## Diagnostics and visual inspection",
     "## Accessibility",
     "## Extensions",

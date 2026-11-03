@@ -81,7 +81,6 @@ const WIDGET_EXPORTS = Object.freeze([
   "LogViewer",
   "LoadingState",
   "Markdown",
-  "Media",
   "Menu",
   "Navbar",
   "Overlay",

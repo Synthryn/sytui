@@ -266,9 +266,9 @@ Automatic Input and Editor attachment preserves a containing Dialog's `invokerId
 no explicit input ref is needed for focus restoration. Dialog and ConfirmDialog
 restore their explicit invoker on close, including nested modal scopes.
 
-### Media, paint and agent surfaces
+### Image, paint and agent surfaces
 
-`Avatar`, `Image`, `Media`, `Chart`, `Sparkline`, `TerminalSurface`, `Inspector`,
+`Avatar`, `Image`, `Chart`, `Sparkline`, `TerminalSurface`, `Inspector`,
 `LogViewer`, `Transcript`, `ProcessView`, `AgentStream`, `StructuredToolParts`,
 `ApprovalQueue`, `QuestionQueue`, `PromptCompletion`, `PromptHistory`,
 `PromptTools`, `CompactActions`, and `ThemePicker` use native factories.

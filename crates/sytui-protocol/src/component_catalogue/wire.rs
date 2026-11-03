@@ -11,4 +11,4 @@ pub const COMPONENT_CATALOGUE_HASH_ALGORITHM: &str = "sha256";
 pub const COMPONENT_CATALOGUE_DIGEST_SCOPE: &str = "canonical-json-with-hash-omitted";
 /// SHA-256 digest of the canonical component catalogue bytes.
 pub const COMPONENT_CATALOGUE_HASH: &str =
-    "417afe9c0749fcebcf6c693f6b7e553cb113925a6b77fe72f567414ac3732bb5";
+    "fca45c3caff28057f2eaf36d4e612049374bb4f56bcd37c251c3b53c61992758";

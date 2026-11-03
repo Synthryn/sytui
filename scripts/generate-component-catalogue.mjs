@@ -27,10 +27,10 @@ const GENERATED_HEADER = `//! ${GENERATED_MARKER}\n`;
 export const RUST_PARTITIONS = Object.freeze([
   Object.freeze({ file: "a_c.rs", start: 0, end: 23, first: "Accordion", last: "ContextMenu" }),
   Object.freeze({ file: "d_g.rs", start: 23, end: 38, first: "DataGrid", last: "Grid" }),
-  Object.freeze({ file: "h_p.rs", start: 38, end: 54, first: "Image", last: "Pagination" }),
-  Object.freeze({ file: "p_r.rs", start: 54, end: 70, first: "Panel", last: "Row" }),
-  Object.freeze({ file: "s_s.rs", start: 70, end: 84, first: "ScrollArea", last: "Stack" }),
-  Object.freeze({ file: "t_w.rs", start: 84, end: 101, first: "StatusBar", last: "WhichKey" }),
+  Object.freeze({ file: "h_p.rs", start: 38, end: 53, first: "Image", last: "Pagination" }),
+  Object.freeze({ file: "p_r.rs", start: 53, end: 69, first: "Panel", last: "Row" }),
+  Object.freeze({ file: "s_s.rs", start: 69, end: 83, first: "ScrollArea", last: "Stack" }),
+  Object.freeze({ file: "t_w.rs", start: 83, end: 100, first: "StatusBar", last: "WhichKey" }),
 ]);
 const TOP_LEVEL_KEYS = [
   "components",

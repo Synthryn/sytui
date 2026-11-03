@@ -73,7 +73,6 @@ static COMPONENT_CATALOGUE_VALUES: [ComponentCatalogueMetadata; CATALOGUE_LEN] =
     h_p::ENTRIES[12],
     h_p::ENTRIES[13],
     h_p::ENTRIES[14],
-    h_p::ENTRIES[15],
     p_r::ENTRIES[0],
     p_r::ENTRIES[1],
     p_r::ENTRIES[2],

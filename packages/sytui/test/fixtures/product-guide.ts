@@ -16,10 +16,10 @@ import {
   DataGrid,
   Form,
   FormField,
+  Image,
   Input,
   Markdown,
   MarkdownController,
-  Media,
   createMediaCapabilityHandoff,
   createMediaSource,
   DocumentEditor,
@@ -137,7 +137,7 @@ export function mediaRecipe(): UIElement {
     acquire: () => ({ id: "preview-1", release: (): void => undefined }),
   });
   const lease = handoff.acquire(source, { columns: 20, rows: 8 }, "1");
-  const view = Media({
+  const view = Image({
     source,
     alt: "build preview",
     bounds: { columns: 20, rows: 8 },

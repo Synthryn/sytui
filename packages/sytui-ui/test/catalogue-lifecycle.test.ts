@@ -37,21 +37,6 @@ const LIFECYCLE_COMPONENTS: readonly LifecycleComponent[] = [
     statusExamples: [],
   },
   {
-    name: "Media",
-    states: ["default", "empty", "truncated", "loading", "failure"],
-    dataAttributes: [
-      "data-part",
-      "data-state",
-      "data-empty",
-      "data-truncated",
-      "data-loading",
-      "data-failure",
-    ],
-    examples: ["empty", "loading", "failure"],
-    role: "region",
-    statusExamples: [],
-  },
-  {
     name: "Avatar",
     states: ["default", "empty", "truncated", "loading", "failure"],
     dataAttributes: [

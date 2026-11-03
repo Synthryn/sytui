@@ -32,7 +32,7 @@ for (const [surface, module, names] of [
   ["form", takeoverUi, ["FormField"]],
   ["failure", takeoverFacade, ["SytuiAppError"]],
   ["failure", takeoverUi, ["FailureState"]],
-  ["images", takeoverUi, ["Image", "Media"]],
+  ["images", takeoverUi, ["Image"]],
 ]) {
   for (const name of names) {
     assert.equal(typeof module[name], "function", surface + ": missing packed export " + name);
@@ -348,7 +348,7 @@ let mediaReleaseCount = 0;
 const mediaBounds = { columns: 8, rows: 3 };
 const mediaLease = mediaHandoff.acquire(mediaSource, mediaBounds, "1");
 assert.ok(mediaLease, "media host lease was not issued");
-const nativeMedia = takeoverUi.Media({
+const nativeMedia = takeoverUi.Image({
   alt: "packed preview",
   bounds: mediaBounds,
   capabilities: mediaHandoff.capabilities,
@@ -359,7 +359,7 @@ const nativeMedia = takeoverUi.Media({
 assert.equal(nativeMedia.children[0]?.kind, "custom-surface");
 mediaLease.release();
 assert.equal(mediaReleaseCount, 1);
-const fallbackMedia = takeoverUi.Media({
+const fallbackMedia = takeoverUi.Image({
   alt: "packed preview",
   bounds: mediaBounds,
   capabilities: mediaHandoff.capabilities,
@@ -473,7 +473,7 @@ const takeoverSource = takeoverFacade.createAppSource({
         ...(state === "ready"
           ? []
           : [takeoverUi.Text({ id: 2n, text: "dynamic action", style: { interaction: { focusable: true } } })]),
-        takeoverUi.Media({
+        takeoverUi.Image({
           alt: "packed preview",
           bounds: mediaBounds,
           source: mediaSource,

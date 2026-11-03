@@ -21,7 +21,7 @@ for implementation modules.
 | Group                 | Components                                                                                                                                                                                                                                         |
 | --------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
 | Layout                | `AppShell`, `ResponsiveShell`, `Stack`, `Sidebar`, `Navbar`, `Panel`, `Focusable`, `Box`, `Column`, `Row`, `Overlay`, `ScrollArea`, `SplitPane`                                                                                                    |
-| Content               | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `ProcessView`, `TerminalSurface`, `Inspector`, `Chart`, `KeyboardLegend`, `Media`, `Image`, `ThemePreview`                                                         |
+| Content               | `Text`, `RichText`, `Markdown`, `CodeBlock`, `Diff`, `Transcript`, `LogViewer`, `ProcessView`, `TerminalSurface`, `Inspector`, `Chart`, `KeyboardLegend`, `Image`, `ThemePreview`                                                         |
 | Forms                 | `Button`, `Input`, `Editor`, `Composer`, `Form`, `FormField`, `Checkbox`, `Radio`, `RadioGroup`, `Switch`, `SecretInput`, `Select`, `Combobox`, `SegmentedControl`                                                                                 |
 | Navigation            | `List`, `Table`, `Tabs`, `Tree`, `Menu`, `ContextMenu`, `CommandPalette`                                                                                                                                                                           |
 | Overlays and feedback | `Dialog`, `Drawer`, `Popover`, `Alert`, `ConfirmDialog`, `Toast`, `ToastStack`, `Progress`, `StatusBar`, `StatusState`, `EmptyState`, `LoadingState`, `FailureState`, `Badge`, `Divider`, `Spinner`, `Meter`, `Pagination`, `Accordion`, `Tooltip` |
@@ -405,14 +405,14 @@ bounded semantic text value and an explicit limitation disclosure for framework
 copy/search. This metadata is not an OS accessibility bridge, and unsupported
 desktop or screen-reader behavior must not be inferred from it.
 
-## Media and capability fallback
+## Image and capability fallback
 
-`Media` (also exported as `Image`) is a host-neutral surface. It does not
+`Image` is a host-neutral surface. It does not
 decode bytes or emit a terminal protocol itself. Provide an accessible `alt`,
 explicit cell `bounds`, a validated base64 source, and a host-owned lease:
 
 ```ts
-import { Media, createMediaCapabilityHandoff, createMediaSource } from "sytui/ui";
+import { Image, createMediaCapabilityHandoff, createMediaSource } from "sytui/ui";
 
 const source = createMediaSource({ mimeType: "image/png", data: "iVBORw0KGgo=" });
 const sessionGeneration = "1";
@@ -424,7 +424,7 @@ const handoff = createMediaCapabilityHandoff({
   acquire: (request) => decoder.acquire(request),
 });
 const lease = handoff.acquire(source, { columns: 20, rows: 8 }, sessionGeneration);
-const view = Media({
+const view = Image({
   source,
   alt: "build preview",
   bounds: { columns: 20, rows: 8 },

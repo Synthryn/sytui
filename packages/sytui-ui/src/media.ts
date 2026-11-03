@@ -55,9 +55,6 @@ export interface MediaBounds {
 /** Object-fit semantics understood by a host-owned image lowerer. */
 export type ImageFit = "contain" | "cover" | "fill" | "none" | "scale-down";
 
-/** Compatibility spelling for media callers that use the generic name. */
-export type MediaFit = ImageFit;
-
 /** A bounded source-space rectangle used when an image needs explicit cropping. */
 export interface ImageCrop {
   readonly x: number;
@@ -66,23 +63,17 @@ export interface ImageCrop {
   readonly height: number;
 }
 
-/** Compatibility spelling for media callers that use the generic name. */
-export type MediaCrop = ImageCrop;
-
 /** Caller-owned styles for the stable image surface and its two visual paths. */
 export type ImagePartStyles = UIPartStyles<"root" | "content" | "placeholder">;
-
-/** Compatibility spelling for callers that name the surface Media. */
-export type MediaPartStyles = ImagePartStyles;
 
 /** The default fit keeps the complete source visible inside its cell bounds. */
 export const DEFAULT_IMAGE_FIT = "contain" as const;
 
-/** Generic backend-neutral intent shared by media and image aliases. */
+/** Backend-neutral intent of an Image. */
 export interface MediaIntent {
   readonly alt: string;
   readonly bounds: MediaBounds;
-  readonly fallback?: string;
+  readonly cellFallback?: string;
   readonly fit?: ImageFit;
   readonly crop?: ImageCrop;
   readonly loading?: boolean;
@@ -194,7 +185,7 @@ export interface MediaCapabilityHandoff {
   dispose(): void;
 }
 
-export interface MediaProps extends UICommonProps, MediaIntent {
+export interface ImageProps extends UICommonProps, MediaIntent {
   /** Terminal width used to keep the cell fallback inside its local container. */
   readonly columns?: number;
   readonly capabilities?: MediaCapabilities;
@@ -255,17 +246,15 @@ export function selectMedia(
     : "cell";
 }
 
-/** Image content uses one explicit cell fallback without changing its bounds. */
-export interface ImageProps extends Omit<MediaProps, "fallback"> {
-  readonly cellFallback?: string;
-}
-
 export { createMediaCapabilityHandoff } from "./media-handoff.ts";
 
-/** A capability-gated image surface with a readable text fallback. */
-export const Media = (props: MediaProps): UIElement => {
+/** A capability-gated image surface; the native host owns decoding, admission and leases. */
+export const Image = (props: ImageProps): UIElement => {
+  if ("fallback" in props) {
+    throw new TypeError("Image uses cellFallback, not fallback");
+  }
   if (props.columns === undefined) {
-    return withResponsiveColumns(props, (resolvedProps) => Media(resolvedProps));
+    return withResponsiveColumns(props, (resolvedProps) => Image(resolvedProps));
   }
   const {
     children,
@@ -276,7 +265,7 @@ export const Media = (props: MediaProps): UIElement => {
     capabilities,
     generation: requestedGeneration,
     lease,
-    fallback = alt,
+    cellFallback = alt,
     fit: requestedFit,
     crop: requestedCrop,
     loading = false,
@@ -289,7 +278,7 @@ export const Media = (props: MediaProps): UIElement => {
     ...rest
   } = props;
   const safeAlt = boundedAlt(alt);
-  const fallbackText = boundedFallback(fallback, safeAlt);
+  const fallbackText = boundedFallback(cellFallback, safeAlt);
   const safeBounds = normalizedBounds(bounds);
   const normalizedSource = safeMediaSource(source);
   const fit = normalizeImageFit(requestedFit);
@@ -346,15 +335,6 @@ export const Media = (props: MediaProps): UIElement => {
       semantics,
     }),
   );
-};
-
-/** The native host retains ownership of image decoding, admission and leases. */
-export const Image = (props: ImageProps): UIElement => {
-  if ("fallback" in props) {
-    throw new TypeError("Image uses cellFallback, not fallback");
-  }
-  const { cellFallback, ...rest } = props;
-  return Media({ ...rest, fallback: cellFallback });
 };
 
 function mediaStyle(style: UIStyle | undefined, bounds: MediaBounds, columns: number): UIStyle {

@@ -352,7 +352,7 @@ test("runs takeover, media, native harness, diagnostics, and redaction recipes",
   });
   try {
     const lease = requireNonNull(handoff.acquire(source, bounds, "1"), "media lease was denied");
-    const media = ui.Media({
+    const media = ui.Image({
       alt: "preview",
       bounds,
       capabilities: handoff.capabilities,

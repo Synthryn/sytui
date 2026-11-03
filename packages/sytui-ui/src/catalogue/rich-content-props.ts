@@ -68,11 +68,11 @@ export const LOG_VIEWER_PROPS = [
   "navigation",
 ] as const;
 export const LOG_VIEWER_EXAMPLE = Object.freeze({ entries: [], columns: 80 });
-export const MEDIA_PROPS = [
+export const IMAGE_PROPS = [
   "source",
   "alt",
   "bounds",
-  "fallback",
+  "cellFallback",
   "fit",
   "crop",
   "loading",
@@ -86,7 +86,6 @@ export const MEDIA_PROPS = [
   "lease",
   "partStyles",
 ] as const;
-export const IMAGE_PROPS = MEDIA_PROPS.map((prop) => (prop === "fallback" ? "cellFallback" : prop));
 
 export const PROGRESS_PROPS = [
   "value",

@@ -1,13 +1,13 @@
 import { StatusState } from "../states.ts";
-import { imageImplementation, mediaImplementation } from "./definitions-lookup.ts";
+import { imageImplementation } from "./definitions-lookup.ts";
 import { contentStates } from "./definitions-model.ts";
 import { definition, example, withCatalogueStateMetadata } from "./registry-support.ts";
 import type { CatalogueDefinition } from "./registry-types.ts";
-import { IMAGE_PROPS, MEDIA_PROPS } from "./rich-content-props.ts";
+import { IMAGE_PROPS } from "./rich-content-props.ts";
 import { STATUS_STATE_PROPS } from "./public-props.ts";
 
-export const MEDIA_STATES = [...contentStates, "loading", "failure"] as const;
-export const MEDIA_DATA_ATTRIBUTES = [
+export const IMAGE_STATES = [...contentStates, "loading", "failure"] as const;
+export const IMAGE_DATA_ATTRIBUTES = [
   "data-part",
   "data-state",
   "data-empty",
@@ -16,79 +16,21 @@ export const MEDIA_DATA_ATTRIBUTES = [
   "data-failure",
 ] as const;
 
-const MEDIA_CONTRACT = withCatalogueStateMetadata(
-  "Media",
-  "content",
-  MEDIA_PROPS,
-  MEDIA_STATES,
-  MEDIA_DATA_ATTRIBUTES,
-);
 const IMAGE_CONTRACT = withCatalogueStateMetadata(
   "Image",
   "content",
   IMAGE_PROPS,
-  MEDIA_STATES,
-  MEDIA_DATA_ATTRIBUTES,
+  IMAGE_STATES,
+  IMAGE_DATA_ATTRIBUTES,
 );
 
-export const MEDIA_STATE_DEFINITIONS: readonly CatalogueDefinition[] = [
-  definition(
-    mediaImplementation,
-    "Media",
-    "content",
-    MEDIA_PROPS,
-    MEDIA_STATES,
-    [
-      example(
-        mediaImplementation,
-        "Media",
-        '<Media alt="Build preview" bounds={{ columns: 8, rows: 3 }} fallback="No preview" />',
-        { alt: "Build preview", bounds: { columns: 8, rows: 3 }, fallback: "No preview" },
-        undefined,
-        undefined,
-        "empty",
-        "Empty preview",
-      ),
-      example(
-        mediaImplementation,
-        "Media",
-        '<Media alt="Build preview" bounds={{ columns: 8, rows: 3 }} loading={true} loadingLabel="Loading preview..." />',
-        {
-          alt: "Build preview",
-          bounds: { columns: 8, rows: 3 },
-          loading: true,
-          loadingLabel: "Loading preview...",
-        },
-        undefined,
-        undefined,
-        "loading",
-        "Loading preview",
-      ),
-      example(
-        mediaImplementation,
-        "Media",
-        '<Media alt="Build preview" bounds={{ columns: 8, rows: 3 }} error="decoder unavailable" errorLabel="Preview unavailable" />',
-        {
-          alt: "Build preview",
-          bounds: { columns: 8, rows: 3 },
-          error: "decoder unavailable",
-          errorLabel: "Preview unavailable",
-        },
-        undefined,
-        undefined,
-        "failure",
-        "Failed preview",
-      ),
-    ],
-    [],
-    MEDIA_CONTRACT,
-  ),
+export const IMAGE_STATE_DEFINITIONS: readonly CatalogueDefinition[] = [
   definition(
     imageImplementation,
     "Image",
     "content",
     IMAGE_PROPS,
-    MEDIA_STATES,
+    IMAGE_STATES,
     [
       example(
         imageImplementation,

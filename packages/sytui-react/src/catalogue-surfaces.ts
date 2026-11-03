@@ -9,7 +9,6 @@ export type AvatarProps = Omit<Native.AvatarProps, "icon" | "badge"> & {
 
 export const Avatar = bind<AvatarProps>("Avatar", ["icon", "badge"], ["lease"]);
 export const Image = bind<Native.ImageProps>("Image", [], ["lease"]);
-export const Media = bind<Native.MediaProps>("Media", [], ["lease"]);
 export const Chart = bind<Native.ChartProps>(
   "Chart",
   [],

@@ -34,7 +34,7 @@ is not an OS accessibility bridge.
 
 ## Rich content is capability-gated
 
-`Media` (also exported as `Image`) is a host-neutral surface. It does not
+`Image` is a host-neutral surface. It does not
 decode bytes or emit a terminal protocol itself. Give it an accessible `alt`,
 explicit cell `bounds`, a validated base64 source, and a host-owned lease.
 
