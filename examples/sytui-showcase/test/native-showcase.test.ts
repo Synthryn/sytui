@@ -197,7 +197,7 @@ describe("SyTUI showcase native facade", () => {
     ).toThrow(/expected/u);
   });
 
-  it("writes only the corrected frame for one overlay transition", async () => {
+  it("writes only the corrected frame, then its focus, for one overlay transition", async () => {
     const output = new CaptureOutput();
     const showcase = createShowcaseApp({
       advanced: {
@@ -210,10 +210,14 @@ describe("SyTUI showcase native facade", () => {
     try {
       await showcase.app.start();
       const writesBeforeTransition = output.writeCount;
+      const focusBeforeTransition = showcase.app.interaction.snapshot.focusedNodeId;
       await invokeAction(showcase, "showcase.sample-dialog.open");
       await showcase.app.whenIdle();
 
-      expect(output.writeCount - writesBeforeTransition).toBe(1);
+      // No superseded overlay probe is written: one corrected frame, then one repaint
+      // because publishing that frame moved focus into the dialog.
+      expect(showcase.app.interaction.snapshot.focusedNodeId).not.toBe(focusBeforeTransition);
+      expect(output.writeCount - writesBeforeTransition).toBe(2);
     } finally {
       await showcase.close();
     }
