@@ -543,6 +543,7 @@ export const ScrollArea: UIComponent<ScrollAreaProps> = (props) =>
       ...props,
       offsetColumn: readNumber(props, "offsetColumn", 0),
       offsetRow: readNumber(props, "offsetRow", 0),
+      followEnd: readBoolean(props, "followEnd", false),
     },
     readChildren(props),
   );

@@ -1,5 +1,5 @@
 import { expect, it } from "vitest";
-import { Button, Dialog, createRoot } from "@sytui/react";
+import { Button, Dialog, ScrollArea, createRoot } from "@sytui/react";
 import { testRender } from "../../sytui-testing/src/index.ts";
 
 const viewport = { columns: 72, rows: 14 } as const;
@@ -36,6 +36,46 @@ it("renders buttons inserted ahead of retained buttons in a Dialog row in elemen
     await renderer.user.flush();
     const screen = renderer.screen.captureText();
     expect(labelsInRenderedOrder(screen, labels)).toEqual(labels);
+  } finally {
+    renderer.dispose();
+    root.unmount();
+  }
+});
+
+function grants(panels: readonly string[]) {
+  return (
+    <ScrollArea id={20n} style={{ layout: { height: { kind: "cells", value: 14 } } }}>
+      <view className="col">
+        {panels.length === 0 ? (
+          <text>No grants</text>
+        ) : (
+          panels.map((name) => (
+            <view key={name}>
+              <text>{name}</text>
+            </view>
+          ))
+        )}
+      </view>
+    </ScrollArea>
+  );
+}
+
+it("renders keyed panels replacing a sole Text child in a ScrollArea Stack in order, from the top", async () => {
+  const panels = Array.from({ length: 12 }, (_, i) => `panel-${String(i).padStart(2, "0")}`);
+  const root = createRoot();
+  root.render(grants([]));
+  const renderer = testRender(root.source, { viewport });
+  try {
+    await renderer.user.flush();
+    root.render(grants(panels));
+    await renderer.user.flush();
+    const rows = renderer.screen
+      .captureText()
+      .split("\n")
+      .map((line) => line.trim())
+      .filter((line) => line.startsWith("panel-"));
+    expect(rows).toEqual(panels.slice(0, rows.length));
+    expect(rows[0]).toBe("panel-00");
   } finally {
     renderer.dispose();
     root.unmount();

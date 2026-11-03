@@ -347,8 +347,10 @@ export interface ScrollAreaProps extends UICommonProps {
   readonly offsetColumn?: number;
   readonly offsetRow?: number;
   /**
-   * Whether an area scrolled to its end keeps following the end as content
-   * grows (default true, for logs and transcripts). False holds `offsetRow`.
+   * Opt-in stick-to-bottom, like a chat or log view: an area scrolled to its
+   * end keeps following the end as content grows. Default false, as in a
+   * browser: `offsetRow` (default 0) is always honoured, so a document that
+   * starts empty and fills stays at the top.
    */
   readonly followEnd?: boolean;
   /** Optional bounded scroll state; the snapshot is projected into offsets. */

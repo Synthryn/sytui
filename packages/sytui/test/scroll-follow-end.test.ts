@@ -5,7 +5,7 @@ import { ScrollArea, Text } from "sytui/ui";
 import { createAppSource } from "../src/index.ts";
 
 // An area that fits its content is "at its end"; growth then follows the end unless the
-// author opts out, as a settings form must, to keep its first field in view.
+// author opts in (chat/log); documents and forms keep offsetRow by default.
 async function firstVisibleRowAfterGrowth(followEnd: boolean | undefined): Promise<string> {
   let rows = 2;
   const source = createAppSource({
@@ -33,8 +33,12 @@ async function firstVisibleRowAfterGrowth(followEnd: boolean | undefined): Promi
 }
 
 describe("ScrollArea followEnd", () => {
-  it("follows the end of grown content by default", async () => {
-    expect(await firstVisibleRowAfterGrowth(undefined)).toBe("row 3");
+  it("keeps offsetRow 0 as a document fills by default", async () => {
+    expect(await firstVisibleRowAfterGrowth(undefined)).toBe("row 0");
+  });
+
+  it("follows the end of grown content when a chat or log view opts in", async () => {
+    expect(await firstVisibleRowAfterGrowth(true)).toBe("row 3");
   });
 
   it("holds the authored offset when followEnd is false", async () => {
