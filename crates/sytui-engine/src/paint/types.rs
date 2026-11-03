@@ -1,15 +1,18 @@
 use std::{collections::BTreeMap, fmt, num::NonZeroU64};
 
-use crate::layout::{MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES};
+use crate::layout::{
+    MAX_LAYOUT_DEPTH, MAX_LAYOUT_DIMENSION, MAX_LAYOUT_NODES, MAX_LAYOUT_TOTAL_NODES,
+};
 
-/// Maximum nodes in one list, including nested children.
-pub const MAX_PAINT_NODES: usize = MAX_LAYOUT_NODES;
+/// Maximum nodes in one list, including nested children and the synthetic
+/// root, so every layout the layout limit admits can be painted.
+pub const MAX_PAINT_NODES: usize = MAX_LAYOUT_TOTAL_NODES;
 /// Maximum registered resource identities.
-pub const MAX_PAINT_RESOURCES: usize = MAX_PAINT_NODES;
+pub const MAX_PAINT_RESOURCES: usize = MAX_LAYOUT_NODES;
 /// Maximum clip entries in one immutable clip chain.
-pub const MAX_PAINT_CLIPS: usize = MAX_PAINT_NODES;
+pub const MAX_PAINT_CLIPS: usize = MAX_LAYOUT_NODES;
 /// Maximum stacking contexts admitted by one paint list.
-pub const MAX_PAINT_CONTEXTS: usize = MAX_PAINT_NODES;
+pub const MAX_PAINT_CONTEXTS: usize = MAX_LAYOUT_NODES;
 /// Maximum nested clip/transform depth.
 pub const MAX_PAINT_DEPTH: usize = MAX_LAYOUT_DEPTH;
 /// Maximum parent depth in one immutable clip chain.

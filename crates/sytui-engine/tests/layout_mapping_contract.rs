@@ -946,7 +946,7 @@ fn synthetic_layout_capacity_does_not_raise_unrelated_limits() {
     assert_eq!(sytui_engine::MAX_LAYOUT_NODES, retained);
     assert_eq!(sytui_engine::LayoutLimits::default().max_nodes, retained);
     assert_eq!(sytui_engine::LayoutAdapter::new().limits().max_nodes, retained);
-    assert_eq!(sytui_engine::MAX_PAINT_NODES, retained);
+    assert_eq!(sytui_engine::MAX_PAINT_NODES, retained + 1);
     assert_eq!(sytui_engine::MAX_PAINT_CLIPS, retained);
     assert_eq!(sytui_engine::MAX_PAINT_RESOURCES, retained);
     assert_eq!(sytui_engine::MAX_CONTAINER_QUERY_CONTAINERS, retained);
