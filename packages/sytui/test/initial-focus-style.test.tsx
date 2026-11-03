@@ -80,8 +80,18 @@ describe("initial focus styling", () => {
       await app.start();
       expect(app.interaction.snapshot.focusedNodeId).toBe(21n);
       onRender = () => app.interaction.focusOnPublish(22n);
+      const before = output.bytes.length;
+      const frames = app.snapshot.framesWritten;
       await app.invalidate();
       expect(app.interaction.snapshot.focusedNodeId).toBe(22n);
+      // The frame painted before publication moved focus is followed by one that
+      // paints the new focus: "beta" gains the focus color.
+      expect(Buffer.from(output.bytes.slice(before)).toString("utf8")).toContain("48;5;3mb");
+      expect(app.snapshot.framesWritten).toBe(frames + 2);
+
+      // Focus is now stable: requesting the focused target again repaints once.
+      await app.invalidate();
+      expect(app.snapshot.framesWritten).toBe(frames + 3);
     } finally {
       await app.close();
     }

@@ -160,6 +160,18 @@ export function combineRenderFailures(primary: unknown, cleanup: readonly unknow
     : new AggregateError(failures, "terminal render cleanup failed", { cause: primary });
 }
 
+/**
+ * Whether publication moved focus after the frame was painted: a focusOnPublish request,
+ * a default target appearing, or the focused node leaving. The frame then shows stale focus.
+ */
+function publicationMovedFocus(
+  painted: InputInteractionArtifactPreparation,
+  interaction: InputInteractionHost,
+): boolean {
+  const committed = interaction.artifacts?.accessibility.focusedNodeId ?? null;
+  return painted.artifacts.accessibility.focusedNodeId !== committed;
+}
+
 export function renderOperation(reason: TerminalAppRenderReason): "requestRender" | "start" {
   return reason === "initial" ? "start" : "requestRender";
 }
@@ -171,6 +183,8 @@ export interface TerminalRenderExecutionOptions {
   readonly cancellation: () => Error;
   readonly onReplaceCandidate: () => void;
   readonly onCommitArtifacts: (preparation: InputInteractionArtifactPreparation) => void;
+  /** Publication moved focus after this frame was painted, so it shows stale focus. */
+  readonly onFocusMoved?: () => void;
   readonly context: () => TerminalAppRenderContext;
   readonly createError: (
     code: TerminalAppErrorCode,
@@ -677,6 +691,7 @@ async function publishTerminalRender(
     const committed = control.commit(preparation);
     if (!committed.ok) throw artifactFailure(options, committed.error);
     options.onCommitArtifacts(preparation);
+    if (publicationMovedFocus(preparation, options.interaction)) options.onFocusMoved?.();
   }
   options.onAcceptFrame(frame, frame === null ? attempt.targetFrameId : null);
   try {

@@ -156,6 +156,7 @@ export class TerminalApp {
   #frame: CellFrame | null = null;
   #nativeFrameId: string | null = null;
   #sessionGeneration: string | null = null;
+  #focusRepaint = false; // publication moved focus away from the painted frame
   #framesWritten = 0;
   #inputEvents = 0;
   #requestRenderOperation: Promise<NodeHostWriteReceipt | null> | null = null;
@@ -671,6 +672,7 @@ export class TerminalApp {
     events: readonly InputInteractionReceipt[],
     lifecycleGeneration = this.#lifecycleGeneration,
     presentation?: TerminalPresentation,
+    focusRepaints = 1,
   ): Promise<NodeHostWriteReceipt | null> {
     this.assertLifecycle(lifecycleGeneration, renderOperation(reason));
     const context = (): TerminalAppRenderContext => ({
@@ -696,6 +698,7 @@ export class TerminalApp {
         onCommitArtifacts: (candidate) => {
           this.#sessionGeneration = candidate.artifacts.sessionGeneration;
         },
+        onFocusMoved: () => (this.#focusRepaint = !presentation),
         context,
         createError: (code, expected, received, remedy) =>
           new TerminalAppError(code, expected, received, remedy),
@@ -728,7 +731,13 @@ export class TerminalApp {
           writeTerminalNativeOnly(this.#host, transaction, execution.createError),
         writeFrame: (transaction) => this.writeFrame(transaction),
       };
-      return await executeTerminalRender(execution);
+      const output = await executeTerminalRender(execution);
+      const repaint = this.#focusRepaint && focusRepaints > 0;
+      this.#focusRepaint = false;
+      // Paint the committed focus once; the bound stops a render that keeps moving focus.
+      if (!repaint) return output;
+      const again = reason === "initial" ? "refresh" : reason;
+      return await this.renderFrame(again, events, lifecycleGeneration, undefined, 0);
     } catch (cause: unknown) {
       const cancellation = this.renderCancellation(cause, reason, lifecycleGeneration);
       if (cancellation !== null) throw cancellation;
