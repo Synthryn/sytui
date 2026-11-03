@@ -250,3 +250,29 @@ fn undrawable_stops_and_unsupported_spellings_reject_the_whole_class_list() {
         assert!(apply(source).is_err(), "{source}");
     }
 }
+
+/// The TypeScript compiler lowers Tailwind palette colors to opaque truecolor
+/// literals (`style-utility-paint.test.ts`, `style-utility-background.test.ts`);
+/// the Rust class runtime must produce the identical values from its default
+/// theme.
+#[test]
+fn tailwind_palette_utilities_match_the_typescript_truecolor_literals() {
+    for (source, key, literal) in [
+        ("bg-red-500", "background", "truecolor:fb2c36"),
+        ("text-red-500", "foreground", "truecolor:fb2c36"),
+        ("border-blue-500", "border", "truecolor:2b7fff"),
+    ] {
+        let styles = styles(source);
+        assert_eq!(
+            styles.get(key),
+            Some(&PropertyValue::Text(
+                BoundedText::try_from_str(literal, MAX_TEXT_BYTES).expect("text")
+            )),
+            "{source}"
+        );
+    }
+    assert_eq!(
+        styles("bg-gradient-to-r from-red-500 to-blue-500").get("gradient"),
+        Some(&gradient(&[(0, rgb(0xfb, 0x2c, 0x36)), (10_000, rgb(0x2b, 0x7f, 0xff))])),
+    );
+}

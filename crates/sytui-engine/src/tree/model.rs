@@ -121,7 +121,7 @@ impl EngineState {
             style_state_evidence: BTreeMap::new(),
             style_context_changed: false,
             style_state_changed: false,
-            style_theme: StyleTheme::new(),
+            style_theme: StyleTheme::tailwind_palette(),
             authoring: crate::style_authoring::StyleAuthoringState::default(),
             custom_paint_registry: crate::CustomPaintRegistry::new(),
         }
