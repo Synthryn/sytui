@@ -732,6 +732,7 @@ pub(super) fn graphics_node_bounds(
         PaintNode::Rect(rect) => Ok(Some(rect.bounds)),
         PaintNode::RoundedRect(rect) => Ok(Some(rect.bounds)),
         PaintNode::Gradient(gradient) => Ok(Some(gradient.bounds)),
+        PaintNode::Path(path) => Ok(Some(path.bounds)),
         PaintNode::Image(_)
         | PaintNode::CellSurface(_)
         | PaintNode::NativeTextAnchor(_)
@@ -751,7 +752,7 @@ fn direct_graphics_required(entry: crate::PaintOrderEntry<'_>, order: &PaintOrde
                     || effective_context_opacity(order, entry.context) != u8::MAX)
         }
         PaintNode::RoundedRect(rect) => !rect.radii.is_zero(),
-        PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
+        PaintNode::Path(_) | PaintNode::Gradient(_) | PaintNode::Shadow(_) => true,
         _ => false,
     }
 }

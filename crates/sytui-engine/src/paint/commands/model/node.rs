@@ -1,3 +1,4 @@
+use super::super::super::Path;
 use crate::custom_paint::CustomPaintNode;
 
 use super::super::super::{
@@ -16,6 +17,8 @@ use super::super::super::{
 /// Kinds of nodes admitted by `PaintList`.
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
 pub enum PaintNodeKind {
+    /// A vector path.
+    Path,
     /// A registered extension-owned typed paint node.
     Custom,
     /// A native text resource anchor.
@@ -45,6 +48,8 @@ pub enum PaintNodeKind {
 /// One renderer-neutral paint operation.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PaintNode {
+    /// Paint a vector path.
+    Path(Path),
     /// Paint one registered extension-owned typed node.
     Custom(CustomPaintNode),
     /// Position a native text resource.
@@ -242,6 +247,10 @@ impl PaintNode {
     #[must_use]
     pub fn with_stacking(self, stacking: StackingMetadata) -> Self {
         match self {
+            Self::Path(mut node) => {
+                node.stacking = stacking;
+                Self::Path(node)
+            }
             Self::Custom(node) => Self::Custom(node.with_stacking(stacking)),
             Self::NativeTextAnchor(mut node) => {
                 node.stacking = stacking;
@@ -294,6 +303,7 @@ impl PaintNode {
     #[must_use]
     pub const fn kind(&self) -> PaintNodeKind {
         match self {
+            Self::Path(_) => PaintNodeKind::Path,
             Self::Custom(_) => PaintNodeKind::Custom,
             Self::NativeTextAnchor(_) => PaintNodeKind::NativeTextAnchor,
             Self::CellSurface(_) => PaintNodeKind::CellSurface,
@@ -313,6 +323,7 @@ impl PaintNode {
     #[must_use]
     pub const fn bounds(&self) -> PaintRect {
         match self {
+            Self::Path(node) => node.bounds,
             Self::Custom(node) => node.bounds(),
             Self::NativeTextAnchor(node) => node.bounds,
             Self::CellSurface(node) => node.bounds,
@@ -335,6 +346,7 @@ impl PaintNode {
     #[must_use]
     pub const fn stacking(&self) -> StackingMetadata {
         match self {
+            Self::Path(node) => node.stacking,
             Self::Custom(node) => node.stacking(),
             Self::NativeTextAnchor(node) => node.stacking,
             Self::CellSurface(node) => node.stacking,

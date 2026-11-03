@@ -22,6 +22,7 @@ pub(crate) const fn is_graphical(kind: PaintNodeKind) -> bool {
     matches!(
         kind,
         PaintNodeKind::Rect
+            | PaintNodeKind::Path
             | PaintNodeKind::RoundedRect
             | PaintNodeKind::Gradient
             | PaintNodeKind::Shadow

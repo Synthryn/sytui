@@ -120,6 +120,7 @@ fn world_footprint(node: &PaintNode, context: WorldFootprintContext) -> Footprin
 
 fn local_footprint(node: &PaintNode) -> Option<(PaintRect, bool)> {
     match node {
+        PaintNode::Path(path) => Some((path.bounds, true)),
         PaintNode::Custom(custom) => {
             Some((custom.bounds(), custom.fallback().is_none_or(|fallback| !fallback.is_cell())))
         }
@@ -193,6 +194,7 @@ fn child_footprint_context(
         }
         PaintNode::OpacityGroup(_)
         | PaintNode::Custom(_)
+        | PaintNode::Path(_)
         | PaintNode::NativeTextAnchor(_)
         | PaintNode::CellSurface(_)
         | PaintNode::Rect(_)
@@ -347,6 +349,7 @@ const fn is_paintable_node(node: &PaintNode) -> bool {
     matches!(
         node,
         PaintNode::Custom(_)
+            | PaintNode::Path(_)
             | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
             | PaintNode::Rect(_)

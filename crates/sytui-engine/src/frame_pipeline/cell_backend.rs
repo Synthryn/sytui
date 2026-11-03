@@ -40,7 +40,7 @@ pub(super) fn raster_owned_orders(
             PaintNode::ClipChain(chain) => {
                 chain.chain.clips().iter().any(|clip| clip.shape().radii().is_some())
             }
-            PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
+            PaintNode::Path(_) | PaintNode::RoundedRect(_) | PaintNode::Gradient(_) => true,
             PaintNode::OpacityGroup(group) => {
                 group.opacity != u8::MAX
                     && graphics.has_opacity_raster_coverage(group.stacking.order)
@@ -301,6 +301,20 @@ impl Lowering<'_> {
                 self.gradient(order, z_index, scope, gradient)?;
             }
             PaintNode::NativeTextAnchor(anchor) => self.text(anchor, scope)?,
+            PaintNode::Path(path) => {
+                if !self.raster_orders.contains(&order) {
+                    if let Some(alt) = &path.alt {
+                        self.summary(
+                            order,
+                            z_index,
+                            scope,
+                            path.bounds,
+                            alt,
+                            TextStyle::default(),
+                        )?;
+                    }
+                }
+            }
             PaintNode::Custom(custom) => self.custom(order, z_index, scope, custom)?,
             PaintNode::Shadow(_) | PaintNode::Image(_) | PaintNode::CellSurface(_) => {}
         }
@@ -737,6 +751,19 @@ mod tests {
 
     fn row(frame: &CompositeFrame, row: usize) -> String {
         (0..10).map(|column| frame.screen().text_at(row, column).unwrap_or(" ")).collect()
+    }
+
+    #[test]
+    fn vector_summary_is_clipped_to_reserved_box_without_geometry_changes() {
+        let bounds = PaintRect::new(2, 1, 4, 2);
+        let mut path = crate::Path::new(bounds, vec![]);
+        path.alt = Some("Chart: 42".to_owned());
+        let node = PaintNode::Path(path).with_stacking(stacking());
+        assert_eq!(node.bounds(), bounds);
+        let frame = lower(vec![node]);
+        assert_eq!(row(&frame, 0), "          ");
+        assert_eq!(row(&frame, 1), "  Char    ");
+        assert_eq!(row(&frame, 3), "          ");
     }
 
     fn style_of(frame: &CompositeFrame, row: usize, column: usize) -> crate::render::AnsiStyle {

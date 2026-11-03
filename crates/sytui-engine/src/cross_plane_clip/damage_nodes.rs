@@ -141,6 +141,7 @@ pub(super) fn custom_damage_child_context(
             child.transform = compose_damage_transforms(context.transform, transform.transform)?;
         }
         PaintNode::Custom(_)
+        | PaintNode::Path(_)
         | PaintNode::OpacityGroup(_)
         | PaintNode::NativeTextAnchor(_)
         | PaintNode::CellSurface(_)
@@ -363,6 +364,7 @@ pub(super) fn add_added_damage(node: &DamageNode<'_>, accumulators: &mut DamageA
 pub(super) fn same_visual_appearance(previous: &PaintNode, current: &PaintNode) -> bool {
     match (previous, current) {
         (PaintNode::Custom(previous), PaintNode::Custom(current)) => previous == current,
+        (PaintNode::Path(previous), PaintNode::Path(current)) => previous == current,
         (PaintNode::NativeTextAnchor(previous), PaintNode::NativeTextAnchor(current)) => {
             previous.resource == current.resource
                 && previous.baseline == current.baseline
@@ -466,6 +468,7 @@ pub(super) fn node_resource(node: &PaintNode) -> Option<crate::PaintResourceRef>
         PaintNode::CellSurface(node) => Some(node.resource),
         PaintNode::Image(node) => Some(node.resource),
         PaintNode::Rect(_)
+        | PaintNode::Path(_)
         | PaintNode::RoundedRect(_)
         | PaintNode::Gradient(_)
         | PaintNode::Shadow(_)
@@ -479,6 +482,7 @@ pub(super) fn node_resource(node: &PaintNode) -> Option<crate::PaintResourceRef>
 
 pub(super) fn node_has_cell_output(node: &PaintNode) -> bool {
     match node {
+        PaintNode::Path(path) => path.alt.as_ref().is_some_and(|alt| !alt.is_empty()),
         PaintNode::Custom(node) => node.fallback().is_some_and(crate::CustomPaintFallback::is_cell),
         PaintNode::NativeTextAnchor(node) => !node.is_promoted(),
         PaintNode::CellSurface(_) => true,
@@ -500,6 +504,7 @@ pub(super) fn node_has_raster_output(node: &PaintNode) -> bool {
         PaintNode::NativeTextAnchor(node) => node.is_promoted(),
         PaintNode::CellSurface(_) => false,
         PaintNode::Rect(_)
+        | PaintNode::Path(_)
         | PaintNode::RoundedRect(_)
         | PaintNode::Gradient(_)
         | PaintNode::Shadow(_)
@@ -514,6 +519,7 @@ pub(super) fn node_has_raster_output(node: &PaintNode) -> bool {
 pub(super) fn node_has_damage_effect(node: &PaintNode) -> bool {
     match node {
         PaintNode::Clip(_)
+        | PaintNode::Path(_)
         | PaintNode::ClipChain(_)
         | PaintNode::Shadow(_)
         | PaintNode::RoundedRect(_)
@@ -575,6 +581,7 @@ pub(super) fn collect_raster_resources(
             }
         }
         PaintNode::NativeTextAnchor(_)
+        | PaintNode::Path(_)
         | PaintNode::CellSurface(_)
         | PaintNode::Rect(_)
         | PaintNode::RoundedRect(_)

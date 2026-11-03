@@ -19,12 +19,15 @@ use crate::{
     PaintClipSpace, PaintColor, PaintNode, PaintPoint, PaintRect, PaintTransform, RgbaSurface,
 };
 
+mod path;
 mod shadow;
 use shadow::{finish_shadow_mask, padded_shadow_mask};
 
 #[cfg(test)]
 mod tests;
 
+#[cfg(test)]
+mod path_tests;
 /// Largest blur radius a shadow may request.
 pub(crate) const MAX_RASTER_SHADOW_BLUR_RADIUS: u32 = 64;
 
@@ -55,6 +58,7 @@ impl RasterCanvas {
                 self.fill_shape(rect.bounds, rect.radii, rect.stroke, rect.fill, mask)
             }
             PaintNode::Gradient(gradient) => self.fill_gradient(gradient, mask),
+            PaintNode::Path(path) => self.draw_path(path, mask),
             PaintNode::Shadow(shadow) => self.draw_shadow(shadow, mask),
             PaintNode::Custom(_)
             | PaintNode::NativeTextAnchor(_)

@@ -280,6 +280,11 @@ fn rich_node_storage(
     let mut total = 0_usize;
     for node in nodes {
         let bytes = match node {
+            PaintNode::Path(value) => {
+                rich = true;
+                vector_bytes(&value.commands, measure)?
+                    .checked_add(value.alt.as_ref().map_or(0, String::len))?
+            }
             PaintNode::Gradient(value) => {
                 rich = true;
                 vector_bytes(&value.stops, measure)?

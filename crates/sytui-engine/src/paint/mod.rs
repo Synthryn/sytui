@@ -6,8 +6,10 @@
 //! values. Clip and transform nodes retain children so every renderer can
 //! consume one canonical preorder stream.
 
+pub mod canvas_path;
 mod commands;
 mod geometry;
+mod path;
 pub(crate) mod style_color;
 mod surfaces;
 mod text;
@@ -16,6 +18,7 @@ mod validation;
 
 pub use commands::*;
 pub use geometry::*;
+pub use path::*;
 pub use surfaces::*;
 pub use text::*;
 pub use types::*;

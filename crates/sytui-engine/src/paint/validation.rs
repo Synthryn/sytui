@@ -244,6 +244,11 @@ pub(super) fn admit_node(
     }
     let dimension = limits.max_dimension;
     match node {
+        PaintNode::Path(value) => {
+            validate_rect(value.bounds, dimension, "path bounds")?;
+            value.validate()?;
+            Ok(Some(value.bounds))
+        }
         PaintNode::Custom(value) => {
             value.validate().map_err(|error| custom_paint_error(&error))?;
             let Some(authority) = value.authority() else {

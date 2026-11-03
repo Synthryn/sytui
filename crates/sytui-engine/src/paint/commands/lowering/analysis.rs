@@ -257,6 +257,7 @@ const fn is_paintable(node: &PaintNode) -> bool {
     matches!(
         node,
         PaintNode::Custom(_)
+            | PaintNode::Path(_)
             | PaintNode::NativeTextAnchor(_)
             | PaintNode::CellSurface(_)
             | PaintNode::Rect(_)

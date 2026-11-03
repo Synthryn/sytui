@@ -108,6 +108,7 @@ pub(in crate::inspection) fn resource_for_node(node: &PaintNode) -> Option<Paint
         PaintNode::CellSurface(value) => Some(value.resource),
         PaintNode::Image(value) => Some(value.resource),
         PaintNode::Custom(_)
+        | PaintNode::Path(_)
         | PaintNode::Rect(_)
         | PaintNode::RoundedRect(_)
         | PaintNode::Gradient(_)
@@ -161,6 +162,7 @@ pub(in crate::inspection) fn union_region_bounds(regions: &[PaintRect]) -> Optio
 
 pub(in crate::inspection) const fn paint_node_kind_code(kind: PaintNodeKind) -> &'static str {
     match kind {
+        PaintNodeKind::Path => "path",
         PaintNodeKind::Custom => "custom",
         PaintNodeKind::NativeTextAnchor => "native-text",
         PaintNodeKind::CellSurface => "cell-surface",

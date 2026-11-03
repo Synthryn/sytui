@@ -306,6 +306,33 @@ fn interleaving_selects_the_smallest_common_context() {
 }
 
 #[test]
+fn vector_paths_are_graphical_interleaving_footprints() {
+    use crate::{PaintColor, Path, PathCommand, PathFill, PathFillRule};
+    let mut path = Path::new(
+        bounds(),
+        vec![
+            PathCommand::MoveTo(0, 0),
+            PathCommand::LineTo(2048, 0),
+            PathCommand::LineTo(0, 1024),
+            PathCommand::Close,
+        ],
+    );
+    path.fill =
+        Some(PathFill { color: PaintColor::rgb(255, 255, 255), rule: PathFillRule::NonZero });
+    let paint = PaintIR::from_nodes(vec![
+        PaintNode::Path(path.clone()),
+        text(51, bounds()),
+        PaintNode::Path(path),
+    ])
+    .expect("paint");
+    let plan = plan_raster_promotions(&paint).expect("plan");
+    let promotion = &plan.promotions()[0];
+    assert!(promotion.reasons().contains(RasterPromotionReason::InterleavedStacking));
+    assert_eq!(promotion.source_orders(), &[0, 1, 2]);
+    assert_eq!(promotion.bounds(), bounds());
+}
+
+#[test]
 fn decision_table_keeps_supported_effects_native() {
     let cases = [
         (

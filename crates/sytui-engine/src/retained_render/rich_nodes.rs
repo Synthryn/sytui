@@ -81,7 +81,7 @@ impl RichPaintNodes {
 
 fn node_info(node: &PaintNode) -> Result<(bool, usize), FramePipelineError> {
     match node {
-        PaintNode::Gradient(_) | PaintNode::Shadow(_) => Ok((true, 0)),
+        PaintNode::Path(_) | PaintNode::Gradient(_) | PaintNode::Shadow(_) => Ok((true, 0)),
         PaintNode::Clip(value) => child_info(&value.children),
         PaintNode::Transform(value) => child_info(&value.children),
         PaintNode::OpacityGroup(value) => child_info(&value.children),
