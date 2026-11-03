@@ -22,7 +22,9 @@ function render(
 /** Attributes of the style that paints the first letter of `text`. */
 function attributesOf(rendered: NativeRendered, text: string): readonly string[] {
   expect(texts(rendered)).toContain(text);
-  const span = rendered.cellFrame.spans.find((candidate) => candidate.text.startsWith(text.slice(0, 1)));
+  const span = rendered.cellFrame.spans.find((candidate) =>
+    candidate.text.startsWith(text.slice(0, 1)),
+  );
   expect(span, text).toBeDefined();
   const style = rendered.cellFrame.styles.find((candidate) => candidate.id === span?.styleId);
   return style?.attributes ?? [];
