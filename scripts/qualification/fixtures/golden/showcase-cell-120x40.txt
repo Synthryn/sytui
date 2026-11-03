@@ -1,0 +1,40 @@
+SyTUI showcase 120 columns palette dialog sample drawer toast
+
+ surfaces
+                         ▸overview                        activity                       tokens
+ ▸core
+ renderer and contracts  overview section
+
+ ui
+ component catalogue
+
+ docs                     Release 2.4                                                      [ horizon art ]
+ examples and guides      Rolling out to 68% of regions
+
+ v workspace
+     packages              Deploy     Review     Snooze     Roll back
+ 14 packages
+     examples
+ showcase apps
+   tasks                 ╭────────────────────────────╮ ╭────────────────────────────╮ ╭─────────────────────────────╮
+ release checklist       │✓  Deploys                  │ │▼  p95 latency              │ │!  Incidents                 │
+                         │128                         │ │41ms                        │ │2                            │
+                         │▲ 12% this week             │ │▼ 8% faster                 │ │32% pending                  │
+  open rail              ╰────────────────────────────╯ ╰────────────────────────────╯ ╰─────────────────────────────╯
+
+                         ╭────────────────────────────────────────────────╮ ╭────────────────────────────────────────╮
+                         │Throughput — this week — last week              │ │Type and state                          │
+                         │▁▂▂▃▃▄▄▅▅▆▆█                                    │ │light regular bold black                │
+                         │this week 22 -> 61 req/s x100                   │ │italic mono 0123 {}                     │
+                         │▁▂▃▃▄▄▆▅▇▆██                                    │ │opacity                                 │
+                         │last week 20 -> 36 req/s x100                   │ │╭──────────────────────────────────────╮│
+                         │                                                │ ││hover or Tab to focus                 ││
+                         │                                                │ │╰──────────────────────────────────────╯│
+                         │                                                │ │                                  68%   │
+                         ╰────────────────────────────────────────────────╯ ╰────────────────────────────────────────╯
+
+
+
+                         rail          content
+
+state: ready | progress: 68% | mode: wide
