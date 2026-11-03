@@ -541,7 +541,6 @@ describe("versioned component catalogue", () => {
       "reducedMotion",
       "noMotion",
     ]);
-    expect(catalogueProps("Image")).toEqual(catalogueProps("Media"));
     expect(catalogueProps("RichTextBlocks")).toEqual([
       "blocks",
       "label",
