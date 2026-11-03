@@ -57,6 +57,9 @@ pub struct AnsiStyle {
     pub underline: bool,
     /// Whether reverse video is active.
     pub reverse: bool,
+    /// Whether the glyph is concealed (SGR 8): the cell keeps its text for
+    /// selection and copy while another layer draws the visible glyph.
+    pub conceal: bool,
     /// Foreground color.
     pub foreground: AnsiColor,
     /// Background color.
@@ -73,6 +76,7 @@ impl AnsiStyle {
             italic: false,
             underline: false,
             reverse: false,
+            conceal: false,
             foreground: AnsiColor::Default,
             background: AnsiColor::Default,
         }
@@ -138,6 +142,8 @@ const COMPACT_TRUECOLOR_TAG: u64 = 1_u64 << 24;
 const COMPACT_FOREGROUND_SHIFT: u32 = 8;
 /// Inverse-video attribute bit.
 const COMPACT_INVERSE: u64 = 1 << 4;
+/// Conceal attribute bit.
+const COMPACT_CONCEAL: u64 = 1 << 5;
 const COMPACT_BACKGROUND_SHIFT: u32 = 33;
 const COMPACT_BACKGROUND_MASK: u64 = COMPACT_COLOR_FIELD_MASK << COMPACT_BACKGROUND_SHIFT;
 const COMPACT_LEGACY_BACKGROUND_SHIFT: u32 = 17;
@@ -178,6 +184,17 @@ pub(crate) fn compact_style_for_node(node: &crate::node::RetainedNode) -> TextSt
     id |= compact_color_field(parts.foreground) << COMPACT_FOREGROUND_SHIFT;
     id |= compact_color_field(parts.background) << COMPACT_BACKGROUND_SHIFT;
     if id == COMPACT_STYLE_MARKER { TextStyle::default() } else { TextStyle::new(id) }
+}
+
+/// The same compact style with its glyph concealed.
+pub(crate) const fn concealed(style: TextStyle) -> TextStyle {
+    if style.id() == 0 {
+        TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_CONCEAL)
+    } else if style.id() & COMPACT_STYLE_MARKER == 0 {
+        style
+    } else {
+        TextStyle::new(style.id() | COMPACT_CONCEAL)
+    }
 }
 
 /// The same compact style without inverse video.
@@ -443,6 +460,7 @@ fn compact_style(id: u64) -> Option<AnsiStyle> {
         italic: id & (1 << 2) != 0,
         underline: id & (1 << 3) != 0,
         reverse: id & (1 << 4) != 0,
+        conceal: id & COMPACT_CONCEAL != 0,
         foreground: ansi_color(foreground),
         background: ansi_color(background),
     })
@@ -1043,6 +1061,9 @@ fn style_sequence(style: AnsiStyle, depth: AnsiColorDepth) -> String {
     }
     if style.reverse {
         codes.push(String::from("7"));
+    }
+    if style.conceal {
+        codes.push(String::from("8"));
     }
     if depth != AnsiColorDepth::Monochrome {
         codes.push(color_code(style.foreground, false, depth));

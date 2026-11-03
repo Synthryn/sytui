@@ -9,8 +9,8 @@
 //! context is not promoted. Copy text always comes from the source.
 
 use sytui_engine::{
-    CommittedFrame, Engine, FramePipelineOptions, GraphicsFrameResource, LayoutViewport,
-    PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
+    AnsiStyleTable, CommittedFrame, Engine, FramePipelineOptions, GraphicsFrameResource,
+    LayoutViewport, PixelDimensions, PixelGeometry, PixelGeometryEvidence, PixelGeometryGeneration,
     PixelGeometryWitness, RasterPromotionProfile,
 };
 use sytui_protocol::{
@@ -111,11 +111,34 @@ fn pixel(resource: &GraphicsFrameResource, x: u32, y: u32) -> [u8; 4] {
     resource.rgba()[offset..offset + 4].try_into().expect("pixel")
 }
 
+/// The text on `row` whose glyphs the terminal draws; concealed cells hold
+/// text that a raster surface draws instead.
+fn shown_on(frame: &CommittedFrame, row: usize) -> String {
+    row_text(frame, row, false)
+}
+
 fn shown(frame: &CommittedFrame) -> String {
+    shown_on(frame, 0)
+}
+
+/// The text cells retain on row 0 for selection and copy, concealed or not.
+fn held(frame: &CommittedFrame) -> String {
+    row_text(frame, 0, true)
+}
+
+fn row_text(frame: &CommittedFrame, row: usize, concealed: bool) -> String {
+    let table = AnsiStyleTable::new();
     (0..usize::from(COLUMNS))
-        .map(|column| frame.screen().text_at(0, column).unwrap_or(" "))
+        .map(|column| {
+            let cell = frame.screen().cell(row, column).expect("cell");
+            let hidden = table.get(cell.style()).conceal;
+            match frame.screen().text_at(row, column) {
+                Some(text) if hidden == concealed || concealed => text,
+                _ => " ",
+            }
+        })
         .collect::<String>()
-        .trim_end()
+        .trim()
         .to_owned()
 }
 
@@ -151,6 +174,9 @@ fn text_under_group_opacity_is_drawn_into_the_surface_at_that_opacity() {
     let below = pixel(surface, 5 * CELL.0, 2 * CELL.1 + 8);
     assert_eq!(below, [BACKGROUND[0], BACKGROUND[1], BACKGROUND[2], 128]);
     assert_eq!(shown(&frame), "", "cells do not draw text the surface owns");
+    assert_eq!(held(&frame), "Hello", "cells keep it for selection and copy");
+    let ansi = String::from_utf8_lossy(frame.ansi().bytes());
+    assert!(ansi.contains(";8;"), "the terminal is told to conceal the held glyphs: {ansi:?}");
 }
 
 #[test]

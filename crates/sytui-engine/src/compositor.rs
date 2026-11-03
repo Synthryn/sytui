@@ -73,6 +73,7 @@ pub struct PaintSurface {
     origin_y: i32,
     positioned: bool,
     inverse_hidden: bool,
+    concealed: bool,
     fade: Option<Fade>,
 }
 
@@ -102,6 +103,7 @@ impl PaintSurface {
             origin_y: 0,
             positioned: false,
             inverse_hidden: false,
+            concealed: false,
             fade: None,
         }
     }
@@ -236,6 +238,14 @@ impl PaintSurface {
     #[must_use]
     pub(crate) const fn with_inverse_hidden(mut self) -> Self {
         self.inverse_hidden = true;
+        self
+    }
+
+    /// Keep this surface's text in the cells for selection and copy, but
+    /// conceal the glyphs: another layer draws them.
+    #[must_use]
+    pub(crate) const fn with_concealed(mut self) -> Self {
+        self.concealed = true;
         self
     }
 
@@ -440,7 +450,13 @@ pub fn compose(
             if logical_reject || mask_reject || clip_reject {
                 continue;
             }
-            screen.composite_span_at(span, row, column, surface.inverse_hidden, surface.fade)?;
+            screen.composite_span_at(
+                span,
+                row,
+                column,
+                (surface.inverse_hidden, surface.concealed),
+                surface.fade,
+            )?;
         }
         if let Some(surface_cursor) = surface.frame().cursor() {
             if let (Some(row), Some(column)) = (

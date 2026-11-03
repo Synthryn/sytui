@@ -416,9 +416,6 @@ fn align_to_cells(
     ))
 }
 
-/// Position of every paint node in global painter order: contexts nest
-/// atomically, and each context lists its nodes and child contexts by
-/// z-index, order hint and source order.
 /// Placement orders of the text anchors in `context` that its surface draws.
 fn drawn_text_orders(
     context: &RasterPromotionContext,
@@ -434,25 +431,16 @@ fn drawn_text_orders(
         .collect()
 }
 
+/// Position of every paint node in global painter order. Analysis lists
+/// entries with contexts nested atomically, each context ordered by z-index,
+/// order hint and source order.
 pub(super) fn painter_positions(order: &PaintOrder<'_>) -> BTreeMap<usize, usize> {
-    let mut positions = BTreeMap::new();
-    let mut stack = vec![(order.root(), 0_usize)];
-    while let Some((context, next)) = stack.pop() {
-        let Some(item) = context.items().get(next) else { continue };
-        stack.push((context, next + 1));
-        match item {
-            crate::PaintContextItem::Node(entry) => {
-                let position = positions.len();
-                positions.insert(entry.source_order, position);
-            }
-            crate::PaintContextItem::Context(child) => {
-                if let Some(child) = order.context(child.context) {
-                    stack.push((child, 0));
-                }
-            }
-        }
-    }
-    positions
+    order
+        .entries()
+        .iter()
+        .enumerate()
+        .map(|(position, entry)| (entry.source_order, position))
+        .collect()
 }
 
 fn first_painter_position(

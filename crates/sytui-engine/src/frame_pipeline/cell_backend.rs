@@ -445,9 +445,7 @@ impl Lowering<'_> {
 
     fn text(&mut self, anchor: &NativeTextAnchor, scope: &Scope) -> Result<(), FramePipelineError> {
         let order = anchor.stacking.order;
-        if self.raster_text.contains(&order) {
-            return Ok(());
-        }
+
         let Some(frame) = self.sidecar.text(order) else { return Ok(()) };
         let frame = frame.clone();
         self.push_text(order, anchor.stacking.z_index, scope, anchor.bounds, frame)
@@ -473,7 +471,11 @@ impl Lowering<'_> {
         if self.raster_boxes.iter().any(|raster| within(bounds, *raster)) {
             surface = surface.with_inverse_hidden();
         }
-        if scope.in_group() {
+        if self.raster_text.contains(&order) {
+            // The surface draws the glyphs; the cells keep the text so
+            // selection, copy and the native frame still read it.
+            surface = surface.with_concealed();
+        } else if scope.in_group() {
             let backdrop = scope.base.ok_or_else(cell_opacity_unsupported)?;
             surface = surface.with_fade(crate::compositor::Fade { backdrop, alpha: scope.alpha });
         }

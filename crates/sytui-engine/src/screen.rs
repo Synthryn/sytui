@@ -672,7 +672,7 @@ impl ScreenBuffer {
         span: &CellSpan,
         row: usize,
         column: usize,
-        inverse_hidden: bool,
+        (inverse_hidden, concealed): (bool, bool),
         fade: Option<crate::compositor::Fade>,
     ) -> Result<(), ScreenBufferError> {
         let underlay = self.cell(row, column).map_or_else(TextStyle::default, ScreenCell::style);
@@ -683,6 +683,7 @@ impl ScreenBuffer {
         };
         let own = fade
             .map_or(own, |fade| crate::render::fade_compact_style(own, fade.backdrop, fade.alpha));
+        let own = if concealed { crate::render::concealed(own) } else { own };
         let style = crate::render::inherit_compact_background(own, underlay);
         self.write_span_at_with_style(span, row, column, style)
     }

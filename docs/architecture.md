@@ -173,9 +173,12 @@ Text that cells cannot draw exactly (group opacity, transforms, rounded or
 partial clips, authored `fontWeight`, `fontFamily` or `fontSize`) is drawn into
 the promoted surface by the engine's long-lived font system and glyph atlas
 (`text_raster`), breaking lines where the cell layout breaks them. The cell
-layer then skips exactly the anchors the plan records as drawn. Text whose
-policy is `required`, and text without a color to composite (a terminal-default
-foreground, reverse video), stays on cells. Copy and search read the anchor's
+layer keeps the text of exactly the anchors the plan records as drawn, but
+conceals its glyphs (SGR 8), so selection, copy and the native frame still read
+it. Text whose
+policy is `required`, text without a color to composite (a terminal-default
+foreground, reverse video), and text that a clip leaves whole and nothing
+fades or transforms, stays on cells. Copy and search read the anchor's
 source text, never the pixels. An explicit `background: default` fills cell
 overlays with the terminal's own background; an absent or `transparent`
 background leaves the underlay.

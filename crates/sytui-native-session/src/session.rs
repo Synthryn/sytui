@@ -4394,7 +4394,10 @@ mod retained_hybrid_scene_tests {
     }
 
     fn wait_for_ready_commit(session: &NativeSession) -> Vec<crate::NativeEvent> {
-        for _ in 0..100_000 {
+        // A commit that draws promoted text loads fonts on first use, which a
+        // fixed spin count cannot bound in a debug build.
+        let deadline = std::time::Instant::now() + std::time::Duration::from_secs(30);
+        while std::time::Instant::now() < deadline {
             if session.pending_ready_events_handle().expect("ready event query") > 0 {
                 return session.drain_events_handle(1).expect("ready event drain");
             }
@@ -4497,26 +4500,18 @@ mod retained_hybrid_scene_tests {
     }
 
     fn expected_initial_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
-        let mut frames = expected_transfer_chunks(plan, &[1, 2]);
-        frames.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-2\x1b\\".to_vec(),
-            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,C=1,z=-1\x1b\\".to_vec(),
-        ]);
+        let mut frames = expected_transfer_chunks(plan, &[1]);
+        frames
+            .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
         frames
     }
 
     fn expected_replacement_graphics(plan: &GraphicsFramePlan) -> Vec<Vec<u8>> {
-        let mut frames = vec![
-            b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec(),
-        ];
-        frames.extend(expected_transfer_chunks(plan, &[3, 4]));
-        frames.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-2\x1b\\".to_vec(),
-            b"\x1b[4;4H\x1b_Ga=p,i=4,p=4,x=0,y=0,w=24,h=32,c=3,r=2,C=1,z=-1\x1b\\".to_vec(),
-        ]);
+        let mut frames =
+            vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec()];
+        frames.extend(expected_transfer_chunks(plan, &[2]));
+        frames
+            .push(b"\x1b[1;1H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
         frames
     }
 
@@ -4619,7 +4614,7 @@ mod retained_hybrid_scene_tests {
         assert!(initial_graphics.iter().all(|frame| frame.ends_with(b"\x1b\\")));
         assert_eq!(initial_cells, b"SCROLLABLE\n          \n          \nMOMODA    \n          ");
         let initial_resource_ids = graphics_resource_ids(&session);
-        assert_eq!(initial_resource_ids.len(), 2);
+        assert_eq!(initial_resource_ids.len(), 1);
         assert_eq!(pointer_target(&session, 3, 4), "6");
         assert_eq!(pointer_target(&session, 1, 4), "5");
 
@@ -4707,21 +4702,13 @@ mod retained_hybrid_scene_tests {
             .last_graphics_plan_for_test()
             .expect("dismissed graphics plan")
             .expect("dismissed plan");
-        assert_eq!(dismissed_plan.resources().len(), 2);
+        assert_eq!(dismissed_plan.resources().len(), 1);
         assert_eq!(dismissed_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 80, 80)]);
-        let mut expected_dismissed = vec![
-            b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=4,p=4,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=4,d=I\x1b\\".to_vec(),
-        ];
-        expected_dismissed.extend(expected_transfer_chunks(&dismissed_plan, &[5, 6]));
-        expected_dismissed.extend([
-            // The modal's shadow reaches one pixel into the scrolled content,
-            // so the content composites with the root backdrop beneath it.
-            b"\x1b[1;1H\x1b_Ga=p,i=5,p=5,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-2\x1b\\".to_vec(),
-            b"\x1b[3;1H\x1b_Ga=p,i=6,p=6,x=0,y=0,w=80,h=48,c=10,r=3,C=1,z=-1\x1b\\".to_vec(),
-        ]);
+        let mut expected_dismissed =
+            vec![b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec()];
+        expected_dismissed.extend(expected_transfer_chunks(&dismissed_plan, &[3]));
+        expected_dismissed
+            .push(b"\x1b[1;1H\x1b_Ga=p,i=3,p=3,x=0,y=0,w=80,h=80,c=10,r=5,C=1,z=-1\x1b\\".to_vec());
         assert_eq!(dismissed_graphics, expected_dismissed);
         assert_eq!(pointer_target(&session, 1, 1), "4");
 
@@ -4746,17 +4733,11 @@ mod retained_hybrid_scene_tests {
         // The modal's one-pixel shadow extends the root surface by one more
         // whole cell on each axis.
         assert_eq!(reflow_plan.damage(), &[sytui_engine::PaintRect::new(0, 0, 88, 96)]);
-        let mut expected_reflow = vec![
-            b"\x1b_Ga=d,i=5,p=5,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=6,p=6,d=i\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=5,d=I\x1b\\".to_vec(),
-            b"\x1b_Ga=d,i=6,d=I\x1b\\".to_vec(),
-        ];
-        expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1, 2]));
-        expected_reflow.extend([
-            b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=88,h=96,c=11,r=6,C=1,z=-2\x1b\\".to_vec(),
-            b"\x1b[4;3H\x1b_Ga=p,i=2,p=2,x=0,y=0,w=32,h=32,c=4,r=2,C=1,z=-1\x1b\\".to_vec(),
-        ]);
+        let mut expected_reflow =
+            vec![b"\x1b_Ga=d,i=3,p=3,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=3,d=I\x1b\\".to_vec()];
+        expected_reflow.extend(expected_transfer_chunks(&reflow_plan, &[1]));
+        expected_reflow
+            .push(b"\x1b[1;1H\x1b_Ga=p,i=1,p=1,x=0,y=0,w=88,h=96,c=11,r=6,C=1,z=-1\x1b\\".to_vec());
         assert_eq!(reflow_graphics, expected_reflow);
 
         session
@@ -4775,12 +4756,7 @@ mod retained_hybrid_scene_tests {
             .expect("forced plan");
         assert_eq!(
             forced_graphics,
-            vec![
-                b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(),
-                b"\x1b_Ga=d,i=2,p=2,d=i\x1b\\".to_vec(),
-                b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),
-                b"\x1b_Ga=d,i=2,d=I\x1b\\".to_vec(),
-            ]
+            vec![b"\x1b_Ga=d,i=1,p=1,d=i\x1b\\".to_vec(), b"\x1b_Ga=d,i=1,d=I\x1b\\".to_vec(),]
         );
         assert_eq!(forced_cells, b"SCROLLABLE\n          \n          \nMODAL     \n          ");
         assert!(forced_plan.resources().is_empty());
