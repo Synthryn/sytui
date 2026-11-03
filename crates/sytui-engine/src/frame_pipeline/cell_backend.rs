@@ -16,10 +16,11 @@ use super::{
     cell_text::{CellSidecar, empty_surface_frame},
 };
 use crate::{
-    CompositeClip, CompositeFrame, CornerRadii, CustomPaintCellFallback, CustomPaintFallback,
-    EngineError, GradientStop, GraphicsFramePlan, LayoutRect, NativeTextAnchor, PaintColor,
-    PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform, PaletteColor, TextFrame,
-    TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile, VisualLayer, compose,
+    AnsiColorDepth, CompositeClip, CompositeFrame, CornerRadii, CustomPaintCellFallback,
+    CustomPaintFallback, EngineError, GradientStop, GraphicsFramePlan, LayoutRect,
+    NativeTextAnchor, PaintColor, PaintIR, PaintNode, PaintRect, PaintSurface, PaintTransform,
+    PaletteColor, TextFrame, TextLayoutOptions, TextRun, TextRunBuffer, TextStyle, UnicodeProfile,
+    VisualLayer, compose,
 };
 
 type Rgb = (u8, u8, u8);
@@ -72,8 +73,10 @@ pub(super) struct Target {
     pub(super) columns: usize,
     pub(super) rows: usize,
     pub(super) profile: UnicodeProfile,
-    /// The output carries no colors, so group opacity has nothing to blend.
-    pub(super) monochrome: bool,
+    /// The color depth of the output. Colors the walk computes (gradient
+    /// samples, composited groups) are quantized to it so the screen holds what
+    /// the terminal shows; with no colors, group opacity has nothing to blend.
+    pub(super) depth: AnsiColorDepth,
 }
 
 pub(super) fn lower_to_composite(
@@ -83,7 +86,7 @@ pub(super) fn lower_to_composite(
     raster_text: &BTreeSet<u64>,
     target: Target,
 ) -> Result<CompositeFrame, FramePipelineError> {
-    let Target { columns, rows, profile, monochrome } = target;
+    let Target { columns, rows, profile, depth } = target;
     let viewport = PaintRect::new(
         0,
         0,
@@ -95,7 +98,7 @@ pub(super) fn lower_to_composite(
         raster_orders,
         raster_text,
         profile,
-        monochrome,
+        depth,
         surfaces: Vec::new(),
         placements: BTreeMap::new(),
         raster_boxes: Vec::new(),
@@ -103,9 +106,9 @@ pub(super) fn lower_to_composite(
         empty: empty_surface_frame(profile)?,
     };
     lowering.visit_all(paint.nodes(), Scope::new(viewport))?;
-    let Lowering { mut surfaces, borders, .. } = lowering;
+    let Lowering { mut surfaces, borders, depth, .. } = lowering;
     for (order, border) in borders {
-        border.append(&mut surfaces, order, layer_of(sidecar, order), profile)?;
+        border.append(&mut surfaces, order, layer_of(sidecar, order), profile, depth)?;
     }
     Ok(compose(columns, rows, &surfaces)?)
 }
@@ -203,7 +206,7 @@ struct Lowering<'a> {
     /// Text anchors (by placement order) the graphics layer draws as pixels.
     raster_text: &'a BTreeSet<u64>,
     profile: UnicodeProfile,
-    monochrome: bool,
+    depth: AnsiColorDepth,
     surfaces: Vec<PaintSurface>,
     placements: BTreeMap<u64, PlacementState>,
     /// Boxes of placements the graphics layer owns, in paint order.
@@ -263,7 +266,9 @@ impl Lowering<'_> {
                     // The graphics layer composites the groups it owns.
                     // Without colors there is nothing to blend, so the group's
                     // content shows as authored.
-                    if !self.raster_orders.contains(&order) && !self.monochrome {
+                    if !self.raster_orders.contains(&order)
+                        && self.depth != AnsiColorDepth::Monochrome
+                    {
                         inner.alpha = mul255(scope.alpha, group.opacity);
                         inner.layer = None;
                     }
@@ -381,7 +386,8 @@ impl Lowering<'_> {
         let Some(shaded) = shade(scope, rgb, color.alpha)? else { return Ok(()) };
         // A palette color keeps its palette identity while nothing composited it.
         let (red, green, blue) = shaded.visible;
-        let style = palette_style(color.palette, PaintColor::rgb(red, green, blue), true);
+        let style =
+            palette_style(color.palette, PaintColor::rgb(red, green, blue), true, self.depth);
         self.push_background(order, z_index, rect, style);
         adopt(scope, shaded);
         Ok(())
@@ -413,14 +419,19 @@ impl Lowering<'_> {
                     }
                     (previous, next) => {
                         if let Some((cells, color)) = previous {
-                            self.push_background(order, z_index, cells, rgb_background(color));
+                            self.push_background(
+                                order,
+                                z_index,
+                                cells,
+                                rgb_background(color, self.depth),
+                            );
                         }
                         next.map(|color| (PaintRect::new(x, y, 1, 1), color))
                     }
                 };
             }
             if let Some((cells, color)) = run.take() {
-                self.push_background(order, z_index, cells, rgb_background(color));
+                self.push_background(order, z_index, cells, rgb_background(color, self.depth));
             }
         }
         // Content inside the gradient sees the color at its middle.
@@ -477,7 +488,11 @@ impl Lowering<'_> {
             surface = surface.with_concealed();
         } else if scope.in_group() {
             let backdrop = scope.base.ok_or_else(cell_opacity_unsupported)?;
-            surface = surface.with_fade(crate::compositor::Fade { backdrop, alpha: scope.alpha });
+            surface = surface.with_fade(crate::compositor::Fade {
+                backdrop,
+                alpha: scope.alpha,
+                depth: self.depth,
+            });
         }
         self.surfaces.push(surface);
         Ok(())
@@ -506,10 +521,13 @@ impl Lowering<'_> {
                 foreground,
                 background,
             })) => {
-                let mut style = rgb_foreground((foreground.red, foreground.green, foreground.blue));
+                let mut style =
+                    rgb_foreground((foreground.red, foreground.green, foreground.blue), self.depth);
                 if background.alpha == u8::MAX {
-                    let background =
-                        rgb_background((background.red, background.green, background.blue));
+                    let background = rgb_background(
+                        (background.red, background.green, background.blue),
+                        self.depth,
+                    );
                     style = TextStyle::new(style.id() | background.id());
                 }
                 self.summary(order, z_index, &scope_here, bounds, text, style)
@@ -548,12 +566,12 @@ impl Lowering<'_> {
     }
 }
 
-fn rgb_background(color: Rgb) -> TextStyle {
-    crate::render::compact_rgb_style(color.0, color.1, color.2, true)
+fn rgb_background(color: Rgb, depth: AnsiColorDepth) -> TextStyle {
+    crate::render::compact_rgb_style(color.0, color.1, color.2, true, depth)
 }
 
-fn rgb_foreground(color: Rgb) -> TextStyle {
-    crate::render::compact_rgb_style(color.0, color.1, color.2, false)
+fn rgb_foreground(color: Rgb, depth: AnsiColorDepth) -> TextStyle {
+    crate::render::compact_rgb_style(color.0, color.1, color.2, false, depth)
 }
 
 fn mul255(left: u8, right: u8) -> u8 {
@@ -680,7 +698,12 @@ mod tests {
             &CellSidecar::default(),
             &BTreeSet::new(),
             &BTreeSet::new(),
-            Target { columns: 10, rows: 6, profile: default_unicode_profile(), monochrome: false },
+            Target {
+                columns: 10,
+                rows: 6,
+                profile: default_unicode_profile(),
+                depth: AnsiColorDepth::TrueColor,
+            },
         )
         .expect("lowered")
     }

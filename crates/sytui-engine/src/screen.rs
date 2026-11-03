@@ -681,8 +681,9 @@ impl ScreenBuffer {
         } else {
             span.style()
         };
-        let own = fade
-            .map_or(own, |fade| crate::render::fade_compact_style(own, fade.backdrop, fade.alpha));
+        let own = fade.map_or(own, |fade| {
+            crate::render::fade_compact_style(own, fade.backdrop, fade.alpha, fade.depth)
+        });
         let own = if concealed { crate::render::concealed(own) } else { own };
         let style = crate::render::inherit_compact_background(own, underlay);
         self.write_span_at_with_style(span, row, column, style)

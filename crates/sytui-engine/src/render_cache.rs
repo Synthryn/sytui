@@ -17,7 +17,7 @@ pub struct RenderCacheKey {
     columns: u16,
     profile_hash: &'static str,
     graphics_layer: bool,
-    monochrome: bool,
+    color_depth: u8,
 }
 
 impl RenderCacheKey {
@@ -29,7 +29,7 @@ impl RenderCacheKey {
             columns,
             profile_hash: profile.hash,
             graphics_layer: false,
-            monochrome: false,
+            color_depth: 0,
         }
     }
 
@@ -41,11 +41,17 @@ impl RenderCacheKey {
         self
     }
 
-    /// Distinguish a composite lowered without colors, which cannot composite
-    /// group opacity against a backdrop.
+    /// Distinguish composites lowered for different color depths: the cell
+    /// layer quantizes sampled and composited colors to the depth it targets,
+    /// and a composite without colors cannot composite group opacity.
     #[must_use]
-    pub const fn with_monochrome(mut self, monochrome: bool) -> Self {
-        self.monochrome = monochrome;
+    pub const fn with_color_depth(mut self, depth: crate::AnsiColorDepth) -> Self {
+        self.color_depth = match depth {
+            crate::AnsiColorDepth::Monochrome => 0,
+            crate::AnsiColorDepth::Ansi16 => 1,
+            crate::AnsiColorDepth::Ansi256 => 2,
+            crate::AnsiColorDepth::TrueColor => 3,
+        };
         self
     }
 

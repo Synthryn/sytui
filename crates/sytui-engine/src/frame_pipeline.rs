@@ -304,7 +304,7 @@ pub(crate) fn build_composite(
             columns: usize::from(options.columns),
             rows,
             profile: options.profile,
-            monochrome: options.ansi.capabilities.color_depth == crate::AnsiColorDepth::Monochrome,
+            depth: options.ansi.capabilities.color_depth,
         },
     )
 }

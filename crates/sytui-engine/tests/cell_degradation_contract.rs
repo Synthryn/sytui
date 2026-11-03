@@ -140,18 +140,20 @@ fn backgrounds(ansi: &str) -> Vec<String> {
         .collect()
 }
 
-/// The 256-color palette entry for an xterm index.
+/// The 256-color palette entry for an xterm index. The sixteen standard slots
+/// hold the engine's documented quantization palette (terminals theme their
+/// own); the color cube and gray ramp are the xterm definitions.
 fn xterm_rgb(index: u8) -> (u8, u8, u8) {
     const ANSI16: [(u8, u8, u8); 16] = [
         (0, 0, 0),
-        (205, 0, 0),
-        (0, 205, 0),
-        (205, 205, 0),
-        (0, 0, 238),
-        (205, 0, 205),
-        (0, 205, 205),
-        (229, 229, 229),
-        (127, 127, 127),
+        (128, 0, 0),
+        (0, 128, 0),
+        (128, 128, 0),
+        (0, 0, 128),
+        (128, 0, 128),
+        (0, 128, 128),
+        (192, 192, 192),
+        (128, 128, 128),
         (255, 0, 0),
         (0, 255, 0),
         (255, 255, 0),
@@ -171,6 +173,31 @@ fn xterm_rgb(index: u8) -> (u8, u8, u8) {
             let gray = 8 + 10 * (index - 232);
             (gray, gray, gray)
         }
+    }
+}
+
+/// The palette entry nearest (squared RGB distance, lowest index on a tie) to an
+/// RGB color: the 16 standard colors for `Ansi16`, all 256 for `Ansi256`.
+fn nearest_index(color: (u8, u8, u8), depth: AnsiColorDepth) -> u8 {
+    let entries: u16 = if depth == AnsiColorDepth::Ansi16 { 16 } else { 256 };
+    let distance = |index: u8| {
+        let (red, green, blue) = xterm_rgb(index);
+        let channel = |left: u8, right: u8| u32::from(left.abs_diff(right)).pow(2);
+        channel(red, color.0) + channel(green, color.1) + channel(blue, color.2)
+    };
+    (0..entries)
+        .map(|index| u8::try_from(index).expect("palette index"))
+        .min_by_key(|index| (distance(*index), *index))
+        .expect("palette")
+}
+
+/// What the screen holds for an RGB color at a depth: itself in 24-bit color,
+/// otherwise the nearest palette entry the depth can carry.
+fn at_depth(color: (u8, u8, u8), depth: AnsiColorDepth) -> AnsiColor {
+    match depth {
+        AnsiColorDepth::Ansi256 => AnsiColor::Ansi256(nearest_index(color, depth)),
+        AnsiColorDepth::Ansi16 => AnsiColor::Ansi16(nearest_index(color, depth)),
+        _ => AnsiColor::TrueColor { red: color.0, green: color.1, blue: color.2 },
     }
 }
 
@@ -222,13 +249,20 @@ fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
                 assert_eq!(levels, expected, "{ansi:?}");
             }
             AnsiColorDepth::Ansi256 => {
-                assert_eq!(specs.len(), 5, "{ansi:?}");
-                for (spec, wanted) in specs.iter().zip(expected) {
-                    // Nearest xterm entry: the gray ramp steps by 10 and the
-                    // cube by 40-55, so no gray is further than 28 from one.
-                    let level = gray_level(spec, depth);
-                    assert!(level.abs_diff(wanted) <= 28, "{spec} for {wanted}");
-                }
+                // Cells that quantize to one entry share a style and one write.
+                let mut entries: Vec<u8> = expected
+                    .iter()
+                    .map(|level| {
+                        let gray = u8::try_from(*level).expect("gray level");
+                        nearest_index((gray, gray, gray), depth)
+                    })
+                    .collect();
+                entries.dedup();
+                let written: Vec<u8> = specs
+                    .iter()
+                    .map(|spec| spec.split(';').nth(2).expect("index").parse().expect("index"))
+                    .collect();
+                assert_eq!(written, entries, "{ansi:?}");
                 let levels: Vec<u16> = specs.iter().map(|spec| gray_level(spec, depth)).collect();
                 assert!(levels.windows(2).all(|pair| pair[0] <= pair[1]), "{levels:?}");
             }
@@ -240,7 +274,15 @@ fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
                     .filter_map(|part| part.parse::<u8>().ok())
                     .filter(|code| (40..=47).contains(code) || (100..=107).contains(code))
                     .collect();
-                assert_eq!(codes.len(), 5, "{ansi:?}");
+                let mut entries: Vec<u8> = expected
+                    .iter()
+                    .map(|level| {
+                        let gray = u8::try_from(*level).expect("gray level");
+                        nearest_index((gray, gray, gray), depth)
+                    })
+                    .collect();
+                entries.dedup();
+                assert_eq!(codes.len(), entries.len(), "{ansi:?}");
                 let brightness = |code: u8| {
                     let index = if code >= 100 { code - 100 + 8 } else { code - 40 };
                     let (red, green, blue) = xterm_rgb(index);
@@ -248,11 +290,62 @@ fn a_gradient_is_sampled_per_cell_and_degrades_with_color_depth() {
                 };
                 let levels: Vec<u32> = codes.iter().map(|code| brightness(*code)).collect();
                 assert!(levels.windows(2).all(|pair| pair[0] <= pair[1]), "{levels:?}");
-                assert!(levels[0] < levels[4], "{levels:?}");
+                assert!(levels.first() < levels.last(), "{levels:?}");
             }
             AnsiColorDepth::Monochrome => {
                 assert!(backgrounds(&ansi).is_empty(), "NO_COLOR emits no background: {ansi:?}");
             }
+        }
+    }
+}
+
+#[test]
+fn the_composed_screen_holds_sampled_colors_at_the_output_depth() {
+    // The screen, the native frame and the style table read it, so it must
+    // say what the terminal shows: a color the depth cannot carry is already
+    // its nearest palette entry, and the ANSI bytes name that same entry.
+    let mut mutations = vec![
+        Mutation::CreateRoot { handle: handle(1) },
+        Mutation::CreateView { handle: handle(2), parent: handle(1) },
+        style(handle(2), "background", word("default")),
+        style(
+            handle(2),
+            "gradient",
+            gradient(&[(0, rgba(0, 0, 0)), (10_000, rgba(255, 255, 255))]),
+        ),
+        Mutation::Append { parent: handle(1), child: handle(2) },
+    ];
+    mutations.extend(size(handle(1), 5, 1));
+    mutations.extend(size(handle(2), 5, 1));
+    for depth in [AnsiColorDepth::TrueColor, AnsiColorDepth::Ansi256, AnsiColorDepth::Ansi16] {
+        let (ansi, frame) = render(engine_for(mutations.clone(), 5, 1), 5, depth);
+        let table = AnsiStyleTable::new();
+        let screen: Vec<AnsiColor> = (0..5)
+            .map(|column| {
+                table.get(frame.screen().cell(0, column).expect("cell").style()).background
+            })
+            .collect();
+        for color in &screen {
+            let holds_depth = match depth {
+                AnsiColorDepth::TrueColor => matches!(color, AnsiColor::TrueColor { .. }),
+                AnsiColorDepth::Ansi256 => matches!(color, AnsiColor::Ansi256(_)),
+                _ => matches!(color, AnsiColor::Ansi16(_)),
+            };
+            assert!(holds_depth, "{depth:?} screen holds {color:?}");
+        }
+        if depth == AnsiColorDepth::Ansi256 {
+            let written: Vec<u8> = backgrounds(&ansi)
+                .iter()
+                .map(|spec| spec.split(';').nth(2).expect("index").parse().expect("index"))
+                .collect();
+            let held: Vec<u8> = screen
+                .iter()
+                .map(|color| match color {
+                    AnsiColor::Ansi256(index) => *index,
+                    other => panic!("{other:?}"),
+                })
+                .collect();
+            assert_eq!(held, written, "{ansi:?}");
         }
     }
 }
@@ -404,20 +497,18 @@ fn group_opacity_composites_fills_and_text_against_the_backdrop_at_every_depth()
         if depth != AnsiColorDepth::Monochrome {
             // The group's cells show red faded into blue: (255*128 + 0*127 + 127)/255 = 128,
             // (0, 0) and (0*128 + 255*127 + 127)/255 = 127.
-            let faded_red = AnsiColor::TrueColor { red: 128, green: 0, blue: 127 };
+            // A depth below 24-bit shows the nearest palette entry of each blend.
+            let faded_red = at_depth((128, 0, 127), depth);
             assert_eq!(style_at(0).background, faded_red);
             assert_eq!(style_at(1).background, faded_red);
             assert_eq!(
                 style_at(2).background,
-                AnsiColor::TrueColor { red: 0, green: 0, blue: 255 },
+                at_depth((0, 0, 255), depth),
                 "outside the group the backdrop is untouched"
             );
             // White text fades toward the backdrop: (255*128 + 0*127 + 127)/255 = 128 for
             // red and green, (255*128 + 255*127 + 127)/255 = 255 for blue.
-            assert_eq!(
-                style_at(0).foreground,
-                AnsiColor::TrueColor { red: 128, green: 128, blue: 255 }
-            );
+            assert_eq!(style_at(0).foreground, at_depth((128, 128, 255), depth));
         }
         if depth == AnsiColorDepth::Monochrome {
             assert!(backgrounds(&ansi).is_empty() && !ansi.contains("38;"), "{ansi:?}");
@@ -547,11 +638,7 @@ fn a_custom_paint_paints_its_authored_solid_fallback_over_its_box() {
         let table = AnsiStyleTable::new();
         for (row, column) in [(0, 0), (0, 3), (1, 0), (1, 3)] {
             let background = table.get(frame.screen().cell(row, column).expect("cell").style());
-            assert_eq!(
-                background.background,
-                AnsiColor::TrueColor { red: 1, green: 2, blue: 3 },
-                "cell {row},{column}"
-            );
+            assert_eq!(background.background, at_depth((1, 2, 3), depth), "cell {row},{column}");
         }
         assert!(frame.screen().text_at(0, 0).is_none(), "a solid fallback has no glyphs");
         if depth == AnsiColorDepth::Monochrome {
@@ -575,8 +662,8 @@ fn a_custom_paint_shows_its_authored_text_fallback_in_its_colors() {
             (0..4).map(|column| frame.screen().text_at(0, column).unwrap_or(" ")).collect();
         assert_eq!(row, "42% ", "{depth:?}");
         let style = AnsiStyleTable::new().get(frame.screen().cell(0, 1).expect("cell").style());
-        assert_eq!(style.foreground, AnsiColor::TrueColor { red: 200, green: 0, blue: 0 });
-        assert_eq!(style.background, AnsiColor::TrueColor { red: 0, green: 0, blue: 100 });
+        assert_eq!(style.foreground, at_depth((200, 0, 0), depth));
+        assert_eq!(style.background, at_depth((0, 0, 100), depth));
         assert!(plain(&ansi).contains("42%"), "text survives {depth:?}: {ansi:?}");
     }
 }

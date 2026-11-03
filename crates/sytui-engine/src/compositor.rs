@@ -84,6 +84,8 @@ pub(crate) struct Fade {
     pub(crate) backdrop: (u8, u8, u8),
     /// The group's opacity, `0..=255`.
     pub(crate) alpha: u8,
+    /// The color depth the faded colors are quantized to.
+    pub(crate) depth: crate::AnsiColorDepth,
 }
 
 impl PaintSurface {

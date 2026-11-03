@@ -226,9 +226,17 @@ pub(crate) const fn compact_reverse_style() -> TextStyle {
     TextStyle::new(COMPACT_STYLE_MARKER | COMPACT_INVERSE)
 }
 
-/// A compact style painting an opaque RGB color as the background or foreground.
-pub(crate) fn compact_rgb_style(red: u8, green: u8, blue: u8, background: bool) -> TextStyle {
-    let field = compact_color_field(CompactColor::TrueColor { red, green, blue });
+/// A compact style painting an opaque RGB color as the background or foreground,
+/// quantized to the palette of the output's color depth so the screen holds
+/// what the terminal shows.
+pub(crate) fn compact_rgb_style(
+    red: u8,
+    green: u8,
+    blue: u8,
+    background: bool,
+    depth: AnsiColorDepth,
+) -> TextStyle {
+    let field = compact_color_field(quantized_color((red, green, blue), depth));
     let shift = if background { COMPACT_BACKGROUND_SHIFT } else { COMPACT_FOREGROUND_SHIFT };
     TextStyle::new(COMPACT_STYLE_MARKER | (field << shift))
 }
@@ -236,16 +244,21 @@ pub(crate) fn compact_rgb_style(red: u8, green: u8, blue: u8, background: bool) 
 /// Blend a compact style's colors toward an opaque backdrop, as a translucent
 /// group composites its content. Default colors are unknown and stay as they
 /// are; palette colors become the RGB they resolve to.
-pub(crate) fn fade_compact_style(style: TextStyle, backdrop: (u8, u8, u8), alpha: u8) -> TextStyle {
+pub(crate) fn fade_compact_style(
+    style: TextStyle,
+    backdrop: (u8, u8, u8),
+    alpha: u8,
+    depth: AnsiColorDepth,
+) -> TextStyle {
     let Some(ansi) = compact_style(style.id()) else { return style };
     let fade = |color: AnsiColor| match color {
         AnsiColor::Default => CompactColor::Default,
         AnsiColor::Ansi16(index) | AnsiColor::Ansi256(index) => {
             let (red, green, blue) = crate::paint::style_color::ansi256_rgb(index);
-            faded_color((red, green, blue), backdrop, alpha)
+            faded_color((red, green, blue), backdrop, alpha, depth)
         }
         AnsiColor::TrueColor { red, green, blue } => {
-            faded_color((red, green, blue), backdrop, alpha)
+            faded_color((red, green, blue), backdrop, alpha, depth)
         }
     };
     let foreground = fade(ansi.foreground);
@@ -262,16 +275,32 @@ pub(crate) fn fade_compact_style(style: TextStyle, backdrop: (u8, u8, u8), alpha
     )
 }
 
-fn faded_color(color: (u8, u8, u8), backdrop: (u8, u8, u8), alpha: u8) -> CompactColor {
+fn faded_color(
+    color: (u8, u8, u8),
+    backdrop: (u8, u8, u8),
+    alpha: u8,
+    depth: AnsiColorDepth,
+) -> CompactColor {
     let mix = |over: u8, under: u8| {
         let alpha = u16::from(alpha);
         let blended = (u16::from(over) * alpha + u16::from(under) * (255 - alpha) + 127) / 255;
         u8::try_from(blended).unwrap_or(u8::MAX)
     };
-    CompactColor::TrueColor {
-        red: mix(color.0, backdrop.0),
-        green: mix(color.1, backdrop.1),
-        blue: mix(color.2, backdrop.2),
+    quantized_color(
+        (mix(color.0, backdrop.0), mix(color.1, backdrop.1), mix(color.2, backdrop.2)),
+        depth,
+    )
+}
+
+/// An RGB color as the output's color depth can show it. The ANSI encoder
+/// lowers an RGB color the same way, so the screen and the bytes agree.
+fn quantized_color(color: (u8, u8, u8), depth: AnsiColorDepth) -> CompactColor {
+    match depth {
+        AnsiColorDepth::Ansi16 => CompactColor::Ansi16(nearest_ansi16(color)),
+        AnsiColorDepth::Ansi256 => CompactColor::Ansi256(nearest_ansi256(color)),
+        AnsiColorDepth::TrueColor | AnsiColorDepth::Monochrome => {
+            CompactColor::TrueColor { red: color.0, green: color.1, blue: color.2 }
+        }
     }
 }
 

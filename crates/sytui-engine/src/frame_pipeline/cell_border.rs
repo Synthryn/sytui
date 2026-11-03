@@ -119,6 +119,7 @@ impl BorderBox {
         order: u64,
         layer: VisualLayer,
         profile: UnicodeProfile,
+        depth: crate::AnsiColorDepth,
     ) -> Result<(), FramePipelineError> {
         let Some(bounds) = self.bounds() else { return Ok(()) };
         let thickness = |index: usize, vertical: bool| {
@@ -159,7 +160,7 @@ impl BorderBox {
         let line = if self.terminal_default {
             TextStyle::default()
         } else {
-            palette_style(self.palette, self.color, false)
+            palette_style(self.palette, self.color, false, depth)
         };
         let corners = [
             self.radii.top_left,
@@ -196,7 +197,7 @@ impl BorderBox {
         let fill = if self.terminal_default {
             crate::render::compact_reverse_style()
         } else {
-            palette_style(self.palette, self.color, true)
+            palette_style(self.palette, self.color, true, depth)
         };
         let frame = empty_surface_frame(profile)?;
         for (edge, drawn) in edges.into_iter().zip(drawn) {
@@ -277,6 +278,7 @@ pub(super) fn palette_style(
     palette: Option<PaletteColor>,
     color: PaintColor,
     background: bool,
+    depth: crate::AnsiColorDepth,
 ) -> TextStyle {
     let named = palette.filter(|palette| match palette {
         PaletteColor::Default => false,
@@ -287,7 +289,7 @@ pub(super) fn palette_style(
     named
         .and_then(|palette| crate::render::compact_palette_style(palette, background))
         .unwrap_or_else(|| {
-            crate::render::compact_rgb_style(color.red, color.green, color.blue, background)
+            crate::render::compact_rgb_style(color.red, color.green, color.blue, background, depth)
         })
 }
 
