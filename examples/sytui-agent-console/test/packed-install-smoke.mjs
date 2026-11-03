@@ -1374,6 +1374,19 @@ async function main() {
     facadeArchiveHash =
       recordedProducer.archives.find((record) => record.name === "sytui")?.sha256 ?? "unknown";
 
+    // `sytui` and `@sytui/react` peer-depend on third-party React. The offline
+    // consumer install has no registry, so the producer's exact React is packed
+    // and locked like the first-party closure.
+    const reactArchive = await pack(
+      exported.exportRoot,
+      "node_modules/react",
+      path.join(freshDirectory, "node_modules-react"),
+      environment,
+      npm,
+    );
+    archives.set("react", reactArchive);
+    candidateManifests.set("react", await readArchiveManifest(reactArchive, "react", environment));
+
     const dependencies = Object.fromEntries(
       [...archives].map(([name, archive]) => [name, `file:${archive}`]),
     );
