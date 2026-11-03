@@ -2,7 +2,7 @@
   "contractId": "sytui.tailwind-terminal-mapping",
   "revision": "0.24",
   "hashAlgorithm": "sha256",
-  "styleCatalog": "sytui.style-catalog@0.16",
+  "styleCatalog": "sytui.style-catalog@0.17",
   "inventory": {
     "path": "spec/tailwind-compat.json",
     "schemaVersion": "1.1",
@@ -9673,6 +9673,195 @@
         "remedy": "Use the mapped StyleIR value; no capability upgrade is required."
       },
       "catalogFallback": "cell"
+    },
+    {
+      "property": "border-top-left-radius",
+      "namespace": "border-top-left-radius",
+      "family": "tailwind-border",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "none"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "enhanced-cell"
+    },
+    {
+      "property": "border-top-right-radius",
+      "namespace": "border-top-right-radius",
+      "family": "tailwind-border",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "none"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "enhanced-cell"
+    },
+    {
+      "property": "border-bottom-right-radius",
+      "namespace": "border-bottom-right-radius",
+      "family": "tailwind-border",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "none"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "enhanced-cell"
+    },
+    {
+      "property": "border-bottom-left-radius",
+      "namespace": "border-bottom-left-radius",
+      "family": "tailwind-border",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "none"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "diagnostic",
+        "reason": "The bounded cell approximation is explicit; no unsupported rich route is claimed."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "enhanced-cell"
+    },
+    {
+      "property": "background-gradient-direction",
+      "namespace": "background-gradient-direction",
+      "family": "tailwind-paint",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "composited-media"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "composited-media"
+    },
+    {
+      "property": "gradient-from-color",
+      "namespace": "gradient-from-color",
+      "family": "tailwind-paint",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "composited-media"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "composited-media"
+    },
+    {
+      "property": "gradient-via-color",
+      "namespace": "gradient-via-color",
+      "family": "tailwind-paint",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "composited-media"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "composited-media"
+    },
+    {
+      "property": "gradient-to-color",
+      "namespace": "gradient-to-color",
+      "family": "tailwind-paint",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "composited-media"
+      ],
+      "classification": "approximated-cell-fallback",
+      "route": {
+        "cell": "cell-fallback",
+        "rich": "paintir",
+        "reason": "The typed PaintIR intent retains its explicit cell fallback."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_CELL_FALLBACK",
+        "reason": "Rich detail is retained where available and the cell fallback is explicit.",
+        "remedy": "Accept the documented cell approximation or request a rich-capable route."
+      },
+      "catalogFallback": "composited-media"
+    },
+    {
+      "property": "box-shadow-inset",
+      "namespace": "box-shadow-inset",
+      "family": "tailwind-paint",
+      "source": "styleir-layout-catalog@0.17",
+      "requiredCapabilities": [
+        "composited-media"
+      ],
+      "classification": "exact-rich",
+      "route": {
+        "cell": "diagnostic",
+        "rich": "paintir",
+        "reason": "StyleIR retains this namespace as a typed PaintIR intent."
+      },
+      "diagnostic": {
+        "code": "SYTUI_STYLE_MAPPING_EXACT_RICH",
+        "reason": "The namespace is retained as a typed PaintIR rich intent.",
+        "remedy": "Use a renderer that composites PaintIR alpha; ANSI output requires an opaque or other cell-safe alternative."
+      },
+      "catalogFallback": "composited-media"
     }
   ],
   "entries": [
@@ -71492,5 +71681,5 @@
       }
     }
   ],
-  "mappingDigest": "481cb30b0ef82fa6e32226c2047fb94ae61234fee99bd9e41ea4549fe6498530"
+  "mappingDigest": "c8659fc0839d59e8a684ed54c30fa8e59d7b90010a897549525de027449d1c42"
 }

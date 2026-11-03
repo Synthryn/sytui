@@ -86,7 +86,7 @@ void test("renders the compatibility page from the current contract and mapping"
   );
   assert.match(
     document,
-    /\| CSS properties\s+\|\s+38 \|\s+2 \|\s+4 \|\s+33 \|\s+4 \|\s+348 \|\s+429 \|/u,
+    /\| CSS properties\s+\|\s+38 \|\s+3 \|\s+12 \|\s+33 \|\s+4 \|\s+348 \|\s+438 \|/u,
   );
   assert.match(
     document,

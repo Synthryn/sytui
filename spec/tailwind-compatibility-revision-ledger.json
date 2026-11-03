@@ -1,5 +1,5 @@
 {
-  "ledgerRevision": "0.30",
+  "ledgerRevision": "0.31",
   "hashAlgorithm": "sha256",
   "entries": [
     {
@@ -499,6 +499,26 @@
           "path": "spec/tailwind-terminal-mapping.json",
           "sha256": "8e9bf684b21a0abfad2fdb52287b7c78b1dfb659967ea00ea745ebe1f261fcda",
           "mappingDigest": "481cb30b0ef82fa6e32226c2047fb94ae61234fee99bd9e41ea4549fe6498530"
+        }
+      }
+    },
+    {
+      "contractId": "sytui.tailwind.compatibility",
+      "revision": "0.31",
+      "manifest": "spec/tailwind-compatibility-contract.json",
+      "manifestDigest": "8735fb01ac11be4251a1d973eea34409969f12038a6cdd342894aa0ad684f3cc",
+      "artifacts": {
+        "manifestSha256": "c61db59379ecfd430964a94c87534e45e7b93dffad8b1b58a03fb24fd4b121cb",
+        "inventory": {
+          "path": "spec/tailwind-compat.json",
+          "schemaPath": "spec/tailwind-compat.schema.json",
+          "sha256": "111864d478d8e0dea98435fb50299e8fb23b1b7f22174d8257ff3a9ba6e9052f",
+          "schemaSha256": "05c06568d6c6ef3f844fc0e2009bf7a8ff6c5de37cb166ee9e8bb43cf078bdba"
+        },
+        "mapping": {
+          "path": "spec/tailwind-terminal-mapping.json",
+          "sha256": "d4e7e47b2105ae50e606ec64a9352e52b6080721c64b176987351cdc13cc1149",
+          "mappingDigest": "c8659fc0839d59e8a684ed54c30fa8e59d7b90010a897549525de027449d1c42"
         }
       }
     }
