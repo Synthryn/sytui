@@ -34,16 +34,6 @@ function assertBounded(rendered: NativeRendered, columns: number): void {
   }
 }
 
-function paintStyle(
-  rendered: NativeRendered,
-  foreground: string,
-  background: string,
-): NativeRendered["cellFrame"]["styles"][number] | undefined {
-  return rendered.cellFrame.styles.find(
-    (style) => style.foreground === foreground && style.background === background,
-  );
-}
-
 function backgrounds(rendered: NativeRendered): string[] {
   return rendered.cellFrame.styles.map((style) => style.background);
 }
@@ -111,9 +101,12 @@ describe("@sytui/ui Button", () => {
         .flatMap((style) => style.attributes),
     ).toContain("bold");
     // The label takes the surface colour: the default light text is unreadable on the accent fill.
-    expect(primary.cellFrame.styles.find((style) => style.background === "cyan")?.foreground).toBe(
-      "black",
-    );
+    // (The accent border is drawn cyan on cyan, so look at every style on the fill.)
+    expect(
+      primary.cellFrame.styles
+        .filter((style) => style.background === "cyan")
+        .map((style) => style.foreground),
+    ).toContain("black");
     const ghost = unfocused(
       Button({ label: "Run", variant: "ghost", children: Text({ text: "Run" }) }),
     );
@@ -472,9 +465,13 @@ describe("@sytui/ui Button", () => {
     expect(
       baseline.scene.nodes.find((node) => node.id === focusedNode.id)?.style.interaction,
     ).toMatchObject({ focusable: true, disabled: false });
-    const focusedStyle = paintStyle(focusedRender, "yellow", "red");
-    expect(focusedStyle?.attributes).toContain("inverse");
-    expect(focusedStyle?.attributes).toContain("underline");
+    // The bordered button paints a plain border style and the label style in the
+    // same colours; the focus emphasis lands on the label.
+    const focusedAttributes = focusedRender.cellFrame.styles
+      .filter((style) => style.foreground === "yellow" && style.background === "red")
+      .flatMap((style) => style.attributes);
+    expect(focusedAttributes).toContain("inverse");
+    expect(focusedAttributes).toContain("underline");
   });
 
   it("projects a visible active press cue with selection and focus tokens", () => {
