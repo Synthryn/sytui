@@ -81,6 +81,22 @@ export const IMAGE_PROPS = [
   "errorLabel",
   "partStyles",
 ] as const;
+export const CANVAS_PROPS = ["width", "height", "alt", "shapes", "cellFallback"] as const;
+export const CANVAS_EXAMPLE = Object.freeze({
+  width: 4,
+  height: 2,
+  alt: "Blue square",
+  shapes: [{ path: "M 0 0 L 24 0 L 24 24 L 0 24 Z", fill: "#3b82f6" }],
+});
+export const ICON_PROPS = [
+  "name",
+  "size",
+  "label",
+  "nerdFont",
+  "glyph",
+  "cellFallback",
+] as const;
+export const ICON_EXAMPLE = Object.freeze({ name: "check", label: "ok" });
 
 export const PROGRESS_PROPS = [
   "value",

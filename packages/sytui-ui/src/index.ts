@@ -70,6 +70,8 @@ import { Drawer, Sheet } from "./drawer.ts";
 import { Slider } from "./slider.ts";
 import { Grid } from "./grid.ts";
 import { Image } from "./media.ts";
+import { Canvas } from "./canvas.ts";
+import { Icon } from "./icon.ts";
 import {
   cx,
   MAX_CLASS_NAME_LENGTH,
@@ -312,6 +314,8 @@ export {
   ToastStack,
   Tree,
   Image,
+  Canvas,
+  Icon,
 };
 export * from "./compact-actions.ts";
 export * from "./catalogue/manifest.ts";
@@ -457,6 +461,8 @@ export {
 } from "./qr-code.ts";
 export type { QRCodeErrorCorrectionLevel, QRCodeMatrix, QRCodeProps } from "./qr-code.ts";
 export * from "./media.ts";
+export * from "./canvas.ts";
+export * from "./icon.ts";
 export type { RadioProps } from "./controls.ts";
 export { normalizeSliderValue } from "./slider.ts";
 export { MAX_GRID_DIMENSION, MAX_GRID_ITEMS, MAX_GRID_TRACKS } from "./grid.ts";

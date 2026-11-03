@@ -40,6 +40,8 @@ const CATALOGUE_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
   Button: "Offer a clearly labeled action that users can focus, activate, or disable.",
   Card: "Set one self-contained piece of content apart on a raised surface.",
   CenteredStage: "Keep a focused piece of content centered and within a readable maximum width.",
+  Canvas:
+    "Draw bounded vector shapes in a reserved box, with an accessible summary for terminals without graphics.",
   Chart:
     "Compare numeric series with a text-first bar chart that remains readable in narrow terminals.",
   Checkbox: "Let users independently turn an option on, off, or into an indeterminate state.",
@@ -77,6 +79,7 @@ const CATALOGUE_DESCRIPTIONS: Readonly<Record<string, string>> = Object.freeze({
   Gauge:
     "Show where a value sits within a bounded range, with optional thresholds and a readable summary.",
   Grid: "Place children in a two-dimensional layout that can adapt its visible rows and columns to the viewport.",
+  Icon: "Show a small bundled symbol that follows the text color and degrades to a glyph or label.",
   Image:
     "Show an image within terminal-cell bounds, with readable fallbacks for loading or decoding failures.",
   Input:
