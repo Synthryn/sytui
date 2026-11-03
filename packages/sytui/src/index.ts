@@ -64,7 +64,7 @@ import {
 } from "./app-assembly.ts";
 import { withDefaultNativeSession } from "./native-public-bridge.ts";
 import { createSourceScheduler } from "./source-scheduler.ts";
-import { observeRenderFeedback } from "./render-feedback-source.ts";
+import { observeRenderFeedback } from "./feedback-loop-source.ts";
 import { trackNativeRoot } from "./native-facade.ts";
 import { projectRenderTree } from "./semantic-render-lowering.ts";
 import { createNativeMeasuredScrollContext } from "./native-facade-context.ts";
