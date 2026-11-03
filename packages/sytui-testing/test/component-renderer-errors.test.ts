@@ -64,4 +64,21 @@ describe("component renderer error boundaries", () => {
     });
     expect(JSON.stringify(error)).not.toContain("no handler details");
   });
+
+  it("never returns a name that was not the allowlisted value it checked", () => {
+    const secret = "secret=fixture-only-value";
+    const cause = new Error("hidden");
+    let reads = 0;
+    Object.defineProperty(cause, "name", {
+      get: () =>
+        ["ComponentTestActionHandlerMissing", "ComponentTestActionHandlerMissing", secret][
+          Math.min(reads++, 2)
+        ],
+    });
+
+    const record = errorRecord("code", "op", ["x"], [causeCode(cause)], "remedy", cause);
+
+    expect(JSON.stringify(record)).not.toContain(secret);
+    expect(causeCode(cause)).not.toContain(secret);
+  });
 });

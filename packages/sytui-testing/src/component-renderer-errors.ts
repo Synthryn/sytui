@@ -128,9 +128,8 @@ export function causeCode(cause: unknown): string {
 
 function safeErrorName(cause: Error): string {
   try {
-    return typeof cause.name === "string" && ALLOWED_ERROR_NAMES.has(cause.name)
-      ? cause.name
-      : DEFAULT_ERROR_NAME;
+    const name: unknown = cause.name;
+    return typeof name === "string" && ALLOWED_ERROR_NAMES.has(name) ? name : DEFAULT_ERROR_NAME;
   } catch {
     return DEFAULT_ERROR_NAME;
   }
