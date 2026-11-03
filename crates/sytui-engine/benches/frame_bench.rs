@@ -269,6 +269,17 @@ fn measure(
         }
     }
     if std::env::args().any(|arg| arg == "--stats") {
+        let started = Instant::now();
+        let copies =
+            std::env::var("SYTUI_BENCH_CLONES").ok().and_then(|v| v.parse().ok()).unwrap_or(20);
+        for _ in 0..copies {
+            drop(std::hint::black_box(session.engine.clone()));
+        }
+        let _ = writeln!(
+            std::io::stdout(),
+            "  engine clone+drop: {}us",
+            nanos(started) / 1_000 / copies
+        );
         let mut slowest: Vec<(usize, &Sample)> = samples.iter().enumerate().collect();
         slowest.sort_by_key(|(_, sample)| std::cmp::Reverse(sample.total_ns()));
         for (index, sample) in slowest.iter().take(4) {

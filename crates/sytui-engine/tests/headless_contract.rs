@@ -117,3 +117,30 @@ fn repeated_headless_frame_is_a_deterministic_noop() {
     assert!(second.is_noop());
     assert!(second.ansi().bytes().is_empty());
 }
+
+#[test]
+fn a_cloned_engine_mutates_independently_of_its_origin() {
+    let mut origin = HeadlessEngine::new(12, 3);
+    origin.apply_batch(&batch()).expect("batch");
+    origin.frame().expect("first frame");
+    let mut fork = origin.clone();
+
+    let edit = MutationBatch::new(
+        CURRENT_PROTOCOL_REVISION,
+        vec![
+            Mutation::SetText {
+                handle: handle(2),
+                text: BoundedText::try_from_str("forked", MAX_TEXT_BYTES).expect("text"),
+            },
+            Mutation::Commit { transaction: TransactionId::new(9).expect("transaction") },
+        ],
+    )
+    .expect("edit");
+    fork.apply_batch(&edit).expect("fork edit");
+
+    assert_eq!(fork.frame().expect("fork frame").screen().text_at(0, 0), Some("f"));
+    let origin_frame = origin.frame().expect("origin frame");
+    assert!(origin_frame.is_noop(), "the origin saw none of the fork's edit");
+    assert_eq!(origin_frame.screen().text_at(0, 0), Some("h"));
+    assert_eq!(origin.revision() + 1, fork.revision());
+}

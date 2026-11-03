@@ -81,7 +81,7 @@ pub(crate) fn engine_state_clone_count_for_test() -> usize {
 #[derive(Clone, Debug)]
 pub(crate) struct EngineState {
     limits: Limits,
-    pub(crate) nodes: BTreeMap<NodeId, RetainedNode>,
+    pub(crate) nodes: BTreeMap<NodeId, std::sync::Arc<RetainedNode>>,
     pub(crate) roots: Vec<NodeId>,
     session: Option<SessionId>,
     handles: Option<HandleArena>,
@@ -108,6 +108,13 @@ pub(crate) struct EngineState {
     style_theme: StyleTheme,
     authoring: crate::style_authoring::StyleAuthoringState,
     custom_paint_registry: crate::CustomPaintRegistry,
+}
+
+impl EngineState {
+    /// Borrow one retained node for mutation, un-sharing it from any clone first.
+    pub(crate) fn node_mut(&mut self, id: &NodeId) -> Option<&mut RetainedNode> {
+        self.nodes.get_mut(id).map(std::sync::Arc::make_mut)
+    }
 }
 
 mod authoring;

@@ -205,7 +205,7 @@ fn maps_measurement_tokens_and_synthetic_root() {
         None,
     );
     let mut state = EngineState::default();
-    state.nodes.insert(root_id, root);
+    state.nodes.insert(root_id, std::sync::Arc::new(root));
     state.roots.push(root_id);
     let mapped = mapper()
         .map_state(&state, &BTreeMap::new(), LayoutViewport { columns: 20, rows: 8 })

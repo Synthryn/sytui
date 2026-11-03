@@ -104,7 +104,7 @@ impl EngineState {
         }
 
         for (handle, styles) in updates {
-            let Some(node) = self.nodes.get_mut(&handle.node()) else {
+            let Some(node) = self.node_mut(&handle.node()) else {
                 return Err(EngineError::internal("validated style node disappeared"));
             };
             if node.class_styles == styles {

@@ -117,8 +117,7 @@ impl Engine {
     pub fn clear_dirty(&mut self, handle: HostHandle, flags: DirtyFlags) -> EngineResult<()> {
         let id = self.state.require_handle(handle)?;
         self.state
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?
             .dirty
             .clear(flags);
@@ -128,7 +127,7 @@ impl Engine {
     /// Clears selected dirty categories for every retained node.
     pub fn clear_dirty_all(&mut self, flags: DirtyFlags) {
         for node in self.state.nodes.values_mut() {
-            node.dirty.clear(flags);
+            std::sync::Arc::make_mut(node).dirty.clear(flags);
         }
     }
 
@@ -244,7 +243,7 @@ impl EngineState {
             self.render_cache.clear();
             let revision = self.next_revision()?;
             for ((node_id, generation), flags) in pending_dirty {
-                if let Some(node) = self.nodes.get_mut(&node_id) {
+                if let Some(node) = self.node_mut(&node_id) {
                     if node.handle.generation() == generation {
                         node.dirty.mark(flags, revision);
                     }
@@ -498,8 +497,7 @@ impl EngineState {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(text)?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.text.as_deref() == Some(text) {
             return Ok(false);
@@ -515,8 +513,7 @@ impl EngineState {
     ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.callback == Some(callback) {
             return Ok(false);
@@ -535,8 +532,7 @@ impl EngineState {
         self.ensure_text_limit(name)?;
         self.ensure_property_limit(name, value)?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.properties.get(name) == Some(value) {
             return Ok(false);
@@ -549,8 +545,7 @@ impl EngineState {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         Ok(node.properties.remove(name).is_some())
     }
@@ -572,8 +567,7 @@ impl EngineState {
         }
 
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.authoring.is_some() {
             return Err(super::authoring::mixed_mode());
@@ -595,8 +589,7 @@ impl EngineState {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(name)?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.authoring.is_some() {
             return Err(super::authoring::mixed_mode());
@@ -637,8 +630,7 @@ impl EngineState {
             )?
         };
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         let source_changed = node.class_source != source;
         if node.class_styles == styles && !source_changed {
@@ -671,8 +663,7 @@ impl EngineState {
         let id = self.require_handle(handle)?;
         let custom = value.map(|value| self.admit_custom_paint(value)).transpose()?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         if node.custom_paint == custom {
             return Ok(false);
@@ -707,9 +698,9 @@ impl EngineState {
     ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         self.ensure_text_limit(text)?;
+        let maximum = usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX);
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         let current = node
             .text
@@ -721,9 +712,7 @@ impl EngineState {
                 "text insertion offset is not a UTF-8 boundary",
             ));
         }
-        if current.len().saturating_add(text.len())
-            > usize::try_from(self.limits.max_text_bytes()).unwrap_or(usize::MAX)
-        {
+        if current.len().saturating_add(text.len()) > maximum {
             return Err(EngineError::invalid_input("retained text limit exceeded"));
         }
         current.insert_str(offset, text);
@@ -738,8 +727,7 @@ impl EngineState {
     ) -> EngineResult<bool> {
         let id = self.require_handle(handle)?;
         let node = self
-            .nodes
-            .get_mut(&id)
+            .node_mut(&id)
             .ok_or_else(|| EngineError::internal("validated node disappeared"))?;
         let current = node
             .text
