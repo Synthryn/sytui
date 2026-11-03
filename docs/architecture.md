@@ -260,6 +260,59 @@ Pixel paint plus actual graphics coverage identifies raster-owned source
 orders so cells do not cover those surfaces. If graphics planning falls back
 to cells, the engine builds the complete cell layer instead.
 
+### Rich media and cell fallback
+
+Rust owns rich media; TypeScript only forwards host properties
+(`packages/sytui-jsx/src/cell-fallback.ts` marks the container, `host-values.ts`
+forwards `Uint8Array` as byte properties). Names live in
+`crates/sytui-engine/src/rich_media.rs`.
+
+| Property                                          | Meaning                                                                                                                  |
+| ------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+| `image.source` (bytes), `image.alt`               | PNG or JPEG bytes and the cell summary (default `Image`).                                                                |
+| `image.fit`, `image.crop`                         | Fit mode; crop is four little-endian `u32` (x, y, width, height) in source pixels, applied before fit. Bad crop ignored. |
+| `canvas.paths` (bytes), `canvas.alt`              | `paint::canvas_path` v1 payload (fixed point, 1/256 logical px) and its cell summary. Invalid payloads paint nothing.    |
+| `icon.name`, `icon.label`, `icon.glyph`, `icon.nerdFont` | One of 27 original stroke icons on a 24x24 grid, fitted to the centered square of the content box.                |
+| `cellFallback` (bool, on a direct child View)     | Author-supplied cell subtree for the parent's rich content.                                                              |
+
+A property that is absent, invalid, or undecodable never fails the commit. The
+node keeps its reserved box and degrades to cells; `Engine::rich_media_diagnostics()`
+reports `SYTUI_IMAGE_DECODE_FAILED`, `SYTUI_CANVAS_PATHS_INVALID`, and
+`SYTUI_ICON_UNKNOWN` on demand without touching layout or frame state.
+
+**Byte-property cap.** Byte properties share `MAX_TEXT_BYTES` and the batch
+slice budget, so `image.source` and `canvas.paths` are limited to 64 KiB. Larger
+sources are rejected at the boundary, not truncated.
+
+**Fallback containers.** A fallback is a single direct View child per parent; it
+cannot nest or contain an overlay. Layout treats it as an overlay-style fill of
+the parent's content box: it does not affect siblings, the parent's size, or
+scroll extent. The whole subtree is display-only: it never receives hits or
+native focus, and `replace_hit_regions` drops regions that target it.
+
+**Paint routing.** Pixel paint never contains the fallback subtree. The cell
+layer hides it only when the graphics layer actually draws the replaced content:
+the parent itself or any rich-media node under that parent (outside the
+fallback) has raster coverage. If graphics are unavailable, unsupported, or
+refused by budget, cells show the fallback and no rich content. Cell-only
+commits (no pixel geometry) skip every non-fallback descendant of the parent.
+Rich nodes with a fallback emit no cell summary (`alt` is replaced by the
+fallback). Layout and hit geometry are identical on both routes.
+
+**Image path.** The retained producer decodes through a content-addressed,
+byte-bounded `ImageCache` (32 MiB, 128 entries) shared across transactional
+state clones; diagnostics use the same cache. The cell-route paint is a
+placeholder `PaintNode::Image` with only `alt`; the pixel route carries the
+shared decoded RGBA and the fitted destination/source rects. Identical
+sources share one resource, and Kitty uploads it once per content address
+(see below). `PaintNode::Image` and `PaintNode::Path` both carry an optional
+`alt` that cells paint as a summary in the reserved box when no raster owns it.
+
+**Icon cell degradation order.** Author `cellFallback` subtree, then a single
+one- or two-cell `icon.glyph` when `icon.nerdFont` is true and it fits the
+content width, then `icon.label` (ASCII, at most 128 characters), then
+`[icon-name]`.
+
 ### Kitty transfer and residency
 
 The terminal's `KittyFrameBridge` owns terminal image lifetime. It admits at
