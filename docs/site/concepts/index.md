@@ -52,6 +52,36 @@ subscriptions. Use `useRenderContext` from `@sytui/react` for the live viewport.
 
 Existing integrations can embed a native `AppSource` with `NativeSource`.
 The embedder retains source ownership and must dispose it separately.
+`NativeSource` and `NativeElement` add no layout wrapper: the embedded tree's
+root is the layout child of the surrounding React stack and inherits that
+parent's direction, sizing and overflow. To size it, wrap it in a React
+element with `className` (for example `<view className="col h-2 overflow-hidden">`);
+overflow is visible by default, so clip explicitly when the wrapper is smaller
+than the content.
+
+### Observing the resolved scene
+
+Pass `onResolved(tree, { viewport })` to `createReactApp` or `createRoot` to
+observe each frame after React commits and before the host lowers it. `tree` is
+the exact tree the host receives, with every viewport factory (including
+`NativeSource`) resolved, so `collectSceneNodeIds(tree)` from `@sytui/jsx`
+yields the host's node ids. Nodes without an explicit `id` get ids derived from
+their position in the whole tree, so only the resolved tree, not a standalone
+sub-tree, predicts them; use it for guards on `input.nodeId` or to detect
+whether a dialog or overlay is present. The observer runs synchronously on the
+render path: it must not render, set React state or throw (a throw fails the
+frame), and it can run more than once per visible frame.
+
+### Fixed-height siblings next to an `h-full` child
+
+Cell layout allocates a column's (or row's) children in order, each clamped to
+the space remaining. It does not implement CSS `flex-shrink` or
+`min-height: auto`. An `h-full` child takes the parent's whole height, so any
+fixed-height sibling after it (even `h-1` or `min-h-1`) receives 0 rows and
+disappears silently; a fixed sibling before it keeps its rows and the `h-full`
+child is clipped. `flex-shrink` utilities are unsupported. Give the flexible
+child `grow` (or a fraction height) instead of `h-full` so fixed siblings on
+both sides keep their rows and it takes the remainder.
 
 Route keyboard and pointer input to the same semantic command. Components can
 expose labels, selection, disabled state, focus, and actions without embedding

@@ -25,8 +25,9 @@ integrations, not as the entry point for new applications.
 | `createApp({ source, ...options })`       | The caller supplies a native source and explicitly runs and closes the app               | Existing source integrations        |
 | `runApp({ source, ...options })`          | Runs a native-source app with the default interrupt policy                               | Existing source runner integrations |
 
-`createReactApp` accepts theme, keymap, actions, interaction and advanced host
-options without manual root/source/action-registry wiring. Its returned app
+`createReactApp` accepts theme, keymap, actions, interaction, `onResolved` (see
+[Observing the resolved scene](../concepts/index.md#observing-the-resolved-scene))
+and advanced host options without manual root/source/action-registry wiring. Its returned app
 supports `start`, `step`, `run`, `invalidate`, `whenIdle`, `close`, and `dispose`.
 Closing unmounts React and releases effects, subscriptions, and owned action
 registrations. `close()` and `dispose()` are idempotent; use one terminal
