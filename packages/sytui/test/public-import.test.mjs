@@ -79,6 +79,7 @@ test("compiled facade entrypoint exposes the application lifecycle", () => {
     "createElement",
     "createInputAttachment",
     "createInputRef",
+    "createReactApp",
     "createSourceScheduler",
     "createSourceTransactionScheduler",
     "createSytuiApp",

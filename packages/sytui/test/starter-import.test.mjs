@@ -30,6 +30,7 @@ const localRuntimePackages = Object.freeze([
   "sytui-host-node",
   "sytui-jsx",
   "sytui-ui",
+  "sytui-react",
   "sytui-testing",
   "sytui",
 ]);
@@ -37,6 +38,11 @@ const localToolPackages = Object.freeze([
   "node_modules/typescript",
   "node_modules/@types/node",
   "node_modules/undici-types",
+  "node_modules/react",
+  "node_modules/@types/react",
+  "node_modules/react-reconciler",
+  "node_modules/scheduler",
+  "node_modules/csstype",
   `node_modules/@typescript/typescript-${process.platform}-${process.arch}`,
 ]);
 const bunAvailable = commandAvailable("bun");
@@ -128,7 +134,7 @@ test("compiled starter subpath exports the deterministic generator", async () =>
     });
     assert.equal(result.packageName, "generated-app");
     assert.equal(
-      (await readFile(join(destination, "src", "main.tsx"), "utf8")).includes("runApp"),
+      (await readFile(join(destination, "src", "main.tsx"), "utf8")).includes("createReactApp"),
       true,
     );
   } finally {
@@ -717,11 +723,16 @@ async function linkLocalRuntimePackages(destination) {
   }
   const typesDirectory = join(nodeModules, "@types");
   await mkdir(typesDirectory, { recursive: true });
-  await symlink(
-    resolve(repositoryRoot, "node_modules/@types/node"),
-    join(typesDirectory, "node"),
-    "dir",
-  );
+  for (const name of ["node", "react"]) {
+    await symlink(
+      resolve(repositoryRoot, "node_modules/@types", name),
+      join(typesDirectory, name),
+      "dir",
+    );
+  }
+  for (const name of ["react", "react-reconciler", "scheduler", "csstype"]) {
+    await symlink(resolve(repositoryRoot, "node_modules", name), join(nodeModules, name), "dir");
+  }
 }
 
 function shellQuote(value) {

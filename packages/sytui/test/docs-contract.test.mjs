@@ -36,13 +36,17 @@ const resolvesGettingStartedTarget = (siteRoot, target, crossTicketTargets) =>
     crossTicketTargets.has(target),
   ].some(Boolean);
 
-function assertProjectJsxConfiguration(document, label) {
+function assertProjectJsxConfiguration(document, label, jsxImportSource = "sytui") {
   const snippet = document.match(/```json\r?\n([\s\S]*?)\r?\n```/u);
   assert.ok(snippet?.[1], `${label} omits its tsconfig example`);
   assert.match(document, /`tsconfig\.json`/u, `${label} does not identify the config file`);
   const configuration = JSON.parse(snippet[1]);
   assert.equal(configuration.compilerOptions?.jsx, "react-jsx", `${label} JSX mode`);
-  assert.equal(configuration.compilerOptions?.jsxImportSource, "sytui", `${label} JSX runtime`);
+  assert.equal(
+    configuration.compilerOptions?.jsxImportSource,
+    jsxImportSource,
+    `${label} JSX runtime`,
+  );
 }
 
 test("requires the process-boundary phrase across Markdown whitespace", () => {
@@ -64,13 +68,18 @@ test("keeps JSX project options and removes per-file pragmas", () => {
   const productGuide = readDoc("docs/product-guide.md");
   const quickstart = readDoc("docs/quickstart.md");
 
-  for (const [label, document] of [
-    ["root README", repositoryReadme],
-    ["facade README", readme],
-    ["migration guide", migration],
+  for (const [label, document, runtime] of [
+    ["root README", repositoryReadme, "sytui"],
+    ["facade README", readme, "@sytui/react"],
+    ["migration guide", migration, "sytui"],
   ]) {
-    assertProjectJsxConfiguration(document, label);
+    assertProjectJsxConfiguration(document, label, runtime);
   }
+  assert.match(
+    readme,
+    /native-tree snippets below use `jsxImportSource: "sytui"`/u,
+    "facade README names the native JSX path next to its React snippet",
+  );
   for (const [label, document] of [
     ["root README", repositoryReadme],
     ["facade README", readme],
