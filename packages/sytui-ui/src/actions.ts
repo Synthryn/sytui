@@ -51,11 +51,26 @@ export function createActionBinding(options: ActionBindingOptions): UIActionBind
     ...(options.actionId === undefined ? {} : { actionId: options.actionId }),
     ...(options.actionKey === undefined ? {} : { actionKey: options.actionKey }),
     commandId: options.commandId,
-    title: options.title ?? options.commandId,
+    title: boundedTitle(options.title ?? options.commandId),
     disabled: options.disabled ?? false,
     keyboardRoutes: freezeKeyboardRoutes(options.keyboardRoutes),
     pointerRoutes: freezePointerRoutes(options.pointerRoutes),
   });
+}
+
+/** Public command titles are limited to 256 UTF-16 units. */
+const MAX_ACTION_TITLE_LENGTH = 256;
+
+function boundedTitle(title: string): string {
+  if (title.length <= MAX_ACTION_TITLE_LENGTH) {
+    return title;
+  }
+  let end = MAX_ACTION_TITLE_LENGTH - 1;
+  const last = title.charCodeAt(end - 1);
+  if (last >= 0xd800 && last <= 0xdbff) {
+    end -= 1;
+  }
+  return `${title.slice(0, end)}…`;
 }
 
 function freezeKeyboardRoutes(
