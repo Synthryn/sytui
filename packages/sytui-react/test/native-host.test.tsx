@@ -103,7 +103,7 @@ it.each(["baseline", "motion", "recipe", "alias"] as const)(
         ["counter.increment", "pointer"],
         ["counter.increment", "keyboard"],
       ]);
-      expect(root.source.element.children[0]?.children[0]?.props.text).toBe("2");
+      expect(root.source.element.children[0]?.props.text).toBe("2");
       expect(app.snapshot.framesWritten).toBeGreaterThan(0);
     } finally {
       await app.close();
